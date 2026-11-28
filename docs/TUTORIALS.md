@@ -377,16 +377,17 @@ Welcome card and live in the glossary.
 | 4 | ARB Bias & Visuals | `arb`, `visuals` | `arb.bias`, `visuals.ride` | | ARB Bias; where the roll split and ARB track live in VISUALS. |
 | 5 | Ride Ref & Rear Hz | `feel` | `ride.ref` / `.hzMode` / `.targetSpeed` / `.hzMult` / `.hzMan` | | RIDE REF.; RIDE BALANCE MULTIPLIER / FLAT RIDE / INDEPENDENT / SHARED. |
 | 6 | Dampers | `damping` | `dampers.reboundZeta` / `.bumpRatio` / `.bias` | | Rebound ζ, Bump Ratio, Damping Bias and DAMP in the ENTRY lane. |
-| 7 | Brakes | `brakes` | `brakes.stock` / `.bias` | | Brake Bias: a STABLE ↔ ROTATE shift from the recommendation; STOCK for a car without race brakes. |
-| 8 | Alignment | `alignment` | `align.mode` / `.ofsCamberF` / `.ofsCamberR` / `.ofsToeF` / `.ofsToeR` / `.ofsCaster` | | AUTO's five intent sliders and MANUAL; switching carries the numbers across. Absent note under MANUAL. `bng`: BeamNG's % sliders against its live readout. |
-| 9 | Differential | `drivetrain` | `drive.diffType` / `.exit` / `.entry` | | Horizon's diff types (Sport is accel-only), then EXIT (GRIP ↔ ROTATE) and ENTRY (STABLE ↔ LOOSE); right = more rotation; DIFF in the lanes follows. One step for every game: the type sentence names Horizon, so Motorsport and BeamNG need no skip. |
-| 10 | AWD Centre Diff | `drivetrain`, `output` | `drive.powerSplit` / `.frontExit`, `out.diff.recCenter`, `out.card.center` | open | POWER SPLIT, CENTRE SPLIT recommendation and → USE, FRONT AXLE EXIT. Skipped unless the layout is AWD; on a Sport diff the absent note says to pick another Diff Type. |
-| 11 | Reading the Figures | `output` | `out.card.springs` / `.dampers` / `.suspF` / `.suspR` | close | The smaller figures beside each value, which the solver worked out (AUTO leaves out what only repeats a setting); each card's header and balance line; FIGURES in the LAYOUT panel. `bng` drops the balance line, which BeamNG's cards don't have. |
-| 12 | VISUALS | `visuals` | `visuals.ride` / `.dynamics` / `.sag` | | The VISUALS view (a tab on a phone): RIDE · ROLL · DAMPING, DYNAMICS, SAG vs LOAD, ALIGNMENT; fold a group, or PIN it. |
-| 13 | Handling Balance Bar | `balance-bar` | `bar.head` / `.main` / `.legend` | close | The three-phase headline in words; the CAR tick, SPR, ARB and ALIGN, the MID tick; tap for the rows. |
-| 14 | Entry & Exit Lanes | `balance-bar` | `bar.lanes` | close | The ENTRY / EXIT lanes INT adds, off MID, toe included; where each ends is that phase. |
-| 15 | Make It Yours | `toolbar` | `tb.layout` | | LAYOUT… under ⋯ (or ✎ on the jump bar): what shows, order, MY CONTROLS, HOLD; per level and game; points to the panel's own ? GUIDE (the [Layouts guide](#layouts-guide)). Holds ⋯ open. |
-| 16 | Garage & Sharing | `garage` | `garage.save` / `.search` / `.list` | close | CHASSIS / BUILD / CAR saves, LOAD CHASSIS / LOAD BUILD, notes and tags, and SHARE (codes, part-by-part loading, garage backup). One step where there were three. |
+| 7 | Audit with LANDING | `damping` | `dampers.bumpMode` / `.landing` / `.table` | | The Catch row reads the drop your bump already absorbs; LANDING (which opens on that drop) works back from a target drop to the ζ it needs. ⚠ MAX or far above your bump points at the springs; returning to BUMP RATIO keeps the bump in force, so reset Drop first. Absent note until LANDING is picked (it needs RIDE HEIGHT → CG). No `bng`: nothing in it is Forza-only. |
+| 8 | Brakes | `brakes` | `brakes.stock` / `.bias` | | Brake Bias: a STABLE ↔ ROTATE shift from the recommendation; STOCK for a car without race brakes. |
+| 9 | Alignment | `alignment` | `align.mode` / `.ofsCamberF` / `.ofsCamberR` / `.ofsToeF` / `.ofsToeR` / `.ofsCaster` | | AUTO's five intent sliders and MANUAL; switching carries the numbers across. Absent note under MANUAL. `bng`: BeamNG's % sliders against its live readout. |
+| 10 | Differential | `drivetrain` | `drive.diffType` / `.exit` / `.entry` | | Horizon's diff types (Sport is accel-only), then EXIT (GRIP ↔ ROTATE) and ENTRY (STABLE ↔ LOOSE); right = more rotation; DIFF in the lanes follows. One step for every game: the type sentence names Horizon, so Motorsport and BeamNG need no skip. |
+| 11 | AWD Centre Diff | `drivetrain`, `output` | `drive.powerSplit` / `.frontExit`, `out.diff.recCenter`, `out.card.center` | open | POWER SPLIT, CENTRE SPLIT recommendation and → USE, FRONT AXLE EXIT. Skipped unless the layout is AWD; on a Sport diff the absent note says to pick another Diff Type. |
+| 12 | Reading the Figures | `output` | `out.card.springs` / `.dampers` / `.suspF` / `.suspR` | close | The smaller figures beside each value, which the solver worked out (AUTO leaves out what only repeats a setting); each card's header and balance line; FIGURES in the LAYOUT panel. `bng` drops the balance line, which BeamNG's cards don't have. |
+| 13 | VISUALS | `visuals` | `visuals.ride` / `.dynamics` / `.sag` | | The VISUALS view (a tab on a phone): RIDE · ROLL · DAMPING, DYNAMICS, SAG vs LOAD, ALIGNMENT; fold a group, or PIN it. |
+| 14 | Handling Balance Bar | `balance-bar` | `bar.head` / `.main` / `.legend` | close | The three-phase headline in words; the CAR tick, SPR, ARB and ALIGN, the MID tick; tap for the rows. |
+| 15 | Entry & Exit Lanes | `balance-bar` | `bar.lanes` | close | The ENTRY / EXIT lanes INT adds, off MID, toe included; where each ends is that phase. |
+| 16 | Make It Yours | `toolbar` | `tb.layout` | | LAYOUT… under ⋯ (or ✎ on the jump bar): what shows, order, MY CONTROLS, HOLD; per level and game; points to the panel's own ? GUIDE (the [Layouts guide](#layouts-guide)). Holds ⋯ open. |
+| 17 | Garage & Sharing | `garage` | `garage.save` / `.search` / `.list` | close | CHASSIS / BUILD / CAR saves, LOAD CHASSIS / LOAD BUILD, notes and tags, and SHARE (codes, part-by-part loading, garage backup). One step where there were three. |
 
 ### Pro <!--@tutorial pro-->
 
@@ -547,11 +548,19 @@ In BeamNG (`bng`):
 
 > Rebound ζ starts at 70% (Butterworth); Bump Ratio sets bump as a share of rebound, 40–65% typical. Damping Bias toward FRONT leaves the front relatively firmer (planted entry), toward REAR the rear (easier direction changes); DAMP in the Handling Balance ENTRY lane shows it.
 
-#### 7. Brakes
+#### 7. Audit with LANDING
+
+> The table's Catch row shows the drop your bump already absorbs. To work back, pick LANDING under BUMP MODE (it opens on that drop), drag Drop to the biggest landing this car meets and read the ζ it needs. ⚠ MAX, or far above your bump, is a spring problem. Reset Drop before BUMP RATIO: it keeps the bump in force.
+
+Absent note (shown while its controls are not on screen):
+
+> LANDING shows with RIDE HEIGHT → CG on in CHASSIS; pick it under BUMP MODE to see Drop.
+
+#### 8. Brakes
 
 > BRAKES holds Brake Bias, a shift of up to 10 points from the recommended brake bias. ROTATE moves it rearward for more rotation on the brakes, STABLE forward for a steadier entry; the BRAKES card shows the result. Set it by feel in the game. No race brakes fitted? Set Brakes to STOCK and the brakes drop out of the calculations.
 
-#### 8. Alignment
+#### 9. Alignment
 
 > ALIGNMENT starts from AUTO, recommended from your build and chassis. Each slider moves one value off it by feel: Camber F and R, Turn-in (front toe), Rear stability (rear toe) and Steering feel (caster). The box shows the number to type into the game. MANUAL takes exact values, such as an alignment already in the game; switching either way carries the numbers across.
 
@@ -563,11 +572,11 @@ Absent note (shown while its controls are not on screen):
 
 > The sliders show under AUTO; MANUAL shows the five values to type instead.
 
-#### 9. Differential
+#### 10. Differential
 
 > On Horizon, DIFF TYPE picks the differential fitted to the car (Race, Sport, Rally, Offroad or Drift): each locks differently at the same %, and Sport has no decel control. EXIT sets on-throttle behaviour (GRIP ↔ ROTATE), ENTRY lift-off and trail-braking rotation (STABLE ↔ LOOSE). Right means more rotation on both, and the DIFF in the Handling Balance ENTRY and EXIT lanes follows.
 
-#### 10. AWD Centre Diff
+#### 11. AWD Centre Diff
 
 > AWD adds POWER SPLIT under CENTRE (not with a Sport diff): more rear means more oversteer. The DIFFERENTIAL card's CENTRE SPLIT box recommends a value and → USE applies it; changing Build Type moves the split with the recommendation, keeping any nudge. AWD also gets a FRONT AXLE EXIT slider; toward PUSH adds exit understeer.
 
@@ -575,7 +584,7 @@ Absent note (shown while its controls are not on screen):
 
 > A Sport diff has no center control: pick another Diff Type to see POWER SPLIT and → USE.
 
-#### 11. Reading the Figures
+#### 12. Reading the Figures
 
 > Small figures beside each value show what the solver worked out from your sidebar: ζ and settle time on the dampers, dynamic camber, and on the springs Hz or bottom-out g, whichever you didn't set. One that would only repeat a setting is left out. Each card's header says how it was solved, its balance line what it does to entry and exit; FIGURES in the LAYOUT panel turns any figure on or off.
 
@@ -583,23 +592,23 @@ In BeamNG (`bng`):
 
 > Small figures beside each value show what the solver worked out from your sidebar: ζ and settle time on the dampers, and on the springs Hz or bottom-out g, whichever you didn't set. One that would only repeat a setting is left out. FIGURES in the LAYOUT panel turns any figure on or off.
 
-#### 12. VISUALS
+#### 13. VISUALS
 
 > VISUALS (in the header; a tab on a phone) follows the section you edit: RIDE · ROLL · DAMPING (roll split, ride Hz, bars, damping), DYNAMICS (step response, ±10% settle band), SAG vs LOAD (needs the RIDE HEIGHT CG source) and ALIGNMENT (camber against body roll). Tap a header to fold a group, or PIN it to keep it open whichever section you edit.
 
-#### 13. Handling Balance Bar
+#### 14. Handling Balance Bar
 
 > The Handling Balance bar at the bottom of the results reads each corner phase in words: ENTRY, MID and EXIT, each PUSH (understeer), NEUTRAL or LOOSE (oversteer), the furthest from neutral in bold. On the bar, the grey tick is the car on its own; SPR, ARB and ALIGN (camber) carry it to the white MID tick. Tap it for the figures and the rows behind each.
 
-#### 14. Entry & Exit Lanes
+#### 15. Entry & Exit Lanes
 
 > Below the bar, the ENTRY and EXIT lanes start from MID and stack what acts only at each end of a corner: brakes, damping and front toe on entry, the diff and rear toe on both. Where each lane ends is that phase's word in the headline.
 
-#### 15. Make It Yours
+#### 16. Make It Yours
 
 > LAYOUT…, under ⋯ (or ✎ after the section chips), picks what the sidebar, results and VISUALS show and in what order, pins controls to a MY CONTROLS section, and HOLDs settings so loads leave them alone. Each level and game keeps its own layout; hiding never changes the tune. The panel's ? GUIDE walks through it.
 
-#### 16. Garage & Sharing
+#### 17. Garage & Sharing
 
 > GARAGE (top right, or a tab on a phone) saves a CHASSIS, a BUILD or a whole CAR; LOAD CHASSIS and LOAD BUILD pair one car's chassis with another's tune, and ↩ undoes any load. Notes and tags are searchable under the save buttons. SHARE (under ⋯ on a phone) copies a tune as a code or link, loads one part by part, and backs up the garage.
 

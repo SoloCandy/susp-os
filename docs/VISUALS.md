@@ -204,7 +204,7 @@ the track can never contradict the number you type into the game.
 The bar and hollow dot turn amber when bump exceeds rebound, which is unusual enough
 to flag. The row prints `bump/rebound`.
 
-The zones are `ZETA_ZONES`, the same table the Rebound ζ and Bump ζ sliders draw their zones from, 40, 70 and 100:
+The zones are `ZETA_ZONES`, the same table the Rebound ζ slider draws its zones from, 40, 70 and 100:
 
 | Zone | Range | Label | Colour |
 |---|---|---|---|
@@ -219,10 +219,29 @@ text beside the Rebound ζ slider (FIRM, OVERDAMPED); they replaced UNDER / →B
 OVER, whose UNDER read as understeer. BOUNCY's band is too narrow for its label at the
 10-unit size, so only SOFT, FIRM and OVERDAMPED print.
 
-The sliders show all four, and mark Butterworth itself (ζ≈70.7%, a point rather than a
-region) as a BUTTERWORTH point at the 70% edge (`ZETA_REFS`).
-`tests-docs.js` fails if either slider stops passing `ZETA_ZONES`, or the Rebound slider's
-range stops matching the track's.
+The Rebound ζ slider shows all four, and marks Butterworth itself (ζ≈70.7%, a point rather
+than a region) as a BUTTERWORTH point at the 70% edge (`ZETA_REFS`, via `REBOUND_ZETA_REFS`).
+`tests-docs.js` fails if the Rebound slider stops passing `ZETA_ZONES`, or its range stops
+matching the track's.
+
+The **Bump ζ** slider (BUMP MODE → INDEPENDENT) does not use this table. These zones are
+rebound's, and they called the usual bump range BOUNCY. Bump has its own, `BUMP_ZETA_ZONES`,
+rules of thumb from the `bump-zeta` glossary entry, on the same grey ramp:
+
+| Zone | Range | Label | Colour |
+|---|---|---|---|
+| compression nearly free, bump stops take the big hits | 10–20 | COMFORT | `CAT_RAMP[0]` |
+| the common road compromise | 20–30 | ROAD | `CAT_RAMP[1]` |
+| firmer platform, still absorbing | 30–40 | SPORT | `CAT_RAMP[2]` |
+| starts pushing the body instead of using travel | 40–115 | FIRM | `CAT_RAMP[3]` |
+
+The Bump ζ slider carries no Butterworth point: that is a whole-system figure, and on a bump
+slider it read as a bump target. The text beside Bump ζ and Bump Ratio names the bump band
+(`bumpZetaBand`). `tests-docs.js` checks the table is contiguous, spans the slider's 10–115 and
+is stated here.
+
+The DAMPING ζ track itself still grades its hollow bump dot on `ZETA_ZONES`, so bump there reads
+against rebound's words. See [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 ### Ghost rings
 

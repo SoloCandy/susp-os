@@ -11,6 +11,30 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — Bump ζ has its own bands, BUMP MODE says what each mode is for, and INT audits with LANDING
+
+The Bump ζ slider used rebound's zones (`ZETA_ZONES`), which call 10–40% BOUNCY. That is the
+range bump normally lives in, and the default bump (56% of 70% rebound ≈ 39%) sat in it. It
+also marked a BUTTERWORTH point at 70%, which read as a bump target. It now draws
+`BUMP_ZETA_ZONES`, bump's own rules of thumb: 10–20 COMFORT, 20–30 ROAD, 30–40 SPORT, 40–115
+FIRM. It has no point. The text beside Bump ζ and Bump Ratio names that band instead of
+rebound's FIRM / BUTTERWORTH, and keeps ⚠ OVERDAMPED above 100% and ⚠ CROSSED. Only words and
+shading changed: every value, the solve, codes and saves are as before. A new `bump-zeta`
+glossary entry explains the bands, and the Bump ζ ⓘ links to it. The DAMPING ζ track still
+grades bump on rebound's bands (KNOWN_ISSUES.md).
+
+BUMP MODE now shows one muted line under the selector, for the mode picked, saying what that
+mode is for (`BUMP_MODE_INTENT`). The ⓘ keeps saying how it works.
+
+The INT guide gains **Audit with LANDING** after Dampers (16 → 17 steps). It points at the
+Catch row, which already reads the drop the current bump absorbs, and at LANDING, which opens on
+that drop and works back from a target drop to the ζ it needs. It is in INT, not PRO, because
+LANDING is an INT control and each guide covers only what its tier adds. A draft that read
+"LANDING at 100%" as a fixed audit was not used. At a fixed %, the solved ζ depends only on
+BOTTOM G's: about 95% for a 2 Hz road car and FLOOR for most track cars. That would have told
+nearly every car its springs or its bump were wrong. RESUME is keyed by title, so saved
+progress lands on the same step as before.
+
 ## Changed — Hz MODE is now Ride Balance
 
 The RIDE control that derives the second axle's Hz (MULTIPLIER, FLAT RIDE, INDEPENDENT, SHARED,

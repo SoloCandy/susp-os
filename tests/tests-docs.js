@@ -657,16 +657,23 @@ const ZETA_ZONES = (() => {
   return [...m[1].matchAll(/\[(\d+),(\d+),(?:'[^']*'|\w+(?:\[\d+\])?),'([^']*)'\]/g)].map(z => [+z[1], +z[2], z[3]]);
 })();
 
+const BUMP_ZETA_ZONES = (() => {
+  const m = /const BUMP_ZETA_ZONES=\[([^;]*)\];/.exec(SRC_NC);
+  if (!m) throw new Error('cannot find BUMP_ZETA_ZONES in index.html');
+  return [...m[1].matchAll(/\[(\d+),(\d+),(?:'[^']*'|\w+(?:\[\d+\])?),'([^']*)'\]/g)].map(z => [+z[1], +z[2], z[3]]);
+})();
+
 check('graded sliders read the shared zone tables, never a literal copy', () => {
   const problems = [];
-  for (const [label, table] of [['}Rebound ζ<', 'ZETA_ZONES'], ['"Bump ζ"', 'ZETA_ZONES'],
+  for (const [label, table] of [['}Rebound ζ<', 'ZETA_ZONES'], ['"Bump ζ"', 'BUMP_ZETA_ZONES'],
                                 ['"Settle Target"', 'SETTLE_ZONES'], ['}Bump Ratio<', 'BUMP_RATIO_ZONES']]) {
     const s = sliderBlock(label);
     if (s.bands !== table) problems.push(`${label} slider bands ${s.bands ?? 'missing'}, expected ${table}`);
   }
-  if (!/bands=\{ZETA_ZONES\} refs=\{REBOUND_ZETA_REFS\}/.test(sliderBlock('}Rebound ζ<').raw)
-      || !/bands=\{ZETA_ZONES\} refs=\{ZETA_REFS\}/.test(sliderBlock('"Bump ζ"').raw))
-    problems.push('Rebound ζ / Bump ζ no longer mark their points with REBOUND_ZETA_REFS / ZETA_REFS');
+  if (!/bands=\{ZETA_ZONES\} refs=\{REBOUND_ZETA_REFS\}/.test(sliderBlock('}Rebound ζ<').raw))
+    problems.push('Rebound ζ no longer marks its points with REBOUND_ZETA_REFS');
+  // Bump ζ has bump's own bands and no Butterworth point, which read as a bump target there.
+  if (/\brefs=/.test(sliderBlock('"Bump ζ"').raw)) problems.push('Bump ζ marks points again (it carries no refs)');
   if (!/const REBOUND_ZETA_REFS=\[\{value:Math\.ceil\(SETTLE_KNEE_ZETA\)[^\]]*\.\.\.ZETA_REFS\]/.test(SRC_NC))
     problems.push('REBOUND_ZETA_REFS no longer puts FASTEST SETTLE at ceil(SETTLE_KNEE_ZETA) plus ZETA_REFS');
   if ((SRC_NC.match(/bands=\{HZ_ZONES\}/g) || []).length < 2) problems.push('Ride Stiffness sliders no longer pass bands={HZ_ZONES}');
@@ -703,12 +710,25 @@ check('DAMPING ζ track zones are contiguous and span the Rebound ζ slider', ()
   return problems.length === 0 || problems.join('; ');
 });
 
+check('Bump ζ zones are contiguous and span the Bump ζ slider', () => {
+  const problems = [];
+  if (BUMP_ZETA_ZONES.length < 2) problems.push(`only ${BUMP_ZETA_ZONES.length} zone(s) parsed`);
+  for (let i = 1; i < BUMP_ZETA_ZONES.length; i++)
+    if (BUMP_ZETA_ZONES[i][0] !== BUMP_ZETA_ZONES[i - 1][1]) problems.push(`BUMP_ZETA_ZONES has a gap/overlap at ${BUMP_ZETA_ZONES[i][0]}`);
+  const b = sliderBlock('"Bump ζ"');
+  if (BUMP_ZETA_ZONES.length && (BUMP_ZETA_ZONES[0][0] !== b.min || BUMP_ZETA_ZONES.at(-1)[1] !== b.max))
+    problems.push(`BUMP_ZETA_ZONES span ${BUMP_ZETA_ZONES[0][0]}–${BUMP_ZETA_ZONES.at(-1)[1]} vs slider ${b.min}–${b.max}`);
+  return problems.length === 0 || problems.join('; ');
+});
+
 check('VISUALS.md states the ζ zones, the settle band and the ARB bands the code draws', () => {
   const md = doc['VISUALS.md'];
   if (!md) return 'docs/VISUALS.md missing';
   const problems = [];
   for (const [a, b, lbl] of ZETA_ZONES)
     if (!md.includes(`${a}–${b}`) || !md.includes(lbl)) problems.push(`ζ zone ${lbl} ${a}–${b}`);
+  for (const [a, b, lbl] of BUMP_ZETA_ZONES)
+    if (!md.includes(`${a}–${b}`) || !md.includes(lbl)) problems.push(`bump ζ zone ${lbl} ${a}–${b}`);
   const env = /const SETTLE_ENV=([\d.]+)/.exec(SRC_NC);
   if (!env) problems.push('cannot find SETTLE_ENV');
   else if (!md.includes(`±${Math.round(+env[1] * 100)}%`)) problems.push(`settle band ±${+env[1] * 100}%`);
@@ -1202,6 +1222,7 @@ const HINT_SRC = (() => {
     ['const tips=uiMode', ';'],                                                 // RESPONSE tips
     ['const arbCaveat=', ';'], ['const alignPrefix=', ';'],                     // BeamNG suspension/alignment
     ['detail:', ','],                                                           // FIT? badge details
+    ['const BUMP_MODE_INTENT=', ';'],                                           // BUMP MODE intent lines
   ];
   for (const [a, stop] of ANCHORS) {
     let n = 0;
