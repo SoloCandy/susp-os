@@ -315,7 +315,7 @@ The Balance Guide RANGE band is a grip-margin band about GRIP TARGET
 at-limit balance whatever the chassis's own lean. On a tail-heavy car that means a
 large move away from natural toward the front: at 38% front on `DEF_CH` natural is
 0.595 and the STREET band 0.331–0.362. ARB MECH bottoms out near 0.465 there and
-Hz MECH near 0.417; only CO-SOLVE reaches the band, by dropping the rear springs to
+RIDE BALANCE MECH near 0.417; only CO-SOLVE reaches the band, by dropping the rear springs to
 about 1.1 Hz. The bands are what the grip model says those builds want, so the
 limit is reach, not direction — the old gap-fraction band avoided it only by
 leaving most of the natural oversteer in place, which is what ranked its builds
@@ -495,7 +495,7 @@ knows about them.
 ## Open — a guide step's spots can be absent, or off screen
 
 A tutorial step's `spot` list names parts that only render in some modes, layouts or games:
-the Balance Target controls need MECH, CO-SOLVE or Hz MECH, the track widths disappear once
+the Balance Target controls need MECH, CO-SOLVE or RIDE BALANCE MECH, the track widths disappear once
 NAT BAL is measured, and Forza and BeamNG have different output cards. An absent spot is
 skipped, and with none left the step lights its whole zone as before spots, so the card never
 points at nothing. A step whose controls hang on a mode carries an `absent` note saying how to
@@ -557,6 +557,32 @@ choice of `v` is arbitrary and the control would only relabel the number. It wou
 duplicate EQUAL FORCE, which already balances damping by `ζ·m·Hz`. LANDING gives the speed
 a meaning (the landing speed from a drop height), so force comes out as a result on the
 Catch row's tooltip instead of being typed in.
+
+## Open — the DAMPING ζ track grades its bump dot on rebound's bands
+
+The Bump ζ slider has bump's own zones (`BUMP_ZETA_ZONES`: COMFORT / ROAD / SPORT / FIRM), but
+the DAMPING ζ track in VISUALS → RIDE · ROLL · DAMPING draws both dots over `ZETA_ZONES`, so
+the default 39% bump sits in BOUNCY there and SPORT on the slider. That doesn't affect the
+values, only the words. The track is one row for both strokes, and giving bump its own scale
+needs a second row. That is the first of three bump-visuals ideas left for a plan of their own:
+
+1. Split the track into a REBOUND ζ row and a BUMP ζ row, the bump row on `BUMP_ZETA_ZONES`.
+2. A LANDING view on DYNAMICS. Today the trace starts displaced, so its first stroke is
+   rebound and bump only acts on the overshoot. It would start at rest with a landing's speed
+   √(2g·drop), so the first stroke is bump, and draw it against the bump-stop line.
+3. A catch curve: peak compression against drop % for the current bump ζ, marking the
+   bump-stop line, the LANDING target and each axle's Catch-row figure.
+
+## Considered and rejected — a wheel-hop figure for bump ζ
+
+A draft of the `bump-zeta` glossary entry said a bump ζ of 39% is "roughly 0.65–0.75 against
+wheel hop", as the reason bump never needs big numbers. It was left out. The app models no
+unsprung mass or tyre rate, so it can't compute that figure or show it. The figure isn't general
+either: a quarter-car estimate, ζ_wheel / ζ_body = √(k·m_s / ((k + k_t)·m_u)), gives about
+0.9–1.3 on a road car (2 Hz, sprung/unsprung mass ≈ 8, tyre rate ≈ 8× wheel rate). It only
+reaches about 1.8 on a stiff, roughly 3 Hz track car. The entry explains bump sitting below
+rebound with the bump/rebound ratio and the mean of the two strokes instead, both of which the
+app does compute. Don't put a wheel-hop number back without an unsprung model to back it.
 
 ## Considered and rejected — putting bump damping into the RESPONSE bar
 

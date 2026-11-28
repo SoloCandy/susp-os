@@ -70,7 +70,7 @@ front/rear differences, and compresses them more the stiffer the suspension:
 the stiffer spring stops being the soft link.
 
 The evidence, from a far-offset sweep with the springs doing all the work
-(Rear Hz MECH, ARB 1/1): on the MX-5 Cup the game moved only **0.70** of the
+(RIDE BALANCE MECH, ARB 1/1): on the MX-5 Cup the game moved only **0.70** of the
 predicted shift at 2.5 Hz, **0.675** at 3.0 Hz and **~0.61** at 3.5 Hz — a
 straight line at each Hz, flattening with stiffness. A constant ratio and a
 fixed extra stiffness (which would make the ratio *rise* with Hz) were both
@@ -1039,8 +1039,8 @@ frequency (dispatch lives in `feelToPhysics`):
   helper, so the share it picks is judged against the bars `computeTune` will produce.
   When the target is still out of reach, the `mechBalClamped` warning (`mechReachNote`) names
   the cause: which bar is at its click ceiling, or which bar is at its floor with those springs
-  already past the target. It then gives the spring-side fix (RIDE multiplier, Hz MECH, or
-  Spring Share under CO-SOLVE) and, for a floor, the budget control of the active stiffness mode.
+  already past the target. It then gives the spring-side fix (RIDE multiplier, RIDE BALANCE MECH,
+  or Spring Share under CO-SOLVE) and, for a floor, the budget control of the active stiffness mode.
 
   **Auto Spring Share** (`fe.springShareAuto`, the default) picks `S`
   itself instead of taking it from the slider: `resolveCoSolveSpringShare`
@@ -1372,8 +1372,8 @@ at-limit balance instead of a share of their own lean: at 62% front STREET moved
 from 0.459–0.521 to 0.537–0.567, at 38% from 0.463–0.524 to 0.331–0.362.
 
 **Reach.** On a strongly rear-biased car the bands ask for a lot of front roll
-stiffness. At 38% front on `DEF_CH`, ARB MECH bottoms out near 0.465 and Hz MECH
-near 0.417; CO-SOLVE reaches the 0.33–0.36 STREET band by dropping the rear
+stiffness. At 38% front on `DEF_CH`, ARB MECH bottoms out near 0.465 and RIDE
+BALANCE MECH near 0.417; CO-SOLVE reaches the 0.33–0.36 STREET band by dropping the rear
 springs to about 1.1 Hz. Measured in-game, though, GRIP TARGET is not where the game
 is neutral, and on a rear-heavy car it is far too low, so much of that move is the
 model's error ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)). Where a margin is beyond the grip model altogether,

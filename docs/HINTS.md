@@ -499,6 +499,16 @@ Settle Target" under SETTLE TIME and "Rebound ζ" under CHARACTER:
 
 > BUMP RATIO: set bump damping as a percentage of rebound ζ, so the two strokes stay linked.
 
+**BUMP MODE intent line** (always visible under the selector, the picked mode's only;
+`BUMP_MODE_INTENT`): what each mode is *for*, while the ⓘ above says how it works. BUMP RATIO,
+INDEPENDENT, then LANDING:
+
+> The everyday choice: bump stays a set share of rebound, so retuning rebound carries bump along.
+
+> For a bump the ratio cannot give, such as soft bump under firm rebound: set bump ζ yourself.
+
+> For cars that leave the ground: bump sized to catch a fall you set. The ζ it needs is also a check on your springs.
+
 **Bump Ratio:**
 
 > Bump damping as a percentage of rebound. Lower = softer over sharp hits, more compliant on rough roads; higher = more consistent between strokes. 40–65% is typical.
