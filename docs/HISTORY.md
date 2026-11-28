@@ -46,6 +46,10 @@ finds it. The PRO guide step Hz MODE MECH is now RIDE BALANCE MECH. A RESUME sav
 title falls back to its saved index, which is the same step, and `TUT_V1_TITLES` carries the new
 title, so a v1 migration still lands there too.
 
+The rename first missed three glossary entries (Mech Balance, CHASSIS and Output Warnings), the
+README's PRO feature list and a few docs, which still said Hz MECH. They now say RIDE BALANCE
+MECH. Only the two "formerly Hz MODE" notes keep the old name, on purpose.
+
 ## Changed — the phone INPUTS view shows springs and bars in the balance bar
 
 While you edited on a phone, the balance bar's headline stayed in view and updated live, but the

@@ -399,7 +399,7 @@ Welcome card and live in the glossary.
 | 4 | Mech Balance Target | `balance-target` | `balance.targetNat` / `.guide` | | Offset from NAT, start inside the Balance Guide's range. Absent note while nothing solves toward the target. `bng`: Mech Balance is the app's figure there. |
 | 5 | Balance Target Mode | `balance-target` | `balance.targetMode` / `.offset` / `.targetAbs` / `.exitLoad` | | NATURAL / RANGE / GRIP / PHASE / MANUAL, Balance Offset. Same absent condition as step 4. |
 | 6 | PRO ARB Balance Modes | `arb` | `arb.balMode` / `.springShare` / `.mechSplit` / `.coSolveSplit` / `.coSolveCorr` | | CHASSIS, MECH, CO-SOLVE; Spring Share; unreachable targets flagged. Absent note until MECH or CO-SOLVE is picked. |
-| 7 | RIDE BALANCE MECH | `feel` | `ride.hzMode` | | Hz MECH, and the two modes that ignore it. It spotlit RIDE, BALANCE and VISUALS at once, which ran off the screen. |
+| 7 | RIDE BALANCE MECH | `feel` | `ride.hzMode` | | RIDE BALANCE MECH, and the two modes that ignore it. It spotlit RIDE, BALANCE and VISUALS at once, which ran off the screen. |
 | 8 | Brake Bias Centre | `brakes` | `brakes.centre` / `.decel` / `.entryTarget` / `.entryBrk` | | Centre REC / GRIP / ENTRY; ENTRY BRK in the sidebar and on the BRAKES card; the card's GRIP figure. |
 | 9 | Manual Differential | `drivetrain` | `drive.diffMode` / `.splitMode` and the seven `drive.man*` | | MANUAL lock % fields (AWD adds front, rear and Centre Split); Split Mode's SOLVE EXIT in AUTO. Absent note until the diff is MANUAL. |
 | 10 | Handling Balance Expanded | `balance-bar` | `bal.tip` / `.rows`, `bar.phase` | | Opens the expanded panel. Grip-margin % by phase (ENTRY / MID / EXIT) and what each phase adds; tips. |

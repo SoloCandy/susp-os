@@ -315,7 +315,7 @@ The Balance Guide RANGE band is a grip-margin band about GRIP TARGET
 at-limit balance whatever the chassis's own lean. On a tail-heavy car that means a
 large move away from natural toward the front: at 38% front on `DEF_CH` natural is
 0.595 and the STREET band 0.331–0.362. ARB MECH bottoms out near 0.465 there and
-Hz MECH near 0.417; only CO-SOLVE reaches the band, by dropping the rear springs to
+RIDE BALANCE MECH near 0.417; only CO-SOLVE reaches the band, by dropping the rear springs to
 about 1.1 Hz. The bands are what the grip model says those builds want, so the
 limit is reach, not direction — the old gap-fraction band avoided it only by
 leaving most of the natural oversteer in place, which is what ranked its builds
@@ -495,7 +495,7 @@ knows about them.
 ## Open — a guide step's spots can be absent, or off screen
 
 A tutorial step's `spot` list names parts that only render in some modes, layouts or games:
-the Balance Target controls need MECH, CO-SOLVE or Hz MECH, the track widths disappear once
+the Balance Target controls need MECH, CO-SOLVE or RIDE BALANCE MECH, the track widths disappear once
 NAT BAL is measured, and Forza and BeamNG have different output cards. An absent spot is
 skipped, and with none left the step lights its whole zone as before spots, so the card never
 points at nothing. A step whose controls hang on a mode carries an `absent` note saying how to

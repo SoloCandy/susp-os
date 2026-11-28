@@ -426,7 +426,7 @@ depends on the tier.
   or view (`visualsPanel`), present only while VISUALS is shown.
 - **PRO** adds `zone-balance-target`, and unlocks extra
   controls inside the shared sections (CHASSIS geometry, ARB MECH/CO-SOLVE,
-  Hz MECH mode). PRO's CHASSIS is grouped by data source with
+  RIDE BALANCE MECH). PRO's CHASSIS is grouped by data source with
   `SrcHead` headers, and holds the MEASURE NAT BAL entry point under FROM THE
   GAME; `zone-balance-target` keeps only the ARB SCALE RE-MEASURE flag.
 - **INT and PRO**: `zone-layout` — the LAYOUT panel (`LayoutPanel`), present only while it is open.
