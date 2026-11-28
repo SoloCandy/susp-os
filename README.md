@@ -54,7 +54,7 @@ The result is a tune that starts from a principled baseline rather than trial-an
 
 **VISUALS.** The header's VISUALS button (a tab on a phone) opens every readout and graph: a column between the inputs and the tune on a wide screen, a view that swaps with the tune cards on a narrower one. Its groups open and close with their sidebar sections (ANTI-ROLL BARS, RIDE, DAMPERS and the rest), and PIN keeps one open:
 - **DNA MATCH** — only while a Vehicle DNA is linked: each axis's target against the tune's current value.
-- **RIDE · ROLL · DAMPING** — the front/rear roll-stiffness split (springs vs ARBs, with NAT and target ticks), body roll and ARB share, then ride Hz, ARB and bump/rebound damping on one shared scale per quantity.
+- **RIDE · ROLL · DAMPING** — the front/rear roll-stiffness split (springs vs ARBs, with NAT and target ticks), body roll and ARB share, then ride Hz, ARB, and rebound and bump ζ on one shared scale per quantity (bump graded on its own bands, with each axle's rebound marked beside it).
 - **DYNAMICS** — a damped step response per axle with a ±10% settle band, settle-time marker and first-neutral-crossing ring, all measured off the drawn curve.
 - **SAG** — sag vs load, when RIDE HEIGHT → CG is active.
 - **ALIGNMENT** — Forza modes: camber against body roll with the build's target, and each alignment value on its range beside AUTO's.

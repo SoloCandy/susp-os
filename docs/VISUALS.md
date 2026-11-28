@@ -175,7 +175,7 @@ One horizontal bar, front on the left and rear on the right.
 Reading it: a divide to the right of the green tick means more front roll stiffness
 than targeted (toward understeer); to the left, toward oversteer.
 
-### The three tracks (`VisSuspTracks` over `VisTrack`)
+### The four tracks (`VisSuspTracks` over `VisTrack`)
 
 Each track has two rows, F then R, on one shared scale. The zone bands are drawn at
 opacity 0.28, and a band's label is printed under the track when the band is at
@@ -186,7 +186,8 @@ edge is the same value in the unit the output card uses.
 |---|---|---|---|
 | RIDE Hz | `HZ_MIN`–`HZ_MAX` | SOFT / ROAD / FIRM / RACE, from `HZ_BANDS` and `HZ_BAND_COLS` (`CAT_RAMP`, darkest grey to lightest), the same edges as the Ride Stiffness readout | `R/F ×ratio`, amber when `physics.rearHzClamped` |
 | ARB | 0 to the game's click ceiling (`lim.arb`) | 50%, 75% and 90% of the ceiling: grey, lighter grey, then amber for the last 10% | `of {ceiling}`, amber when either bar is past 88% |
-| DAMPING ζ | 10–200 %, the Rebound ζ slider's range | see below | `B/R f% · r%`, amber when bump crosses above rebound |
+| REBOUND ζ | 10–200 %, the Rebound ζ slider's range | `ZETA_ZONES`, see below | none |
+| BUMP ζ | the same 10–200 %, shared with REBOUND ζ | `BUMP_ZETA_ZONES`, see below | `B/R f% · r%`, amber when bump crosses above rebound |
 
 **RIDE Hz.** `tune.fHz` / `tune.rHz`. The rear dot goes amber with the summary when
 `physics.rearHzClamped` is set — which flags the *derived* axle, so under a REAR ride
@@ -199,12 +200,20 @@ and the amber warning are then suppressed, because they would imply a limit that
 doesn't exist, and the printed values are the N/m that `arbOut` gives the ARB card, so
 the track can never contradict the number you type into the game.
 
-**DAMPING ζ.** `physics.zetaF`/`zetaR` (rebound) and `physics.bumpZetaF`/`bumpZetaR`
-(bump). The filled dot is rebound; the **hollow** dot is bump, joined to it by a bar.
-The bar and hollow dot turn amber when bump exceeds rebound, which is unusual enough
-to flag. The row prints `bump/rebound`.
+**REBOUND ζ and BUMP ζ.** `physics.zetaF`/`zetaR` (rebound) and `physics.bumpZetaF`/`bumpZetaR`
+(bump), on two tracks that are one hideable part (`visuals.ride.damp`, the id the single
+DAMPING ζ track had, so stored layouts carry over untouched). Both run 10–200%, so a bump dot sits
+straight below where the same value would sit on REBOUND ζ. The BUMP ζ track also rings each
+axle's rebound (a ghost ring in that row's colour), so bump below rebound still reads across, as
+it did when one track held both dots. When bump exceeds rebound, which is unusual enough to flag,
+that row's dot and text and the header turn amber. REBOUND ζ prints the value; BUMP ζ prints the
+value and its band (`39 SPORT`, from `bumpZetaBand`), because bump's 10-unit bands are too
+narrow on this axis for the track's own labels: only FIRM prints under it.
 
-The zones are `ZETA_ZONES`, the same table the Rebound ζ slider draws its zones from, 40, 70 and 100:
+Until this split there was one DAMPING ζ track, rebound filled and bump hollow, joined by a bar,
+both on rebound's zones, so the default 39% bump read BOUNCY here and SPORT on the Bump ζ slider.
+
+REBOUND ζ's zones are `ZETA_ZONES`, the same table the Rebound ζ slider draws its zones from, 40, 70 and 100:
 
 | Zone | Range | Label | Colour |
 |---|---|---|---|
@@ -224,24 +233,23 @@ than a region) as a BUTTERWORTH point at the 70% edge (`ZETA_REFS`, via `REBOUND
 `tests-docs.js` fails if the Rebound slider stops passing `ZETA_ZONES`, or its range stops
 matching the track's.
 
-The **Bump ζ** slider (BUMP MODE → INDEPENDENT) does not use this table. These zones are
-rebound's, and they called the usual bump range BOUNCY. Bump has its own, `BUMP_ZETA_ZONES`,
-rules of thumb from the `bump-zeta` glossary entry, on the same grey ramp:
+The **Bump ζ** slider (BUMP MODE → INDEPENDENT) and the BUMP ζ track do not use this table.
+These zones are rebound's, and they call the usual bump range BOUNCY. Bump has its own,
+`BUMP_ZETA_ZONES`, rules of thumb from the `bump-zeta` glossary entry, on the same grey ramp:
 
 | Zone | Range | Label | Colour |
 |---|---|---|---|
 | compression nearly free, bump stops take the big hits | 10–20 | COMFORT | `CAT_RAMP[0]` |
 | the common road compromise | 20–30 | ROAD | `CAT_RAMP[1]` |
 | firmer platform, still absorbing | 30–40 | SPORT | `CAT_RAMP[2]` |
-| starts pushing the body instead of using travel | 40–115 | FIRM | `CAT_RAMP[3]` |
+| starts pushing the body instead of using travel | 40–200 | FIRM | `CAT_RAMP[3]` |
 
 The Bump ζ slider carries no Butterworth point: that is a whole-system figure, and on a bump
 slider it read as a bump target. The text beside Bump ζ and Bump Ratio names the bump band
-(`bumpZetaBand`). `tests-docs.js` checks the table is contiguous, spans the slider's 10–115 and
-is stated here.
-
-The DAMPING ζ track itself still grades its hollow bump dot on `ZETA_ZONES`, so bump there reads
-against rebound's words. See [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+(`bumpZetaBand`). FIRM runs to 200 so the table spans the BUMP ζ track; the slider clips it to
+its own 10–115, as `SliderTrack` does any table. `tests-docs.js` checks the table is contiguous,
+covers the slider, spans the track, that the track shares REBOUND ζ's axis, and that the table is
+stated here.
 
 ### Ghost rings
 

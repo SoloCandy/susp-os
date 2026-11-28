@@ -695,14 +695,14 @@ check('the stated fastest-settle ζ matches SETTLE_ENV', () => {
   return miss.length === 0 || `knee ${fig} (marker ${step}) not stated in: ${miss.join(', ')}`;
 });
 
-check('DAMPING ζ track zones are contiguous and span the Rebound ζ slider', () => {
+check('REBOUND ζ track zones are contiguous and span the Rebound ζ slider', () => {
   const problems = [];
   for (let i = 1; i < ZETA_ZONES.length; i++)
     if (ZETA_ZONES[i][0] !== ZETA_ZONES[i - 1][1]) problems.push(`ZETA_ZONES has a gap/overlap at ${ZETA_ZONES[i][0]}`);
   // The track spans the Rebound slider's full range, so every reachable ζ lands on it.
   const reb = sliderBlock('}Rebound ζ<');
-  const track = /<VisTrack title="DAMPING ζ" lo=\{(\d+)\} hi=\{(\d+)\}/.exec(SRC_NC);
-  if (!track) problems.push('cannot find the DAMPING ζ VisTrack');
+  const track = /<VisTrack title="REBOUND ζ" lo=\{(\d+)\} hi=\{(\d+)\}/.exec(SRC_NC);
+  if (!track) problems.push('cannot find the REBOUND ζ VisTrack');
   else if (+track[1] !== reb.min || +track[2] !== reb.max)
     problems.push(`track ${track[1]}–${track[2]} vs Rebound ζ slider ${reb.min}–${reb.max}`);
   if (ZETA_ZONES[0][0] !== reb.min || ZETA_ZONES.at(-1)[1] !== reb.max)
@@ -710,14 +710,24 @@ check('DAMPING ζ track zones are contiguous and span the Rebound ζ slider', ()
   return problems.length === 0 || problems.join('; ');
 });
 
-check('Bump ζ zones are contiguous and span the Bump ζ slider', () => {
+// Bump ζ zones serve two places: the Bump ζ slider (10-115, which clips the table) and the BUMP ζ
+// track, which shares REBOUND ζ's 10-200 axis so the two tracks' dots line up.
+check('Bump ζ zones are contiguous, start at the Bump ζ slider and span the shared BUMP ζ track', () => {
   const problems = [];
   if (BUMP_ZETA_ZONES.length < 2) problems.push(`only ${BUMP_ZETA_ZONES.length} zone(s) parsed`);
   for (let i = 1; i < BUMP_ZETA_ZONES.length; i++)
     if (BUMP_ZETA_ZONES[i][0] !== BUMP_ZETA_ZONES[i - 1][1]) problems.push(`BUMP_ZETA_ZONES has a gap/overlap at ${BUMP_ZETA_ZONES[i][0]}`);
   const b = sliderBlock('"Bump ζ"');
-  if (BUMP_ZETA_ZONES.length && (BUMP_ZETA_ZONES[0][0] !== b.min || BUMP_ZETA_ZONES.at(-1)[1] !== b.max))
-    problems.push(`BUMP_ZETA_ZONES span ${BUMP_ZETA_ZONES[0][0]}–${BUMP_ZETA_ZONES.at(-1)[1]} vs slider ${b.min}–${b.max}`);
+  const lo = BUMP_ZETA_ZONES[0]?.[0], hi = BUMP_ZETA_ZONES.at(-1)?.[1];
+  if (lo !== b.min || !(hi >= b.max)) problems.push(`BUMP_ZETA_ZONES span ${lo}–${hi} does not cover the Bump ζ slider ${b.min}–${b.max}`);
+  const bt = /<VisTrack title="BUMP ζ" lo=\{(\d+)\} hi=\{(\d+)\} bands=\{(\w+)\}/.exec(SRC_NC);
+  const rt = /<VisTrack title="REBOUND ζ" lo=\{(\d+)\} hi=\{(\d+)\}/.exec(SRC_NC);
+  if (!bt) problems.push('cannot find the BUMP ζ VisTrack');
+  else {
+    if (bt[3] !== 'BUMP_ZETA_ZONES') problems.push(`BUMP ζ track bands ${bt[3]}, expected BUMP_ZETA_ZONES`);
+    if (rt && (bt[1] !== rt[1] || bt[2] !== rt[2])) problems.push(`BUMP ζ track ${bt[1]}–${bt[2]} vs REBOUND ζ ${rt[1]}–${rt[2]}: the axis is shared`);
+    if (+bt[1] !== lo || +bt[2] !== hi) problems.push(`BUMP_ZETA_ZONES span ${lo}–${hi} vs BUMP ζ track ${bt[1]}–${bt[2]}`);
+  }
   return problems.length === 0 || problems.join('; ');
 });
 

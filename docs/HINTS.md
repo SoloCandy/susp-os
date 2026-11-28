@@ -600,9 +600,11 @@ their ⓘ says.
 
 > Front and rear ARB clicks from 0 to the game's ceiling. Bands mark 50 / 75 / 90% of it; a dot turns amber past 88%.
 
-**DAMPING ζ:**
+**REBOUND ζ** and **BUMP ζ** (one part, two tracks on a shared 10–200% scale):
 
-> Rebound (filled dot) and bump (hollow dot) damping ratio per axle, 10–200%. Bump normally sits below rebound; the bar turns amber if it crosses above.
+> Rebound damping ratio per axle, 10–200%: BOUNCY below 40, SOFT to 70, FIRM to 100, OVERDAMPED beyond.
+
+> Bump damping ratio per axle on the same scale, graded on bump's own bands. The ring is that axle's rebound; the dot turns amber if bump crosses above it.
 
 **DYNAMICS:**
 

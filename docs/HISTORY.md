@@ -11,6 +11,18 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — the DAMPING ζ track is now REBOUND ζ and BUMP ζ
+
+After the Bump ζ slider got bump's own bands, VISUALS still drew bump as a hollow dot on the one
+DAMPING ζ track, over rebound's zones. So the default 39% bump read SPORT on the slider and BOUNCY
+in VISUALS. The track is now two, one hideable part (`visuals.ride.damp`, unchanged, so layouts
+carry over) on one 10–200% axis. REBOUND ζ keeps rebound's bands. BUMP ζ uses `BUMP_ZETA_ZONES`,
+names each value's band in its row text (`39 SPORT`), and rings each axle's rebound, so bump
+below rebound still reads across. The amber "bump above rebound" flag moved onto the bump row,
+where it is a statement about bump. `BUMP_ZETA_ZONES`' FIRM now runs to 200 to span the track; the
+Bump ζ slider clips it at 115, so the slider looks as it did. `VisTrack`'s `v2` second marker,
+used only by the old track, is gone. Display only: no value, code or save changed.
+
 ## Changed — Bump ζ has its own bands, BUMP MODE says what each mode is for, and INT audits with LANDING
 
 The Bump ζ slider used rebound's zones (`ZETA_ZONES`), which call 10–40% BOUNCY. That is the
