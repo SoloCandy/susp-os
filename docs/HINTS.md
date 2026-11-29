@@ -845,7 +845,11 @@ DAMPERS, on the suspension mode line above the suspension cards (INT+). By card:
 Lock tags are OFF, LOW, MEDIUM, HIGH and MAX.
 
 **Output figures** — which row figures show follows the layout's FIGURES settings (CODE_MAP,
-Output figures): under AUTO a figure that only repeats a sidebar setting is left out. Beyond the
+Output figures): under AUTO a figure that only repeats a sidebar setting is left out, and each
+tier has its own defaults on top. BEG always shows Hz, the rear's ratio, rebound ζ and bump
+`% of reb`, and leaves out the roll shares, settle times, dynamic camber, caster's steer camber
+and `acts like`; INT leaves out the roll shares, bump settle time and caster's steer camber, which
+PRO shows. Beyond the
 ones above: Hz (`{n} Hz`), bottom-out g (`{n} g`), the rear's `R/F ×{ratio}`, `sag {length}`
 (off in AUTO); rebound `{n}s settle` and `{n}% ζ`, bump `{n}s settle`, `{n}% of reb` and `{n}% ζ`,
 `{n}% force` and `catch {n}%` (both off in AUTO); BRAKES `centre {n}%` (left out while it equals
@@ -863,7 +867,10 @@ and alignment, a direction (`ENTRY → OS`). ANTI-ROLL BARS adds `front roll sti
 
 **Layout panel, TUNE tab, FIGURES** — each card's figures with AUTO / ON / OFF, and ALL AUTO:
 
-> The smaller numbers beside each value. AUTO shows what the solver works out from your settings and leaves out what only repeats one; ON and OFF fix a figure either way.
+> The smaller numbers beside each value. AUTO shows what the solver works out from your settings, leaves out what only repeats one, and keeps a few for the next level; ON and OFF fix a figure either way.
+
+A figure this tier's AUTO leaves out is tagged `· off in AUTO · {TIER} shows it`, naming the first
+tier up whose AUTO shows it (`outFigAutoFrom`); a `def:false` figure reads `· off in AUTO`.
 
 **RECOMMENDED / CENTRE SPLIT** (INT+) — RECOMMENDED shows in Horizon only, the one game with a
 diff type to pick. While the diff type or centre split differs from the

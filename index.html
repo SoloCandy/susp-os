@@ -4621,36 +4621,41 @@ const repairOutOrder=o=>({forza:repairOrderList(o?.forza,OUT_ORDER_DEF.forza),be
 // map overrides AUTO per figure: 'always' or 'never', front and rear together. Keys are permanent,
 // like HIDE_ITEMS ids. card: the Forza card it sits on (BeamNG draws the row figures too).
 // forza: drawn on the Forza cards only. tiers: only those tiers draw it.
+// auto: a tier's own AUTO for the figure, 'always' or 'never', in place of the kind rule. It is
+// how each tier's output is pitched: BEG (no layout of its own) keeps Hz, ζ and the two ratios,
+// whatever set them, and drops the roll shares, settle times and the rest; INT drops a few that
+// PRO shows. A layout's ON / OFF still wins, and the panel says which tier's AUTO shows a figure
+// this one leaves out (outFigAutoFrom), so a hidden figure points at the next tier.
 const OUT_FIGS=[
-  {k:'spr.roll',   card:'springs', label:"Share of the axle's roll stiffness"},
-  {k:'spr.hz',     card:'springs', label:'Ride frequency (Hz)'},
-  {k:'spr.ratio',  card:'springs', label:'Rear ÷ front Hz'},
+  {k:'spr.roll',   card:'springs', label:"Share of the axle's roll stiffness",auto:{beginner:'never',intermediate:'never'}},
+  {k:'spr.hz',     card:'springs', label:'Ride frequency (Hz)',auto:{beginner:'always'}},
+  {k:'spr.ratio',  card:'springs', label:'Rear ÷ front Hz',auto:{beginner:'always'}},
   {k:'spr.g',      card:'springs', label:'Bottom-out g',tiers:['intermediate','pro']},
   {k:'spr.sag',    card:'springs', label:'Static sag',def:false},
   {k:'spr.bal',    card:'springs', label:'Balance effect',forza:true,tiers:['intermediate','pro']},
-  {k:'arb.roll',   card:'arb',     label:"Share of the axle's roll stiffness"},
-  {k:'arb.share',  card:'arb',     label:'Share of both bars'},
+  {k:'arb.roll',   card:'arb',     label:"Share of the axle's roll stiffness",auto:{beginner:'never',intermediate:'never'}},
+  {k:'arb.share',  card:'arb',     label:'Share of both bars',auto:{beginner:'never',intermediate:'never'}},
   {k:'arb.front',  card:'arb',     label:'Front roll share (springs + bars)',forza:true,tiers:['intermediate','pro']},
   {k:'arb.bal',    card:'arb',     label:'Balance effect',forza:true,tiers:['intermediate','pro']},
-  {k:'dmp.settle', card:'dampers', label:'Rebound settle time'},
-  {k:'dmp.zeta',   card:'dampers', label:'Rebound ζ'},
+  {k:'dmp.settle', card:'dampers', label:'Rebound settle time',auto:{beginner:'never'}},
+  {k:'dmp.zeta',   card:'dampers', label:'Rebound ζ',auto:{beginner:'always'}},
   {k:'dmp.force',  card:'dampers', label:'Rebound force share',def:false},
-  {k:'dmp.bsettle',card:'dampers', label:'Bump settle time'},
-  {k:'dmp.bratio', card:'dampers', label:'Bump ÷ rebound'},
+  {k:'dmp.bsettle',card:'dampers', label:'Bump settle time',auto:{beginner:'never',intermediate:'never'}},
+  {k:'dmp.bratio', card:'dampers', label:'Bump ÷ rebound',auto:{beginner:'always'}},
   {k:'dmp.bzeta',  card:'dampers', label:'Bump ζ'},
   {k:'dmp.bforce', card:'dampers', label:'Bump force share',def:false},
   {k:'dmp.catch',  card:'dampers', label:'Landing catch',def:false,tiers:['intermediate','pro']},
   {k:'dmp.bal',    card:'dampers', label:'Balance effect',forza:true,tiers:['intermediate','pro']},
-  {k:'aln.dyn',    card:'align',   label:'Dynamic camber'},
+  {k:'aln.dyn',    card:'align',   label:'Dynamic camber',auto:{beginner:'never'}},
   {k:'aln.auto',   card:'align',   label:'AUTO value, when moved off it'},
   {k:'aln.toe',    card:'align',   label:'Toe direction (IN / OUT)'},
-  {k:'aln.steer',  card:'align',   label:'Caster steer camber'},
+  {k:'aln.steer',  card:'align',   label:'Caster steer camber',auto:{beginner:'never',intermediate:'never'}},
   {k:'aln.bal',    card:'align',   label:'Balance effect',forza:true,tiers:['intermediate','pro']},
   {k:'brk.centre', card:'brakes',  label:'Centre bias'},
   {k:'brk.shift',  card:'brakes',  label:'Brake Bias shift',tiers:['intermediate','pro']},
   {k:'brk.grip',   card:'brakes',  label:'GRIP bias (both axles lock together)',tiers:['pro']},
   {k:'brk.bal',    card:'brakes',  label:'Balance effect (PRO: ENTRY BRK)',forza:true,tiers:['intermediate','pro']},
-  {k:'dif.race',   card:'diff',    label:'RACE-equivalent lock',forza:true},
+  {k:'dif.race',   card:'diff',    label:'RACE-equivalent lock',forza:true,auto:{beginner:'never'}},
   {k:'dif.bal',    card:'diff',    label:'Balance effect',forza:true,tiers:['intermediate','pro']},
 ];
 const OUT_FIG_BY_K=Object.fromEntries(OUT_FIGS.map(f=>[f.k,f]));
@@ -4659,8 +4664,15 @@ const OUT_FIG_CARDS=[['springs','SPRINGS'],['arb','ANTI-ROLL BARS'],['dampers','
 // A figure this tier and game draws at all (the panel lists these).
 const outFigApplies=(k,tier,game)=>{const f=OUT_FIG_BY_K[k];
   return!!f&&(!f.tiers||f.tiers.includes(tier))&&(!f.forza||game!=='beamng');};
-// Shown now? mode is the layout's setting for the figure ('always', 'never' or undefined = AUTO).
-const outFigShown=(mode,k,kind)=>mode==='always'||(mode!=='never'&&(kind==='set'?false:kind==='info'?OUT_FIG_BY_K[k]?.def!==false:true));
+// Shown now? mode is the layout's setting for the figure ('always', 'never' or undefined = AUTO);
+// under AUTO, the tier's own default (auto) comes first, then the kind rule.
+const outFigShown=(mode,k,kind,tier)=>{const m=mode??OUT_FIG_BY_K[k]?.auto?.[tier];
+  return m==='always'||(m!=='never'&&(kind==='set'?false:kind==='info'?OUT_FIG_BY_K[k]?.def!==false:true));};
+// The first tier above this one whose AUTO doesn't leave the figure out, for the panel's note; null
+// when this tier's AUTO doesn't drop it.
+const OUT_FIG_TIERS=['beginner','intermediate','pro'];
+const outFigAutoFrom=(k,tier)=>OUT_FIG_BY_K[k]?.auto?.[tier]!=='never'?null
+  :OUT_FIG_TIERS.slice(OUT_FIG_TIERS.indexOf(tier)+1).find(t=>OUT_FIG_BY_K[k].auto?.[t]!=='never')??null;
 const repairFigs=v=>v&&typeof v==='object'&&!Array.isArray(v)
   ?Object.fromEntries(Object.entries(v).filter(([k,m])=>OUT_FIG_BY_K[k]&&(m==='always'||m==='never'))):{};
 const secSubset=a=>Array.isArray(a)?[...new Set(a.filter(k=>LAYOUT_SECS.includes(k)))]:[];
@@ -6089,14 +6101,14 @@ const LayoutPanel=({store,setStore,tier,game,active,hidden,toggle,showAll,change
                   onClick={()=>editLayout(l=>({...l,figs:{}}))}>ALL AUTO</button>
               </div>
               <div style={{fontSize:10,color:T_MUTED,lineHeight:1.6,padding:'0 8px 2px'}}>
-                The smaller numbers beside each value. AUTO shows what the solver works out from your settings and
-                leaves out what only repeats one; ON and OFF fix a figure either way.</div>
+                The smaller numbers beside each value. AUTO shows what the solver works out from your settings,
+                leaves out what only repeats one, and keeps a few for the next level; ON and OFF fix a figure either way.</div>
               {cards.map(([c,t,list])=><div key={c}>
                 <div style={{fontSize:10,color:'#94a3b8',letterSpacing:1,padding:'8px 8px 2px'}}>{t}</div>
-                {list.map(f=>{const m=figs[f.k];return(
+                {list.map(f=>{const m=figs[f.k],autoFrom=outFigAutoFrom(f.k,tier);return(
                   <div key={f.k} data-lp-fig={f.k} style={{display:'flex',alignItems:'center',gap:6,padding:'2px 8px 2px 14px',fontSize:11,minHeight:24}}>
                     <span style={{flex:1,minWidth:0,color:m==='never'?T_MUTED:'#cbd5e1'}}>{f.label}
-                      {f.def===false&&!m&&<span style={{color:T_FAINT}}> · off in AUTO</span>}</span>
+                      {!m&&(f.def===false||autoFrom)&&<span style={{color:T_FAINT}}> · off in AUTO{autoFrom&&` · ${TIER_LABEL[autoFrom]} shows it`}</span>}</span>
                     <span className="lp-seg" role="group" aria-label={f.label}>
                       {[[undefined,'AUTO'],['always','ON'],['never','OFF']].map(([v,l])=>
                         <button key={l} type="button" aria-pressed={m===v} onClick={()=>setFig(f.k,v)}>{l}</button>)}
@@ -6413,16 +6425,20 @@ const OutRow=({hid=null,...p})=>hid?<Hide id={hid}><OutRowBody {...p}/></Hide>:<
 // undo), and not for a units toggle or a panel opening. A row compares its printed value across
 // generations, so it marks exactly the values the last change moved, until the next change.
 const OutGenCtx=React.createContext(0);
-// The active layout's figure settings (OUT_FIGS): {key: 'always' | 'never'}, a key left out = AUTO.
-// No provider (and during a guide, App passes {}) means AUTO for every figure.
-const OutFigCtx=React.createContext({});
+// {figs, tier}: the active layout's figure settings (OUT_FIGS: {key: 'always' | 'never'}, a key
+// left out = AUTO) and the tier whose AUTO applies. No provider means AUTO with no tier default;
+// in BEG and during a guide App passes figs {}, so the tier's AUTO decides.
+const OutFigCtx=React.createContext({figs:{}});
 // A meta / CardFigs entry is a string or {text,on} (always shown; on = brighter), or an output
 // figure {k,kind,text,color}: shown by outFigShown, drawn by kind. Solved figures are the bright
 // ones, info figures muted, and a set figure (shown only when its layout says ALWAYS) faint.
 const FIG_TIP={set:'Repeats a setting in the sidebar',solved:'Worked out from your settings'};
 const useFigs=list=>{
-  const figs=React.useContext(OutFigCtx);
-  return(Array.isArray(list)?list:[list]).filter(Boolean).filter(m=>!m.k||outFigShown(figs[m.k],m.k,m.kind));
+  const{figs,tier}=React.useContext(OutFigCtx);
+  // A set figure the tier's own AUTO shows (BEG's front Hz and ζ) is drawn muted, not faint: the
+  // tier shows it on purpose, beside the solved rear figure it pairs with.
+  return(Array.isArray(list)?list:[list]).filter(Boolean).filter(m=>!m.k||outFigShown(figs[m.k],m.k,m.kind,tier))
+    .map(m=>m.k&&m.kind==='set'&&!figs[m.k]&&OUT_FIG_BY_K[m.k]?.auto?.[tier]==='always'&&!m.color?{...m,color:T_MUTED}:m);
 };
 const figStyle=m=>({fontSize:10,fontFamily:'var(--font-mono)',whiteSpace:'nowrap',
   color:m?.color??(m?.k?{solved:'#cbd5e1',info:T_MUTED,set:T_FAINT}[m.kind]??T_MUTED:m?.on?'#cbd5e1':T_MUTED)});
@@ -8999,8 +9015,8 @@ const TUTORIALS={
      glossary:['balance-bar','understeer','oversteer']},
     {title:'Reading the Results',
      focus:['output'],spot:['out.card.arb','out.card.springs','out.card.dampers','out.card.align','out.card.brakes','out.card.diff','out.card.suspF','out.card.suspR','out.card.alignF','out.card.alignR','out.card.diffF','out.card.diffR','out.card.center'],sidebar:'close',quick:true,
-     body:'The results panel holds the values to type into the game\'s tuning menu. The suspension cards follow your ride, balance and character settings; ALIGNMENT, BRAKES and DIFFERENTIAL your layout and build type. Small figures beside a value, such as Hz or settle time, show what it works out to. Amber means near the game\'s limit: soften your inputs slightly.',
-     bng:'The results panel holds the values to type into BeamNG\'s tuning menu, grouped as its menu is, in N/m and N/m/s with no click limits. The alignment sliders are %, not degrees: dial each against BeamNG\'s live readout. Small figures beside a value, such as Hz or settle time, show what it works out to.',
+     body:'The results panel holds the values to type into the game\'s tuning menu. The suspension cards follow your ride, balance and character settings; ALIGNMENT, BRAKES and DIFFERENTIAL your layout and build type. Small figures beside a value, such as Hz and ζ (the damping ratio), show what it works out to. Amber means near the game\'s limit: soften your inputs slightly.',
+     bng:'The results panel holds the values to type into BeamNG\'s tuning menu, grouped as its menu is, in N/m and N/m/s with no click limits. The alignment sliders are %, not degrees: dial each against BeamNG\'s live readout. Small figures beside a value, such as Hz and ζ (the damping ratio), show what it works out to.',
      glossary:['output-cards']},
     {title:'Saving Your Own',
      focus:['garage'],spot:['garage.save'],sidebar:'close',
@@ -10307,8 +10323,10 @@ function App(){
   const sidebarOrder=guideOn?LAYOUT_SECS:layoutOrder;
   // The output panel's order: the active layout's, or the default in BEG and while a guide runs.
   const outOrder=guideOn||!activeLayout?OUT_ORDER_DEF:activeLayout.outOrder;
-  // The output figures' settings (OUT_FIGS): the active layout's, or all AUTO in BEG and during a guide.
+  // The output figures' settings (OUT_FIGS): the active layout's, or all AUTO in BEG and during a
+  // guide. AUTO is this tier's (OUT_FIGS' auto), so BEG's figures are pitched to BEG.
   const outFigs=guideOn||!activeLayout?OUT_FIGS_AUTO:activeLayout.figs;
+  const outFigCtx=useMemo(()=>({figs:outFigs,tier:uiMode}),[outFigs,uiMode]);
   const editing=layoutEdit&&!guideOn&&uiMode!=='beginner';
   const secVis=key=>{
     if(guideOn||editing||!hiddenHere.includes(key))return'show';
@@ -15095,7 +15113,7 @@ function App(){
               Forza's width rule sits on the forza-out div inside it. */}
           <div style={{containerType:'inline-size'}}>
           <div className={physMode?undefined:'forza-out'}>
-          <OutGenCtx.Provider value={outGen}><OutFigCtx.Provider value={outFigs}>
+          <OutGenCtx.Provider value={outGen}><OutFigCtx.Provider value={outFigCtx}>
           {/* The edit view's own DONE, so it can be reached from this panel too (phones). */}
           {editing&&<div style={{display:'flex',alignItems:'center',gap:8,padding:'5px 8px',marginBottom:8,
                                  background:'#0f0e2a',border:'1px solid #312e81',borderRadius:2,fontSize:10}}>

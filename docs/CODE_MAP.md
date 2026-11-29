@@ -583,9 +583,18 @@ MULTIPLIER, the reference axle's ζ under CHARACTER, a figure a balance mode eve
 other axle), `solved` when the solver worked it out from other settings, `info` when no setting
 reaches it. `outFigShown` is the rule: AUTO drops `set`, shows `solved`, and shows `info` unless
 `def:false`; a layout's `figs` map (`{key: 'always' | 'never'}`, an absent key = AUTO) overrides
-it, front and rear together. App passes the active layout's `figs` through `OutFigCtx`, or
-`OUT_FIGS_AUTO` in BEG and during a guide; `useFigs` filters, and `FigSpan` draws a solved figure
-bright, an info one muted and a set one (shown only by ON) faint. `cardFigs` (App) builds the
+it, front and rear together. **AUTO is per tier**: a figure's `auto` (`{tier: 'always' | 'never'}`)
+is that tier's AUTO, ahead of the kind rule. It is how each tier's output is pitched, and it is
+code, not stored, so it reaches every existing layout with no migration. BEG, which has no layout,
+keeps Hz, the rear's ratio, rebound ζ and bump ÷ rebound even where they repeat a setting, and
+drops the roll shares, settle times, dynamic camber, caster's steer camber and `acts like`; INT
+drops the roll shares, bump settle time and caster's steer camber; PRO has none. Change a tier's
+output here, not by seeding a layout. The panel tags a figure this tier's AUTO drops with the
+first tier up that shows it (`outFigAutoFrom`), so a dropped figure points at the next level.
+App passes `{figs, tier}` through `OutFigCtx`: the active layout's `figs`, or `OUT_FIGS_AUTO` in
+BEG and during a guide (which therefore show the tier's AUTO); `useFigs` filters, and `FigSpan`
+draws a solved figure bright, an info one muted and a set one (shown only by ON) faint; a set
+figure shown by a tier's `'always'` is drawn muted, since the tier shows it on purpose. `cardFigs` (App) builds the
 Forza cards' `CardFigs` line: each card's balance effect, the Handling Balance bar's own term for
 it by phase (INT points from `tune.bSp`, `tune.bAb`, `bDampBias`, `bBrakeEntry`, the diff's
 `bDiffDecel` / `bDiffAccel` and `alignBal`; PRO grip-margin % from `phaseMargins`, with a

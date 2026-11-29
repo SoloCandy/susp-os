@@ -508,11 +508,11 @@ TRY IT task (ticks when the check passes):
 
 #### 11. Reading the Results
 
-> The results panel holds the values to type into the game's tuning menu. The suspension cards follow your ride, balance and character settings; ALIGNMENT, BRAKES and DIFFERENTIAL your layout and build type. Small figures beside a value, such as Hz or settle time, show what it works out to. Amber means near the game's limit: soften your inputs slightly.
+> The results panel holds the values to type into the game's tuning menu. The suspension cards follow your ride, balance and character settings; ALIGNMENT, BRAKES and DIFFERENTIAL your layout and build type. Small figures beside a value, such as Hz and ζ (the damping ratio), show what it works out to. Amber means near the game's limit: soften your inputs slightly.
 
 In BeamNG (`bng`):
 
-> The results panel holds the values to type into BeamNG's tuning menu, grouped as its menu is, in N/m and N/m/s with no click limits. The alignment sliders are %, not degrees: dial each against BeamNG's live readout. Small figures beside a value, such as Hz or settle time, show what it works out to.
+> The results panel holds the values to type into BeamNG's tuning menu, grouped as its menu is, in N/m and N/m/s with no click limits. The alignment sliders are %, not degrees: dial each against BeamNG's live readout. Small figures beside a value, such as Hz and ζ (the damping ratio), show what it works out to.
 
 #### 12. Saving Your Own
 

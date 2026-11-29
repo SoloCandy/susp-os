@@ -11,6 +11,24 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — each tier's output figures are pitched to the tier
+
+BEG's output carried nearly every figure INT and PRO show (roll shares, settle times, dynamic
+camber, caster's steer camber, `acts like`), while leaving out the front's Hz and rebound ζ
+whenever they repeated a slider, which at BEG they always do. So BEG read as busy and still hid
+the two numbers worth learning first. AUTO is now per tier: an `OUT_FIGS` entry's `auto` is that
+tier's default ahead of the kind rule. BEG always shows Hz on both springs, the rear's `R/F ×`
+ratio, rebound ζ and bump `% of reb` (with bump ζ, which it already showed), and drops the
+rest of the detail. INT drops the per-row roll shares, bump settle time and caster's steer camber,
+which PRO keeps, so INT is a step under PRO. The layout panel tags such a figure
+`off in AUTO · PRO shows it`, which both explains the gap and points at the next tier.
+
+It was done in the figure table rather than by seeding a default INT layout, because a seeded
+layout would reach only new installs: everyone with a stored layout would keep the old output.
+A layout's ON / OFF still overrides it. The BEG guide's Reading the Results step now names Hz and
+ζ as its example figures instead of settle time, which BEG no longer shows. Display only: no
+value, code or save changed.
+
 ## Changed — intent lines reach the sub-modes, the AUTO / MANUAL switches and Spring Share
 
 After #44, lines were asked for on ARB NEUTRAL's methods and on CO-SOLVE's Spring Share. The same

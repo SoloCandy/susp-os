@@ -68,13 +68,13 @@ const M = new Function(
   '\nreturn{SECTION_VIS,HIDE_ITEMS,sectionKeysOf,sectionDefaults,sectionChanged,hiddenChangedIn,repairHidden,DEF_CH,DEF_FE,DEF_DR,' +
   'SEC_ZONE,SPOT_MARKS,spotZone,spotCss,TUTORIALS,DEF_TUT_PROGRESS,repairTutProgress,TUT_V1_TITLES,tutProgressFromV1,tutResumeStep,heldFields,holdWarnings,HOLD_DEPS,holdable,HIDE_BY_ID,' +
   'LAYOUT_GAMES,LAYOUT_MAX,LAYOUT_NAME_MAX,LAYOUT_FILE_KIND,LAYOUT_SECS,repairLayouts,legacyLayouts,importLayouts,hideIdApplies,' +
-  'HIDE_OPTS,optOf,hideIdValid,OUT_ORDER_DEF,outFamily,OUT_FIGS,outFigShown,outFigApplies,repairFigs,MODE_INTENT,SPRING_SHARE_INTENT};'
+  'HIDE_OPTS,optOf,hideIdValid,OUT_ORDER_DEF,outFamily,OUT_FIGS,outFigShown,outFigApplies,outFigAutoFrom,repairFigs,MODE_INTENT,SPRING_SHARE_INTENT};'
 )();
 const { SECTION_VIS, HIDE_ITEMS, sectionKeysOf, sectionDefaults, sectionChanged, hiddenChangedIn, repairHidden,
         DEF_CH, DEF_FE, DEF_DR, SEC_ZONE, SPOT_MARKS, spotZone, spotCss, TUTORIALS,
         DEF_TUT_PROGRESS, repairTutProgress, TUT_V1_TITLES, tutProgressFromV1, tutResumeStep, heldFields, holdWarnings, HOLD_DEPS, holdable, HIDE_BY_ID,
         LAYOUT_GAMES, LAYOUT_MAX, LAYOUT_NAME_MAX, LAYOUT_FILE_KIND, LAYOUT_SECS, repairLayouts, legacyLayouts, importLayouts, hideIdApplies,
-        HIDE_OPTS, optOf, hideIdValid, OUT_ORDER_DEF, outFamily, OUT_FIGS, outFigShown, outFigApplies, repairFigs, MODE_INTENT, SPRING_SHARE_INTENT } = M;
+        HIDE_OPTS, optOf, hideIdValid, OUT_ORDER_DEF, outFamily, OUT_FIGS, outFigShown, outFigApplies, outFigAutoFrom, repairFigs, MODE_INTENT, SPRING_SHARE_INTENT } = M;
 
 let pass = 0, fail = 0;
 const t = (name, fn) => {
@@ -662,6 +662,25 @@ t('AUTO drops set figures, shows solved ones and info ones unless def:false; ON 
   eq(outFigShown(undefined, 'spr.sag', 'info'), false, 'def:false');
   eq(outFigShown('always', 'spr.hz', 'set'), true);
   eq(outFigShown('never', 'spr.hz', 'solved'), false);
+});
+t("a tier's own AUTO comes before the kind rule, and a layout's ON / OFF before both", () => {
+  // BEG shows Hz, ζ and both ratios even where they repeat a setting, and drops the finer detail.
+  for (const k of ['spr.hz', 'spr.ratio', 'dmp.zeta', 'dmp.bratio']) eq(outFigShown(undefined, k, 'set', 'beginner'), true, k);
+  for (const k of ['spr.roll', 'arb.roll', 'dmp.settle', 'dmp.bsettle', 'aln.dyn', 'aln.steer', 'dif.race'])
+    eq(outFigShown(undefined, k, 'solved', 'beginner'), false, k);
+  // INT sits a step under PRO.
+  for (const k of ['spr.roll', 'arb.roll', 'dmp.bsettle', 'aln.steer']) {
+    eq(outFigShown(undefined, k, 'info', 'intermediate'), false, k);
+    eq(outFigShown(undefined, k, 'info', 'pro'), true, k);
+    eq(outFigShown('always', k, 'info', 'intermediate'), true, k + ' ON');
+    eq(outFigAutoFrom(k, 'intermediate'), 'pro', k);
+  }
+  eq(outFigShown(undefined, 'spr.hz', 'set', 'intermediate'), false, 'INT keeps the kind rule');
+  eq(outFigShown('never', 'spr.hz', 'set', 'beginner'), false);
+  eq(outFigAutoFrom('dmp.settle', 'beginner'), 'intermediate'); eq(outFigAutoFrom('spr.hz', 'intermediate'), null);
+  // PRO is the full output: no figure has a PRO default.
+  for (const f of OUT_FIGS) ok(!f.auto || (f.auto.pro == null && Object.keys(f.auto).every(t => ['beginner', 'intermediate'].includes(t))
+    && Object.values(f.auto).every(m => m === 'always' || m === 'never')), f.k);
 });
 t('figs repair to known keys and modes; a layout without them gets {}', () => {
   eq(repairFigs({ 'spr.hz': 'always', 'spr.sag': 'never', ghost: 'always', 'dmp.zeta': 'auto', 'arb.roll': 1 }), { 'spr.hz': 'always', 'spr.sag': 'never' });
