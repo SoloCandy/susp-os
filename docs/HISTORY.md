@@ -11,6 +11,18 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — intent lines reach the sub-modes, the AUTO / MANUAL switches and Spring Share
+
+After #44, lines were asked for on ARB NEUTRAL's methods and on CO-SOLVE's Spring Share. The same
+reasoning covers the selectors beside them: Split Direction (WEIGHT / CHASSIS) is Neutral Method's
+twin, and Alignment Mode, BRAKES' RACE / STOCK, PRO's Differential Mode and CG Height Source are
+AUTO-or-your-own-numbers choices whose names don't say when you'd leave the default. Each is a
+`MODE_INTENT` entry and nothing more, since `OptionSeg` already draws the line. STOCK's line is
+game-neutral because the toggle shows in BeamNG too, and CG MANUAL's says what it costs: the ride
+heights go, and BOTTOM G's and LANDING with them. Spring Share is an AUTO button over a slider, not
+an `OptionSeg`, so it has its own two-line table (`SPRING_SHARE_INTENT`) drawn under the slider and
+not dimmed with it; its ⓘ dropped "AUTO is right for most builds", which the line now says.
+
 ## Changed — every mode selector says what its mode is for, and right = looser on every balance slider
 
 Two pieces of tester feedback. First, BUMP MODE's intent line (#43) worked, and a tester asked for

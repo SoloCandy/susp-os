@@ -50,6 +50,24 @@ the ⓘ beside the label keeps how it works. `OptionSeg` draws it from `MODE_INT
 control's layout id, and a layout's MODE NOTES switch turns them all off (see the Layout panel
 below). A choice offered only in PRO, or only in Forza, has its line only where it is offered.
 
+**CHASSIS → CG Height Source** — RIDE HEIGHT, MANUAL:
+
+> The default: CG height estimated from your ride heights and tyre size.
+
+> For a measured CG height: type it in. Ride heights go, and with them BOTTOM G's and LANDING.
+
+**ALIGNMENT → Alignment Mode** — AUTO, MANUAL:
+
+> The usual choice: an alignment recommended for your build, then the sliders below shift it by feel.
+
+> For an alignment you already have, such as one in the game: type the exact values.
+
+**BRAKES → Brakes** — RACE, STOCK (the toggle shows in every game, so the STOCK line is game-neutral):
+
+> The usual choice: brake balance is adjustable, so it's set here and counts in the handling balance.
+
+> When the car has no brake balance to set (in Forza, no race brakes): the brakes are left out.
+
 **BRAKES → Centre** (PRO) — REC, GRIP, ENTRY:
 
 > The safe default: the recommended bias for your build, then Brake Bias shifts it by feel.
@@ -81,6 +99,26 @@ below). A choice offered only in PRO, or only in Forza, has its line only where 
 > To hit the Mech Balance Target with the bars alone, leaving the springs as set.
 
 > To hit the Mech Balance Target with bars and rear springs sharing the move (Spring Share).
+
+**ANTI-ROLL BARS → Split Direction** (WEIGHT / CHASSIS) — SAME, OPPOSITE:
+
+> The usual choice: the bars follow the car's own balance, so a front-heavy car gets a front-heavy split.
+
+> To counter a heavy end: the bars mirror that balance and lean against it.
+
+**ANTI-ROLL BARS → Neutral Method** (NEUTRAL) — CANCEL, EQUAL ROLL:
+
+> The usual choice: the bars cancel the springs' pull on the balance, so it lands back at neutral.
+
+> To add roll stiffness without moving the balance the springs already give.
+
+**ANTI-ROLL BARS → Spring Share** (PRO, CO-SOLVE) — AUTO on, AUTO off. Not an `OptionSeg` (an AUTO
+button over a slider), so the line is drawn by hand under the slider, from `SPRING_SHARE_INTENT`; it
+stays at full strength while AUTO dims the slider, and follows the same MODE NOTES switch:
+
+> The usual choice: the share is picked so springs and bars end equally close to their limits.
+
+> To lean on one side: more of the correction from the springs (right) or the bars (left).
 
 **RIDE → Stiffness** — HZ, BOTTOM G's:
 
@@ -142,6 +180,12 @@ which Bump Balance shares for the same four):
 > For balance through the whole corner: entry, mid and exit spread evenly about neutral.
 
 > For a value you already have, such as from another tune: a raw Mech Balance figure.
+
+**DRIVETRAIN → Differential Mode** (PRO) — AUTO, MANUAL:
+
+> The usual choice: every lock is worked out from your car and the sliders below.
+
+> For locks you already know: set each one by hand.
 
 **DRIVETRAIN → Split Mode** (PRO, AWD) — SET, SOLVE EXIT:
 
@@ -492,7 +536,7 @@ rest; `{unit}` is "clicks" on Forza and, on BeamNG:
 
 **Spring Share** (CO-SOLVE):
 
-> How much of the balance correction comes from rear springs vs the ARB split. AUTO (default) is right for most builds; turn it off to set by hand.
+> How much of the balance correction comes from rear spring stiffness rather than the ARB split. AUTO searches for it; turn AUTO off to set it here.
 
 **ARB Bias** — NEUTRAL with EQUAL ROLL, NEUTRAL with CANCEL, CHASSIS, then WEIGHT:
 

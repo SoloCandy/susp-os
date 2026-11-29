@@ -4354,6 +4354,18 @@ const DAMP_BAL_INTENT={
   neutral:'When one end feels harsher: both axles push the same damping force, counting corner mass.',
   };
 const MODE_INTENT={
+  'chassis.cgSource':{
+    rideHeight:'The default: CG height estimated from your ride heights and tyre size.',
+    manual:'For a measured CG height: type it in. Ride heights go, and with them BOTTOM G\'s and LANDING.',
+  },
+  'align.mode':{
+    auto:'The usual choice: an alignment recommended for your build, then the sliders below shift it by feel.',
+    manual:'For an alignment you already have, such as one in the game: type the exact values.',
+  },
+  'brakes.stock':{
+    race:'The usual choice: brake balance is adjustable, so it\'s set here and counts in the handling balance.',
+    stock:'When the car has no brake balance to set (in Forza, no race brakes): the brakes are left out.',
+  },
   'brakes.centre':{
     rec:'The safe default: the recommended bias for your build, then Brake Bias shifts it by feel.',
     grip:'The most stopping power in a straight line: both axles reach their limit together at your Decel.',
@@ -4372,6 +4384,14 @@ const MODE_INTENT={
     neutral:'When the springs should lead: bars split from the springs\' own split, by the method below.',
     mech:'To hit the Mech Balance Target with the bars alone, leaving the springs as set.',
     coSolve:'To hit the Mech Balance Target with bars and rear springs sharing the move (Spring Share).',
+  },
+  'arb.splitDir':{
+    same:'The usual choice: the bars follow the car\'s own balance, so a front-heavy car gets a front-heavy split.',
+    opposite:'To counter a heavy end: the bars mirror that balance and lean against it.',
+  },
+  'arb.neutralMethod':{
+    cancel:'The usual choice: the bars cancel the springs\' pull on the balance, so it lands back at neutral.',
+    equal:'To add roll stiffness without moving the balance the springs already give.',
   },
   'ride.stiffMode':{
     hz:'The usual choice: set how stiff the springs are, as ride frequency.',
@@ -4406,10 +4426,21 @@ const MODE_INTENT={
     phase:'For balance through the whole corner: entry, mid and exit spread evenly about neutral.',
     abs:'For a value you already have, such as from another tune: a raw Mech Balance figure.',
   },
+  'drive.diffMode':{
+    auto:'The usual choice: every lock is worked out from your car and the sliders below.',
+    manual:'For locks you already know: set each one by hand.',
+  },
   'drive.splitMode':{
     set:'The usual choice: set the split yourself with POWER SPLIT.',
     solve:'To place corner exit: say how loose exit should be against mid-corner, and the split is solved.',
   },
+};
+// Spring Share (CO-SOLVE) is an AUTO button over a slider, not an OptionSeg, so its intent line is
+// drawn by hand under the slider from this, keyed by AUTO on or off; same style, same MODE NOTES
+// switch. Quoted in docs/HINTS.md (tests-docs.js ANCHORS).
+const SPRING_SHARE_INTENT={
+  auto:'The usual choice: the share is picked so springs and bars end equally close to their limits.',
+  man:'To lean on one side: more of the correction from the springs (right) or the bars (left).',
 };
 const optOf=k=>{
   const i=typeof k==='string'?k.lastIndexOf(':'):-1;
@@ -14071,8 +14102,10 @@ function App(){
                   refs={[{value:50,label:'50/50'}]}
                   box={{unit:'% SPR'}}
                   readout={`ARB ${100-((fe.springShareAuto!==false)?(tune.coSolveAutoS??50):(fe.springShare??50))}%`}
-                  hint="How much of the balance correction comes from rear springs vs the ARB split. AUTO (default) is right for most builds; turn it off to set by hand." hintTerm="spring-share"/>
-              </div></Hide>
+                  hint="How much of the balance correction comes from rear spring stiffness rather than the ARB split. AUTO searches for it; turn AUTO off to set it here." hintTerm="spring-share"/>
+              </div>
+              {layoutCtx.modeNotes&&<div data-mode-note="arb.springShare" style={{fontSize:10,color:T_MUTED,lineHeight:1.5,marginTop:4,marginBottom:4}}>
+                {SPRING_SHARE_INTENT[(fe.springShareAuto!==false)?'auto':'man']}</div>}</Hide>
             </>}
             {arbMode!=='man'&&(arbBalMode==='weight'||arbBalMode==='neutral'||arbBalMode==='chassis')&&(()=>{
               const isNeutral=arbBalMode==='neutral';

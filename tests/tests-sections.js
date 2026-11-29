@@ -68,13 +68,13 @@ const M = new Function(
   '\nreturn{SECTION_VIS,HIDE_ITEMS,sectionKeysOf,sectionDefaults,sectionChanged,hiddenChangedIn,repairHidden,DEF_CH,DEF_FE,DEF_DR,' +
   'SEC_ZONE,SPOT_MARKS,spotZone,spotCss,TUTORIALS,DEF_TUT_PROGRESS,repairTutProgress,TUT_V1_TITLES,tutProgressFromV1,tutResumeStep,heldFields,holdWarnings,HOLD_DEPS,holdable,HIDE_BY_ID,' +
   'LAYOUT_GAMES,LAYOUT_MAX,LAYOUT_NAME_MAX,LAYOUT_FILE_KIND,LAYOUT_SECS,repairLayouts,legacyLayouts,importLayouts,hideIdApplies,' +
-  'HIDE_OPTS,optOf,hideIdValid,OUT_ORDER_DEF,outFamily,OUT_FIGS,outFigShown,outFigApplies,repairFigs,MODE_INTENT};'
+  'HIDE_OPTS,optOf,hideIdValid,OUT_ORDER_DEF,outFamily,OUT_FIGS,outFigShown,outFigApplies,repairFigs,MODE_INTENT,SPRING_SHARE_INTENT};'
 )();
 const { SECTION_VIS, HIDE_ITEMS, sectionKeysOf, sectionDefaults, sectionChanged, hiddenChangedIn, repairHidden,
         DEF_CH, DEF_FE, DEF_DR, SEC_ZONE, SPOT_MARKS, spotZone, spotCss, TUTORIALS,
         DEF_TUT_PROGRESS, repairTutProgress, TUT_V1_TITLES, tutProgressFromV1, tutResumeStep, heldFields, holdWarnings, HOLD_DEPS, holdable, HIDE_BY_ID,
         LAYOUT_GAMES, LAYOUT_MAX, LAYOUT_NAME_MAX, LAYOUT_FILE_KIND, LAYOUT_SECS, repairLayouts, legacyLayouts, importLayouts, hideIdApplies,
-        HIDE_OPTS, optOf, hideIdValid, OUT_ORDER_DEF, outFamily, OUT_FIGS, outFigShown, outFigApplies, repairFigs, MODE_INTENT } = M;
+        HIDE_OPTS, optOf, hideIdValid, OUT_ORDER_DEF, outFamily, OUT_FIGS, outFigShown, outFigApplies, repairFigs, MODE_INTENT, SPRING_SHARE_INTENT } = M;
 
 let pass = 0, fail = 0;
 const t = (name, fn) => {
@@ -558,7 +558,7 @@ t('HIDE_OPTS: every control is a HIDE_ITEMS row; values unique; gates valid', ()
 // HIDE_OPTS, so a listed control must cover every choice it offers: a choice added later fails here
 // until it has its line, instead of silently showing none.
 t('MODE_INTENT: listed controls are HIDE_OPTS controls, with a line for every choice and no stray ones', () => {
-  ok(Object.keys(MODE_INTENT).length >= 11, 'MODE_INTENT lists fewer controls than expected');
+  ok(Object.keys(MODE_INTENT).length >= 17, 'MODE_INTENT lists fewer controls than expected');
   for (const [id, lines] of Object.entries(MODE_INTENT)) {
     const os = HIDE_OPTS[id];
     ok(os, id + ' is not a HIDE_OPTS control');
@@ -567,6 +567,12 @@ t('MODE_INTENT: listed controls are HIDE_OPTS controls, with a line for every ch
     for (const k of Object.keys(lines)) ok(vals.includes(k), `${id}: line for ${k}, which is not one of its choices`);
     for (const v of vals) ok(lines[v].length <= 125, `${id}:${v} line is ${lines[v].length} chars; keep it to two sidebar lines`);
   }
+});
+// Spring Share is an AUTO button over a slider, not an OptionSeg, so its line has its own table.
+t('SPRING_SHARE_INTENT: a line for AUTO on and off, each two sidebar lines at most', () => {
+  eq(Object.keys(SPRING_SHARE_INTENT).sort(), ['auto', 'man']);
+  for (const [k, v] of Object.entries(SPRING_SHARE_INTENT))
+    ok(typeof v === 'string' && v.trim().length > 20 && v.length <= 125, `spring share ${k} line length ${v.length}`);
 });
 t('layout modeNotes: on unless stored false; repair and import keep it', () => {
   const r = repairLayouts({ layouts: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B', modeNotes: false }, { id: 'c', name: 'C', modeNotes: 'no' }] }).layouts;
