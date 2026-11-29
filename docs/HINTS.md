@@ -43,6 +43,114 @@ math before.
 
 ---
 
+## Mode intent lines (INT / PRO)
+
+Under each of these selectors, one muted line for the choice picked says what that mode is *for*;
+the ⓘ beside the label keeps how it works. `OptionSeg` draws it from `MODE_INTENT`, keyed by the
+control's layout id, and a layout's MODE NOTES switch turns them all off (see the Layout panel
+below). A choice offered only in PRO, or only in Forza, has its line only where it is offered.
+
+**BRAKES → Centre** (PRO) — REC, GRIP, ENTRY:
+
+> The safe default: the recommended bias for your build, then Brake Bias shifts it by feel.
+
+> The most stopping power in a straight line: both axles reach their limit together at your Decel.
+
+> Tuned for turn-in balance: set how loose trail braking should feel against mid-corner, and the bias is solved.
+
+**ANTI-ROLL BARS → Stiffness Mode** — AUTO, BASIC (Forza), ROLL °, SHARE %, MAN:
+
+> The default: bar stiffness sized from how far the car would roll on its springs alone.
+
+> One overall level to dial by feel, when you have no roll or share figure in mind.
+
+> For a body-roll target: the bars are sized to hold the car at the angle you set.
+
+> For a fixed split of the work: the bars carry a set share of total roll stiffness.
+
+> For bars you already know: type front and rear yourself; nothing sizes or splits them.
+
+**ANTI-ROLL BARS → Balance Mode** — WEIGHT, CHASSIS (PRO), NEUTRAL, MECH (PRO), CO-SOLVE (PRO):
+
+> The safe start: bars split by weight, before you've entered real geometry or measured anything.
+
+> Once geometry or a NAT BAL reading is in: WEIGHT, anchored on the car's natural balance.
+
+> When the springs should lead: bars split from the springs' own split, by the method below.
+
+> To hit the Mech Balance Target with the bars alone, leaving the springs as set.
+
+> To hit the Mech Balance Target with bars and rear springs sharing the move (Spring Share).
+
+**RIDE → Stiffness** — HZ, BOTTOM G's:
+
+> The usual choice: set how stiff the springs are, as ride frequency.
+
+> For cars that hit the ground: set how hard a landing the springs take before bottoming.
+
+**RIDE → Ride Balance** — MULTIPLIER, MECH (PRO), FLAT RIDE, INDEPENDENT, SHARED:
+
+> The default: the other axle keeps a fixed ratio to this one.
+
+> To hit the Mech Balance Target with the springs: the other axle's Hz is solved for it.
+
+> For bumpy roads at speed: the rear runs a little stiffer so the car stays level instead of rocking.
+
+> For a pair of frequencies you already know: set the other axle by hand.
+
+> For rough ground: both axles solved to bottom out at the same g.
+
+**DAMPERS → Rebound Mode** — CHARACTER, SETTLE TIME:
+
+> The usual choice: set the damping feel directly.
+
+> When timing matters: say how fast the car should settle after a bump, and the ζ is solved.
+
+**DAMPERS → Damping Balance Mode** — STANDARD, TIME SYNC, HYBRID, EQUAL FORCE (`DAMP_BAL_INTENT`,
+which Bump Balance shares for the same four):
+
+> The simple choice: the other axle swings a set percentage off the anchor with Damping Bias.
+
+> For an even settle: both axles finish settling at the same time, from their own Hz.
+
+> A middle ground between equal settle time and equal damping force.
+
+> When one end feels harsher: both axles push the same damping force, counting corner mass.
+
+**DAMPERS → Bump Mode** — BUMP RATIO, INDEPENDENT, LANDING:
+
+> The everyday choice: bump stays a set share of rebound, so retuning rebound carries bump along.
+
+> For a bump the ratio cannot give, such as soft bump under firm rebound: set bump ζ yourself.
+
+> For cars that leave the ground: bump sized to catch a fall you set. The ζ it needs is also a check on your springs.
+
+**DAMPERS → Bump Balance** — SAME, then the four above, then EQUAL CATCH (LANDING only):
+
+> The usual choice: bump splits the same way as rebound, with the same bias.
+
+> For jumps: each axle's bump is solved so both catch the same drop.
+
+**BALANCE → Balance Target** (PRO) — NATURAL, RANGE, GRIP, PHASE, MANUAL:
+
+> The simplest: a set offset from where this car naturally sits.
+
+> The recommended start: the middle of the band for your layout and build.
+
+> For a car neutral at the limit mid-corner: cancels the chassis's own lean.
+
+> For balance through the whole corner: entry, mid and exit spread evenly about neutral.
+
+> For a value you already have, such as from another tune: a raw Mech Balance figure.
+
+**DRIVETRAIN → Split Mode** (PRO, AWD) — SET, SOLVE EXIT:
+
+> The usual choice: set the split yourself with POWER SPLIT.
+
+> To place corner exit: say how loose exit should be against mid-corner, and the split is solved.
+
+---
+
 ## BEG panel
 
 The BEG sidebar's flat panel. Layout and Build share their text with the INT/PRO
@@ -172,11 +280,11 @@ reads *CG Height is entered under ESTIMATES below ↓*.
 
 **EXIT** — FWD, RWD, then AWD (the rear axle's EXIT):
 
-> Front accel lock. GRIP = more lock: exit traction, but more push. ROTATE = less lock, less understeer.
+> Front accel lock. Left (GRIP) = more stable, less wheelspin: more lock for exit traction, but more push. Right (LOOSE) = less lock, less understeer.
 
-> Rear accel lock. ROTATE = more lock, more power oversteer on exit. GRIP = less lock, cleaner exit traction.
+> Rear accel lock. Left (GRIP) = more stable, less wheelspin: less lock, cleaner exit traction. Right (LOOSE) = more lock, more power oversteer on exit.
 
-> Rear accel lock. ROTATE = more lock, more exit oversteer. GRIP = less lock, more traction.
+> Rear accel lock. Left (GRIP) = more stable, less wheelspin: less lock, more traction. Right (LOOSE) = more lock, more exit oversteer.
 
 **MANUAL diff below PRO** — a note under the diff controls, in place of the AUTO sliders, when a
 share code or garage load brings a MANUAL diff in at BEG or INT. It reads "This tune's diff locks
@@ -257,11 +365,11 @@ On STOCK every other BRAKES control is hidden and this line stands in for them:
 
 **Brake Bias** — `{recommended}` is `recBrakeBias`:
 
-> Shifts the recommended brake bias ({recommended}% front). ROTATE moves it rearward for more rotation on the brakes; STABLE forward for a steadier entry. Stays within 40-68%.
+> Shifts the recommended brake bias ({recommended}% front). LOOSE moves it rearward for more rotation on the brakes; STABLE forward for a steadier entry. Stays within 40-68%.
 
 With Centre on GRIP (PRO), `{grip}` is `gripBrakeBias`:
 
-> Shifts the GRIP brake bias ({grip}% front). ROTATE moves it rearward for more rotation on the brakes; STABLE forward for a steadier entry. Stays within 40-68%.
+> Shifts the GRIP brake bias ({grip}% front). LOOSE moves it rearward for more rotation on the brakes; STABLE forward for a steadier entry. Stays within 40-68%.
 
 **ENTRY BRK** (PRO, under the Centre toggle) — the ENTRY phase's BRK term, signed, coloured
 neutral / oversteer / understeer as in the expanded panel; `{entry g}` is `ENTRY_G`, `{ideal}` the
@@ -499,15 +607,7 @@ Settle Target" under SETTLE TIME and "Rebound ζ" under CHARACTER:
 
 > BUMP RATIO: set bump damping as a percentage of rebound ζ, so the two strokes stay linked.
 
-**BUMP MODE intent line** (always visible under the selector, the picked mode's only;
-`BUMP_MODE_INTENT`): what each mode is *for*, while the ⓘ above says how it works. BUMP RATIO,
-INDEPENDENT, then LANDING:
-
-> The everyday choice: bump stays a set share of rebound, so retuning rebound carries bump along.
-
-> For a bump the ratio cannot give, such as soft bump under firm rebound: set bump ζ yourself.
-
-> For cars that leave the ground: bump sized to catch a fall you set. The ζ it needs is also a check on your springs.
+BUMP MODE's intent line is under [Mode intent lines](#mode-intent-lines-int--pro).
 
 **Bump Ratio:**
 
@@ -552,9 +652,9 @@ INDEPENDENT, then LANDING:
 
 > Rear camber off the AUTO value. Left adds negative camber (more rear grip mid-corner), right takes it away (freer rotation).
 
-> Front toe off the AUTO value. Left is toward toe-out (sharper turn-in), right toward toe-in (steadier on straights).
+> Front toe off the AUTO value. Right is toward toe-out (sharper turn-in), left toward toe-in (steadier on straights).
 
-> Rear toe off the AUTO value. Right adds toe-in (a planted rear on lift-off and braking), left takes it away (freer rotation).
+> Rear toe off the AUTO value. Left adds toe-in (a planted rear on lift-off and braking), right takes it away (freer rotation).
 
 > Caster off the AUTO value. Right adds self-centring and camber while steering at the cost of heavier steering; left lightens it.
 
@@ -600,9 +700,11 @@ their ⓘ says.
 
 > Front and rear ARB clicks from 0 to the game's ceiling. Bands mark 50 / 75 / 90% of it; a dot turns amber past 88%.
 
-**DAMPING ζ:**
+**REBOUND ζ** and **BUMP ζ** (one part, two tracks on a shared 10–200% scale):
 
-> Rebound (filled dot) and bump (hollow dot) damping ratio per axle, 10–200%. Bump normally sits below rebound; the bar turns amber if it crosses above.
+> Rebound damping ratio per axle, 10–200%: BOUNCY below 40, SOFT to 70, FIRM to 100, OVERDAMPED beyond.
+
+> Bump damping ratio per axle on the same scale, graded on bump's own bands. The ring is that axle's rebound; the dot turns amber if bump crosses above it.
 
 **DYNAMICS:**
 
@@ -947,7 +1049,7 @@ DIFF EXIT, DIFF ENTRY, DIFF F, DIFF R (INT):
 
 > Move EXIT toward GRIP — less lock on throttle calms exit rotation.
 
-> Move EXIT toward ROTATE to add rotation under power.
+> Move EXIT toward LOOSE to add rotation under power.
 
 > Move ENTRY toward STABLE — more decel lock resists lift-off rotation.
 
@@ -959,7 +1061,7 @@ DIFF EXIT, DIFF ENTRY, DIFF F, DIFF R (INT):
 
 > Move the REAR AXLE EXIT toward GRIP, or ENTRY toward STABLE.
 
-> Move the REAR AXLE EXIT toward ROTATE to add rotation under power.
+> Move the REAR AXLE EXIT toward LOOSE to add rotation under power.
 
 BRAKES — by the sign of the brake contributor, oversteer then understeer; BEG, then INT:
 
@@ -969,7 +1071,7 @@ BRAKES — by the sign of the brake contributor, oversteer then understeer; BEG,
 
 > Brake bias sits below 50% front, which this bar reads as oversteer. Brake Bias toward STABLE steadies entry; set it by feel, not to zero this row.
 
-> Brake bias sits above 50% front, which this bar reads as understeer. Brake Bias toward ROTATE frees entry; set it by feel, not to zero this row.
+> Brake bias sits above 50% front, which this bar reads as understeer. Brake Bias toward LOOSE frees entry; set it by feel, not to zero this row.
 
 DAMP (INT; BEG uses its balance line):
 
@@ -1343,6 +1445,11 @@ The SIDEBAR tab adds, beside RESET ORDER:
 
 > Drag ⠿ or use ↑ ↓ to reorder the sidebar.
 
+and under it the layout's MODE NOTES switch (ON / OFF, on by default), for the
+[mode intent lines](#mode-intent-lines-int--pro):
+
+> **MODE NOTES** · A line under each mode selector saying what the picked mode is for.
+
 and under each section ↑ ↓ and two ticks, START OPEN (opened on every load) and JUMP CHIP (a chip
 on the jump bar). Every input section's and setting control's row has HOLD (lit when held; a control in a held section reads HELD, faint, and can't be released on its own), every sidebar control's row ends in ☆ (★ when pinned to MY CONTROLS), and a selector's row is
 followed by its choices as chips (lit = shown, struck through = hidden; a tooltip says which a
@@ -1452,7 +1559,7 @@ Above the sliders (PRO):
 > ACCEPT ± is how far an axis may land from its target and still count as met; 0 means exactly. DAMP BIAS and the DIFF axes are written as set, so they always land and need none.
 
 Each slider's ends read the axis value there with its unit, and the direction on a signed axis
-(BALANCE US / OS, DAMP BIAS FRONT / REAR, DIFF EXIT GRIP / ROTATE, DIFF ENTRY STABLE / LOOSE).
+(BALANCE US / OS, DAMP BIAS FRONT / REAR, DIFF EXIT GRIP / LOOSE, DIFF ENTRY STABLE / LOOSE).
 BALANCE is shown in points (the stored fraction × 100). The setting axes show `ACCEPT ± — always lands`.
 Mode changes APPLY would make are listed one per line under `APPLY ALSO SWITCHES {n} MODES`.
 The pinned footer under APPLY reads `Overwrites the tune once · undo with ↩`, adding

@@ -226,6 +226,11 @@ following the chassis, springs and build type, with the preference on top.
 | Rear stability | rear toe | FREE ↔ PLANTED (toe-in) | ±0.3° |
 | Steering feel | caster | LIGHT ↔ WEIGHTED | ±1.5° |
 
+The table lists each slider's ends by offset sign. The two toe sliders are drawn mirrored
+(`flip` in `ALIGN_INTENT_ROWS`): their + end, toe-in, is on the left, so the looser end (toe-out)
+is on the right, as on every balance slider. On screen they read STABLE ↔ SHARP and PLANTED ↔ FREE.
+Only the drawing flips; the stored offset, the box and share codes are unchanged.
+
 ```js
 value = clamp(ALIGN_GAME[k], round0.1(autoRec[k] + offset[k]))   // alignOut
 ```

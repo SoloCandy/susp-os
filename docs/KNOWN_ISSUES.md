@@ -558,20 +558,33 @@ duplicate EQUAL FORCE, which already balances damping by `ζ·m·Hz`. LANDING gi
 a meaning (the landing speed from a drop height), so force comes out as a result on the
 Catch row's tooltip instead of being typed in.
 
-## Open — the DAMPING ζ track grades its bump dot on rebound's bands
+## Open — bump has no picture of its job in VISUALS
 
-The Bump ζ slider has bump's own zones (`BUMP_ZETA_ZONES`: COMFORT / ROAD / SPORT / FIRM), but
-the DAMPING ζ track in VISUALS → RIDE · ROLL · DAMPING draws both dots over `ZETA_ZONES`, so
-the default 39% bump sits in BOUNCY there and SPORT on the slider. That doesn't affect the
-values, only the words. The track is one row for both strokes, and giving bump its own scale
-needs a second row. That is the first of three bump-visuals ideas left for a plan of their own:
+VISUALS grades bump's value (the BUMP ζ track, on bump's own bands) but never shows what bump
+does. DYNAMICS starts its trace displaced, so the first stroke is rebound and bump only acts on
+the overshoot. Bump's job is a compression arriving at speed, and nothing draws that. Two ideas
+are left, in this order, each for a plan of its own:
 
-1. Split the track into a REBOUND ζ row and a BUMP ζ row, the bump row on `BUMP_ZETA_ZONES`.
-2. A LANDING view on DYNAMICS. Today the trace starts displaced, so its first stroke is
-   rebound and bump only acts on the overshoot. It would start at rest with a landing's speed
-   √(2g·drop), so the first stroke is bump, and draw it against the bump-stop line.
-3. A catch curve: peak compression against drop % for the current bump ζ, marking the
-   bump-stop line, the LANDING target and each axle's Catch-row figure.
+1. **A LANDING view on DYNAMICS**, a third toggle beside RIDE / ROLL. The trace starts at ride
+   height moving into compression at √(2g·drop), so the first stroke is bump, drawn against the
+   bump-stop line with a peak marker and per-axle "peak N% of travel"; amber past the line.
+   Agreed so far:
+   - It uses the stored Drop % (`landingPct`) and prints it on the chart. Entering LANDING
+     re-seeds that value to the drop the current bump catches, so nothing else on screen states
+     which drop the trace is for.
+   - It is gated on RIDE HEIGHT → CG like LANDING, with an absent note. There is no version
+     without the bump-stop line: the line is the verdict.
+   - Its value is outside LANDING ("how close does my everyday bump come?"). Inside LANDING the
+     reference axle peaks on the line by design, since the solve picks the softest bump that
+     just catches the drop.
+   - A test asserts that the trace's peak matches `landingCatchDrop` / `peakCompressionFactor`
+     within a tolerance. The trace is a fixed-step integration whose step follows the window, so
+     agreement is approximate; a drifted integrator would make the view lie.
+2. **A catch curve**: peak compression (% of usable travel) against drop %, per axle at the
+   current bump ζ, with faint curves at ζ 10% and 115%. Damping spans only about 2.6× in peak
+   compression, while springs move the whole curve. If built at all, it goes inside DYNAMICS as a
+   companion to the LANDING view, not in SAG vs LOAD (load in g is a different question), and
+   only if the LANDING view leaves the drop question hard to read.
 
 ## Considered and rejected — a wheel-hop figure for bump ζ
 
@@ -1105,7 +1118,7 @@ AUTO solves in effective (Race-equivalent) lock and divides by `DIFF_TYPE_SCALE`
 that cap: RWD accel tops out at 65 effective (125%) and AWD rear accel at 70 (135%), both
 entered as 100%, and a DRIFT build's 100-effective accel and 90 decel saturate at any EXIT. Two things then stop holding at those extremes: the diff balance reads
 100 × 0.52 = 52 effective, less than the same intent on Race, and the % can sit above
-Offroad's `DIFF_TYPE_RANGES` typical top of 90. It takes a far-ROTATE EXIT or MATCH
+Offroad's `DIFF_TYPE_RANGES` typical top of 90. It takes an EXIT far toward LOOSE, or MATCH
 CHASSIS push to get there. No higher % exists in the game, so the cap itself is right; the
 open question is only whether the balance should say the diff is out of lock instead.
 

@@ -11,6 +11,41 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — every mode selector says what its mode is for, and right = looser on every balance slider
+
+Two pieces of tester feedback. First, BUMP MODE's intent line (#43) worked, and a tester asked for
+the same on the brake modes. Every mode selector whose names don't say when you'd pick them now
+shows one muted line for the choice picked: BRAKES Centre, ARB Stiffness and Balance Mode, RIDE
+Stiffness and Ride Balance, Rebound Mode, Damping Balance Mode, Bump Mode, Bump Balance, and PRO's
+Balance Target and Split Mode. `OptionSeg` draws them from one `MODE_INTENT` table keyed like
+`HIDE_OPTS` (it already knew its control from the `Hide` around it), so no selector site carries its
+own caption; BUMP MODE's hand-written one and `BUMP_MODE_INTENT` are gone. The ⓘ keeps the
+mechanism. A layout's MODE NOTES switch (SIDEBAR tab, default on, stored as `modeNotes`) turns them
+off; guides always show them.
+
+Second, the same tester noticed the balance sliders' end words didn't match: STABLE / ROTATE on
+Brake Bias, GRIP / ROTATE on diff EXIT, STABLE / LOOSE on ENTRY. The direction already agreed —
+right is looser on every brake and drive slider — so only the right end's word changed, to LOOSE,
+the Handling Balance headline's own word. EXIT keeps GRIP on the left, its hints saying left is
+more stable with less wheelspin. The two ALIGNMENT toe sliders were the real outlier: Turn-in
+(SHARP ↔ STABLE) and Rear stability (FREE ↔ PLANTED) had the looser end on the **left**. They are
+now drawn mirrored, STABLE ↔ SHARP and PLANTED ↔ FREE; the stored offsets, the box's game value
+and share codes are untouched. The garage chip BRAKES ROTATE reads BRAKES LOOSE (chips are worked
+out on display, so old saves relabel), and the correction tips, glossary, guide steps and DNA
+window say LOOSE too.
+
+## Changed — the DAMPING ζ track is now REBOUND ζ and BUMP ζ
+
+After the Bump ζ slider got bump's own bands, VISUALS still drew bump as a hollow dot on the one
+DAMPING ζ track, over rebound's zones. So the default 39% bump read SPORT on the slider and BOUNCY
+in VISUALS. The track is now two, one hideable part (`visuals.ride.damp`, unchanged, so layouts
+carry over) on one 10–200% axis. REBOUND ζ keeps rebound's bands. BUMP ζ uses `BUMP_ZETA_ZONES`,
+names each value's band in its row text (`39 SPORT`), and rings each axle's rebound, so bump
+below rebound still reads across. The amber "bump above rebound" flag moved onto the bump row,
+where it is a statement about bump. `BUMP_ZETA_ZONES`' FIRM now runs to 200 to span the track; the
+Bump ζ slider clips it at 115, so the slider looks as it did. `VisTrack`'s `v2` second marker,
+used only by the old track, is gone. Display only: no value, code or save changed.
+
 ## Changed — Bump ζ has its own bands, BUMP MODE says what each mode is for, and INT audits with LANDING
 
 The Bump ζ slider used rebound's zones (`ZETA_ZONES`), which call 10–40% BOUNCY. That is the

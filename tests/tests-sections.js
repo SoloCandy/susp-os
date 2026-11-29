@@ -68,13 +68,13 @@ const M = new Function(
   '\nreturn{SECTION_VIS,HIDE_ITEMS,sectionKeysOf,sectionDefaults,sectionChanged,hiddenChangedIn,repairHidden,DEF_CH,DEF_FE,DEF_DR,' +
   'SEC_ZONE,SPOT_MARKS,spotZone,spotCss,TUTORIALS,DEF_TUT_PROGRESS,repairTutProgress,TUT_V1_TITLES,tutProgressFromV1,tutResumeStep,heldFields,holdWarnings,HOLD_DEPS,holdable,HIDE_BY_ID,' +
   'LAYOUT_GAMES,LAYOUT_MAX,LAYOUT_NAME_MAX,LAYOUT_FILE_KIND,LAYOUT_SECS,repairLayouts,legacyLayouts,importLayouts,hideIdApplies,' +
-  'HIDE_OPTS,optOf,hideIdValid,OUT_ORDER_DEF,outFamily,OUT_FIGS,outFigShown,outFigApplies,repairFigs};'
+  'HIDE_OPTS,optOf,hideIdValid,OUT_ORDER_DEF,outFamily,OUT_FIGS,outFigShown,outFigApplies,repairFigs,MODE_INTENT};'
 )();
 const { SECTION_VIS, HIDE_ITEMS, sectionKeysOf, sectionDefaults, sectionChanged, hiddenChangedIn, repairHidden,
         DEF_CH, DEF_FE, DEF_DR, SEC_ZONE, SPOT_MARKS, spotZone, spotCss, TUTORIALS,
         DEF_TUT_PROGRESS, repairTutProgress, TUT_V1_TITLES, tutProgressFromV1, tutResumeStep, heldFields, holdWarnings, HOLD_DEPS, holdable, HIDE_BY_ID,
         LAYOUT_GAMES, LAYOUT_MAX, LAYOUT_NAME_MAX, LAYOUT_FILE_KIND, LAYOUT_SECS, repairLayouts, legacyLayouts, importLayouts, hideIdApplies,
-        HIDE_OPTS, optOf, hideIdValid, OUT_ORDER_DEF, outFamily, OUT_FIGS, outFigShown, outFigApplies, repairFigs } = M;
+        HIDE_OPTS, optOf, hideIdValid, OUT_ORDER_DEF, outFamily, OUT_FIGS, outFigShown, outFigApplies, repairFigs, MODE_INTENT } = M;
 
 let pass = 0, fail = 0;
 const t = (name, fn) => {
@@ -422,7 +422,7 @@ t('repair drops unknown ids, fixes ids and names, keeps valid assignments', () =
     { id: 'a', name: '', hidden: 'x' },
     { id: 'bad id!', name: 'x'.repeat(40) } ],
     assign: { intermediate: { horizon: 'a', beamng: 'gone' }, pro: { motorsport: 'a' } } });
-  const { order, startOpen, noChip, pins, outOrder, figs, ...rest } = r.layouts[0];
+  const { order, startOpen, noChip, pins, outOrder, figs, modeNotes, ...rest } = r.layouts[0];
   eq(rest, { id: 'a', name: 'Track day', hidden: ['arb', 'out.card.suspF'], held: ['arb'] }, 'PERSIST on: what it hid that can be held is held');
   ok(r.layouts[1].id !== 'a' && r.layouts[1].name === 'LAYOUT 2' && r.layouts[1].hidden.length === 0, 'duplicate id renewed, blank name filled');
   ok(/^[\w-]+$/.test(r.layouts[2].id) && r.layouts[2].name.length === LAYOUT_NAME_MAX, 'bad id renewed, long name cut');
@@ -553,6 +553,27 @@ t('HIDE_OPTS: every control is a HIDE_ITEMS row; values unique; gates valid', ()
       for (const g of o[2]?.games ?? []) ok(LAYOUT_GAMES.includes(g), `${id}:${o[0]} game ${g}`);
     }
   }
+});
+// MODE_INTENT: the line OptionSeg draws under a mode selector for the picked choice. Keyed like
+// HIDE_OPTS, so a listed control must cover every choice it offers: a choice added later fails here
+// until it has its line, instead of silently showing none.
+t('MODE_INTENT: listed controls are HIDE_OPTS controls, with a line for every choice and no stray ones', () => {
+  ok(Object.keys(MODE_INTENT).length >= 11, 'MODE_INTENT lists fewer controls than expected');
+  for (const [id, lines] of Object.entries(MODE_INTENT)) {
+    const os = HIDE_OPTS[id];
+    ok(os, id + ' is not a HIDE_OPTS control');
+    const vals = os.map(o => o[0]);
+    for (const v of vals) ok(typeof lines[v] === 'string' && lines[v].trim().length > 20, `${id}:${v} has no intent line`);
+    for (const k of Object.keys(lines)) ok(vals.includes(k), `${id}: line for ${k}, which is not one of its choices`);
+    for (const v of vals) ok(lines[v].length <= 125, `${id}:${v} line is ${lines[v].length} chars; keep it to two sidebar lines`);
+  }
+});
+t('layout modeNotes: on unless stored false; repair and import keep it', () => {
+  const r = repairLayouts({ layouts: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B', modeNotes: false }, { id: 'c', name: 'C', modeNotes: 'no' }] }).layouts;
+  eq(r.map(l => l.modeNotes), [true, false, true]);
+  const store = repairLayouts({ layouts: [{ id: 'a', name: 'A' }] });
+  const imp = importLayouts(store, { kind: LAYOUT_FILE_KIND, version: 1, layouts: [{ name: 'X', modeNotes: false }, { name: 'Y' }] });
+  eq(imp.store.layouts.slice(1).map(l => l.modeNotes), [false, true]);
 });
 t('every data-opt in the render sits in a listed control, with a listed value', () => {
   const bad = [];
