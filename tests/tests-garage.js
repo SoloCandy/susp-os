@@ -82,8 +82,8 @@ t('no MANUAL DIFF on an AUTO diff', () => {
 
 section('brakes');
 t('default brakes (shift 0, rec) tag nothing', () => eq(brakes(build({}, { tier: 'pro' })), []));
-t('+ shift is ROTATE, − shift is STABLE', () => {
-  eq(brakes(build({ brakeBiasShift: 3 }, { tier: 'intermediate' })), ['BRAKES ROTATE']);
+t('+ shift is LOOSE, − shift is STABLE', () => {
+  eq(brakes(build({ brakeBiasShift: 3 }, { tier: 'intermediate' })), ['BRAKES LOOSE']);
   eq(brakes(build({ brakeBiasShift: -2 }, { tier: 'intermediate' })), ['BRAKES STABLE']);
 });
 t('BEG ignores the shift and the centre', () => {
@@ -91,11 +91,11 @@ t('BEG ignores the shift and the centre', () => {
   eq(brakes(build({ brakeCentre: 'entry' }, { tier: 'beginner' })), []);
 });
 t('INT shows the shift but never a centre', () => {
-  eq(brakes(build({ brakeBiasShift: 5, brakeCentre: 'grip' }, { tier: 'intermediate' })), ['BRAKES ROTATE']);
+  eq(brakes(build({ brakeBiasShift: 5, brakeCentre: 'grip' }, { tier: 'intermediate' })), ['BRAKES LOOSE']);
   eq(brakes(build({ brakeBiasShift: -5, brakeCentre: 'entry' }, { tier: 'intermediate' })), ['BRAKES STABLE']);
 });
 t('PRO GRIP keeps the shift on top', () => {
-  eq(brakes(build({ brakeBiasShift: 4, brakeCentre: 'grip' }, { tier: 'pro' })), ['GRIP BRAKES', 'BRAKES ROTATE']);
+  eq(brakes(build({ brakeBiasShift: 4, brakeCentre: 'grip' }, { tier: 'pro' })), ['GRIP BRAKES', 'BRAKES LOOSE']);
 });
 t('PRO ENTRY replaces the shift', () => {
   eq(brakes(build({ brakeBiasShift: 4, brakeCentre: 'entry' }, { tier: 'pro' })), ['ENTRY BRAKES']);

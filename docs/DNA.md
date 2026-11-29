@@ -75,7 +75,7 @@ target, and search only runs when the game's limits make targets conflict.
 | `reboundZeta` | `tune.zetaF` | % | 10..200 | `fe.reboundZeta` |
 | `bumpRatio` | `tune.bumpZetaF / tune.zetaF` | % | 10..100 | `fe.bumpRatio` |
 | `dampBias` | `−fe.dampingBias` | slider value, + = REAR | −50..+50 | `fe.dampingBias` |
-| `diffExit` | slider reading of `dr.diffBiasExit` | slider value, + = ROTATE | −50..+50 | `dr.diffBiasExit` |
+| `diffExit` | slider reading of `dr.diffBiasExit` | slider value, + = LOOSE | −50..+50 | `dr.diffBiasExit` |
 | `diffEntry` | slider reading of `dr.diffBiasEntry` | slider value, + = LOOSE | −50..+50 | `dr.diffBiasEntry` |
 
 Every range is the `sanitizeTune` clamp of the field the axis compiles into, so a
@@ -263,7 +263,7 @@ converts at the boundary:
 | Axis | Slider convention | Stored field | Conversion |
 |---|---|---|---|
 | `dampBias` | + = REAR (oversteer) | `fe.dampingBias` | always negated — the slider is `value={-(fe.dampingBias??0)}` |
-| `diffExit` | + = ROTATE (oversteer) | `dr.diffBiasExit` | negated on FWD only — the slider flips for FWD |
+| `diffExit` | + = LOOSE (oversteer) | `dr.diffBiasExit` | negated on FWD only — the slider flips for FWD |
 | `diffEntry` | + = LOOSE (oversteer) | `dr.diffBiasEntry` | always negated — stored `+50` is STABLE (`computeDiff`) |
 
 ---
@@ -786,7 +786,7 @@ quantity the app computes and a sign the inputs determine.
 - **Progressive breakaway.** There is no tyre saturation curve — `TIRE_LOAD_SENS` is
   a linear falloff. A DNA can set the levers (`balanceOffset` at or just short of
   neutral, and little accel lock on the driven axle — `diffExit` toward GRIP on RWD/AWD,
-  but toward ROTATE on FWD, where the slider's balance direction and lock direction run
+  but toward LOOSE on FWD, where the slider's balance direction and lock direction run
   opposite ways) but cannot claim to measure progressiveness. It is a label on an
   archetype, never an axis.
 - **Surface.** Firm bump damping reads planted on smooth tarmac and skittish on

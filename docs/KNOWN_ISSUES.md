@@ -1118,7 +1118,7 @@ AUTO solves in effective (Race-equivalent) lock and divides by `DIFF_TYPE_SCALE`
 that cap: RWD accel tops out at 65 effective (125%) and AWD rear accel at 70 (135%), both
 entered as 100%, and a DRIFT build's 100-effective accel and 90 decel saturate at any EXIT. Two things then stop holding at those extremes: the diff balance reads
 100 × 0.52 = 52 effective, less than the same intent on Race, and the % can sit above
-Offroad's `DIFF_TYPE_RANGES` typical top of 90. It takes a far-ROTATE EXIT or MATCH
+Offroad's `DIFF_TYPE_RANGES` typical top of 90. It takes an EXIT far toward LOOSE, or MATCH
 CHASSIS push to get there. No higher % exists in the game, so the cap itself is right; the
 open question is only whether the balance should say the diff is out of lock instead.
 

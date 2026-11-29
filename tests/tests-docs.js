@@ -1232,7 +1232,7 @@ const HINT_SRC = (() => {
     ['const tips=uiMode', ';'],                                                 // RESPONSE tips
     ['const arbCaveat=', ';'], ['const alignPrefix=', ';'],                     // BeamNG suspension/alignment
     ['detail:', ','],                                                           // FIT? badge details
-    ['const BUMP_MODE_INTENT=', ';'],                                           // BUMP MODE intent lines
+    ['const DAMP_BAL_INTENT=', ';'], ['const MODE_INTENT=', ';'],               // mode intent lines (OptionSeg)
   ];
   for (const [a, stop] of ANCHORS) {
     let n = 0;
