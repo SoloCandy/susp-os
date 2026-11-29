@@ -11,6 +11,14 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — a pinned VISUALS group opens and closes only from its header
+
+PIN kept a group from being closed by a section collapsing, but opening a section still reopened
+a pinned group collapsed by hand, and VISUALS reappearing forced every pin open again. A pin now
+takes the group out of the section tracking altogether: only its own header opens or closes it.
+`open` is session-only, so pins open the first time VISUALS appears in a session
+(`visPinsSeeded`) and are not touched again.
+
 ## Changed — each tier's output figures are pitched to the tier
 
 BEG's output carried nearly every figure INT and PRO show (roll shares, settle times, dynamic

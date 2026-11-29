@@ -9120,7 +9120,7 @@ const TUTORIALS={
      glossary:['output-cards']},
     {title:'VISUALS',
      focus:['visuals'],spot:['visuals.ride','visuals.dynamics','visuals.sag'],
-     body:'VISUALS (in the header; a tab on a phone) follows the section you edit: RIDE · ROLL · DAMPING (roll split, ride Hz, bars, damping), DYNAMICS (step response, ±10% settle band), SAG vs LOAD (needs the RIDE HEIGHT CG source) and ALIGNMENT (camber against body roll). Tap a header to fold a group, or PIN it to keep it open whichever section you edit.',
+     body:'VISUALS (in the header; a tab on a phone) follows the section you edit: RIDE · ROLL · DAMPING (roll split, ride Hz, bars, damping), DYNAMICS (step response, ±10% settle band), SAG vs LOAD (needs the RIDE HEIGHT CG source) and ALIGNMENT (camber against body roll). Tap a header to fold a group, or PIN it so it opens and closes only when you tap it.',
      glossary:['ride-roll-damping','dynamics-chart','sag-vs-load']},
     {title:'Handling Balance Bar',
      focus:['balance-bar'],spot:['bar.head','bar.main','bar.legend'],sidebar:'close',
@@ -11263,33 +11263,37 @@ function App(){
   };
   // Contextual groups: VISUALS mirrors the sidebar. Opening a section opens its groups
   // (VIS_FOR_SEC, those that can render now); collapsing it closes them again, unless another
-  // open section or a pin still wants them. Groups a section doesn't name are left as they are,
-  // so one opened by hand stays until its own header closes it. When VISUALS appears it matches
-  // the sections already open. BRAKES opening turns GRIP USE to ENTRY and DRIVETRAIN to EXIT,
-  // unless GRIP USE is pinned (a pinned group is left exactly as it is). Off during a guide, which
-  // opens sections for its own reasons; the tracking carries on so its end moves nothing.
+  // open section still wants them. Groups a section doesn't name are left as they are, so one
+  // opened by hand stays until its own header closes it. When VISUALS appears it matches the
+  // sections already open. A pinned group is out of all of this: it opens and closes only from
+  // its own header, so a pin collapsed by hand stays collapsed. `open` is session-only, so pins
+  // open the first time VISUALS appears in a session and are not touched again. BRAKES opening
+  // turns GRIP USE to ENTRY and DRIVETRAIN to EXIT, unless GRIP USE is pinned. Off during a
+  // guide, which opens sections for its own reasons; the tracking carries on so its end moves
+  // nothing.
   const VIS_FOR_SEC={chassis:['visSag','visLoad'],build:['visRide'],balance:['visRide','visGrip'],
     ride:['visRide','visSag'],dampers:['visDynamics'],arb:['visRide','visLoad'],
     drivetrain:['visGrip'],brakes:['visGrip'],alignment:['visAlign']};
   const visWant=sec=>(VIS_FOR_SEC[sec]??[]).filter(visAvail);
   const openSecKey=SECTION_KEYS.filter(k=>open[k]).join(',');
-  const visPrevSecs=useRef(null),visWasShown=useRef(false);
+  const visPrevSecs=useRef(null),visWasShown=useRef(false),visPinsSeeded=useRef(false);
   useEffect(()=>{
     const now=openSecKey?openSecKey.split(','):[],prev=visPrevSecs.current??[];
     const appeared=visShown&&!visWasShown.current;
     visPrevSecs.current=now;visWasShown.current=visShown;
     if(!visShown||tutMode)return;
-    const pins=visUI.pins,keep=new Set([...pins,...now.flatMap(visWant)]);
+    const pins=visUI.pins,free=k=>!pins.includes(k),keep=new Set(now.flatMap(visWant));
     if(appeared){
-      // A fresh load or VIS just pressed: the open sections decide; with none open, only the pins
-      // (which `open` does not remember) are added to what is already showing.
-      if(now.length)setOpen(p=>({...p,...Object.fromEntries(VIS_KEYS.map(k=>[k,keep.has(k)]))}));
-      else if(pins.length)setOpen(p=>({...p,...Object.fromEntries(pins.map(k=>[k,true]))}));
+      // A fresh load or VIS just pressed: the open sections decide the unpinned groups. Pins open
+      // on the session's first appearance only (`open` does not remember them across a reload).
+      const seed=visPinsSeeded.current?[]:pins;visPinsSeeded.current=true;
+      const set=[...(now.length?VIS_KEYS.filter(free).map(k=>[k,keep.has(k)]):[]),...seed.map(k=>[k,true])];
+      if(set.length)setOpen(p=>({...p,...Object.fromEntries(set)}));
       return;
     }
     const opened=now.filter(k=>!prev.includes(k)),closed=prev.filter(k=>!now.includes(k));
     if(!opened.length&&!closed.length)return;
-    const toClose=closed.flatMap(visWant).filter(k=>!keep.has(k)),toOpen=opened.flatMap(visWant);
+    const toClose=closed.flatMap(visWant).filter(k=>free(k)&&!keep.has(k)),toOpen=opened.flatMap(visWant).filter(free);
     setOpen(p=>({...p,...Object.fromEntries(toClose.map(k=>[k,false])),...Object.fromEntries(toOpen.map(k=>[k,true]))}));
     if(!pins.includes('visGrip')){
       if(opened.includes('brakes'))setGripPhase('entry');
@@ -11309,7 +11313,7 @@ function App(){
   // The pin on each VISUALS group header.
   const visPin=k=>(
     <button type="button" onClick={visTogPin(k)} aria-pressed={visPinned(k)}
-      title={visPinned(k)?'Pinned: stays open whichever section you edit. Click to unpin.':'Pin: keep this open whichever section you edit.'}
+      title={visPinned(k)?'Pinned: opens and closes only from its header, whichever section you edit. Click to unpin.':'Pin: open and close this only from its header, whichever section you edit.'}
       style={{background:'none',border:`1px solid ${visPinned(k)?'#e2e8f055':'#1e293b'}`,borderRadius:2,cursor:'pointer',
               fontFamily:'var(--font-mono)',fontSize:10,lineHeight:1.2,padding:'1px 5px',marginLeft:4,
               color:visPinned(k)?'#e2e8f0':T_FAINT,letterSpacing:1}}>{visPinned(k)?'PINNED':'PIN'}</button>);
@@ -12549,7 +12553,7 @@ function App(){
         <div style={{display:'flex',alignItems:'center',gap:6,padding:isMobile?'6px 8px':'6px 12px',
                      borderBottom:'1px solid #0f172a',flexShrink:0,minHeight:isMobile?48:37}}>
           <span style={{fontSize:11,letterSpacing:2,color:'#9ca3af'}}>VISUALS</span>
-          {secLabel&&<span title="Groups open and close with their sidebar sections; this is the last one you opened or touched. PIN keeps a group open."
+          {secLabel&&<span title="Groups open and close with their sidebar sections; this is the last one you opened or touched. A PINNED group opens and closes only from its header."
             style={{fontSize:10,color:T_MUTED,letterSpacing:1,minWidth:0,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>
             · {secLabel}</span>}
           <span style={{flex:1}}/>

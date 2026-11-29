@@ -594,7 +594,7 @@ In BeamNG (`bng`):
 
 #### 13. VISUALS
 
-> VISUALS (in the header; a tab on a phone) follows the section you edit: RIDE · ROLL · DAMPING (roll split, ride Hz, bars, damping), DYNAMICS (step response, ±10% settle band), SAG vs LOAD (needs the RIDE HEIGHT CG source) and ALIGNMENT (camber against body roll). Tap a header to fold a group, or PIN it to keep it open whichever section you edit.
+> VISUALS (in the header; a tab on a phone) follows the section you edit: RIDE · ROLL · DAMPING (roll split, ride Hz, bars, damping), DYNAMICS (step response, ±10% settle band), SAG vs LOAD (needs the RIDE HEIGHT CG source) and ALIGNMENT (camber against body roll). Tap a header to fold a group, or PIN it so it opens and closes only when you tap it.
 
 #### 14. Handling Balance Bar
 

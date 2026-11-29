@@ -55,9 +55,11 @@ zones, the settle band, and the ARB bands. The prose is not checked.
   | BRAKES, DRIVETRAIN | GRIP USE |
   | ALIGNMENT | ALIGNMENT |
 
-- **PIN**, on every group header, keeps that group open whatever section is edited, and
-  is never closed by a section collapsing (a pinned GRIP USE keeps its phase too). Pins are
-  remembered (`visUI.pins`, [PERSISTENCE.md](PERSISTENCE.md)).
+- **PIN**, on every group header, takes that group out of the section tracking: it opens and
+  closes only from its own header, so no section opening or collapsing moves it, and one
+  collapsed by hand stays collapsed (a pinned GRIP USE keeps its phase too). Pinning opens it.
+  Pins are remembered (`visUI.pins`, [PERSISTENCE.md](PERSISTENCE.md)); open/closed is not, so
+  pinned groups open the first time VISUALS appears in a session and are left alone after.
 - The section label beside the title names the section last opened or touched (`activeSec`). A
   control pinned to MY CONTROLS counts for its home section; MY CONTROLS itself never does.
 - **Groups**, in order, each with its own collapse key on `open`:
