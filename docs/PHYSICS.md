@@ -1685,6 +1685,16 @@ with the toggle on, but a tune already in LANDING keeps the button.
 Switching in seeds the % that the current bump anchor already catches,
 so the tune doesn't move.
 
+**The VISUALS picture of it.** DYNAMICS → LANDING draws this same landing per axle
+([VISUALS.md](VISUALS.md#landing-view)), in fractions of each axle's travel. Its peak is
+`landingPeakOf = √(drop / landingCatchDrop)`, which follows from the formulas above (peak goes
+as V, V as √drop) and reads exactly 1 at the drop a bump catches. The first stroke is drawn
+from the closed form behind `peakCompressionFactor` (`landingTraceOf`), not integrated:
+`computeOscillation`'s fixed-step Euler loses several percent of the peak on a short, stiff,
+well-damped stroke, which a verdict line can't afford. At the peak the axle is displaced with
+zero velocity, `computeOscillation`'s own starting state, so the rest of the trace is that
+function's (the RIDE view's) scaled by the peak.
+
 The model's limits are the same ones the bottoming badge has, plus one of
 its own. They are listed in [KNOWN_ISSUES.md](KNOWN_ISSUES.md#open--landing-solves-one-linear-coefficient-against-a-rigid-floor).
 

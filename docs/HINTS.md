@@ -750,9 +750,22 @@ their ⓘ says.
 
 > Bump damping ratio per axle on the same scale, graded on bump's own bands. The ring is that axle's rebound; the dot turns amber if bump crosses above it.
 
-**DYNAMICS:**
+**DYNAMICS** — the ⓘ follows the view. RIDE and ROLL:
 
 > Each axle settling back to ride height after one bump. Strip = ±10% of the initial displacement; dashed line = settle time (last exit from the strip); ring = first ride-height crossing.
+
+LANDING (`{zone}` is `BUMP_STOP_ZONE` as a %):
+
+> A landing from the stored LANDING drop, per axle: the first stroke is bump. Dashed line = the bump stops (top {zone}% of ride height); ring = peak compression.
+
+Inside the LANDING view, the absent note with RIDE HEIGHT → CG off, then one of two lines under the
+readouts (inside BUMP MODE → LANDING, and outside it):
+
+> LANDING needs your ride heights: set CHASSIS → CG Height Source to RIDE HEIGHT.
+
+> The ride-reference axle peaks on the line by design: bump ζ is the softest that catches this drop.
+
+> The drop is BUMP MODE → LANDING's, as last set there.
 
 **SAG vs LOAD** (RIDE HEIGHT → CG on):
 
