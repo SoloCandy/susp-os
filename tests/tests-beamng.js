@@ -46,7 +46,9 @@ const M = new Function(
   'springOut,dampOut,arbOut,warnOver,mrDiv,PHYS_SNAP,arbScaleOf,solveArbScale,solveTune,' +
   'displayRsBalance,displayNatOffsetOf,ARB_SCALE_MAX,tireCorrOf,arbScaleStale,limitsOf,' +
   'natGeomOf,natRsOf,natDisplayOf,natDisplayModelOf,measuredNatBalOf,natBalRefOf,natBalStale,NAT_BAL_STALE_TOL,resolveFeEffective,' +
-  'arbClickRsOf,arbScaleSplit,fmtArbScale,arbProbesOf,arbProbeBalOf,arbReadReachable,fitArbScales,arbPartialScaleOf,minLogScale,ARB_FIT_MISFIT,ARB_READ_HALF_STEP,ARB_SCALE_MIN};'
+  'arbClickRsOf,arbScaleSplit,fmtArbScale,arbProbesOf,arbProbeBalOf,arbReadReachable,fitArbScales,arbPartialScaleOf,minLogScale,ARB_FIT_MISFIT,ARB_READ_HALF_STEP,ARB_SCALE_MIN,' +
+  'TYRE_HZ,TYRE_HZ_MIN,TYRE_HZ_MAX,TYRE_HZ_STALE_TOL,tyreFitOf,tyreHzOf,tyreSplitBalOf,displayRsBalanceAt,arbTyreStale,' +
+  'MEASURE_BAR_CLICKS,natAnchorRsOf,fitArbScalesStable,withArbScale};'
 )();
 
 let pass = 0, fail = 0;
@@ -603,7 +605,8 @@ t('the display equals MEASURE NAT BAL at equal springs of the Hz it was read at'
     const ch = { ...M.DEF_CH, ...base, measuredNatBalHz: hz };
     const tune = solve(ch, { rideStiffness: hz, rearHzMode: 'multiplier', rearHzMult: 1.0, rideRef: 'shared',
       arbMode: 'man', arbManF: 1, arbManR: 1 }, 'horizon').tune;
-    near(tune.mechBalance, 0.64, 0.004, `anchor at ${hz} Hz`);
+    // exact, not ±0.004: the reading was taken with the bars at 1, and the anchor now counts them
+    near(tune.mechBalance, 0.64, 1e-6, `anchor at ${hz} Hz`);
   }
 });
 
@@ -1095,6 +1098,122 @@ t('Tune Check reads the printed BeamNG card back to the tune that printed it', (
     const raw = M.computeCheck(spr, dmp, masses, 1);
     if (Math.abs(raw.hF / truth.hF - 1) < 0.05) throw new Error(`${label}: the uncorrected read is not off — test proves nothing`);
   }
+});
+
+console.log('\n── SPRING SPLITS (per-car tyre stiffness) ──');
+// The 315/360-tyred car that prompted the feature: 1098 kg, 50/50, MEAS. NAT BAL 0.51 at 3.5 Hz.
+const TYRE_CAR = { ...M.DEF_CH, weight: 2422, frontBias: 50, wheelbase: 2.4, trackF: 1.55, trackR: 1.52,
+  tyreF: '315/30R18', tyreR: '360/26R18', useMeasuredNatBal: true, measuredNatBal: 0.51, measuredNatBalHz: 3.5 };
+const r2 = v => Math.round(v * 100) / 100;
+// What the game would show on springs fHz/rHz (bars 1/1) for a car whose tyre is tHz and whose
+// true natural at its step-1 Hz is nat — the model's own display, which is what the fit inverts.
+const gameShows = (ch, tHz, nat, fHz, rHz) => {
+  const hz = ch.measuredNatBalHz;
+  return M.tyreSplitBalOf(ch, tHz, fHz, rHz) - M.tyreSplitBalOf(ch, tHz, hz, hz) + nat;
+};
+const withSplits = (ch, tHz, nat, rows = [[2.5, 4.5], [4.5, 2.5]]) => {
+  const out = { ...ch, measuredNatBal: r2(nat) };
+  rows.forEach(([f, r], j) => Object.assign(out, { [`measuredTyreHzF${j + 1}`]: f, [`measuredTyreHzR${j + 1}`]: r,
+    [`measuredTyreBal${j + 1}`]: r2(gameShows(ch, tHz, nat, f, r)) }));
+  return out;
+};
+t('no split readings: the default tyre and the typed natural, exactly as before', () => {
+  const ch = { ...TYRE_CAR };
+  if (M.tyreFitOf(ch) !== null) throw new Error('fit without readings');
+  if (M.tyreHzOf(ch) !== M.TYRE_HZ) throw new Error(`tyre ${M.tyreHzOf(ch)}`);
+  if (M.measuredNatBalOf(ch) !== 0.51) throw new Error(`nat ${M.measuredNatBalOf(ch)}`);
+  const kF = 150000, kR = 190000;
+  if (M.displayRsBalance(ch, kF, kR) !== M.displayRsBalanceAt(ch, kF, kR, M.TYRE_HZ)) throw new Error('display moved');
+});
+t('a mirrored pair recovers the tyre from 2dp readings, on three different cars', () => {
+  const cars = [['315/360 car', TYRE_CAR],
+    ['MX-5-like', { ...M.DEF_CH, ...MX5, measuredNatBalHz: 2.5 }],
+    ['Scirocco-like', { ...M.DEF_CH, ...SWEEPS[0][0] }]];
+  for (const [name, ch] of cars)
+    for (const tHz of [3.5, 4.7, 6]) {
+      const nat = ch.measuredNatBal + 0.003; // the typed reading is rounded; the truth isn't
+      const fit = M.tyreFitOf(withSplits(ch, tHz, nat));
+      near(fit.hz, tHz, 0.3, `${name} at ${tHz} Hz: tyre`);
+      if (Math.abs(fit.natRes) > M.ARB_READ_HALF_STEP + 1e-9) throw new Error(`${name}: natural moved past half a step`);
+      if (fit.misfit) throw new Error(`${name} at ${tHz} Hz: consistent readings flagged as a misfit`);
+    }
+});
+t('the motivating reading (0.58 at 3.19/3.94 Hz) fits a stiffer tyre than the default', () => {
+  // bars 1/1 on the build's own springs; the model at 3.94 Hz said 0.567.
+  const ch = { ...TYRE_CAR, measuredTyreHzF1: 3.192, measuredTyreHzR1: 3.943, measuredTyreBal1: 0.58 };
+  const fit = M.tyreFitOf(ch);
+  if (!(fit.hz > 4.2 && fit.hz < 6)) throw new Error(`tyre ${fit.hz.toFixed(2)} Hz`);
+  near(fit.res[0], 0, M.ARB_READ_HALF_STEP, 'its own residual');
+  if (fit.res[1] !== null) throw new Error('an unset row has a residual');
+});
+t('the fitted tyre moves the display, and the refined natural reaches every consumer', () => {
+  const ch = withSplits(TYRE_CAR, 4.7, 0.513);
+  if (M.tyreHzOf(ch) === M.TYRE_HZ) throw new Error('tyre not applied');
+  near(M.measuredNatBalOf(ch), M.tyreFitOf(ch).nat, 1e-12, 'measuredNatBalOf');
+  near(M.natDisplayOf(ch, 'horizon'), M.tyreFitOf(ch).nat, 1e-12, 'natDisplayOf');
+  // the display still reproduces the (refined) natural at step 1's equal springs
+  const mc = M.cornerMasses(ch), hz = ch.measuredNatBalHz;
+  const k = (h, m, tr) => Math.pow(h * 2 * Math.PI, 2) * m * tr * tr / 2;
+  near(M.displayRsBalance(ch, k(hz, mc.front, ch.trackF), k(hz, mc.rear, ch.trackR)) + M.tireCorrOf(ch) + M.displayNatOffsetOf(ch),
+    M.tyreFitOf(ch).nat, 1e-9, 'anchor at step 1 springs');
+});
+t('readings that contradict each other are a misfit', () => {
+  const ch = { ...TYRE_CAR, measuredTyreHzF1: 2.5, measuredTyreHzR1: 4.5, measuredTyreBal1: 0.70,
+    measuredTyreHzF2: 4.5, measuredTyreHzR2: 2.5, measuredTyreBal2: 0.70 };
+  if (!M.tyreFitOf(ch).misfit) throw new Error('not flagged');
+});
+t('the memo never serves a fit for different readings', () => {
+  const a = withSplits(TYRE_CAR, 4.7, 0.513), b = { ...a, measuredTyreBal1: a.measuredTyreBal1 + 0.02 };
+  const fa = M.tyreFitOf(a).hz, fb = M.tyreFitOf(b).hz;
+  if (fa === fb) throw new Error('same fit for different readings');
+  near(M.tyreFitOf({ ...a }).hz, fa, 1e-12, 'a copy of the first');
+});
+t('a measured ARB scale goes RE-MEASURE when the tyre moves, and not before', () => {
+  const scaled = { ...TYRE_CAR, useMeasuredArbClick: true, measuredArbClick: 747, measuredArbNat: 0.51, measuredArbNatHz: 3.5 };
+  if (M.arbScaleStale(scaled)) throw new Error('stale with nothing changed');
+  const split = withSplits(scaled, 4.7, 0.513);
+  split.measuredNatBal = 0.51;
+  if (!M.arbTyreStale(split) || !M.arbScaleStale(split)) throw new Error('not stale after splits');
+  if (M.arbScaleStale({ ...split, measuredArbTyreHz: M.tyreHzOf(split) })) throw new Error('stale after refitting on the new tyre');
+  if (M.arbScaleStale({ ...split, measuredArbNat: null })) throw new Error('a legacy scale (no fingerprint) flagged');
+});
+
+console.log('\n── MEASURE bars at 1 (the anchor counts them) ──');
+t('a probe at bars 1/1 on step 1\'s springs reads the step 1 reading, at any candidate scale', () => {
+  const ch = { ...M.DEF_CH, weight: 1747, frontBias: 40, trackF: 1.605, trackR: 1.54, tyreF: '245/30R18', tyreR: '335/25R18',
+    useMeasuredNatBal: true, measuredNatBal: 0.63, measuredNatBalHz: 2.26 };
+  for (const [sF, sR] of [[200, 200], [377, 408], [900, 600]])
+    near(M.arbProbeBalOf(ch, 2.26, 1, 1)(sF, sR), 0.63, 1e-9, `scales ${sF}/${sR}`);
+  // and the unmeasured prediction carries the same click: bars at 0 would read differently
+  const [kF, kR] = M.natAnchorRsOf(ch, 2.2, 540, 540);
+  if (!(kF > M.natAnchorRsOf(ch, 2.2, 0, 0)[0])) throw new Error('anchor has no bar term');
+  if (M.MEASURE_BAR_CLICKS !== 1) throw new Error(`MEASURE_BAR_CLICKS ${M.MEASURE_BAR_CLICKS}`);
+});
+// The 1747 lb Ultima that showed the bias: MEAS. NAT BAL 0.63 at 2.26 Hz, splits 2.26/4.1 → 0.79 and
+// 5.03/1.85 → 0.32, and the step-2 readings its stored 377/408 scale implied. The game showed 0.70 at
+// bars 1/20.4 and 0.71 at 1/27.6 on its tune; the old anchor (bars at 0) put 1/27.6 at 0.703.
+const ULTIMA = { ...M.DEF_CH, weight: 1747, frontBias: 40, trackF: 1.605, trackR: 1.54, tyreF: '245/30R18', tyreR: '335/25R18',
+  useMeasuredNatBal: true, measuredNatBal: 0.63, measuredNatBalHz: 2.26,
+  measuredTyreHzF1: 2.26, measuredTyreHzR1: 4.1, measuredTyreBal1: 0.79, measuredTyreHzF2: 5.03, measuredTyreHzR2: 1.85, measuredTyreBal2: 0.32 };
+t('the Ultima: refitted with the bars counted, its tune reads what the game showed', () => {
+  const fit = M.fitArbScalesStable(ULTIMA, 2.26, M.arbProbesOf(65), [0.739, 0.591, 0.469, 0.600]);
+  const ch = M.withArbScale(ULTIMA, Math.round(fit.sF), fit.split ? Math.round(fit.sR) : null);
+  if (M.tyreFitOf(ch).misfit) throw new Error('split readings misfit');
+  // the tune's springs, 274.5 / 607.0 lb/in, front bar at 1
+  const sp = (k, tr) => k * M.LB_IN_TO_NM * tr * tr / 2;
+  const at = r => M.displayRsBalance(ch, sp(274.525, ch.trackF) + M.arbClickRsOf(ch, 'F'), sp(607.040, ch.trackR) + r * M.arbClickRsOf(ch, 'R'))
+    + M.tireCorrOf(ch) + M.displayNatOffsetOf(ch);
+  if (Math.round(at(20.4) * 100) !== 70) throw new Error(`1/20.4 reads ${at(20.4).toFixed(4)}, game showed 0.70`);
+  if (!(at(27.6) > 0.704)) throw new Error(`1/27.6 reads ${at(27.6).toFixed(4)}, game showed 0.71`);
+});
+t('fitArbScalesStable: refitting on the scale it stored gives the same scale back', () => {
+  const ch = ULTIMA;
+  const P = M.arbProbesOf(65), R = [0.739, 0.591, 0.469, 0.600];
+  const a = M.fitArbScalesStable(ch, 2.26, P, R);
+  const stored = M.withArbScale(ch, Math.round(a.sF), a.split ? Math.round(a.sR) : null);
+  const b = M.fitArbScalesStable(stored, 2.26, P, R);
+  if (Math.round(b.sF) !== Math.round(a.sF) || Math.round(b.sR) !== Math.round(a.sR)) throw new Error(`${Math.round(a.sF)}/${Math.round(a.sR)} then ${Math.round(b.sF)}/${Math.round(b.sR)}`);
+  if (M.arbTyreStale({ ...stored, measuredArbNat: 0.63, measuredArbNatHz: 2.26, measuredArbTyreHz: M.tyreHzOf(stored) })) throw new Error('stale on its own tyre');
 });
 
 console.log(`\n${pass + fail} tests: ${pass} passed, ${fail} failed\n`);

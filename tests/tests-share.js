@@ -689,5 +689,30 @@ t('the CHASSIS part carries every new field', () => {
     assert(ch.includes(k), `${k} is not in the CHASSIS part`);
 });
 
+section('SPRING SPLITS (ids 116-122)');
+const splitCh = () => ({ ...M.DEF_CH, useMeasuredNatBal: true, measuredNatBal: 0.51, measuredNatBalHz: 3.5,
+  measuredTyreHzF1: 2.5, measuredTyreHzR1: 4.5, measuredTyreBal1: 0.70,
+  measuredTyreHzF2: 4.5, measuredTyreHzR2: 2.5, measuredTyreBal2: 0.33,
+  useMeasuredArbClick: true, measuredArbClick: 582, measuredArbNat: 0.51, measuredArbNatHz: 3.5, measuredArbTyreHz: 4.75 });
+t('the split readings and the scale\'s tyre fingerprint survive a code', () => {
+  const ch = splitCh();
+  const dec = M.sanitizeTune(M.decodeTune(M.encodeTune(ch, M.DEF_FE, M.DEF_DR, 'pro')));
+  for (const k of ['measuredTyreHzF1', 'measuredTyreHzR1', 'measuredTyreBal1', 'measuredTyreHzF2',
+    'measuredTyreHzR2', 'measuredTyreBal2', 'measuredArbTyreHz'])
+    assert(dec.ch[k] === ch[k], `${k}: ${dec.ch[k]} vs ${ch[k]}`);
+});
+t('a split row survives only whole, and only on top of a MEAS. NAT BAL reading', () => {
+  const part = M.sanitizeTune({ ch: { ...splitCh(), measuredTyreBal2: null }, fe: M.DEF_FE, dr: M.DEF_DR }).ch;
+  assert(part.measuredTyreHzF2 === null && part.measuredTyreHzR2 === null, 'a partial row kept its Hz');
+  assert(part.measuredTyreBal1 === 0.70, 'the whole row was dropped too');
+  const noNat = M.sanitizeTune({ ch: { ...splitCh(), useMeasuredNatBal: false }, fe: M.DEF_FE, dr: M.DEF_DR }).ch;
+  assert(noNat.measuredTyreBal1 === null && noNat.measuredTyreHzF1 === null, 'splits kept without a reading');
+});
+t('a code without the new ids decodes to no splits and the default tyre fingerprint', () => {
+  const dec = M.sanitizeTune(M.decodeTune(M.encodeTune({ ...M.DEF_CH, useMeasuredNatBal: true, measuredNatBal: 0.51 },
+    M.DEF_FE, M.DEF_DR, 'pro')));
+  assert(dec.ch.measuredTyreBal1 === null && dec.ch.measuredArbTyreHz === null, 'not null');
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

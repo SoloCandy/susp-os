@@ -87,11 +87,16 @@ const measuredNatBalOf = ch => ch.useMeasuredNatBal && ch.measuredNatBal != null
   ? Math.max(0.10, Math.min(0.90, ch.measuredNatBal)) : null;
 const natOffsetOf = ch => { const m = measuredNatBalOf(ch); return m == null ? 0 : m - natGeomOf(ch) - tireCorrOf(ch); };
 const natRsOf = ch => natGeomOf(ch) + natOffsetOf(ch);
+// MEASURE NAT BAL reads with both bars at 1, so the prediction carries one click per axle at the
+// car's click scale (the measured one, else 540).
+const ARB_RS_SCALE = 540;
+const arbScaleOf = (ch, axle) => !ch.useMeasuredArbClick || ch.measuredArbClick == null ? ARB_RS_SCALE
+  : Math.max(150, Math.min(1500, axle === 'R' && ch.measuredArbClickR != null ? ch.measuredArbClickR : ch.measuredArbClick));
 const natDisplayModelOf = (ch, gameMode) => {
   if (isPhysical(gameMode)) return natGeomOf(ch) + tireCorrOf(ch);
   const mc = cornerMasses(ch);
-  return displayRsBalance(ch, axleRollStiffness(NAT_BAL_PROBE_HZ, mc.front, ch.trackF),
-    axleRollStiffness(NAT_BAL_PROBE_HZ, mc.rear, ch.trackR)) + tireCorrOf(ch);
+  return displayRsBalance(ch, axleRollStiffness(NAT_BAL_PROBE_HZ, mc.front, ch.trackF) + arbScaleOf(ch, 'F') * ch.trackF * ch.trackF,
+    axleRollStiffness(NAT_BAL_PROBE_HZ, mc.rear, ch.trackR) + arbScaleOf(ch, 'R') * ch.trackR * ch.trackR) + tireCorrOf(ch);
 };
 const natDisplayOf = (ch, gameMode) => measuredNatBalOf(ch) ?? natDisplayModelOf(ch, gameMode);
 
@@ -1111,7 +1116,7 @@ console.log('\nmirror vs app (reads index.html)');
     '\nreturn{DEF_CH,DEF_FE,DEF_DR,KG_TO_LB,LB_IN_TO_NM,MPH_TO_MS,DAMPING_CALIBRATION,GAME_LIMITS,' +
     'TIRE_LOAD_SENS,MECH_BAL_GAIN,WIDTH_GRIP_EXP,MECH_BALANCE_TARGET,DIFF_BIAS_SCALE,DIFF_TYPE_SCALE,' +
     'HZ_MIN,HZ_MAX,rollCenterHeight,cornerMasses,mechBalanceLLT,balanceFromRsBal,' +
-    'TIRE_MECH_SCALE,TYRE_HZ,TYRE_REF_MASS,NAT_BAL_REF_HZ,NAT_BAL_PROBE_HZ,isPhysical,tireCorrOf,axleRollStiffness,' +
+    'TIRE_MECH_SCALE,TYRE_HZ,TYRE_REF_MASS,NAT_BAL_REF_HZ,NAT_BAL_PROBE_HZ,ARB_RS_SCALE,arbScaleOf,isPhysical,tireCorrOf,axleRollStiffness,' +
     'tyreRollStiffness,inSeries,displayRsBalance,natGeomOf,measuredNatBalOf,natOffsetOf,natRsOf,natDisplayModelOf,natDisplayOf,' +
     'resolveArbBalTarget,computeDiff,computeAlignment,rsToHz,hzToRs,flatRideRearHz,solveSpring,' +
     'solveDampRaw,solveTune,resolveFeEffective,dampRate,settleTimeFromZeta,rateToZeta,settleZetas,' +
@@ -1170,7 +1175,7 @@ console.log('\nmirror vs app (reads index.html)');
   // ── constants
   const CONSTS = { KG_TO_LB, LB_IN_TO_NM, MPH_TO_MS, DAMPING_CALIBRATION, GAME_LIMITS, TIRE_LOAD_SENS,
     MECH_BAL_GAIN, WIDTH_GRIP_EXP, MECH_BALANCE_TARGET, DIFF_BIAS_SCALE, DIFF_TYPE_SCALE, HZ_MIN, HZ_MAX,
-    TIRE_MECH_SCALE, TYRE_HZ, TYRE_REF_MASS, NAT_BAL_REF_HZ, NAT_BAL_PROBE_HZ };
+    TIRE_MECH_SCALE, TYRE_HZ, TYRE_REF_MASS, NAT_BAL_REF_HZ, NAT_BAL_PROBE_HZ, ARB_RS_SCALE };
   check('constants match the app', Object.keys(CONSTS), Object.keys(CONSTS),
     k => diff(CONSTS[k], A[k], k));
 
@@ -1199,6 +1204,11 @@ console.log('\nmirror vs app (reads index.html)');
       || diff(axleRollStiffness(hz, 350, ch.trackF), A.axleRollStiffness(hz, 350, ch.trackF), 'axleRollStiffness')
       || diff(tyreRollStiffness(350, ch.trackR), A.tyreRollStiffness(350, ch.trackR), 'tyreRollStiffness')
       || diff(inSeries(hz * 1e5, 3e5), A.inSeries(hz * 1e5, 3e5), 'inSeries') || diff(inSeries(0, 3e5), A.inSeries(0, 3e5), 'inSeries(0)'));
+  check('arbScaleOf', ['arbScaleOf'],
+    [{}, { useMeasuredArbClick: true, measuredArbClick: 612 }, { useMeasuredArbClick: true, measuredArbClick: 612, measuredArbClickR: 480 },
+     { useMeasuredArbClick: false, measuredArbClick: 612 }, { useMeasuredArbClick: true, measuredArbClick: 9000 }]
+      .flatMap(o => ['F', 'R'].map(axle => ({ ch: { ...A.DEF_CH, ...o }, axle }))),
+    ({ ch, axle }) => diff(arbScaleOf(ch, axle), A.arbScaleOf(ch, axle)));
   check('displayRsBalance', ['displayRsBalance'],
     CH.flatMap(ch => [[0, 0], [1e5, 1e5], [2e5, 1e5], [1e5, 3e5]].map(([kF, kR]) => ({ ch, kF, kR }))),
     ({ ch, kF, kR }) => diff(displayRsBalance(ch, kF, kR), A.displayRsBalance(ch, kF, kR)));

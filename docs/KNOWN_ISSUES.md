@@ -1139,12 +1139,32 @@ scales with track width, or depends on something the model does not take as inpu
 `displayRsBalance` is fitted to three cars (MX-5 Cup, Ultima Evo, Scirocco R) at
 2.5–3.5 Hz. Untested: ride frequencies outside that band, very light or heavy
 cars (the √load scaling is extrapolated from 269–476 kg corners), and whether
-tyre compound or profile matters (widths 215–335 showed no effect). It governs
+tyre compound or profile matters (widths 215–335 showed no effect).
+
+Outside that band the default tyre can be measurably wrong for a car. A 315/360-tyred car read
+0.013 above the model on 3.19/3.94 Hz springs, which only a 4.2–5.5 Hz tyre explains, against the
+default 3.94. That moved its ARB solve by 13 front clicks. MEASURE NAT BAL's optional SPRING
+SPLITS now fit a car its own tyre, so a car that has them measured is calibrated at the stiffness
+it actually runs (see [PHYSICS.md](PHYSICS.md#per-car-tyre-stiffness-spring-splits)). A car
+without them still runs on the global value. Still open: whether the stiffer tyre on that car
+comes from its width, its profile or its pressures. Each car measured with SPRING SPLITS is a
+data point toward a width or profile law for unmeasured cars. The fit keeps the √load scaling
+and gives both axles one tyre. Separate front and rear tyre stiffnesses would need a third split
+reading to check against, and no car has yet needed them. It governs
 only the displayed balance and the target solves: roll angle, GRIP BIAS, the
 Handling Balance contribution bars and `coSolveAbCorr` are still suspension-only,
 so near a big spring split they no longer describe the same stiffness the balance
 readout does. BeamNG has no displayed balance to calibrate against and stays
 suspension-only.
+
+## Open — ARB scales measured before the bars-at-1 anchor are not flagged
+
+MEASURE's anchor now counts the 1-click bars every reading is taken with (`natAnchorRsOf`, see
+[HISTORY.md](HISTORY.md)). A click scale stored before that was fitted on the old anchor, and
+nothing records which anchor a scale was fitted on, so `arbScaleStale` cannot tell it apart. On
+most cars the difference is within the readings' rounding. On a light car it is a few percent of
+the scale: the Ultima refits 377/408 → 370/395. Retaking step 2 refits it. A fingerprint for this
+would mark every existing scale RE-MEASURE at once, including the many it barely moves.
 
 ## Open — tyre pressure moves Forza's balance, and the app has no pressure input
 
@@ -1154,8 +1174,10 @@ stiffness (`TYRE_HZ` on a `TYRE_REF_MASS` corner, scaled by √ corner mass), an
 that stiffness was fitted at whatever pressures the three calibration cars ran,
 which weren't recorded. So a tune whose pressures differ from those gets a
 displayed balance and target solves that the game won't match. The same goes for
-anything else fitted through the tyre: the per-car MEASURE ARB click scales and
-MEASURE NAT BAL readings are only valid at the pressures they were measured at.
+anything else fitted through the tyre: the per-car MEASURE ARB click scales,
+MEASURE NAT BAL readings and SPRING SPLITS' fitted tyre are only valid at the pressures they
+were measured at. SPRING SPLITS fit the tyre at the pressures the car is on, which absorbs a
+pressure change into the fit for that car, but only for as long as the pressures stay there.
 
 Not yet known: whether pressure acts through the tyre's stiffness (the series
 model predicts a bigger shift on stiffer suspension) or as a flat offset, and

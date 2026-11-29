@@ -18,7 +18,11 @@ Key empirical constants calibrated from real Forza data:
 | Constant | Value | Description |
 |---|---|---|
 | `ARB_RS_SCALE` | 540 | Default ARB click → roll stiffness per m² of track (N·m/rad), at the suspension, before the tyre. Per-car override via MEASURE ARB — see [ARB click scale](#arb-click-scale-measure-arb) |
-| `TYRE_HZ` / `TYRE_REF_MASS` | 3.94 Hz / 269 kg | The tyre as a spring in series with each axle in Forza's displayed balance: a 3.94 Hz spring on a 269 kg corner, stiffening with √(corner mass). See [Tyres in series](#tyres-in-series-with-the-suspension-displayrsbalance) |
+| `TYRE_HZ` / `TYRE_REF_MASS` | 3.94 Hz / 269 kg | The tyre as a spring in series with each axle in Forza's displayed balance: a 3.94 Hz spring on a 269 kg corner, stiffening with √(corner mass). See [Tyres in series](#tyres-in-series-with-the-suspension-displayrsbalance). The default for every car; MEASURE NAT BAL's SPRING SPLITS fit a car its own — see [Per-car tyre stiffness](#per-car-tyre-stiffness-spring-splits) |
+| `TYRE_HZ_MIN` / `TYRE_HZ_MAX` | 2.0 / 12 Hz | The range SPRING SPLITS' tyre fit searches. A fit at either edge is flagged on the card: no real tyre is there, so a setup error is likelier |
+| `TYRE_SPLIT_DEF` | 2.5/4.5 and 4.5/2.5 Hz | SPRING SPLITS' starting front/rear Hz for its two rows, a mirrored pair. Editable per car on the card |
+| `MEASURE_BAR_CLICKS` | 1 | The bar clicks every MEASURE reading is taken with (Forza's floor), counted in the anchor (`natAnchorRsOf`), the step-2 probes and the split fit. See [Tyres in series](#tyres-in-series-with-the-suspension-displayrsbalance) |
+| `TYRE_HZ_STALE_TOL` | 0.05 Hz | How far the car's tyre may move from the one a measured ARB scale was fitted on (`measuredArbTyreHz`) before the scale reads RE-MEASURE |
 | `DAMPING_CALIBRATION` | 0.00135 | Maps damper click → critical damping coefficient. Empirically validated via SimHub telemetry: Forza uses lbf/ft/s internally, not N/mm/s — the ×1.35 correction factor confirmed by comparing suspension settling behaviour under baseline vs corrected damper values |
 | `TIRE_LOAD_SENS` | 0.15 | Grip falloff per unit Fz/Fz_ref — the tyre load sensitivity that lets roll stiffness shift balance |
 | `TIRE_MECH_SCALE` | 0.08 | Tyre width rear/front ratio → mech balance offset via `0.08 × ln(twR/twF)`. Forza's displayed mech balance incorporates tyre width asymmetry; this correction ensures the calculator's output matches Forza's reading. Calibrated from Stage 2 testing (same suspension, tyre widths swapped) across MX-5, Ultima, and Scirocco |
@@ -114,14 +118,22 @@ readout, and nothing here measured the rest.
 natural balance moves slightly with Hz on an uneven car (about 0.01 per Hz on
 the Ultima), so the Hz a reading was taken at is stored with it
 (`ch.measuredNatBalHz`, set from NAT BAL SETUP's Measure Hz) and
-`displayNatOffsetOf` anchors the display to the reading at that Hz. Readings
+`displayNatOffsetOf` anchors the display to the reading at that Hz, **with both bars at 1**:
+Forza's bars bottom out at 1 and every MEASURE reading is taken there, so the anchor setup
+(`natAnchorRsOf`) is the equal springs plus one click per axle (`MEASURE_BAR_CLICKS`) at the
+car's click scale. It used to be the springs alone. That left the model unable to reproduce a
+reading on the setup it was taken on, low by 0.0014 on a 1747 lb Ultima (MEAS. NAT BAL 0.63 at
+2.26 Hz), where one click is about 2.4% of an axle's spring roll stiffness. The game showed 0.71
+at bars 1/27.6 on that car's tune, where the old anchor said 0.703. With the click counted, the
+model says 0.705 there and 0.699 at 1/20.4, where the game showed 0.70. The bias grows as the
+car gets lighter or the Measure Hz softer. Readings
 saved before the field existed use `NAT_BAL_REF_HZ` (2.5, which was the card's
 default when those readings were taken). The card now defaults to **2.20 Hz**;
 `NAT_BAL_REF_HZ` is frozen at 2.5 and must not follow it, or every legacy
 reading is reinterpreted at springs it was never taken on.
 
 **Natural balance lives in two spaces, and each has its own function.** "Natural" is the
-chassis's own balance at equal springs and no bars:
+chassis's own balance at equal springs with the bars at 1, Forza's floor:
 
 | Function | Space | Measured | Unmeasured | Used by |
 |---|---|---|---|---|
@@ -130,7 +142,7 @@ chassis's own balance at equal springs and no bars:
 
 `natDisplayModelOf` is the model's prediction of what MEASURE NAT BAL would read: the
 tyre-series display (`displayRsBalance`) at equal springs of `NAT_BAL_PROBE_HZ` (2.20, the
-card's default) plus `tireCorr` in the Forza modes, and plain geometry plus `tireCorr` in
+card's default) with one click per bar at the car's click scale, plus `tireCorr`, in the Forza modes, and plain geometry plus `tireCorr` in
 physical modes, which display the suspension fraction. The measured and unmeasured
 branches agree by construction: `displayNatOffsetOf` reproduces a reading at the Hz it was
 taken, and `natRsOf + tireCorr` is the reading.
@@ -169,6 +181,71 @@ flagged: there is nothing to compare against, and guessing would flag every
 pre-existing reading at once. Same treatment `measuredArbNatHz` gets via
 `NAT_BAL_REF_HZ`.
 
+### Per-car tyre stiffness (SPRING SPLITS)
+
+`TYRE_HZ` is the best single value for the three calibration cars, not every car's. A 1098 kg
+50/50 car on 315/360 tyres (MEAS. NAT BAL 0.51 at 3.5 Hz, click scale 747) showed it: on its
+tune's springs, 3.19 Hz front and 3.94 Hz rear, the game read **0.58** at bars 1/1 where the
+model said 0.567. The game needed 54.7/4.5 bars to show 0.51, while the app solved 41.3/4.5. On
+springs that stiff a front click moves the balance only about 0.001, so a 0.011 display error is
+13 clicks. Both readings fit together only if this car's tyre acts like a **4.2–5.5 Hz** spring
+(refitting its click scale through each candidate). The calibration rows point the same way where
+they can: the MX-5 rows with one axle near 4 Hz read 0.008–0.009 further from neutral in-game than
+the model, once its natural is taken as the 0.525 its mirrored pairs average to rather than the
+0.52 typed. But the joint fit still prefers 3.94 (rms 0.0048, against 0.0049 at 4.1 and 0.0060
+at 4.3), because the Scirocco gets worse as the tyre stiffens. So the default stays and a car can
+measure its own.
+
+**The readings.** Step 1 of MEASURE takes up to two more readings, optional and Forza only, with
+the bars still at 1 and the springs split front/rear. Each row's front and rear Hz are set per
+car, since a car's spring range decides what it can reach (one car's front goes to 5.4 Hz,
+another's rear only drops to 1.1). The defaults (`TYRE_SPLIT_DEF`) are a mirrored pair, 2.5/4.5
+then 4.5/2.5. A mirrored pair separates the two unknowns: its **spread** is set by the tyre, since
+a stiffer tyre squeezes a split less, and its **average** is the natural. Modelled on the 315/360
+car, the MX-5 and the Scirocco with 2-decimal readings (1σ of the tyre Hz):
+
+| Split | Tyre Hz, 315/360 car | MX-5 | Scirocco |
+|---|---|---|---|
+| 2.5 / 3.5 | ±0.15 | ±0.11 | ±0.12 |
+| 2.5 / 4.5 | ±0.09 | ±0.07 | ±0.07 |
+| 2.0 / 5.0 | ±0.07 | ±0.05 | ±0.05 |
+
+The stiff side matters most, because the tyre only becomes the soft link once the spring is
+stiff. On the 315/360 car's tune, ±0.09 Hz of tyre is about ±1 front click. A single split
+reading pins the tyre nearly as well (±0.12 Hz), but it carries the natural's rounding as well,
+about another ±0.2 Hz.
+
+**The fit** (`tyreFitOf`, `fitTyreHz`) is joint, over the MEAS. NAT BAL reading and the splits.
+It solves for the tyre Hz `T` and a natural anchor `a` free within `ARB_READ_HALF_STEP` (0.005)
+of the typed reading, the same rounding it was typed at. A split reading is modelled the way
+`displayNatOffsetOf` models the tune, `displayRsBalanceAt(springs, T) −
+displayRsBalanceAt(step 1's equal springs, T) + a`, which is linear in `a`. So for each `T` the
+best `a` is closed-form and only `T` is searched (`minLogScale` over `TYRE_HZ_MIN..MAX`). Both
+sides carry the 1-click bars the readings were taken with, at the car's click scale. They were
+first left out, which shifted the Ultima's front-stiff split by 0.005, a whole rounding step. Counting
+them ties the tyre to the ARB scale, which is itself fitted through the tyre, so step 2 fits the
+two together (`fitArbScalesStable`: fit the scale, put it on the car as MEASURED stores it, refit
+until the rounded scale stops moving, at most four passes; it settles in two). The tie is one click
+deep, so a few percent of scale moves the tyre by hundredths of a Hz. Recovery from 2dp readings,
+on the 315/360 car: a true 4.7 Hz tyre fits 4.88, 3.94 fits 3.94 and 6.0 fits 5.98.
+
+**What it changes.** `displayRsBalance` runs on `tyreHzOf(ch)`, the fit or `TYRE_HZ`, and
+`measuredNatBalOf` returns the fit's refined natural. Everything Forza displays, every natural
+anchor and step 2's ARB fit (through `arbProbeBalOf`) pick both up from there. The readings are
+stored, not the fit (codec ids 116–121), so the fit follows step 1 when it is retaken and never
+goes stale against it. A measured ARB scale records the tyre it was fitted on (id 122,
+`measuredArbTyreHz`) and reads RE-MEASURE once the tyre moves more than `TYRE_HZ_STALE_TOL`
+(`arbTyreStale`). With illustrative splits for a 4.7 Hz tyre (0.70 and 0.33), the 315/360 car's
+step-2 readings refit to a 4.85 Hz tyre and a click scale of 569 rather than 747. Its solve is
+then 54.9/5.2, against the 54.7/4.5 the game asked for, where it used to be 41.3/4.5.
+
+Re-running the three-car calibration with the 1-click bars counted leaves `TYRE_HZ` where it was:
+rms 0.0048 at 3.94 against 0.0047 at 4.0 and 0.0049 at 3.9, so the default did not move.
+
+A car without split readings returns from `tyreFitOf` on two property reads and is bit-for-bit
+what it was. The fit holds only at the tyre pressures it was taken at, like every MEASURE reading
+(see [KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
+
 ### ARB click scale (MEASURE ARB)
 
 One Forza ARB click adds `arbClickRsOf(ch, axle)` = `arbScaleOf(ch, axle)·track²`
@@ -178,8 +255,9 @@ conversion in the Forza modes goes through `arbClickRsOf`. `arbScaleOf` returns
 returns `ch.measuredArbClickR` instead when that is set, which happens only when
 step 2 found the axles differ; `null` means "same as the front". MEASURED also
 records the MEAS. NAT BAL and Hz the scale was measured against
-(`measuredArbNat`/`measuredArbNatHz`), and `arbScaleStale` flags RE-MEASURE once
-those stop matching. The scale is still used while flagged; the flag only says it
+(`measuredArbNat`/`measuredArbNatHz`), and the tyre it was fitted through
+(`measuredArbTyreHz`, see [Per-car tyre stiffness](#per-car-tyre-stiffness-spring-splits)),
+and `arbScaleStale` flags RE-MEASURE once those stop matching. The scale is still used while flagged; the flag only says it
 was solved against a different anchor.
 
 The constant was 240, then 285, both fitted without the tyre term, which folded
@@ -214,7 +292,9 @@ at** (`ch.measuredNatBalHz`, falling back to `NAT_BAL_REF_HZ`), not the live
 Measure Hz field: step 2 is defined to be taken on step 1's springs, and the
 offset the solve subtracts is isolated at that same Hz. The card seeds Measure Hz
 from it on open, and says so if the field is later moved away from it.
-`solveArbScale` remains the one-reading, one-scale bisection on the same model.
+`solveArbScale` remains the one-reading, one-scale bisection on the same model. The probe's
+anchor carries the 1-click bars at the *candidate* scales (`displayNatOffsetAt`), so a probe at
+1/1 on step 1's springs reads exactly step 1's reading whatever scale is being tried.
 
 **Why four readings.** `1 / H` is almost all rear bar and `H / 1` almost all
 front, so with only those two, a per-axle solve rests each axle's scale on one
