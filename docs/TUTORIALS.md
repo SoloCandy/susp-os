@@ -395,7 +395,7 @@ Welcome card and live in the glossary.
 |---|---|---|---|---|---|
 | 1 | Welcome — Pro Mode | — | | | What PRO adds, the phase readout and DNA included. |
 | 2 | Chassis Geometry | `chassis` | `chassis.wheelbase` / `.trackF` / `.trackR` / `.tyres` | | LOOK UP ONLINE wheelbase and track widths; how they and tyre width set the Balance Guide's NATURAL and GRIP BIAS. `bng` adds JBEAM ADJUST. |
-| 3 | Calibrating with the Game | `chassis` | `chassis.measureNatBal` | | MEASURE NAT BAL → Tune Check's MEASURE tab: STEP 1 · NAT BAL SETUP (the reading replaces the geometry prediction; CLEAR / ✕) and STEP 2 · ARB SCALE SETUP (four readings, SCALE IN USE). Skipped in BeamNG, which shows no Mech Balance to read. Was two steps. |
+| 3 | Calibrating with the Game | `chassis` | `chassis.measureNatBal` | | MEASURE NAT BAL → Tune Check's MEASURE tab: STEP 1 · NAT BAL SETUP (the reading replaces the geometry prediction; CLEAR / ✕; optional SPRING SPLITS fit the car's tyre) and STEP 2 · ARB SCALE SETUP (four readings, SCALE IN USE). Skipped in BeamNG, which shows no Mech Balance to read. Was two steps. |
 | 4 | Mech Balance Target | `balance-target` | `balance.targetNat` / `.guide` | | Offset from NAT, start inside the Balance Guide's range. Absent note while nothing solves toward the target. `bng`: Mech Balance is the app's figure there. |
 | 5 | Balance Target Mode | `balance-target` | `balance.targetMode` / `.offset` / `.targetAbs` / `.exitLoad` | | NATURAL / RANGE / GRIP / PHASE / MANUAL, Balance Offset. Same absent condition as step 4. |
 | 6 | PRO ARB Balance Modes | `arb` | `arb.balMode` / `.springShare` / `.mechSplit` / `.coSolveSplit` / `.coSolveCorr` | | CHASSIS, MECH, CO-SOLVE; Spring Share; unreachable targets flagged. Absent note until MECH or CO-SOLVE is picked. |
@@ -628,7 +628,7 @@ In BeamNG (`bng`):
 
 #### 3. Calibrating with the Game
 
-> MEASURE NAT BAL, at the end of FROM THE GAME, opens Tune Check's MEASURE tab. STEP 1 · NAT BAL SETUP lists springs and bars to set in Forza; the Mech Balance it then shows replaces the geometry prediction (CLEAR or ✕ drops it). STEP 2 · ARB SCALE SETUP finds what an ARB click is worth from four readings; pick MEASURED under SCALE IN USE.
+> MEASURE NAT BAL, at the end of FROM THE GAME, opens Tune Check's MEASURE tab. STEP 1 · NAT BAL SETUP lists springs and bars to set in Forza; the Mech Balance it then shows replaces the geometry prediction (CLEAR or ✕ drops it). Its optional SPRING SPLITS, two more readings with the springs split front/rear, fit this car's own tyre stiffness. STEP 2 · ARB SCALE SETUP finds what an ARB click is worth from four readings; pick MEASURED under SCALE IN USE.
 
 #### 4. Mech Balance Target
 

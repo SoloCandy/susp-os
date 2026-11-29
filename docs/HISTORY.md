@@ -11,6 +11,67 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — MEASURE NAT BAL is one table, and MEASURED follows its readings
+
+Step 1 had grown three layouts for three readings taken the same way: a transposed springs
+table with a separate Measure Hz field for NAT BAL, a second grid for SPRING SPLITS, and inside
+the card phases numbered 1–3 under a card numbered 1. Every reading is now a row: NAT BAL's
+one Hz box across both axles is Measure Hz, the splits sit under it with a Hz box per axle,
+rates under each Hz and a status under each reading, then one IN USE block with the natural and
+the tyre. Step 2 says it is optional, the intro names only what the game has (BeamNG has one
+reading), and Enter walks every reading box down the tab — NAT BAL, the splits, step 2 — where it
+used to skip the splits. Enter's focus hand-off also needed NumBox to pass `onEnter` its input,
+since the box has blurred by then.
+
+A moved Hz no longer clears or warns twice. Moving a split's Hz used to clear its reading (one
+mouse-wheel notch on a focused box threw it away), and moving Measure Hz after NAT BAL printed a
+paragraph in each step. Now the row reads RETAKE and its reading, stored with the Hz it was taken
+at, stays in use until a new one is typed.
+
+Once MEASURED is in use, editing a step-2 reading or a split now refits and stores the scale at
+once. Before, the fewest-spring-changes order in the game (NAT BAL, step 2 on the same springs,
+then the splits) always ended on an amber RE-MEASURE and a "tap MEASURED again" line. It still
+waits for the tap when the window opens on readings that now fit differently. Refitting on each
+edit exposed that `fitArbScalesStable` depended on the scale the car was already on: the Ultima's
+readings gave 375 typed in one order and 374 in another. Its first pass now starts from the
+default scale.
+
+## Fixed — MEASURE's anchor ignored the bars every reading is taken with
+
+Every MEASURE reading is taken with the bars at 1, Forza's floor. `displayNatOffsetOf` anchored
+the display on step 1's springs with the bars at 0, so the model could not reproduce a reading on
+the setup it was taken on. The step-2 probe model shared the anchor, and SPRING SPLITS' first fit
+left the bars out of its split readings too. On heavier cars the click is a small part of the
+roll stiffness and it hid in the rounding. On a 1747 lb Ultima (MEAS. NAT BAL 0.63 at 2.26 Hz) it
+did not. The anchor was 0.0014 low, the front-stiff split moved by 0.005, and no tyre and natural
+fitted every reading. The game showed 0.71 at bars 1/27.6 on its tune, where the model said 0.703
+and showed TGT 0.7028 as "0.70". `natAnchorRsOf` now puts `MEASURE_BAR_CLICKS` (1) on each axle
+at the car's click scale, for the offset, the probes (at the candidate scales), the split fit and
+the unmeasured `natDisplayModelOf`. Step 2 fits the scale and the tyre together
+(`fitArbScalesStable`). Refitted, the Ultima reads 0.699 at 1/20.4 and 0.705 at 1/27.6, matching
+the game. Its PHASE target, a grip-model split, now displays as 0.7056, so the solve stays at
+about 1/29. What changed is that the target's readout now says what the game will show; a MANUAL
+0.70 target solves 1/21.7. Every measured car's display moves by about 0.001–0.002 toward its own
+readings, and a scale measured before this is best refitted. `TYRE_HZ` refits to the same 3.94.
+The NAT BAL reproduction test was ±0.004, loose enough to pass the bias; it is now exact.
+
+## Changed — a car can measure its own tyre stiffness (SPRING SPLITS)
+
+A shared build on 315/360 tyres (MEAS. NAT BAL 0.51 at 3.5 Hz, ARB scale 747) solved to 41.3/4.5
+bars for a 0.51 target, and the game needed 54.7/4.5. On the tune's own springs (3.19/3.94 Hz) at
+bars 1/1 the game read 0.58 where the model said 0.567, so the springs part of the display was
+off, not the click scale. The tyre-in-series term's `TYRE_HZ` (3.94) is one value for every car.
+This car's two readings fit only a 4.2–5.5 Hz tyre. A global change was rejected because the
+three-car calibration still prefers 3.94 and the Scirocco gets worse as the tyre stiffens. Instead
+MEASURE NAT BAL's step 1 gained optional **SPRING SPLITS**: two readings at bars 1/1 with the
+springs split front/rear, at a front and rear Hz set per car, defaulting to a mirrored 2.5/4.5
+pair. `tyreFitOf` fits the car's tyre Hz and a natural refined within the reading's own rounding,
+jointly, and `displayRsBalance` and `measuredNatBalOf` use both. The readings travel in share
+codes (ids 116–121), not the fit. A measured ARB scale records the tyre it was fitted on (id 122)
+and reads RE-MEASURE when the tyre moves. About 5 of the 13 missing clicks came from the natural's
+2-decimal rounding alone, which is why the fit refines the natural rather than taking the typed
+reading as exact. See [PHYSICS.md](PHYSICS.md#per-car-tyre-stiffness-spring-splits).
+
 ## Changed — a pinned VISUALS group opens and closes only from its header
 
 PIN kept a group from being closed by a section collapsing, but opening a section still reopened

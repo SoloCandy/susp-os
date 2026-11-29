@@ -1430,26 +1430,29 @@ Its ⓘ:
 
 > The tune read back as Hz and damping ratios. Rebound and bump each get their own front/rear split; a split wider than ±50 bias lands close rather than exact.
 
-**MEASURE → Measure Hz:**
+**MEASURE → step 1's table.** NAT BAL and SPRING SPLITS share one table, with no ⓘ: the Hz each
+row is set at is a box in the row (the NAT BAL row's is Measure Hz, one box across both axles),
+with its spring rates under it and a status under each reading. Under the table (`{unit}` is the
+spring unit, corner masses in the Weight field's unit):
 
-> The ride frequency the springs above are solved for. Softer is more accurate: use the lowest Hz whose spring rates the game accepts on this car.
+> Rates are {unit} on {f} front and {r} rear corners. Greyed boxes are the app's predictions; a reading far from one is worth a second look at the springs and bars. Enter moves to the next box.
 
-**MEASURE → under the MEAS. NAT BAL box**, before a reading and after one (`{n}` is the app's
-estimate on the springs the card lists):
+then, per row kind (the SPLITS sentence in Forza modes only):
 
-> The greyed number is the app's estimate on these springs — the box starts there. Type what the game shows; your reading replaces it. A reading far from the estimate is worth a second look at the springs and bars.
+> NAT BAL — use the softest Hz the game accepts: softer pins it better, and your tune can use any Hz.
 
-> The app estimates {n} on these springs; your reading replaces it. A reading far from the estimate is worth a second look at the springs and bars.
+> SPLITS — find how soft this car's tyres read, which matters most on stiff springs; skip them and the app uses {hz} Hz for every car. A mirrored pair, the stiff side as stiff as the car's springs go, pins it best.
 
-**MEASURE → the last sentence of the line under step 1's table:**
+and, before NAT BAL is typed:
 
-> These springs are only for the reading — your tune can use any Hz.
+> They open once NAT BAL is typed, since they are fitted with it.
 
-**MEASURE → when Measure Hz has moved since step 1's reading**, in step 1 then step 2:
+**MEASURE → when a row's Hz has moved since its reading** (that row's status reads RETAKE). In
+place of `{…}`, when it is the NAT BAL row's Hz that moved:
 
-> The springs above are for {hz} Hz, but this reading was taken at {saved} Hz. To retake it at {hz}, set those springs and type the new reading; or set Measure Hz back to {saved}.
+> RETAKE: that row's Hz has moved since its reading, which stays in use {…} until you set the springs shown and type a new one.
 
-> Measure Hz has moved to {hz} since step 1, so step 1's table no longer shows the springs these readings need. Use the ones listed here, or retake step 1 at {hz} first.
+> (NAT BAL was taken at {hz} Hz, and step 2 keeps those springs)
 
 **MEASURE → step 2's note** lists step 1's springs at the Hz it was read at:
 

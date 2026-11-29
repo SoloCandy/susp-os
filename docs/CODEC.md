@@ -131,8 +131,33 @@ future version might not carry.
 | 113 | ch | jbOffsetRebF | raw number — JBEAM ADJUST offset, whole number, signed |
 | 114 | ch | jbScaleRebR | raw number — JBEAM ADJUST scale, 0.05–20 |
 | 115 | ch | jbOffsetRebR | raw number — JBEAM ADJUST offset, whole number, signed |
+| 116 | ch | measuredTyreHzF1 | raw number — SPRING SPLITS row 1's front Hz, 0.8–5.5; see note |
+| 117 | ch | measuredTyreHzR1 | raw number — row 1's rear Hz, 0.8–5.5 |
+| 118 | ch | measuredTyreBal1 | raw number — row 1's mech balance reading, 0.05–0.95 |
+| 119 | ch | measuredTyreHzF2 | raw number — row 2's front Hz |
+| 120 | ch | measuredTyreHzR2 | raw number — row 2's rear Hz |
+| 121 | ch | measuredTyreBal2 | raw number — row 2's mech balance reading |
+| 122 | ch | measuredArbTyreHz | raw number — the tyre Hz a measured ARB scale was fitted on; absent/null = `TYRE_HZ`; see note |
 
-**Next available id: 116.**
+**Next available id: 123.**
+
+Ids 116–121 are MEASURE NAT BAL's optional **SPRING SPLITS**: up to two readings at bars 1/1
+with the springs split front/rear, each stored as its front Hz, rear Hz and the mech balance
+the game showed. They are `group:'ch'` with ids 60/61 because they are part of step 1, and
+`sanitizeTune` keeps them only on top of a MEAS. NAT BAL reading and only as whole rows: a
+balance without the springs it was read on measures nothing. What travels is the readings,
+not their result. The car's tyre Hz and a refined natural are derived from them on read
+(`tyreFitOf`, see [PHYSICS.md](PHYSICS.md#per-car-tyre-stiffness-spring-splits)), so a reader
+always fits them against the reading that came with them and they cannot go stale against
+it. A code without these ids decodes to no splits, which means `TYRE_HZ`, so every older code
+decodes unchanged. An app older than them skips them as unknown ids and displays the code on
+the default tyre.
+
+Id 122 (`measuredArbTyreHz`) is the third fingerprint a measured ARB scale carries, next to
+ids 75/76. The scale is fitted through the car's tyre, so `arbTyreStale` flags it RE-MEASURE
+once `tyreHzOf` has moved from this value by more than `TYRE_HZ_STALE_TOL` (0.05 Hz). Absent
+or null means the scale was fitted on `TYRE_HZ`, true of every scale from before the id, so
+those are flagged only once splits are added. `sanitizeTune` nulls it unless id 73 is on.
 
 Ids 98–115 are BeamNG display fields, `group:'ch'` like 58/59 and 68/69 because they describe
 the car rather than the tune: the damper's own motion ratio, and JBEAM ADJUST, the car's jbeam
@@ -339,7 +364,7 @@ choice, decided after the code is read.
 
 | Part | Group | Fields |
 |---|---|---|
-| `ch` (CHASSIS) | `ch` | weight, frontBias, wheelbase, cgHeight, trackF, trackR, layout, tyreF, tyreR, rideHeightF, rideHeightR, motionRatioF, motionRatioR, arbMotionRatioF, arbMotionRatioR, damperMotionRatioF, damperMotionRatioR, jbScaleSpringF, jbOffsetSpringF, jbScaleSpringR, jbOffsetSpringR, jbScaleArbF, jbOffsetArbF, jbScaleArbR, jbOffsetArbR, jbScaleBumpF, jbOffsetBumpF, jbScaleBumpR, jbOffsetBumpR, jbScaleRebF, jbOffsetRebF, jbScaleRebR, jbOffsetRebR, useMeasuredNatBal, measuredNatBal, measuredNatBalHz, measuredNatBalRef, useMeasuredArbClick, measuredArbClick, measuredArbClickR, measuredArbNat, measuredArbNatHz |
+| `ch` (CHASSIS) | `ch` | weight, frontBias, wheelbase, cgHeight, trackF, trackR, layout, tyreF, tyreR, rideHeightF, rideHeightR, motionRatioF, motionRatioR, arbMotionRatioF, arbMotionRatioR, damperMotionRatioF, damperMotionRatioR, jbScaleSpringF, jbOffsetSpringF, jbScaleSpringR, jbOffsetSpringR, jbScaleArbF, jbOffsetArbF, jbScaleArbR, jbOffsetArbR, jbScaleBumpF, jbOffsetBumpF, jbScaleBumpR, jbOffsetBumpR, jbScaleRebF, jbOffsetRebF, jbScaleRebR, jbOffsetRebR, useMeasuredNatBal, measuredNatBal, measuredNatBalHz, measuredNatBalRef, measuredTyreHzF1, measuredTyreHzR1, measuredTyreBal1, measuredTyreHzF2, measuredTyreHzR2, measuredTyreBal2, useMeasuredArbClick, measuredArbClick, measuredArbClickR, measuredArbNat, measuredArbNatHz, measuredArbTyreHz |
 | `ride` (SPRINGS) | `fe` | rideStiffness, rideStiffMode, rideBottomG, rideRef, rearHzMode, rearHzMan, rearHzMult, gameMode, targetSpeed |
 | `damp` (DAMPERS) | `fe` | dampingMode, dampCharMode, dampBalMode, dampingBias, bumpBalMode, bumpDampingBias, reboundZeta, bumpRatio, bumpZeta, landingPct, settleTarget, settleBias, settleMode |
 | `arb` (ARB) | `fe` | arbBias, arbMode, arbTargetRollMan, arbShareMan, arbBasicMan, arbBalMode, arbBalTarget, arbBalTargetMode, arbBalDelta, arbBalAbs, phaseExitG, arbManF, arbManR, arbSplitOpposite, arbNeutralEqual, springShare, springShareAuto |
