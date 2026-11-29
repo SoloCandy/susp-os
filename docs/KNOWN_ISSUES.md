@@ -23,6 +23,15 @@ first committed, so it is the design users know, and `SliderTrack`'s marker tick
 and active-region underline are sized to sit inside it. Setting `backgroundImage` instead of
 `background` would restore the thin line, and would need the markers re-sized with it.
 
+## Open — the phone width for number boxes never applies
+
+The `@media(max-width:480px)` rule that narrows `.num` to 62 px sits earlier in the stylesheet
+than the base `.num{width:80px}`, and both have the same specificity, so the base rule wins and
+every number box is 80 px on a phone too. Most rows have the room. Tune Check's MEASURE tables did
+not (three boxes and a row tag), so they get their own, more specific `.ck-reads .num` rule rather
+than a fix to the global one: moving the media rule after the base would narrow every box in the
+app at once, and each row it touches would need checking on a phone.
+
 ## Open — a full browser storage is reported, not prevented
 
 The storage-full banner says when a write was refused, but nothing stops the garage reaching

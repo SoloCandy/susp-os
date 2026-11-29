@@ -1215,6 +1215,17 @@ t('fitArbScalesStable: refitting on the scale it stored gives the same scale bac
   if (Math.round(b.sF) !== Math.round(a.sF) || Math.round(b.sR) !== Math.round(a.sR)) throw new Error(`${Math.round(a.sF)}/${Math.round(a.sR)} then ${Math.round(b.sF)}/${Math.round(b.sR)}`);
   if (M.arbTyreStale({ ...stored, measuredArbNat: 0.63, measuredArbNatHz: 2.26, measuredArbTyreHz: M.tyreHzOf(stored) })) throw new Error('stale on its own tyre');
 });
+t('fitArbScalesStable: the scale the car is on now never changes the answer', () => {
+  // MEASURED refits on every edit, so the car arrives on whatever the last edit stored. In the
+  // browser the same four readings once gave 375 from one path and 374 from another.
+  const P = M.arbProbesOf(65), R = [0.74, 0.59, 0.47, 0.60];
+  const key = c => { const f = M.fitArbScalesStable(c, 2.26, P, R); return Math.round(f.sF) + '/' + (f.split ? Math.round(f.sR) : '-'); };
+  const want = key(ULTIMA);
+  for (const [F, Rr] of [[369, null], [374, null], [375, null], [600, null], [300, 450]]) {
+    const got = key(M.withArbScale(ULTIMA, F, Rr));
+    if (got !== want) throw new Error(`on ${F}/${Rr}: ${got}, from scratch ${want}`);
+  }
+});
 
 console.log(`\n${pass + fail} tests: ${pass} passed, ${fail} failed\n`);
 process.exit(fail ? 1 : 0);

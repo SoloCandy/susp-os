@@ -90,6 +90,10 @@ body{background:#020617;color:#cbd5e1;font-family:var(--font-mono);overflow:hidd
 input[type=number]{-moz-appearance:textfield}
 input[type=number]::-webkit-outer-spin-button,
 input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none}
+/* MEASURE's reading tables: three boxes a row plus a row label must fit a phone. Scoped and more
+   specific because the phone .num rule above loses to .num below it on source order. */
+.ck-reads .num{width:64px}
+.ck-reads .num+span{display:none}  /* NumBox's unit slot: no box in these tables has a unit */
 .num{width:80px;background:transparent;border:1px solid #1e293b;border-radius:2px;
      color:#e2e8f0;font-family:var(--font-mono);font-size:16px;padding:1px 2px;
      outline:none;text-align:right;transition:border-color .12s,background .12s}
@@ -796,9 +800,14 @@ const withArbScale=(ch,F,R)=>({...ch,useMeasuredArbClick:true,measuredArbClick:F
 // the tyre is fixed and the first pass is the answer. The tie is one click deep, so it settles in
 // two passes; four is the cap. Fitting on the stored (rounded) scale is what makes the card's
 // "readings now give n" agree with the scale MEASURED just stored, rather than nagging by one.
+// The first pass starts from the default scale, never the car's own: within the readings' rounding
+// the tie can settle a click either side, so starting from whatever was stored made the answer
+// depend on the path to it — the same readings gave 375 typed in one order and 374 in another,
+// once MEASURED began refitting itself on each edit.
 const fitArbScalesStable=(ch,hz,probes,reads)=>{
-  let fit=fitArbScales(ch,hz,probes,reads);
-  if(!fit||!tyreFitOf(ch))return fit;
+  if(!tyreFitOf(ch))return fitArbScales(ch,hz,probes,reads);
+  let fit=fitArbScales(withArbScale(ch,ARB_RS_SCALE,null),hz,probes,reads);
+  if(!fit)return fit;
   for(let i=0;i<3;i++){
     const next=fitArbScales(withArbScale(ch,Math.round(fit.sF),fit.split?Math.round(fit.sR):null),hz,probes,reads);
     if(!next)return fit;
@@ -5385,7 +5394,7 @@ const Field=({label,value,onChange,min,max,step=0.01,unit='',hint=null,logScale=
 // (the plain draft-differs rule would drop a reading that happens to equal the expectation).
 // commitOnEdit: use that edited rule even when a value is set — MEAS. NAT BAL, where retaking a
 // reading at a new Measure Hz can legitimately give the same number. onEnter runs after Enter
-// commits, for a box that hands focus on (MEASURE's readings).
+// commits, for a box that hands focus on (MEASURE's readings); it gets the input, already blurred.
 // wheel: a step. The wheel over the focused box then steps the value and commits each notch, as
 // Field and FeelSlider do (wheelStepOf), so whatever reads the value follows it live. Without it
 // the browser's own number-input stepping only changed the box's text, and nothing else moved
@@ -5448,7 +5457,7 @@ const NumBox=({value,onCommit,min,max,dp=0,unit,label,disabled=false,placeholder
         onChange={e=>setDraft(e.target.value)}
         onBlur={commit}
         onKeyDown={e=>{
-          if(e.key==='Enter'){e.target.blur();onEnter?.();}
+          if(e.key==='Enter'){e.target.blur();onEnter?.(e.target);}
           else if(e.key==='Escape'){cancelRef.current=true;e.target.blur();}
         }}/>
       <span style={NUM_UNIT_STYLE}>{unit}</span>
@@ -7379,12 +7388,14 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,alignOk,gameMode,on
   // with its reading, and an untyped row costs nothing to set again.
   const[splitHz,setSplitHzState]=useState(()=>[1,2].map((i,j)=>({
     f:ch[`measuredTyreHzF${i}`]??TYRE_SPLIT_DEF[j][0],r:ch[`measuredTyreHzR${i}`]??TYRE_SPLIT_DEF[j][1]})));
-  const ckSplitRef=useRef(null);
-  const focusSplit=j=>requestAnimationFrame(()=>ckSplitRef.current?.querySelectorAll('[data-split-bal] input.num')[j]?.focus());
-  // Enter in a reading box hands focus to the next one, so the four (and step 1's before them)
-  // go in without reaching for the mouse. Deferred a frame: step 1's commit is what unlocks step 2.
-  const ckReadsRef=useRef(null);
-  const focusRead=i=>requestAnimationFrame(()=>ckReadsRef.current?.querySelectorAll('input.num')[i]?.focus());
+  // Enter in any MEASURE reading box (a [data-ck-read] wrapper) hands focus to the next one down the
+  // tab — NAT BAL, the two splits, then step 2's four — so a set goes in without the mouse. Deferred
+  // a frame, since NAT BAL's commit is what unlocks the rest; locked (disabled) boxes are skipped.
+  const ckProbeRef=useRef(null);
+  // NumBox hands onEnter its input, since it has already blurred by then.
+  const focusNextRead=cur=>{requestAnimationFrame(()=>{
+    const all=[...(ckProbeRef.current?.querySelectorAll('[data-ck-read] input.num:not(:disabled)')??[])];
+    all[all.indexOf(cur)+1]?.focus();});};
   // DECODE's typed tune, kept for the session (see ckSessGet). Keyed to the game mode, since the
   // units — and the toe sign the alignment is typed in — follow it; a saved entry from another mode
   // is ignored rather than read in the wrong units. A field that fails ckNumsLike takes its seed.
@@ -7486,8 +7497,6 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,alignOk,gameMode,on
   // Overwrites the DNA editor's draft and nothing else — the sidebar tune is left where it is.
   const importDecodedDna=()=>{onImportDna(decodedFe);flash(setDnaSet);};
   const probeMasses=useMemo(()=>cornerMasses(ch),[ch]);
-  const probeRateF=useMemo(()=>(2*Math.PI*probeHz)**2*probeMasses.front/LB_IN_TO_NM,[probeHz,probeMasses]);
-  const probeRateR=useMemo(()=>(2*Math.PI*probeHz)**2*probeMasses.rear /LB_IN_TO_NM,[probeHz,probeMasses]);
   // MEASURE ARB's four setups (arbProbesOf): front at 1 / rear at the ceiling, both at the
   // ceiling, the first swapped, then both at half — one bar moving per step. fitArbScales fits them together — one scale when
   // one explains all four to Forza's rounding, a front and a rear scale when it can't.
@@ -7513,6 +7522,30 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,alignOk,gameMode,on
   // What MEASURED would store, rounded the way it stores it. R null = one scale for both axles.
   const arbNew=arbFit?{F:Math.round(arbFit.sF),R:arbFit.split?Math.round(arbFit.sR):null}:null;
   const arbNewTxt=arbNew?(arbNew.R!=null?arbNew.F+' / '+arbNew.R:String(arbNew.F)):null;
+  // What MEASURED stores: the scale, the step-1 reading it was fitted against, and the tyre as it
+  // stands on the new scale (fitArbScalesStable fitted the two together).
+  const measuredArbPatch=(p,n)=>({...p,useMeasuredArbClick:true,measuredArbClick:n.F,measuredArbClickR:n.R,
+    measuredArbNat:p.measuredNatBal,measuredArbNatHz:p.measuredNatBalHz??NAT_BAL_REF_HZ,
+    measuredArbTyreHz:tyreFitOf(withArbScale(p,n.F,n.R))?.hz??null});
+  // MEASURED follows its readings. With a measured scale in use, editing one of step 2's readings, or
+  // a SPRING SPLITS reading that moves the tyre the scale is fitted through, refits and stores it at
+  // once. It used to leave the old scale in force behind a "tap MEASURED again" line, so taking the
+  // splits after step 2 — the order with fewest spring changes in the game — always cost an extra
+  // tap, and an amber RE-MEASURE until then. Only on an edit made here (autoSig moving), never on
+  // opening: a car opened on readings that now fit differently keeps that line and waits for the
+  // tap. And only while the scale's own NAT BAL is the one in use, since a retaken step 1 means
+  // step 2's readings were taken on other springs.
+  const autoSig=JSON.stringify([arbReads,ch.measuredNatBal,ch.measuredNatBalHz,
+    ...[1,2].flatMap(i=>[ch[`measuredTyreHzF${i}`],ch[`measuredTyreHzR${i}`],ch[`measuredTyreBal${i}`]])]);
+  const autoSigRef=useRef(autoSig);
+  useEffect(()=>{
+    if(autoSigRef.current===autoSig)return;
+    autoSigRef.current=autoSig;
+    if(!ch.useMeasuredArbClick||!arbNew||arbReads.some(v=>v==null))return;
+    if(ch.measuredArbNat!==ch.measuredNatBal
+      ||(ch.measuredArbNatHz??NAT_BAL_REF_HZ)!==(ch.measuredNatBalHz??NAT_BAL_REF_HZ))return;
+    setCh(p=>measuredArbPatch(p,arbNew));
+  },[autoSig]); // eslint-disable-line
   // The reading that fits worst, named by the misfit warning.
   const arbWorst=arbFit?arbFit.res.reduce((w,e,i)=>Math.abs(e)>Math.abs(arbFit.res[w])?i:w,0):null;
   return(
@@ -7733,20 +7766,19 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,alignOk,gameMode,on
               measuredNatBalRef:natBalRefOf(p)}));
             const clearNat=()=>setCh(p=>({...p,...NAT_BAL_CLEARED}));
             const useDefaultArb=()=>setCh(p=>({...p,useMeasuredArbClick:false,measuredArbClick:null,measuredArbClickR:null,measuredArbNat:null,measuredArbNatHz:null,measuredArbTyreHz:null}));
-            // SPRING SPLITS (step 1, optional; tyreFitOf). Forza only: the tyre term is part of Forza's
-            // displayed balance, and the physical modes display none.
+            // SPRING SPLITS (step 1's optional rows; tyreFitOf). Forza only: the tyre term is part of
+            // Forza's displayed balance, and the physical modes display none.
             const tyreOk=!isPhysical(gameMode);
             const tyreFit=tyreFitOf(ch);
             const tyreArbStale=arbTyreStale(ch);
-            // A reading is stored with the Hz it was typed on, so it always says which springs it
-            // belongs to. Moving a row's Hz afterwards leaves a reading for springs no longer on the
-            // card, so that row is cleared rather than refitted on springs it was not taken on.
-            const setSplitHz=(j,ax)=>v=>{
-              setSplitHzState(p=>p.map((x,k)=>k===j?{...x,[ax]:v}:x));
-              const i=j+1,hk=`measuredTyreHz${ax==='f'?'F':'R'}${i}`;
-              setCh(p=>p[`measuredTyreBal${i}`]!=null&&p[hk]!==v
-                ?{...p,[`measuredTyreHzF${i}`]:null,[`measuredTyreHzR${i}`]:null,[`measuredTyreBal${i}`]:null}:p);
-            };
+            const splitsIn=tyreSplitsOf(ch).length>0;
+            // A row's Hz are only the springs to set next. A reading is stored with the Hz it was typed
+            // on, and the fit uses those, so moving a row's Hz leaves its reading in use — marked RETAKE
+            // — until a new one is typed: the natural's row works the same way (arbHzMismatch). Moving
+            // them used to clear the row, so one notch of the mouse wheel threw a reading away.
+            const setSplitHz=(j,ax)=>v=>setSplitHzState(p=>p.map((x,k)=>k===j?{...x,[ax]:v}:x));
+            const splitRetake=j=>{const i=j+1;return ch[`measuredTyreBal${i}`]!=null
+              &&(Math.abs(ch[`measuredTyreHzF${i}`]-splitHz[j].f)>1e-9||Math.abs(ch[`measuredTyreHzR${i}`]-splitHz[j].r)>1e-9);};
             const setSplitBal=j=>v=>{const i=j+1;
               setCh(p=>({...p,[`measuredTyreHzF${i}`]:splitHz[j].f,[`measuredTyreHzR${i}`]:splitHz[j].r,[`measuredTyreBal${i}`]:v}));};
             const clearSplits=()=>setCh(p=>({...p,...TYRE_SPLITS_CLEARED}));
@@ -7757,7 +7789,17 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,alignOk,gameMode,on
               const b=displayRsBalance(ch,axleRollStiffness(f,probeMasses.front,ch.trackF)+MEASURE_BAR_CLICKS*arbClickRsOf(ch,'F'),
                 axleRollStiffness(r,probeMasses.rear,ch.trackR)+MEASURE_BAR_CLICKS*arbClickRsOf(ch,'R'))+tireCorrOf(ch)+displayNatOffsetOf(ch);
               return Number.isFinite(b)?+Math.max(0.05,Math.min(0.95,b)).toFixed(2):undefined;});
-            const splitRate=(hz,m)=>((2*Math.PI*hz)**2*m/LB_IN_TO_NM*su.f).toFixed(Math.max(1,su.dp));
+            const springRate=(hz,m)=>((2*Math.PI*hz)**2*m/LB_IN_TO_NM*su.f).toFixed(Math.max(1,su.dp));
+            // One status vocabulary for every reading row in both steps: NOT SET, SET, FITS (within the
+            // game's own rounding of the fit), OFF ±n (amber past ARB_FIT_MISFIT), and the amber
+            // RETAKE / CHECK set by the caller.
+            const fitStatus=(val,e)=>val==null?{t:'NOT SET',c:T_MUTED}
+              :e!=null?{t:Math.abs(e)<=ARB_READ_HALF_STEP+1e-9?'FITS':'OFF '+(e>0?'+':'−')+Math.abs(e).toFixed(3),
+                        c:Math.abs(e)>ARB_FIT_MISFIT?C_WARN:'#60a5fa'}
+              :{t:'SET',c:T_MUTED};
+            const retake={t:'RETAKE',c:C_WARN};
+            const natStatus=!natDone?fitStatus(null):arbHzMismatch||natStale?retake:fitStatus(ch.measuredNatBal,tyreFit?.natRes);
+            const anyRetake=(natDone&&arbHzMismatch)||[0,1].some(splitRetake);
             // What the app predicts this reading will be, on exactly the springs the card asks for —
             // the number the reading replaces. Shown beside the box so it is clear what is being
             // overridden, and so a reading far from it prompts a look at the setup before it is
@@ -7774,22 +7816,29 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,alignOk,gameMode,on
               return Number.isFinite(b)?+Math.max(0.05,Math.min(0.95,b)).toFixed(2):undefined;});
             // Step 1's springs as step 2 must keep them: at the Hz step 1 was read at, which is not
             // the live Measure Hz once that has moved (arbHzMismatch).
-            const solveRate=m=>((2*Math.PI*arbSolveHz)**2*m/LB_IN_TO_NM*su.f).toFixed(Math.max(1,su.dp));
+            const solveRate=m=>springRate(arbSolveHz,m);
             const massTxt=kg=>mMass?kg.toFixed(0)+' kg':(kg*KG_TO_LB).toFixed(0)+' lb';
             const lead={fontSize:11,color:'#94a3b8',lineHeight:1.6};
             const colHead={fontSize:10,letterSpacing:1,color:T_MUTED,textAlign:'right'};
             const cell={fontFamily:'var(--font-mono)',fontSize:12,color:'#e2e8f0',textAlign:'right'};
             const rowLbl={fontSize:11,color:'#9ca3af'};
+            const rowTag={fontSize:10,letterSpacing:1,color:T_MUTED,whiteSpace:'nowrap'};
+            const rateCell={fontFamily:'var(--font-mono)',fontSize:10,color:T_MUTED,textAlign:'right',paddingBottom:4};
+            const statusCell={fontFamily:'var(--font-mono)',fontSize:10,letterSpacing:1,whiteSpace:'nowrap',paddingBottom:4};
+            const note={fontSize:10,color:T_MUTED,lineHeight:1.5,marginTop:4};
             const setBox={display:'grid',alignItems:'center',background:'#0a0f1a',border:'1px solid #1e293b',
                           borderRadius:2,padding:'6px 10px'};
             return(
-            <div style={{display:'flex',flexDirection:'column',gap:10,marginBottom:10}}>
+            <div ref={ckProbeRef} style={{display:'flex',flexDirection:'column',gap:10,marginBottom:10}}>
+              {/* Says only what this game has: the splits are Forza's (tyreOk), step 2 needs a bar
+                  ceiling (lim.arb), and BeamNG has neither, so there it is one reading. */}
               <CkIntro>
-                Replaces the app's predictions for this car with what the game actually shows. Step 1
-                is one reading, plus two optional ones with the springs split; step 2 is four more, on
-                step 1's springs. Take them in order, in one
-                sitting, and change nothing on the car between readings except what each one asks
-                for. <TermLink id="measure-nat-bal"/>
+                Replaces the app's predictions for this car with what the game actually shows.
+                {tyreOk&&lim?.arb?<>{' '}NAT BAL in step 1 is the one reading you need; step 1's two spring
+                  splits and step 2's four bar readings are optional and build on it. Change nothing on the
+                  car between readings except what each row asks for. Fewest trips through the menus: NAT
+                  BAL, then step 2 on the same springs, then the splits.</>
+                :<>{' '}Here that is one reading, NAT BAL, in step 1.</>} <TermLink id="measure-nat-bal"/>
               </CkIntro>
 
               <Card title="STEP 1 · NAT BAL SETUP" accent
@@ -7798,129 +7847,95 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,alignOk,gameMode,on
                     :natDone?'SET '+(ch.measuredNatBal??0).toFixed(2):'NOT SET'}</CkChip>}>
                 <div style={lead}>
                   Natural balance is the car's own Mech Balance — equal-frequency springs, both bars
-                  at 1 — before the tune moves it. The app estimates it from track widths; one
-                  reading from the game replaces that estimate.
+                  at 1 — before the tune moves it. One reading from the game replaces the app's
+                  estimate from track widths.
                 </div>
-                <CkPhase>1 · SET THIS IN THE GAME</CkPhase>
-                {/* Front and rear down the side, springs and bars across the top. */}
-                <div style={{...setBox,gridTemplateColumns:'minmax(0,1fr) auto auto',columnGap:18,rowGap:5}}>
+                <CkPhase>SET EACH ROW'S SPRINGS, BARS AT 1, THEN TYPE THE MECH BALANCE</CkPhase>
+                {/* Every reading step 1 takes, in one table: they are all taken with both bars at 1, so a
+                    row is just its springs. The natural first, on equal-frequency springs — one Hz box
+                    across both axles, Measure Hz — then SPRING SPLITS' two optional rows, a Hz box per
+                    axle. Spring rates sit under each Hz in the card's unit, a status under each reading.
+                    It replaces a transposed springs table plus a separate Measure Hz field for the
+                    natural and a second grid for the splits, each with its own notes. Four narrow
+                    columns, because three boxes a row is already a phone's width. */}
+                <div className="ck-reads" style={{...setBox,gridTemplateColumns:'auto auto auto auto',justifyContent:'start',columnGap:8,rowGap:2}}>
                   <span/>
-                  <span style={colHead}>SPRINGS <span style={{letterSpacing:0}}>{su.label}</span></span>
-                  <span style={colHead}>ANTI-ROLL BARS</span>
-                  <span style={rowLbl}>Front</span>
-                  <span style={cell}>{(probeRateF*su.f).toFixed(Math.max(1,su.dp))}</span>
-                  <span style={cell}>1</span>
-                  <span style={rowLbl}>Rear</span>
-                  <span style={cell}>{(probeRateR*su.f).toFixed(Math.max(1,su.dp))}</span>
-                  <span style={cell}>1</span>
+                  <span style={colHead}>FRONT Hz</span><span style={colHead}>REAR Hz</span>
+                  <span style={{...colHead,textAlign:'left'}}>MECH BAL</span>
+                  <span style={rowTag}>NAT BAL</span>
+                  <div style={{gridColumn:'span 2',display:'flex',justifyContent:'center'}}>
+                    <NumBox value={probeHz} min={1.0} max={3.5} dp={2} wheel={0.01} label="Measure Hz" onCommit={setProbeHz}/></div>
+                  <span data-ck-read="">
+                    <NumBox value={ch.measuredNatBal??NaN} seed={+natEst.toFixed(2)} placeholder="—" min={0.30} max={0.90} dp={2}
+                      label="Measured natural balance" onCommit={setNat} commitOnEdit onEnter={focusNextRead}/></span>
+                  <span/>
+                  <span style={rateCell}>{springRate(probeHz,probeMasses.front)}</span>
+                  <span style={rateCell}>{springRate(probeHz,probeMasses.rear)}</span>
+                  <span style={{...statusCell,color:natStatus.c}}>{natStatus.t}</span>
+                  {tyreOk&&<>
+                    <div style={{gridColumn:'1 / -1',fontSize:10,letterSpacing:1,color:T_MUTED,
+                                 borderTop:'1px solid #1e293b',paddingTop:5,marginTop:2}}>SPRING SPLITS · OPTIONAL</div>
+                    {splitHz.map(({f,r},j)=>{
+                      const i=j+1,val=ch[`measuredTyreBal${i}`];
+                      const st=splitRetake(j)?retake:fitStatus(val,tyreFit?.res[j]);
+                      return(
+                      <React.Fragment key={j}>
+                        <span style={rowTag}>SPLIT {i}</span>
+                        <NumBox value={f} min={HZ_MIN} max={HZ_MAX} dp={2} wheel={0.01} label={`Split ${i} front Hz`} onCommit={setSplitHz(j,'f')}/>
+                        <NumBox value={r} min={HZ_MIN} max={HZ_MAX} dp={2} wheel={0.01} label={`Split ${i} rear Hz`} onCommit={setSplitHz(j,'r')}/>
+                        <span data-ck-read="">
+                          <NumBox value={val??NaN} seed={natDone?splitExpect[j]:undefined} placeholder="—" min={0.05} max={0.95} dp={2} disabled={!natDone}
+                            label={`Mech balance with springs at ${f} / ${r} Hz`} onCommit={setSplitBal(j)} onEnter={focusNextRead}/></span>
+                        <span/>
+                        <span style={rateCell}>{springRate(f,probeMasses.front)}</span>
+                        <span style={rateCell}>{springRate(r,probeMasses.rear)}</span>
+                        <span style={{...statusCell,color:st.c}}>{st.t}</span>
+                      </React.Fragment>);})}
+                  </>}
                 </div>
-                <div style={{marginTop:6}}>
-                  <Field noSlider label="Measure Hz" value={probeHz} onChange={setProbeHz} min={1.0} max={3.5} step={0.01} unit="Hz"
-                    hint="The ride frequency the springs above are solved for. Softer is more accurate: use the lowest Hz whose spring rates the game accepts on this car." hintTerm="measure-nat-bal"/>
+                <div style={note}>
+                  Rates are {su.label} on {massTxt(probeMasses.front)} front and {massTxt(probeMasses.rear)} rear
+                  corners. Greyed boxes are the app's predictions; a reading far from one is worth a second look at
+                  the springs and bars. Enter moves to the next box.
                 </div>
-                <div style={{fontSize:10,color:T_MUTED,lineHeight:1.5}}>
-                  Each rate is Measure Hz on that corner's mass ({massTxt(probeMasses.front)} front,
-                  {' '}{massTxt(probeMasses.rear)} rear). If the game won't go that soft, raise Measure Hz
-                  until it does. These springs are only for the reading — your tune can use any Hz.
+                <div style={note}>
+                  <span style={{color:'#94a3b8'}}>NAT BAL</span> — use the softest Hz the game accepts:
+                  softer pins it better, and your tune can use any Hz.
+                  {tyreOk&&<>{' '}<span style={{color:'#94a3b8'}}>SPLITS</span> — find how soft this car's
+                    tyres read, which matters most on stiff springs; skip them and the app uses {TYRE_HZ} Hz for every car.
+                    A mirrored pair, the stiff side as stiff as the car's springs go, pins it best.
+                    {!natDone&&' They open once NAT BAL is typed, since they are fitted with it.'}</>}
                 </div>
-                <CkPhase>2 · TYPE THE MECH BALANCE THE GAME SHOWS</CkPhase>
-                <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8}}>
-                  <span style={{fontSize:10,color:'#94a3b8',letterSpacing:1,whiteSpace:'nowrap'}}>MEAS. NAT BAL</span>
-                  <NumBox value={ch.measuredNatBal??NaN} seed={+natEst.toFixed(2)} placeholder="—" min={0.30} max={0.90} dp={2}
-                    label="Measured natural balance" onCommit={setNat} commitOnEdit onEnter={()=>focusRead(0)}/>
-                </div>
-                <div style={{fontSize:10,color:T_MUTED,lineHeight:1.5,marginTop:4}}>
-                  {natDone
-                    ?`The app estimates ${natEst.toFixed(2)} on these springs; your reading replaces it. A reading far from the estimate is worth a second look at the springs and bars.`
-                    :"The greyed number is the app's estimate on these springs — the box starts there. Type what the game shows; your reading replaces it. A reading far from the estimate is worth a second look at the springs and bars."}
-                </div>
-                {natDone&&<div style={{fontSize:10,color:T_MUTED,letterSpacing:1,marginTop:6,
-                                       display:'flex',alignItems:'center',justifyContent:'space-between',gap:8}}>
-                  <span>IN USE · TAKEN AT {(ch.measuredNatBalHz??NAT_BAL_REF_HZ).toFixed(2)} HZ</span>
-                  <button className="tbtn" style={{fontSize:10,padding:'2px 6px',color:T_FAINT}}
-                    title="Clear this reading and go back to the app's prediction."
-                    onClick={clearNat}>CLEAR</button>
-                </div>}
-                {/* The table above follows the live Measure Hz; the reading in use was taken at the
-                    saved one. Without this the card printed one set of springs beside a reading taken
-                    on another, with only the small TAKEN AT line to tell them apart. */}
-                {arbHzMismatch&&<CkWarn>
-                  The springs above are for {probeHz.toFixed(2)} Hz, but this reading was taken at {arbSolveHz.toFixed(2)} Hz.
-                  To retake it at {probeHz.toFixed(2)}, set those springs and type the new reading; or set Measure Hz back
-                  to {arbSolveHz.toFixed(2)}.</CkWarn>}
+                {anyRetake&&<div style={{...note,color:'#94a3b8'}}>
+                  RETAKE: that row's Hz has moved since its reading, which stays in use
+                  {natDone&&arbHzMismatch?` (NAT BAL was taken at ${arbSolveHz.toFixed(2)} Hz, and step 2 keeps those springs)`:''} until
+                  you set the springs shown and type a new one.</div>}
                 {natStale&&<CkWarn>
-                  The chassis has changed since this reading: the app predicted {ch.measuredNatBalRef.toFixed(2)} then
+                  The chassis has changed since NAT BAL was read: the app predicted {ch.measuredNatBalRef.toFixed(2)} then
                   and {natBalRefOf(ch).toFixed(2)} now. It is still in use — retake it on the car as it stands, or CLEAR it.
                   {arbDone&&' The ARB scale below rests on it too.'}
                 </CkWarn>}
-                {/* SPRING SPLITS: optional, like step 2, and inside step 1 because it is the same trip
-                    into the game — bars stay at 1, only the springs move. Each row's Hz are editable
-                    per car (a car's spring range decides what it can reach), and its spring rates are
-                    printed under it in the card's units, as step 1's table prints its own. */}
-                {tyreOk&&<>
-                  <CkPhase>3 · OPTIONAL · SPRING SPLITS</CkPhase>
-                  {!natDone
-                    ?<div style={{fontSize:10,color:T_MUTED,lineHeight:1.5}}>
-                      Type the reading above first — these two are fitted together with it.</div>
-                    :<>
-                    <div style={lead}>
-                      Two more readings, bars still at 1, with the springs split front/rear. They find how
-                      soft this car's tyres are in the game's balance readout, which matters most on stiff
-                      springs. Skip them and the app uses {TYRE_HZ} Hz, the same for every car.
-                    </div>
-                    {/* Three columns, not step 2's five: three boxes a row is already the width of a
-                        phone, so there is no row number (two rows need none) and each row's status
-                        sits under its reading, beside the spring rates. */}
-                    <div ref={ckSplitRef} style={{...setBox,padding:'6px 8px',gridTemplateColumns:'auto auto auto',justifyContent:'start',columnGap:2,rowGap:4,marginTop:6}}>
-                      <span style={colHead}>FRONT Hz</span><span style={colHead}>REAR Hz</span>
-                      <span style={{...colHead,textAlign:'left'}}>MECH BAL</span>
-                      {splitHz.map(({f,r},j)=>{
-                        const i=j+1,val=ch[`measuredTyreBal${i}`],e=tyreFit?.res[j];
-                        const status=val==null?{t:'NOT SET',c:T_MUTED}
-                          :e!=null?{t:Math.abs(e)<=ARB_READ_HALF_STEP+1e-9?'FITS':'OFF '+(e>0?'+':'−')+Math.abs(e).toFixed(3),
-                                    c:Math.abs(e)>ARB_FIT_MISFIT?C_WARN:'#60a5fa'}
-                          :{t:'SET',c:T_MUTED};
-                        return(
-                        <React.Fragment key={j}>
-                          <NumBox value={f} min={HZ_MIN} max={HZ_MAX} dp={2} wheel={0.01} label={`Split ${i} front Hz`} onCommit={setSplitHz(j,'f')}/>
-                          <NumBox value={r} min={HZ_MIN} max={HZ_MAX} dp={2} wheel={0.01} label={`Split ${i} rear Hz`} onCommit={setSplitHz(j,'r')}/>
-                          <span data-split-bal={i}>
-                            <NumBox value={val??NaN} seed={splitExpect[j]} placeholder="—" min={0.05} max={0.95} dp={2}
-                              label={`Mech balance with springs at ${f} / ${r} Hz`} onCommit={setSplitBal(j)} onEnter={()=>focusSplit(j+1)}/></span>
-                          <span style={{...cell,fontSize:10,color:T_MUTED}}>{splitRate(f,probeMasses.front)}</span>
-                          <span style={{...cell,fontSize:10,color:T_MUTED}}>{splitRate(r,probeMasses.rear)}</span>
-                          <span style={{fontFamily:'var(--font-mono)',fontSize:10,letterSpacing:1,color:status.c,
-                                        whiteSpace:'nowrap'}}>{status.t}</span>
-                        </React.Fragment>);})}
-                    </div>
-                    <div style={{fontSize:10,color:T_MUTED,lineHeight:1.5,marginTop:4}}>
-                      Under each Hz is its spring rate in {su.label}. Set both bars to 1 and each row's spring rates, then type the mech balance. A mirrored pair — soft
-                      front with stiff rear, then the reverse — pins the tyre best, so make the stiff side as stiff as
-                      this car's springs go. Change a row's Hz to suit the car; that clears its reading.
-                    </div>
-                    {tyreFit?.misfit&&<CkWarn>
-                      These readings don't agree with each other and the one above to within the game's rounding. Check
-                      each row's springs were set as printed and the bars stayed at 1 — if so, this is still the best estimate.</CkWarn>}
-                    {tyreFit?.atBound&&<CkWarn>
-                      These readings ask for a tyre at the edge of what the app models ({tyreFit.hz.toFixed(2)} Hz), which no
-                      real tyre is. Check the springs and bars match the card.</CkWarn>}
-                    {tyreFit&&<>
-                      <Stat label="Tyre stiffness" value={tyreFit.hz} unit="Hz" decimals={2}/>
-                      <div style={{fontSize:10,color:T_MUTED,lineHeight:1.5}}>
-                        Default {TYRE_HZ} Hz. With these readings the natural balance also reads finer: {tyreFit.nat.toFixed(3)} from
-                        the {ch.measuredNatBal.toFixed(2)} typed.</div>
-                      <div style={{fontSize:10,color:T_MUTED,letterSpacing:1,marginTop:6,
-                                   display:'flex',alignItems:'center',justifyContent:'space-between',gap:8}}>
-                        <span>IN USE · THIS CAR'S TYRE</span>
-                        <button className="tbtn" style={{fontSize:10,padding:'2px 6px',color:T_FAINT}}
-                          title={`Clear the spring-split readings and go back to the default ${TYRE_HZ} Hz tyre.`}
-                          onClick={clearSplits}>CLEAR</button>
-                      </div>
-                    </>}
-                    {arbDone&&tyreArbStale&&<CkWarn>
-                      The ARB scale in step 2 was measured on a different tyre and is fitted through it. It's still in
-                      use; tap MEASURED in step 2 to refit it.</CkWarn>}
-                  </>}
+                {tyreFit?.misfit&&<CkWarn>
+                  The splits don't agree with each other and NAT BAL to within the game's rounding. Check each row's
+                  springs were set as printed and the bars stayed at 1 — if so, this is still the best estimate.</CkWarn>}
+                {tyreFit?.atBound&&<CkWarn>
+                  The splits ask for a tyre at the edge of what the app models ({tyreFit.hz.toFixed(2)} Hz), which no
+                  real tyre is. Check the springs and bars match the table.</CkWarn>}
+                {natDone&&<>
+                  <CkPhase>IN USE</CkPhase>
+                  <Stat label="Natural balance" value={measuredNatBalOf(ch)} unit="" decimals={tyreFit?3:2}/>
+                  {tyreOk&&<Stat label={tyreFit?'Tyre stiffness · this car':'Tyre stiffness · default'} value={tyreHzOf(ch)} unit="Hz" decimals={2}/>}
+                  <div style={{...note,display:'flex',alignItems:'center',justifyContent:'space-between',gap:8}}>
+                    <span>Taken at {arbSolveHz.toFixed(2)} Hz{tyreFit?`; the splits refine the ${ch.measuredNatBal.toFixed(2)} typed`:''}.</span>
+                    <span style={{display:'flex',gap:4,flexShrink:0}}>
+                      {splitsIn&&<button className="tbtn" style={{fontSize:10,padding:'2px 6px',color:T_FAINT}}
+                        title={`Clear the spring-split readings and go back to the default ${TYRE_HZ} Hz tyre.`}
+                        onClick={clearSplits}>CLEAR SPLITS</button>}
+                      <button className="tbtn" style={{fontSize:10,padding:'2px 6px',color:T_FAINT}}
+                        title="Clear NAT BAL and its splits, and go back to the app's prediction."
+                        onClick={clearNat}>CLEAR</button>
+                    </span>
+                  </div>
                 </>}
               </Card>
 
@@ -7945,15 +7960,12 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,alignOk,gameMode,on
                   </>}</div>
                 :<>
                   <div style={lead}>
-                    One anti-roll bar click is worth a different stiffness on every car, sometimes
-                    different front and rear. Four readings find what it is worth on this one, so
-                    bar changes land where the game shows them. <TermLink id="measure-arb-scale"/>
+                    Optional. One anti-roll bar click is worth a different stiffness on every car,
+                    sometimes different front and rear. Four readings find what it is worth on this
+                    one, so bar changes land where the game shows them. <TermLink id="measure-arb-scale"/>
                   </div>
                   <CkNote>Keep step 1's springs — {solveRate(probeMasses.front)} front, {solveRate(probeMasses.rear)} rear {su.label}, its {arbSolveHz.toFixed(2)} Hz
                     — and its ride height and tyres. Change only the bars, one row at a time.</CkNote>
-                  {arbHzMismatch&&<CkWarn>
-                    Measure Hz has moved to {probeHz.toFixed(2)} since step 1, so step 1's table no longer shows the springs
-                    these readings need. Use the ones listed here, or retake step 1 at {probeHz.toFixed(2)} first.</CkWarn>}
                   <CkPhase>SET EACH ROW'S BARS, THEN TYPE THE MECH BALANCE</CkPhase>
                   {/* One row per reading: the bars to set, the box, and a status. The status shows how
                       far each reading sits from the fitted scale(s), not just the result, because the
@@ -7962,17 +7974,13 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,alignOk,gameMode,on
                       means within Forza's own rounding; a small OFF is normal on a split fit, and only
                       past ARB_FIT_MISFIT does it turn amber. CHECK wins over OFF: a reading no bar
                       stiffness can produce has no meaningful distance from the fit. */}
-                  <div ref={ckReadsRef} style={{...setBox,gridTemplateColumns:'auto auto auto auto minmax(0,1fr)',columnGap:12,rowGap:4}}>
+                  <div className="ck-reads" style={{...setBox,gridTemplateColumns:'auto auto auto auto minmax(0,1fr)',columnGap:12,rowGap:4}}>
                     <span style={{...colHead,textAlign:'left'}}>#</span>
                     <span style={colHead}>ARB F</span><span style={colHead}>ARB R</span>
                     <span style={{...colHead,textAlign:'left'}}>MECH BAL</span><span/>
                     {arbProbes.map(([f,r],i)=>{
                       const val=arbReads[i],e=arbFit?arbFit.res[i]:null;
-                      const status=val==null?{t:'NOT SET',c:T_MUTED}
-                        :arbBad[i]?{t:'CHECK',c:C_WARN}
-                        :e!=null?{t:Math.abs(e)<=ARB_READ_HALF_STEP+1e-9?'FITS':'OFF '+(e>0?'+':'−')+Math.abs(e).toFixed(3),
-                                  c:Math.abs(e)>ARB_FIT_MISFIT?C_WARN:'#60a5fa'}
-                        :{t:'SET',c:T_MUTED};
+                      const status=val!=null&&arbBad[i]?{t:'CHECK',c:C_WARN}:fitStatus(val,e);
                       return(
                       <React.Fragment key={i}>
                         <span style={{...rowLbl,color:T_MUTED}}>{i+1}</span>
@@ -7984,8 +7992,9 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,alignOk,gameMode,on
                             and typing the expected value itself still commits. These boxes used to open
                             on a flat 0.50 under NumBox's draft-differs rule, so a real 0.50 typed as
                             shown was silently dropped. */}
-                        <NumBox value={val??NaN} seed={arbExpect[i]} placeholder="—" min={0.05} max={0.95} dp={2}
-                          label={'Mech balance with ARB '+f+' / '+r} onCommit={setArbRead(i)} onEnter={()=>focusRead(i+1)}/>
+                        <span data-ck-read="">
+                          <NumBox value={val??NaN} seed={arbExpect[i]} placeholder="—" min={0.05} max={0.95} dp={2}
+                            label={'Mech balance with ARB '+f+' / '+r} onCommit={setArbRead(i)} onEnter={focusNextRead}/></span>
                         <span style={{fontFamily:'var(--font-mono)',fontSize:10,letterSpacing:1,color:status.c,
                                       textAlign:'right',whiteSpace:'nowrap'}}>{status.t}</span>
                       </React.Fragment>);})}
@@ -8034,10 +8043,7 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,alignOk,gameMode,on
                     <button className={'tog'+(arbDone?' on':'')} style={{fontSize:10,opacity:arbCanMeasure?1:0.35}} disabled={!arbCanMeasure}
                       title={arbCanMeasure?"Use the scale measured from these readings. Saved with the chassis and shared in its build code."
                         :'Type all four readings above first.'}
-                      onClick={()=>{if(arbNew)setCh(p=>({...p,useMeasuredArbClick:true,measuredArbClick:arbNew.F,measuredArbClickR:arbNew.R,
-                        measuredArbNat:p.measuredNatBal,measuredArbNatHz:p.measuredNatBalHz??NAT_BAL_REF_HZ,
-                        // the tyre as it stands on the new scale (fitArbScalesStable fitted them together)
-                        measuredArbTyreHz:tyreFitOf(withArbScale(p,arbNew.F,arbNew.R))?.hz??null}));}}>
+                      onClick={()=>{if(arbNew)setCh(p=>measuredArbPatch(p,arbNew));}}>
                       MEASURED {arbNewTxt??(arbDone?fmtArbScale(ch):'—')}</button>
                   </div>
                   <div style={{fontSize:10,color:T_MUTED,lineHeight:1.5,marginTop:4}}>
@@ -9758,7 +9764,7 @@ const GLOSSARY=[
   ]},
   {group:'Tools',terms:[
     {id:'tune-check',term:'Tune Check (DECODE)',tier:'beginner',short:'Tune Check',def:"Tune Check (the CHECK button) reads an existing tune back into the app's model. DECODE is for a tune with no share code: step 1 takes its bars, springs and dampers exactly as the game prints them, plus weight and front bias, shared with the sidebar because a spring rate only means a frequency against the right mass. Fields open on stock seeds, and nothing decodes until you type. Step 2 shows front and rear Hz and rebound and bump damping ratios.\n\nIMPORT TUNE writes it onto this car's ride, dampers and bars: a front Hz with a rear multiplier, a front rebound ζ with a Damping Bias for the rebound split and, when the bump split differs, a Bump Bias of its own (each clamped to ±50, so some splits land close, with a warning), and the bars entered directly. Review afterward. The window closes only with ✕, and what you have typed in either tab is kept until the browser tab closes.\n\n[INT] The import sets RIDE REF FRONT, RIDE BALANCE MULTIPLIER, REBOUND MODE CHARACTER, BUMP MODE BUMP RATIO, Damping Balance STANDARD, BUMP BALANCE SAME (STANDARD when the bump split differs) and ARB Stiffness Mode MAN. In the Forza modes step 1 also opens with an optional ALIGNMENT: camber, toe and caster as the game shows them. IMPORT TUNE writes it into ALIGNMENT's MANUAL exactly as typed, and only what you typed is imported: an alignment alone leaves the springs, dampers and bars alone, and the other way round. One undo takes back the whole import.\n\n[PRO] IMPORT AS DNA loads the tune as targets into the DNA editor instead (the bars become ARB SHARE and BALANCE targets), leaving this car alone, to apply here or on another car. In BeamNG both imports read what you type as menu values: springs and dampers go back to the wheel through Motion Ratio, Damper MR and JBEAM ADJUST, and the Anti-Roll Spring Rate to roll stiffness through JBEAM ADJUST, the track widths and ARB Motion Ratio, so set those in CHASSIS before importing.",see:['measure-nat-bal','measure-arb-scale','dna','hz']},
-    {id:'measure-nat-bal',term:'MEASURE NAT BAL',tier:'beginner',def:"Step 1 of Tune Check's MEASURE tab: an in-game reading of this car's natural mech balance that replaces the app's prediction. Set the spring rates it lists (solved for the Measure Hz from each corner's mass) and both bars to 1 in Forza, then type the Mech Balance the game shows (0.30–0.90). The box starts on the app's own estimate, greyed, so the reading is usually a small nudge; it only counts once you edit it. Those springs are only for the reading: your tune can use any Hz. The reading and its Hz save with the chassis and travel in its share code; CLEAR returns to the prediction.\n\nMeasure Hz runs 1.0–3.5, default 2.20. Softer is more accurate: at a lower Hz the bars account for more of the balance Forza displays, so the same two-decimal reading pins this result, and step 2's ARB scale, more tightly. Use the lowest Hz whose rates the game accepts. If the chassis later changes enough to move the prediction by 0.01 or more, the step reads RE-MEASURE: a reading describes one car in one state and is used as-is until you retake or clear it.\n\nSPRING SPLITS, under the reading, are optional: two more readings with the bars still at 1 and the springs split front/rear, at a front and rear Hz you set per car (the defaults are 2.5/4.5 and the reverse). They fit this car's own tyre stiffness in Forza's balance readout, which the app otherwise takes as 3.94 Hz for every car, and they read the natural balance finer than its two decimals. They matter most on stiff springs: on a car whose tyre is stiffer than the default, the app otherwise asks for too little front bar. Make the stiff side as stiff as the car's springs go. Changing a row's Hz clears its reading; CLEAR under the result drops both. Adding or changing them makes a measured ARB scale read RE-MEASURE, since it is fitted through the tyre.\n\n[PRO] MEASURE NAT BAL in CHASSIS, under FROM THE GAME, opens this step. Once set, the reading drives NATURAL, GRIP BIAS and every target measured from natural, and the track-width fields hide, since it already reflects the car's real geometry, track width upgrades included; wheelbase stays for flat ride and brake balance.",see:['natural-balance','measure-arb-scale','tune-check','mech-balance']},
+    {id:'measure-nat-bal',term:'MEASURE NAT BAL',tier:'beginner',def:"Step 1 of Tune Check's MEASURE tab: an in-game reading of this car's natural mech balance that replaces the app's prediction. Set the spring rates it lists (solved for the Measure Hz from each corner's mass) and both bars to 1 in Forza, then type the Mech Balance the game shows (0.30–0.90). The box starts on the app's own estimate, greyed, so the reading is usually a small nudge; it only counts once you edit it. Those springs are only for the reading: your tune can use any Hz. The reading and its Hz save with the chassis and travel in its share code; CLEAR returns to the prediction.\n\nMeasure Hz runs 1.0–3.5, default 2.20. Softer is more accurate: at a lower Hz the bars account for more of the balance Forza displays, so the same two-decimal reading pins this result, and step 2's ARB scale, more tightly. Use the lowest Hz whose rates the game accepts. If the chassis later changes enough to move the prediction by 0.01 or more, the step reads RE-MEASURE: a reading describes one car in one state and is used as-is until you retake or clear it.\n\nSPRING SPLITS, the two rows under NAT BAL in the same table, are optional: two more readings with the bars still at 1 and the springs split front/rear, at a front and rear Hz you set per car (the defaults are 2.5/4.5 and the reverse). They fit this car's own tyre stiffness in Forza's balance readout, which the app otherwise takes as 3.94 Hz for every car, and they read the natural balance finer than its two decimals. They matter most on stiff springs: on a car whose tyre is stiffer than the default, the app otherwise asks for too little front bar. Make the stiff side as stiff as the car's springs go. Changing a row's Hz marks it RETAKE, and its reading stays in use until you type a new one; CLEAR SPLITS under IN USE drops both. A measured ARB scale is fitted through the tyre: with step 2's four readings still on screen it refits itself, and otherwise it reads RE-MEASURE.\n\n[PRO] MEASURE NAT BAL in CHASSIS, under FROM THE GAME, opens this step. Once set, the reading drives NATURAL, GRIP BIAS and every target measured from natural, and the track-width fields hide, since it already reflects the car's real geometry, track width upgrades included; wheelbase stays for flat ride and brake balance.",see:['natural-balance','measure-arb-scale','tune-check','mech-balance']},
     {id:'measure-arb-scale',term:'ARB SCALE SETUP',tier:'beginner',def:"Step 2 of Tune Check's MEASURE tab, Forza only. Forza scales its ARB slider differently per car; this finds what one click is worth on this one, so bar-driven balance lands where the game shows it. It unlocks once step 1 is set and is solved against it: keep step 1's springs, ride height and tyres, set the bars each of the four readings lists (front 1 with rear at the ceiling, both at the ceiling, rear 1 with front at the ceiling, both at half — one bar changes per step until the last) and type the Mech Balance Forza shows. Each box starts, greyed, on what the scale in use predicts for its row, refitted from your own readings once you have typed one, and counts only once you edit it. Enter moves to the next box, and the readings are kept until the browser tab closes, so closing the window between trips into the game loses nothing.\n\nThe four are fitted together. If one scale puts every reading within Forza's two-decimal rounding, both axles share it, because the readings cannot tell them apart. If not, the front and rear each get their own scale. Each reading shows FITS, or how far it sits OFF the fit, so you can see whether they agree. When no front/rear pair explains them, a warning names the reading that fits worst; if all four are typed as Forza showed them, the fit is still the best estimate. SCALE IN USE: MEASURED applies the result, DEFAULT returns to the shared 540. A reading no plausible bar fits shows CHECK.\n\nThe scale saves with the chassis and travels in its share code. If step 1 is re-taken or cleared, it reads RE-MEASURE and stays in use until you re-measure or pick DEFAULT. Changing Measure Hz after step 1 does not move the solve, which stays at step 1's Hz.",see:['arb-scale','measure-nat-bal','tune-check','arb']},
     {id:'dna',term:'Vehicle DNA',tier:'beginner',def:"A Vehicle DNA is a set of handling targets the app turns into a complete tune for the current car, so one character can move from car to car. Building and applying one is PRO; below PRO the DNA window only says so.\n\n[PRO] Nine axes: PLATFORM (front Hz), PITCH (rear ÷ front Hz), ARB SHARE (% of roll stiffness from bars), BALANCE (mech balance past grip-neutral, + toward oversteer), REBOUND ζ, BUMP RATIO, DAMP BIAS, DIFF EXIT, DIFF ENTRY. APPLY writes them through fixed modes (FRONT ride reference, Hz stiffness, MULTIPLIER, SHARE %, MECH balance on a GRIP target, CHARACTER, BUMP RATIO, TIME SYNC, AUTO diff), listed under SWITCHES when they change; it overwrites the tune once and ↩ undoes it.\n\n[PRO] The four archetypes (MOMENTUM, RALLY / B-ROAD, GT3, TAIL-HAPPY RWD) are hypotheses to tune in game, not calibration. MY DNA saves DNAs as garage entries (LOAD DNA fills the editor, it does not apply); CODE copies or pastes one DNA on its own code, separate from tune codes. Leaving PRO with a DNA applied changes the tune (BEG and INT cannot use MECH balance; BEG also loses TIME SYNC and damping bias) and removes the link, which returning to PRO does not restore.",see:['dna-priority','dna-match','grip-neutral','tune-check']},
     {id:'dna-priority',term:'DNA Priority & Slack',tier:'pro',short:'DNA priority',def:"How a Vehicle DNA resolves targets that the game's limits will not let it hit together. PRIORITY ranks the five axes that can give way (PLATFORM, BALANCE, ARB SHARE, PITCH, REBOUND ζ; BUMP RATIO rides with REBOUND ζ), most protected first. When an axis misses, APPLY tries moving less-protected axes, nearest clearing value first, and never breaks an axis ranked above the one it moves; if nothing clears the miss, the miss is accepted and reported. The setting axes (DAMP BIAS, DIFF EXIT, DIFF ENTRY) are written verbatim and always land.\n\nACCEPT ± is per-axis slack: how far an outcome axis may land from its target and still count as met, on top of the allowance for game rounding. 0 is a point target.\n\nON THIS CHASSIS previews every axis: ✓ on target (or within ± slack), moved to keep a higher-ranked axis, missed with the cause (such as the rear axle leaving the Hz band or bars at their limit), or not expressible with this diff (a SPORT diff has no ENTRY).",see:['dna','dna-match']},

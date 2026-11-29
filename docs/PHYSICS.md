@@ -225,7 +225,10 @@ sides carry the 1-click bars the readings were taken with, at the car's click sc
 first left out, which shifted the Ultima's front-stiff split by 0.005, a whole rounding step. Counting
 them ties the tyre to the ARB scale, which is itself fitted through the tyre, so step 2 fits the
 two together (`fitArbScalesStable`: fit the scale, put it on the car as MEASURED stores it, refit
-until the rounded scale stops moving, at most four passes; it settles in two). The tie is one click
+until the rounded scale stops moving, at most four passes; it settles in two). The first pass
+starts from the default scale, not the car's own: the tie can settle a click either side within
+the readings' rounding, and MEASURED refits on every edit, so starting from the stored scale made
+the same readings give 375 or 374 depending on the order they were typed. The tie is one click
 deep, so a few percent of scale moves the tyre by hundredths of a Hz. Recovery from 2dp readings,
 on the 315/360 car: a true 4.7 Hz tyre fits 4.88, 3.94 fits 3.94 and 6.0 fits 5.98.
 
@@ -289,9 +292,9 @@ BAL springs, the user sets the bars to each of `arbProbesOf(H)` in turn — `1 /
 `tireCorr` and the MEASURE NAT BAL offset, which is why that must be set first),
 as a function of a front and a rear scale. It is handed the Hz **step 1 was read
 at** (`ch.measuredNatBalHz`, falling back to `NAT_BAL_REF_HZ`), not the live
-Measure Hz field: step 2 is defined to be taken on step 1's springs, and the
-offset the solve subtracts is isolated at that same Hz. The card seeds Measure Hz
-from it on open, and says so if the field is later moved away from it.
+Measure Hz (the NAT BAL row's Hz box): step 2 is defined to be taken on step 1's
+springs, and the offset the solve subtracts is isolated at that same Hz. The card
+seeds Measure Hz from it on open, and marks the row RETAKE if it is later moved away.
 `solveArbScale` remains the one-reading, one-scale bisection on the same model. The probe's
 anchor carries the 1-click bars at the *candidate* scales (`displayNatOffsetAt`), so a probe at
 1/1 on step 1's springs reads exactly step 1's reading whatever scale is being tried.

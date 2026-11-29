@@ -11,6 +11,31 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — MEASURE NAT BAL is one table, and MEASURED follows its readings
+
+Step 1 had grown three layouts for three readings taken the same way: a transposed springs
+table with a separate Measure Hz field for NAT BAL, a second grid for SPRING SPLITS, and inside
+the card phases numbered 1–3 under a card numbered 1. Every reading is now a row: NAT BAL's
+one Hz box across both axles is Measure Hz, the splits sit under it with a Hz box per axle,
+rates under each Hz and a status under each reading, then one IN USE block with the natural and
+the tyre. Step 2 says it is optional, the intro names only what the game has (BeamNG has one
+reading), and Enter walks every reading box down the tab — NAT BAL, the splits, step 2 — where it
+used to skip the splits. Enter's focus hand-off also needed NumBox to pass `onEnter` its input,
+since the box has blurred by then.
+
+A moved Hz no longer clears or warns twice. Moving a split's Hz used to clear its reading (one
+mouse-wheel notch on a focused box threw it away), and moving Measure Hz after NAT BAL printed a
+paragraph in each step. Now the row reads RETAKE and its reading, stored with the Hz it was taken
+at, stays in use until a new one is typed.
+
+Once MEASURED is in use, editing a step-2 reading or a split now refits and stores the scale at
+once. Before, the fewest-spring-changes order in the game (NAT BAL, step 2 on the same springs,
+then the splits) always ended on an amber RE-MEASURE and a "tap MEASURED again" line. It still
+waits for the tap when the window opens on readings that now fit differently. Refitting on each
+edit exposed that `fitArbScalesStable` depended on the scale the car was already on: the Ultima's
+readings gave 375 typed in one order and 374 in another. Its first pass now starts from the
+default scale.
+
 ## Fixed — MEASURE's anchor ignored the bars every reading is taken with
 
 Every MEASURE reading is taken with the bars at 1, Forza's floor. `displayNatOffsetOf` anchored
