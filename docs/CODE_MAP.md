@@ -256,6 +256,10 @@ settle time measured off `computeOscillation`'s trace via `curveSettle`,
 with the two-pass window fit — shared by the DYNAMICS chart's dashed markers
 and the DAMPERS table's Settle-row MEAS hover so both quote the same number; the chart's
 own `firstCrossing` reads the neutral crossing off the same points),
+`landingPeakOf` / `landingStrokeOf` / `landingWindowOf` / `landingTraceOf` (the DYNAMICS chart's
+LANDING view: an axle's peak as a fraction of its travel to the bump stops, from
+`landingCatchDrop`; the closed-form bump stroke to that peak; the shared window; and the trace,
+that stroke followed by `computeOscillation` scaled by the peak),
 `resolveCoSolveSpringShare`
 (CO-SOLVE's Auto Spring Share search) and `coSolveRearOf` (the rear Hz CO-SOLVE
 solves for a front Hz, unclamped, from that search — `computeTune` clamps it into

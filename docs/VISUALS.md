@@ -275,10 +275,11 @@ it overshoots, and how ride Hz and damping interact.
   `physics.reboundZeta` / `physics.bumpZeta`, then 70 / 39.
 - **Trace:** `computeOscillation`, which switches between rebound and bump ζ by the
   sign of the velocity, so bump is fully represented here.
-- **RIDE / ROLL toggle** (full width at the top of the open group, session-only `dynView`, not persisted): ROLL
+- **RIDE / ROLL / LANDING toggle** (full width at the top of the open group, session-only `dynView`, not persisted): ROLL
   scales each axle's ζ by `s = √(rsSp/(rsSp+rsAb))` and its Hz by `1/s` — the bar
   adds roll stiffness without damping. Same band, markers and readouts. A
-  comparison view: roll centres and chassis coupling are ignored.
+  comparison view: roll centres and chassis coupling are ignored. LANDING is a different chart,
+  described [below](#landing-view). The group's ⓘ follows the view.
 - **Window and measurement:** `measureSettle`, shared with the DAMPERS table's
   Settle-row MEAS figure so the two quote the same number. The window is sized from the settle
   time, between 1.5 s and a 4 s cap.
@@ -312,6 +313,53 @@ This settle figure deliberately differs from the analytic one the DAMPERS card
 quotes. The analytic figure sees rebound ζ only, and SETTLE TIME mode back-solves
 against it, so changing it would break that round trip. The chart's ⓘ links to its
 `dynamics-chart` glossary entry, which says so; the hint itself is too short to.
+
+### LANDING view
+
+The RIDE trace starts displaced, so its first stroke is rebound and bump only acts on the
+overshoot. LANDING shows bump's own job: the car drops the stored LANDING height, each axle meets
+the ground at √(2g·drop), and the first stroke is a compression arriving at speed, against the
+bump stops.
+
+- **Inputs:** `physics.landingDrop` (BUMP MODE → LANDING's Drop, `landingPct` % of the RIDE REF.
+  axle's ride height; the same metres for both axles), and per axle `tune.fHz`/`rHz`, rebound and
+  bump ζ (as the RIDE view) and `ch.rideHeightF`/`R`. These are the DAMPERS table's own inputs, so
+  each peak² is the drop over that axle's Catch row.
+- **Gate:** RIDE HEIGHT → CG (`ch.useRideHeightCG`), like BUMP MODE's LANDING and the Catch row.
+  The LANDING choice is always offered; with the toggle off it shows an absent note instead of
+  the chart. Tyre sizes are not needed.
+- **Peak:** `landingPeakOf(drop, bump ζ, Hz, ride height)`, as a fraction of the axle's travel to
+  the bump stops (`landingTravel`): `√(drop / landingCatchDrop)`. It is the LANDING solve's own
+  figure, exactly 1 at the drop the bump catches, so inside BUMP MODE → LANDING the RIDE REF. axle
+  peaks on the line by design (below it at FLOOR, above it at ⚠ MAX).
+- **Trace:** `landingTraceOf`. The bump stroke up to the peak is the closed form (`landingStrokeOf`,
+  the same three damping cases as `peakCompressionFactor`), not integrated: `computeOscillation`'s
+  fixed-step Euler loses several percent of a short, stiff stroke's peak. From the peak on it is
+  `computeOscillation` (the RIDE view's trace, which starts displaced at rest) scaled by the
+  peak, so rebound and the later strokes behave as there. `tests.js` checks the drawn maximum
+  against `landingPeakOf` and the independent `V·factor/ωn`, and the tail against
+  `computeOscillation`.
+- **Window:** `landingWindowOf`: the later axle's peak time plus 1.5 periods of the slower axle,
+  0.6–3 s, shared by both traces.
+- **Axes:** a 280 × 90 frame. Height is each axle's own travel, so 0 is ride height at rest and 1
+  is the bump stops for both. The range runs from −25% (or the trace's lowest point) to 115% (or
+  the highest peak plus 8%), capped at 300%, past which the trace is clipped and the readout
+  carries the number.
+
+| Mark | Meaning |
+|---|---|
+| faint amber zone, dashed amber line, labelled BUMP STOPS | the start of the bump-stop zone (`BUMP_STOP_ZONE` of ride height), at 100% of travel: the verdict line |
+| line labelled RIDE HT | ride height at rest, 0% |
+| blue / orange trace | front / rear compression after touchdown |
+| ring | the axle's peak compression; amber when past the line |
+
+Readouts per axle: `F peak N% of travel` (amber, with `⚠ INTO BUMP STOPS`, once it rounds past
+100%), or `⚠ SAG IN BUMP STOPS` and no trace when static sag already uses the travel up
+(`landingPeakOf` is null). Below them, `DROP p% of {front / rear / average} ride height · length`,
+then one muted line. Inside BUMP MODE → LANDING it says the reference axle peaks on the line by
+design. Outside it, it says the drop is LANDING's as last set there: nothing else on screen states
+that value then, and entering LANDING re-seeds it to the drop the current bump catches. Neither
+the ±10% band nor the settle and neutral markers are drawn, since this view is about the peak.
 
 ## SAG vs LOAD
 

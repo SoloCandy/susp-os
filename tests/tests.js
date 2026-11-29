@@ -1116,7 +1116,7 @@ console.log('\nmirror vs app (reads index.html)');
     'resolveArbBalTarget,computeDiff,computeAlignment,rsToHz,hzToRs,flatRideRearHz,solveSpring,' +
     'solveDampRaw,solveTune,resolveFeEffective,dampRate,settleTimeFromZeta,rateToZeta,settleZetas,' +
     'balancedZetas,forceZetas,impliedZeta,DAMP_BAL_MODE_DEC,migrateDampBalMode,' +
-    'peakCompressionFactor,landingTravel,landingCatchDrop,landingBumpZeta,landingRef,clampLandingPct,LANDING_PCT_MIN,LANDING_PCT_MAX,LANDING_ZETA_MIN,LANDING_ZETA_MAX,' +
+    'peakCompressionFactor,landingTravel,landingCatchDrop,landingBumpZeta,landingPeakOf,landingStrokeOf,landingWindowOf,landingTraceOf,computeOscillation,landingRef,clampLandingPct,LANDING_PCT_MIN,LANDING_PCT_MAX,LANDING_ZETA_MIN,LANDING_ZETA_MAX,' +
     'BUMP_STOP_ZONE,floorDampPair,splitDampZetas,catchZetas,casterSteerCamber,CASTER_REF_STEER,' +
     'recommendedCenterOf,exitSplitOf,phaseRsOf,phaseTermsAt,EXIT_G};'
   )();
@@ -1369,6 +1369,45 @@ console.log('\nmirror vs app (reads index.html)');
     // Travel stops at the SAG chart's bump-stop zone, not at full ride height.
     assert('landing: travel ends at the bump-stop zone', A.landingTravel(1.5, 0.25),
       0.25 * (1 - A.BUMP_STOP_ZONE) - 9.81 / Math.pow(2 * Math.PI * 1.5, 2), 1e-12);
+    // DYNAMICS → LANDING view. Its peak is the verdict (the bump-stop line is 1), so the drawn
+    // trace has to top out where the LANDING solve says, across stiff short strokes too, where
+    // computeOscillation's own Euler misses the peak by several percent.
+    {
+      let worstPk = 0, worstMax = 0, worstTail = 0, rises = true;
+      for (const hz of [0.8, 1.5, 2.5, 3.5, 5])
+        for (const bz of [10, 30, 60, 100, 115])
+          for (const drop of [0.03, 0.10, 0.25]) {
+            const rh = 0.20, c = A.landingCatchDrop(bz, hz, rh);
+            const pk = A.landingPeakOf(drop, bz, hz, rh);
+            if (c <= 0) { if (pk !== null) worstPk = Infinity; continue; }
+            // Independently: peak compression = V·factor/ωn, over travel.
+            const V = Math.sqrt(2 * 9.81 * drop);
+            const ref = V * A.peakCompressionFactor(bz) / (2 * Math.PI * hz) / A.landingTravel(hz, rh);
+            worstPk = Math.max(worstPk, Math.abs(pk / ref - 1));
+            const { tPeak } = A.landingStrokeOf(hz, bz);
+            const dur = A.landingWindowOf(tPeak, hz);
+            const tr = A.landingTraceOf(hz, 70, bz, pk, dur);
+            const mx = Math.max(...tr.pts.map(p => p.x));
+            worstMax = Math.max(worstMax, Math.abs(mx / pk - 1));
+            // First stroke is bump: rises from 0 to the peak.
+            const up = tr.pts.filter(p => p.t <= tr.tPeak);
+            if (up[0].x !== 0 || up.some((p, i) => i && p.x < up[i - 1].x)) rises = false;
+            // After the peak it is the RIDE trace (computeOscillation from rest), scaled by the peak.
+            const after = tr.pts.filter(p => p.t > tr.tPeak);
+            const ride = A.computeOscillation(hz, 70, bz, dur - tr.tPeak, 300 - (tr.pts.length - after.length - 1));
+            after.forEach((p, i) => { worstTail = Math.max(worstTail, Math.abs(p.x - pk * ride[i + 1].x)); });
+          }
+      assert('landing view: peak = V·factor/ωn over travel (worst relative error)', worstPk, 0, 1e-9);
+      assert('landing view: the drawn trace tops out at that peak (within 0.5%)', worstMax, 0, 0.005);
+      assertEq('landing view: first stroke rises from ride height to the peak (bump)', rises, true);
+      assert('landing view: after the peak it is the RIDE trace scaled by the peak', worstTail, 0, 1e-12);
+      // Inside LANDING the solved bump peaks exactly on the bump-stop line.
+      for (const [drop, hz, rh] of [[0.05, 1.75, 0.13], [0.20, 1.5, 0.25]]) {
+        const r = A.landingBumpZeta(drop, hz, rh);
+        assert(`landing view: solved ζ for ${drop} m peaks on the line`, A.landingPeakOf(drop, r.zeta, hz, rh), 1, 1e-6);
+      }
+      assertEq('landing view: no travel → no peak', A.landingPeakOf(0.05, 50, 0.8, 0.30), null);
+    }
     // The 10% floor keeps the front/rear ratio instead of flattening it.
     {
       const p = A.floorDampPair({ zF: 20, zR: 5 });

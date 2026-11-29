@@ -558,33 +558,18 @@ duplicate EQUAL FORCE, which already balances damping by `ζ·m·Hz`. LANDING gi
 a meaning (the landing speed from a drop height), so force comes out as a result on the
 Catch row's tooltip instead of being typed in.
 
-## Open — bump has no picture of its job in VISUALS
+## Open — bump's catch against drop size has no curve
 
-VISUALS grades bump's value (the BUMP ζ track, on bump's own bands) but never shows what bump
-does. DYNAMICS starts its trace displaced, so the first stroke is rebound and bump only acts on
-the overshoot. Bump's job is a compression arriving at speed, and nothing draws that. Two ideas
-are left, in this order, each for a plan of its own:
+VISUALS grades bump's value (the BUMP ζ track) and, since DYNAMICS → LANDING, shows one landing:
+the stored LANDING drop against the bump-stop line, each axle's peak as a % of its travel. What it
+doesn't show is how that peak moves with the size of the drop, and the LANDING view reads one
+stored drop that outside BUMP MODE → LANDING can't be changed from the chart. One idea is left:
 
-1. **A LANDING view on DYNAMICS**, a third toggle beside RIDE / ROLL. The trace starts at ride
-   height moving into compression at √(2g·drop), so the first stroke is bump, drawn against the
-   bump-stop line with a peak marker and per-axle "peak N% of travel"; amber past the line.
-   Agreed so far:
-   - It uses the stored Drop % (`landingPct`) and prints it on the chart. Entering LANDING
-     re-seeds that value to the drop the current bump catches, so nothing else on screen states
-     which drop the trace is for.
-   - It is gated on RIDE HEIGHT → CG like LANDING, with an absent note. There is no version
-     without the bump-stop line: the line is the verdict.
-   - Its value is outside LANDING ("how close does my everyday bump come?"). Inside LANDING the
-     reference axle peaks on the line by design, since the solve picks the softest bump that
-     just catches the drop.
-   - A test asserts that the trace's peak matches `landingCatchDrop` / `peakCompressionFactor`
-     within a tolerance. The trace is a fixed-step integration whose step follows the window, so
-     agreement is approximate; a drifted integrator would make the view lie.
-2. **A catch curve**: peak compression (% of usable travel) against drop %, per axle at the
-   current bump ζ, with faint curves at ζ 10% and 115%. Damping spans only about 2.6× in peak
-   compression, while springs move the whole curve. If built at all, it goes inside DYNAMICS as a
-   companion to the LANDING view, not in SAG vs LOAD (load in g is a different question), and
-   only if the LANDING view leaves the drop question hard to read.
+- **A catch curve**: peak compression (% of usable travel) against drop %, per axle at the
+  current bump ζ, with faint curves at ζ 10% and 115%. Damping spans only about 2.6× in peak
+  compression, while springs move the whole curve. It belongs inside DYNAMICS as a companion to
+  the LANDING view, not in SAG vs LOAD (load in g is a different question). Build it only if the
+  LANDING view, used for a while, still leaves the drop question hard to read.
 
 ## Considered and rejected — a wheel-hop figure for bump ζ
 

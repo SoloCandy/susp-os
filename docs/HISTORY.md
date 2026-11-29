@@ -29,6 +29,25 @@ A layout's ON / OFF still overrides it. The BEG guide's Reading the Results step
 ζ as its example figures instead of settle time, which BEG no longer shows. Display only: no
 value, code or save changed.
 
+## Added — a LANDING view on the DYNAMICS chart, with its first stroke drawn exactly
+
+VISUALS graded bump ζ but never showed bump's job: the DYNAMICS trace starts displaced, so its
+first stroke is rebound and bump only touched the overshoot. DYNAMICS now has RIDE / ROLL /
+LANDING. LANDING drops the car the stored LANDING height, so each axle's first stroke is bump,
+drawn against the bump-stop line with its peak as a % of travel (`landingPeakOf`, defined from
+`landingCatchDrop`, so it can't drift from the LANDING solve or the Catch row).
+
+The first stroke is not integrated. Drawn with `computeOscillation`'s fixed-step Euler, a short,
+stiff, well-damped stroke peaked several percent low (worst at high Hz and high bump ζ), enough to
+put a ring on the wrong side of the line the view exists to judge. So the stroke up to the peak
+is the closed form behind `peakCompressionFactor`, and from the peak on the trace is
+`computeOscillation`'s own (it starts displaced at rest, exactly the state at the peak), scaled.
+`computeOscillation` itself is unchanged, since settle MEAS reads it.
+
+The view uses the stored drop, as agreed: outside BUMP MODE → LANDING it says the drop is
+LANDING's as last set there, since entering LANDING re-seeds it. It needs RIDE HEIGHT → CG, and
+shows an absent note without it.
+
 ## Changed — intent lines reach the sub-modes, the AUTO / MANUAL switches and Spring Share
 
 After #44, lines were asked for on ARB NEUTRAL's methods and on CO-SOLVE's Spring Share. The same
