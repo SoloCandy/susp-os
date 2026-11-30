@@ -11,6 +11,39 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — MEASURE step 2's boxes enter their prediction on focus
+
+Step 2's reading boxes used to fill in the predicted value on focus without saving it, under the
+rule that a seeded box commits only once edited. Once a reading or two are in, the rest usually
+match the prediction, so every row still needed a retype of the number it already showed.
+Focusing a step-2 box now enters its prediction, whether by click or by Enter's hand-off from the
+row above. Typing over it commits as before, and Escape in the box unsets it again (NumBox's
+`seedOnFocus`). NAT BAL and the splits keep the edited-only rule.
+
+## Fixed — switching to the game mid-entry committed a half-typed number
+
+NumBox commits on blur, and switching to another window blurs the focused box. A reading half-typed
+when you switched to the game to look again went in as typed so far: `0.` read as 0 and was clamped
+to the box's minimum. In MEASURE that refitted (and, with MEASURED in use, stored) a scale from it.
+Coming back, the browser refocuses the box, which reset it to the stored value, so the typed part
+was gone too. A blur with `document.hasFocus()` false and the box still the page's active element
+is a window switch. The draft is now kept, and it commits on the next real blur.
+
+## Fixed — two number boxes could steal focus from each other forever
+
+Every NumBox selects its text one frame after it gets focus, so a click's own caret placement
+doesn't undo it. In Chromium `select()` on an input that is not focused *focuses* it, which fires
+NumBox's onFocus and queues another select. Two boxes that took focus within one frame each
+queued one. Usually that was focus coming back to a box when you returned to the browser from the
+game, and a click on another box arriving with it. From then on the two pulled focus back and
+forth every frame. The box looked selected, but typing kept only the first key, the wheel did
+nothing, and only the spinner arrows still worked. It survived blur and lasted until a reload.
+A user's event trace caught it in MEASURE (Split 1 front Hz against NAT BAL's reading), but any
+pair of boxes could do it. The deferred select now runs only if its box still has focus.
+
+**Do not reintroduce:** any deferred `select()` or `focus()` that runs without checking it still
+owns focus.
+
 ## Changed — MEASURE NAT BAL is one table, and MEASURED follows its readings
 
 Step 1 had grown three layouts for three readings taken the same way: a transposed springs

@@ -5400,7 +5400,11 @@ const Field=({label,value,onChange,min,max,step=0.01,unit='',hint=null,logScale=
 // the browser's own number-input stepping only changed the box's text, and nothing else moved
 // until blur — SPRING SPLITS' Hz boxes, whose spring rates printed under them sat still. Opt-in:
 // a reading box must not step on a stray wheel, so MEASURE's readings leave it off.
-const NumBox=({value,onCommit,min,max,dp=0,unit,label,disabled=false,placeholder,seed,commitOnEdit=false,onEnter,wheel=null})=>{
+// seedOnFocus: an unset seeded box commits its seed as soon as it takes focus, rather than only
+// once edited — MEASURE step 2, where after a reading or two the predictions are usually what the
+// game shows. Typing over it commits as usual; Escape takes the auto-entered value back out
+// (onCommit(null)), so a box opened by mistake goes back to NOT SET.
+const NumBox=({value,onCommit,min,max,dp=0,unit,label,disabled=false,placeholder,seed,commitOnEdit=false,onEnter,wheel=null,seedOnFocus=false})=>{
   const fmt=v=>{
     if(!Number.isFinite(v))return'';
     const raw=String(parseFloat(v.toFixed(6)));
@@ -5414,6 +5418,13 @@ const NumBox=({value,onCommit,min,max,dp=0,unit,label,disabled=false,placeholder
   const inputRef=useRef(null);
   const valRef=useRef(value);valRef.current=value;
   const commitRef=useRef(onCommit);commitRef.current=onCommit;
+  const draftRef=useRef(draft);draftRef.current=draft;
+  // away: the box lost focus only because the window did — alt-tab to the game mid-entry. That
+  // blur used to commit the draft as typed so far (a "0." went in as the box's min) and the focus
+  // the browser gives back on return reset it, so leaving is not treated as finishing. The draft
+  // is kept, and commits on the first real blur after coming back.
+  const awayRef=useRef(false);
+  const autoRef=useRef(false); // this focus auto-entered the seed (seedOnFocus); Escape undoes it
   useEffect(()=>{
     const el=inputRef.current;
     if(!wheel||!el)return;
@@ -5434,13 +5445,33 @@ const NumBox=({value,onCommit,min,max,dp=0,unit,label,disabled=false,placeholder
   useEffect(()=>{
     if(draft!==null&&draft===openedRef.current){const t=fmt(value);openedRef.current=t;setDraft(t);}
   },[value]); // eslint-disable-line
+  // Reads the draft and onCommit through refs: the away path below can run it from a listener
+  // set up a render or more earlier.
   const commit=()=>{
-    const v=parseFloat(draft);
+    const draft=draftRef.current,v=parseFloat(draft);
+    awayRef.current=false;autoRef.current=false;
     if(!cancelRef.current&&(seeded||commitOnEdit?editedRef.current:draft!==openedRef.current)&&!isNaN(v))
-      onCommit(parseFloat(Math.max(min,Math.min(max,v)).toFixed(6)));
+      commitRef.current(parseFloat(Math.max(min,Math.min(max,v)).toFixed(6)));
     cancelRef.current=false;
     editedRef.current=false;
     setDraft(null);
+  };
+  const onBlur=e=>{
+    // A window switch blurs the box but leaves it the page's activeElement (that is how the browser
+    // knows to refocus it on return) with document.hasFocus() false. Every blur inside the page —
+    // a click, Tab, Enter and Escape's own blur() — has already moved activeElement off it.
+    const away=!document.hasFocus()&&document.activeElement===e.target;
+    if(!away||draftRef.current===null){commit();return;}
+    awayRef.current=true;
+    // Coming back, the browser normally refocuses this box first (onFocus then just clears away),
+    // and a click elsewhere blurs it in the usual way. If focus lands somewhere else instead,
+    // commit then, so the draft can't sit uncommitted in a box that no longer has focus.
+    const el=e.target;
+    const onBack=ev=>{
+      document.removeEventListener('focusin',onBack,true);
+      if(ev.target!==el&&awayRef.current)commit();
+    };
+    document.addEventListener('focusin',onBack,true);
   };
   return(
     <span style={{display:'flex',alignItems:'center',gap:3}}>
@@ -5448,17 +5479,30 @@ const NumBox=({value,onCommit,min,max,dp=0,unit,label,disabled=false,placeholder
       <input ref={inputRef} type="number" className="num" aria-label={label} min={min} max={max} disabled={disabled} placeholder={seeded?fmt(seed):placeholder}
         step={dp>0?Number((1/10**dp).toFixed(dp)):1}
         value={draft??fmt(value)}
-        onFocus={e=>{const t=fmt(seeded?seed:value);openedRef.current=t;editedRef.current=false;setDraft(t);
-          const el=e.target;requestAnimationFrame(()=>el.select());}}
+        // The select-all waits a frame (a click's own caret placement would undo it), and only runs
+        // if this box still has focus: select() FOCUSES an unfocused input, which fires this onFocus
+        // and queues another. Two boxes focused within one frame — focus restored on returning to
+        // the window and a click landing on another box at once — then stole focus from each other
+        // every frame for good, and no box could be typed in or wheeled until a reload.
+        // Back from another window: the draft and its selection are as they were left.
+        onFocus={e=>{if(awayRef.current){awayRef.current=false;return;}
+          const t=fmt(seeded?seed:value);openedRef.current=t;editedRef.current=false;setDraft(t);
+          autoRef.current=seeded&&seedOnFocus;
+          if(autoRef.current)commitRef.current(parseFloat(Math.max(min,Math.min(max,seed)).toFixed(6)));
+          const el=e.target;requestAnimationFrame(()=>{if(document.activeElement===el)el.select();});}}
         // "Edited" is taken from onInput, not onChange: React drops an onChange whose value equals
         // the one it last saw, so pasting (or autofilling) the box's own text over itself — the
         // very case the edited rule exists for — would not count.
         onInput={()=>{editedRef.current=true;}}
         onChange={e=>setDraft(e.target.value)}
-        onBlur={commit}
+        onBlur={onBlur}
         onKeyDown={e=>{
           if(e.key==='Enter'){e.target.blur();onEnter?.(e.target);}
-          else if(e.key==='Escape'){cancelRef.current=true;e.target.blur();}
+          else if(e.key==='Escape'){
+            cancelRef.current=true;
+            if(autoRef.current){autoRef.current=false;commitRef.current(null);}
+            e.target.blur();
+          }
         }}/>
       <span style={NUM_UNIT_STYLE}>{unit}</span>
     </span>
@@ -7987,13 +8031,15 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,alignOk,gameMode,on
                         <span style={cell}>{f}</span><span style={cell}>{r}</span>
                         {/* An unset box shows, greyed, what the app expects this row to read with the
                             scale in use, exactly as step 1's shows its estimate — so the reading is
-                            usually a nudge of the last digit, and a mistyped one stands out. NumBox's
-                            seed is never committed on its own: tabbing through leaves the row NOT SET,
-                            and typing the expected value itself still commits. These boxes used to open
-                            on a flat 0.50 under NumBox's draft-differs rule, so a real 0.50 typed as
-                            shown was silently dropped. */}
+                            usually a nudge of the last digit, and a mistyped one stands out. Focusing a
+                            box enters that prediction (seedOnFocus): after a reading or two the rest
+                            usually match it, so a row is a click — or the Enter hand-off from the row
+                            above — then a retype only where the game differs. Escape in the box takes
+                            the auto-entered value back out. These boxes used to open on a flat 0.50
+                            under NumBox's draft-differs rule, so a real 0.50 typed as shown was
+                            silently dropped. */}
                         <span data-ck-read="">
-                          <NumBox value={val??NaN} seed={arbExpect[i]} placeholder="—" min={0.05} max={0.95} dp={2}
+                          <NumBox value={val??NaN} seed={arbExpect[i]} placeholder="—" min={0.05} max={0.95} dp={2} seedOnFocus
                             label={'Mech balance with ARB '+f+' / '+r} onCommit={setArbRead(i)} onEnter={focusNextRead}/></span>
                         <span style={{fontFamily:'var(--font-mono)',fontSize:10,letterSpacing:1,color:status.c,
                                       textAlign:'right',whiteSpace:'nowrap'}}>{status.t}</span>
@@ -8001,8 +8047,8 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,alignOk,gameMode,on
                   </div>
                   {arbTyped<4&&<div style={{fontSize:10,color:T_MUTED,lineHeight:1.5,marginTop:4}}>
                     {arbPartial!=null
-                      ?`Greyed numbers are predicted from the readings so far (about ${Math.round(arbPartial)} a click); each box starts there. Type what the game shows.`
-                      :`Greyed numbers are what the scale in use (${fmtArbScale(ch)}) predicts; each box starts there. Type what the game shows.`}
+                      ?`Greyed numbers are predicted from the readings so far (about ${Math.round(arbPartial)} a click); clicking a box enters it. Type over it where the game differs, or press Escape to clear it.`
+                      :`Greyed numbers are what the scale in use (${fmtArbScale(ch)}) predicts; clicking a box enters it. Type over it where the game differs, or press Escape to clear it.`}
                     {' '}Enter moves to the next box, and readings are kept until you close the browser tab.</div>}
                   {arbBad.some(Boolean)&&
                     <CkWarn>A reading marked CHECK doesn't fit any plausible bar stiffness. Check the bars, springs and MEAS. NAT BAL match this card.</CkWarn>}
