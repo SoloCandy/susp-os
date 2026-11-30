@@ -902,11 +902,13 @@ Short of the landing drop, Dampers scaled to fit the clicks.
 > ⚠ {n} WARNING{S} — details at the foot of each card
 
 **Changed values** — every output row whose printed value differs from what it showed when the
-current round of edits began gets a blue left edge. A round closes after a minute in SUSP.OS, or
-two minutes in another window (the game), since its last edit or your last switch to or from
-another window, whichever came later; its marks then
-stay a minute more, counted only while SUSP.OS has focus, and clear. While you are away the marks
-never clear. The next edit after a round closes starts a new one. Its title reads:
+current round of edits began gets a blue left edge. The layout's CHANGE MARKS (layout panel, TUNE
+tab) say what ends a round and how long its marks stay; by default a round closes after a minute
+in SUSP.OS, or two minutes in another window (the game), since its last edit or your last switch
+to or from another window, whichever came later, and its marks then stay a minute more, counted
+only while SUSP.OS has focus. While you are away the marks never clear. The next edit after a
+round closes starts a new one. With the "WAS" READOUT on INLINE, or on AUTO on a touch screen,
+the row also shows `was {old}` beside the new value. Its title reads:
 
 > Changed in this round of edits (was {old})
 
@@ -1543,6 +1545,30 @@ only:
 The TUNE tab starts with CARD ORDER · FORZA, or ROW ORDER · BEAMNG with this under it:
 
 > BeamNG's cards sit in front | rear pairs, so whole rows move.
+
+After FIGURES, **CHANGE MARKS** (with DEFAULT) sets how the output's [changed-value
+marks](#results-panel--forza-cards) work in this layout. Its line:
+
+> A blue edge marks each output value changed in the current round of edits, so you know what to enter in the game.
+
+ROUND ENDS picks TIMER + WINDOW (the default), TIMER, WINDOW, LAST EDIT or OFF, with a line for each:
+
+> A round of edits ends after the IN WINDOW time with no edit here, or the AWAY time in another window (the game). Every switch between windows restarts the clock.
+
+> A round of edits ends the set time after its last edit. Switching windows changes nothing.
+
+> A round of edits ends as soon as you switch to another window (the game).
+
+> Marks show only what the latest edit moved, until the next edit.
+
+> Output values are never marked.
+
+Under it, in seconds (5–3600), only the times the method uses: IN WINDOW and AWAY (TIMER +
+WINDOW), AFTER LAST EDIT (TIMER), and HOLD (all three timed methods), whose UNTIL NEXT EDIT
+button keeps the marks until the next edit instead. Then "WAS" READOUT: AUTO, INLINE or
+TOOLTIP, each with its line:
+
+> The old value in the row on a touch screen, in a tooltip with a mouse.
 
 The LAYOUTS tab: USED FOR (a picker per tier and game), SAVED LAYOUTS (rename in place,
 DUPLICATE, DELETE, which asks SURE?), + NEW, ↓ EXPORT ALL and ↑ IMPORT…. NEW and DUPLICATE

@@ -11,6 +11,14 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — change marks are a layout setting, and say "was" on a phone
+
+The round rules for the output's changed-value marks were fixed in code, and the old value lived
+only in a hover tooltip, which a touch screen never shows. A layout's CHANGE MARKS (TUNE tab) now
+pick what ends a round (TIMER + WINDOW, the old behaviour and the default; TIMER; WINDOW; LAST
+EDIT, the behaviour before rounds; OFF), its times, and the "WAS" READOUT. Its AUTO draws `was …`
+in the row on a touch screen and keeps the tooltip with a mouse.
+
 ## Changed — output marks show the whole round of edits, not the last one
 
 The blue left edge on output rows marked only what the latest edit moved, and "was" named the

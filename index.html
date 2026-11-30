@@ -4874,8 +4874,26 @@ const HELD_CTRL_TIP="Held controls (marked with a bar): loads, codes, DNA and RE
 const holdable=id=>id!=='mine'&&LAYOUT_SECS.includes(id)
   ?HIDE_ITEMS.some(it=>it.sec===id&&it.fields)||!!SECTION_VIS.find(s=>s.key===id)?.fields
   :pinnable(id)&&!!HIDE_BY_ID[id]?.fields;
+// CHANGE MARKS (marks): how the output panel marks what changed (OutRowBody). end is what ends a
+// round of edits — 'both' (a timer, idle s in the window or away s in another one, restarted by
+// every edit and window switch), 'timer' (idle s after the last edit; windows ignored), 'window'
+// (as soon as the window loses focus), 'edit' (every edit: marks show only the last one), 'off'.
+// hold is how long a closed round's marks stay, in s, counted only while the window has focus
+// except under 'timer'; null keeps them until the next edit. was is how a mark says the old
+// value: 'auto' (inline on a touch screen, a tooltip with a mouse), 'inline', 'tip'.
+const MARK_ENDS=[['both','TIMER + WINDOW'],['timer','TIMER'],['window','WINDOW'],['edit','LAST EDIT'],['off','OFF']];
+const MARK_WAS=[['auto','AUTO'],['inline','INLINE'],['tip','TOOLTIP']];
+const MARK_S_MIN=5,MARK_S_MAX=3600;
+const MARKS_DEF={end:'both',idle:60,away:120,hold:60,was:'auto'};
+const repairMarks=v=>{
+  const sec=(x,d)=>Number.isFinite(x)?Math.round(Math.min(MARK_S_MAX,Math.max(MARK_S_MIN,x))):d;
+  return{end:MARK_ENDS.some(([k])=>k===v?.end)?v.end:MARKS_DEF.end,
+    idle:sec(v?.idle,MARKS_DEF.idle),away:sec(v?.away,MARKS_DEF.away),
+    hold:v?.hold===null?null:sec(v?.hold,MARKS_DEF.hold),
+    was:MARK_WAS.some(([k])=>k===v?.was)?v.was:MARKS_DEF.was};
+};
 const blankLayout=(name,id=newLayoutId())=>({id,name,hidden:[],held:[],order:[...LAYOUT_SECS],startOpen:[],noChip:[],pins:[],
-  outOrder:repairOutOrder(null),figs:{},modeNotes:true});
+  outOrder:repairOutOrder(null),figs:{},modeNotes:true,marks:{...MARKS_DEF}});
 // held: a stored list, or, for a layout from before HOLD (or the old switch, via legacyLayouts),
 // PERSIST on → everything it hid that can be held, less the controls pinned to MY CONTROLS, which
 // PERSIST left alone. The persist flag itself is dropped.
@@ -4894,7 +4912,9 @@ const repairLayout=(l,i)=>({
   outOrder:repairOutOrder(l?.outOrder),figs:repairFigs(l?.figs),
   // MODE NOTES (the intent line under each mode selector): on unless stored false, so a layout or
   // file from before the switch starts on.
-  modeNotes:l?.modeNotes!==false});
+  modeNotes:l?.modeNotes!==false,
+  // CHANGE MARKS: a layout or file from before them gets MARKS_DEF.
+  marks:repairMarks(l?.marks)});
 // The default each tier falls back to: the migrated INT / PRO layout while it exists.
 const layoutFallback=(t,ids,first)=>ids.has(t==='pro'?'pro':'int')?(t==='pro'?'pro':'int'):first;
 const repairLayouts=v=>{
@@ -6373,6 +6393,61 @@ const LayoutPanel=({store,setStore,tier,game,active,hidden,toggle,showAll,change
               </div>)}
             </div>);
           })()}
+          {(()=>{
+            // CHANGE MARKS (marks): what ends a round of edits, its times, and how a mark shows the
+            // old value. Only the times the chosen method uses are listed.
+            const m=active.marks;
+            const setM=patch=>editLayout(l=>({...l,marks:repairMarks({...l.marks,...patch})}));
+            const isDef=Object.keys(MARKS_DEF).every(k=>m[k]===MARKS_DEF[k]);
+            const why={both:'A round of edits ends after the IN WINDOW time with no edit here, or the AWAY time in another window (the game). Every switch between windows restarts the clock.',
+              timer:'A round of edits ends the set time after its last edit. Switching windows changes nothing.',
+              window:'A round of edits ends as soon as you switch to another window (the game).',
+              edit:'Marks show only what the latest edit moved, until the next edit.',
+              off:'Output values are never marked.'}[m.end];
+            const secRow=(k,label)=><div key={k} data-lp-mark={k} style={{display:'flex',alignItems:'center',gap:6,padding:'2px 8px 2px 14px',fontSize:11,minHeight:28}}>
+              <span style={{flex:1,minWidth:0,color:'#cbd5e1'}}>{label}</span>
+              <NumBox value={m[k]} min={MARK_S_MIN} max={MARK_S_MAX} unit="s" label={`${label} seconds`} onCommit={v=>setM({[k]:v})}/>
+            </div>;
+            return(<div data-lp-marks="">
+              <div className="lp-head" style={{display:'flex',alignItems:'center',gap:8}}>
+                <span style={{flex:1}}>CHANGE MARKS</span>
+                <button type="button" style={mini} disabled={isDef} onClick={()=>editLayout(l=>({...l,marks:{...MARKS_DEF}}))}>DEFAULT</button>
+              </div>
+              <div style={{fontSize:10,color:T_MUTED,lineHeight:1.6,padding:'0 8px 2px'}}>
+                A blue edge marks each output value changed in the current round of edits, so you know what to enter in the game.</div>
+              <div style={{fontSize:10,color:'#94a3b8',letterSpacing:1,padding:'8px 8px 2px'}}>ROUND ENDS</div>
+              <div style={{padding:'0 8px 2px 14px'}}>
+                <span className="lp-seg" role="group" aria-label="Round ends" style={{flexWrap:'wrap'}}>
+                  {MARK_ENDS.map(([v,l])=><button key={v} type="button" aria-pressed={m.end===v} onClick={()=>setM({end:v})}>{l}</button>)}
+                </span></div>
+              <div style={{fontSize:10,color:T_MUTED,lineHeight:1.6,padding:'2px 8px 2px 14px'}}>{why}</div>
+              {m.end==='both'&&<>{secRow('idle','IN WINDOW')}{secRow('away','AWAY')}</>}
+              {m.end==='timer'&&secRow('idle','AFTER LAST EDIT')}
+              {(m.end==='both'||m.end==='timer'||m.end==='window')&&<>
+                <div data-lp-mark="hold" style={{display:'flex',alignItems:'center',gap:6,padding:'2px 8px 2px 14px',fontSize:11,minHeight:28,flexWrap:'wrap'}}>
+                  <span style={{flex:1,minWidth:0,color:'#cbd5e1'}}>HOLD</span>
+                  <button type="button" style={mini} aria-pressed={m.hold==null}
+                    onClick={()=>setM({hold:m.hold==null?MARKS_DEF.hold:null})}>{m.hold==null?'✓ ':''}UNTIL NEXT EDIT</button>
+                  {m.hold!=null&&<NumBox value={m.hold} min={MARK_S_MIN} max={MARK_S_MAX} unit="s" label="HOLD seconds" onCommit={v=>setM({hold:v})}/>}
+                </div>
+                <div style={{fontSize:10,color:T_MUTED,lineHeight:1.6,padding:'0 8px 2px 14px'}}>
+                  {m.hold==null?'Marks stay until your next edit starts a new round.'
+                    :m.end==='timer'?'How long marks stay once a round ends.'
+                    :'How long marks stay once a round ends, counted only while SUSP.OS has focus: they never clear while you are in the game.'}</div>
+              </>}
+              {m.end!=='off'&&<>
+                <div style={{fontSize:10,color:'#94a3b8',letterSpacing:1,padding:'8px 8px 2px'}}>"WAS" READOUT</div>
+                <div style={{padding:'0 8px 2px 14px'}}>
+                  <span className="lp-seg" role="group" aria-label="Was readout">
+                    {MARK_WAS.map(([v,l])=><button key={v} type="button" aria-pressed={m.was===v} onClick={()=>setM({was:v})}>{l}</button>)}
+                  </span></div>
+                <div style={{fontSize:10,color:T_MUTED,lineHeight:1.6,padding:'2px 8px 2px 14px'}}>
+                  {{auto:'The old value in the row on a touch screen, in a tooltip with a mouse.',
+                    inline:'The old value in the row, beside the new one.',
+                    tip:'The old value in a tooltip when you hover the row.'}[m.was]}</div>
+              </>}
+            </div>);
+          })()}
           {group('OUTPUT CARDS',parts('output').filter(it=>it.id.startsWith('out.card.')))}
           {group('OUTPUT ROWS',parts('output').filter(it=>!it.id.startsWith('out.card.')))}
           {group('BALANCE BAR',parts('bar'))}
@@ -6677,21 +6752,18 @@ const Readout=({label,value,unit,warn=false,decimals=1,ctx=null,primary=false,su
 // hints live on Card, and ctx reads as inline text here instead.
 // hid (a HIDE_ITEMS id) makes the row hideable from the edit view; RowGroup reads the same prop.
 const OutRow=({hid=null,...p})=>hid?<Hide id={hid}><OutRowBody {...p}/></Hide>:<OutRowBody {...p}/>;
-// {gen, round}: which edit the output is showing, and which round of edits it belongs to. App bumps
-// gen whenever ch, fe or dr change (an edit, a load, undo), and not for a units toggle or a panel
-// opening. A round is a run of edits. It closes after OUT_ROUND_IDLE_MS here without an edit, or
-// OUT_ROUND_AWAY_MS away (in the game), counted from the last edit or window change, whichever came
-// later: leaving the window and coming back each restart the clock, so trips to the game to type a
-// change in stay one round, and a set of laps longer than that ends it. The away limit is longer
-// because typing a full tune into the game can take over a minute. Its marks then hold for
-// OUT_ROUND_HOLD_MS and clear, but that hold runs only while the window has focus: marks never
-// clear while you are away copying them, and get their full hold when you come back. App clears
-// them by stepping round with gen unchanged. The next edit after a round closes starts a
-// new one. A row marks its value while it differs from what it printed when the round began, so
-// the mark covers the whole round (a slider drag, then two more), not just the last tick. A value
-// moved and moved back is unmarked: the game already has it.
-const OUT_ROUND_IDLE_MS=60000,OUT_ROUND_AWAY_MS=120000,OUT_ROUND_HOLD_MS=60000;
-const OutGenCtx=React.createContext({gen:0,round:0});
+// {gen, round, off, inline}: which edit the output is showing, which round of edits it belongs to,
+// and how the active layout's CHANGE MARKS (marks, MARKS_DEF) draw. App bumps gen whenever ch, fe
+// or dr change (an edit, a load, undo), and not for a units toggle or a panel opening. A round is a
+// run of edits; marks.end says what ends one (see MARK_ENDS), and a closed round's marks hold for
+// marks.hold and then clear, which App does by stepping round with gen unchanged. The next edit
+// after a round closes starts a new one. A row marks its value while it differs from what it
+// printed when the round began, so the mark covers the whole round (a slider drag, then two more),
+// not just the last tick. A value moved and moved back is unmarked: the game already has it.
+// inline: the old value is drawn in the row (a touch screen has no tooltip) as well as titled.
+const OutGenCtx=React.createContext({gen:0,round:0,off:false,inline:false});
+// A touch screen with no hover: CHANGE MARKS' AUTO draws the old value inline there.
+const NO_HOVER=typeof window!=='undefined'&&!!window.matchMedia?.('(hover: none)').matches;
 // {figs, tier}: the active layout's figure settings (OUT_FIGS: {key: 'always' | 'never'}, a key
 // left out = AUTO) and the tier whose AUTO applies. No provider means AUTO with no tier default;
 // in BEG and during a guide App passes figs {}, so the tier's AUTO decides.
@@ -6723,7 +6795,7 @@ const CardFigs=({figs})=>{
 };
 const OutRowBody=({label,meta=[],value,unit,decimals=1,warn=false,note=null,noteColor=C_WARN})=>{
   const figs=useFigs(meta);
-  const{gen,round}=React.useContext(OutGenCtx);
+  const{gen,round,off,inline}=React.useContext(OutGenCtx);
   // The text compared carries the unit, so a mark that survives a units toggle still says what it
   // was in the units it was entered in.
   const shown=(typeof value==='number'?value.toFixed(decimals):String(value))+(unit?' '+unit:'');
@@ -6740,7 +6812,9 @@ const OutRowBody=({label,meta=[],value,unit,decimals=1,warn=false,note=null,note
     // units toggle marks nothing; a marked row keeps the base it had.
     else if(r.val!==shown){if(r.base===r.val)r.base=shown;r.val=shown;}
   }
-  const fresh=t.current.base!==shown;
+  const fresh=!off&&t.current.base!==shown;
+  // The old value as the row prints it: without the unit when the unit hasn't changed since.
+  const was=fresh?(unit&&t.current.base.endsWith(' '+unit)?t.current.base.slice(0,-unit.length-1):t.current.base):null;
   return(
   <div style={{display:'flex',alignItems:'baseline',gap:10,padding:'7px 10px',
                ...(fresh?{background:'#38bdf80f',boxShadow:'inset 2px 0 0 #38bdf8'}:{})}}
@@ -6754,6 +6828,8 @@ const OutRowBody=({label,meta=[],value,unit,decimals=1,warn=false,note=null,note
     <span style={{flex:1,minWidth:0,display:'flex',flexWrap:'wrap',columnGap:10,rowGap:2,alignItems:'baseline'}}>
       {figs.map((m,i)=><FigSpan key={i} m={m}/>)}
       {note&&<span style={{fontSize:10,color:noteColor,whiteSpace:'nowrap',marginLeft:'auto'}}>{note}</span>}
+      {fresh&&inline&&<span data-was="" style={{fontSize:10,fontFamily:'var(--font-mono)',color:'#7dd3fc',
+        whiteSpace:'nowrap',marginLeft:note?0:'auto'}}>was {was}</span>}
     </span>
     <span style={{fontFamily:'var(--font-mono)',fontSize:15,fontWeight:700,
                   color:warn?C_WARN:'#e2e8f0',whiteSpace:'nowrap'}}>
@@ -11161,28 +11237,39 @@ function App(){
   // dnaApplied rides along so undoing APPLY also removes the DNA link, and redo restores it.
   const snapRef=useRef(null);
   snapRef.current={ch,fe,dr,dnaApplied:dnaStore.applied??null};
-  // The output's edit generation and round (OutGenCtx). outPhaseRef: 'open' while a round takes
-  // edits, 'closed' once idle (marks holding), 'clear' once the hold ran out (and at load). An
-  // edit while not 'open' starts a new round. at is the last edit's or window change's time.
+  // The output's edit generation and round (OutGenCtx), run by CHANGE MARKS: the active layout's
+  // marks, or MARKS_DEF in BEG and during a guide. outPhaseRef: 'open' while a round takes edits,
+  // 'closed' once it ended (marks holding), 'clear' once the hold ran out (and at load). An edit
+  // while not 'open' starts a new round, and under LAST EDIT every edit does. at is the last edit's
+  // or window change's time, editAt the last edit's; outClosedRef is when the hold started.
   // v keeps one identity per gen and per clear, so the context re-renders rows only then.
-  const outGenRef=useRef(null),outPhaseRef=useRef('clear'),outAwayRef=useRef(false);
+  const marks=guideOn||!activeLayout?MARKS_DEF:activeLayout.marks;
+  const marksRef=useRef(marks);marksRef.current=marks;
+  const outGenRef=useRef(null),outPhaseRef=useRef('clear'),outAwayRef=useRef(false),outClosedRef=useRef(0);
   const[outAway,setOutAway]=useState(false),[outTick,setOutTick]=useState(0);
   {const k=[ch,fe,dr],o=outGenRef.current;
-   if(!o)outGenRef.current={k,v:{gen:0,round:0},at:Date.now()};
+   if(!o){const now=Date.now();outGenRef.current={k,v:{gen:0,round:0},at:now,editAt:now};}
    else if(k.some((x,i)=>x!==o.k[i])){
-     const next=outPhaseRef.current!=='open';
+     const next=outPhaseRef.current!=='open'||marks.end==='edit';
      outPhaseRef.current='open';
-     outGenRef.current={k,v:{gen:o.v.gen+1,round:o.v.round+(next?1:0)},at:Date.now()};
+     const now=Date.now();
+     outGenRef.current={k,v:{gen:o.v.gen+1,round:o.v.round+(next?1:0)},at:now,editAt:now};
    }}
   const outGen=outGenRef.current.v;
+  const marksInline=marks.was==='inline'||(marks.was==='auto'&&NO_HOVER);
+  const outGenCtx=useMemo(()=>({...outGen,off:marks.end==='off',inline:marksInline}),[outGen,marks.end,marksInline]);
   useEffect(()=>{
     // A window blur with the document unfocused is a switch to another window (the game); a
-    // hidden tab is the same on a phone. Each change, away or back, restarts the round's clock.
+    // hidden tab is the same on a phone. Each change, away or back, restarts the round's clock
+    // (at), and coming back restarts a closed round's hold in full — except under TIMER, which
+    // ignores windows.
     const sync=()=>{
       const away=document.hidden||!document.hasFocus();
       if(away===outAwayRef.current)return;
       outAwayRef.current=away;
-      if(outGenRef.current)outGenRef.current.at=Date.now();
+      const now=Date.now();
+      if(outGenRef.current)outGenRef.current.at=now;
+      if(!away&&marksRef.current.end!=='timer')outClosedRef.current=now;
       setOutAway(away);
     };
     window.addEventListener('blur',sync);window.addEventListener('focus',sync);
@@ -11191,19 +11278,27 @@ function App(){
       document.removeEventListener('visibilitychange',sync);};
   },[]);
   useEffect(()=>{
-    // The round's clock, re-armed by every edit, each phase step and each window change. An open
-    // round closes OUT_ROUND_IDLE_MS (here) or OUT_ROUND_AWAY_MS (away) after the later of the two. A closed round's hold runs
-    // only while the window has focus, and starts in full when you come back.
+    // The round's clock, re-armed by every edit, each phase step, each window change and each
+    // CHANGE MARKS edit. Open: TIMER + WINDOW closes idle s after the later of the last edit and
+    // window change, or away s while away; TIMER idle s after the last edit; WINDOW on leaving.
+    // Closed: the hold runs from outClosedRef, paused while away except under TIMER; a null hold
+    // never runs out.
+    const{end,idle,away,hold}=marks;
+    if(end==='off'||end==='edit')return;
     const ph=outPhaseRef.current;
-    if(ph==='clear'||(ph==='closed'&&outAway))return;
-    const wait=ph==='open'?outGenRef.current.at+(outAway?OUT_ROUND_AWAY_MS:OUT_ROUND_IDLE_MS)-Date.now():OUT_ROUND_HOLD_MS;
+    if(ph==='clear')return;
+    const now=Date.now(),g=outGenRef.current;
+    let due;
+    if(ph==='open')due=end==='timer'?g.editAt+idle*1000:end==='window'?(outAway?now:null):g.at+(outAway?away:idle)*1000;
+    else due=hold==null||(end!=='timer'&&outAway)?null:outClosedRef.current+hold*1000;
+    if(due==null)return;
     const id=setTimeout(()=>{
-      if(outPhaseRef.current==='open')outPhaseRef.current='closed';
+      if(outPhaseRef.current==='open'){outPhaseRef.current='closed';outClosedRef.current=Date.now();}
       else{outPhaseRef.current='clear';const o=outGenRef.current;o.v={gen:o.v.gen,round:o.v.round+1};}
       setOutTick(t=>t+1);
-    },Math.max(0,wait));
+    },Math.max(0,due-now));
     return()=>clearTimeout(id);
-  },[outGen.gen,outAway,outTick]);
+  },[outGen.gen,outAway,outTick,marks.end,marks.idle,marks.away,marks.hold]);
   const burstTimerRef=useRef(null);
   const pointerDownRef=useRef(false);
   const inCommitRef=useRef(false);
@@ -15623,7 +15718,7 @@ function App(){
               Forza's width rule sits on the forza-out div inside it. */}
           <div style={{containerType:'inline-size'}}>
           <div className={physMode?undefined:'forza-out'}>
-          <OutGenCtx.Provider value={outGen}><OutFigCtx.Provider value={outFigCtx}>
+          <OutGenCtx.Provider value={outGenCtx}><OutFigCtx.Provider value={outFigCtx}>
           {/* The edit view's own DONE, so it can be reached from this panel too (phones). */}
           {editing&&<div style={{display:'flex',alignItems:'center',gap:8,padding:'5px 8px',marginBottom:8,
                                  background:'#0f0e2a',border:'1px solid #312e81',borderRadius:2,fontSize:10}}>
