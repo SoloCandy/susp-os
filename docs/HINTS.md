@@ -1461,9 +1461,9 @@ place of `{…}`, when it is the NAT BAL row's Hz that moved:
 **MEASURE → under step 2's readings**, while any is unset — before any is typed, then once some are
 (each followed by *Enter moves to the next box, and readings are kept until you close the browser tab.*):
 
-> Greyed numbers are what the scale in use ({scale}) predicts; each box starts there. Type what the game shows.
+> Greyed numbers are what the scale in use ({scale}) predicts; clicking a box enters it. Type over it where the game differs, or press Escape to clear it.
 
-> Greyed numbers are predicted from the readings so far (about {scale} a click); each box starts there. Type what the game shows.
+> Greyed numbers are predicted from the readings so far (about {scale} a click); clicking a box enters it. Type over it where the game differs, or press Escape to clear it.
 
 ---
 
