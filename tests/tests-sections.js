@@ -68,13 +68,13 @@ const M = new Function(
   '\nreturn{SECTION_VIS,HIDE_ITEMS,sectionKeysOf,sectionDefaults,sectionChanged,hiddenChangedIn,repairHidden,DEF_CH,DEF_FE,DEF_DR,' +
   'SEC_ZONE,SPOT_MARKS,spotZone,spotCss,TUTORIALS,DEF_TUT_PROGRESS,repairTutProgress,TUT_V1_TITLES,tutProgressFromV1,tutResumeStep,heldFields,holdWarnings,HOLD_DEPS,holdable,HIDE_BY_ID,' +
   'LAYOUT_GAMES,LAYOUT_MAX,LAYOUT_NAME_MAX,LAYOUT_FILE_KIND,LAYOUT_SECS,repairLayouts,legacyLayouts,importLayouts,hideIdApplies,' +
-  'HIDE_OPTS,optOf,hideIdValid,OUT_ORDER_DEF,outFamily,OUT_FIGS,outFigShown,outFigApplies,outFigAutoFrom,repairFigs,MODE_INTENT,SPRING_SHARE_INTENT};'
+  'HIDE_OPTS,optOf,hideIdValid,OUT_ORDER_DEF,outFamily,OUT_FIGS,outFigShown,outFigApplies,outFigAutoFrom,repairFigs,MODE_INTENT,SPRING_SHARE_INTENT,MARKS_DEF,repairMarks};'
 )();
 const { SECTION_VIS, HIDE_ITEMS, sectionKeysOf, sectionDefaults, sectionChanged, hiddenChangedIn, repairHidden,
         DEF_CH, DEF_FE, DEF_DR, SEC_ZONE, SPOT_MARKS, spotZone, spotCss, TUTORIALS,
         DEF_TUT_PROGRESS, repairTutProgress, TUT_V1_TITLES, tutProgressFromV1, tutResumeStep, heldFields, holdWarnings, HOLD_DEPS, holdable, HIDE_BY_ID,
         LAYOUT_GAMES, LAYOUT_MAX, LAYOUT_NAME_MAX, LAYOUT_FILE_KIND, LAYOUT_SECS, repairLayouts, legacyLayouts, importLayouts, hideIdApplies,
-        HIDE_OPTS, optOf, hideIdValid, OUT_ORDER_DEF, outFamily, OUT_FIGS, outFigShown, outFigApplies, outFigAutoFrom, repairFigs, MODE_INTENT, SPRING_SHARE_INTENT } = M;
+        HIDE_OPTS, optOf, hideIdValid, OUT_ORDER_DEF, outFamily, OUT_FIGS, outFigShown, outFigApplies, outFigAutoFrom, repairFigs, MODE_INTENT, SPRING_SHARE_INTENT, MARKS_DEF, repairMarks } = M;
 
 let pass = 0, fail = 0;
 const t = (name, fn) => {
@@ -422,7 +422,7 @@ t('repair drops unknown ids, fixes ids and names, keeps valid assignments', () =
     { id: 'a', name: '', hidden: 'x' },
     { id: 'bad id!', name: 'x'.repeat(40) } ],
     assign: { intermediate: { horizon: 'a', beamng: 'gone' }, pro: { motorsport: 'a' } } });
-  const { order, startOpen, noChip, pins, outOrder, figs, modeNotes, ...rest } = r.layouts[0];
+  const { order, startOpen, noChip, pins, outOrder, figs, modeNotes, marks, ...rest } = r.layouts[0];
   eq(rest, { id: 'a', name: 'Track day', hidden: ['arb', 'out.card.suspF'], held: ['arb'] }, 'PERSIST on: what it hid that can be held is held');
   ok(r.layouts[1].id !== 'a' && r.layouts[1].name === 'LAYOUT 2' && r.layouts[1].hidden.length === 0, 'duplicate id renewed, blank name filled');
   ok(/^[\w-]+$/.test(r.layouts[2].id) && r.layouts[2].name.length === LAYOUT_NAME_MAX, 'bad id renewed, long name cut');
@@ -573,6 +573,18 @@ t('SPRING_SHARE_INTENT: a line for AUTO on and off, each two sidebar lines at mo
   eq(Object.keys(SPRING_SHARE_INTENT).sort(), ['auto', 'man']);
   for (const [k, v] of Object.entries(SPRING_SHARE_INTENT))
     ok(typeof v === 'string' && v.trim().length > 20 && v.length <= 125, `spring share ${k} line length ${v.length}`);
+});
+t('layout marks: defaults for old layouts, junk repaired, times clamped, null hold kept; import keeps them', () => {
+  const r = repairLayouts({ layouts: [{ id: 'a', name: 'A' },
+    { id: 'b', name: 'B', marks: { end: 'timer', idle: 2, away: 99999, hold: null, was: 'inline' } },
+    { id: 'c', name: 'C', marks: { end: 'nope', idle: 'x', hold: 'y', was: 7 } }] }).layouts;
+  eq(r[0].marks, MARKS_DEF, 'a layout from before CHANGE MARKS gets the defaults');
+  eq(r[1].marks, { end: 'timer', idle: 5, away: 3600, hold: null, was: 'inline' }, 'times clamped to 5..3600 s; null hold = until the next edit');
+  eq(r[2].marks, MARKS_DEF, 'unknown values fall back');
+  eq(repairMarks({ ...MARKS_DEF, idle: 90.4 }).idle, 90, 'whole seconds');
+  const store = repairLayouts({ layouts: [{ id: 'a', name: 'A' }] });
+  const imp = importLayouts(store, { kind: LAYOUT_FILE_KIND, version: 1, layouts: [{ name: 'X', marks: { ...MARKS_DEF, end: 'edit' } }, { name: 'Y' }] });
+  eq(imp.store.layouts.slice(1).map(l => l.marks.end), ['edit', 'both']);
 });
 t('layout modeNotes: on unless stored false; repair and import keep it', () => {
   const r = repairLayouts({ layouts: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B', modeNotes: false }, { id: 'c', name: 'C', modeNotes: 'no' }] }).layouts;
