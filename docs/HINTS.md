@@ -467,7 +467,7 @@ is out of reach, an amber note under Entry vs MID, `{end}` 40 or 68:
 > How hard you drive out of a corner, in g. PHASE balances EXIT at this load against ENTRY's 0.3 g of braking: more load makes the drivetrain's push or rotation larger, so the target moves further to offset it.
 
 **BALANCE GUIDE**, and its rows NATURAL, GRIP BIAS, FOOTPRINT, GRIP TARGET, PHASE TARGET
-(PHASE mode only), RANGE and the target row:
+(every mode), RANGE and the target row:
 
 > Compares your suspension's mech balance to the chassis's natural, uncorrected balance. Tap each row's ⓘ for details.
 

@@ -11,6 +11,15 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — the Balance Guide shows PHASE TARGET in every mode
+
+PHASE TARGET's row and violet marker appeared only with Balance Target set to PHASE, so there was
+no way to see where PHASE would aim before switching to it. They now show in every mode, read at
+the current brake bias, drive split and EXIT Load. Only the solve stays PHASE-gated: the phase
+inputs still reach `solveTune` only through `phaseInLive`, so brake and diff edits in other modes
+re-run nothing but the guide's own `phaseNeutralOf`. Being a marker, PHASE TARGET also counts
+toward the strip's zoom window in every mode now.
+
 ## Changed — MEASURE step 2's boxes enter their prediction on focus
 
 Step 2's reading boxes used to fill in the predicted value on focus without saving it, under the
