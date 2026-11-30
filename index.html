@@ -6677,10 +6677,21 @@ const Readout=({label,value,unit,warn=false,decimals=1,ctx=null,primary=false,su
 // hints live on Card, and ctx reads as inline text here instead.
 // hid (a HIDE_ITEMS id) makes the row hideable from the edit view; RowGroup reads the same prop.
 const OutRow=({hid=null,...p})=>hid?<Hide id={hid}><OutRowBody {...p}/></Hide>:<OutRowBody {...p}/>;
-// Which edit the output is showing: App bumps it whenever ch, fe or dr change (an edit, a load,
-// undo), and not for a units toggle or a panel opening. A row compares its printed value across
-// generations, so it marks exactly the values the last change moved, until the next change.
-const OutGenCtx=React.createContext(0);
+// {gen, round}: which edit the output is showing, and which round of edits it belongs to. App bumps
+// gen whenever ch, fe or dr change (an edit, a load, undo), and not for a units toggle or a panel
+// opening. A round is a run of edits. It closes after OUT_ROUND_IDLE_MS here without an edit, or
+// OUT_ROUND_AWAY_MS away (in the game), counted from the last edit or window change, whichever came
+// later: leaving the window and coming back each restart the clock, so trips to the game to type a
+// change in stay one round, and a set of laps longer than that ends it. The away limit is longer
+// because typing a full tune into the game can take over a minute. Its marks then hold for
+// OUT_ROUND_HOLD_MS and clear, but that hold runs only while the window has focus: marks never
+// clear while you are away copying them, and get their full hold when you come back. App clears
+// them by stepping round with gen unchanged. The next edit after a round closes starts a
+// new one. A row marks its value while it differs from what it printed when the round began, so
+// the mark covers the whole round (a slider drag, then two more), not just the last tick. A value
+// moved and moved back is unmarked: the game already has it.
+const OUT_ROUND_IDLE_MS=60000,OUT_ROUND_AWAY_MS=120000,OUT_ROUND_HOLD_MS=60000;
+const OutGenCtx=React.createContext({gen:0,round:0});
 // {figs, tier}: the active layout's figure settings (OUT_FIGS: {key: 'always' | 'never'}, a key
 // left out = AUTO) and the tier whose AUTO applies. No provider means AUTO with no tier default;
 // in BEG and during a guide App passes figs {}, so the tier's AUTO decides.
@@ -6712,21 +6723,28 @@ const CardFigs=({figs})=>{
 };
 const OutRowBody=({label,meta=[],value,unit,decimals=1,warn=false,note=null,noteColor=C_WARN})=>{
   const figs=useFigs(meta);
-  const gen=React.useContext(OutGenCtx);
-  const shown=typeof value==='number'?value.toFixed(decimals):String(value);
+  const{gen,round}=React.useContext(OutGenCtx);
+  // The text compared carries the unit, so a mark that survives a units toggle still says what it
+  // was in the units it was entered in.
+  const shown=(typeof value==='number'?value.toFixed(decimals):String(value))+(unit?' '+unit:'');
   // Tracked in a ref during render: idempotent for a given gen, so a re-render (or React's
-  // double render in development) never moves the mark.
+  // double render in development) never moves the mark. base is the text at the round's start:
+  // the last value printed before the round's first edit.
   const t=useRef(null);
-  if(!t.current)t.current={gen,val:shown,changed:-1,was:null};
-  else if(t.current.gen!==gen){
-    if(t.current.val!==shown){t.current.changed=gen;t.current.was=t.current.val;}
-    t.current.gen=gen;t.current.val=shown;
-  }else t.current.val=shown;
-  const fresh=t.current.changed===gen&&gen>0;
+  if(!t.current)t.current={gen,round,base:shown,val:shown};
+  else{
+    const r=t.current;
+    if(r.round!==round){r.base=r.val;r.round=round;}
+    if(r.gen!==gen){r.gen=gen;r.val=shown;}
+    // Same edit, new text: a display change (units). An unmarked row takes it as its base, so a
+    // units toggle marks nothing; a marked row keeps the base it had.
+    else if(r.val!==shown){if(r.base===r.val)r.base=shown;r.val=shown;}
+  }
+  const fresh=t.current.base!==shown;
   return(
   <div style={{display:'flex',alignItems:'baseline',gap:10,padding:'7px 10px',
                ...(fresh?{background:'#38bdf80f',boxShadow:'inset 2px 0 0 #38bdf8'}:{})}}
-       title={fresh?`Changed by your last edit (was ${t.current.was})`:undefined}>
+       title={fresh?`Changed in this round of edits (was ${t.current.base})`:undefined}>
     <span style={{fontSize:11,color:'#cbd5e1',letterSpacing:0.5,flexShrink:0}}>{label}</span>
     {/* The meta entries (useFigs: output figures the layout shows, by kind). The figures share one
         box that wraps and takes the spare width, so on a phone they fold onto a second line
@@ -11143,11 +11161,49 @@ function App(){
   // dnaApplied rides along so undoing APPLY also removes the DNA link, and redo restores it.
   const snapRef=useRef(null);
   snapRef.current={ch,fe,dr,dnaApplied:dnaStore.applied??null};
-  // The output's edit generation (OutGenCtx): one step per change to the tune's four objects.
-  const outGenRef=useRef(null);
+  // The output's edit generation and round (OutGenCtx). outPhaseRef: 'open' while a round takes
+  // edits, 'closed' once idle (marks holding), 'clear' once the hold ran out (and at load). An
+  // edit while not 'open' starts a new round. at is the last edit's or window change's time.
+  // v keeps one identity per gen and per clear, so the context re-renders rows only then.
+  const outGenRef=useRef(null),outPhaseRef=useRef('clear'),outAwayRef=useRef(false);
+  const[outAway,setOutAway]=useState(false),[outTick,setOutTick]=useState(0);
   {const k=[ch,fe,dr],o=outGenRef.current;
-   if(!o||k.some((x,i)=>x!==o.k[i]))outGenRef.current={k,n:o?o.n+1:0};}
-  const outGen=outGenRef.current.n;
+   if(!o)outGenRef.current={k,v:{gen:0,round:0},at:Date.now()};
+   else if(k.some((x,i)=>x!==o.k[i])){
+     const next=outPhaseRef.current!=='open';
+     outPhaseRef.current='open';
+     outGenRef.current={k,v:{gen:o.v.gen+1,round:o.v.round+(next?1:0)},at:Date.now()};
+   }}
+  const outGen=outGenRef.current.v;
+  useEffect(()=>{
+    // A window blur with the document unfocused is a switch to another window (the game); a
+    // hidden tab is the same on a phone. Each change, away or back, restarts the round's clock.
+    const sync=()=>{
+      const away=document.hidden||!document.hasFocus();
+      if(away===outAwayRef.current)return;
+      outAwayRef.current=away;
+      if(outGenRef.current)outGenRef.current.at=Date.now();
+      setOutAway(away);
+    };
+    window.addEventListener('blur',sync);window.addEventListener('focus',sync);
+    document.addEventListener('visibilitychange',sync);
+    return()=>{window.removeEventListener('blur',sync);window.removeEventListener('focus',sync);
+      document.removeEventListener('visibilitychange',sync);};
+  },[]);
+  useEffect(()=>{
+    // The round's clock, re-armed by every edit, each phase step and each window change. An open
+    // round closes OUT_ROUND_IDLE_MS (here) or OUT_ROUND_AWAY_MS (away) after the later of the two. A closed round's hold runs
+    // only while the window has focus, and starts in full when you come back.
+    const ph=outPhaseRef.current;
+    if(ph==='clear'||(ph==='closed'&&outAway))return;
+    const wait=ph==='open'?outGenRef.current.at+(outAway?OUT_ROUND_AWAY_MS:OUT_ROUND_IDLE_MS)-Date.now():OUT_ROUND_HOLD_MS;
+    const id=setTimeout(()=>{
+      if(outPhaseRef.current==='open')outPhaseRef.current='closed';
+      else{outPhaseRef.current='clear';const o=outGenRef.current;o.v={gen:o.v.gen,round:o.v.round+1};}
+      setOutTick(t=>t+1);
+    },Math.max(0,wait));
+    return()=>clearTimeout(id);
+  },[outGen.gen,outAway,outTick]);
   const burstTimerRef=useRef(null);
   const pointerDownRef=useRef(false);
   const inCommitRef=useRef(false);
