@@ -901,10 +901,14 @@ Short of the landing drop, Dampers scaled to fit the clicks.
 
 > ⚠ {n} WARNING{S} — details at the foot of each card
 
-**Changed values** — every output row whose printed value moved with the last edit, load or
-undo gets a blue left edge until the next one; its title reads:
+**Changed values** — every output row whose printed value differs from what it showed when the
+current round of edits began gets a blue left edge. A round closes after a minute in SUSP.OS, or
+two minutes in another window (the game), since its last edit or your last switch to or from
+another window, whichever came later; its marks then
+stay a minute more, counted only while SUSP.OS has focus, and clear. While you are away the marks
+never clear. The next edit after a round closes starts a new one. Its title reads:
 
-> Changed by your last edit (was {old})
+> Changed in this round of edits (was {old})
 
 An ⓘ inside the output panel opens its tooltip within the panel, starting at the icon, so it
 neither covers the sidebar nor the row labels to its left.

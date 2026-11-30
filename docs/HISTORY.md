@@ -11,6 +11,20 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — output marks show the whole round of edits, not the last one
+
+The blue left edge on output rows marked only what the latest edit moved, and "was" named the
+value one edit back. A slider drag is dozens of edits, so after a drag the marks showed the last
+tick's rows, and after moving two sliders only the second one's. Rows now compare against the
+value they showed when the round began, so a value dragged away and back is no longer marked.
+A round closes a minute after its last edit or window switch, or two minutes if you are in
+another window: typing a full tune into the game can take over a minute, and a set of test laps
+usually takes longer than two, so each lap cycle is one round. Its marks clear a minute later; the
+clearing waits while the window is unfocused. A timer alone cleared the marks
+while you were in the game copying them, and closing the round the moment the window lost focus
+split a round on any quick look at another window, and never cleared on a phone beside the
+screen, which never loses focus.
+
 ## Changed — the Balance Guide shows PHASE TARGET in every mode
 
 PHASE TARGET's row and violet marker appeared only with Balance Target set to PHASE, so there was
