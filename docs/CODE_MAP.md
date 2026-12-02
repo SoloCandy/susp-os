@@ -251,7 +251,11 @@ envelope's saturation check so the clamp and the flag for hitting it cannot
 disagree),
 `computeOscillation`
 (damped step response — sample points for the VISUALS DYNAMICS chart; pure,
-takes Hz + rebound/bump ζ + a duration), `measureSettle` (the ±10%-band
+takes Hz + rebound/bump ζ + a duration), `cycleResidual` (the DYNAMICS RIDE view's
+CYCLE 2 readout: what one full cycle of that trace leaves, the closed form
+`exp(−πζ/√(1−ζ²))` per stroke multiplied, rebound then bump, so it takes no Hz; null when
+either stroke is ≥ 100%. Closed form on purpose, since the 300-step trace reads that peak low.
+The chart feeds it the same per-axle ζ it passes `measureSettle`), `measureSettle` (the ±10%-band
 settle time measured off `computeOscillation`'s trace via `curveSettle`,
 with the two-pass window fit — shared by the DYNAMICS chart's dashed markers
 and the DAMPERS table's Settle-row MEAS hover so both quote the same number; the chart's

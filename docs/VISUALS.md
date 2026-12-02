@@ -299,6 +299,25 @@ Readouts per axle: `settle Xs` (or `>durSec` when the trace is still outside the
 at the window edge, with the dashed line pinned to that edge), and `neutral ≈Xs` (or
 `no neutral cross` for an overdamped trace that never crosses).
 
+Under them, in RIDE only, one line: `CYCLE 2 · F x% · R y%`, the height the trace starts
+its second cycle at, as a % of the first. It is `cycleResidual(rebound ζ, bump ζ)`, fed the
+same `fReb`/`fBmp`/`rReb`/`rBmp` the chart passes to `measureSettle`, so it describes the
+curve above it. Each half-cycle is one stroke from rest and keeps `exp(−πζ/√(1−ζ²))` of its
+height, rebound then bump, so the figure is the two multiplied and Hz drops out. A stroke at
+or past 100% never turns round, and that axle reads `NO RETURN`; under 0.05% reads `<0.1%`.
+
+- **Closed form, not measured:** the drawn trace is `computeOscillation`'s 300-step Euler, which
+  reads that peak low: about 1% low at light damping and 1.5 Hz, 11–26% for the default 70/39
+  between 1.5 and 3.5 Hz, and over half at 80/20 and 5 Hz. The RIDE ⓘ says the curve reads it low.
+- **Plain text** in the chart's neutral readout colour (`#cbd5e1`, as LANDING's DROP line): no
+  band, verdict or colour grade. It is a fact about the curve, not a rating.
+- **Hidden in ROLL**, where ζ is scaled by the spring share; LANDING is a different chart.
+- **Phone cost:** one 10 px line, 15 px of height at 375 px (13 px line plus the column's 2 px
+  gap). The widest case, `NO RETURN` on both axles, is about 210 px, so it never wraps. It is not
+  in the header, which has no room for that case beside DYNAMICS, its ⓘ, ▲ and PIN.
+- **No rebound + bump sum** anywhere on the chart: at the same sum the split changes the decay,
+  so a sum would claim what the model doesn't. [HISTORY.md](HISTORY.md) has the figures.
+
 Three things about the dashed line surprise people. All three follow from the
 last-band-exit definition, not from the integration:
 

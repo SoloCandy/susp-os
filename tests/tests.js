@@ -1121,7 +1121,7 @@ console.log('\nmirror vs app (reads index.html)');
     'resolveArbBalTarget,computeDiff,computeAlignment,rsToHz,hzToRs,flatRideRearHz,solveSpring,' +
     'solveDampRaw,solveTune,resolveFeEffective,dampRate,settleTimeFromZeta,rateToZeta,settleZetas,' +
     'balancedZetas,forceZetas,impliedZeta,DAMP_BAL_MODE_DEC,migrateDampBalMode,' +
-    'peakCompressionFactor,landingTravel,landingCatchDrop,landingBumpZeta,landingPeakOf,landingStrokeOf,landingWindowOf,landingTraceOf,computeOscillation,landingRef,clampLandingPct,LANDING_PCT_MIN,LANDING_PCT_MAX,LANDING_ZETA_MIN,LANDING_ZETA_MAX,' +
+    'peakCompressionFactor,landingTravel,landingCatchDrop,landingBumpZeta,landingPeakOf,landingStrokeOf,landingWindowOf,landingTraceOf,computeOscillation,cycleResidual,landingRef,clampLandingPct,LANDING_PCT_MIN,LANDING_PCT_MAX,LANDING_ZETA_MIN,LANDING_ZETA_MAX,' +
     'BUMP_STOP_ZONE,floorDampPair,splitDampZetas,catchZetas,casterSteerCamber,CASTER_REF_STEER,' +
     'recommendedCenterOf,exitSplitOf,phaseRsOf,phaseTermsAt,EXIT_G};'
   )();
@@ -1417,6 +1417,74 @@ console.log('\nmirror vs app (reads index.html)');
         assert(`landing view: solved ζ for ${drop} m peaks on the line`, A.landingPeakOf(drop, r.zeta, hz, rh), 1, 1e-6);
       }
       assertEq('landing view: no travel → no peak', A.landingPeakOf(0.05, 50, 0.8, 0.30), null);
+    }
+    // DYNAMICS → RIDE's CYCLE 2: cycleResidual is the closed form for computeOscillation's first
+    // return peak. Checked against a fine-step run of the app's own integrator (where Euler's
+    // error is negligible), not against a second copy of the formula.
+    {
+      const firstReturn = (hz, r, b) => {
+        // Window: 1.2 × one cycle (two half damped periods), long enough for the return peak.
+        const half = z => 0.5 / (hz * Math.sqrt(Math.max(1e-4, 1 - (z / 100) ** 2)));
+        const pts = A.computeOscillation(hz, r, b, 1.2 * (half(Math.min(r, 99)) + half(Math.min(b, 99))), 200000);
+        const k = pts.findIndex(p => p.x < 0);
+        if (k < 0) return { crossed: false, peak: null };
+        let mx = -Infinity;
+        for (let i = k; i < pts.length; i++) mx = Math.max(mx, pts[i].x); // later peaks are only lower
+        return { crossed: true, peak: mx };
+      };
+      let worst = 0, worstAt = '';
+      for (const hz of [0.8, 1.5, 2.5, 4, 5])
+        for (const [r, b] of [[70, 39], [50, 50], [70, 30], [80, 20], [30, 15], [10, 10], [90, 60], [40, 95]]) {
+          const fine = firstReturn(hz, r, b).peak, cf = A.cycleResidual(r, b);
+          const e = Math.abs(fine - cf) * 100;
+          if (e > worst) { worst = e; worstAt = `${hz} Hz ${r}/${b}`; }
+        }
+      assert(`cycle residual: closed form = fine-step first return peak (worst at ${worstAt}, in points)`, worst, 0, 0.1);
+      // null exactly where the trace has no return peak: a stroke at or past critical never turns round.
+      for (const [r, b] of [[100, 39], [150, 39], [200, 200], [100, 100]]) {
+        assertEq(`cycle residual: ${r}/${b} → null`, A.cycleResidual(r, b), null);
+        assertEq(`cycle residual: ${r}/${b} → the trace never crosses ride height`, firstReturn(2, r, b).crossed, false);
+      }
+      for (const [r, b] of [[70, 100], [70, 115], [99, 200]]) {
+        assertEq(`cycle residual: bump ${b} under rebound ${r} → null`, A.cycleResidual(r, b), null);
+        const fr = firstReturn(2, r, b);
+        assertEq(`cycle residual: bump ${b} under rebound ${r} → no return above ride height`, fr.crossed && fr.peak <= 0, true);
+      }
+      assertEq('cycle residual: 99/99 still returns', A.cycleResidual(99, 99) > 0, true);
+      // The design reason, pinned: the same rebound + bump sum decays at different rates by split.
+      const s50 = A.cycleResidual(50, 50), s70 = A.cycleResidual(70, 30), s80 = A.cycleResidual(80, 20);
+      assert('cycle residual: Σ100 50/50 keeps 2.7%', s50 * 100, 2.66, 0.05);
+      assert('cycle residual: Σ100 70/30 keeps 1.7%', s70 * 100, 1.71, 0.05);
+      assert('cycle residual: Σ100 80/20 keeps 0.8%', s80 * 100, 0.80, 0.05);
+      assert('cycle residual: default 70/39 keeps 1.2%', A.cycleResidual(70, 39) * 100, 1.22, 0.05);
+      assertEq('cycle residual: same Σ, different split → different residual (50/50 > 70/30 > 80/20)', s50 > s70 && s70 > s80, true);
+      // Nothing unit- or game-dependent goes in: two arguments, ζ in %, no Hz, no mode. And both
+      // game families hand the chart ζ in % (a fraction here would read as near-zero damping).
+      assertEq('cycle residual: takes (rebound ζ, bump ζ) only', A.cycleResidual.length, 2);
+      const ch = A.DEF_CH, fe = A.DEF_FE;
+      const byMode = ['beamng', 'horizon', 'motorsport'].map(m => ({ m, ...A.solveTune(ch, A.resolveFeEffective(ch, fe), m) }));
+      for (const { m, tune } of byMode) {
+        const pctOk = [tune.zetaF, tune.bumpZetaF, tune.zetaR, tune.bumpZetaR].every(z => z >= 10 && z <= 200);
+        assertEq(`cycle residual: ${m} tune ζ are in % (10–200)`, pctOk, true);
+        const fr = firstReturn(tune.fHz, tune.zetaF, tune.bumpZetaF).peak;
+        assert(`cycle residual: ${m} front, from the tune ζ the chart plots, = its fine-step trace (points)`,
+          A.cycleResidual(tune.zetaF, tune.bumpZetaF) * 100, fr * 100, 0.1);
+      }
+      // One ζ pair, each game's own front Hz: the trace keeps the same share, so one figure is right in both.
+      const pair = [byMode[1].tune.zetaF, byMode[1].tune.bumpZetaF];
+      for (const { m, tune } of byMode)
+        assert(`cycle residual: the same ζ pair on ${m}'s Hz (${tune.fHz.toFixed(2)}) keeps the same share (points)`,
+          firstReturn(tune.fHz, ...pair).peak * 100, A.cycleResidual(...pair) * 100, 0.1);
+      // The label sits on the RIDE trace, so it must be fed what the trace is: the same per-axle
+      // fReb/fBmp/rReb/rBmp the chart passes measureSettle (including ROLL's scaling, which is 1 in
+      // RIDE), and hidden in ROLL. JSX is not executable here, so this is checked as source text.
+      const dyn = slice("const roll=dynView==='roll';", '<Hide id="visuals.sag">');
+      const calls = [...dyn.matchAll(/cycleResidual\(([^)]*)\)/g)].map(m => m[1].replace(/\s/g, ''));
+      assertEq('cycle residual: DYNAMICS calls it with fReb,fBmp and rReb,rBmp only', JSON.stringify(calls), JSON.stringify(['fReb,fBmp', 'rReb,rBmp']));
+      assertEq('cycle residual: the trace is measureSettle(fHzV,fReb,fBmp,rHzV,rReb,rBmp,…)', /measureSettle\(fHzV,fReb,fBmp,rHzV,rReb,rBmp,/.test(dyn), true);
+      assertEq('cycle residual: those four are each assigned once (const), never re-bound',
+        ['fReb', 'fBmp', 'rReb', 'rBmp'].every(n => (dyn.match(new RegExp(`\\b${n}\\s*=(?!=)`, 'g')) || []).length === 1 && new RegExp(`const ${n}=`).test(dyn)), true);
+      assertEq('cycle residual: the readout is hidden in ROLL', /\{!roll&&\(\(\)=>\{[^]*?data-cycle-residual/.test(dyn), true);
     }
     // The 10% floor keeps the front/rear ratio instead of flattening it.
     {
