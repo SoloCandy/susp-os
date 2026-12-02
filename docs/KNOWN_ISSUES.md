@@ -567,6 +567,35 @@ duplicate EQUAL FORCE, which already balances damping by `ζ·m·Hz`. LANDING gi
 a meaning (the landing speed from a drop height), so force comes out as a result on the
 Catch row's tooltip instead of being typed in.
 
+## Considered and rejected — a bump mode that solves bump ζ from a cycle residual
+
+Raised after DYNAMICS gained CYCLE 2 (`cycleResidual`): a BUMP MODE that takes a target for
+what one cycle leaves and solves bump ζ against the current rebound. It was not built. A
+cycle keeps rebound's share times bump's (`exp(−πζ/√(1−ζ²))` each), and rebound's share is
+the steep one, so the bump that hits a fixed target swings across its whole range for a
+small rebound move. For 1.2%:
+
+| Rebound ζ | Rebound keeps | Bump ζ solved |
+|---|---|---|
+| 60 | 9.5% | 55 |
+| 65 | 6.8% | 48 |
+| 70 | 4.6% | 39 |
+| 75 | 2.8% | 26 |
+| 80 | 1.5% | 7, under the 10% floor |
+
+Bump can only lower what rebound leaves, so a target above rebound's own share is out of
+reach. At 2.0% rebound 80 can't get there, and at rebound 80 bump's 10–115% reaches only
+1.1% down to 0. The mode would sit clamped or unreachable much of the time.
+
+Three more reasons. Asking for faster decay would raise bump, the harshness `bump-zeta`
+warns about above about 40%, when body control is rebound's job. At a given rebound a
+residual target is just one BUMP RATIO reached by a steeper mapping, so it adds no
+capability; LANDING earned a mode because it solves against a physical limit, the bump
+stops, that a ratio can't express. And it would need a permanent codec id, `sanitizeTune`
+bounds, switch seeding and a front/rear split rule for that relabelling. If the residual
+should steer tuning, show it beside the inputs (the DAMPERS table's Bump ζ tooltip, say)
+rather than solve for it.
+
 ## Open — bump's catch against drop size has no curve
 
 VISUALS grades bump's value (the BUMP ζ track) and, since DYNAMICS → LANDING, shows one landing:
@@ -588,8 +617,8 @@ unsprung mass or tyre rate, so it can't compute that figure or show it. The figu
 either: a quarter-car estimate, ζ_wheel / ζ_body = √(k·m_s / ((k + k_t)·m_u)), gives about
 0.9–1.3 on a road car (2 Hz, sprung/unsprung mass ≈ 8, tyre rate ≈ 8× wheel rate). It only
 reaches about 1.8 on a stiff, roughly 3 Hz track car. The entry explains bump sitting below
-rebound with the bump/rebound ratio and the mean of the two strokes instead, both of which the
-app does compute. Don't put a wheel-hop number back without an unsprung model to back it.
+rebound with the bump/rebound ratio and with how the two strokes combine over a cycle (they
+multiply, the `cycle-residual` entry), both of which the app does compute. Don't put a wheel-hop number back without an unsprung model to back it.
 
 ## Considered and rejected — putting bump damping into the RESPONSE bar
 
