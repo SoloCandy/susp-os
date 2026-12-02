@@ -19,7 +19,10 @@ Key empirical constants calibrated from real Forza data:
 |---|---|---|
 | `ARB_RS_SCALE` | 540 | Default ARB click → roll stiffness per m² of track (N·m/rad), at the suspension, before the tyre. Per-car override via MEASURE ARB — see [ARB click scale](#arb-click-scale-measure-arb) |
 | `TYRE_HZ` / `TYRE_REF_MASS` | 3.94 Hz / 269 kg | The tyre as a spring in series with each axle in Forza's displayed balance: a 3.94 Hz spring on a 269 kg corner, stiffening with √(corner mass). See [Tyres in series](#tyres-in-series-with-the-suspension-displayrsbalance). The default for every car; MEASURE NAT BAL's SPRING SPLITS fit a car its own — see [Per-car tyre stiffness](#per-car-tyre-stiffness-spring-splits) |
-| `TYRE_HZ_MIN` / `TYRE_HZ_MAX` | 2.0 / 12 Hz | The range SPRING SPLITS' tyre fit searches. A fit at either edge is flagged on the card: no real tyre is there, so a setup error is likelier |
+| `TYRE_HZ_MIN` / `TYRE_HZ_MAX` | 2.0 / 12 Hz | The range SPRING SPLITS' tyre fit searches. Readings that can't tell the tyre from either edge are flagged on the card: no real tyre is there, so a setup error is likelier |
+| `TYRE_HZ_PRIOR_SD` | 0.25 (log) | The tyre fit's prior: log-normal around `TYRE_HZ`, 1σ 3.07–5.06 Hz. Picks inside the band one split leaves, and sets an untaken row's range. See [Per-car tyre stiffness](#per-car-tyre-stiffness-spring-splits) |
+| `TYRE_FIT_SLACK` | 0.002 | 1σ of game/model disagreement beyond the 2dp rounding, softening the edges of each reading's ±0.005 in the tyre fit |
+| `TYRE_BAND_Z` | 1.96 | The tyre fit's reported range (2.5–97.5%), and the range an untaken split row shows |
 | `TYRE_SPLIT_DEF` | 2.5/4.5 and 4.5/2.5 Hz | SPRING SPLITS' starting front/rear Hz for its two rows, a mirrored pair. Editable per car on the card |
 | `MEASURE_BAR_CLICKS` | 1 | The bar clicks every MEASURE reading is taken with (Forza's floor), counted in the anchor (`natAnchorRsOf`), the step-2 probes and the split fit. See [Tyres in series](#tyres-in-series-with-the-suspension-displayrsbalance) |
 | `TYRE_HZ_STALE_TOL` | 0.05 Hz | How far the car's tyre may move from the one a measured ARB scale was fitted on (`measuredArbTyreHz`) before the scale reads RE-MEASURE |
@@ -216,11 +219,31 @@ reading pins the tyre nearly as well (±0.12 Hz), but it carries the natural's r
 about another ±0.2 Hz.
 
 **The fit** (`tyreFitOf`, `fitTyreHz`) is joint, over the MEAS. NAT BAL reading and the splits.
-It solves for the tyre Hz `T` and a natural anchor `a` free within `ARB_READ_HALF_STEP` (0.005)
-of the typed reading, the same rounding it was typed at. A split reading is modelled the way
+It solves for the tyre Hz `T` and a natural anchor `a`. A split reading is modelled the way
 `displayNatOffsetOf` models the tune, `displayRsBalanceAt(springs, T) −
-displayRsBalanceAt(step 1's equal springs, T) + a`, which is linear in `a`. So for each `T` the
-best `a` is closed-form and only `T` is searched (`minLogScale` over `TYRE_HZ_MIN..MAX`). Both
+displayRsBalanceAt(step 1's equal springs, T) + a`, which is linear in `a`.
+
+Every reading is 2dp, so it is an interval, ±`ARB_READ_HALF_STEP` (0.005), not a point. At a
+given `T` each reading therefore pins `a` to a window: NAT BAL to its typed value ± 0.005, a split
+to its reading minus its modelled offset, ± 0.005. Where the windows overlap, `T` agrees with
+every reading to within the game's rounding. With `a` and the rounding both uniform, the
+likelihood of `T` is the length of that overlap, its edges softened by `TYRE_FIT_SLACK` (0.002)
+so readings that slightly disagree still fit smoothly. Times a weak log-normal prior around
+`TYRE_HZ` (`TYRE_HZ_PRIOR_SD`, 1σ 3.07–5.06 Hz), on a log-Hz grid across `TYRE_HZ_MIN..MAX`, that
+is the tyre's posterior. The fit reports its mean (in log Hz) as the tyre, its 1σ (`sd`) and a
+2.5–97.5% range (`lo`/`hi`, `TYRE_BAND_Z`). The anchor `a` is the least-squares anchor of the
+readings at that tyre, clamped to the typed value ± 0.005.
+
+That replaced a least-squares search for `T`, with `a` clamped to ± 0.005 of the typed value.
+That fit treated NAT BAL's rounding as an interval and the splits' as points, so it pulled `a`
+toward the typed value and pushed the error into `T`. With one split, a whole band of tyres fits
+both readings exactly, and it returned whichever end of the band sat nearest the typed natural:
+5.12 Hz for the motivating 0.58 reading, whose band runs 4.22–6.01. The posterior puts it at 4.98.
+The prior is there for that case. A mirrored pair outweighs it: a 6 Hz tyre, 1.7σ out, still fits
+5.91. The anchor stayed least squares rather than becoming the middle of the windows. The two
+differ by under a rounding step, but on the Ultima, the one car with real step-2 readings to judge
+by, the middle tipped step 2's ARB fit from 370/395 (residuals 0.0006) to a single 361 (residuals
+0.0047). Both
 sides carry the 1-click bars the readings were taken with, at the car's click scale. They were
 first left out, which shifted the Ultima's front-stiff split by 0.005, a whole rounding step. Counting
 them ties the tyre to the ARB scale, which is itself fitted through the tyre, so step 2 fits the
@@ -229,8 +252,30 @@ until the rounded scale stops moving, at most four passes; it settles in two). T
 starts from the default scale, not the car's own: the tie can settle a click either side within
 the readings' rounding, and MEASURED refits on every edit, so starting from the stored scale made
 the same readings give 375 or 374 depending on the order they were typed. The tie is one click
-deep, so a few percent of scale moves the tyre by hundredths of a Hz. Recovery from 2dp readings,
-on the 315/360 car: a true 4.7 Hz tyre fits 4.88, 3.94 fits 3.94 and 6.0 fits 5.98.
+deep, so a few percent of scale moves the tyre by hundredths of a Hz. Recovery from 2dp readings
+of a mirrored 2.5/4.5 pair, on the 315/360 car with its true natural 0.513: a true 4.7 Hz tyre
+fits 4.84 ± 0.11, 3.94 fits 3.92 ± 0.07 and 6.0 fits 5.91 ± 0.16. Each true tyre falls inside the
+fit's range.
+
+**What MEASURE shows from it.** Three things, all from the same model:
+
+- **An untaken row's range.** Beside a split not yet read, where its reading can land
+  (`splitBandOf`): the other split's fit carried to this row's springs if that split is in,
+  else the prior's range. On the 315/360 car at 2.5/4.5 the prior alone gives 0.61–0.72, so a
+  first split well off the seed is information, not a typo. With the mirror read it narrows to a
+  hundredth or two.
+- **CHECK on a read row** that falls outside that range by more than the rounding. The range
+  leaves the row out, since a reading measured against a fit that includes it always looks close.
+  With two splits that disagree, both read CHECK: NAT BAL alone can't say which is off.
+- **How tightly the rows' Hz would pin the tyre** (`tyreSplitSdOf`), live as the Hz boxes move: the
+  Fisher information of 2dp readings (rounding σ = 0.005/√3) on `T` and `a`, at the tyre in use.
+  It is the table above, for the car on screen. On the 315/360 car it gives 0.15, 0.086 and
+  0.072 Hz for the three rows. A stiffer stiff side tightens it, and a softer soft side barely
+  moves it.
+
+IN USE prints the fitted tyre with its 1σ. When the readings disagree (`misfit`) the posterior
+collapses onto the least-bad tyre and its 1σ shrinks toward 0, which would read as precision, so
+the ± is dropped then.
 
 **What it changes.** `displayRsBalance` runs on `tyreHzOf(ch)`, the fit or `TYRE_HZ`, and
 `measuredNatBalOf` returns the fit's refined natural. Everything Forza displays, every natural
@@ -239,7 +284,8 @@ stored, not the fit (codec ids 116–121), so the fit follows step 1 when it is 
 goes stale against it. A measured ARB scale records the tyre it was fitted on (id 122,
 `measuredArbTyreHz`) and reads RE-MEASURE once the tyre moves more than `TYRE_HZ_STALE_TOL`
 (`arbTyreStale`). With illustrative splits for a 4.7 Hz tyre (0.70 and 0.33), the 315/360 car's
-step-2 readings refit to a 4.85 Hz tyre and a click scale of 569 rather than 747. Its solve is
+step-2 readings refit to a 4.85 Hz tyre and a click scale of 569 rather than 747 (the splits alone
+fit 4.84 ± 0.11). Its solve is
 then 54.9/5.2, against the 54.7/4.5 the game asked for, where it used to be 41.3/4.5.
 
 Re-running the three-car calibration with the 1-click bars counted leaves `TYRE_HZ` where it was:
