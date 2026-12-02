@@ -1453,6 +1453,29 @@ and, before NAT BAL is typed:
 
 > They open once NAT BAL is typed, since they are fitted with it.
 
+or, once it is:
+
+> The range beside a split not yet taken is where a real tyre could put it, given the rest of this step.
+
+That range is the untaken row's status (`0.61–0.72`, or `≈0.32` when both ends round alike; see
+[PHYSICS.md](PHYSICS.md#per-car-tyre-stiffness-spring-splits)). The last line inside the table,
+under the split rows, updates as their Hz boxes move (`{sd}` is `tyreSplitSdOf`):
+
+> At these Hz the two splits pin the tyre to about ±{sd} Hz.
+
+or, when the rows' springs can't separate the tyre from the natural:
+
+> At these Hz the splits can't tell the tyre from the natural: split the springs further apart.
+
+**MEASURE → when a split reads CHECK** (outside the range NAT BAL and the other split allow), one
+of, then the closing sentence:
+
+> CHECK: that split is outside where NAT BAL and the other split say any real tyre could put it. Check its springs were set as printed and the bars stayed at 1.
+
+> CHECK: the two splits disagree — each is outside where NAT BAL and the other say any real tyre could put it — and either could be the one that is off. Check both rows' springs were set as printed and the bars stayed at 1.
+
+> A reading stays in the fit until you retype it.
+
 **MEASURE → when a row's Hz has moved since its reading** (that row's status reads RETAKE). In
 place of `{…}`, when it is the NAT BAL row's Hz that moved:
 

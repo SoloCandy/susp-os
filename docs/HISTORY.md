@@ -11,6 +11,25 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — SPRING SPLITS fit the tyre as a range, and say where an untaken split should land
+
+The tyre fit was least squares over `T`, with the natural anchor clamped to ±0.005 of the typed
+NAT BAL. It treated NAT BAL's rounding as an interval but the splits' as points. With one split, a
+band of tyres fits both readings exactly, and the fit returned whichever end of the band kept the
+anchor on the typed value: 5.12 Hz for the motivating 0.58, whose band runs 4.22–6.01. The fit is
+now a posterior: every reading an interval, softened by `TYRE_FIT_SLACK`, times a weak log-normal
+prior around `TYRE_HZ` (`TYRE_HZ_PRIOR_SD`). It reports a 1σ and a range, and the one-split case
+lands at 4.98. Mirrored pairs move by hundredths of a Hz. The anchor stays least squares: the
+middle of the windows, tried first, tipped the Ultima's step-2 fit from 370/395 to a single 361
+with residuals eight times larger. The Ultima now refits to 369/394.
+
+The seed beside an untaken split was one tyre's answer (3.94 Hz) presented as the expected
+reading, so a first split 0.03 off it looked like a typo when it was the information being
+measured. The row now shows the range any plausible tyre gives, a read row outside it is CHECK,
+and a line under the rows says how tightly their Hz would pin the tyre, live as the boxes move.
+IN USE prints the fitted tyre's 1σ, except when the readings disagree: the posterior then
+collapses onto the least-bad tyre and showed "± 0.00 Hz", which read as precision.
+
 ## Changed — change marks are a layout setting, and say "was" on a phone
 
 The round rules for the output's changed-value marks were fixed in code, and the old value lived

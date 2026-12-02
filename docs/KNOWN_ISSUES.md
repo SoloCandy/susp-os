@@ -1172,7 +1172,7 @@ MEASURE's anchor now counts the 1-click bars every reading is taken with (`natAn
 [HISTORY.md](HISTORY.md)). A click scale stored before that was fitted on the old anchor, and
 nothing records which anchor a scale was fitted on, so `arbScaleStale` cannot tell it apart. On
 most cars the difference is within the readings' rounding. On a light car it is a few percent of
-the scale: the Ultima refits 377/408 → 370/395. Retaking step 2 refits it. A fingerprint for this
+the scale: the Ultima refits 377/408 → 369/394. Retaking step 2 refits it. A fingerprint for this
 would mark every existing scale RE-MEASURE at once, including the many it barely moves.
 
 ## Open — tyre pressure moves Forza's balance, and the app has no pressure input

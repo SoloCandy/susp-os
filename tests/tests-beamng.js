@@ -48,7 +48,7 @@ const M = new Function(
   'natGeomOf,natRsOf,natDisplayOf,natDisplayModelOf,measuredNatBalOf,natBalRefOf,natBalStale,NAT_BAL_STALE_TOL,resolveFeEffective,' +
   'arbClickRsOf,arbScaleSplit,fmtArbScale,arbProbesOf,arbProbeBalOf,arbReadReachable,fitArbScales,arbPartialScaleOf,minLogScale,ARB_FIT_MISFIT,ARB_READ_HALF_STEP,ARB_SCALE_MIN,' +
   'TYRE_HZ,TYRE_HZ_MIN,TYRE_HZ_MAX,TYRE_HZ_STALE_TOL,tyreFitOf,tyreHzOf,tyreSplitBalOf,displayRsBalanceAt,arbTyreStale,' +
-  'MEASURE_BAR_CLICKS,natAnchorRsOf,fitArbScalesStable,withArbScale};'
+  'MEASURE_BAR_CLICKS,natAnchorRsOf,fitArbScalesStable,withArbScale,splitBandOf,tyreSplitSdOf,fitTyreHz,tyreSplitsOf,TYRE_HZ_PRIOR_SD,TYRE_BAND_Z};'
 )();
 
 let pass = 0, fail = 0;
@@ -1161,6 +1161,57 @@ t('readings that contradict each other are a misfit', () => {
   const ch = { ...TYRE_CAR, measuredTyreHzF1: 2.5, measuredTyreHzR1: 4.5, measuredTyreBal1: 0.70,
     measuredTyreHzF2: 4.5, measuredTyreHzR2: 2.5, measuredTyreBal2: 0.70 };
   if (!M.tyreFitOf(ch).misfit) throw new Error('not flagged');
+});
+t('the fit reports a range, and the true tyre sits inside it', () => {
+  for (const tHz of [3.5, 4.7, 6]) {
+    const fit = M.tyreFitOf(withSplits(TYRE_CAR, tHz, 0.513));
+    if (!(fit.lo < fit.hz && fit.hz < fit.hi)) throw new Error(`${tHz}: ${fit.lo}..${fit.hz}..${fit.hi}`);
+    if (!(fit.lo < tHz && tHz < fit.hi)) throw new Error(`${tHz} Hz outside ${fit.lo.toFixed(2)}–${fit.hi.toFixed(2)}`);
+    if (!(fit.sd > 0.03 && fit.sd < 0.3)) throw new Error(`${tHz}: sd ${fit.sd}`);
+  }
+});
+t('one split: a band of tyres fits exactly, and the fit sits inside it, not at an edge', () => {
+  // The old least squares returned whichever end of the band kept the anchor on the typed 0.51.
+  const ch = { ...TYRE_CAR, measuredTyreHzF1: 3.192, measuredTyreHzR1: 3.943, measuredTyreBal1: 0.58 };
+  const fit = M.tyreFitOf(ch);
+  if (!(fit.hi - fit.lo > 1)) throw new Error(`one split pinned the tyre to ${fit.lo.toFixed(2)}–${fit.hi.toFixed(2)}`);
+  if (!(fit.hz - fit.lo > 0.3 && fit.hi - fit.hz > 0.3)) throw new Error(`fit ${fit.hz.toFixed(2)} at an edge of ${fit.lo.toFixed(2)}–${fit.hi.toFixed(2)}`);
+  if (fit.atBound) throw new Error('flagged at bound');
+});
+t('the prior is weak: a mirrored pair pulls the tyre where it reads, against it', () => {
+  // 6 Hz is 1.7σ out; the pair still lands within a tenth of a Hz of the prior-free answer.
+  const ch = withSplits(TYRE_CAR, 6, 0.513);
+  const flat = M.fitTyreHz({ ...ch });
+  if (Math.abs(flat.hz - 6) > 0.15) throw new Error(`6 Hz fits ${flat.hz.toFixed(2)}`);
+});
+t('readings no tyre can explain still flag the edge and the misfit', () => {
+  const ch = withSplits(TYRE_CAR, 4.7, 0.513);
+  const fit = M.fitTyreHz({ ...ch, measuredTyreBal1: 0.80, measuredTyreBal2: 0.24 });
+  if (!fit.atBound || !fit.misfit) throw new Error(`atBound ${fit.atBound}, misfit ${fit.misfit}`);
+});
+t('splitBandOf: an unread row\'s band holds what any plausible tyre would read; the other row narrows it', () => {
+  const nat = { ...TYRE_CAR };
+  const wide = M.splitBandOf(nat, 0, 2.5, 4.5);
+  const seed = gameShows(nat, M.TYRE_HZ, 0.51, 2.5, 4.5);
+  if (!(wide[0] < seed && seed < wide[1])) throw new Error(`seed ${seed} outside ${wide}`);
+  if (!(wide[1] - wide[0] > 0.08)) throw new Error(`prior band only ${wide[1] - wide[0]} wide`);
+  const ch = withSplits(TYRE_CAR, 4.7, 0.513);
+  const loo = M.splitBandOf(ch, 0, 2.5, 4.5);
+  if (!(loo[1] - loo[0] < (wide[1] - wide[0]) / 3)) throw new Error(`the other row did not narrow it: ${loo}`);
+  const v = ch.measuredTyreBal1;
+  if (v < loo[0] - M.ARB_READ_HALF_STEP || v > loo[1] + M.ARB_READ_HALF_STEP) throw new Error(`a consistent reading ${v} outside ${loo}`);
+  // the band leaves row 0 out: a typo there doesn't drag its own band along
+  const typo = { ...ch, measuredTyreBal1: v - 0.1 };
+  near(M.splitBandOf(typo, 0, 2.5, 4.5)[0], loo[0], 1e-12, 'band moved with its own reading');
+  if (!(typo.measuredTyreBal1 < loo[0] - M.ARB_READ_HALF_STEP)) throw new Error('typo inside the band');
+  if (M.splitBandOf({ ...ch, measuredNatBal: null }, 0, 2.5, 4.5) !== null) throw new Error('band without NAT BAL');
+});
+t('tyreSplitSdOf reproduces PHYSICS.md\'s split table for the 315/360 car', () => {
+  // ±0.15 / ±0.09 / ±0.07 Hz at a 4.7 Hz tyre, mirrored pairs, 2dp readings
+  near(M.tyreSplitSdOf(TYRE_CAR, 4.7, 3.5, [[2.5, 3.5], [3.5, 2.5]]), 0.15, 0.01, '2.5/3.5');
+  near(M.tyreSplitSdOf(TYRE_CAR, 4.7, 3.5, [[2.5, 4.5], [4.5, 2.5]]), 0.09, 0.01, '2.5/4.5');
+  near(M.tyreSplitSdOf(TYRE_CAR, 4.7, 3.5, [[2.0, 5.0], [5.0, 2.0]]), 0.07, 0.01, '2.0/5.0');
+  if (M.tyreSplitSdOf(TYRE_CAR, 4.7, 3.5, [[3.5, 3.5]]) !== Infinity) throw new Error('equal springs pin the tyre');
 });
 t('the memo never serves a fit for different readings', () => {
   const a = withSplits(TYRE_CAR, 4.7, 0.513), b = { ...a, measuredTyreBal1: a.measuredTyreBal1 + 0.02 };
