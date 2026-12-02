@@ -11,6 +11,28 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Added — CYCLE 2 on the DYNAMICS chart, instead of a rebound + bump sum
+
+A rebound + bump sum ("cycle ζ", Σ) was proposed as a readout of how hard an axle damps
+over a whole cycle, with a ONE CYCLE tick at Σ 100. It was dropped, because the decay
+doesn't follow the sum. Each half-cycle of the DYNAMICS trace is one stroke from rest and
+keeps `exp(−πζ/√(1−ζ²))` of its height, so a cycle keeps the two strokes' shares
+multiplied, and at a fixed sum the split moves it:
+
+| Rebound / bump | Σ | Left after one cycle |
+|---|---|---|
+| 50 / 50 | 100 | 2.7% |
+| 70 / 30 | 100 | 1.7% |
+| 80 / 20 | 100 | 0.8% |
+| 70 / 39 (default) | 109 | 1.2% |
+
+A tick at Σ 100 would claim one behaviour for three different decays. The chart shows
+the result instead: `CYCLE 2 · F x% · R y%` under the RIDE trace, from `cycleResidual`
+(`NO RETURN` when a stroke is at or past critical). It is the closed form, not read off
+the trace, whose 300-step Euler reads that peak low. `bump-zeta`'s glossary line that the
+body sees "roughly their mean" now says the strokes multiply; the damper table's mean
+tooltip stays, labelled as a rough figure. Display only: no value, solve or save changed.
+
 ## Changed — SPRING SPLITS fit the tyre as a range, and say where an untaken split should land
 
 The tyre fit was least squares over `T`, with the natural anchor clamped to ±0.005 of the typed
