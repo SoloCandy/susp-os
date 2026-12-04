@@ -5298,6 +5298,7 @@ const SPOT_MARKS=[
   {id:'garage.save',    zone:'garage'},
   {id:'garage.search',  zone:'garage'},
   {id:'garage.factory', zone:'garage'},
+  {id:'vis.guide',      zone:'visuals'},
   {id:'garage.list',    zone:'garage'},
   {id:'tb.layout',      zone:'toolbar'},
   {id:'lp.uses',        zone:'layout'},
@@ -6347,7 +6348,10 @@ const HideIdCtx=React.createContext(null);
 // has no edit-view toggle; the layout panel's VISUALS tab hides it. Shown during a guide.
 const VisPart=({id,children})=>{
   const L=React.useContext(LayoutCtx);
-  return L.isHidden(id)&&!L.edit?null:(children??null);
+  if(L.isHidden(id)&&!L.edit)return null;
+  // The VISUALS guide lights a chart by its id, so while it runs the chart gets a wrapper to find.
+  // A flex column, so a child's alignSelf (the wheel sketch's centring) still applies.
+  return L.visGuide&&!L.edit?<div data-hid={id} style={{display:'flex',flexDirection:'column'}}>{children}</div>:(children??null);
 };
 // A VISUALS question group's header: the question, its answer line (the vis*Answer helpers,
 // amber when answer.warn), ▲/▼ and PIN. The answer is shown open or folded, so a folded column
@@ -6431,8 +6435,9 @@ const Toggle=({label,value,onChange,options,hint,hintTerm=null})=>(
 // What the user has hidden in this tier, and whether the edit view is on. App provides it; the
 // default (no provider: the modals' own Cards) hides nothing. While a guide runs App passes an
 // empty list, so its spotlights always find their controls. guide is set while either guide
-// runs, so every Hide puts a data-hid element on the page for spotCss to light or dim.
-const LayoutCtx=React.createContext({edit:false,guide:false,modeNotes:true,isHidden:()=>false,toggle:()=>{},isPinned:()=>false,pinOn:false,togglePin:()=>{},
+// runs, so every Hide puts a data-hid element on the page for spotCss to light or dim. visGuide
+// is set while the VISUALS guide runs, and does the same for VISUALS' own parts only.
+const LayoutCtx=React.createContext({edit:false,guide:false,visGuide:false,modeNotes:true,isHidden:()=>false,toggle:()=>{},isPinned:()=>false,pinOn:false,togglePin:()=>{},
   heldBy:()=>null,toggleHold:()=>{}});
 // One hideable part (a HIDE_ITEMS id). Regular view: nothing when hidden, otherwise the
 // children unwrapped, so the layout is untouched. Edit view: the part sits inert under a
@@ -6456,7 +6461,7 @@ const Hide=({id,inline=false,style=null,bodyStyle=null,children})=>{
   });
   const Tag=inline?'span':'div';
   // A guide's spotlights need an element to find: the edit view's two levels, nothing else.
-  if(!L.edit&&L.guide&&!off)return(
+  if(!L.edit&&(L.guide||L.visGuide&&id.startsWith('visuals.'))&&!off)return(
     <Tag className={inline?'hz-inline':undefined} data-hid={id} style={style??undefined}>
       <Tag style={bodyStyle??undefined}>{children}</Tag>
     </Tag>
@@ -9955,10 +9960,10 @@ const TUTORIALS={
      focus:['arb'],spot:['arb.mode','arb.basic','arb.roll','arb.share','arb.manF','arb.manR','arb.balMode','arb.neutralMethod'],
      body:'Stiffness Mode sets the total bar stiffness: AUTO, BASIC, ROLL °, SHARE % or MAN (front and rear typed directly, which hides Balance Mode and ARB Bias). Balance Mode splits it front to rear: WEIGHT follows the weight split; NEUTRAL works from the springs, by CANCEL or EQUAL ROLL.',
      glossary:['stiffness-mode','balance-mode','bal-neutral']},
-    {title:'ARB Bias & Visuals',
-     focus:['arb','visuals'],spot:['arb.bias','visuals.q.lean'],
-     body:'ARB Bias nudges that split: toward FRONT HEAVY for more understeer and stability, toward REAR HEAVY for more rotation. VISUALS (in the header) answers WHICH WAY WILL IT LEAN? from the balance bar, with the roll split, body roll and bar stiffness that set it.',
-     glossary:['arb-bias','vis-lean','ride-roll-damping']},
+    {title:'ARB Bias',
+     focus:['arb'],spot:['arb.bias'],
+     body:'ARB Bias nudges that split: toward FRONT HEAVY for more understeer and stability, toward REAR HEAVY for more rotation. VISUALS\' WHICH WAY WILL IT LEAN? shows where the split leaves the balance.',
+     glossary:['arb-bias']},
     {title:'Ride Ref & Rear Hz',
      focus:['feel'],spot:['ride.ref','ride.hzMode','ride.targetSpeed','ride.hzMult','ride.hzMan'],
      body:'RIDE REF. picks the axle the stiffness slider sets: FRONT, SHARED (the average) or REAR. RIDE BALANCE derives the other: MULTIPLIER (fixed ratio, default), FLAT RIDE (less pitch bounce at Target Speed), INDEPENDENT (set by hand; not with SHARED) or SHARED (needs RIDE REF. SHARED and BOTTOM G\'s).',
@@ -9998,8 +10003,8 @@ const TUTORIALS={
      bng:'Small figures beside each value show what the solver worked out from your sidebar: ζ and settle time on the dampers, and on the springs Hz or bottom-out g, whichever you didn\'t set. One that would only repeat a setting is left out. FIGURES in the LAYOUT panel turns any figure on or off.',
      glossary:['output-cards']},
     {title:'VISUALS',
-     focus:['visuals'],spot:['visuals.q.lean','visuals.q.ride','visuals.q.bottom'],
-     body:'VISUALS (in the header; a tab on a phone) asks what a tune does: which way it leans, how it rides and settles, whether it bottoms out, and in Forza whether the tyre sits flat. Each header states its answer; the section you edit opens the questions it changes. Tap a header to fold it, or PIN it.',
+     focus:['visuals'],spot:['vis.guide'],
+     body:'VISUALS (in the header; a tab on a phone) asks what a tune does: which way it leans, how it rides and settles, whether it bottoms out, and in Forza whether the tyre sits flat. Each header states its answer, and the section you edit opens the questions it changes. Its ? GUIDE walks through each question and chart.',
      glossary:['vis-lean','vis-ride','vis-bottom']},
     {title:'Handling Balance Bar',
      focus:['balance-bar'],spot:['bar.head','bar.main','bar.legend'],sidebar:'close',
@@ -10070,10 +10075,10 @@ const TUTORIALS={
      body:'MECH BALANCE reads balance on the game\'s 0–1 scale: NAT the car on its own, CUR the current setup, TGT your target while something solves toward it. RESPONSE rates how quickly the car reacts to steering, PLANTED to REACTIVE.',
      bng:'MECH BALANCE reads balance on a 0–1 scale, the rear\'s share of roll stiffness: NAT the car on its own, CUR the current setup, TGT your target while something solves toward it. RESPONSE rates how quickly the car reacts to steering, PLANTED to REACTIVE.',
      glossary:['mech-balance-strip','response','response-factors']},
-    {title:'Load Transfer',
-     focus:['visuals'],spot:['visuals.q.grip'],
-     body:'WHERE IS THE GRIP GOING? in VISUALS answers which axle runs out of grip first, and what the other has spare, in the phase you pick. LOAD TRANSFER shows the loads behind it at 1 g cornering: FRONT TAKES is the front\'s share of the transfer against the weight split. GRIP USE shows each axle\'s share in use.',
-     glossary:['vis-grip','load-transfer','grip-use']},
+    {title:'Where the Grip Goes',
+     focus:['visuals'],spot:['visuals.q.grip','vis.guide'],
+     body:'PRO adds WHERE IS THE GRIP GOING? to VISUALS: which axle runs out of grip first, and what the other has spare, in the phase you pick. Its LOAD TRANSFER and GRIP USE charts take some reading; the VISUALS ? GUIDE explains them.',
+     glossary:['vis-grip']},
     {title:'Tune Check',
      focus:['toolbar'],spot:['tbCheck'],
      body:'CHECK, under ⋯, opens Tune Check: DECODE reads back the frequencies and damping behind a tune you already have, and MEASURE holds the NAT BAL and ARB SCALE steps.',
@@ -10130,6 +10135,75 @@ const TUTORIALS={
      focus:['layout'],spot:['lp.saved'],lpTab:'layouts',
      body:'USED FOR picks the layout each level and game uses. + NEW starts a blank one and DUPLICATE copies any layout; names edit in place. ↓ EXPORT ALL saves them to a file, and ↑ IMPORT… adds a file\'s layouts beside yours.'},
   ],
+  // The VISUALS guide: opened only by VISUALS' ? GUIDE (openVisGuide). visQ is the group a card
+  // opens; need lists what must be on screen for the card to show (visGuideShown): 'pro', 'forza'
+  // (a Forza game mode), 'dna' (a DNA link) or 'cg' (RIDE HEIGHT → CG).
+  visuals:[
+    {title:'VISUALS',
+     focus:['visuals'],
+     body:'Each header in VISUALS is a tuning question with its answer on the right, so a folded column still reads as a list of answers. Outside this guide, opening a sidebar section opens the questions it changes; tap a header to fold it, or PIN it to keep it as you set it. Each ⓘ says how its answer is read. These cards go through every question and chart.',
+     glossary:['vis-lean']},
+    {title:'DNA MATCH',
+     focus:['visuals'],visQ:'visDna',spot:['visuals.dna'],need:['pro','dna'],
+     body:'While a Vehicle DNA is linked, this table lists each axis: TARGET is what the DNA set at APPLY, NOW is the tune today. A green ✓ is unchanged and an amber ≠ has drifted; NOW reads MODE when that control left the mode the DNA set. The answer reads ALL MATCH or how many changed. APPLY the DNA again to bring them back, or keep the changes on purpose.',
+     glossary:['dna-match']},
+    {title:'Which Way Will It Lean?',
+     focus:['visuals'],visQ:'visLean',spot:['visuals.q.lean'],
+     body:'The answer is the balance bar\'s MID figure: NEUTRAL, or PUSH (understeer) or LOOSE (oversteer) and how far. Springs and bars move it from the car\'s own balance by how they split roll stiffness front to rear, which the two charts here draw. A stiffer front end pushes more; a stiffer rear loosens it.',
+     glossary:['vis-lean']},
+    {title:'ROLL SPLIT',
+     focus:['visuals'],visQ:'visLean',spot:['visuals.q.lean.split'],
+     body:'The bar is the car\'s roll stiffness, front on the left, rear on the right, split at the divide. Each end is solid for springs and light for the bar. The grey tick is natural balance, the green one your Balance Target: a divide right of green is more front stiffness than targeted, toward understeer. Under it: body roll at 1 g, and the springs\' and bars\' shares.',
+     glossary:['ride-roll-damping']},
+    {title:'ARB Track & Rings',
+     focus:['visuals'],visQ:'visLean',spot:['visuals.q.lean.arb'],
+     body:'Front and rear bars as rows on one scale: the dot is the bar, the figure its setting, amber near the game\'s limit. The hollow rings mark where the axle Ride Reference doesn\'t fix would need its bar for natural balance (grey) or your target (green). ARB Stiffness and ARB Bias move the dots toward them.',
+     glossary:['ride-roll-damping','arb-bias']},
+    {title:'Where Is the Grip Going?',
+     focus:['visuals'],visQ:'visGrip',spot:['visuals.q.grip'],need:['pro'],
+     body:'Which axle runs out of grip first at the limit, and how much the other has spare, in the phase you pick: MID corner, ENTRY under braking or EXIT under power. Outside this guide, opening BRAKES turns it to ENTRY and DRIVETRAIN to EXIT. The answer goes amber when an inner wheel lifts.',
+     glossary:['vis-grip']},
+    {title:'LOAD TRANSFER',
+     focus:['visuals'],visQ:'visGrip',spot:['visuals.q.grip.wheels','visuals.q.grip.table'],need:['pro'],
+     body:'The four wheels in a left turn: each bar\'s length is that wheel\'s load, so weight moving outward reads at a glance, and LIFT marks an inner wheel off the ground. FRONT TAKES is the front\'s share of the transfer beside its weight share: blue when more (toward understeer), orange when less. In the table, SPR+ARB is the part springs and bars move; GEOMETRY is fixed.',
+     glossary:['load-transfer']},
+    {title:'GRIP USE',
+     focus:['visuals'],visQ:'visGrip',spot:['visuals.q.grip.use','visuals.q.grip.notes'],need:['pro'],
+     body:'One meter per axle: the share of its grip in use when the car reaches its limit, the last 5% amber. LIMIT marks the axle that runs out first, and the verdict says what that does: front first understeers, rear first oversteers. On ENTRY and EXIT the hatched part is braking or drive, and pitch is included, unlike the balance bar\'s. Bars, springs, brake bias and diff move it.',
+     glossary:['grip-use']},
+    {title:'How Does It Ride?',
+     focus:['visuals'],visQ:'visRide',spot:['visuals.q.ride'],
+     body:'The answer is how long the slower axle takes to settle after one bump, read off DYNAMICS. BUMP > REB is added, in amber, when bump damping is set above rebound, which is unusual. Stiffer springs ride harsher and bounce faster; more rebound damping settles it sooner, up to a point.',
+     glossary:['vis-ride']},
+    {title:'Hz & Damping Tracks',
+     focus:['visuals'],visQ:'visRide',spot:['visuals.q.ride.hz','visuals.q.ride.damp'],
+     body:'RIDE Hz is each axle\'s spring stiffness as a frequency, banded SOFT to RACE, with the rear-to-front ratio in its header. REBOUND ζ and BUMP ζ are the damping as a share of critical, on one shared scale, with each axle\'s rebound ringed on the bump row. The rings on RIDE Hz belong to the lean question: where the other axle would sit for natural balance or your target.',
+     glossary:['vis-ride']},
+    {title:'DYNAMICS',
+     focus:['visuals'],visQ:'visRide',spot:['visuals.q.ride.dynamics'],
+     body:'Each axle\'s trace after one bump, settling back to ride height. The dashed line is the settle time, the last moment the trace leaves the ±10% band; the ring is its first crossing of ride height. CYCLE 2 is how high the second bounce starts, as a share of the first. ROLL shows the same with the bars\' stiffness added and no damping of their own.',
+     glossary:['dynamics-chart']},
+    {title:'Will It Bottom Out?',
+     focus:['visuals'],visQ:'visBottom',spot:['visuals.q.bottom'],
+     body:'Whether the suspension runs out of travel: under load and cornering (SAG vs LOAD), and landing a drop (LANDING). The answer gives the worse axle\'s risk, LOW RISK up to BOTTOMS, or LANDING INTO STOPS. Both charts need ride heights: without CHASSIS → CG Height Source RIDE HEIGHT the group says where to turn it on.',
+     glossary:['vis-bottom','cg-source']},
+    {title:'SAG vs LOAD',
+     focus:['visuals'],visQ:'visBottom',spot:['visuals.q.bottom.sag'],need:['cg'],
+     body:'Compression against load in g, per axle. The dashed line is the ride height: past it the suspension bottoms. The solid line is straight-down load, ringed at 1 g; the short-dashed one is the outside wheel in a corner. The title grades each axle LOW, MED, HIGH or BOTTOMED. Stiffer springs or more ride height push the bottom-out points out.',
+     glossary:['sag-vs-load']},
+    {title:'LANDING',
+     focus:['visuals'],visQ:'visBottom',spot:['visuals.q.bottom.landing'],need:['cg'],
+     body:'The car lands from a drop: each trace is an axle\'s compression after touchdown, against the BUMP STOPS line at 100% of its travel. The ring is the peak, amber past the line. The drop is the one your bump damping catches on the Ride Reference axle (SHARED: their average), so that axle sits on or near the line. Watch the other: more bump damping or ride height on it keeps it under.',
+     glossary:['landing']},
+    {title:'Is the Tyre Flat?',
+     focus:['visuals'],visQ:'visTyre',spot:['visuals.q.tyre'],need:['forza'],
+     body:'Whether the outside tyre sits flat as the body rolls. The answer reads ON TARGET when both axles\' camber at the tune\'s roll is within 0.25° of the build\'s target, else the worse axle and how far off; it goes amber when a value is held at its limit. ALIGNMENT sets it.',
+     glossary:['vis-tyre']},
+    {title:'Camber & Ranges',
+     focus:['visuals'],visQ:'visTyre',spot:['visuals.q.tyre.camber','visuals.q.tyre.strips'],need:['forza'],
+     body:'CAMBER vs ROLL draws each axle\'s camber as the body rolls: the dot is the tune\'s roll and the dashed line the target, so a dot on its line is a flat tyre. RANGES puts each alignment value on its span: grey is where AUTO recommends, the ring AUTO\'s value, the dot yours, amber when held at a limit.',
+     glossary:['vis-tyre','camber']},
+  ],
 };
 
 // The path a guide is running: the whole array, or only its quick:true steps (QUICK START on a
@@ -10143,6 +10217,15 @@ const TUT_END_NOTE={
   pro:'That\'s everything PRO adds. Reopen this guide any time with GUIDE, under ? in the header (⋯ on a phone).',
 };
 const tutSteps=(mode,quick)=>{const all=TUTORIALS[mode]??[];return quick?all.filter(x=>x.quick):all;};
+// Which VISUALS guide cards show: each one whose need list holds now. Worked out when the guide
+// opens, so the card count doesn't change under it.
+const visGuideShown=(steps,{uiMode,physMode,dnaLink,cg})=>{
+  const has={pro:uiMode==='pro',forza:!physMode,dna:!!dnaLink,cg:!!cg};
+  return steps.map(s=>(s.need??[]).every(n=>has[n]));
+};
+// The next shown step from i in direction dir (1 or -1), or i when there is none: NEXT and PREV
+// step over the cards a guide skips.
+const stepOver=(shown,i,dir)=>{for(let k=i+dir;k>=0&&k<shown.length;k+=dir)if(shown[k])return k;return i;};
 
 // Where each tier guide was left, for RESUME. suspos_tutorial_step_v1 held bare step indices,
 // so every step added or removed moved every later save (the Key Terms cards, then the spot
@@ -10164,12 +10247,12 @@ const TUT_V1_TITLES={
     'Weight & Front Bias','Ride Stiffness','Balance','Character','Handling Balance Bar','Reading the Results',
     'Output Toolbar','Saving Your Own'],
   intermediate:['Welcome — Intermediate Mode','Chassis','Build Type','ARB Stiffness & Balance Mode',
-    'ARB Bias & Visuals','Ride Ref & Rear Hz','Dampers','Brakes','Diff Type','Corner Exit & Entry',
+    'ARB Bias','Ride Ref & Rear Hz','Dampers','Brakes','Diff Type','Corner Exit & Entry',
     'AWD Centre Diff','VISUALS Card','Handling Balance Bar','Reading the Results','Output Toolbar','Garage',
     'Organizing & Searching','Sharing & Backup'],
   pro:['Welcome — Pro Mode','Chassis Geometry','Calibrating Natural Balance','Calibrating ARB Scale',
     'Mech Balance Target','Balance Target Mode','Alignment Mode','PRO ARB Balance Modes','RIDE BALANCE MECH',
-    'Brake Bias Centre','Manual Differential','Handling Balance Expanded','Load Transfer',
+    'Brake Bias Centre','Manual Differential','Handling Balance Expanded','Where the Grip Goes',
     'Output Panel & Tune Check','Vehicle DNA'],
 };
 const tutProgressFromV1=v1=>Object.fromEntries(Object.keys(DEF_TUT_PROGRESS).map(m=>{
@@ -11037,6 +11120,10 @@ function App(){
   // stays open and keeps the reader's own layout (it is not guideOn), so it opens from the panel's
   // ? GUIDE and closes with the panel. A step's lpTab turns the panel to that tab.
   const[lpTut,setLpTut]=useState(null);
+  // The VISUALS guide (TUTORIALS.visuals), opened by VISUALS' ? GUIDE: null, or {step, shown, snap}.
+  // shown is fixed when it opens (visGuideShown); snap is each group's open/folded state then,
+  // put back when it closes. Not saved, and not guideOn: only VISUALS changes while it runs.
+  const[visGuide,setVisGuide]=useState(null);
   const[onboardSeen,setOnboardSeen]=usePersist('suspos_onboard_v1',true);
   // LEGACY — still read by the saves_v9 migration below and by the Beginner builds drawer.
   // The suspos_builds_v1 KEY itself is also a migration source for the unified garage; see
@@ -11177,10 +11264,7 @@ function App(){
     const sh=(TUTORIALS[m]??[]).map(x=>{try{return!x.skip?.({ch,fe,dr});}catch(e){return true;}});
     return{at:sh.slice(0,i).filter(Boolean).length+1,total:sh.filter(Boolean).length};
   };
-  const tutMove=dir=>setTutStep(s=>{
-    for(let i=s+dir;i>=0&&i<tutShown.length;i+=dir)if(tutShown[i])return i;
-    return s;
-  });
+  const tutMove=dir=>setTutStep(s=>stepOver(tutShown,s,dir));
   useEffect(()=>{
     if(!tutMode||tutShown[tutStep]!==false)return;
     const n=tutShown.findIndex((v,i)=>v&&i>tutStep);
@@ -11294,9 +11378,11 @@ function App(){
     const heldBy=id=>hold.includes(id)?'self':HIDE_BY_ID[id]&&hold.includes(HIDE_BY_ID[id].sec)?'sec':null;
     // MODE NOTES: the active layout's switch; on during a guide and in BEG, which has no layout.
     const modeNotes=guideOn||!activeLayout||activeLayout.modeNotes!==false;
-    return{edit:editing,guide:guideOn,modeNotes,isHidden:id=>list.includes(id),toggle:id=>setSecHidden(id,!hiddenHere.includes(id)),
+    // The VISUALS guide shows VISUALS' hidden groups and charts, so each card has its part to point at.
+    const visOpen=!!visGuide;
+    return{edit:editing,guide:guideOn,visGuide:visOpen,modeNotes,isHidden:id=>list.includes(id)&&!(visOpen&&id.startsWith('visuals.')),toggle:id=>setSecHidden(id,!hiddenHere.includes(id)),
            isPinned:id=>pins.includes(id),pinOn,togglePin,heldBy,toggleHold};
-  },[editing,guideOn,hiddenHere,heldHere,uiMode,activeLayout,pinOn]); // eslint-disable-line
+  },[editing,guideOn,hiddenHere,heldHere,uiMode,activeLayout,pinOn,!!visGuide]); // eslint-disable-line
   // Every Sec's visibility props in one spread: its own hide, plus the line for hidden
   // controls inside it that still change the tune (hiddenChangedIn).
   const secProps=key=>{
@@ -11313,8 +11399,8 @@ function App(){
   // The step on screen, from either guide, and the stylesheet its spot list puts on the page.
   // The balance guide dims nothing outside the bar, so its spots dim only inside it.
   const guideStep=tutMode?tutSteps(tutMode,tutQuick)[tutStep]:balTutOpen?TUTORIALS.balance[balTutStep]
-    :lpTut!=null?TUTORIALS.layout[lpTut]:null;
-  const guideCss=spotCss(guideStep?.spot,tutMode?tutFocus:balTutOpen?['balance-bar']:[]);
+    :lpTut!=null?TUTORIALS.layout[lpTut]:visGuide?TUTORIALS.visuals[visGuide.step]:null;
+  const guideCss=spotCss(guideStep?.spot,tutMode?tutFocus:balTutOpen?['balance-bar']:visGuide?['visuals']:[]);
   useEffect(()=>{if(!layoutPanel)setLpTut(null);},[layoutPanel]);
   useEffect(()=>{const t=lpTut!=null&&TUTORIALS.layout[lpTut]?.lpTab;if(t)setLayoutPanel(t);},[lpTut]);
   // On phones the bar's stack folds behind its summary line: a step pointing into the bar opens it.
@@ -12245,7 +12331,7 @@ function App(){
     const now=openSecKey?openSecKey.split(','):[],prev=visPrevSecs.current??[];
     const appeared=visShown&&!visWasShown.current;
     visPrevSecs.current=now;visWasShown.current=visShown;
-    if(!visShown||tutMode)return;
+    if(!visShown||tutMode||visGuide)return;
     const pins=visUI.pins,free=k=>!pins.includes(k),keep=new Set(now.flatMap(visWant));
     if(appeared){
       // A fresh load or VIS just pressed: the open sections decide the unpinned groups. Pins open
@@ -12264,6 +12350,29 @@ function App(){
       else if(opened.includes('drivetrain'))setGripPhase('exit');
     }
   },[openSecKey,visShown]); // eslint-disable-line
+  // The VISUALS guide. Opening it ends any other guide, the LAYOUT panel and the edit view, and keeps
+  // VISUALS on screen (pressed from a tier guide's step, VISUALS may be showing only for that step).
+  const openVisGuide=()=>{
+    if(tutMode)closeTut();
+    closeBalTut();setLpTut(null);setLayoutPanel(null);setLayoutEdit(false);
+    if(visWide)setVisUI(u=>u.dock?u:{...u,dock:true});else setVisView(true);
+    setVisGuide({step:0,shown:visGuideShown(TUTORIALS.visuals,{uiMode,physMode,dnaLink,cg:!!ch.useRideHeightCG}),
+                 snap:Object.fromEntries(VIS_KEYS.map(k=>[k,!!open[k]]))});
+  };
+  // Each card opens its group; closing (by any route: every close is setVisGuide(null)) puts the
+  // groups back as they were. The section tracking above sits out while it runs, so nothing else moves.
+  const visGuidePrev=useRef(null);
+  useEffect(()=>{
+    const was=visGuidePrev.current;visGuidePrev.current=visGuide;
+    if(was&&!visGuide){setOpen(p=>({...p,...was.snap}));return;}
+    const q=visGuide&&TUTORIALS.visuals[visGuide.step]?.visQ;
+    if(q)setOpen(p=>p[q]?p:{...p,[q]:true});
+  },[visGuide]);
+  // It closes with VISUALS, with another guide, the LAYOUT panel or the edit view, and on a change of
+  // level or game (its card list was worked out for the old one).
+  // On a phone the INPUTS and GARAGE tabs cover VISUALS without closing it (phoneCovered): that closes it too.
+  useEffect(()=>{if(visGuide&&(!visShown||phoneCovered||guideOn||layoutPanel||editing))setVisGuide(null);},[visShown,phoneCovered,guideOn,layoutPanel,editing]); // eslint-disable-line
+  useEffect(()=>{setVisGuide(null);},[uiMode,fe.gameMode]);
   // Touching a control in a sidebar section makes it the active one too (opening it via tog does
   // already); the zone id names the section through SEC_ZONE.
   const SEC_OF_ZONE=useMemo(()=>Object.fromEntries(Object.entries(SEC_ZONE).map(([k,z])=>[z,k])),[]);
@@ -13551,6 +13660,8 @@ function App(){
             title={off?'Hidden: show VISUALS again':'Hide VISUALS'} onClick={()=>layoutCtx.toggle('visuals')}
             style={{fontSize:10,letterSpacing:1,padding:'0 8px',minWidth:64,minHeight:26,borderRadius:2,background:'none',fontFamily:'inherit',
                     cursor:'pointer',color:off?'#e2e8f0':'#818cf8',border:`1px solid ${off?'#475569':'#818cf855'}`}}>{off?'SHOW':'HIDE'}</button>}
+          {!layoutCtx.edit&&<button className="tbtn" data-spot="vis.guide" style={{fontSize:11,color:'#94a3b8'}} onClick={openVisGuide}
+            title="How to read each VISUALS question and chart">? GUIDE</button>}
           {/* Not on a phone, where the tab bar does it. */}
           {!isMobile&&<button className="tbtn" style={{fontSize:11}} aria-label={col?'Close visuals':'Back to the tune'}
             onClick={()=>col?setVisUI(u=>({...u,dock:false})):setVisView(false)}>{col?'✕':'TUNE ›'}</button>}
@@ -14111,6 +14222,11 @@ function App(){
         onNext={()=>setLpTut(s=>Math.min(s+1,(TUTORIALS.layout?.length??1)-1))}
         onPrev={()=>setLpTut(s=>Math.max(s-1,0))}
         onClose={()=>setLpTut(null)}
+        zoom={effZoom}/>}
+      {visGuide&&<TutorialPanel mode='visuals' step={visGuide.step} shown={visGuide.shown} game={fe.gameMode}
+        onNext={()=>setVisGuide(g=>g&&{...g,step:stepOver(g.shown,g.step,1)})}
+        onPrev={()=>setVisGuide(g=>g&&{...g,step:stepOver(g.shown,g.step,-1)})}
+        onClose={()=>setVisGuide(null)}
         zoom={effZoom}/>}
 
       {/* ONBOARDING POPUP */}

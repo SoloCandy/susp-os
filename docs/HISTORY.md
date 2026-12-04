@@ -11,6 +11,18 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — VISUALS explained in a guide of its own
+
+The tier guides explained VISUALS in passing: INT's VISUALS and ARB Bias & Visuals steps and PRO's
+Load Transfer step, a sentence or two per group, too little to read a chart by and too much for a
+tour of the whole app. VISUALS now has its own guide, opened from its header's ? GUIDE: a card per
+question and per chart, each lighting that part on the reader's own tune, skipping what isn't on
+screen (`need`). The tier guides point to it: INT's VISUALS step lights the ? GUIDE, ARB Bias &
+Visuals became ARB Bias, and Load Transfer became Where the Grip Goes. The steps were retitled, not
+removed, so stored progress (by title, falling back to the unchanged index) still resumes on them,
+and `TUT_V1_TITLES` carries the new titles, so a `_v1` migration lands there too.
+The design is `docs/superpowers/specs/2026-12-04-visuals-guide-design.md`.
+
 ## Changed — VISUALS grouped by tuning question, with answer lines
 
 VISUALS was seven groups, one per mechanism (RIDE · ROLL · DAMPING, DYNAMICS, SAG vs LOAD,

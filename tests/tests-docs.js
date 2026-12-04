@@ -626,6 +626,14 @@ check('TUTORIALS.md catalogues every guide, step titles in order', () => {
   return problems.length === 0 || problems.join('; ');
 });
 
+// The tier guides' longest card body is 388 characters; the VISUALS guide keeps to that.
+check('VISUALS guide card bodies stay within 390 characters', () => {
+  const seg = objectBody('TUTORIALS').split(/^  visuals:\[/m)[1] ?? '';
+  if (!seg) return 'no visuals guide in TUTORIALS';
+  const long = [...seg.matchAll(/body:'((?:[^'\\]|\\.)*)'/g)].map(m => m[1].replace(/\\'/g, "'")).filter(b => b.length > 390);
+  return long.length === 0 || long.map(b => `${b.length}: ${b.slice(0, 60)}…`).join('; ');
+});
+
 check('every tutorial focus key names a real zone- id', () => {
   const zones = new Set([...SRC.matchAll(/id="zone-([\w-]+)"/g)].map(m => m[1]));
   const bad = new Set();
@@ -841,7 +849,7 @@ check('GLOSSARY_SUM has exactly one short summary per GLOSSARY id', () => {
 // ? GUIDE button, with no uiMode gate, so a BEG reader sees it. layout is the Layouts guide, from
 // the LAYOUT panel's ? GUIDE, which INT and PRO have. A new guide key fails here until someone
 // decides its tier.
-const GUIDE_TIER = { beginner: 'beginner', intermediate: 'intermediate', pro: 'pro', balance: 'beginner', layout: 'intermediate' };
+const GUIDE_TIER = { beginner: 'beginner', intermediate: 'intermediate', pro: 'pro', balance: 'beginner', layout: 'intermediate', visuals: 'intermediate' };
 
 check('tutorial TERMS chips name real glossary ids at or below the guide\'s tier', () => {
   if (GLOSSARY_ERR) return 'skipped: GLOSSARY does not evaluate (see the first glossary check)';
@@ -854,13 +862,17 @@ check('tutorial TERMS chips name real glossary ids at or below the guide\'s tier
     const tier = GUIDE_TIER[guide];
     if (!tier) { problems.push(`guide ${guide} has no GUIDE_TIER entry`); return; }
     const seg = body.slice(h.index, i + 1 < heads.length ? heads[i + 1].index : body.length);
-    for (const m of seg.matchAll(/glossary:\[([^\]]*)\]/g))
-      for (const k of m[1].matchAll(/'([^']*)'/g)) {
-        chips++;
-        const t = GLOSSARY_BY_ID.get(k[1]);
-        if (!t) problems.push(`${guide}: ${k[1]} is not a glossary id`);
-        else if (TIER_RANK[t.tier] > TIER_RANK[tier]) problems.push(`${guide}: ${k[1]} is ${t.tier}`);
-      }
+    // A VISUALS guide card that needs PRO (need:['pro',…]) shows only in PRO, so its chips may be PRO.
+    for (const card of guide === 'visuals' ? seg.split('{title:') : [seg]) {
+      const cardTier = guide === 'visuals' && /need:\[[^\]]*'pro'/.test(card) ? 'pro' : tier;
+      for (const m of card.matchAll(/glossary:\[([^\]]*)\]/g))
+        for (const k of m[1].matchAll(/'([^']*)'/g)) {
+          chips++;
+          const t = GLOSSARY_BY_ID.get(k[1]);
+          if (!t) problems.push(`${guide}: ${k[1]} is not a glossary id`);
+          else if (TIER_RANK[t.tier] > TIER_RANK[cardTier]) problems.push(`${guide}: ${k[1]} is ${t.tier}`);
+        }
+    }
   });
   if (chips === 0) problems.push('no glossary:[…] chips found — has the step field been renamed?');
   if (/\bterms:\s*\[/.test(body)) problems.push('a step still uses the retired terms: field');

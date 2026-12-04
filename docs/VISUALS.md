@@ -59,6 +59,11 @@ zones, the settle band, and the ARB bands. The prose is not checked.
   Each section opens the questions its controls change, not the charts that draw it: stiffening a
   bar moves the balance and the grip, so ANTI-ROLL BARS opens those two.
 
+- **? GUIDE**, in the header beside ✕ / TUNE › (and on the phone's VISUALS tab), opens the VISUALS
+  guide, a card per question and per chart that lights each on the reader's own tune; it is not
+  shown in the edit view. While it runs, each card opens its group, the section tracking below sits
+  out, and groups and charts the layout hides are shown; closing it puts every group back open or
+  folded as it was. It closes with VISUALS. See [TUTORIALS.md](TUTORIALS.md#visuals-guide).
 - **PIN**, on every group header, takes that group out of the section tracking: it opens and
   closes only from its own header, so no section opening or collapsing moves it, and one
   collapsed by hand stays collapsed (a pinned WHERE IS THE GRIP GOING? keeps its phase too). Pinning opens it.

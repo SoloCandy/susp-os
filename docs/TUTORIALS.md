@@ -12,7 +12,7 @@ when a step's text in the code and here stop matching.
 
 ---
 
-## The five guides
+## The six guides
 
 | Guide key | Label on the card | Opens | Scope |
 |---|---|---|---|
@@ -21,6 +21,7 @@ when a step's text in the code and here stop matching.
 | `pro` | `PRO GUIDE` | First visit to PRO, or `?` while in PRO | Only what PRO adds over INT |
 | `balance` | `HANDLING GUIDE` | The **? GUIDE** button in the expanded Handling Balance panel | The expanded Handling Balance breakdown |
 | `layout` | `LAYOUT GUIDE` | The **? GUIDE** button in the LAYOUT panel (INT and PRO) | The LAYOUT panel: hiding, order, MY CONTROLS, HOLD, figures, saved layouts |
+| `visuals` | `VISUALS GUIDE` | The **? GUIDE** button in the VISUALS header (INT and PRO) | VISUALS: what each question answers and how to read each chart |
 
 The balance guide is labelled `HANDLING`, not `BALANCE`, on purpose: the PRO
 sidebar has its own BALANCE section with an unrelated BALANCE GUIDE widget, and
@@ -103,7 +104,7 @@ panel opens it, and nothing closes it again: the user opened the guide from that
 ### Layouts guide
 
 Opt-in, from the **? GUIDE** button in the LAYOUT panel's header (`setLpTut(0)`), so INT and
-PRO only. Unlike every other guide it is not `guideOn`: it explains the reader's own layout,
+PRO only. Unlike the tier and balance guides it is not `guideOn`: it explains the reader's own layout,
 so the panel stays open over the page, nothing is shown that the layout hides, and nothing
 is dimmed. Each step's `lpTab` turns the panel to the tab it describes, and its spots are
 `lp.*` marks on the panel's parts. The card docks left of the panel on a wide screen, as for
@@ -111,6 +112,28 @@ the GARAGE; on a phone, where the panel is the full width, it goes above or belo
 DONE or ✕ closes the guide and leaves the panel open; closing the panel (DONE, Esc, EDIT ON
 PAGE) closes the guide too. Its state (`lpTut`) is separate from the other guides' and is not
 saved. INT's Make It Yours step points at it.
+
+### VISUALS guide
+
+Opt-in, from the **? GUIDE** button in the VISUALS header (`openVisGuide`), so INT and PRO only,
+docked, swapped or on the phone's VISUALS tab. It starts at card 1 every time: no seen flag,
+no resume, nothing saved. Opening it closes any other guide, the LAYOUT panel and the edit view,
+and keeps VISUALS on screen, so pressing it from a tier guide's step leaves VISUALS where it was.
+
+- **Which cards.** Each card's `need` (below) says what must be on screen for it to show, and
+  `visGuideShown` works the list out once, when the guide opens: INT skips the grip cards, BeamNG
+  the tyre cards, no DNA link DNA MATCH, and no RIDE HEIGHT → CG SAG vs LOAD and LANDING. NEXT and
+  PREV step over the rest (`stepOver`, which the tier guides' `tutMove` uses too).
+- **Groups.** A card's `visQ` group opens when the card does, and the guide leaves section tracking
+  alone while it runs (so the cards that describe it say "outside this guide"). Closing it puts
+  every group back open or folded as it was before.
+- **Hidden parts and spots.** While it runs, VISUALS shows the groups and charts the layout hides,
+  and each group and chart carries its `data-hid` (`LayoutCtx.visGuide`: `Hide` for the groups, a
+  wrapper from `VisPart` for the charts), so every card has its part to point at. It is not `guideOn`: the sidebar keeps its layout order and HOLD
+  marks.
+- **Closes** with ✕ or DONE, and when VISUALS closes (✕, TUNE ›, the VISUALS switch, another
+  phone tab), the level or the game changes, another guide opens, or the LAYOUT panel or edit
+  view opens.
 
 ### Onboarding popup
 
@@ -224,6 +247,8 @@ Each step is an object in its guide's array:
 | `body` | yes | Plain text, kept short (about 320 characters at most); depth goes in the glossary. `\n\n` renders as a paragraph break (the body is `pre-line`). |
 | `bng` | no | The body to show instead in BeamNG, for a step whose text names Forza's screens, Forza-only figures or Forza-only behaviour. Quoted in [Step text](#step-text) after the body. |
 | `lpTab` | no | Layouts guide only: the LAYOUT panel tab the step turns to (`sidebar`, `tune`, `visuals` or `layouts`). |
+| `visQ` | no | VISUALS guide only: the group the card opens (a `VIS_KEYS` key). Its spots are that group or its charts. |
+| `need` | no | VISUALS guide only: what must be on screen for the card to show, any of `'pro'`, `'forza'` (a Forza game mode), `'dna'` (a DNA link) and `'cg'` (RIDE HEIGHT → CG). Its chips may be PRO when it needs `'pro'`. Bodies stay within 390 characters (`tests-docs.js`). |
 | `glossary` | no | Array of `GLOSSARY` ids, rendered as TERMS chips that open the glossary at that entry. Keep it to three at most, and only entries whose `tier` is at or below the guide's tier, so a chip never opens a term the reader can't see yet. |
 | `focus` | yes (may be `null`) | Array of zone keys to spotlight. `null` = info step, nothing spotlit. |
 | `spot` | no | Array of part ids to light inside the focused zones: `HIDE_ITEMS` ids (`arb.bias`, `out.card.springs`, `bar.response`) or `SPOT_MARKS` ids (`tb.share`, `bal.tip`, `garage.save`). Each must sit in a zone the step focuses (the balance guide: `balance-bar`) and render in the guide's tier (the Layouts guide: INT's); ids that don't render right now (another mode, layout or game) are skipped. List the most important first. See [Spots](#spots-single-controls-cards-and-bar-parts). |
@@ -374,7 +399,7 @@ Welcome card and live in the glossary.
 | 1 | Welcome — Intermediate Mode | — | | | Sections, the jump bar's chips, RESET on a header (twice), collapse / expand all under ⋯; TERMS chips for Hz, ζ and roll stiffness. |
 | 2 | Chassis & Build | `chassis`, `build` | `chassis.layout` / `.weight` / `.frontBias` / `.tyres` / `.cgSource`, `build.type` | | Layout / weight / bias in CHASSIS; CG height source; what Build Type steers. `bng` drops Forza's screen and the diff type. |
 | 3 | ARB Stiffness & Balance Mode | `arb` | `arb.mode` / `.basic` / `.roll` / `.share` / `.manF` / `.manR` / `.balMode` / `.neutralMethod` | | Stiffness modes AUTO / BASIC / ROLL ° / SHARE % / MAN; WEIGHT / NEUTRAL split. |
-| 4 | ARB Bias & Visuals | `arb`, `visuals` | `arb.bias`, `visuals.q.lean` | | ARB Bias; WHICH WAY WILL IT LEAN? in VISUALS, with the roll split and ARB track under it. |
+| 4 | ARB Bias | `arb` | `arb.bias` | | ARB Bias; WHICH WAY WILL IT LEAN? in VISUALS shows where it leaves the balance. |
 | 5 | Ride Ref & Rear Hz | `feel` | `ride.ref` / `.hzMode` / `.targetSpeed` / `.hzMult` / `.hzMan` | | RIDE REF.; RIDE BALANCE MULTIPLIER / FLAT RIDE / INDEPENDENT / SHARED. |
 | 6 | Dampers | `damping` | `dampers.reboundZeta` / `.bumpRatio` / `.bias` | | Rebound ζ, Bump Ratio, Damping Bias and DAMP in the ENTRY lane. |
 | 7 | Audit with LANDING | `damping` | `dampers.bumpMode` / `.landing` / `.table` | | The Catch row reads the drop your bump already absorbs; LANDING (which opens on that drop) works back from a target drop to the ζ it needs. ⚠ MAX or far above your bump points at the springs; returning to BUMP RATIO keeps the bump in force, so reset Drop first. Absent note until LANDING is picked (it needs RIDE HEIGHT → CG). No `bng`: nothing in it is Forza-only. |
@@ -383,7 +408,7 @@ Welcome card and live in the glossary.
 | 10 | Differential | `drivetrain` | `drive.diffType` / `.exit` / `.entry` | | Horizon's diff types (Sport is accel-only), then EXIT (GRIP ↔ LOOSE) and ENTRY (STABLE ↔ LOOSE); right = more rotation; DIFF in the lanes follows. One step for every game: the type sentence names Horizon, so Motorsport and BeamNG need no skip. |
 | 11 | AWD Centre Diff | `drivetrain`, `output` | `drive.powerSplit` / `.frontExit`, `out.diff.recCenter`, `out.card.center` | open | POWER SPLIT, CENTRE SPLIT recommendation and → USE, FRONT AXLE EXIT. Skipped unless the layout is AWD; on a Sport diff the absent note says to pick another Diff Type. |
 | 12 | Reading the Figures | `output` | `out.card.springs` / `.dampers` / `.suspF` / `.suspR` | close | The smaller figures beside each value, which the solver worked out (AUTO leaves out what only repeats a setting); each card's header and balance line; FIGURES in the LAYOUT panel. `bng` drops the balance line, which BeamNG's cards don't have. |
-| 13 | VISUALS | `visuals` | `visuals.q.lean` / `.ride` / `.bottom` | | The VISUALS view (a tab on a phone): its question groups, each header stating its answer; fold a group, or PIN it. |
+| 13 | VISUALS | `visuals` | `vis.guide` | | The VISUALS view (a tab on a phone): its question groups, each header stating its answer; its ? GUIDE (the [VISUALS guide](#visuals-guide)) explains each question and chart. |
 | 14 | Handling Balance Bar | `balance-bar` | `bar.head` / `.main` / `.legend` | close | The three-phase headline in words; the CAR tick, SPR, ARB and ALIGN, the MID tick; tap for the rows. |
 | 15 | Entry & Exit Lanes | `balance-bar` | `bar.lanes` | close | The ENTRY / EXIT lanes INT adds, off MID, toe included; where each ends is that phase. |
 | 16 | Make It Yours | `toolbar` | `tb.layout` | | LAYOUT… under ⋯ (or ✎ on the jump bar): what shows, order, MY CONTROLS, HOLD; per level and game; points to the panel's own ? GUIDE (the [Layouts guide](#layouts-guide)). Holds ⋯ open. |
@@ -404,7 +429,7 @@ Welcome card and live in the glossary.
 | 9 | Manual Differential | `drivetrain` | `drive.diffMode` / `.splitMode` and the seven `drive.man*` | | MANUAL lock % fields (AWD adds front, rear and Centre Split); Split Mode's SOLVE EXIT in AUTO. Absent note until the diff is MANUAL. |
 | 10 | Handling Balance Expanded | `balance-bar` | `bal.tip` / `.rows`, `bar.phase` | | Opens the expanded panel. Grip-margin % by phase (ENTRY / MID / EXIT) and what each phase adds; tips. |
 | 11 | Mech Balance & Response | `balance-bar` | `bar.mechHead` / `.mechStrip` / `.response` | | The MECH BALANCE strip (NAT, CUR, TGT on the 0–1 scale) and RESPONSE. |
-| 12 | Load Transfer | `visuals` | `visuals.q.grip` | | WHERE IS THE GRIP GOING?: LOAD TRANSFER (FRONT TAKES vs weight at 1 g) and GRIP USE (which axle runs out first, by phase). |
+| 12 | Where the Grip Goes | `visuals` | `visuals.q.grip`, `vis.guide` | | WHERE IS THE GRIP GOING?, the question PRO adds to VISUALS; the VISUALS ? GUIDE explains its charts. |
 | 13 | Tune Check | `toolbar` | `tbCheck` | | CHECK (DECODE / MEASURE). Was Output Panel & Tune Check, which repeated SHARE and RESET. |
 | 14 | Vehicle DNA | `toolbar` | `tbDna` | | DNA's handling targets, APPLY (once, undoable), MY DNA. |
 
@@ -435,6 +460,30 @@ turns to. The spots are `SPOT_MARKS` on the panel's parts.
 | 4 | HOLD | `layout` | `lp.hold` | SIDEBAR | What HOLD keeps and through what; the HELD tag and the bar; the line after a load, LOAD ALL and ⚠; HOLD ALL HIDDEN. |
 | 5 | Results & Figures | `layout` | `lp.figs` | TUNE | Card order and hiding; FIGURES AUTO / ON / OFF; the VISUALS tab. |
 | 6 | Saving Layouts | `layout` | `lp.saved` | LAYOUTS | USED FOR, + NEW, DUPLICATE, renaming, EXPORT ALL / IMPORT. |
+
+### VISUALS <!--@tutorial visuals-->
+
+Every card focuses `visuals`; `visQ` names the group it opens and `need` what it waits for (see
+[VISUALS guide](#visuals-guide)). The spots are the groups' and charts' `HIDE_ITEMS` ids.
+
+| # | Title | Opens | Spots | Needs | Covers |
+|---|---|---|---|---|---|
+| 1 | VISUALS | — | — | — | What a header is (question, answer); sections open their questions; fold, PIN, ⓘ. |
+| 2 | DNA MATCH | `visDna` | `visuals.dna` | pro, dna | TARGET, NOW, ✓ / ≠, MODE; the answer; APPLY again. |
+| 3 | Which Way Will It Lean? | `visLean` | `visuals.q.lean` | — | The answer is the bar's MID figure; springs and bars split roll stiffness. |
+| 4 | ROLL SPLIT | `visLean` | `visuals.q.lean.split` | — | The divide; springs solid, bars light; NAT and target ticks; the footer. |
+| 5 | ARB Track & Rings | `visLean` | `visuals.q.lean.arb` | — | Rows on one scale; amber near the limit; the ghost rings. |
+| 6 | Where Is the Grip Going? | `visGrip` | `visuals.q.grip` | pro | Which axle runs out first; phases; BRAKES and DRIVETRAIN; amber on a lift. |
+| 7 | LOAD TRANSFER | `visGrip` | `visuals.q.grip.wheels`, `visuals.q.grip.table` | pro | Bar length = wheel load; LIFT; FRONT TAKES and its colours; SPR+ARB vs GEOMETRY. |
+| 8 | GRIP USE | `visGrip` | `visuals.q.grip.use`, `visuals.q.grip.notes` | pro | Meters, the amber 5%, LIMIT, the verdict; hatching and pitch on ENTRY / EXIT. |
+| 9 | How Does It Ride? | `visRide` | `visuals.q.ride` | — | Settle time from DYNAMICS; BUMP > REB. |
+| 10 | Hz & Damping Tracks | `visRide` | `visuals.q.ride.hz`, `visuals.q.ride.damp` | — | RIDE Hz bands and ratio; REBOUND / BUMP ζ on one scale; whose rings these are. |
+| 11 | DYNAMICS | `visRide` | `visuals.q.ride.dynamics` | — | Settle line and band; neutral ring; CYCLE 2; ROLL. |
+| 12 | Will It Bottom Out? | `visBottom` | `visuals.q.bottom` | — | Sag and landing; the answer's grades; the RIDE HEIGHT → CG gate. |
+| 13 | SAG vs LOAD | `visBottom` | `visuals.q.bottom.sag` | cg | Ride-height line; vertical and outside-wheel lines; the risk grades. |
+| 14 | LANDING | `visBottom` | `visuals.q.bottom.landing` | cg | BUMP STOPS line; peak ring; the drop the bump catches. |
+| 15 | Is the Tyre Flat? | `visTyre` | `visuals.q.tyre` | forza | ON TARGET within 0.25°; amber at a limit. |
+| 16 | Camber & Ranges | `visTyre` | `visuals.q.tyre.camber`, `visuals.q.tyre.strips` | forza | CAMBER vs ROLL dot and target; RANGES band, AUTO ring, value dot. |
 
 ---
 
@@ -536,9 +585,9 @@ In BeamNG (`bng`):
 
 > Stiffness Mode sets the total bar stiffness: AUTO, BASIC, ROLL °, SHARE % or MAN (front and rear typed directly, which hides Balance Mode and ARB Bias). Balance Mode splits it front to rear: WEIGHT follows the weight split; NEUTRAL works from the springs, by CANCEL or EQUAL ROLL.
 
-#### 4. ARB Bias & Visuals
+#### 4. ARB Bias
 
-> ARB Bias nudges that split: toward FRONT HEAVY for more understeer and stability, toward REAR HEAVY for more rotation. VISUALS (in the header) answers WHICH WAY WILL IT LEAN? from the balance bar, with the roll split, body roll and bar stiffness that set it.
+> ARB Bias nudges that split: toward FRONT HEAVY for more understeer and stability, toward REAR HEAVY for more rotation. VISUALS' WHICH WAY WILL IT LEAN? shows where the split leaves the balance.
 
 #### 5. Ride Ref & Rear Hz
 
@@ -594,7 +643,7 @@ In BeamNG (`bng`):
 
 #### 13. VISUALS
 
-> VISUALS (in the header; a tab on a phone) asks what a tune does: which way it leans, how it rides and settles, whether it bottoms out, and in Forza whether the tyre sits flat. Each header states its answer; the section you edit opens the questions it changes. Tap a header to fold it, or PIN it.
+> VISUALS (in the header; a tab on a phone) asks what a tune does: which way it leans, how it rides and settles, whether it bottoms out, and in Forza whether the tyre sits flat. Each header states its answer, and the section you edit opens the questions it changes. Its ? GUIDE walks through each question and chart.
 
 #### 14. Handling Balance Bar
 
@@ -686,9 +735,9 @@ In BeamNG (`bng`):
 
 > MECH BALANCE reads balance on a 0–1 scale, the rear's share of roll stiffness: NAT the car on its own, CUR the current setup, TGT your target while something solves toward it. RESPONSE rates how quickly the car reacts to steering, PLANTED to REACTIVE.
 
-#### 12. Load Transfer
+#### 12. Where the Grip Goes
 
-> WHERE IS THE GRIP GOING? in VISUALS answers which axle runs out of grip first, and what the other has spare, in the phase you pick. LOAD TRANSFER shows the loads behind it at 1 g cornering: FRONT TAKES is the front's share of the transfer against the weight split. GRIP USE shows each axle's share in use.
+> PRO adds WHERE IS THE GRIP GOING? to VISUALS: which axle runs out of grip first, and what the other has spare, in the phase you pick. Its LOAD TRANSFER and GRIP USE charts take some reading; the VISUALS ? GUIDE explains them.
 
 #### 13. Tune Check
 
@@ -750,6 +799,71 @@ In BeamNG (`bng`):
 
 > USED FOR picks the layout each level and game uses. + NEW starts a blank one and DUPLICATE copies any layout; names edit in place. ↓ EXPORT ALL saves them to a file, and ↑ IMPORT… adds a file's layouts beside yours.
 
+### VISUALS <!--@steptext visuals-->
+
+#### 1. VISUALS
+
+> Each header in VISUALS is a tuning question with its answer on the right, so a folded column still reads as a list of answers. Outside this guide, opening a sidebar section opens the questions it changes; tap a header to fold it, or PIN it to keep it as you set it. Each ⓘ says how its answer is read. These cards go through every question and chart.
+
+#### 2. DNA MATCH
+
+> While a Vehicle DNA is linked, this table lists each axis: TARGET is what the DNA set at APPLY, NOW is the tune today. A green ✓ is unchanged and an amber ≠ has drifted; NOW reads MODE when that control left the mode the DNA set. The answer reads ALL MATCH or how many changed. APPLY the DNA again to bring them back, or keep the changes on purpose.
+
+#### 3. Which Way Will It Lean?
+
+> The answer is the balance bar's MID figure: NEUTRAL, or PUSH (understeer) or LOOSE (oversteer) and how far. Springs and bars move it from the car's own balance by how they split roll stiffness front to rear, which the two charts here draw. A stiffer front end pushes more; a stiffer rear loosens it.
+
+#### 4. ROLL SPLIT
+
+> The bar is the car's roll stiffness, front on the left, rear on the right, split at the divide. Each end is solid for springs and light for the bar. The grey tick is natural balance, the green one your Balance Target: a divide right of green is more front stiffness than targeted, toward understeer. Under it: body roll at 1 g, and the springs' and bars' shares.
+
+#### 5. ARB Track & Rings
+
+> Front and rear bars as rows on one scale: the dot is the bar, the figure its setting, amber near the game's limit. The hollow rings mark where the axle Ride Reference doesn't fix would need its bar for natural balance (grey) or your target (green). ARB Stiffness and ARB Bias move the dots toward them.
+
+#### 6. Where Is the Grip Going?
+
+> Which axle runs out of grip first at the limit, and how much the other has spare, in the phase you pick: MID corner, ENTRY under braking or EXIT under power. Outside this guide, opening BRAKES turns it to ENTRY and DRIVETRAIN to EXIT. The answer goes amber when an inner wheel lifts.
+
+#### 7. LOAD TRANSFER
+
+> The four wheels in a left turn: each bar's length is that wheel's load, so weight moving outward reads at a glance, and LIFT marks an inner wheel off the ground. FRONT TAKES is the front's share of the transfer beside its weight share: blue when more (toward understeer), orange when less. In the table, SPR+ARB is the part springs and bars move; GEOMETRY is fixed.
+
+#### 8. GRIP USE
+
+> One meter per axle: the share of its grip in use when the car reaches its limit, the last 5% amber. LIMIT marks the axle that runs out first, and the verdict says what that does: front first understeers, rear first oversteers. On ENTRY and EXIT the hatched part is braking or drive, and pitch is included, unlike the balance bar's. Bars, springs, brake bias and diff move it.
+
+#### 9. How Does It Ride?
+
+> The answer is how long the slower axle takes to settle after one bump, read off DYNAMICS. BUMP > REB is added, in amber, when bump damping is set above rebound, which is unusual. Stiffer springs ride harsher and bounce faster; more rebound damping settles it sooner, up to a point.
+
+#### 10. Hz & Damping Tracks
+
+> RIDE Hz is each axle's spring stiffness as a frequency, banded SOFT to RACE, with the rear-to-front ratio in its header. REBOUND ζ and BUMP ζ are the damping as a share of critical, on one shared scale, with each axle's rebound ringed on the bump row. The rings on RIDE Hz belong to the lean question: where the other axle would sit for natural balance or your target.
+
+#### 11. DYNAMICS
+
+> Each axle's trace after one bump, settling back to ride height. The dashed line is the settle time, the last moment the trace leaves the ±10% band; the ring is its first crossing of ride height. CYCLE 2 is how high the second bounce starts, as a share of the first. ROLL shows the same with the bars' stiffness added and no damping of their own.
+
+#### 12. Will It Bottom Out?
+
+> Whether the suspension runs out of travel: under load and cornering (SAG vs LOAD), and landing a drop (LANDING). The answer gives the worse axle's risk, LOW RISK up to BOTTOMS, or LANDING INTO STOPS. Both charts need ride heights: without CHASSIS → CG Height Source RIDE HEIGHT the group says where to turn it on.
+
+#### 13. SAG vs LOAD
+
+> Compression against load in g, per axle. The dashed line is the ride height: past it the suspension bottoms. The solid line is straight-down load, ringed at 1 g; the short-dashed one is the outside wheel in a corner. The title grades each axle LOW, MED, HIGH or BOTTOMED. Stiffer springs or more ride height push the bottom-out points out.
+
+#### 14. LANDING
+
+> The car lands from a drop: each trace is an axle's compression after touchdown, against the BUMP STOPS line at 100% of its travel. The ring is the peak, amber past the line. The drop is the one your bump damping catches on the Ride Reference axle (SHARED: their average), so that axle sits on or near the line. Watch the other: more bump damping or ride height on it keeps it under.
+
+#### 15. Is the Tyre Flat?
+
+> Whether the outside tyre sits flat as the body rolls. The answer reads ON TARGET when both axles' camber at the tune's roll is within 0.25° of the build's target, else the worse axle and how far off; it goes amber when a value is held at its limit. ALIGNMENT sets it.
+
+#### 16. Camber & Ranges
+
+> CAMBER vs ROLL draws each axle's camber as the body rolls: the dot is the tune's roll and the dashed line the target, so a dot on its line is a flat tyre. RANGES puts each alignment value on its span: grey is where AUTO recommends, the ring AUTO's value, the dot yours, amber when held at a limit.
 ### Around the guides <!--@steptext flow-->
 
 The text the tutorial flow shows outside the `TUTORIALS` steps. `{…}` stands for a
