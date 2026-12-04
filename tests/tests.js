@@ -1123,7 +1123,7 @@ console.log('\nmirror vs app (reads index.html)');
     'balancedZetas,forceZetas,impliedZeta,DAMP_BAL_MODE_DEC,migrateDampBalMode,' +
     'peakCompressionFactor,landingTravel,landingCatchDrop,landingBumpZeta,landingPeakOf,landingStrokeOf,landingWindowOf,landingTraceOf,computeOscillation,cycleResidual,landingRef,clampLandingPct,landingSeedPct,bumpAnchorOf,seedKeep,switchSeed,holdSeed,printSeeded,printedTuneKey,springUnit,holdHzMult,hzStopDir,settleRefHz,LANDING_PCT_MIN,LANDING_PCT_MAX,LANDING_ZETA_MIN,LANDING_ZETA_MAX,' +
     'BUMP_STOP_ZONE,floorDampPair,splitDampZetas,catchZetas,casterSteerCamber,CASTER_REF_STEER,' +
-    'recommendedCenterOf,exitSplitOf,phaseRsOf,phaseTermsAt,EXIT_G,massText,landingDropOf,landingAxesOf};'
+    'recommendedCenterOf,exitSplitOf,phaseRsOf,phaseTermsAt,EXIT_G,massText,landingDropOf,landingAxesOf,mixHex,splitFR};'
   )();
 
   // Structural equality with a relative numeric tolerance. Objects are compared over the
@@ -1240,6 +1240,14 @@ console.log('\nmirror vs app (reads index.html)');
     assertEq('answer: sagRiskOf(0.8) is HIGH', V.sagRiskOf(0.8)[0], 'HIGH');
     assertEq('answer: sagRiskOf(1.0) is BOTTOMED', V.sagRiskOf(1.0)[0], 'BOTTOMED');
   }
+
+  // VisTrack's zone bands are drawn solid, each colour mixed toward the track's #1e293b, rather than
+  // at 0.28 opacity, where they could not be told apart.
+  assertEq('mixHex: halfway black to white is #808080 (round half up)', A.mixHex('#000000', '#ffffff', 0.5), '#808080');
+  assertEq('mixHex: t = 0 is the first colour', A.mixHex('#72829a', '#1e293b', 0), '#72829a');
+  assertEq('mixHex: t = 1 is the second colour', A.mixHex('#72829a', '#1e293b', 1), '#1e293b');
+  assertEq('splitFR: a rear fraction prints as the divide does', A.splitFR(0.52), 'F 48 · R 52');
+  assertEq('splitFR: clamps outside 0..1', A.splitFR(1.2), 'F 0 · R 100');
 
   // The LANDING chart and WILL IT BOTTOM OUT?'s answer read one drop and one set of axles, so the
   // two cannot quote different peaks. Outside LANDING the drop is what the bump catches on the RIDE

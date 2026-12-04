@@ -36,6 +36,12 @@ Pins carry over once through `repairVisUI`, which marks the stored value `v: 2`:
 `visGrip` are both old and new keys, and without the mark a new ride pin would be mapped to lean and
 ride again on every load. The design is `docs/superpowers/specs/2026-12-04-visuals-rebuild-design.md`.
 
+Two presentation fixes rode along. The tracks' zone bands were drawn at opacity 0.28, so SOFT, ROAD,
+FIRM and RACE blurred together on the dark card; they are now solid, each colour mixed toward the
+card by `VIS_BAND_MIX` (`mixHex`). And ROLL SPLIT's footer printed NAT and the target as bare rear
+fractions (`nat 0.52`) under a header that prints the divide as `F 48 · R 52`; both now use the
+header's form (`splitFR`), so a tick and the divide read in the same units.
+
 ## Fixed — LOAD TRANSFER printed every imperial load about 4.9× low
 
 LOAD TRANSFER's figures are kg from `loadTransferOf`. In lb they went through `dispMass`, which

@@ -284,6 +284,14 @@ const C_TAG='#94a3b8';  // neutral category tag (ROAD, FIRM, MED…)
 // Sequential grey ramp for ordered categories (soft → stiff, low → high). No good/bad meaning.
 // Its first step is T_FAINT's value (defined below): the ramp labels text too (SOFT, BOUNCY, OFF).
 const CAT_RAMP=['#72829a','#94a3b8','#cbd5e1','#e2e8f0'];
+// Mixes hex colour a toward b by t (0 = a, 1 = b), each channel rounded half up. VisTrack draws its
+// zone bands solid, mixed toward the track (VIS_BAND_MIX), where 0.28 opacity left them unreadable.
+const mixHex=(a,b,t)=>'#'+[1,3,5].map(i=>{
+  const x=parseInt(a.slice(i,i+2),16),y=parseInt(b.slice(i,i+2),16);
+  return Math.floor(x+(y-x)*t+0.5).toString(16).padStart(2,'0');
+}).join('');
+// A rear share (0..1) printed the way ROLL SPLIT prints its divide: F nn · R nn.
+const splitFR=r=>{const rr=Math.min(1,Math.max(0,r));return`F ${Math.round((1-rr)*100)} · R ${Math.round(rr*100)}`;};
 // Handling Balance lanes: the diff's identity colour (beside BRK green, DAMP violet, DRIVE lime).
 // Yellow rather than C_WARN's amber, so a diff chip doesn't read as a warning.
 const LANE_DIFF='#facc15';
@@ -6050,6 +6058,9 @@ const visDnaAnswer=rows=>{
 // printed. Colours follow the SAG chart's COL_F / COL_R.
 const VIS_COL_F='#60a5fa',VIS_COL_R='#fb923c';
 const VIS_W=280,VIS_TX0=16,VIS_TX1=218; // track spans x 16..218; values right-aligned at 280
+// How far each zone band's colour is mixed toward the track's #1e293b: solid, readable steps of the
+// CAT_RAMP greys that still sit back from the dots and their figures.
+const VIS_BAND_MIX=0.55;
 const VIS_MONO='JetBrains Mono, monospace';
 
 // Ghost positions: where the DERIVED axle (the one the ride ref isn't) would sit for this
@@ -6083,7 +6094,7 @@ const VisTrack=({title,summary,summaryWarn,lo,hi,bands,rows,hint,hintTerm=null})
           const y=RY[i],col=i?VIS_COL_R:VIS_COL_F;
           return(<g key={i}>
             <rect x={VIS_TX0} y={y-2} width={VIS_TX1-VIS_TX0} height={4} fill="#1e293b"/>
-            {bands.map(([a,b,c],j)=><rect key={j} x={x(a)} y={y-2} width={Math.max(0,x(b)-x(a))} height={4} fill={c} opacity={0.28}/>)}
+            {bands.map(([a,b,c],j)=><rect key={j} x={x(a)} y={y-2} width={Math.max(0,x(b)-x(a))} height={4} fill={mixHex(c,'#1e293b',VIS_BAND_MIX)}/>)}
             <text x={0} y={y+3.5} fontSize={10} fill={col} fontFamily={VIS_MONO}>{i?'R':'F'}</text>
             {(r.ghosts||[]).map((g,j)=>g.v==null?null:
               <circle key={j} cx={x(g.v)} cy={y} r={3.6} fill="none" stroke={g.col} strokeWidth={1.3} opacity={0.85}/>)}
@@ -6117,7 +6128,7 @@ const VisRollSplit=({mechBal,natBal,target,rsSpF,rsAbF,rsSpR,rsAbR,rollDeg,rollC
       <div style={{display:'flex',alignItems:'center',gap:6,fontFamily:'var(--font-mono)',fontSize:10,marginBottom:1}}>
         <span style={{color:T_MUTED,letterSpacing:1.5}}>ROLL SPLIT</span>
         <Hint text="The car's front/rear share of roll stiffness: solid = springs, light = ARBs, grey tick = natural balance. Divide right of grey = more front stiffness (toward understeer), left = toward oversteer." term="ride-roll-damping"/>
-        <span style={{marginLeft:'auto',color:'#cbd5e1'}}>F {Math.round((1-rear)*100)} · R {Math.round(rear*100)}</span>
+        <span style={{marginLeft:'auto',color:'#cbd5e1'}}>{splitFR(rear)}</span>
       </div>
       <svg viewBox={`0 0 ${VIS_W} ${H}`} style={{width:'100%',height:'auto',display:'block'}}>
         <rect x={0} y={Y} width={fSpW} height={BH} fill={VIS_COL_F} opacity={0.85}/>
@@ -6129,8 +6140,8 @@ const VisRollSplit=({mechBal,natBal,target,rsSpF,rsAbF,rsSpR,rsAbR,rollDeg,rollC
         {showTgt&&tick(target,'#4ade80',1.8,'tgt')}
         <text x={0} y={H-14} fontSize={10} fill={rollClamped?C_WARN:'#94a3b8'} fontFamily={VIS_MONO}>roll {rollDeg.toFixed(2)}°{rollTarget!=null&&<tspan fill={T_MUTED}> / {rollTarget.toFixed(2)}</tspan>}</text>
         <text x={VIS_W/2} y={H-1} textAnchor="middle" fontSize={10} fontFamily={VIS_MONO}>
-          <tspan fill="#94a3b8">nat</tspan><tspan fill={T_MUTED}> {natBal!=null?natBal.toFixed(2):'—'}</tspan>
-          {showTgt&&<><tspan fill="#4ade80">  tgt</tspan><tspan fill={T_MUTED}> {target.toFixed(2)}</tspan></>}
+          <tspan fill="#94a3b8">nat</tspan><tspan fill={T_MUTED}> {natBal!=null?splitFR(natBal):'—'}</tspan>
+          {showTgt&&<><tspan fill="#4ade80">  tgt</tspan><tspan fill={T_MUTED}> {splitFR(target)}</tspan></>}
         </text>
         <text x={VIS_W} y={H-14} textAnchor="end" fontSize={10} fill="#94a3b8" fontFamily={VIS_MONO}>
           spr {Math.round(100-arbShare)} · arb {Math.round(arbShare)}%</text>

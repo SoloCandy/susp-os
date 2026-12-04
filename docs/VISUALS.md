@@ -192,10 +192,12 @@ One horizontal bar, front on the left and rear on the right.
   itself, so it draws nothing. It is not tier-gated, so INT, which has no control that
   sets a target, still sees one set earlier in PRO — see [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 - **Footer**, two lines so each label fits at 10 px. The first line has `roll` on the
-  left and `spr … arb` on the right; the second has `nat … tgt …` centred.
+  left and `spr … arb` on the right; the second has `nat F nn · R nn  tgt F nn · R nn` centred.
   - `roll X.XX°`: body roll at 1 g (`tune.rollDeg`, two decimals), amber when `tune.rollClamped`. In
     ROLL ARB mode it adds `/ rollTarget`.
-  - `nat … tgt …`: the two tick values printed. `tgt` is omitted when its tick is.
+  - `nat … tgt …`: the two tick values, printed in the header's `F nn · R nn` form (`splitFR`, the
+    same display-space rear fraction the divide uses), so they compare with the divide at a glance.
+    `tgt` is omitted when its tick is.
   - `spr N · arb M%`: springs vs ARBs as a share of total roll stiffness
     (`tune.arbShare`).
 
@@ -257,8 +259,9 @@ Ride frequency and damping per axle, then how each axle settles. Parts: `visuals
 
 ### The tracks (`VisSuspTracks` over `VisTrack`)
 
-The ARB track sits in the lean group, the other three here. Each track has two rows, F then R, on one shared scale. The zone bands are drawn at
-opacity 0.28, and a band's label is printed under the track when the band is at
+The ARB track sits in the lean group, the other three here. Each track has two rows, F then R, on one shared scale. The zone bands are drawn
+solid, each colour mixed toward the card's `#1e293b` by `VIS_BAND_MIX` (0.55, through `mixHex`)
+rather than faded with opacity, so adjacent bands stay told apart on any backdrop; a band's label is printed under the track when the band is at
 wide enough for the label (six units a character, plus four). The filled dot is the value; the printed number at the right
 edge is the same value in the unit the output card uses.
 
