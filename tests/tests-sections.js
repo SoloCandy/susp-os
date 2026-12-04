@@ -70,14 +70,15 @@ const M = new Function(
   'SEC_ZONE,SPOT_MARKS,spotZone,spotCss,TUTORIALS,DEF_TUT_PROGRESS,repairTutProgress,TUT_V1_TITLES,tutProgressFromV1,tutResumeStep,heldFields,holdWarnings,HOLD_DEPS,holdable,HIDE_BY_ID,' +
   'LAYOUT_GAMES,LAYOUT_MAX,LAYOUT_NAME_MAX,LAYOUT_FILE_KIND,LAYOUT_SECS,repairLayouts,legacyLayouts,importLayouts,hideIdApplies,' +
   'HIDE_OPTS,optOf,hideIdValid,OUT_ORDER_DEF,outFamily,OUT_FIGS,outFigShown,outFigApplies,outFigAutoFrom,repairFigs,MODE_INTENT,SPRING_SHARE_INTENT,MARKS_DEF,repairMarks,' +
-  'VIS_KEYS,VIS_HIDE_MIGRATE,VIS_PIN_MIGRATE,migrateVisHidden,repairVisUI,VIS_UI_DEF,mergeDefaults};'
+  'VIS_KEYS,VIS_HIDE_MIGRATE,VIS_PIN_MIGRATE,migrateVisHidden,repairVisUI,VIS_UI_DEF,mergeDefaults,visGuideShown,stepOver};'
 )();
 const { SECTION_VIS, HIDE_ITEMS, sectionKeysOf, sectionDefaults, sectionChanged, hiddenChangedIn, repairHidden,
         DEF_CH, DEF_FE, DEF_DR, SEC_ZONE, SPOT_MARKS, spotZone, spotCss, TUTORIALS,
         DEF_TUT_PROGRESS, repairTutProgress, TUT_V1_TITLES, tutProgressFromV1, tutResumeStep, heldFields, holdWarnings, HOLD_DEPS, holdable, HIDE_BY_ID,
         LAYOUT_GAMES, LAYOUT_MAX, LAYOUT_NAME_MAX, LAYOUT_FILE_KIND, LAYOUT_SECS, repairLayouts, legacyLayouts, importLayouts, hideIdApplies,
         HIDE_OPTS, optOf, hideIdValid, OUT_ORDER_DEF, outFamily, OUT_FIGS, outFigShown, outFigApplies, outFigAutoFrom, repairFigs, MODE_INTENT, SPRING_SHARE_INTENT, MARKS_DEF, repairMarks,
-        VIS_KEYS, VIS_HIDE_MIGRATE, VIS_PIN_MIGRATE, migrateVisHidden, repairVisUI, VIS_UI_DEF, mergeDefaults } = M;
+        VIS_KEYS, VIS_HIDE_MIGRATE, VIS_PIN_MIGRATE, migrateVisHidden, repairVisUI, VIS_UI_DEF, mergeDefaults,
+        visGuideShown, stepOver } = M;
 
 let pass = 0, fail = 0;
 const t = (name, fn) => {
@@ -325,10 +326,12 @@ t('each spot sits in a zone its step focuses (the balance guide: the bar)', () =
   eq(spotted.flatMap(s => s.spot.filter(id => !(s.g === 'balance' ? ['balance-bar'] : s.focus ?? []).includes(spotZone(id)))
     .map(id => `${s.g}/${s.title}: ${id} in ${spotZone(id)}`)), []);
 });
-// The Layouts guide opens from the LAYOUT panel, which INT and PRO have.
+// The Layouts guide opens from the LAYOUT panel, and the VISUALS guide from VISUALS: INT and PRO have both.
 t('a tier guide spots only what renders in its tier', () => {
-  const tierOf = g => g === 'layout' ? 'intermediate' : g;
-  eq(spotted.filter(s => s.g !== 'balance').flatMap(s => s.spot.filter(id => !tiersOf(id).includes(tierOf(s.g)))
+  // The VISUALS guide runs in INT and PRO; a card that needs PRO shows only there.
+  const tierOf = s => s.g === 'layout' ? 'intermediate'
+    : s.g === 'visuals' ? (s.need?.includes('pro') ? 'pro' : 'intermediate') : s.g;
+  eq(spotted.filter(s => s.g !== 'balance').flatMap(s => s.spot.filter(id => !tiersOf(id).includes(tierOf(s)))
     .map(id => `${s.g}/${s.title}: ${id}`)), []);
 });
 t('every balance-guide spot list holds something every tier renders', () => {
@@ -345,6 +348,33 @@ t('spotCss: lights every id and dims each focused zone, only where a spot is', (
     ok(css.includes(`[data-hid="${id}"]`) && css.includes(`[data-spot="${id}"]`), id);
   const dims = css.split('\n').filter(l => l.includes('opacity'));
   eq(dims.map(l => l.match(/^#zone-([\w-]+):has\(/)?.[1]), ['arb', 'visuals']);
+});
+
+section('visuals guide');
+const VG = TUTORIALS.visuals ?? [];
+const vgTitles = st => { const sh = visGuideShown(VG, st); return VG.filter((_, i) => sh[i]).map(s => s.title); };
+const INT_BEAM = { uiMode: 'intermediate', physMode: true, dnaLink: null, cg: false };
+const PRO_FORZA = { uiMode: 'pro', physMode: false, dnaLink: {}, cg: true };
+t('visuals guide: 16 cards, every one focuses visuals', () => {
+  eq(VG.length, 16);
+  eq(VG.filter(s => JSON.stringify(s.focus) !== '["visuals"]').map(s => s.title), []);
+});
+t('visuals guide: PRO Forza with DNA and CG sees all 16', () => eq(vgTitles(PRO_FORZA).length, 16));
+t('visuals guide: INT BeamNG, no DNA, no CG sees 8', () =>
+  eq(vgTitles(INT_BEAM), ['VISUALS', 'Which Way Will It Lean?', 'ROLL SPLIT', 'ARB Track & Rings',
+    'How Does It Ride?', 'Hz & Damping Tracks', 'DYNAMICS', 'Will It Bottom Out?']));
+t('visuals guide: CG on adds SAG vs LOAD and LANDING', () =>
+  eq(vgTitles({ ...INT_BEAM, cg: true }).slice(-2), ['SAG vs LOAD', 'LANDING']));
+t('visuals guide: DNA needs PRO as well as a link', () =>
+  eq(vgTitles({ ...INT_BEAM, dnaLink: {} }).includes('DNA MATCH'), false));
+t('visuals guide: every visQ is a VIS_KEYS key, and the step spots its own group', () =>
+  eq(VG.filter(s => s.visQ && (!VIS_KEYS.includes(s.visQ) || !s.spot?.every(id => id.startsWith(
+    { visDna: 'visuals.dna', visLean: 'visuals.q.lean', visGrip: 'visuals.q.grip', visRide: 'visuals.q.ride',
+      visBottom: 'visuals.q.bottom', visTyre: 'visuals.q.tyre' }[s.visQ])))).map(s => s.title), []));
+t('stepOver: skips hidden steps both ways, stays put at either end', () => {
+  const sh = [true, false, false, true, false];
+  eq(stepOver(sh, 0, 1), 3); eq(stepOver(sh, 3, -1), 0);
+  eq(stepOver(sh, 3, 1), 3); eq(stepOver(sh, 0, -1), 0);
 });
 
 section('tutorial resume points');

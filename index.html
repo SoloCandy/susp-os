@@ -10130,6 +10130,75 @@ const TUTORIALS={
      focus:['layout'],spot:['lp.saved'],lpTab:'layouts',
      body:'USED FOR picks the layout each level and game uses. + NEW starts a blank one and DUPLICATE copies any layout; names edit in place. ↓ EXPORT ALL saves them to a file, and ↑ IMPORT… adds a file\'s layouts beside yours.'},
   ],
+  // The VISUALS guide: opened only by VISUALS' ? GUIDE (openVisGuide). visQ is the group a card
+  // opens; need lists what must be on screen for the card to show (visGuideShown): 'pro', 'forza'
+  // (a Forza game mode), 'dna' (a DNA link) or 'cg' (RIDE HEIGHT → CG).
+  visuals:[
+    {title:'VISUALS',
+     focus:['visuals'],
+     body:'Each header in VISUALS is a tuning question with its answer on the right, so a folded column still reads as a list of answers. Opening a sidebar section opens the questions it changes; tap a header to fold it, or PIN it to keep it as you set it. Each ⓘ says how its answer is read. These cards go through every question and chart.',
+     glossary:['vis-lean']},
+    {title:'DNA MATCH',
+     focus:['visuals'],visQ:'visDna',spot:['visuals.dna'],need:['pro','dna'],
+     body:'While a Vehicle DNA is linked, this table lists each axis: TARGET is what the DNA set at APPLY, NOW is the tune today. A green ✓ is unchanged and an amber ≠ has drifted; NOW reads MODE when that control left the mode the DNA set. The answer reads ALL MATCH or how many changed. APPLY the DNA again to bring them back, or keep the changes on purpose.',
+     glossary:['dna-match']},
+    {title:'Which Way Will It Lean?',
+     focus:['visuals'],visQ:'visLean',spot:['visuals.q.lean'],
+     body:'The answer is the balance bar\'s MID figure: NEUTRAL, or PUSH (understeer) or LOOSE (oversteer) and how far. Springs and bars move it from the car\'s own balance by how they split roll stiffness front to rear, which the two charts here draw. A stiffer front end pushes more; a stiffer rear loosens it.',
+     glossary:['vis-lean']},
+    {title:'ROLL SPLIT',
+     focus:['visuals'],visQ:'visLean',spot:['visuals.q.lean.split'],
+     body:'The bar is the car\'s roll stiffness, front on the left, rear on the right, split at the divide. Each end is solid for springs and light for the bar. The grey tick is natural balance, the green one your Balance Target: a divide right of green is more front stiffness than targeted, toward understeer. Under it: body roll at 1 g, and the springs\' and bars\' shares.',
+     glossary:['ride-roll-damping']},
+    {title:'ARB Track & Rings',
+     focus:['visuals'],visQ:'visLean',spot:['visuals.q.lean.arb'],
+     body:'Front and rear bars as rows on one scale: the dot is the bar, the figure its setting, amber near the game\'s limit. The hollow rings mark where the axle Ride Reference doesn\'t fix would need its bar for natural balance (grey) or your target (green). ARB Stiffness and ARB Bias move the dots toward them.',
+     glossary:['ride-roll-damping','arb-bias']},
+    {title:'Where Is the Grip Going?',
+     focus:['visuals'],visQ:'visGrip',spot:['visuals.q.grip'],need:['pro'],
+     body:'Which axle runs out of grip first at the limit, and how much the other has spare, in the phase you pick: MID corner, ENTRY under braking or EXIT under power. Opening BRAKES turns it to ENTRY and DRIVETRAIN to EXIT. The answer goes amber when an inner wheel lifts.',
+     glossary:['vis-grip']},
+    {title:'LOAD TRANSFER',
+     focus:['visuals'],visQ:'visGrip',spot:['visuals.q.grip.wheels','visuals.q.grip.table'],need:['pro'],
+     body:'The four wheels in a left turn: each bar\'s length is that wheel\'s load, so weight moving outward reads at a glance, and LIFT marks an inner wheel off the ground. FRONT TAKES is the front\'s share of the transfer beside its weight share: blue when more (toward understeer), orange when less. In the table, SPR+ARB is the part springs and bars move; GEOMETRY is fixed.',
+     glossary:['load-transfer']},
+    {title:'GRIP USE',
+     focus:['visuals'],visQ:'visGrip',spot:['visuals.q.grip.use','visuals.q.grip.notes'],need:['pro'],
+     body:'One meter per axle: the share of its grip in use when the car reaches its limit, the last 5% amber. LIMIT marks the axle that runs out first, and the verdict says what that does: front first understeers, rear first oversteers. On ENTRY and EXIT the hatched part is braking or drive, and pitch is included, unlike the balance bar\'s. Bars, springs, brake bias and diff move it.',
+     glossary:['grip-use']},
+    {title:'How Does It Ride?',
+     focus:['visuals'],visQ:'visRide',spot:['visuals.q.ride'],
+     body:'The answer is how long the slower axle takes to settle after one bump, read off DYNAMICS. BUMP > REB is added, in amber, when bump damping is set above rebound, which is unusual. Stiffer springs ride harsher and bounce faster; more rebound damping settles it sooner, up to a point.',
+     glossary:['vis-ride']},
+    {title:'Hz & Damping Tracks',
+     focus:['visuals'],visQ:'visRide',spot:['visuals.q.ride.hz','visuals.q.ride.damp'],
+     body:'RIDE Hz is each axle\'s spring stiffness as a frequency, banded SOFT to RACE, with the rear-to-front ratio in its header. REBOUND ζ and BUMP ζ are the damping as a share of critical, on one shared scale, with each axle\'s rebound ringed on the bump row. The rings on RIDE Hz belong to the lean question: where the other axle would sit for natural balance or your target.',
+     glossary:['vis-ride']},
+    {title:'DYNAMICS',
+     focus:['visuals'],visQ:'visRide',spot:['visuals.q.ride.dynamics'],
+     body:'Each axle\'s trace after one bump, settling back to ride height. The dashed line is the settle time, the last moment the trace leaves the ±10% band; the ring is its first crossing of ride height. CYCLE 2 is how high the second bounce starts, as a share of the first. ROLL shows the same with the bars\' stiffness added and no damping of their own.',
+     glossary:['dynamics-chart']},
+    {title:'Will It Bottom Out?',
+     focus:['visuals'],visQ:'visBottom',spot:['visuals.q.bottom'],
+     body:'Whether the suspension runs out of travel: under load and cornering (SAG vs LOAD), and landing a drop (LANDING). The answer gives the worse axle\'s risk, LOW RISK up to BOTTOMS, or LANDING INTO STOPS. Both charts need ride heights: without CHASSIS → CG Height Source RIDE HEIGHT the group says where to turn it on.',
+     glossary:['vis-bottom','cg-source']},
+    {title:'SAG vs LOAD',
+     focus:['visuals'],visQ:'visBottom',spot:['visuals.q.bottom.sag'],need:['cg'],
+     body:'Compression against load in g, per axle. The dashed line is the ride height: past it the suspension bottoms. The solid line is straight-down load, ringed at 1 g; the short-dashed one is the outside wheel in a corner. The title grades each axle LOW, MED, HIGH or BOTTOMED. Stiffer springs or more ride height push the bottom-out points out.',
+     glossary:['sag-vs-load']},
+    {title:'LANDING',
+     focus:['visuals'],visQ:'visBottom',spot:['visuals.q.bottom.landing'],need:['cg'],
+     body:'The car lands from a drop: each trace is an axle\'s compression after touchdown, against the BUMP STOPS line at 100% of its travel. The ring is the peak, amber past the line. The drop is the one your bump damping catches on the Ride Reference axle, so that axle sits on the line; watch the other. More bump damping or ride height keeps it under.',
+     glossary:['landing']},
+    {title:'Is the Tyre Flat?',
+     focus:['visuals'],visQ:'visTyre',spot:['visuals.q.tyre'],need:['forza'],
+     body:'Whether the outside tyre sits flat as the body rolls. The answer reads ON TARGET when both axles\' camber at the tune\'s roll is within 0.25° of the build\'s target, else the worse axle and how far off; it goes amber when a value is held at its limit. ALIGNMENT sets it.',
+     glossary:['vis-tyre']},
+    {title:'Camber & Ranges',
+     focus:['visuals'],visQ:'visTyre',spot:['visuals.q.tyre.camber','visuals.q.tyre.strips'],need:['forza'],
+     body:'CAMBER vs ROLL draws each axle\'s camber as the body rolls: the dot is the tune\'s roll and the dashed line the target, so a dot on its line is a flat tyre. RANGES puts each alignment value on its span: grey is where AUTO recommends, the ring AUTO\'s value, the dot yours, amber when held at a limit.',
+     glossary:['vis-tyre','camber']},
+  ],
 };
 
 // The path a guide is running: the whole array, or only its quick:true steps (QUICK START on a
@@ -10143,6 +10212,15 @@ const TUT_END_NOTE={
   pro:'That\'s everything PRO adds. Reopen this guide any time with GUIDE, under ? in the header (⋯ on a phone).',
 };
 const tutSteps=(mode,quick)=>{const all=TUTORIALS[mode]??[];return quick?all.filter(x=>x.quick):all;};
+// Which VISUALS guide cards show: each one whose need list holds now. Worked out when the guide
+// opens, so the card count doesn't change under it.
+const visGuideShown=(steps,{uiMode,physMode,dnaLink,cg})=>{
+  const has={pro:uiMode==='pro',forza:!physMode,dna:!!dnaLink,cg:!!cg};
+  return steps.map(s=>(s.need??[]).every(n=>has[n]));
+};
+// The next shown step from i in direction dir (1 or -1), or i when there is none: NEXT and PREV
+// step over the cards a guide skips.
+const stepOver=(shown,i,dir)=>{for(let k=i+dir;k>=0&&k<shown.length;k+=dir)if(shown[k])return k;return i;};
 
 // Where each tier guide was left, for RESUME. suspos_tutorial_step_v1 held bare step indices,
 // so every step added or removed moved every later save (the Key Terms cards, then the spot
@@ -11177,10 +11255,7 @@ function App(){
     const sh=(TUTORIALS[m]??[]).map(x=>{try{return!x.skip?.({ch,fe,dr});}catch(e){return true;}});
     return{at:sh.slice(0,i).filter(Boolean).length+1,total:sh.filter(Boolean).length};
   };
-  const tutMove=dir=>setTutStep(s=>{
-    for(let i=s+dir;i>=0&&i<tutShown.length;i+=dir)if(tutShown[i])return i;
-    return s;
-  });
+  const tutMove=dir=>setTutStep(s=>stepOver(tutShown,s,dir));
   useEffect(()=>{
     if(!tutMode||tutShown[tutStep]!==false)return;
     const n=tutShown.findIndex((v,i)=>v&&i>tutStep);
