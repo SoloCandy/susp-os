@@ -62,6 +62,7 @@ const M = new Function(
   slice('const ownBumpBalMode=', '\n') + '\n' +
   slice('const hasBalTargetSolve=', '// rideStiffness now stores') + '\n' +
   slice('const DIFF_TYPE_DEC=', '// Community-estimated scale factors') + '\n' + // diffTypesOf, diffTypeOf
+  slice('const mergeDefaults=', '// Storage-full tracking') + '\n' +
   slice('const DEF_CH=', '// ── Section visibility') + '\n' +
   slice('// ── Section visibility', '// Every preset authors damping') + '\n' +
   slice('const TUTORIALS={', '// Standalone reference') +
@@ -69,14 +70,14 @@ const M = new Function(
   'SEC_ZONE,SPOT_MARKS,spotZone,spotCss,TUTORIALS,DEF_TUT_PROGRESS,repairTutProgress,TUT_V1_TITLES,tutProgressFromV1,tutResumeStep,heldFields,holdWarnings,HOLD_DEPS,holdable,HIDE_BY_ID,' +
   'LAYOUT_GAMES,LAYOUT_MAX,LAYOUT_NAME_MAX,LAYOUT_FILE_KIND,LAYOUT_SECS,repairLayouts,legacyLayouts,importLayouts,hideIdApplies,' +
   'HIDE_OPTS,optOf,hideIdValid,OUT_ORDER_DEF,outFamily,OUT_FIGS,outFigShown,outFigApplies,outFigAutoFrom,repairFigs,MODE_INTENT,SPRING_SHARE_INTENT,MARKS_DEF,repairMarks,' +
-  'VIS_KEYS,VIS_HIDE_MIGRATE,VIS_PIN_MIGRATE,migrateVisHidden,repairVisUI};'
+  'VIS_KEYS,VIS_HIDE_MIGRATE,VIS_PIN_MIGRATE,migrateVisHidden,repairVisUI,VIS_UI_DEF,mergeDefaults};'
 )();
 const { SECTION_VIS, HIDE_ITEMS, sectionKeysOf, sectionDefaults, sectionChanged, hiddenChangedIn, repairHidden,
         DEF_CH, DEF_FE, DEF_DR, SEC_ZONE, SPOT_MARKS, spotZone, spotCss, TUTORIALS,
         DEF_TUT_PROGRESS, repairTutProgress, TUT_V1_TITLES, tutProgressFromV1, tutResumeStep, heldFields, holdWarnings, HOLD_DEPS, holdable, HIDE_BY_ID,
         LAYOUT_GAMES, LAYOUT_MAX, LAYOUT_NAME_MAX, LAYOUT_FILE_KIND, LAYOUT_SECS, repairLayouts, legacyLayouts, importLayouts, hideIdApplies,
         HIDE_OPTS, optOf, hideIdValid, OUT_ORDER_DEF, outFamily, OUT_FIGS, outFigShown, outFigApplies, outFigAutoFrom, repairFigs, MODE_INTENT, SPRING_SHARE_INTENT, MARKS_DEF, repairMarks,
-        VIS_KEYS, VIS_HIDE_MIGRATE, VIS_PIN_MIGRATE, migrateVisHidden, repairVisUI } = M;
+        VIS_KEYS, VIS_HIDE_MIGRATE, VIS_PIN_MIGRATE, migrateVisHidden, repairVisUI, VIS_UI_DEF, mergeDefaults } = M;
 
 let pass = 0, fail = 0;
 const t = (name, fn) => {
@@ -736,6 +737,13 @@ t('migrateVisHidden: a hidden group becomes its parts; others pass through', () 
 t('every old pin key maps only to VIS_KEYS members', () => {
   for (const [k, v] of Object.entries(VIS_PIN_MIGRATE)) ok(v.length && v.every(n => VIS_KEYS.includes(n)), k);
 });
+t('suspos_visuals_ui_v1: a stored v1 value migrates through usePersist\'s default merge', () => {
+  // usePersist merges the stored value over its default before repairing it, so a default that
+  // carried v:2 stamped every v1 value as already migrated and its pins were never mapped.
+  eq(repairVisUI(mergeDefaults(VIS_UI_DEF, { dock: true, pins: ['visRide'] })).pins, ['visLean', 'visRide']);
+  eq(repairVisUI(VIS_UI_DEF), { v: 2, dock: false, pins: [] });
+});
+
 t('repairVisUI: v1 pins migrate once; v2 pins are kept as stored', () => {
   const a = repairVisUI({ dock: true, pins: ['visRide', 'visDynamics', 'junk'] });
   eq(a, { v: 2, dock: true, pins: ['visLean', 'visRide', 'visBottom'] });

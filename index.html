@@ -4803,6 +4803,9 @@ const VIS_PIN_MIGRATE={visDna:['visDna'],visRide:['visLean','visRide'],visDynami
 const migrateVisHidden=ids=>[...new Set(ids.flatMap(k=>VIS_HIDE_MIGRATE[k]??[k]))];
 // suspos_visuals_ui_v1. visRide and visGrip are both old and new keys, so a value is migrated only
 // while it lacks v:2; the repaired value carries it, so a new visRide pin is never mapped again.
+// No v here: usePersist merges the stored value over this default before repairVisUI runs, so a
+// v:2 default would mark every stored v1 value as migrated. repairVisUI adds v:2 itself.
+const VIS_UI_DEF={dock:false,pins:[]};
 const repairVisUI=v=>{
   const raw=Array.isArray(v?.pins)?v.pins:[];
   const pins=v?.v===2?raw:raw.flatMap(k=>VIS_PIN_MIGRATE[k]??[k]);
@@ -11401,7 +11404,7 @@ function App(){
   // last opened or touched, which picks the groups (VIS_FOR_SEC); session-only.
   // VIS_KEYS and repairVisUI are module-level (after HIDE_BY_ID): the repair also migrates the
   // per-mechanism groups' pins, once, marking the value v:2.
-  const[visUI,setVisUI]=usePersist('suspos_visuals_ui_v1',{v:2,dock:false,pins:[]},repairVisUI);
+  const[visUI,setVisUI]=usePersist('suspos_visuals_ui_v1',VIS_UI_DEF,repairVisUI);
   const[visView,setVisView]=useState(false);
   const[activeSec,setActiveSec]=useState(null);
   const visPinned=k=>visUI.pins.includes(k);
