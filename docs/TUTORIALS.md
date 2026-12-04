@@ -121,11 +121,12 @@ no resume, nothing saved. Opening it closes any other guide, the LAYOUT panel an
 and keeps VISUALS on screen, so pressing it from a tier guide's step leaves VISUALS where it was.
 
 - **Which cards.** Each card's `need` (below) says what must be on screen for it to show, and
-  `visGuideShown` works the list out once, when the guide opens: INT on BeamNG without RIDE
-  HEIGHT → CG sees 8 cards, PRO on Forza with a DNA link and RIDE HEIGHT → CG all 16. NEXT and
+  `visGuideShown` works the list out once, when the guide opens: INT skips the grip cards, BeamNG
+  the tyre cards, no DNA link DNA MATCH, and no RIDE HEIGHT → CG SAG vs LOAD and LANDING. NEXT and
   PREV step over the rest (`stepOver`, which the tier guides' `tutMove` uses too).
 - **Groups.** A card's `visQ` group opens when the card does, and the guide leaves section tracking
-  alone while it runs. Closing it puts every group back open or folded as it was before.
+  alone while it runs (so the cards that describe it say "outside this guide"). Closing it puts
+  every group back open or folded as it was before.
 - **Hidden parts and spots.** While it runs, VISUALS shows the groups and charts the layout hides,
   and each group and chart carries its `data-hid` (`LayoutCtx.visGuide`: `Hide` for the groups, a
   wrapper from `VisPart` for the charts), so every card has its part to point at. It is not `guideOn`: the sidebar keeps its layout order and HOLD
@@ -802,7 +803,7 @@ In BeamNG (`bng`):
 
 #### 1. VISUALS
 
-> Each header in VISUALS is a tuning question with its answer on the right, so a folded column still reads as a list of answers. Opening a sidebar section opens the questions it changes; tap a header to fold it, or PIN it to keep it as you set it. Each ⓘ says how its answer is read. These cards go through every question and chart.
+> Each header in VISUALS is a tuning question with its answer on the right, so a folded column still reads as a list of answers. Outside this guide, opening a sidebar section opens the questions it changes; tap a header to fold it, or PIN it to keep it as you set it. Each ⓘ says how its answer is read. These cards go through every question and chart.
 
 #### 2. DNA MATCH
 
@@ -822,7 +823,7 @@ In BeamNG (`bng`):
 
 #### 6. Where Is the Grip Going?
 
-> Which axle runs out of grip first at the limit, and how much the other has spare, in the phase you pick: MID corner, ENTRY under braking or EXIT under power. Opening BRAKES turns it to ENTRY and DRIVETRAIN to EXIT. The answer goes amber when an inner wheel lifts.
+> Which axle runs out of grip first at the limit, and how much the other has spare, in the phase you pick: MID corner, ENTRY under braking or EXIT under power. Outside this guide, opening BRAKES turns it to ENTRY and DRIVETRAIN to EXIT. The answer goes amber when an inner wheel lifts.
 
 #### 7. LOAD TRANSFER
 
@@ -854,7 +855,7 @@ In BeamNG (`bng`):
 
 #### 14. LANDING
 
-> The car lands from a drop: each trace is an axle's compression after touchdown, against the BUMP STOPS line at 100% of its travel. The ring is the peak, amber past the line. The drop is the one your bump damping catches on the Ride Reference axle, so that axle sits on the line; watch the other. More bump damping or ride height keeps it under.
+> The car lands from a drop: each trace is an axle's compression after touchdown, against the BUMP STOPS line at 100% of its travel. The ring is the peak, amber past the line. The drop is the one your bump damping catches on the Ride Reference axle (SHARED: their average), so that axle sits on or near the line. Watch the other: more bump damping or ride height on it keeps it under.
 
 #### 15. Is the Tyre Flat?
 

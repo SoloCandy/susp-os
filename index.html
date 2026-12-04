@@ -10141,7 +10141,7 @@ const TUTORIALS={
   visuals:[
     {title:'VISUALS',
      focus:['visuals'],
-     body:'Each header in VISUALS is a tuning question with its answer on the right, so a folded column still reads as a list of answers. Opening a sidebar section opens the questions it changes; tap a header to fold it, or PIN it to keep it as you set it. Each ⓘ says how its answer is read. These cards go through every question and chart.',
+     body:'Each header in VISUALS is a tuning question with its answer on the right, so a folded column still reads as a list of answers. Outside this guide, opening a sidebar section opens the questions it changes; tap a header to fold it, or PIN it to keep it as you set it. Each ⓘ says how its answer is read. These cards go through every question and chart.',
      glossary:['vis-lean']},
     {title:'DNA MATCH',
      focus:['visuals'],visQ:'visDna',spot:['visuals.dna'],need:['pro','dna'],
@@ -10161,7 +10161,7 @@ const TUTORIALS={
      glossary:['ride-roll-damping','arb-bias']},
     {title:'Where Is the Grip Going?',
      focus:['visuals'],visQ:'visGrip',spot:['visuals.q.grip'],need:['pro'],
-     body:'Which axle runs out of grip first at the limit, and how much the other has spare, in the phase you pick: MID corner, ENTRY under braking or EXIT under power. Opening BRAKES turns it to ENTRY and DRIVETRAIN to EXIT. The answer goes amber when an inner wheel lifts.',
+     body:'Which axle runs out of grip first at the limit, and how much the other has spare, in the phase you pick: MID corner, ENTRY under braking or EXIT under power. Outside this guide, opening BRAKES turns it to ENTRY and DRIVETRAIN to EXIT. The answer goes amber when an inner wheel lifts.',
      glossary:['vis-grip']},
     {title:'LOAD TRANSFER',
      focus:['visuals'],visQ:'visGrip',spot:['visuals.q.grip.wheels','visuals.q.grip.table'],need:['pro'],
@@ -10193,7 +10193,7 @@ const TUTORIALS={
      glossary:['sag-vs-load']},
     {title:'LANDING',
      focus:['visuals'],visQ:'visBottom',spot:['visuals.q.bottom.landing'],need:['cg'],
-     body:'The car lands from a drop: each trace is an axle\'s compression after touchdown, against the BUMP STOPS line at 100% of its travel. The ring is the peak, amber past the line. The drop is the one your bump damping catches on the Ride Reference axle, so that axle sits on the line; watch the other. More bump damping or ride height keeps it under.',
+     body:'The car lands from a drop: each trace is an axle\'s compression after touchdown, against the BUMP STOPS line at 100% of its travel. The ring is the peak, amber past the line. The drop is the one your bump damping catches on the Ride Reference axle (SHARED: their average), so that axle sits on or near the line. Watch the other: more bump damping or ride height on it keeps it under.',
      glossary:['landing']},
     {title:'Is the Tyre Flat?',
      focus:['visuals'],visQ:'visTyre',spot:['visuals.q.tyre'],need:['forza'],
@@ -12370,7 +12370,8 @@ function App(){
   },[visGuide]);
   // It closes with VISUALS, with another guide, the LAYOUT panel or the edit view, and on a change of
   // level or game (its card list was worked out for the old one).
-  useEffect(()=>{if(visGuide&&(!visShown||guideOn||layoutPanel||editing))setVisGuide(null);},[visShown,guideOn,layoutPanel,editing]); // eslint-disable-line
+  // On a phone the INPUTS and GARAGE tabs cover VISUALS without closing it (phoneCovered): that closes it too.
+  useEffect(()=>{if(visGuide&&(!visShown||phoneCovered||guideOn||layoutPanel||editing))setVisGuide(null);},[visShown,phoneCovered,guideOn,layoutPanel,editing]); // eslint-disable-line
   useEffect(()=>{setVisGuide(null);},[uiMode,fe.gameMode]);
   // Touching a control in a sidebar section makes it the active one too (opening it via tog does
   // already); the zone id names the section through SEC_ZONE.

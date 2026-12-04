@@ -378,6 +378,13 @@ t('tier guides point to the VISUALS guide, not explain it', () => {
   eq(byTitle('intermediate', 'ARB Bias & Visuals'), undefined);
   ok(byTitle('pro', 'Where the Grip Goes')?.spot.includes('vis.guide'));
 });
+// Review fixes: under RIDE REF. SHARED the LANDING drop is the axles' average, not one axle's; and the
+// section tracking sits out while the guide runs, so cards say so rather than invite a try.
+t('visuals guide: the LANDING card covers RIDE REF. SHARED', () =>
+  ok(/SHARED/.test(VG.find(s => s.title === 'LANDING')?.body ?? '')));
+t('visuals guide: cards that describe section tracking say it waits for the guide to close', () =>
+  eq(VG.filter(s => /opening (a sidebar section|BRAKES)/i.test(s.body) && !/(after|once|outside) this guide/i.test(s.body))
+    .map(s => s.title), []));
 t('stepOver: skips hidden steps both ways, stays put at either end', () => {
   const sh = [true, false, false, true, false];
   eq(stepOver(sh, 0, 1), 3); eq(stepOver(sh, 3, -1), 0);
