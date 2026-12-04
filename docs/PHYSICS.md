@@ -1573,7 +1573,7 @@ Hz) sag more; no separate spring-rate solve is needed since `solveSpring`
 already folds mass into Hz. Since compression scales linearly with vertical
 wheel load (mass cancels out the same way at any load factor, not just 1g),
 sag at load factor `n` is simply `n × sag_1g` — a straight line through the
-origin. This feeds the SAG vs LOAD group of the VISUALS card (INT/PRO mode,
+origin. This feeds the SAG vs LOAD chart under VISUALS' WILL IT BOTTOM OUT? (INT/PRO mode,
 CG Height Source set to RIDE HEIGHT; see [VISUALS.md](VISUALS.md#sag-vs-load)): an inline SVG plotting each axle's compression line
 against load (g) on the x-axis, with a dashed reference line at that axle's
 entered ride height — where the diagonal crosses the dashed line is the

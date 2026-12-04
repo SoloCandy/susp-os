@@ -79,8 +79,9 @@ zones, the settle band, and the ARB bands. The prose is not checked.
 | [WILL IT BOTTOM OUT?](#will-it-bottom-out) | `visBottom` | `visuals.q.bottom` | always; its charts need CHASSIS → CG Height Source RIDE HEIGHT (`ch.useRideHeightCG`), and without it one line says where to turn it on |
 | [IS THE TYRE FLAT ON THE ROAD?](#is-the-tyre-flat-on-the-road) | `visTyre` | `visuals.q.tyre` | a Forza game mode (`!physMode`) |
 
-Every group header is a `VisQHeader`: the question, then its **answer line** right-aligned, ▲/▼ and
-PIN. The answer shows open or folded, so a folded column reads as a list of answers; on a narrow
+Every group header is a `VisQHeader`: the question and an ⓘ that says how its answer is read and
+opens the group's `vis-*` glossary entry (DNA MATCH has none), then its **answer line**
+right-aligned, ▲/▼ and PIN. The answer shows open or folded, so a folded column reads as a list of answers; on a narrow
 column it wraps under the question whole. Inside a group each chart keeps its title as a
 `VisSub` row, with its ⓘ. The groups replaced per-mechanism ones (RIDE · ROLL · DAMPING, DYNAMICS,
 SAG vs LOAD, ALIGNMENT, LOAD TRANSFER, GRIP USE); see [HISTORY.md](HISTORY.md).
@@ -100,7 +101,7 @@ about four words and a figure; amber when the group has a warning.
 | bottom | SAG's risk (`sagRatioOf`, `sagRiskOf`) and the LANDING peaks (`landingDropOf`, `landingAxesOf`), worst first (`visBottomAnswer`) | `F BOTTOMS`, `LANDING INTO STOPS` (a peak rounding past 100%, or sag already in the stops), `R HIGH RISK`, `F MED RISK`, `LOW RISK`; the worse axle, front on a tie; `NEEDS RIDE HEIGHT` without ride heights | BOTTOMS, LANDING, HIGH |
 | tyre | CAMBER vs ROLL's `dyn` figures against `computeAlignment`'s target (`visTyreAnswer`) | `ON TARGET` within 0.25° on both axles, else the worse, `F 0.6° OFF` | any `align.limit` value |
 
-**Colours.** Front is blue and rear is orange throughout. The RIDE · ROLL · DAMPING
+**Colours.** Front is blue and rear is orange throughout. The ROLL SPLIT and the
 tracks and SAG vs LOAD use `#60a5fa` / `#fb923c` (`VIS_COL_F`/`VIS_COL_R`, which SAG's
 local `COL_F`/`COL_R` alias); DYNAMICS uses a lighter sky blue, `#38bdf8`, for the front
 trace. Grey `#94a3b8` means the chassis's **natural** balance and green `#4ade80` the
