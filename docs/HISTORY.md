@@ -11,6 +11,94 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Fixed — the other mode switches moved the tune they seeded from
+
+After the BUMP MODE seeds, a sweep of every button that seeds a control. Each rounded its seed to
+the slider's step, and the printed output sits on 0.1-click and whole-lb/in steps, so on a grid of
+144 tunes the switch moved a printed value in:
+
+| Switch | Rounded to | Moved |
+|---|---|---|
+| ARB AUTO → SHARE % | whole % | 132 |
+| ARB AUTO → BASIC | whole % | 129 |
+| ARB AUTO → ROLL ° | 0.01° | 120 |
+| Ride Balance MECH → MULTIPLIER, by a tier drop below PRO or CANCEL / NEUTRAL | 0.01 | 120 |
+| Rebound Mode CHARACTER → SETTLE TIME | 0.01 s | 112 |
+| Rebound Mode SETTLE TIME → CHARACTER | 0.1% | 12 |
+| Ride Balance → INDEPENDENT | 0.001 Hz | 6 |
+
+The MULTIPLIER button itself already used `holdHzMult`'s 0.0001 grid, which the tier drop and
+CANCEL paths had not picked up. Even that grid moved a bar under NEUTRAL (8.6 → 8.5), and it
+un-clamped a rear MECH had put on `HZ_MAX`: ×1.83333 → ×1.8333, 5.5 → 5.4999 Hz, a pound off the
+spring.
+
+Every one of these buttons now goes through `switchSeed`. A seed keeps the fewest decimals, from
+the slider's own step up to six, for which the tune solved with it prints the same springs, bars
+and dampers (`holdSeed`). Most read at the step or one past it; a few need five or six. The
+derived axle on a band stop rounds outward (`hzStopDir`). The ARB modes also changed source: they
+read the roll or share the bars gave, after click rounding, and BASIC's comment called its seed
+"approximate on purpose". Re-solving from that re-rounded a pair on a 0.05-click tie the other way
+(rear 9.9 → 9.8) even with the value unrounded. They now read the budget the split was solved
+against, `computeTune`'s new `arbBudget`, so the new mode re-solves the same pair. Clicking the
+mode already selected seeds nothing, as with BUMP MODE: re-clicking ROLL ° used to overwrite the
+target with the roll the bars reached.
+
+`tests.js` runs each switch across games, balance modes, ride references and Stiffness Modes and
+requires every printed value back. The cases that still move are structural, and recorded in
+KNOWN_ISSUES.md: a seed past its slider's range, ζ above 100% into SETTLE TIME, the ARB modes from
+MAN or under Ride Balance MECH / CO-SOLVE, MECH with a bar pinned, and INDEPENDENT under MECH on
+both.
+
+## Fixed — a VISUALS audit: ζ tracks, the LANDING view's drop, SAG's outside line
+
+An audit of every VISUALS group against the output cards, after a report that the LANDING view
+measured the same quantised bump differently in each BUMP MODE.
+
+**REBOUND ζ / BUMP ζ read the request, not the tune.** `VisSuspTracks` took `physics.zetaF` and
+friends, feelToPhysics' figures before CO-SOLVE's re-solve, BeamNG's spring snap and the scale into
+the click range, while DYNAMICS and the DAMPERS table read `tune.*`, worked back from the clicks. At
+200% rebound the tracks read 200 / 200 beside a card whose scaled clicks give 161 / 162. They read
+`tune.*` now, and CROSSED takes the table's 0.5-point margin.
+
+**The LANDING view measured against a stale drop.** Outside BUMP MODE → LANDING it used the stored
+`landingPct`: 75% on a fresh tune, whatever the bump. Entering LANDING re-seeded it (to 14% on the
+default car), so the same clicks read F 230% / R 129% in RATIO and 100% / 56% after one visit to
+LANDING. Outside LANDING the view now uses the drop the bump catches, `landingSeedPct`, the figure
+entering LANDING seeds, so it depends only on the dampers.
+
+**Switching into LANDING moved the tune a click.** `clampLandingPct` rounded to whole percent, and
+at 14% of ride height one percent is 7% of the drop: bump went 4.4 / 4.9 → 4.3 / 4.8, and back in
+RATIO Bump Ratio re-seeded 56 → 55. The seed also read the pre-CO-SOLVE rear Hz the solve doesn't
+use. `landingSeedPct` reads the solve's Hz and keeps five decimals; `clampLandingPct` clamps without
+rounding (the slider still steps whole). `tests.js` round-trips RATIO → LANDING across balance
+modes, ride references, CO-SOLVE and both games and requires identical clicks; a seed at the 10%
+floor is the one case it can't hold, recorded in KNOWN_ISSUES.md.
+
+**SAG vs LOAD's outside-wheel line was ~60% too steep.** It divided the axle's whole lateral load
+transfer by the spring-only wheel rate, but the bar's share and the roll-centre share never pass
+through the spring. It is the body roll's `rollDeg × track / 2` now: on the default car 26 mm per g
+at the front instead of 43, outside ≈1.85 g instead of ≈1.1 g. The docs' "the outside line usually
+bottoms first" went with it; on the default car the vertical one does.
+
+**SAG vs LOAD, smaller.** It required both tyre sizes to parse though it reads neither, a gate
+inherited from the ride-height CG estimate it arrived with; it needs RIDE HEIGHT → CG only now, as
+the LANDING view does. Its risk tags showed only while open, against VISUALS.md, and in the axle's
+colour, dropping the risk colours `riskOf` worked out: `F {risk} · R {risk}` shows open or
+collapsed, each risk in its own colour, and MED's yellow is `C_CAUTION` instead of a stray hex.
+
+The LANDING view's F / R legend sat on its BUMP STOPS label whenever the peaks were near 100%: inside
+LANDING always, and now outside it too. It moves beside the label in that case.
+
+**Switching RATIO → INDEPENDENT moved a click too, in about a quarter of switches.** The INDEPENDENT
+button read one axle's bump back (the ride-reference axle, SHARED's midpoint) and rounded it to
+whole percent: 114 of 432 switches tested moved a bump click, the default car's rear 4.9 → 4.8.
+RATIO's seed rounded Bump Ratio the same way, and from LANDING both read feelToPhysics' pre-CO-SOLVE
+anchor rather than the one computeTune re-solved. Both buttons now seed from `bumpAnchorOf`, the
+anchor the solve split, kept to 0.001 (`seedKeep`), and clicking the mode already on seeds nothing.
+`tests.js` runs RATIO → INDEPENDENT → LANDING → RATIO → … chains, 840 of them, and requires every
+click back. What still moves is recorded in KNOWN_ISSUES.md: seeds past a slider's range, and
+SYNC / HYBRID with a rebound at the settle split's 100% cap.
+
 ## Added — CYCLE 2 on the DYNAMICS chart, instead of a rebound + bump sum
 
 A rebound + bump sum ("cycle ζ", Σ) was proposed as a readout of how hard an axle damps

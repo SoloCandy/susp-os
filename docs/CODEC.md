@@ -30,12 +30,12 @@ future version might not carry.
 | 9 | fe | targetSpeed | raw number |
 | 10 | fe | gameMode | enum (`GAME_MODE_ENC/DEC`) — `beamng:2` appended; see note below |
 | 11 | fe | dampingMode | enum (`DAMPING_MODE_ENC/DEC`) |
-| 12 | fe | reboundZeta | raw number |
-| 13 | fe | bumpRatio | raw number |
-| 14 | fe | bumpZeta | raw number |
+| 12 | fe | reboundZeta | raw number — up to 6 decimals (rarely unrounded) when seeded by a mode switch (`switchSeed`) |
+| 13 | fe | bumpRatio | raw number — whole percent from the slider, up to 3 decimals when seeded by a BUMP MODE switch |
+| 14 | fe | bumpZeta | raw number — whole percent from the slider, up to 3 decimals when seeded by a BUMP MODE switch |
 | 15 | fe | arbMode | enum (`ARB_MODE_ENC/DEC`) |
-| 16 | fe | arbTargetRollMan | raw number |
-| 17 | fe | arbShareMan | raw number |
+| 16 | fe | arbTargetRollMan | raw number — up to 6 decimals (rarely unrounded) when seeded by a mode switch (`switchSeed`) |
+| 17 | fe | arbShareMan | raw number — up to 6 decimals (rarely unrounded) when seeded by a mode switch (`switchSeed`) |
 | 18 | ch | layout | enum (`LAYOUT_ENC/DEC`) — moved from `dr` group; see note below |
 | 19 | dr | buildType | enum (`BUILD_ENC/DEC`) |
 | 20 | dr | diffManual | bool |
@@ -49,8 +49,8 @@ future version might not carry.
 | 28 | dr | diffCenter | raw number |
 | 29 | dr | diffBiasEntry | raw number |
 | 30 | fe | rearHzMode | enum (`REAR_HZ_MODE_ENC/DEC`) |
-| 31 | fe | rearHzMan | raw number |
-| 32 | fe | rearHzMult | raw number |
+| 31 | fe | rearHzMan | raw number — up to 6 decimals (rarely unrounded) when seeded by a mode switch (`switchSeed`) |
+| 32 | fe | rearHzMult | raw number — up to 6 decimals (rarely unrounded) when seeded by a mode switch (`switchSeed`) |
 | 33 | fe | dampingBias | raw number |
 | 34 | tyre F | width | tyre sub-field, default 265 |
 | 35 | tyre R | width | tyre sub-field, default 265 |
@@ -67,14 +67,14 @@ future version might not carry.
 | 47 | fe | arbManR | raw number — **units depend on id 10**, see note |
 | 48 | fe | settleBias | raw number — **decode-only**, see semantic-change note below |
 | 49 | fe | settleMode | bool — **decode-only**, see semantic-change note below |
-| 50 | fe | settleTarget | raw number |
+| 50 | fe | settleTarget | raw number — up to 6 decimals (rarely unrounded) when seeded by a mode switch (`switchSeed`) |
 | 51 | fe | dampCharMode | enum (`{zeta:0,settle:1}`) |
 | 52 | dr | diffType | enum (`DIFF_TYPE_ENC/DEC`) |
 | 53 | fe | arbBalTargetMode | enum (`{natural:0,grip:1,range:2,abs:3,phase:4}`; a legacy `manual` also encodes as 0) — see note |
 | 54 | fe | arbBalDelta | raw number |
 | 55 | fe | springShareAuto | bool |
 | 56 | fe | arbSplitOpposite | bool |
-| 57 | fe | arbBasicMan | raw number |
+| 57 | fe | arbBasicMan | raw number — up to 6 decimals (rarely unrounded) when seeded by a mode switch (`switchSeed`) |
 | 58 | ch | motionRatioF | raw number |
 | 59 | ch | motionRatioR | raw number |
 | 60 | ch | useMeasuredNatBal | bool |
@@ -99,7 +99,7 @@ future version might not carry.
 | 81 | dr | brakeCentre | enum (`{rec:0,grip:1,entry:2}`, `BRAKE_CENTRE_DEC`) — PRO's BRAKES Centre |
 | 82 | dr | brakeDecel | raw number — the g GRIP's brake bias is solved at |
 | 83 | dr | brakeEntryTarget | raw number — ENTRY Centre's ENTRY BRK target, grip-margin %, + = looser |
-| 84 | fe | landingPct | raw number — BUMP MODE → LANDING's drop height, % of the RIDE REF. axle's ride height; a target that re-solves bump ζ, see note |
+| 84 | fe | landingPct | raw number — BUMP MODE → LANDING's drop height, % of the RIDE REF. axle's ride height; a target that re-solves bump ζ, see note. Whole percent from the slider, up to 5 decimals when seeded by switching into LANDING |
 | 85 | meta | carries | raw number — bitmask of the groups the sender ticked under INCLUDE (`CARRY_BIT`: ch 1, fe 2, dr 4); omitted when all three were. See note |
 | 86 | fe | bumpBalMode | enum (`BUMP_BAL_MODE_ENC/DEC`) — BUMP BALANCE; `same` (0, the default) follows the rebound's `dampBalMode`. See note |
 | 87 | fe | bumpDampingBias | raw number — Bump Bias, −50..+50, stored sign as id 33 (+ = FRONT); read only when id 86 is not `same` |

@@ -277,6 +277,7 @@ const {useState,useMemo,useRef,useEffect,useLayoutEffect,useReducer,useCallback}
 const C_OS='#f97316';   // oversteer / + balance (matches the MECH Δ colour)
 const C_US='#60a5fa';   // understeer / − balance
 const C_WARN='#f59e0b'; // warning, near a limit, clamped
+const C_CAUTION='#eab308'; // caution, a step short of C_WARN (SAG vs LOAD's MED risk)
 const C_ERR='#f87171';  // an error or a hard failure (bottomed out, bad input)
 const C_GOOD='#4ade80'; // in range, matched, target met
 const C_TAG='#94a3b8';  // neutral category tag (ROAD, FIRM, MED…)
@@ -1291,6 +1292,9 @@ const settleZetas=(rideRef,fHz,rHz,refZeta,biasMult)=>{
 // either direction, and the real quickest ±10% settle sits nearer ζ≈59%. Full derivation, the
 // error figures per ζ, and why the DYNAMICS chart measures its drawn curve instead of calling
 // this: docs/PHYSICS.md.
+// The Hz SETTLE TIME times its rebound on: the ride-reference axle, the two averaged under SHARED.
+// Pre-CO-SOLVE Hz (feelToPhysics's), which the back-solve and the CHARACTER → SETTLE TIME seed share.
+const settleRefHz=(rideRef,frontHz,rearHz)=>rideRef==='rear'?rearHz:rideRef==='shared'?(frontHz+rearHz)/2:frontHz;
 const settleTimeFromZeta=(zetaPct,hz)=>{
   if(zetaPct<=0||hz<=0) return 99;
   return 2.302/(dampRate(zetaPct)*hz*2*Math.PI); // ln(10)/(rate·ωn)
@@ -1447,7 +1451,35 @@ const landingRef=(rideRef,fHz,rHz,ch)=>{
 // depends only on
 // BOTTOM G's and the %. Same % on any chassis = same severity for its size.
 const LANDING_PCT_MIN=10, LANDING_PCT_MAX=600, LANDING_PCT_DEF=75;
-const clampLandingPct=p=>Math.round(Math.max(LANDING_PCT_MIN,Math.min(LANDING_PCT_MAX,p)));
+// Clamps, never rounds: the slider steps in whole percent on its own, and a seed (below) must
+// survive to the solve as it was. Rounding here moved a seeded tune: 14% of ride height is a drop
+// where one percent is 7% of the height, a click of bump. Displays round with Math.round.
+const clampLandingPct=p=>Math.max(LANDING_PCT_MIN,Math.min(LANDING_PCT_MAX,p));
+// The drop, as a % of the RIDE REF. axle's ride height, that bump anchor `bumpZ` catches: what
+// entering BUMP MODE → LANDING seeds, and what the DYNAMICS → LANDING view measures against outside
+// LANDING. fHz/rHz must be the Hz computeTune's LANDING re-solve reads — the pre-snap front
+// (physics.frontHz) and the post-CO-SOLVE rear target (tune.rHzTarget) — so seeding and then
+// solving lands on the same ζ, and the same clicks. Kept to 0.00001% (five decimals): at 0.001% the
+// ζ the solve got back came out 39.199 for 39.2, which the next BUMP MODE seed carried on, so a
+// chain of switches crept by 0.001 a lap. One helper for both, so the view can't disagree with what LANDING opens on.
+const landingSeedPct=(rideRef,fHz,rHz,ch,bumpZ)=>{
+  const r=landingRef(rideRef,fHz,rHz,ch);
+  const z=Math.max(LANDING_ZETA_MIN,Math.min(LANDING_ZETA_MAX,bumpZ));
+  return clampLandingPct(r.rh>0?Math.round(landingCatchDrop(z,r.hz,r.rh)/r.rh*1e7)/1e5:0);
+};
+// The bump anchor computeTune actually split, for BUMP MODE's switches to seed the next mode from,
+// so the clicks on screen don't move. physics.bumpZeta, except under LANDING, whose anchor
+// computeTune re-solves on the Hz landingSeedPct names (physics.bumpZeta there is feelToPhysics'
+// pre-CO-SOLVE solve). Not exact under EQUAL CATCH, which solves each axle and has no one anchor;
+// the other modes fall back to SAME, so the seed is the ride-reference drop's.
+const bumpAnchorOf=(physics,tune,ch)=>{
+  if(physics.dampingMode!=='landing')return physics.bumpZeta;
+  const r=landingRef(physics.rideRef,physics.frontHz,tune.rHzTarget??tune.rHz,ch);
+  return landingBumpZeta(physics.landingDrop,r.hz,r.rh).zeta;
+};
+// A seeded slider value, to 0.001: whole steps would move the clicks (Bump ζ 39.2 → 39 moved the
+// default car's rear bump 4.9 → 4.8), and 0.001 moves no solve while keeping share codes short.
+const seedKeep=v=>Math.round(v*1e3)/1e3;
 // BUMP BALANCE → EQUAL CATCH: each axle's bump ζ solved by landingBumpZeta on its OWN Hz and ride
 // height, so both axles absorb the same drop instead of only the ride-reference one. Bump Bias skews
 // the drop each axle is solved for, 2× at ±50 (displayed + = REAR: the rear catches the bigger drop,
@@ -1508,8 +1540,9 @@ const damperTargets=(dampBalMode,bumpBalMode)=>[
 // the mechanism by which roll stiffness shifts balance), and tyre width as a
 // sub-linear grip-capacity multiplier. 0.5 = neutral, >0.5 = oversteer.
 // Only Kf/Kr ratio matters for LLTD, so callers may pass relative stiffnesses.
-// Lateral load transfer per corner (N) at 1g lateral accel — shared by mechBalanceLLT
-// and the SAG vs LOAD outside-wheel line.
+// Lateral load transfer per corner (N) at 1g lateral accel — shared by mechBalanceLLT,
+// LOAD TRANSFER and the balance envelope. Not SAG vs LOAD's outside-wheel line: the bar's and the
+// roll centre's shares of this never pass through the spring, so that line takes body roll instead.
 const latLoadTransfer=(ch,Kf,Kr)=>{
   const g=9.81,a=1.0;
   const m=cornerMasses(ch),Mf=m.front*2,Mr=m.rear*2,Mt=Mf+Mr,RC=rollCenterHeight(ch);
@@ -1559,8 +1592,8 @@ const axleGrip=(ch,Kf,Kr,ax=0,fxF=0,latG=1)=>{
   // 0.555 on a tall-CG car. It costs nothing on a chassis that never lifts: there the cap is
   // inactive to the last bit. docs/HISTORY.md.
   //
-  // Capped HERE and not in latLoadTransfer, whose other consumer (the SAG vs LOAD outside-wheel
-  // line) wants the uncapped compression the springs would see. fy therefore no longer needs a
+  // Capped HERE and not in latLoadTransfer, whose other consumers (LOAD TRANSFER, the balance
+  // envelope) want the uncapped transfer. fy therefore no longer needs a
   // max(0,Fz) floor either — with the cap, w-t is zero at worst, never negative.
   const tF=Math.min(dWf*latG,wF),tR=Math.min(dWr*latG,wR);
   const FyF=Math.pow(twF/265,WIDTH_GRIP_EXP)*(fy(wF+tF)+fy(wF-tF));
@@ -2251,7 +2284,7 @@ const feelToPhysics=(ch,fe)=>{
   let zetaF,zetaR,bumpZetaF,bumpZetaR,bumpZeta;
   const baseZeta=dampCharMode==='settle'
     ? (()=>{
-        const refHz=uiRideRef==='rear'?rearHz:uiRideRef==='shared'?(frontHz+rearHz)/2:frontHz;
+        const refHz=settleRefHz(uiRideRef,frontHz,rearHz);
         // Clamp at 100% (critical damping), not 200% — in the envelope model this back-solve
         // inverts, ζ=100% is the fastest settle (see settleTimeFromZeta above), so an unreachable
         // target should stop there rather than overshoot into overdamped territory where zeta
@@ -2341,12 +2374,25 @@ const RIDE_REF_HOLD_TOL=0.002;
 // A Hz ratio for MULTIPLIER that keeps the car where it is: inside the slider's 0.50–3.00, on a
 // 0.0001 grid. Not 0.01 — that step is worth up to ~0.01 Hz on the derived axle — and not
 // unrounded, which the number box would print to six places. 0.0001 is worth under 0.0003 Hz.
-const holdHzMult=r=>Math.round(Math.max(0.5,Math.min(3,r))*1e4)/1e4;
+// dir (hzStopDir) rounds up or down instead of to nearest: a derived axle sitting on HZ_MIN or
+// HZ_MAX stays clamped only if the ratio rounds outward. MECH can land a rear on 5.5 Hz at
+// ×1.83333; ×1.8333 un-clamped it to 5.4999 and the rear spring dropped a pound.
+const holdHzMult=(r,dir=0)=>{
+  const v=Math.max(0.5,Math.min(3,r))*1e4;
+  return(dir>0?Math.ceil(v-1e-6):dir<0?Math.floor(v+1e-6):Math.round(v))/1e4;
+};
+// The way holdHzMult must round on ride ref `ref` to keep a derived axle on its band stop, or 0.
+// The ratio is rear ÷ front either way, so a FRONT ref's rear at HZ_MAX needs it no lower and a
+// REAR ref's front at HZ_MAX needs it no higher. SHARED splits an average (splitAvgHz): 0.
+const hzStopDir=(ref,fHz,rHz)=>{
+  const at=hz=>hz>=HZ_MAX-1e-9?1:hz<=HZ_MIN+1e-9?-1:0;
+  return ref==='front'?at(rHz):ref==='rear'?-at(fHz):0;
+};
 const rideRefSwitch=(ch,feEff,p,to,physics,tune)=>{
   const preF=physics.frontHz,preR=tune.rHzTarget??tune.rHz;
   const gm=feEff.gameMode,snapped=isPhysical(gm);
   const ratio=preF>0?preR/preF:1.2;
-  const mult=holdHzMult(ratio);
+  const mult=holdHzMult(ratio,hzStopDir(to,preF,preR));
   const derived=hzToRs(to==='rear'?preF:preR); // INDEPENDENT's Hz, on the same 0.001 grid
   let next={...p,rideRef:to,rideStiffness:hzToRs(to==='rear'?preR:to==='shared'?(preF+preR)/2:preF)};
   if(p.rearHzMode==='independent')
@@ -2919,6 +2965,7 @@ const computeTune=(ch,phys,gameMode)=>{
          arbShare:arbShareOut,
          bSp,bAb,bTot,bChassis,mechBalance,gripBalance,
          rsSpF,rsSpR,rsAbF,rsAbR,
+         arbBudget:rsAbBudget, // the bar budget the split solved against, before click rounding and pinning (switchSeed)
          balArbSplit:(arbBalMode==='mech'||arbBalMode==='coSolve'||arbBalMode==='neutral'||arbBalMode==='chassis')?Math.round(rF*100):null,
          zetaF,zetaR,bumpZetaF,bumpZetaR,
          coSolveAutoS,coSolveSpCorr,coSolveAbCorr,coSolveLiftRisk};
@@ -3809,6 +3856,97 @@ const springOutAx=(ch,tune,gameMode,su,ax)=>ax==='F'
 const arbOutAx=(ch,tune,lim,ax)=>ax==='F'
   ? arbOut(tune.arbF,lim,ch.trackF,ch.arbMotionRatioF,jbAdj(ch,'Arb','F'))
   : arbOut(tune.arbR,lim,ch.trackR,ch.arbMotionRatioR,jbAdj(ch,'Arb','R'));
+
+// ── mode-switch seeds ──
+// A mode button carries the value the car is on into the new mode's control, so the switch
+// doesn't move the tune. Rounding that value to the slider's step did move it: the printed
+// output sits on 0.1-click and whole-lb/in steps, and a seed rounded to 0.01° of roll or one
+// percent of ARB share lands a click away often enough (120 of 144 AUTO → ROLL ° switches on
+// a test grid, 132 for SHARE %). holdSeed keeps the fewest decimals that leave the printed
+// tune where it was, so the box reads 1.83 when that holds and 1.8345 only when it must; the
+// sliders still step on their own grid. See docs/SLIDERS.md and docs/HISTORY.md.
+
+// The tune as the output cards print it: spring, bar, rebound and bump per axle, each in the
+// game's own units and decimals, from the same springOutAx / arbOutAx / dampOut calls.
+const printedTuneKey=(ch,tune,gameMode,su)=>{
+  const lim=limitsOf(gameMode),s=o=>o.value.toFixed(o.decimals);
+  const d=(v,ax,k)=>s(dampOut(v,lim,dampMr(ch,ax),jbAdj(ch,k,ax)));
+  return[s(springOutAx(ch,tune,gameMode,su,'F')),s(springOutAx(ch,tune,gameMode,su,'R')),
+         s(arbOutAx(ch,tune,lim,'F')),s(arbOutAx(ch,tune,lim,'R')),
+         d(tune.rebF,'F','Reb'),d(tune.rebR,'R','Reb'),d(tune.bumpF,'F','Bump'),d(tune.bumpR,'R','Bump')].join('|');
+};
+// v at the fewest decimals, minDp up to 6 (the precision every box commits at), for which
+// holds(candidate) is true. Past that, v itself if it holds: a click sitting within a millionth
+// of a 0.05 tie needs it (MECH, SHARE % → ROLL °), and the box still prints six places. null
+// when nothing does. dir rounds up (1) or down (-1) instead of to nearest, for a value whose
+// clamp has to keep binding (hzStopDir).
+const holdSeed=(v,holds,minDp=0,dir=0)=>{
+  const at=dp=>{const x=v*10**dp;return(dir>0?Math.ceil(x-1e-6):dir<0?Math.floor(x+1e-6):Math.round(x))/10**dp;};
+  for(let dp=minDp;dp<=6;dp++){const c=at(dp);if(holds(c))return c;}
+  return holds(v)?v:null;
+};
+// The tune a seed c gives, as printedTuneKey prints it: ctx.fe with patch(c) applied, solved the
+// way App solves it. ctx is {ch,fe,buildType,phaseIn,su,physics,tune}: App's live values, fe the
+// state the switch lands in (a tier drop also turns Balance Mode MECH into WEIGHT).
+const printSeeded=(ctx,patch)=>{
+  const{ch,fe,buildType,phaseIn,su}=ctx,gm=fe.gameMode??DEF_FE.gameMode;
+  return c=>{
+    const nfe={...fe,...patch(c)};
+    return printedTuneKey(ch,solveTune(ch,resolveFeEffective(ch,nfe,buildType,phaseIn),gm,buildType,phaseIn).tune,gm,su);
+  };
+};
+// The fe fields a switch into mode `to` writes. Each mode's value is taken from what the tune
+// is solving on now, not from what it lands on: the ARB modes read the bar budget the split was
+// solved against (tune.arbBudget), so the new mode re-solves the same pair before click rounding.
+// Seeded from the bars that came out instead, a pair sitting on a 0.05-click tie re-rounded the
+// other way (rear 9.9 → 9.8) even with the value unrounded. MAN has no budget: its bars are it.
+const switchSeed=(to,ctx)=>{
+  const{ch,fe,physics:ph,tune}=ctx;
+  // The seed holds the tune on screen if any value can. Where none can (the switches
+  // KNOWN_ISSUES.md lists, or a tier drop that also moves Balance Mode), it lands where the exact
+  // value lands, at the fewest decimals that do: rounding adds nothing to a move the switch makes.
+  const hold=(v,minDp,mk,dir=0)=>{
+    const print=printSeeded(ctx,mk),now=printedTuneKey(ch,tune,fe.gameMode??DEF_FE.gameMode,ctx.su);
+    const held=holdSeed(v,c=>print(c)===now,minDp,dir);
+    if(held!=null)return mk(held);
+    const exact=print(v);
+    return mk(holdSeed(v,c=>print(c)===exact,minDp,dir));
+  };
+  const B=ph.arbMode==='man'?tune.rsAbF+tune.rsAbR:tune.arbBudget,rsSp=tune.rsSpF+tune.rsSpR;
+  switch(to){
+    case'arb.roll':
+      return hold(Math.max(0.3,Math.min(5.0,rsSp+B>0?rollMomentOf(ch)/(rsSp+B)*180/Math.PI:5.0)),2,
+        c=>({arbMode:'roll',arbTargetRollMan:c}));
+    case'arb.share':
+      return hold(Math.max(0,Math.min(80,rsSp+B>0?100*B/(rsSp+B):0)),0,c=>({arbMode:'share',arbShareMan:c}));
+    case'arb.basic':{
+      // BASIC's own budget, (kF+kR)·(1+(ceil-1)·pct/100) with k = arbClickRsOf, inverted. BASIC is
+      // hidden in the physical modes, so lim.arb is defined wherever this runs.
+      const C=arbClickRsOf(ch,'F')+arbClickRsOf(ch,'R'),ceil=limitsOf(fe.gameMode).arb??ARB_UTIL_REF;
+      if(C<=0||ceil<=1)return{arbMode:'basic'};
+      return hold(Math.max(0,Math.min(100,100*(B/C-1)/(ceil-1))),0,c=>({arbMode:'basic',arbBasicMan:c}));
+    }
+    case'damp.settle':
+      // The ζ in force (the typed one under CHARACTER), timed on the Hz SETTLE TIME's own back-solve
+      // uses: pre-CO-SOLVE physics Hz on the ride-reference axle. Clamped to the slider's 0.10–1.50s;
+      // ζ above 100% reads as its underdamped twin, since settle time alone can't tell the two roots
+      // apart (rateToZeta), so those switches move by design.
+      return hold(Math.max(0.10,Math.min(1.50,settleTimeFromZeta(ph.baseZeta,settleRefHz(ph.rideRef,ph.frontHz,ph.rearHz)))),2,
+        c=>({dampCharMode:'settle',settleTarget:c}));
+    case'damp.zeta':
+      return hold(Math.max(10,Math.min(200,ph.baseZeta)),0,c=>({dampCharMode:'zeta',reboundZeta:c}));
+    case'hz.independent':
+      // INDEPENDENT sets the derived axle, so it is seeded with the Hz that axle is on.
+      return hold(clampHz(ph.rideRef==='rear'?ph.frontHz:ph.rearHz),2,c=>({rearHzMode:'independent',rearHzMan:c}));
+    case'hz.multiplier':
+      // Rear ÷ front, which is what the multiplier is on every ride ref. holdHzMult's fixed 0.0001
+      // grid wasn't always enough: under NEUTRAL the bars follow the spring split closely, and
+      // 0.0001 of ratio moved a bar 8.6 → 8.5. Rounded outward when the derived axle is on a stop.
+      return hold(Math.max(0.5,Math.min(3,ph.frontHz>0?ph.rearHz/ph.frontHz:1.2)),2,
+        c=>({rearHzMode:'multiplier',rearHzMult:c}),hzStopDir(ph.rideRef,ph.frontHz,ph.rearHz));
+  }
+  return{};
+};
 // A typical inboard drop link (arm ÷ track). While an axle's ARB Motion Ratio is still 1.0 the
 // BeamNG Anti-Roll row prints its rate at this ratio too, as a ≈ figure beside the at-the-wheel
 // one. Display only, like the ratio itself: it is not a default (DEF_CH stays 1.0, so saves and
@@ -4254,10 +4392,10 @@ const entrySummary=(e,metric)=>{
     bits.push(`${e.fe.reboundZeta??70}% ζ`);
     const dm=e.fe.dampingMode??'ratio';
     bits.push(dm==='independent'
-      ?`${e.fe.bumpZeta??39}% bump ζ`
+      ?`${Math.round(e.fe.bumpZeta??39)}% bump ζ`
       :dm==='landing'
-      ?`${e.fe.landingPct??LANDING_PCT_DEF}% landing`
-      :`${e.fe.bumpRatio??56}% bump`);
+      ?`${Math.round(e.fe.landingPct??LANDING_PCT_DEF)}% landing`
+      :`${Math.round(e.fe.bumpRatio??56)}% bump`);
   }
   if(e?.dr){const dt=e.dr.diffType??DEF_DR.diffType;bits.push((e.fe?diffTypeOf({diffType:dt},e.fe.gameMode):dt).toUpperCase());}
   return bits.join(' · ');
@@ -6013,9 +6151,15 @@ const VisSuspTracks=({tune,physics,natBal,target,arbLimit,physical,dispF,dispR,h
   const derivedR=ref!=='rear';
   const warnF=!physical&&arbF>arbLimit*0.88,warnR=!physical&&arbR>arbLimit*0.88;
   const Lim=arbLimit;
-  const zF=physics.zetaF,zR=physics.zetaR,bF=physics.bumpZetaF,bR=physics.bumpZetaR;
+  // The tune's final ζ, re-derived from the clicks (or N·s/m) the output prints, as DYNAMICS and
+  // the DAMPERS table read them. physics.* is feelToPhysics' request, before CO-SOLVE's re-solve,
+  // the spring snap and the scale into the click range: at 200% rebound it read 200 here while
+  // the card's clicks gave 161. CROSSED takes the table's 0.5-point margin, so click rounding on
+  // a 100% ratio can't flag it. See docs/HISTORY.md.
+  const zF=tune.zetaF??physics.zetaF,zR=tune.zetaR??physics.zetaR;
+  const bF=tune.bumpZetaF??physics.bumpZetaF,bR=tune.bumpZetaR??physics.bumpZetaR;
   const pctBR=(b,r)=>r>0?Math.round(b/r*100):0;
-  const crossF=bF>zF,crossR=bR>zR;
+  const crossF=bF>zF+0.5,crossR=bR>zR+0.5;
   // HZ_ZONES and ZETA_ZONES are module-level (see Zone tables): the sliders read them too.
   const ARB_ZONES=physical?[]:[[Lim*0.5,Lim*0.75,CAT_RAMP[0]],[Lim*0.75,Lim*0.9,CAT_RAMP[2]],[Lim*0.9,Lim,C_WARN]];
   const fmtArb=(v,d)=>physical?Math.round(d??v).toString():v.toFixed(1);
@@ -10035,9 +10179,9 @@ const GLOSSARY=[
     {id:'diff-output',term:'DIFFERENTIAL Card',tier:'beginner',def:"The DIFFERENTIAL card lists lock % to enter: Accel and Decel Lock on FWD and RWD; Front and Rear Accel and Decel plus Centre Split (% rear) on AWD. A SPORT diff is accel-only in game, so its decel and split rows read N/A. Tags: OFF at 0, LOW below 20, MEDIUM below 45, HIGH below 70, MAX from 70. Start there and fine-tune in 1% steps.\n\nAccel lock governs exit: on a driven rear axle more lock adds power-on rotation, on a driven front axle more exit understeer. Decel lock governs entry: more steadies lift-off, less lets the car rotate on entry and trail-braking; front decel near 0 minimises entry understeer.\n\n[INT] RECOMMENDED names the diff type for your build (TRACK and DRAG: RACE; STREET: SPORT; DRIFT, RALLY, OFFROAD: their own), turning a RACE pick into SPORT when the balance total passes +8; → USE applies it. On AWD with a non-SPORT diff, CENTRE SPLIT recommends a rear % with the build's reason and its own → USE. Once the diff matches a recommendation, its box shrinks to a single ✓ line.\n\n[PRO] CENTRE SPLIT also breaks its figure into the build's base % plus weight, tyre-diameter and natural-balance adjustments.",see:['accel-lock','decel-lock','build-type','balance-bar']},
     {id:'beamng-output',term:'BeamNG Output',tier:'beginner',def:"With the game mode on BEAMNG the results follow BeamNG's menu grouping (Brakes and Centre Split, Front and Rear Differential, Suspension, Alignment) in physical units: springs N/m in 500 steps, dampers N/m/s in 100 steps, anti-roll rate N/m in 1000 steps. No click limits means no amber limit warnings. The settle figure by each damper is the quick rebound-only estimate.\n\nAnti-Roll reads roughly 4–6× soft by default: the app assumes the bar acts at the wheel, but BeamNG rates it at the bar's own lever. While an axle's ARB Motion Ratio is 1.0 its row adds a ≈ figure, the rate at a typical 0.45 arm ratio, which is the closer starting point.\n\nBeamNG's Camber, Caster and Toe Adjust sliders are % of a per-vehicle range, not degrees, so no formula converts the angle: dial each while watching BeamNG's live tuning-screen alignment readout until it matches, and recheck after changing Spring Height.\n\n[PRO] Motion Ratio and ARB Motion Ratio in CHASSIS divide the outputs by the ratio squared; setting ARB Motion Ratio (arm ÷ track, typically 0.4–0.5) corrects the soft anti-roll reading.",see:['game-mode','output-cards','align-mode','units']},
     {id:'ride-roll-damping',term:'RIDE · ROLL · DAMPING',tier:'intermediate',def:"The first VISUALS group; collapsed it reads R (rear % of roll stiffness), × (rear ÷ front Hz) and body roll. ROLL SPLIT is the car's front/rear share of roll stiffness as the game's Mech Balance counts it, each end shaded springs (solid) vs ARBs (light). The grey tick is NAT, the natural balance: a divide right of it means more front roll stiffness (toward understeer), left toward oversteer. Below: body roll at 1 g (plus your Roll Target in ROLL ° mode) and the springs / ARBs share of total roll stiffness.\n\nRIDE Hz puts front and rear on one SOFT to RACE scale (0.8–5.5 Hz), R/F × in the header, amber when the derived axle hit a limit. ARB runs 0 to the game's ceiling, bands at 50, 75 and 90%, amber past 88% (BeamNG: N/m, scaled to the stiffer bar, no bands). REBOUND ζ and BUMP ζ share one 10–200% scale. REBOUND ζ is zoned BOUNCY below 40, SOFT to 70, FIRM to 100, OVERDAMPED beyond. BUMP ζ uses bump's own bands (COMFORT, ROAD, SPORT, FIRM, named beside each value) and rings each axle's rebound, so bump below rebound reads across; its header gives bump as a % of rebound, and the dot and header turn amber if bump exceeds rebound. Hollow grey rings on the derived axle (the one Ride Reference does not fix) show where it would sit for springs alone, or bars alone, to carry natural balance. Green ticks and rings mark the Balance Target (set in PRO's BALANCE section; natural until set, so they show only once a target is set) when it differs from NAT.\n\n[PRO] The divide sits where the MECH BALANCE strip's CUR does.",see:['roll-stiffness','mech-balance','hz','zeta']},
-    {id:'dynamics-chart',term:'DYNAMICS Chart',tier:'intermediate',def:"A VISUALS chart of each axle's damped step response: the trace starts displaced, as after one bump or corner, and settles to ride height (front blue, rear orange). The shaded strip is ±10% of that initial displacement. The dashed line is settle time, the last moment the trace leaves the strip, measured off the drawn curve, so it reflects the bump/rebound split, not just rebound ζ. The ring is the first ride-height crossing, a rise-speed marker. Both read out below, with CYCLE 2 under them in RIDE: how much of the bump each axle has left after one full cycle (see Cycle Residual).\n\nTwo correct results look wrong: past roughly 60% ζ the dashed line can land before the ring, because the trace enters the strip on the way down and stays; and it falls in steps as rebound ζ rises, each step one overshoot peak dropping inside the strip. The quickest settle is not at critical damping.\n\nThe DAMPERS rows quote a quick estimate from rebound ζ and Hz alone, blind to bump damping: long below about 79% ζ, short above (about 40% at 100%). SETTLE TIME mode back-solves against it, so the two differ on purpose. RIDE / ROLL switches to roll response: the ARB adds stiffness without damping, so roll ζ = ζ × √(spring share) and roll Hz = Hz ÷ √(spring share); a comparison that ignores roll centres and chassis coupling.\n\nLANDING drops the car the stored LANDING height (BUMP MODE → LANDING's Drop, as last set there; entering LANDING resets it to what your bump already catches), so each axle's first stroke is bump. Height is each axle's travel to the bump stops, so one dashed line is the verdict for both: a ring past it means that axle's bump lets the drop into the stops at this Hz and ride height. The peak is the LANDING solve's own figure, not an estimate. Inside BUMP MODE → LANDING the ride-reference axle peaks on the line by design. It needs RIDE HEIGHT → CG for the ride heights.",see:['settle-time','zeta','rebound-mode','bump','landing','cycle-residual']},
+    {id:'dynamics-chart',term:'DYNAMICS Chart',tier:'intermediate',def:"A VISUALS chart of each axle's damped step response: the trace starts displaced, as after one bump or corner, and settles to ride height (front blue, rear orange). The shaded strip is ±10% of that initial displacement. The dashed line is settle time, the last moment the trace leaves the strip, measured off the drawn curve, so it reflects the bump/rebound split, not just rebound ζ. The ring is the first ride-height crossing, a rise-speed marker. Both read out below, with CYCLE 2 under them in RIDE: how much of the bump each axle has left after one full cycle (see Cycle Residual).\n\nTwo correct results look wrong: past roughly 60% ζ the dashed line can land before the ring, because the trace enters the strip on the way down and stays; and it falls in steps as rebound ζ rises, each step one overshoot peak dropping inside the strip. The quickest settle is not at critical damping.\n\nThe DAMPERS rows quote a quick estimate from rebound ζ and Hz alone, blind to bump damping: long below about 79% ζ, short above (about 40% at 100%). SETTLE TIME mode back-solves against it, so the two differ on purpose. RIDE / ROLL switches to roll response: the ARB adds stiffness without damping, so roll ζ = ζ × √(spring share) and roll Hz = Hz ÷ √(spring share); a comparison that ignores roll centres and chassis coupling.\n\nLANDING drops the car a set height, so each axle's first stroke is bump: inside BUMP MODE → LANDING, its Drop; outside it, the drop your bump already catches on the RIDE REF. axle, which is what LANDING would open on, so the chart reads the same in every BUMP MODE. Height is each axle's travel to the bump stops, so one dashed line is the verdict for both: a ring past it means that axle's bump lets the drop into the stops at this Hz and ride height. The peak is the LANDING solve's own figure, not an estimate. Inside BUMP MODE → LANDING the ride-reference axle peaks on the line by design. It needs RIDE HEIGHT → CG for the ride heights.",see:['settle-time','zeta','rebound-mode','bump','landing','cycle-residual']},
     {id:'cycle-residual',term:'Cycle Residual',tier:'intermediate',def:"Cycle residual is how much of a bump is still there after one full cycle, as a % of where it started. The DYNAMICS chart prints it per axle under its RIDE trace as CYCLE 2, the height the trace starts its second cycle at.\n\nEach half-cycle runs from one peak to the next on a single stroke and keeps a fixed share of its height: e^(−πζ/√(1−ζ²)), with ζ as a fraction. The trace starts displaced, so the first half is rebound and the second bump, and the residual is the two shares multiplied. 70% rebound keeps 4.6% and 39% bump keeps 26%, so the default leaves 1.2%. Hz sets how long a cycle takes, not how much it keeps.\n\nBecause the shares multiply, rebound plus bump does not set the decay. At the same total of 100, a 50/50 split leaves 2.7% after one cycle, 70/30 leaves 1.7% and 80/20 0.8%: moving damping to the firmer stroke cuts its share by more than the softer stroke's grows, so an uneven split settles faster than an even one with the same sum. That is also why the damper table's bump/rebound mean is only a rough overall figure.\n\nNO RETURN means a stroke is at or past critical damping (100%): it creeps back without turning round, so there is no second cycle to measure. The figure is exact for the model; the drawn trace's coarse time steps read that peak low, by more at higher Hz and ζ. The model is linear and leaves out the tyre, the bump stops and the other axle.",see:['dynamics-chart','bump-zeta','rebound','damper-table']},
-    {id:'sag-vs-load',term:'SAG vs LOAD',tier:'intermediate',def:"A VISUALS chart of suspension compression against load, per axle, shown only with the RIDE HEIGHT CG source and both tyre sizes valid. The solid line is static sag times load factor (compression scales linearly with vertical wheel load; mass cancels out of the spring/frequency relation), with a ring at the static 1 g point. The dashed line is your ride height: where the solid line reaches it (filled dot, bottoms ≈ g) is the vertical load that bottoms that axle.\n\nThe faint short-dashed line adds the outside wheel's compression from cornering load transfer (the balance figures' model); its hollow ring gives the lateral g that bottoms that wheel from roll alone. FRONT and REAR tags rate static sag against ride height: LOW below 50%, MED from 50%, HIGH from 80%, BOTTOMED at 100%.\n\nThe shaded top 12% of travel is a reminder that real springs stiffen near the bump stop, so near the top this linear line reads softer than the real spring. It does not combine cornering with braking or bump load, and treats the axles independently.",see:['sag','bottoming','load-transfer','ride-ref']},
+    {id:'sag-vs-load',term:'SAG vs LOAD',tier:'intermediate',def:"A VISUALS chart of suspension compression against load, per axle, shown only with the RIDE HEIGHT CG source. The solid line is static sag times load factor (compression scales linearly with vertical wheel load; mass cancels out of the spring/frequency relation), with a ring at the static 1 g point. The dashed line is your ride height: where the solid line reaches it (filled dot, bottoms ≈ g) is the vertical load that bottoms that axle.\n\nThe faint short-dashed line adds the outside wheel's compression as the body rolls in a corner (the tune's roll per g, times half the track); its hollow ring gives the lateral g that bottoms that wheel from roll alone. The F and R tags in the header rate static sag against ride height: LOW below 50%, MED from 50%, HIGH from 80%, BOTTOMED at 100%.\n\nThe shaded top 12% of travel is a reminder that real springs stiffen near the bump stop, so near the top this linear line reads softer than the real spring. It does not combine cornering with braking or bump load, and treats the axles independently.",see:['sag','bottoming','load-transfer','ride-ref']},
     {id:'dna-match',term:'DNA Match',tier:'pro',def:"After a Vehicle DNA is applied the tune stays linked to it: a chip in the sidebar names it, the sliders it set carry a mark, and VISUALS shows DNA MATCH with each axis's TARGET and NOW. ✓ means the axis still sits where APPLY left it; amber ≠ means it has moved beyond rounding since APPLY; MODE means that control is no longer in the mode the DNA set, so the value is not comparable.\n\nTARGET is the DNA's own target, which can differ from what APPLY achieved when an axis gave way or used its slack; drift is judged against the achieved value. Loading a garage build replaces the link with the DNA saved in that entry, if any. A FACTORY preset, a share code's feel or drivetrain parts, RESET, or leaving PRO removes it.",see:['dna','dna-priority','garage','share-code']},
   ]},
   {group:'Tools',terms:[
@@ -11286,8 +11430,11 @@ function App(){
   // when usePersist's set() applied updaters to the render-time value this one's write erased it
   // every time; same-tick updaters compose now, but one write keeps the lock and fallback atomic.
   // Written during render (below, once physics exists) so the fallback can seed rearHzMult without
-  // reaching forward to a const declared after it.
-  const hzRatioRef=useRef(1.20);
+  // reaching forward to a const declared after it. A function, so the seed's trial solves
+  // (switchSeed 'hz.multiplier', the MULTIPLIER button's own) run only when a MECH → MULTIPLIER
+  // path actually fires, not on every render. It takes the fe the switch lands in, so a tier drop
+  // that also turns Balance Mode MECH into WEIGHT tests its seed against that.
+  const hzRatioRef=useRef(()=>1.20);
   useEffect(()=>{
     if(uiMode==='pro')return;
     setFeRaw(p0=>{
@@ -11320,7 +11467,7 @@ function App(){
         // front/rear split, so dropping a tier silently moved rear Hz. Never fires at BEG,
         // whose lock above has already set rearHzMode to 'multiplier'.
         ...(hzOk?{}:{rearHzMode:'multiplier',
-          rearHzMult:Math.round(Math.max(0.5,Math.min(3,hzRatioRef.current))*100)/100}),
+          rearHzMult:hzRatioRef.current({...p,...(arbOk?{}:{arbBalMode:'weight'})})}),
       };
     });
     // MANUAL diff mode and its toggle are both PRO-gated; leaving diffManual set with no
@@ -11594,6 +11741,14 @@ function App(){
   const feEffective=useMemo(()=>solved.target==null?feResolved:{...feResolved,arbBalTarget:solved.target},
     [feResolved,solved]);
   const physics=solved.physics,tune=solved.tune;
+  // A mode button's seed: switchSeed against what this render solved, so the switch leaves the
+  // printed tune where it is. Re-clicking the mode already on seeds nothing: the value on its
+  // slider is the user's, and re-reading it off the tune could only move it.
+  const seedSwitch=(to,on)=>{
+    if(on)return;
+    const patch=switchSeed(to,{ch,fe,buildType:dr.buildType,phaseIn:phaseInLive,su:mSpring,physics,tune});
+    setFe(p=>({...p,...patch}));
+  };
   // BUMP MODE → LANDING, re-read on the tune's final Hz (post-CO-SOLVE) for the slider readout,
   // the DAMPERS table's Catch row and the output warning. null in the other bump modes.
   const landingSol=physics.dampingMode==='landing'?(()=>{
@@ -11613,7 +11768,7 @@ function App(){
   // PHASE TARGET, at the same stiffness: the Balance Guide's PHASE row and marker, shown in every
   // Balance Target mode as a reference (phaseIn is built in all of them; only the solve is PHASE-gated).
   const phaseNeutral=phaseNeutralOf(ch,fe.gameMode,rollKOf(tune),phaseInOf(ch,fe,phaseIn));
-  hzRatioRef.current=physics.frontHz>0?physics.rearHz/physics.frontHz:1.20;
+  hzRatioRef.current=(to=fe)=>switchSeed('hz.multiplier',{ch,fe:to,buildType:dr.buildType,phaseIn:phaseInLive,su:mSpring,physics,tune}).rearHzMult;
   const dnaDraft=useMemo(()=>sanitizeDNA(dnaStore.draft),[dnaStore.draft]);
   // sanitizeDNA drops `base`, so read it off the stored draft. An edited archetype applies under
   // its own name plus "(edited)", so the sidebar never claims a stock GT3 that isn't one.
@@ -11897,7 +12052,9 @@ function App(){
   },[]);
   useLayoutEffect(()=>{if(isMobile)measureBar();});
   // Which groups can render now: the same gates the groups use, and not hidden in the edit view.
-  const sagAvail=!!ch.useRideHeightCG&&parseTyre(ch.tyreF)?.radius!=null&&parseTyre(ch.tyreR)?.radius!=null;
+  // RIDE HEIGHT → CG only, as the LANDING view and the Catch row: the chart reads no tyre size. The
+  // tyre gate it once had came with the ride-height CG estimate it was added beside.
+  const sagAvail=!!ch.useRideHeightCG;
   const VIS_HIDE_ID={visDna:'visuals.dna',visRide:'visuals.ride',visDynamics:'visuals.dynamics',visSag:'visuals.sag',
     visAlign:'visuals.align',visLoad:'visuals.load',visGrip:'visuals.grip'};
   const visAvail=k=>{
@@ -11986,7 +12143,7 @@ function App(){
   // in (LOAD CODE, LOAD BUILD, a preset, leaving MAN), at the ratio that render solved. Undo needs
   // nothing: no snapshot can hold the pair, because this rewrite runs before the next one is taken.
   const dropHzMech=p=>neutralCancelOf(p)&&p.rearHzMode==='mech'
-    ?{...p,rearHzMode:'multiplier',rearHzMult:Math.round(Math.max(0.5,Math.min(3,hzRatioRef.current))*100)/100}:p;
+    ?{...p,rearHzMode:'multiplier',rearHzMult:hzRatioRef.current(p)}:p;
   useEffect(()=>{
     if(cancelOn&&rearHzMode==='mech')setFeRaw(dropHzMech);
   },[cancelOn,rearHzMode]); // eslint-disable-line
@@ -12007,13 +12164,13 @@ function App(){
     const dm=damperMetrics(tune,ch);
     const balMode=physics.dampBalMode??'standard',ownBump=physics.bumpBalMode??null,mode=physics.dampingMode??'ratio';
     const NAME={standard:'STANDARD',sync:'TIME SYNC',hybrid:'HYBRID',neutral:'EQUAL FORCE',catch:'EQUAL CATCH'};
-    const source=mode==='landing'?`LANDING ${physics.landingPct}%`
+    const source=mode==='landing'?`LANDING ${Math.round(physics.landingPct)}%`
       :mode==='independent'?`BUMP ζ ${Math.round(physics.bumpZeta)}%`
-      :`BUMP RATIO ${physics.bumpRatioVal}%`;
+      :`BUMP RATIO ${Math.round(physics.bumpRatioVal)}%`;
     const header=`${NAME[balMode]} · ${source}${ownBump?` / ${NAME[ownBump]}`:''}`;
     // In words, for the Forza card; BeamNG's alignment card headers keep `header`.
-    const head=`${NAME[balMode]} front/rear balance · `+(mode==='landing'?`bump catches a ${physics.landingPct}% LANDING`
-      :mode==='independent'?`bump set to ${Math.round(physics.bumpZeta)}% ζ`:`bump ${physics.bumpRatioVal}% of rebound`)
+    const head=`${NAME[balMode]} front/rear balance · `+(mode==='landing'?`bump catches a ${Math.round(physics.landingPct)}% LANDING`
+      :mode==='independent'?`bump set to ${Math.round(physics.bumpZeta)}% ζ`:`bump ${Math.round(physics.bumpRatioVal)}% of rebound`)
       +(ownBump?` · bump balanced by ${NAME[ownBump]}`:'');
     const landing=mode==='landing',drop=physics.landingDrop;
     // Catch as % of the ride-reference axle's ride height: the base the Drop target and the table use.
@@ -12062,7 +12219,7 @@ function App(){
     }):[];
     const refName=physics.rideRef==='rear'?'rear':physics.rideRef==='shared'?'average':'front';
     const landingWarn=shortAxles.length?<>
-      Short of the {physics.landingPct}% ({fmtLen(drop)}) landing. {shortAxles.map(a=>a.text).join(' ')}
+      Short of the {Math.round(physics.landingPct)}% ({fmtLen(drop)}) landing. {shortAxles.map(a=>a.text).join(' ')}
       {shortAxles.some(a=>a.stuck)&&' Stiffer springs or more ride height buy the travel back, not more damping.'}
       {shortAxles.some(a=>!a.stuck)&&(ownBump==='catch'
         ?' Bump Bias sets that axle to catch a smaller drop; centre it for an equal catch.'
@@ -12743,7 +12900,7 @@ function App(){
                 style={{display:'flex',alignItems:'center',gap:6,cursor:'pointer',marginBottom:3,userSelect:'none',padding:'3px 4px'}}>
                 <span style={{fontSize:10,letterSpacing:2,color:T_FAINT}}>DYNAMICS</span>
                 <Hint text={dynView==='landing'
-                  ?`A landing from the stored LANDING drop, per axle: the first stroke is bump. Dashed line = the bump stops (top ${Math.round(BUMP_STOP_ZONE*100)}% of ride height); ring = peak compression.`
+                  ?`A landing per axle, from BUMP MODE → LANDING's drop, or outside LANDING the drop your bump catches: the first stroke is bump. Dashed line = the bump stops (top ${Math.round(BUMP_STOP_ZONE*100)}% of ride height); ring = peak compression.`
                   :dynView==='roll'
                   ?'Each axle settling back to ride height after one bump. Strip = ±10% of the initial displacement; dashed line = settle time (last exit from the strip); ring = first ride-height crossing.'
                   :'Each axle settling back to ride height after one bump. Strip = ±10% of the initial displacement; dashed line = settle time (last exit); ring = first ride-height crossing. CYCLE 2 = height left after one cycle, computed exactly; the drawn curve reads it low.'} term="dynamics-chart"/>
@@ -12754,7 +12911,7 @@ function App(){
                 const viewSeg=(<OptionSeg label="Dynamics view">
                   {[['ride','RIDE','Ride (heave) response per axle.'],
                     ['roll','ROLL','Roll response per axle: the ARB adds roll stiffness without damping. A comparison view only.'],
-                    ['landing','LANDING','A landing per axle from the stored LANDING drop: the first stroke is bump, against the bump stops.']].map(([k,l,tt])=>
+                    ['landing','LANDING','A landing per axle: the first stroke is bump, against the bump stops.']].map(([k,l,tt])=>
                     <button key={k} className={`tog${dynView===k?' on':''}`} title={tt} onClick={()=>setDynView(k)}>{l}</button>)}
                 </OptionSeg>);
                 const boxStyle={background:'#0a0f1a',border:'1px solid #1e293b',borderRadius:3,padding:'6px 8px',marginBottom:6,display:'flex',flexDirection:'column',gap:4};
@@ -12766,7 +12923,14 @@ function App(){
                   if(!ch.useRideHeightCG)return(<div style={boxStyle}>{viewSeg}
                     <div data-landing-absent style={{fontSize:10,color:T_MUTED,lineHeight:1.5}}>
                       LANDING needs your ride heights: set CHASSIS → CG Height Source to RIDE HEIGHT.</div></div>);
-                  const drop=physics.landingDrop;
+                  // Inside LANDING, its own drop. Outside it, the drop the bump catches on the RIDE REF.
+                  // axle (landingSeedPct, what entering LANDING seeds): the stored landingPct is stale
+                  // there — 75% on a fresh tune — and read as the same clicks measuring differently
+                  // in each BUMP MODE. So the chart depends only on the dampers. docs/VISUALS.md.
+                  const inLanding=dampingMode==='landing';
+                  const dropPct=inLanding?physics.landingPct
+                    :landingSeedPct(physics.rideRef,physics.frontHz,tune.rHzTarget??tune.rHz,ch,physics.bumpZeta);
+                  const drop=inLanding?physics.landingDrop:dropPct/100*landingRef(physics.rideRef,0,0,ch).rh;
                   // The DAMPERS table's own inputs, so peak² = drop / its Catch row.
                   const ax=[['F',tune.fHz,tune.zetaF??physics.reboundZeta??70,tune.bumpZetaF??physics.bumpZeta??39,ch.rideHeightF??0.13,'#38bdf8'],
                             ['R',tune.rHz,tune.zetaR??physics.reboundZeta??70,tune.bumpZetaR??physics.bumpZeta??39,ch.rideHeightR??0.12,'#fb923c']]
@@ -12795,19 +12959,27 @@ function App(){
                         <text x={W-4} y={yS(0)-3} textAnchor="end" fontSize={10} fill={T_MUTED} fontFamily="JetBrains Mono, monospace">RIDE HT</text>
                         {[...live].reverse().map(a=><polyline key={a.k} points={toPolyPts(a.tr.pts)} fill="none" stroke={a.col} strokeWidth={1.5} strokeLinejoin="round"/>)}
                         {live.map(a=><circle key={a.k} data-landing-peak={a.k} cx={a.tr.tPeak*xScale} cy={yS(a.peak)} r={2.4} fill="#020617" stroke={over(a)?C_WARN:a.col} strokeWidth={1.4}/>)}
-                        <text x={W-6} y={13} textAnchor="end" fontSize={10} fill="#38bdf8" fontFamily="JetBrains Mono, monospace">F</text>
-                        <text x={W-6} y={25} textAnchor="end" fontSize={10} fill="#fb923c" fontFamily="JetBrains Mono, monospace">R</text>
+                        {/* F / R at the top right, unless the bump-stop line is up there (peaks near 100%: inside
+                            LANDING, and outside it by construction), where they sat on BUMP STOPS. Then they
+                            go on that label's own line, left of it: the traces have settled well below by then. */}
+                        {yS(1)<34
+                          ?<text x={W-70} y={yS(1)+10} textAnchor="end" fontSize={10} fontFamily="JetBrains Mono, monospace">
+                            <tspan fill="#38bdf8">F</tspan><tspan fill="#fb923c"> R</tspan></text>
+                          :<>
+                          <text x={W-6} y={13} textAnchor="end" fontSize={10} fill="#38bdf8" fontFamily="JetBrains Mono, monospace">F</text>
+                          <text x={W-6} y={25} textAnchor="end" fontSize={10} fill="#fb923c" fontFamily="JetBrains Mono, monospace">R</text>
+                          </>}
                       </svg>
                       <div style={{display:'flex',flexDirection:'column',gap:2,fontFamily:'var(--font-mono)'}}>
                         <div style={{display:'flex',gap:'2px 12px',flexWrap:'wrap'}}>
                           {ax.map(a=><span key={a.k} data-landing-readout={a.k} style={{fontSize:10,color:a.peak==null||over(a)?C_WARN:a.col}}>
                             {a.k} {a.peak==null?'⚠ SAG IN BUMP STOPS':`peak ${Math.round(a.peak*100)}% of travel${over(a)?' ⚠ INTO BUMP STOPS':''}`}</span>)}
                         </div>
-                        <span data-landing-drop style={{fontSize:10,color:'#cbd5e1'}}>DROP {physics.landingPct}% of {refName} ride height · {fmtLen(drop)}</span>
+                        <span data-landing-drop style={{fontSize:10,color:'#cbd5e1'}}>DROP {Math.round(dropPct)}% of {refName} ride height · {fmtLen(drop)}</span>
                       </div>
-                      {dampingMode==='landing'
+                      {inLanding
                         ?<div style={{fontSize:10,color:T_MUTED,lineHeight:1.5}}>The ride-reference axle peaks on the line by design: bump ζ is the softest that catches this drop.</div>
-                        :<div style={{fontSize:10,color:T_MUTED,lineHeight:1.5}}>The drop is BUMP MODE → LANDING's, as last set there.</div>}
+                        :<div style={{fontSize:10,color:T_MUTED,lineHeight:1.5}}>The drop is the one your bump catches on the {refName==='average'?'average of both axles':`${refName} axle`}: what BUMP MODE → LANDING would open on.</div>}
                     </div>
                   );
                 }
@@ -12912,25 +13084,23 @@ function App(){
 
               <Hide id="visuals.sag">
               {ch.useRideHeightCG&&(()=>{
-                const pF=parseTyre(ch.tyreF),pR=parseTyre(ch.tyreR);
-                const tyresOk=pF?.radius!=null&&pR?.radius!=null;
-                if(!tyresOk)return null;
                 const gConst=9810;
                 const sagF=gConst/Math.pow(2*Math.PI*tune.fHz,2);
                 const sagR=gConst/Math.pow(2*Math.PI*tune.rHz,2);
                 const rhF=ch.rideHeightF*1000,rhR=ch.rideHeightR*1000;
-                const riskOf=ratio=>ratio>=1?['BOTTOMED',C_ERR]:ratio>=0.8?['HIGH',C_WARN]:ratio>=0.5?['MED','#eab308']:['LOW',C_GOOD];
-                const[rF]=riskOf(sagF/rhF),[rR]=riskOf(sagR/rhR);
-                const COL_F='#60a5fa',COL_R='#fb923c';
+                const riskOf=ratio=>ratio>=1?['BOTTOMED',C_ERR]:ratio>=0.8?['HIGH',C_WARN]:ratio>=0.5?['MED',C_CAUTION]:['LOW',C_GOOD];
+                const[rF,rFCol]=riskOf(sagF/rhF),[rR,rRCol]=riskOf(sagR/rhR);
+                const COL_F=VIS_COL_F,COL_R=VIS_COL_R;
                 const gBottomF=rhF/sagF,gBottomR=rhR/sagR;
-                // Outside-wheel line: adds lateral-load-transfer compression (same LLT model as
-                // MECH BAL / grip balance) on top of static sag, so cornering g — not just
-                // vertical g — shows up as its own bottoming risk.
-                const m_=cornerMasses(ch);
-                const Kf_=tune.rsSpF+tune.rsAbF,Kr_=tune.rsSpR+tune.rsAbR;
-                const{dWf,dWr}=latLoadTransfer(ch,Kf_,Kr_);
-                const kWheelF=m_.front*Math.pow(2*Math.PI*tune.fHz,2),kWheelR=m_.rear*Math.pow(2*Math.PI*tune.rHz,2);
-                const dSagF=kWheelF>0?dWf/kWheelF*1000:0,dSagR=kWheelR>0?dWr/kWheelR*1000:0;
+                // Outside-wheel line: static sag plus the spring compression body roll adds, so
+                // cornering g — not just vertical g — shows up as its own bottoming risk. The body
+                // rolls tune.rollDeg per g, and the outside wheel rises by that angle × half its
+                // track: that is all the spring sees. It used to divide the axle's whole lateral load
+                // transfer by the spring-only wheel rate, but the bar's share of that load and the
+                // roll-centre share never pass through the spring, so the line read up to ~60% steep
+                // (outside ≈1.1 g where the roll gives 1.85 g, default car). docs/PHYSICS.md.
+                const rollRad=(tune.rollDeg??0)*Math.PI/180;
+                const dSagF=rollRad*ch.trackF/2*1000,dSagR=rollRad*ch.trackR/2*1000;
                 const gBottomOutF=sagF>=rhF?0:(dSagF>0?(rhF-sagF)/dSagF:Infinity);
                 const gBottomOutR=sagR>=rhR?0:(dSagR>0?(rhR-sagR)/dSagR:Infinity);
                 const gMax=Math.max(1,Math.min(6,Math.max(gBottomF,gBottomR,gBottomOutF,gBottomOutR,1)*1.25));
@@ -12951,11 +13121,14 @@ function App(){
                     style={{display:'flex',alignItems:'center',gap:6,cursor:'pointer',marginBottom:3,marginTop:6,userSelect:'none',padding:'3px 4px'}}>
                     <span style={{fontSize:10,letterSpacing:2,color:T_FAINT}}>SAG vs LOAD</span>
                     <Hint text="Solid line = sag vs vertical load; dashed = ride height, and where they meet is the g that bottoms that axle. Short-dashed = outside wheel when cornering. Real springs stiffen near the top." term="sag-vs-load"/>
-                    {open.visSag&&<span style={{marginLeft:'auto',display:'flex',gap:8,fontSize:10}}>
-                      <span style={{color:COL_F}}>● FRONT {rF}</span>
-                      <span style={{color:COL_R}}>● REAR {rR}</span>
-                    </span>}
-                    <span style={{marginLeft:open.visSag?0:'auto',fontSize:10,color:T_MUTED}}>{open.visSag?'▲':'▼'}</span>{visPin('visSag')}
+                    {/* Open or collapsed, as the other summaries: the axle letter in its colour, the
+                        risk in the risk's (BOTTOMED red, HIGH amber, MED yellow, LOW green). */}
+                    <span data-sag-risk style={{marginLeft:'auto',fontSize:10,fontFamily:'var(--font-mono)',whiteSpace:'nowrap'}}>
+                      <span style={{color:COL_F}}>F</span> <span style={{color:rFCol}}>{rF}</span>
+                      <span style={{color:T_MUTED}}> · </span>
+                      <span style={{color:COL_R}}>R</span> <span style={{color:rRCol}}>{rR}</span>
+                    </span>
+                    <span style={{fontSize:10,color:T_MUTED}}>{open.visSag?'▲':'▼'}</span>{visPin('visSag')}
                   </div>
                   {open.visSag&&
                   <div style={{background:'#0a0f1a',border:'1px solid #1e293b',borderRadius:2,padding:'6px 8px',marginBottom:4,display:'flex',flexDirection:'column',gap:4}}>
@@ -14684,27 +14857,14 @@ function App(){
                     ceiling. Hidden rather than given an invented physical range — AUTO, ROLL °
                     and SHARE % all still work unchanged. Switching into a physical mode while
                     BASIC is selected falls back to AUTO below. */}
+                {/* BASIC, ROLL ° and SHARE % open on the bar budget the tune is solving on now
+                    (switchSeed), at the fewest decimals that keep every printed click. */}
                 {!physMode&&<button data-opt="basic" className={`tog${arbMode==='basic'?' on':''}`}
-                  onClick={()=>setFe(p=>({...p,arbMode:'basic',
-                    // Invert BASIC's own budget formula (computeTune: budget =
-                    // (kF+kR)·(1+(lim.arb-1)·pct/100), k = arbClickRsOf) against the ARB roll stiffness
-                    // the car is currently running, so switching in lands near the bars already
-                    // on screen instead of snapping to the stored 50%. Approximate on purpose:
-                    // rsAbF/rsAbR come back through click quantisation and any limit pinning, so
-                    // the reconstructed budget is close, not exact. BASIC is hidden in physical
-                    // modes, so lim.arb is always defined here.
-                    arbBasicMan:(()=>{
-                      const C=arbClickRsOf(ch,'F')+arbClickRsOf(ch,'R');
-                      const ceil=lim?.arb??ARB_UTIL_REF;
-                      if(C<=0||ceil<=1)return p.arbBasicMan??50;
-                      return Math.max(0,Math.min(100,Math.round(100*((tune.rsAbF+tune.rsAbR)/C-1)/(ceil-1))));
-                    })()}))}>BASIC</button>}
+                  onClick={()=>seedSwitch('arb.basic',arbMode==='basic')}>BASIC</button>}
                 <button data-opt="roll" className={`tog${arbMode==='roll'?' on':''}`}
-                  onClick={()=>setFe(p=>({...p,arbMode:'roll',
-                    arbTargetRollMan:Math.max(0.3,Math.min(5.0,Math.round(tune.rollDeg*100)/100))}))}>ROLL °</button>
+                  onClick={()=>seedSwitch('arb.roll',arbMode==='roll')}>ROLL °</button>
                 <button data-opt="share" className={`tog${arbMode==='share'?' on':''}`}
-                  onClick={()=>setFe(p=>({...p,arbMode:'share',
-                    arbShareMan:Math.round(tune.arbShare)}))}>SHARE %</button>
+                  onClick={()=>seedSwitch('arb.share',arbMode==='share')}>SHARE %</button>
                 <button data-opt="man" className={`tog${arbMode==='man'?' on':''}`}
                   onClick={()=>{
                     const arbF=Math.round(tune.arbF*10)/10;
@@ -14962,7 +15122,8 @@ function App(){
               // MULTIPLIER to the ratio the car is sitting at right now reproduces the exact
               // same front and rear frequencies, so only the control changes, not the car.
               const holdHzRatio={rearHzMode:'multiplier',
-                rearHzMult:holdHzMult(physics.frontHz>0?physics.rearHz/physics.frontHz:1.2)};
+                rearHzMult:holdHzMult(physics.frontHz>0?physics.rearHz/physics.frontHz:1.2,
+                  hzStopDir(physics.rideRef,physics.frontHz,physics.rearHz))};
               // RIDE REF. buttons: see rideRefSwitch. It reads the CO-SOLVE rear from tune, not
               // physics.rearHz, which is the pre-CO-SOLVE value.
               const switchRef=to=>setFe(p=>rideRefSwitch(ch,feEffective,p,to,physics,tune));
@@ -15030,15 +15191,13 @@ function App(){
                 </div>
                 <OptionSeg label="Ride Balance" style={{marginBottom:10}}>
                   <button data-opt="multiplier" className={`tog${rearHzMode==='multiplier'?' on':''}`}
-                    onClick={()=>setFe(p=>({...p,rearHzMode:'multiplier',
-                      rearHzMult:holdHzMult(physics.frontHz>0?physics.rearHz/physics.frontHz:1.2)}))}>MULTIPLIER</button>
+                    onClick={()=>seedSwitch('hz.multiplier',rearHzMode==='multiplier')}>MULTIPLIER</button>
                   {showHzMech&&<button data-opt="mech" className={`tog${rearHzMode==='mech'?' on':''}`}
                     onClick={()=>setFe(p=>({...p,rearHzMode:'mech'}))}>MECH</button>}
                   <button data-opt="flatRide" className={`tog${rearHzMode==='flatRide'?' on':''}`}
                     onClick={()=>setFe(p=>({...p,rearHzMode:'flatRide'}))}>FLAT RIDE</button>
                   {!isShared&&<button data-opt="independent" className={`tog${rearHzMode==='independent'?' on':''}`}
-                    onClick={()=>setFe(p=>({...p,rearHzMode:'independent',
-                      rearHzMan:hzToRs(physics.rideRef==='rear'?physics.frontHz:physics.rearHz)}))}>INDEPENDENT</button>}
+                    onClick={()=>seedSwitch('hz.independent',rearHzMode==='independent')}>INDEPENDENT</button>}
                   {showSharedG&&<button data-opt="shared" className={`tog${rearHzMode==='shared'?' on':''}`}
                     onClick={()=>setFe(p=>({...p,rearHzMode:'shared'}))}>SHARED</button>}
                 </OptionSeg></Hide>
@@ -15208,30 +15367,16 @@ function App(){
                   ?"SETTLE TIME: set a target settle time and the app back-solves the rebound ζ that hits it on the ride-reference axle. DAMPING BALANCE MODE below sets how the other axle follows."
                   :"CHARACTER: type rebound ζ directly on the slider below; nothing is back-solved."} term="rebound-mode"/>
               </div>
-              {(()=>{
-                // Translational parity, the same idea as RIDE's HZ <-> BOTTOM G's: both modes
-                // describe the SAME anchor ζ, one as a number and one as the time it produces,
-                // so switching carries the current value across instead of snapping back to
-                // whatever the other slider was last left at. physics.baseZeta is the anchor
-                // actually in force (the typed ζ under CHARACTER, the back-solved one under
-                // SETTLE TIME), and refHz must match the Hz the SETTLE TIME back-solve itself
-                // uses — pre-CO-SOLVE physics.frontHz/rearHz on the ride-reference axle — or the
-                // round trip lands a few hundredths off.
-                const refHz=physics.rideRef==='rear'?physics.rearHz
-                          :physics.rideRef==='shared'?(physics.frontHz+physics.rearHz)/2
-                          :physics.frontHz;
-                // Carried time clamps to the slider's own 0.10-1.50s; ζ above 100% reads out as
-                // its underdamped twin, since settle time alone can't distinguish the two roots
-                // (see rateToZeta) and this app prefers the underdamped one.
-                const carriedSettle=Math.max(0.10,Math.min(1.50,settleTimeFromZeta(physics.baseZeta,refHz)));
-                const carriedZeta=Math.round(Math.max(10,Math.min(200,physics.baseZeta))*10)/10;
-                return <OptionSeg label="Rebound Mode" style={{marginBottom:8}}>
+              {/* Translational parity, the same idea as RIDE's HZ <-> BOTTOM G's: both modes describe
+                  the SAME anchor ζ, one as a number and one as the time it produces, so switching
+                  carries the ζ in force across (switchSeed: 'damp.zeta' / 'damp.settle') instead of
+                  snapping back to whatever the other slider was last left at. */}
+              <OptionSeg label="Rebound Mode" style={{marginBottom:8}}>
                 <button data-opt="zeta" className={`tog${dampCharMode==='zeta'?' on':''}`}
-                  onClick={()=>setFe(p=>({...p,dampCharMode:'zeta',reboundZeta:carriedZeta}))}>CHARACTER</button>
+                  onClick={()=>seedSwitch('damp.zeta',dampCharMode==='zeta')}>CHARACTER</button>
                 <button data-opt="settle" className={`tog${dampCharMode==='settle'?' on':''}`}
-                  onClick={()=>setFe(p=>({...p,dampCharMode:'settle',settleTarget:Math.round(carriedSettle*100)/100}))}>SETTLE TIME</button>
-              </OptionSeg>;
-              })()}</Hide>
+                  onClick={()=>seedSwitch('damp.settle',dampCharMode==='settle')}>SETTLE TIME</button>
+              </OptionSeg></Hide>
             </>}
             {dampCharMode==='settle'
               ? <Hide id="dampers.settle"><FeelSlider label="Settle Target" value={fe.settleTarget??0.80}
@@ -15297,30 +15442,26 @@ function App(){
             </div>
             <OptionSeg label="Bump Mode" style={{marginBottom:10}}>
               <button data-opt="ratio" className={`tog${dampingMode==='ratio'?' on':''}`}
-                onClick={()=>setFe(p=>({...p,dampingMode:'ratio',
+                onClick={()=>setFe(p=>p.dampingMode==='ratio'?p:({...p,dampingMode:'ratio',
                   // Mirror of the INDEPENDENT seed below: express the bump anchor currently in
-                  // force as a % of the rebound anchor, so INDEPENDENT-RATIO lands on the tune
-                  // already on screen. physics.bumpZeta is the anchor BEFORE Damping Balance
-                  // Mode splits it, which is exactly what this slider feeds, so no per-axle
-                  // reconstruction is needed in this direction.
+                  // force (bumpAnchorOf: under LANDING, the one computeTune re-solved) as a % of
+                  // the rebound anchor, so INDEPENDENT/LANDING → RATIO lands on the tune already on
+                  // screen. Kept to 0.001 (seedKeep), not whole percent, or the clicks move.
                   // Clamped to the slider's own 10-100: RATIO cannot express bump above
                   // rebound, so a CROSSED tune does move here. Unavoidable, not a bug.
-                  bumpRatio:Math.max(10,Math.min(100,Math.round(
-                    physics.baseZeta>0?100*physics.bumpZeta/physics.baseZeta:56)))}))}>BUMP RATIO</button>
+                  bumpRatio:Math.max(10,Math.min(100,seedKeep(
+                    physics.baseZeta>0?100*bumpAnchorOf(physics,tune,ch)/physics.baseZeta:56)))}))}>BUMP RATIO</button>
               <button data-opt="independent" className={`tog${dampingMode==='independent'?' on':''}`}
-                onClick={()=>setFe(p=>({...p,dampingMode:'independent',
-                  // Seed the typed anchor from whichever axle the active Damping Balance Mode
-                  // anchors, so RATIO→INDEPENDENT lands on the tune already on screen instead
-                  // of jumping. Seeding from the front unconditionally was only right for a
-                  // FRONT ride reference. SHARED anchors neither axle, so its midpoint is the
-                  // nearest equivalent — approximate by design, it only has to not jump.
-                  // Clamped to the slider's own range: a firm rebound ζ can push a resolved
-                  // bump ζ past 115, and an out-of-range value leaves the handle pinned at the
-                  // end while the tune uses something else.
-                  bumpZeta:Math.max(10,Math.min(115,Math.round(
-                    physics.rideRef==='rear'?physics.bumpZetaR
-                    :physics.rideRef==='shared'?(physics.bumpZetaF+physics.bumpZetaR)/2
-                    :physics.bumpZetaF)))}))}>INDEPENDENT</button>
+                onClick={()=>setFe(p=>p.dampingMode==='independent'?p:({...p,dampingMode:'independent',
+                  // Seed the typed anchor with the anchor the solve split (bumpAnchorOf), which is
+                  // what Bump ζ feeds, so RATIO/LANDING → INDEPENDENT lands on the tune already on
+                  // screen. It used to read one axle back (the ride-reference axle, SHARED's
+                  // midpoint) and round to whole percent: 114 of 432 RATIO switches moved a bump
+                  // click, the default car's rear 4.9 → 4.8. Kept to 0.001 (seedKeep).
+                  // Clamped to the slider's own range: a firm rebound ζ can push the anchor past
+                  // 115, and an out-of-range value leaves the handle pinned at the end while the
+                  // tune uses something else. That one does move, unavoidably.
+                  bumpZeta:Math.max(10,Math.min(115,seedKeep(bumpAnchorOf(physics,tune,ch))))}))}>INDEPENDENT</button>
               {/* LANDING needs ride heights, so it is offered with RIDE HEIGHT → CG on, like
                   BOTTOM G's. A tune already in LANDING keeps the button (and the solve, which
                   reads the stored ride heights regardless of the toggle) so it can be left. */}
@@ -15331,11 +15472,11 @@ function App(){
                   // Seed the drop height the current bump anchor already catches on the
                   // ride-reference axle, as a % of its ride height, so switching in does not move
                   // the tune. Clamped to the slider's 10-600%; a car whose sag eats its ride height
-                  // seeds the floor.
-                  const r=landingRef(physics.rideRef,physics.frontHz,physics.rearHz,ch);
-                  const z=Math.max(LANDING_ZETA_MIN,Math.min(LANDING_ZETA_MAX,physics.bumpZeta));
+                  // seeds the floor. landingSeedPct reads the Hz the solve will (not physics.rearHz,
+                  // which is pre-CO-SOLVE) and keeps the fraction, so the clicks don't move, and the
+                  // DYNAMICS → LANDING view outside LANDING uses the same figure.
                   return{...p,dampingMode:'landing',
-                    landingPct:clampLandingPct(r.rh>0?landingCatchDrop(z,r.hz,r.rh)/r.rh*100:0)};
+                    landingPct:landingSeedPct(physics.rideRef,physics.frontHz,tune.rHzTarget??tune.rHz,ch,physics.bumpZeta)};
                 })}>LANDING</button>}
             </OptionSeg></Hide>
             {dampingMode==='landing'
@@ -15518,7 +15659,7 @@ function App(){
                   const short=c=>c<drop*0.99;
                   rows.push({k:'catch',l:'Catch',f:pc(cF),r:pc(cR),
                     mis:short(cF)||short(cR),dir:cF<cR?'F':'R',
-                    t:`${base}; target ${physics.landingPct}% = ${fmtLen(drop)}). Arrow = axle that falls short. Peak bump force per corner at the target: F ≈${pk(bumpZetaF,tune.fHz,mF).toFixed(1)} kN · R ≈${pk(bumpZetaR,tune.rHz,mR).toFixed(1)} kN.`});
+                    t:`${base}; target ${Math.round(physics.landingPct)}% = ${fmtLen(drop)}). Arrow = axle that falls short. Peak bump force per corner at the target: F ≈${pk(bumpZetaF,tune.fHz,mF).toFixed(1)} kN · R ≈${pk(bumpZetaR,tune.rHz,mR).toFixed(1)} kN.`});
                 }else{
                   rows.push({k:'catch',l:'Catch',f:pc(cF),r:pc(cR),mis:false,
                     t:`${base}). A reading, not a target: BUMP MODE → LANDING solves bump ζ for a drop instead.`});

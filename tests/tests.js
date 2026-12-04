@@ -1121,7 +1121,7 @@ console.log('\nmirror vs app (reads index.html)');
     'resolveArbBalTarget,computeDiff,computeAlignment,rsToHz,hzToRs,flatRideRearHz,solveSpring,' +
     'solveDampRaw,solveTune,resolveFeEffective,dampRate,settleTimeFromZeta,rateToZeta,settleZetas,' +
     'balancedZetas,forceZetas,impliedZeta,DAMP_BAL_MODE_DEC,migrateDampBalMode,' +
-    'peakCompressionFactor,landingTravel,landingCatchDrop,landingBumpZeta,landingPeakOf,landingStrokeOf,landingWindowOf,landingTraceOf,computeOscillation,cycleResidual,landingRef,clampLandingPct,LANDING_PCT_MIN,LANDING_PCT_MAX,LANDING_ZETA_MIN,LANDING_ZETA_MAX,' +
+    'peakCompressionFactor,landingTravel,landingCatchDrop,landingBumpZeta,landingPeakOf,landingStrokeOf,landingWindowOf,landingTraceOf,computeOscillation,cycleResidual,landingRef,clampLandingPct,landingSeedPct,bumpAnchorOf,seedKeep,switchSeed,holdSeed,printSeeded,printedTuneKey,springUnit,holdHzMult,hzStopDir,settleRefHz,LANDING_PCT_MIN,LANDING_PCT_MAX,LANDING_ZETA_MIN,LANDING_ZETA_MAX,' +
     'BUMP_STOP_ZONE,floorDampPair,splitDampZetas,catchZetas,casterSteerCamber,CASTER_REF_STEER,' +
     'recommendedCenterOf,exitSplitOf,phaseRsOf,phaseTermsAt,EXIT_G};'
   )();
@@ -1346,7 +1346,198 @@ console.log('\nmirror vs app (reads index.html)');
     assert('landing: factor is 1 undamped', A.peakCompressionFactor(0), 1, 1e-12);
     assertEq('landing: % clamps low', A.clampLandingPct(0), A.LANDING_PCT_MIN);
     assertEq('landing: % clamps high', A.clampLandingPct(9999), A.LANDING_PCT_MAX);
-    assertEq('landing: % rounds to whole', A.clampLandingPct(77.6), 78);
+    assertEq('landing: % clamps without rounding (a seed keeps its fraction)', A.clampLandingPct(77.6), 77.6);
+    // RATIO → LANDING must not move the tune: seed the drop the ratio bump catches, solve LANDING on
+    // it, and every damper click comes back unchanged. Rounding the seed to whole percent moved a
+    // small drop's bump a click (4.4 → 4.3 at 14%), and seeding from the pre-CO-SOLVE rear Hz
+    // missed under CO-SOLVE. Across balance modes and ride references, Forza and BeamNG.
+    {
+      const chs = { ...A.DEF_CH, rideHeightF: 0.13, rideHeightR: 0.12, useRideHeightCG: true };
+      const bad = [];
+      let ran = 0, clamped = 0;
+      for (const game of ['horizon', 'beamng'])
+        for (const dampBalMode of ['standard', 'sync', 'hybrid', 'neutral'])
+          for (const rideRef of ['front', 'rear', 'shared'])
+            for (const bumpRatio of [40, 56, 80])
+              for (const arbBalMode of [undefined, 'coSolve']) {
+                const fe = { ...A.DEF_FE, dampingMode: 'ratio', dampBalMode, rideRef, bumpRatio,
+                  ...(arbBalMode ? { arbBalMode } : {}) };
+                const r = A.solveTune(chs, A.resolveFeEffective(chs, fe), game);
+                const pct = A.landingSeedPct(rideRef, r.physics.frontHz, r.tune.rHzTarget ?? r.tune.rHz, chs, r.physics.bumpZeta);
+                // A bump that catches less than the Drop slider's 10% floor (soft bump, short rear
+                // travel) seeds the floor and LANDING firms it up: the one case the seed can't hold.
+                if (pct <= A.LANDING_PCT_MIN || pct >= A.LANDING_PCT_MAX) { clamped++; continue; }
+                ran++;
+                const l = A.solveTune(chs, A.resolveFeEffective(chs, { ...fe, dampingMode: 'landing', landingPct: pct }), game);
+                const tol = game === 'beamng' ? 1e-6 * Math.max(1, Math.abs(r.tune.bumpF)) : 1e-9;
+                if (Math.abs(l.tune.bumpF - r.tune.bumpF) > tol || Math.abs(l.tune.bumpR - r.tune.bumpR) > tol)
+                  bad.push(`${game}/${dampBalMode}/${rideRef}/${bumpRatio}%/${arbBalMode ?? 'auto'}: ${r.tune.bumpF}/${r.tune.bumpR} → ${l.tune.bumpF}/${l.tune.bumpR}`);
+              }
+      assertEq(`landing: round trip covers most cases (${ran} ran, ${clamped} at the 10% floor)`, ran >= 90, true);
+      assertEq('landing: RATIO → LANDING seed keeps every bump click' + (bad.length ? ` (${bad.slice(0, 4).join('; ')})` : ''), bad.length, 0);
+    }
+    // Every BUMP MODE switch seeds the next mode from the anchor the solve split (bumpAnchorOf),
+    // kept to 0.001 (seedKeep), as the BUMP RATIO / INDEPENDENT / LANDING buttons do. A chain of
+    // switches must keep every bump click. INDEPENDENT once re-read one axle and rounded to whole
+    // percent: 114 of 432 RATIO → INDEPENDENT switches moved a click, the default car's rear 4.9 → 4.8.
+    {
+      const chs = { ...A.DEF_CH, rideHeightF: 0.13, rideHeightR: 0.12, useRideHeightCG: true };
+      const seed = (to, r, fe) => {
+        const p = r.physics, t = r.tune, z = A.bumpAnchorOf(p, t, chs);
+        if (to === 'ratio') return { ...fe, dampingMode: 'ratio', bumpRatio: Math.max(10, Math.min(100, A.seedKeep(100 * z / p.baseZeta))) };
+        if (to === 'independent') return { ...fe, dampingMode: 'independent', bumpZeta: Math.max(10, Math.min(115, A.seedKeep(z))) };
+        return { ...fe, dampingMode: 'landing', landingPct: A.landingSeedPct(p.rideRef, p.frontHz, t.rHzTarget ?? t.rHz, chs, p.bumpZeta) };
+      };
+      const chain = ['independent', 'landing', 'ratio', 'landing', 'independent', 'ratio'];
+      const bad = [];
+      let ran = 0, skipped = 0, capped = 0, noLanding = 0;
+      const creep = [];
+      for (const game of ['horizon', 'motorsport', 'beamng'])
+        for (const dampBalMode of ['standard', 'sync', 'hybrid', 'neutral'])
+          for (const rideRef of ['front', 'rear', 'shared'])
+            for (const bumpRatio of [30, 47, 56, 80])
+              for (const reboundZeta of [50, 70, 90])
+                for (const arbBalMode of [undefined, 'coSolve']) {
+                  let fe = { ...A.DEF_FE, dampingMode: 'ratio', dampBalMode, rideRef, bumpRatio, reboundZeta,
+                    ...(arbBalMode ? { arbBalMode } : {}) };
+                  const solve = f => A.solveTune(chs, A.resolveFeEffective(chs, f), game);
+                  let r = solve(fe);
+                  const start = [r.tune.bumpF, r.tune.bumpR];
+                  // Skip the chains that cross a slider limit (seeds that clamp): those move by design.
+                  const z0 = A.bumpAnchorOf(r.physics, r.tune, chs);
+                  const pct0 = A.landingSeedPct(rideRef, r.physics.frontHz, r.tune.rHzTarget ?? r.tune.rHz, chs, r.physics.bumpZeta);
+                  if (z0 < 10 || z0 > 115) { skipped++; continue; }
+                  // A LANDING seed at the Drop slider's floor or ceiling moves by design (KNOWN_ISSUES.md):
+                  // those cases run the chain without LANDING.
+                  const landingOk = pct0 > A.LANDING_PCT_MIN && pct0 < A.LANDING_PCT_MAX;
+                  if (!landingOk) noLanding++;
+                  // SYNC / HYBRID's settle split stops at 100% (rateToZeta: the fastest settle). RATIO's
+                  // bump is the ratio times each axle's rebound, so it inherits that cap, and no single
+                  // INDEPENDENT / LANDING anchor reproduces a capped pair. Structural: KNOWN_ISSUES.md.
+                  if (dampBalMode === 'sync' || dampBalMode === 'hybrid') {
+                    const st = A.settleZetas(rideRef, r.physics.frontHz, r.tune.rHzTarget ?? r.tune.rHz, r.physics.baseZeta, 1);
+                    if (Math.max(st.zF, st.zR) >= 100 - 1e-9) { capped++; continue; }
+                  }
+                  ran++;
+                  const tol = game === 'beamng' ? 1e-6 * Math.max(1, Math.abs(start[0]), Math.abs(start[1])) : 1e-9;
+                  for (const to of chain.filter(m => landingOk || m !== 'landing')) {
+                    fe = seed(to, r, fe); r = solve(fe);
+                    if (Math.abs(r.tune.bumpF - start[0]) > tol || Math.abs(r.tune.bumpR - start[1]) > tol) {
+                      bad.push(`${game}/${dampBalMode}/${rideRef}/${bumpRatio}%/${reboundZeta}/${arbBalMode ?? 'auto'} → ${to}: ${start.join('/')} → ${r.tune.bumpF}/${r.tune.bumpR}`);
+                      break;
+                    }
+                  }
+                  // No creep: the chain ends on RATIO, back at the ratio it started from. A 0.001% LANDING
+                  // seed handed 39.199 for 39.2 on to the next seed, so Bump Ratio lost 0.001 a lap.
+                  if (Math.abs(fe.bumpRatio - bumpRatio) > 1e-9) creep.push(`${game}/${dampBalMode}/${rideRef}/${bumpRatio}% → ${fe.bumpRatio}`);
+                }
+      assertEq(`bump mode: switch chains cover most cases (${ran} ran, ${noLanding} of them without LANDING at its 10% floor; ${skipped} past Bump ζ's range, ${capped} at SYNC's 100% cap)`, ran >= 700, true);
+      assertEq('bump mode: a switch chain brings Bump Ratio back exactly' + (creep.length ? ` (${creep.length}: ${creep.slice(0, 4).join('; ')})` : ''), creep.length, 0);
+      assertEq('bump mode: RATIO → INDEPENDENT → LANDING → RATIO … keeps every bump click' + (bad.length ? ` (${bad.length}: ${bad.slice(0, 4).join('; ')})` : ''), bad.length, 0);
+    }
+    // The other mode switches that seed a control (switchSeed): ARB Stiffness Mode BASIC / ROLL ° /
+    // SHARE %, Rebound Mode CHARACTER / SETTLE TIME, Ride Balance INDEPENDENT. Each rounded its seed
+    // to the slider's step and moved a printed click or lb/in: 120–132 of 144 tunes for the ARB
+    // modes, 112 for SETTLE TIME. Now each seed is the fewest decimals that hold the printed tune
+    // (holdSeed), and the ARB modes read the bar budget the split solved on, not the bars that
+    // came out, which re-rounded a pair sitting on a 0.05-click tie. What still moves is
+    // structural and in KNOWN_ISSUES.md: a seed clamped at its slider's stop, ζ above 100% into
+    // SETTLE TIME, the ARB modes from MAN (its pair is re-split) or under Ride Balance MECH /
+    // CO-SOLVE (both solve the springs around the mode's own budget), MECH with a bar pinned, and
+    // INDEPENDENT under MECH on both.
+    {
+      const su = A.springUnit('lbin');
+      const RANGE = { 'arb.roll': [0.3, 5], 'arb.share': [0, 80], 'arb.basic': [0, 100], 'damp.settle': [0.1, 1.5], 'damp.zeta': [10, 200], 'hz.independent': [-Infinity, Infinity] };
+      const bad = [], pinnedOnly = [], long = [];
+      const ran = {}, dps = [];
+      for (const game of ['horizon', 'motorsport', 'beamng'])
+        for (const arbBalMode of ['weight', 'neutral', 'mech'])
+          for (const rearHzMode of ['flatRide', 'multiplier'])
+            for (const rideRef of ['front', 'rear', 'shared'])
+              for (const arbMode of ['auto', 'roll', 'share', 'basic'])
+                for (const frontBias of [45, 58])
+                  for (const rideStiffness of [1.5, 2.6])
+                    for (const dampCharMode of ['zeta', 'settle']) {
+                      if (game === 'beamng' && arbMode === 'basic') continue; // BASIC is hidden in physical modes
+                      const ch = { ...A.DEF_CH, frontBias };
+                      const fe = { ...A.DEF_FE, gameMode: game, arbBalMode, rearHzMode, rearHzMult: 1.13, rideRef, arbMode, rideStiffness,
+                        dampCharMode, reboundZeta: 62, settleTarget: 0.47, arbTargetRollMan: 1.6, arbShareMan: 22, arbBasicMan: 35 };
+                      const r = A.solveTune(ch, A.resolveFeEffective(ch, fe), game);
+                      const ctx = { ch, fe, buildType: undefined, phaseIn: null, su, physics: r.physics, tune: r.tune };
+                      const key = A.printedTuneKey(ch, r.tune, game, su);
+                      const lim = A.GAME_LIMITS[game].arb;
+                      const pinned = lim != null && [r.tune.arbF, r.tune.arbR].some(x => x <= 1 || x >= lim);
+                      const to = [
+                        ...['arb.roll', 'arb.share', ...(game === 'beamng' ? [] : ['arb.basic'])].filter(k => k.slice(4) !== arbMode),
+                        dampCharMode === 'zeta' ? 'damp.settle' : 'damp.zeta',
+                        ...(rideRef === 'shared' ? [] : ['hz.independent'])];
+                      for (const k of to) {
+                        const patch = A.switchSeed(k, ctx);
+                        const v = Object.values(patch).find(x => typeof x === 'number');
+                        if (v === RANGE[k][0] || v === RANGE[k][1]) continue;            // clamped at the slider's stop
+                        if (k === 'damp.settle' && r.physics.baseZeta > 100) continue;   // settle time can't name ζ > 100%
+                        const t = A.solveTune(ch, A.resolveFeEffective(ch, { ...fe, ...patch }), game).tune;
+                        const moved = A.printedTuneKey(ch, t, game, su) !== key;
+                        const tag = `${game}/${arbBalMode}/${rearHzMode}/${rideRef}/${arbMode}/fb${frontBias}/${rideStiffness}Hz → ${k} ${v}: ${key} → ${A.printedTuneKey(ch, t, game, su)}`;
+                        ran[k] = (ran[k] || 0) + 1;
+                        const d = [0, 1, 2, 3, 4, 5, 6].find(n => Math.abs(Math.round(v * 10 ** n) / 10 ** n - v) < 1e-12) ?? 7; // 7: unrounded
+                        dps.push(d);
+                        if (d > 4 && !moved) long.push(tag);
+                        if (!moved) continue;
+                        if (k.startsWith('arb') && arbBalMode === 'mech') { if (!pinned) pinnedOnly.push(tag); continue; }
+                        bad.push(tag);
+                      }
+                    }
+      const n = Object.values(ran).reduce((a, b) => a + b, 0);
+      assertEq(`mode switches: the seeds cover every switch (${Object.entries(ran).map(([k, c]) => `${k} ${c}`).join(', ')})`,
+        Object.keys(ran).length === 6 && Math.min(...Object.values(ran)) >= 150, true);
+      assertEq('mode switches: BASIC / ROLL ° / SHARE % / CHARACTER / SETTLE TIME / INDEPENDENT keep every printed click and lb/in' +
+        (bad.length ? ` (${bad.length}: ${bad.slice(0, 3).join('; ')})` : ''), bad.length, 0);
+      assertEq('mode switches: under MECH an ARB mode switch moves only with a bar pinned at its stop' +
+        (pinnedOnly.length ? ` (${pinnedOnly.length}: ${pinnedOnly.slice(0, 3).join('; ')})` : ''), pinnedOnly.length, 0);
+      // The seed is short where it can be: most hold at the slider's own step or one past it.
+      const short = dps.filter(d => d <= 3).length;
+      assertEq(`mode switches: most seeds read at 3 decimals or fewer (${short} of ${n}; ${long.length} needed 5+)`, short / n >= 0.8, true);
+    }
+    // holdSeed itself: the fewest decimals from minDp that hold, the value itself past six, null
+    // when nothing does (switchSeed then looks for the exact value's tune instead).
+    {
+      assertEq('holdSeed: stops at the first precision that holds', A.holdSeed(1.234567, c => Math.abs(c - 1.234567) < 0.0006, 0), 1.235);
+      assertEq('holdSeed: starts at minDp', A.holdSeed(1.234567, () => true, 2), 1.23);
+      assertEq('holdSeed: the value itself when only it holds', A.holdSeed(1.23456789, c => c === 1.23456789, 0), 1.23456789);
+      assertEq('holdSeed: null when nothing holds', A.holdSeed(1.23456789, () => false, 0), null);
+      assertEq('holdSeed: dir rounds outward', A.holdSeed(1.83333333, c => c >= 1.83333333, 2, 1), 1.84);
+    }
+    // Ride Balance MECH → MULTIPLIER (the button, a tier drop below PRO, CANCEL / NEUTRAL, the effect
+    // that catches the rest): switchSeed 'hz.multiplier'. Rounding the ratio to the slider's 0.01
+    // moved a spring in 120 of 144 tunes; holdHzMult's 0.0001 still moved a bar under NEUTRAL
+    // (8.6 → 8.5). A derived axle on HZ_MAX needs the ratio rounded outward (hzStopDir), or it
+    // un-clamps: a 3 Hz front's 5.5 Hz rear went to 5.4999.
+    {
+      const su = A.springUnit('lbin');
+      const bad = [];
+      let ran = 0, atStop = 0;
+      for (const game of ['horizon', 'motorsport', 'beamng'])
+        for (const arbBalMode of ['weight', 'neutral'])
+          for (const rideRef of ['front', 'rear'])
+            for (const frontBias of [45, 52, 60])
+              for (const rideStiffness of [1.3, 1.5, 1.75, 2.2, 2.6, 3.0])
+                for (const arbBalTarget of [undefined, 0.5]) { // 0.5 is out of MECH's reach: the rear lands on HZ_MAX
+                  const ch = { ...A.DEF_CH, frontBias };
+                  const fe = { ...A.DEF_FE, gameMode: game, arbBalMode, rideRef, rideStiffness, rearHzMode: 'mech', ...(arbBalTarget != null ? { arbBalTarget } : {}) };
+                  const r = A.solveTune(ch, A.resolveFeEffective(ch, fe), game);
+                  const ratio = r.physics.rearHz / r.physics.frontHz;
+                  if (ratio < 0.5 || ratio > 3) continue;
+                  ran++;
+                  const mult = A.switchSeed('hz.multiplier', { ch, fe, buildType: undefined, phaseIn: null, su, physics: r.physics, tune: r.tune }).rearHzMult;
+                  if (A.hzStopDir(rideRef, r.physics.frontHz, r.physics.rearHz) !== 0) atStop++;
+                  const t = A.solveTune(ch, A.resolveFeEffective(ch, { ...fe, rearHzMode: 'multiplier', rearHzMult: mult }), game).tune;
+                  if (A.printedTuneKey(ch, t, game, su) !== A.printedTuneKey(ch, r.tune, game, su))
+                    bad.push(`${game}/${arbBalMode}/${rideRef}/fb${frontBias}/${rideStiffness}Hz/${arbBalTarget} ×${mult}`);
+                }
+      assertEq(`MECH → MULTIPLIER: the seed keeps every printed value (${ran} ran, ${atStop} with the derived axle on a band stop)` + (bad.length ? ` (${bad.length}: ${bad.slice(0, 3).join('; ')})` : ''),
+        ran >= 150 && atStop > 0 && atStop < ran && bad.length === 0, true);
+    }
     // Drop as % of ride height: ride height cancels, so the same bottom g and % give the same ζ
     // on a 120 mm car and a 400 mm truck (Hz chosen so rh·ωn²/g is the same 3 g on both).
     {

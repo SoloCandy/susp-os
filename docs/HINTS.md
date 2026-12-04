@@ -760,7 +760,7 @@ ROLL, which has no CYCLE 2:
 
 LANDING (`{zone}` is `BUMP_STOP_ZONE` as a %):
 
-> A landing from the stored LANDING drop, per axle: the first stroke is bump. Dashed line = the bump stops (top {zone}% of ride height); ring = peak compression.
+> A landing per axle, from BUMP MODE → LANDING's drop, or outside LANDING the drop your bump catches: the first stroke is bump. Dashed line = the bump stops (top {zone}% of ride height); ring = peak compression.
 
 Inside the LANDING view, the absent note with RIDE HEIGHT → CG off, then one of two lines under the
 readouts (inside BUMP MODE → LANDING, and outside it):
@@ -769,7 +769,9 @@ readouts (inside BUMP MODE → LANDING, and outside it):
 
 > The ride-reference axle peaks on the line by design: bump ζ is the softest that catches this drop.
 
-> The drop is BUMP MODE → LANDING's, as last set there.
+> The drop is the one your bump catches on the {ref}: what BUMP MODE → LANDING would open on.
+
+`{ref}` is `front axle`, `rear axle` or `average of both axles`, after RIDE REF.
 
 **SAG vs LOAD** (RIDE HEIGHT → CG on):
 

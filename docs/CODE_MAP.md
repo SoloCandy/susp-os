@@ -179,8 +179,10 @@ landing solve, used in place of `splitDampZetas` for bump, with the floor kept i
 bump settle and bump force, roll ζ, catch — one source, so any other readout of what a balance mode
 equalises quotes the table's figures) with `damperTargets` (which of those keys Damping Balance Mode and
 an own BUMP BALANCE equalise — the table's highlighted rows), `peakCompressionFactor`/`landingTravel`/
-`landingCatchDrop`/`landingBumpZeta`/`landingRef`/`clampLandingPct` (BUMP MODE → LANDING: the drop-height
-solve and the per-axle Catch figure; `BUMP_STOP_ZONE` is the travel kept clear, shared with the SAG
+`landingCatchDrop`/`landingBumpZeta`/`landingRef`/`clampLandingPct`/`landingSeedPct` (BUMP MODE → LANDING: the drop-height
+solve and the per-axle Catch figure; `landingSeedPct` is the drop a bump catches, shared by the LANDING
+button's seed and the DYNAMICS → LANDING view outside LANDING; `bumpAnchorOf` / `seedKeep` are the anchor
+the solve split and the 0.001 rounding every BUMP MODE button seeds with; `BUMP_STOP_ZONE` is the travel kept clear, shared with the SAG
 chart's shading — see PHYSICS.md "LANDING bump mode"), `cornerMasses`,
 `rollCenterHeight`, `axleRollStiffness` (one axle's spring roll stiffness from
 its Hz — unrelated to `hzToRs`, the legacy Ride Stiffness slider mapping),
@@ -271,7 +273,15 @@ solves for a front Hz, unclamped, from that search — `computeTune` clamps it i
 Reference, so the slider and the solve answer to one function), `rideRefSwitch`
 (the RIDE REF. buttons' fe: re-anchors on the pre-snap Hz, solves the candidate,
 and rehomes the Ride Balance mode when re-anchoring alone would move the car; `holdHzMult`
-is the ratio grid it, `holdHzRatio` and the MULTIPLIER button seed) and
+is the 0.0001 ratio grid it and `holdHzRatio` seed, rounded outward per `hzStopDir` when the
+derived axle sits on a band stop), `switchSeed` (what a mode button writes: ARB BASIC / ROLL ° /
+SHARE %, Rebound Mode, Ride Balance MULTIPLIER / INDEPENDENT, each from the value the car is on —
+the ARB modes from `computeTune`'s `arbBudget` — through `holdSeed`, the fewest decimals for
+which `printSeeded`'s trial solve prints, by `printedTuneKey`, the tune on screen, or failing
+that what the exact value prints; App's `seedSwitch` calls it, and `hzRatioRef` holds a function
+that does, given the fe the switch lands in, for the tier-drop and CANCEL MECH → MULTIPLIER
+paths, so its trial solves run only when one fires; see PHYSICS.md "Mode-switch seeds"),
+`settleRefHz` (the Hz SETTLE TIME times rebound on, shared by the back-solve and its seed) and
 `bottomGStep` (BOTTOM G's one decision per fire — resolve, mirror or stay dormant
 — which App's effect only feeds and applies; pure so `tests-ride.js` can drive
 it). `computeCheck` backs the TUNE CHECK reverse calculator.
