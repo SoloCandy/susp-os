@@ -4754,6 +4754,35 @@ const HIDE_ITEMS=[
 const HIDE_TIERS=['intermediate','pro'];
 const hideItemTiers=it=>it.tiers??SECTION_VIS.find(s=>s.key===it.sec)?.tiers??HIDE_TIERS;
 const HIDE_BY_ID=Object.fromEntries(HIDE_ITEMS.map(it=>[it.id,it]));
+// VISUALS groups, one per tuning question (docs/VISUALS.md). These keys are `open` keys and the
+// stored pins. They replaced the per-mechanism groups (RIDE · ROLL · DAMPING, DYNAMICS, SAG,
+// ALIGNMENT, LOAD TRANSFER, GRIP USE), whose hide ids and pin keys carry over through the two maps
+// below: a hidden old group becomes its parts' new ids, since no new group holds the same set.
+// Old ids are retired, never reused: the new ones live under visuals.q.*.
+const VIS_KEYS=['visDna','visLean','visGrip','visRide','visBottom','visTyre'];
+const VIS_HIDE_MIGRATE={
+  'visuals.ride':['visuals.q.lean.split','visuals.q.lean.arb','visuals.q.ride.hz','visuals.q.ride.damp'],
+  'visuals.ride.split':['visuals.q.lean.split'],'visuals.ride.arb':['visuals.q.lean.arb'],
+  'visuals.ride.hz':['visuals.q.ride.hz'],'visuals.ride.damp':['visuals.q.ride.damp'],
+  'visuals.dynamics':['visuals.q.ride.dynamics','visuals.q.bottom.landing'],
+  'visuals.sag':['visuals.q.bottom.sag'],
+  'visuals.align':['visuals.q.tyre'],
+  'visuals.align.camber':['visuals.q.tyre.camber'],'visuals.align.strips':['visuals.q.tyre.strips'],
+  'visuals.load':['visuals.q.grip.wheels','visuals.q.grip.table','visuals.q.grip.foreAft'],
+  'visuals.load.wheels':['visuals.q.grip.wheels'],'visuals.load.table':['visuals.q.grip.table'],
+  'visuals.load.foreAft':['visuals.q.grip.foreAft'],
+  'visuals.grip':['visuals.q.grip.use','visuals.q.grip.notes'],'visuals.grip.notes':['visuals.q.grip.notes'],
+};
+const VIS_PIN_MIGRATE={visDna:['visDna'],visRide:['visLean','visRide'],visDynamics:['visRide','visBottom'],
+  visSag:['visBottom'],visAlign:['visTyre'],visLoad:['visGrip'],visGrip:['visGrip']};
+const migrateVisHidden=ids=>[...new Set(ids.flatMap(k=>VIS_HIDE_MIGRATE[k]??[k]))];
+// suspos_visuals_ui_v1. visRide and visGrip are both old and new keys, so a value is migrated only
+// while it lacks v:2; the repaired value carries it, so a new visRide pin is never mapped again.
+const repairVisUI=v=>{
+  const raw=Array.isArray(v?.pins)?v.pins:[];
+  const pins=v?.v===2?raw:raw.flatMap(k=>VIS_PIN_MIGRATE[k]??[k]);
+  return{v:2,dock:v?.dock===true,pins:[...new Set(pins.filter(k=>VIS_KEYS.includes(k)))]};
+};
 // The single choices inside a selector that a layout can hide: control id → [value, label,
 // {tiers, games}?]. A choice's id is `control:value` (`arb.balMode:mech`), stored like any other
 // hidden id, so both halves are permanent. Each button carries data-opt="value"; OptionSeg, inside

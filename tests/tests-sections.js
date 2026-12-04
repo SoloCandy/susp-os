@@ -68,13 +68,15 @@ const M = new Function(
   '\nreturn{SECTION_VIS,HIDE_ITEMS,sectionKeysOf,sectionDefaults,sectionChanged,hiddenChangedIn,repairHidden,DEF_CH,DEF_FE,DEF_DR,' +
   'SEC_ZONE,SPOT_MARKS,spotZone,spotCss,TUTORIALS,DEF_TUT_PROGRESS,repairTutProgress,TUT_V1_TITLES,tutProgressFromV1,tutResumeStep,heldFields,holdWarnings,HOLD_DEPS,holdable,HIDE_BY_ID,' +
   'LAYOUT_GAMES,LAYOUT_MAX,LAYOUT_NAME_MAX,LAYOUT_FILE_KIND,LAYOUT_SECS,repairLayouts,legacyLayouts,importLayouts,hideIdApplies,' +
-  'HIDE_OPTS,optOf,hideIdValid,OUT_ORDER_DEF,outFamily,OUT_FIGS,outFigShown,outFigApplies,outFigAutoFrom,repairFigs,MODE_INTENT,SPRING_SHARE_INTENT,MARKS_DEF,repairMarks};'
+  'HIDE_OPTS,optOf,hideIdValid,OUT_ORDER_DEF,outFamily,OUT_FIGS,outFigShown,outFigApplies,outFigAutoFrom,repairFigs,MODE_INTENT,SPRING_SHARE_INTENT,MARKS_DEF,repairMarks,' +
+  'VIS_KEYS,VIS_HIDE_MIGRATE,VIS_PIN_MIGRATE,migrateVisHidden,repairVisUI};'
 )();
 const { SECTION_VIS, HIDE_ITEMS, sectionKeysOf, sectionDefaults, sectionChanged, hiddenChangedIn, repairHidden,
         DEF_CH, DEF_FE, DEF_DR, SEC_ZONE, SPOT_MARKS, spotZone, spotCss, TUTORIALS,
         DEF_TUT_PROGRESS, repairTutProgress, TUT_V1_TITLES, tutProgressFromV1, tutResumeStep, heldFields, holdWarnings, HOLD_DEPS, holdable, HIDE_BY_ID,
         LAYOUT_GAMES, LAYOUT_MAX, LAYOUT_NAME_MAX, LAYOUT_FILE_KIND, LAYOUT_SECS, repairLayouts, legacyLayouts, importLayouts, hideIdApplies,
-        HIDE_OPTS, optOf, hideIdValid, OUT_ORDER_DEF, outFamily, OUT_FIGS, outFigShown, outFigApplies, outFigAutoFrom, repairFigs, MODE_INTENT, SPRING_SHARE_INTENT, MARKS_DEF, repairMarks } = M;
+        HIDE_OPTS, optOf, hideIdValid, OUT_ORDER_DEF, outFamily, OUT_FIGS, outFigShown, outFigApplies, outFigAutoFrom, repairFigs, MODE_INTENT, SPRING_SHARE_INTENT, MARKS_DEF, repairMarks,
+        VIS_KEYS, VIS_HIDE_MIGRATE, VIS_PIN_MIGRATE, migrateVisHidden, repairVisUI } = M;
 
 let pass = 0, fail = 0;
 const t = (name, fn) => {
@@ -714,6 +716,30 @@ t('every Forza card draws its CardFigs line from cardFigs', () => {
     const i = map.indexOf(`\n          '${k}':<>`), j = map.indexOf('\n          </>,', i);
     ok(map.slice(i, j).includes(`<CardFigs figs={cardFigs.${c}}/>`), k);
   }
+});
+
+section('VISUALS question regroup: id and pin migration');
+t('every old VISUALS hide id maps to new visuals.q.* ids (or visuals.dna) only', () => {
+  for (const [k, v] of Object.entries(VIS_HIDE_MIGRATE)) {
+    ok(!k.startsWith('visuals.q.'), k);
+    ok(v.length && v.every(n => n === 'visuals.dna' || n.startsWith('visuals.q.')), k);
+  }
+});
+t('migrateVisHidden: a hidden group becomes its parts; others pass through', () => {
+  eq(migrateVisHidden(['arb', 'visuals.ride', 'visuals.ride.hz']),
+     ['arb', 'visuals.q.lean.split', 'visuals.q.lean.arb', 'visuals.q.ride.hz', 'visuals.q.ride.damp']);
+  eq(migrateVisHidden(['visuals.dynamics']), ['visuals.q.ride.dynamics', 'visuals.q.bottom.landing']);
+  eq(migrateVisHidden(['visuals.q.ride.hz', 'visuals.dna']), ['visuals.q.ride.hz', 'visuals.dna']);
+});
+t('every old pin key maps only to VIS_KEYS members', () => {
+  for (const [k, v] of Object.entries(VIS_PIN_MIGRATE)) ok(v.length && v.every(n => VIS_KEYS.includes(n)), k);
+});
+t('repairVisUI: v1 pins migrate once; v2 pins are kept as stored', () => {
+  const a = repairVisUI({ dock: true, pins: ['visRide', 'visDynamics', 'junk'] });
+  eq(a, { v: 2, dock: true, pins: ['visLean', 'visRide', 'visBottom'] });
+  eq(repairVisUI(a), a);
+  eq(repairVisUI({ v: 2, dock: false, pins: ['visRide'] }).pins, ['visRide']);
+  eq(repairVisUI(null), { v: 2, dock: false, pins: [] });
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);
