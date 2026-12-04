@@ -1123,7 +1123,7 @@ console.log('\nmirror vs app (reads index.html)');
     'balancedZetas,forceZetas,impliedZeta,DAMP_BAL_MODE_DEC,migrateDampBalMode,' +
     'peakCompressionFactor,landingTravel,landingCatchDrop,landingBumpZeta,landingPeakOf,landingStrokeOf,landingWindowOf,landingTraceOf,computeOscillation,cycleResidual,landingRef,clampLandingPct,landingSeedPct,bumpAnchorOf,seedKeep,switchSeed,holdSeed,printSeeded,printedTuneKey,springUnit,holdHzMult,hzStopDir,settleRefHz,LANDING_PCT_MIN,LANDING_PCT_MAX,LANDING_ZETA_MIN,LANDING_ZETA_MAX,' +
     'BUMP_STOP_ZONE,floorDampPair,splitDampZetas,catchZetas,casterSteerCamber,CASTER_REF_STEER,' +
-    'recommendedCenterOf,exitSplitOf,phaseRsOf,phaseTermsAt,EXIT_G,massText};'
+    'recommendedCenterOf,exitSplitOf,phaseRsOf,phaseTermsAt,EXIT_G,massText,landingDropOf,landingAxesOf};'
   )();
 
   // Structural equality with a relative numeric tolerance. Objects are compared over the
@@ -1239,6 +1239,28 @@ console.log('\nmirror vs app (reads index.html)');
     assertEq('answer: sagRiskOf(0.5) is MED', V.sagRiskOf(0.5)[0], 'MED');
     assertEq('answer: sagRiskOf(0.8) is HIGH', V.sagRiskOf(0.8)[0], 'HIGH');
     assertEq('answer: sagRiskOf(1.0) is BOTTOMED', V.sagRiskOf(1.0)[0], 'BOTTOMED');
+  }
+
+  // The LANDING chart and WILL IT BOTTOM OUT?'s answer read one drop and one set of axles, so the
+  // two cannot quote different peaks. Outside LANDING the drop is what the bump catches on the RIDE
+  // REF. axle (landingSeedPct); inside it, LANDING's own physics.landingDrop.
+  {
+    const ch = A.DEF_CH, fe = A.DEF_FE;
+    for (const m of ['horizon', 'motorsport', 'beamng']) {
+      const { physics, tune } = A.solveTune(ch, A.resolveFeEffective(ch, fe), m);
+      const want = A.landingSeedPct(physics.rideRef, physics.frontHz, tune.rHzTarget ?? tune.rHz, ch, physics.bumpZeta) / 100
+        * A.landingRef(physics.rideRef, 0, 0, ch).rh;
+      const drop = A.landingDropOf(physics, tune, ch, 'ratio');
+      assert(`landing axes: ${m} drop outside LANDING is the caught drop (m)`, drop, want, 1e-12);
+      assert(`landing axes: ${m} drop inside LANDING is physics.landingDrop (m)`,
+        A.landingDropOf({ ...physics, landingDrop: 0.123 }, tune, ch, 'landing'), 0.123, 1e-12);
+      const axes = A.landingAxesOf(tune, physics, ch, drop);
+      assertEq(`landing axes: ${m} is [F, R]`, axes.map(a => a.k).join(), 'F,R');
+      assert(`landing axes: ${m} front peak = landingPeakOf`, axes[0].peak,
+        A.landingPeakOf(drop, tune.bumpZetaF ?? physics.bumpZeta ?? 39, tune.fHz, ch.rideHeightF ?? 0.13), 1e-12);
+      assert(`landing axes: ${m} rear peak = landingPeakOf`, axes[1].peak,
+        A.landingPeakOf(drop, tune.bumpZetaR ?? physics.bumpZeta ?? 39, tune.rHz, ch.rideHeightR ?? 0.12), 1e-12);
+    }
   }
 
   // ── mech balance model (the lift fix is exactly what drifted last time; the high

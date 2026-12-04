@@ -1471,6 +1471,20 @@ const landingSeedPct=(rideRef,fHz,rHz,ch,bumpZ)=>{
   const z=Math.max(LANDING_ZETA_MIN,Math.min(LANDING_ZETA_MAX,bumpZ));
   return clampLandingPct(r.rh>0?Math.round(landingCatchDrop(z,r.hz,r.rh)/r.rh*1e7)/1e5:0);
 };
+// The LANDING chart's drop (m), shared with WILL IT BOTTOM OUT?'s answer. Inside BUMP MODE →
+// LANDING, its own drop. Outside it, the drop the bump catches on the RIDE REF. axle
+// (landingSeedPct, what entering LANDING seeds): the stored landingPct is stale there — 75% on a
+// fresh tune — and read as the same clicks measuring differently in each BUMP MODE. So the chart
+// depends only on the dampers. docs/VISUALS.md.
+const landingDropOf=(physics,tune,ch,dampingMode)=>dampingMode==='landing'?physics.landingDrop
+  :landingSeedPct(physics.rideRef,physics.frontHz,tune.rHzTarget??tune.rHz,ch,physics.bumpZeta)/100
+    *landingRef(physics.rideRef,0,0,ch).rh;
+// Each axle landing `drop`: the DAMPERS table's own inputs, so peak² = drop / its Catch row. peak is
+// null when static sag already reaches the bump stops.
+const landingAxesOf=(tune,physics,ch,drop)=>
+  [['F',tune.fHz,tune.zetaF??physics.reboundZeta??70,tune.bumpZetaF??physics.bumpZeta??39,ch.rideHeightF??0.13],
+   ['R',tune.rHz,tune.zetaR??physics.reboundZeta??70,tune.bumpZetaR??physics.bumpZeta??39,ch.rideHeightR??0.12]]
+    .map(([k,hz,reb,bmp,rh])=>({k,hz,reb,bmp,rh,peak:landingPeakOf(drop,bmp,hz,rh)}));
 // The bump anchor computeTune actually split, for BUMP MODE's switches to seed the next mode from,
 // so the clicks on screen don't move. physics.bumpZeta, except under LANDING, whose anchor
 // computeTune re-solves on the Hz landingSeedPct names (physics.bumpZeta there is feelToPhysics'
@@ -6218,7 +6232,17 @@ const VisAlignStrips=({align,autoAlign,gameMode})=>{
 // the track then reads purely as an F/R comparison, and the bands, which would otherwise imply
 // a limit that doesn't exist, are suppressed. `dispF`/`dispR` carry the N/m the ARB card
 // prints in physical mode, so the printed value can't contradict what you'd type in.
-const VisSuspTracks=({tune,physics,natBal,target,arbLimit,physical,dispF,dispR,hzClamped})=>{
+// The ζ the printed clicks give (tune.*), falling back to feelToPhysics' request, and whether bump
+// crosses above rebound by more than the DAMPERS table's 0.5-point CROSSED margin. Shared by the ζ
+// tracks and HOW DOES IT RIDE AND SETTLE?'s answer.
+const dampZetasOf=(tune,physics)=>{
+  const zF=tune.zetaF??physics.zetaF,zR=tune.zetaR??physics.zetaR;
+  const bF=tune.bumpZetaF??physics.bumpZetaF,bR=tune.bumpZetaR??physics.bumpZetaR;
+  return{zF,zR,bF,bR,crossF:bF>zF+0.5,crossR:bR>zR+0.5};
+};
+// parts: which tracks to draw. WHICH WAY WILL IT LEAN? takes the ARB track, HOW DOES IT RIDE AND
+// SETTLE? the RIDE Hz and ζ tracks.
+const VisSuspTracks=({tune,physics,natBal,target,arbLimit,physical,dispF,dispR,hzClamped,parts=['hz','arb','damp']})=>{
   const{fHz,rHz,rsSpF,rsSpR,rsAbF,rsAbR,arbF,arbR}=tune;
   const ref=physics.rideRef;
   const ghostSet=(o,tol)=>{
@@ -6236,35 +6260,33 @@ const VisSuspTracks=({tune,physics,natBal,target,arbLimit,physical,dispF,dispR,h
   // the spring snap and the scale into the click range: at 200% rebound it read 200 here while
   // the card's clicks gave 161. CROSSED takes the table's 0.5-point margin, so click rounding on
   // a 100% ratio can't flag it. See docs/HISTORY.md.
-  const zF=tune.zetaF??physics.zetaF,zR=tune.zetaR??physics.zetaR;
-  const bF=tune.bumpZetaF??physics.bumpZetaF,bR=tune.bumpZetaR??physics.bumpZetaR;
+  const{zF,zR,bF,bR,crossF,crossR}=dampZetasOf(tune,physics);
   const pctBR=(b,r)=>r>0?Math.round(b/r*100):0;
-  const crossF=bF>zF+0.5,crossR=bR>zR+0.5;
   // HZ_ZONES and ZETA_ZONES are module-level (see Zone tables): the sliders read them too.
   const ARB_ZONES=physical?[]:[[Lim*0.5,Lim*0.75,CAT_RAMP[0]],[Lim*0.75,Lim*0.9,CAT_RAMP[2]],[Lim*0.9,Lim,C_WARN]];
   const fmtArb=(v,d)=>physical?Math.round(d??v).toString():v.toFixed(1);
   return(
     <div style={{display:'flex',flexDirection:'column',gap:7}}>
-      <VisPart id="visuals.ride.hz"><VisTrack title="RIDE Hz" lo={HZ_MIN} hi={HZ_MAX} bands={HZ_ZONES}
+      {parts.includes('hz')&&<VisPart id="visuals.ride.hz"><VisTrack title="RIDE Hz" lo={HZ_MIN} hi={HZ_MAX} bands={HZ_ZONES}
         summary={fHz>0?`R/F ×${(rHz/fHz).toFixed(2)}`:'—'} summaryWarn={hzClamped}
         hint={`Front and rear ride frequency on one SOFT→RACE scale (${HZ_MIN}–${HZ_MAX} Hz). Amber = an axle's Hz hit a limit.`}
         rows={[
           {v:fHz,text:fHz.toFixed(2),ghosts:derivedR?[]:hzG},
           {v:rHz,text:rHz.toFixed(2),warn:hzClamped,ghosts:derivedR?hzG:[]},
-        ]} hintTerm="ride-roll-damping"/></VisPart>
-      <VisPart id="visuals.ride.arb"><VisTrack title="ARB" lo={0} hi={Lim} bands={ARB_ZONES}
+        ]} hintTerm="ride-roll-damping"/></VisPart>}
+      {parts.includes('arb')&&<VisPart id="visuals.ride.arb"><VisTrack title="ARB" lo={0} hi={Lim} bands={ARB_ZONES}
         summary={physical?'N/m':`of ${Lim}`} summaryWarn={warnF||warnR}
         hint={physical?"Front and rear bar stiffness in N/m on one shared scale. BeamNG has no ceiling, so there are no warning bands."
           :"Front and rear ARB clicks from 0 to the game's ceiling. Bands mark 50 / 75 / 90% of it; a dot turns amber past 88%."}
         rows={[
           {v:arbF,text:fmtArb(arbF,dispF),warn:warnF,ghosts:derivedR?[]:abG},
           {v:arbR,text:fmtArb(arbR,dispR),warn:warnR,ghosts:derivedR?abG:[]},
-        ]} hintTerm="ride-roll-damping"/></VisPart>
+        ]} hintTerm="ride-roll-damping"/></VisPart>}
       {/* One hideable part, two tracks on one shared 10-200 axis: rebound on rebound's bands, bump on
           its own (the Bump ζ slider's), with that axle's rebound as a ring so bump-below-rebound
           still reads across. The bump band name rides in the row text: its 10-unit bands are too
           narrow for the track's own labels. */}
-      <VisPart id="visuals.ride.damp"><div style={{display:'flex',flexDirection:'column',gap:7}}>
+      {parts.includes('damp')&&<VisPart id="visuals.ride.damp"><div style={{display:'flex',flexDirection:'column',gap:7}}>
         <VisTrack title="REBOUND ζ" lo={10} hi={200} bands={ZETA_ZONES}
           hint="Rebound damping ratio per axle, 10–200%: BOUNCY below 40, SOFT to 70, FIRM to 100, OVERDAMPED beyond."
           rows={[
@@ -6278,7 +6300,7 @@ const VisSuspTracks=({tune,physics,natBal,target,arbLimit,physical,dispF,dispR,h
             {v:bF,text:`${Math.round(bF)} ${bumpZetaBand(bF)}`,warn:crossF,ghosts:[{v:zF,col:VIS_COL_F}]},
             {v:bR,text:`${Math.round(bR)} ${bumpZetaBand(bR)}`,warn:crossR,ghosts:[{v:zR,col:VIS_COL_R}]},
           ]} hintTerm="bump-zeta"/>
-      </div></VisPart>
+      </div></VisPart>}
     </div>
   );
 };
@@ -13003,18 +13025,13 @@ function App(){
                   if(!ch.useRideHeightCG)return(<div style={boxStyle}>{viewSeg}
                     <div data-landing-absent style={{fontSize:10,color:T_MUTED,lineHeight:1.5}}>
                       LANDING needs your ride heights: set CHASSIS → CG Height Source to RIDE HEIGHT.</div></div>);
-                  // Inside LANDING, its own drop. Outside it, the drop the bump catches on the RIDE REF.
-                  // axle (landingSeedPct, what entering LANDING seeds): the stored landingPct is stale
-                  // there — 75% on a fresh tune — and read as the same clicks measuring differently
-                  // in each BUMP MODE. So the chart depends only on the dampers. docs/VISUALS.md.
+                  // The drop and the axles come from landingDropOf / landingAxesOf, which WILL IT
+                  // BOTTOM OUT?'s answer reads too. dropPct is only the caption's figure.
                   const inLanding=dampingMode==='landing';
                   const dropPct=inLanding?physics.landingPct
                     :landingSeedPct(physics.rideRef,physics.frontHz,tune.rHzTarget??tune.rHz,ch,physics.bumpZeta);
-                  const drop=inLanding?physics.landingDrop:dropPct/100*landingRef(physics.rideRef,0,0,ch).rh;
-                  // The DAMPERS table's own inputs, so peak² = drop / its Catch row.
-                  const ax=[['F',tune.fHz,tune.zetaF??physics.reboundZeta??70,tune.bumpZetaF??physics.bumpZeta??39,ch.rideHeightF??0.13,'#38bdf8'],
-                            ['R',tune.rHz,tune.zetaR??physics.reboundZeta??70,tune.bumpZetaR??physics.bumpZeta??39,ch.rideHeightR??0.12,'#fb923c']]
-                    .map(([k,hz,reb,bmp,rh,col])=>({k,hz,reb,bmp,col,peak:landingPeakOf(drop,bmp,hz,rh)}));
+                  const drop=landingDropOf(physics,tune,ch,dampingMode);
+                  const ax=landingAxesOf(tune,physics,ch,drop).map(a=>({...a,col:a.k==='F'?'#38bdf8':'#fb923c'}));
                   const live=ax.filter(a=>a.peak!=null);
                   const durSec=live.length?landingWindowOf(Math.max(...live.map(a=>landingStrokeOf(a.hz,a.bmp).tPeak)),Math.min(...live.map(a=>a.hz))):1;
                   live.forEach(a=>{a.tr=landingTraceOf(a.hz,a.reb,a.bmp,a.peak,durSec);});
@@ -13168,8 +13185,8 @@ function App(){
                 const sagF=gConst/Math.pow(2*Math.PI*tune.fHz,2);
                 const sagR=gConst/Math.pow(2*Math.PI*tune.rHz,2);
                 const rhF=ch.rideHeightF*1000,rhR=ch.rideHeightR*1000;
-                const riskOf=ratio=>ratio>=1?['BOTTOMED',C_ERR]:ratio>=0.8?['HIGH',C_WARN]:ratio>=0.5?['MED',C_CAUTION]:['LOW',C_GOOD];
-                const[rF,rFCol]=riskOf(sagF/rhF),[rR,rRCol]=riskOf(sagR/rhR);
+                const riskOf=sagRiskOf; // sagRatioOf + sagRiskOf: shared with WILL IT BOTTOM OUT?'s answer
+                const[rF,rFCol]=riskOf(sagRatioOf(tune.fHz,ch.rideHeightF)),[rR,rRCol]=riskOf(sagRatioOf(tune.rHz,ch.rideHeightR));
                 const COL_F=VIS_COL_F,COL_R=VIS_COL_R;
                 const gBottomF=rhF/sagF,gBottomR=rhR/sagR;
                 // Outside-wheel line: static sag plus the spring compression body roll adds, so
