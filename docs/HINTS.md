@@ -730,13 +730,26 @@ BeamNG:
 What each chart draws is explained in [VISUALS.md](VISUALS.md); this is only what
 their ⓘ says.
 
+**Question headers**, one ⓘ each, in order (lean, grip, ride, bottom, tyre), each opening its
+`vis-*` glossary entry:
+
+> Mid-corner balance in the Handling Balance bar's own words, from its MID figure. Below: the roll split and bars that set it.
+
+> Which axle runs out of grip first in the phase picked, and what the other has spare; EVEN within 2%. Amber = an inner wheel lifts.
+
+> The slower axle's settle time after one bump, from DYNAMICS. Amber = an axle's bump ζ is above its rebound.
+
+> The worse of static sag against ride height (MED from 50%, HIGH from 80%) and a landing into the bump stops.
+
+> The outside tyre's camber at this tune's roll against the build's target: ON TARGET within 0.25°. Amber = an alignment value at its limit.
+
 **ROLL SPLIT:**
 
 > The car's front/rear share of roll stiffness: solid = springs, light = ARBs, grey tick = natural balance. Divide right of grey = more front stiffness (toward understeer), left = toward oversteer.
 
 **RIDE Hz** — `{min}`–`{max}` is the Hz band (`HZ_MIN`–`HZ_MAX`):
 
-> Front and rear ride frequency on one SOFT→RACE scale ({min}–{max} Hz). Amber = an axle's Hz hit a limit.
+> Front and rear ride frequency on one SOFT→RACE scale ({min}–{max} Hz). Amber = an axle's Hz hit a limit. Rings: where the derived axle would carry natural balance (grey) or the target (green), from WHICH WAY WILL IT LEAN?
 
 **ARB** — BeamNG, then Forza:
 
@@ -758,14 +771,15 @@ ROLL, which has no CYCLE 2:
 
 > Each axle settling back to ride height after one bump. Strip = ±10% of the initial displacement; dashed line = settle time (last exit from the strip); ring = first ride-height crossing.
 
-LANDING (`{zone}` is `BUMP_STOP_ZONE` as a %):
+LANDING, now its own chart under WILL IT BOTTOM OUT? (`{zone}` is `BUMP_STOP_ZONE` as a %):
 
 > A landing per axle, from BUMP MODE → LANDING's drop, or outside LANDING the drop your bump catches: the first stroke is bump. Dashed line = the bump stops (top {zone}% of ride height); ring = peak compression.
 
-Inside the LANDING view, the absent note with RIDE HEIGHT → CG off, then one of two lines under the
-readouts (inside BUMP MODE → LANDING, and outside it):
+WILL IT BOTTOM OUT? with RIDE HEIGHT → CG off shows one line in place of both its charts:
 
-> LANDING needs your ride heights: set CHASSIS → CG Height Source to RIDE HEIGHT.
+> CHECKING TRAVEL NEEDS RIDE HEIGHTS: SET CHASSIS → CG HEIGHT SOURCE TO RIDE HEIGHT.
+
+Under the LANDING chart's readouts, one of two lines (inside BUMP MODE → LANDING, and outside it):
 
 > The ride-reference axle peaks on the line by design: bump ζ is the softest that catches this drop.
 
@@ -1157,9 +1171,9 @@ DAMP (INT; BEG uses its balance line):
 
 CAMBER, TOE F and TOE R (INT), oversteer then understeer each:
 
-> The rear's dynamic camber is off its target. Move Camber R toward it (VISUALS → ALIGNMENT shows where it sits).
+> The rear's dynamic camber is off its target. Move Camber R toward it (VISUALS → IS THE TYRE FLAT ON THE ROAD? shows where it sits).
 
-> The front's dynamic camber is off its target. Move Camber F toward it (VISUALS → ALIGNMENT shows where it sits).
+> The front's dynamic camber is off its target. Move Camber F toward it (VISUALS → IS THE TYRE FLAT ON THE ROAD? shows where it sits).
 
 > Front toe-out sharpens turn-in toward oversteer. Move Turn-in toward STABLE.
 

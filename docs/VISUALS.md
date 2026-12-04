@@ -31,54 +31,77 @@ zones, the settle band, and the ARB bands. The prose is not checked.
   Neither home changes the sidebar's size, so the inputs keep their scroll position.
 - **Hidden** in BEG (`uiMode==='beginner'`), and while the active layout hides the whole
   `visuals` section (the layout panel's VISUALS tab, or the header's HIDE / SHOW in the edit
-  view). Single groups hide the same way, ALIGNMENT included (`visuals.align`), and so do pieces
-  inside a group (`VisPart`: the roll split and each track, ALIGNMENT's two charts, LOAD TRANSFER's
-  diagram and tables, GRIP USE's notes), from the panel only. A guide step that focuses
+  view). Single groups hide the same way (`visuals.q.*`), and so does each chart inside a group
+  (`VisPart`, `visuals.q.<group>.<part>`), from the panel only. Layouts stored with the retired
+  per-mechanism ids come back with them mapped (`migrateVisHidden`): a hidden old group becomes
+  its charts' new ids, never a new group, since no new group holds the same set. A guide step that focuses
   `visuals` shows it whatever VIS says (`visTut`); on a phone only when no sidebar section
   shares the step, since the INPUTS view would cover it.
-- **Which groups are open** mirrors the sidebar. Opening a section opens its groups
+- **Which groups are open** follows the sidebar. Opening a section opens its groups
   (`VIS_FOR_SEC`, filtered by `visAvail`: the gates in the table below, and not hidden in the
   edit view); collapsing it closes them again, unless another open section or a pin still
   wants them. Groups a section doesn't name are left alone, so one opened by its own header
   stays until that header closes it; a header click toggles only its own group. When VISUALS
   appears (a load, or VIS pressed) it matches the sections already open. Opening BRAKES also
-  turns GRIP USE to ENTRY, DRIVETRAIN to EXIT. Nothing moves during a guide.
+  turns the grip group's phase to ENTRY, DRIVETRAIN to EXIT. Nothing moves during a guide.
 
   | Section | Groups |
   |---|---|
-  | ANTI-ROLL BARS | RIDE · ROLL · DAMPING, LOAD TRANSFER |
-  | RIDE (springs) | RIDE · ROLL · DAMPING, SAG vs LOAD |
-  | DAMPERS | DYNAMICS |
-  | CHASSIS | SAG vs LOAD, LOAD TRANSFER |
-  | BUILD | RIDE · ROLL · DAMPING |
-  | BALANCE | RIDE · ROLL · DAMPING, GRIP USE |
-  | BRAKES, DRIVETRAIN | GRIP USE |
-  | ALIGNMENT | ALIGNMENT |
+  | ANTI-ROLL BARS | lean, grip |
+  | RIDE (springs) | lean, ride, bottom |
+  | DAMPERS | ride, bottom |
+  | CHASSIS | bottom, grip |
+  | BUILD | lean |
+  | BALANCE | lean, grip |
+  | BRAKES, DRIVETRAIN | grip |
+  | ALIGNMENT | tyre |
+
+  Each section opens the questions its controls change, not the charts that draw it: stiffening a
+  bar moves the balance and the grip, so ANTI-ROLL BARS opens those two.
 
 - **PIN**, on every group header, takes that group out of the section tracking: it opens and
   closes only from its own header, so no section opening or collapsing moves it, and one
-  collapsed by hand stays collapsed (a pinned GRIP USE keeps its phase too). Pinning opens it.
+  collapsed by hand stays collapsed (a pinned WHERE IS THE GRIP GOING? keeps its phase too). Pinning opens it.
   Pins are remembered (`visUI.pins`, [PERSISTENCE.md](PERSISTENCE.md)); open/closed is not, so
-  pinned groups open the first time VISUALS appears in a session and are left alone after.
+  pinned groups open the first time VISUALS appears in a session and are left alone after. Pins
+  of the retired groups carry over once (`repairVisUI`): RIDE · ROLL · DAMPING pins lean and ride,
+  DYNAMICS ride and bottom, SAG bottom, ALIGNMENT tyre, LOAD TRANSFER and GRIP USE grip.
 - The section label beside the title names the section last opened or touched (`activeSec`). A
   control pinned to MY CONTROLS counts for its home section; MY CONTROLS itself never does.
-- **Groups**, in order, each with its own collapse key on `open`:
+- **Groups**, in order, each answering one tuning question, with its own collapse key on `open`:
 
-| Group | `open` key | Shown when |
-|---|---|---|
-| [DNA MATCH](#dna-match) | `visDna` | a Vehicle DNA link is active (`dnaLink`) |
-| [RIDE · ROLL · DAMPING](#ride--roll--damping) | `visRide` | always |
-| [DYNAMICS](#dynamics) | `visDynamics` | always |
-| [SAG vs LOAD](#sag-vs-load) | `visSag` | CHASSIS → CG Height Source is RIDE HEIGHT (`ch.useRideHeightCG`) |
-| [ALIGNMENT](#alignment) | `visAlign` | a Forza game mode (`!physMode`) |
-| [LOAD TRANSFER](#load-transfer) | `visLoad` | PRO (`uiMode==='pro'`) |
-| [GRIP USE](#grip-use) | `visGrip` | PRO (`uiMode==='pro'`) |
+| Group | `open` key | Hide id | Shown when |
+|---|---|---|---|
+| [DNA MATCH](#dna-match) | `visDna` | `visuals.dna` | a Vehicle DNA link is active (`dnaLink`) |
+| [WHICH WAY WILL IT LEAN?](#which-way-will-it-lean) | `visLean` | `visuals.q.lean` | always |
+| [WHERE IS THE GRIP GOING?](#where-is-the-grip-going) | `visGrip` | `visuals.q.grip` | PRO (`uiMode==='pro'`) |
+| [HOW DOES IT RIDE AND SETTLE?](#how-does-it-ride-and-settle) | `visRide` | `visuals.q.ride` | always |
+| [WILL IT BOTTOM OUT?](#will-it-bottom-out) | `visBottom` | `visuals.q.bottom` | always; its charts need CHASSIS → CG Height Source RIDE HEIGHT (`ch.useRideHeightCG`), and without it one line says where to turn it on |
+| [IS THE TYRE FLAT ON THE ROAD?](#is-the-tyre-flat-on-the-road) | `visTyre` | `visuals.q.tyre` | a Forza game mode (`!physMode`) |
 
-Every group header is a `collapsible-hdr` row. A collapsed header shows a one-line
-summary where one is useful (RIDE · ROLL · DAMPING, SAG's risk, LOAD TRANSFER's front share,
-GRIP USE's limit), so the card is still informative folded.
+Every group header is a `VisQHeader`: the question and an ⓘ that says how its answer is read and
+opens the group's `vis-*` glossary entry (DNA MATCH has none), then its **answer line**
+right-aligned, ▲/▼ and PIN. The answer shows open or folded, so a folded column reads as a list of answers; on a narrow
+column it wraps under the question whole. Inside a group each chart keeps its title as a
+`VisSub` row, with its ⓘ. The groups replaced per-mechanism ones (RIDE · ROLL · DAMPING, DYNAMICS,
+SAG vs LOAD, ALIGNMENT, LOAD TRANSFER, GRIP USE); see [HISTORY.md](HISTORY.md).
 
-**Colours.** Front is blue and rear is orange throughout. The RIDE · ROLL · DAMPING
+### Answer lines
+
+Each reads the figure its charts or the balance bar already show, through one helper under the
+`── VISUALS: answer lines ──` banner, so the line and the chart can't disagree. Capitals, at most
+about four words and a figure; amber when the group has a warning.
+
+| Group | Reads | Says | Amber |
+|---|---|---|---|
+| DNA MATCH | the table's ✓ / ≠ (`visDnaAnswer`) | `ALL MATCH` or `n CHANGED` | any change |
+| lean | the balance bar's MID headline figure, `hbVal` (`visLeanAnswer`, through `balWord`) | `NEUTRAL`, or PUSH / LOOSE (STRONG past the strong band) and the figure: `LOOSE +1.2%` in PRO, `PUSH −4 PTS` in INT | never |
+| grip | `gripUseOf` at the group's phase (`visGripAnswer`) | `{PHASE} · EVEN` when the axle with grip to spare has under 2% of it, else `{PHASE} · FRONT FIRST · R 12% SPARE` | an inner wheel lifts |
+| ride | the DYNAMICS RIDE trace's settle (`measureSettle`, `visRideAnswer`) | `SETTLES 0.71 S`, the slower axle; `>4.00 S` when one runs past the window | bump crosses above rebound (`dampZetasOf`, the DAMPERS table's 0.5-point margin), adding `· BUMP > REB` |
+| bottom | SAG's risk (`sagRatioOf`, `sagRiskOf`) and the LANDING peaks (`landingDropOf`, `landingAxesOf`), worst first (`visBottomAnswer`) | `F BOTTOMS`, `LANDING INTO STOPS` (a peak rounding past 100%, or sag already in the stops), `R HIGH RISK`, `F MED RISK`, `LOW RISK`; the worse axle, front on a tie; `NEEDS RIDE HEIGHT` without ride heights | BOTTOMS, LANDING, HIGH |
+| tyre | CAMBER vs ROLL's `dyn` figures against `computeAlignment`'s target (`visTyreAnswer`) | `ON TARGET` within 0.25° on both axles, else the worse, `F 0.6° OFF` | any `align.limit` value |
+
+**Colours.** Front is blue and rear is orange throughout. The ROLL SPLIT and the
 tracks and SAG vs LOAD use `#60a5fa` / `#fb923c` (`VIS_COL_F`/`VIS_COL_R`, which SAG's
 local `COL_F`/`COL_R` alias); DYNAMICS uses a lighter sky blue, `#38bdf8`, for the front
 trace. Grey `#94a3b8` means the chassis's **natural** balance and green `#4ade80` the
@@ -133,21 +156,23 @@ NOW reads **MODE** when the control that axis drove is no longer in the mode the
 set (for example the ARB stiffness mode was switched), so there is no comparable
 value. The footnote under the table says both of these in one line.
 
-## RIDE · ROLL · DAMPING
+## WHICH WAY WILL IT LEAN?
 
-The card's main group: the whole car's roll split, then front and rear ride Hz, ARB
-and damping as rows on one shared scale per quantity. Front and rear are compared by
-position on the same track, and every value is printed. It replaced three arc dials
-(`SpringDial`, `ArbDial`, `DampingDial`) whose values showed only on hover; see
+
+The whole car's roll split, then the ARB track. The tracks (this one, and the ride group's RIDE Hz
+and ζ) put front and rear as rows on one shared scale per quantity, compared by position, every
+value printed. They replaced three arc dials (`SpringDial`, `ArbDial`, `DampingDial`) whose values
+showed only on hover; see
 [HISTORY.md](HISTORY.md#changed--visuals-dials-replaced-by-the-ride--roll--damping-tracks).
 
 The render IIFE computes `mechBal = tune.mechBalance`, falling back to the raw
 roll-stiffness rear fraction `(rsSpR+rsAbR)/total` when that is null, so the card
-still draws. The collapsed summary is `R {mechBal%} · ×{rHz/fHz} · {rollDeg}°`.
+still draws.
 
 Components (module scope, under the `── VISUALS: ride · roll · damping tracks ──`
-banner): `VisRollSplit`, `VisSuspTracks`, the shared `VisTrack` row renderer, and the
-`visGhost` helper.
+banner): `VisRollSplit`, `VisSuspTracks` (its `parts` prop picks the tracks: `['arb']` here,
+`['hz','damp']` in the ride group, both fed `suspTrackProps()`), the shared `VisTrack` row
+renderer, and the `visGhost` helper. Parts: `visuals.q.lean.split`, `visuals.q.lean.arb`.
 
 ### ROLL SPLIT (`VisRollSplit`)
 
@@ -168,20 +193,76 @@ One horizontal bar, front on the left and rear on the right.
   itself, so it draws nothing. It is not tier-gated, so INT, which has no control that
   sets a target, still sees one set earlier in PRO — see [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 - **Footer**, two lines so each label fits at 10 px. The first line has `roll` on the
-  left and `spr … arb` on the right; the second has `nat … tgt …` centred.
+  left and `spr … arb` on the right; the second has `nat F nn · R nn  tgt F nn · R nn` centred.
   - `roll X.XX°`: body roll at 1 g (`tune.rollDeg`, two decimals), amber when `tune.rollClamped`. In
     ROLL ARB mode it adds `/ rollTarget`.
-  - `nat … tgt …`: the two tick values printed. `tgt` is omitted when its tick is.
+  - `nat … tgt …`: the two tick values, printed in the header's `F nn · R nn` form (`splitFR`, the
+    same display-space rear fraction the divide uses), so they compare with the divide at a glance.
+    `tgt` is omitted when its tick is.
   - `spr N · arb M%`: springs vs ARBs as a share of total roll stiffness
     (`tune.arbShare`).
 
 Reading it: a divide to the right of the green tick means more front roll stiffness
 than targeted (toward understeer); to the left, toward oversteer.
 
-### The four tracks (`VisSuspTracks` over `VisTrack`)
+### The ARB track
 
-Each track has two rows, F then R, on one shared scale. The zone bands are drawn at
-opacity 0.28, and a band's label is printed under the track when the band is at
+Drawn by `VisSuspTracks`, described with the other tracks under
+[HOW DOES IT RIDE AND SETTLE?](#the-tracks-vissusptracks-over-vistrack); its ghost rings are under
+[Ghost rings](#ghost-rings).
+
+## WHERE IS THE GRIP GOING?
+
+PRO only, since both charts read the grip model: the loads at 1 g, then how much of each axle's
+grip is in use at the limit, under one phase choice.
+
+### LOAD TRANSFER
+
+The grip model's own lateral load transfer at 1 g cornering, from `loadTransferOf` (see
+[FORMULAS.md](FORMULAS.md) "Load transfer readout"), so the springs and bars move it
+(`visLoadBody`; parts `visuals.q.grip.wheels`, `.table`, `.foreAft`).
+
+| Part | Meaning |
+|---|---|
+| FRONT TAKES · WEIGHT | the front axle's share of the total transfer beside the weight split; `C_US` blue when the front takes more than its weight share (leans understeer), `C_OS` orange when less, white within 1 point |
+| top-down sketch | the four wheels in a left turn, load moving to the right-hand (outer) side; front blue, rear orange. Each wheel is an outline with a bar growing outward from it, its **length** the wheel's load against the heaviest wheel's, and the load printed under it; the caption names the mass unit. A lifted wheel is an amber dashed outline reading LIFT, with no bar. Length, not shading, so it reads apart from GRIP USE's meters at a glance: one is pounds per wheel, the other % of grip per axle |
+| CORNER | static corner mass |
+| XFER | each axle's transfer per g, then split into SPR+ARB (through the springs and bars: the part the tune moves) and GEOMETRY (through the roll centre: fixed) |
+| OUT / IN | outer and inner wheel loads; IN reads LIFTS in amber once the inner wheel unloads, and OUT is then the whole axle |
+| FORE-AFT · AXLE LOADS | front and rear axle loads, and % front, under `ENTRY_G` braking and `EXIT_G` drive, with no cornering |
+
+It sat at the bottom of the expanded Handling Balance panel until it was rebuilt; it moved
+to VISUALS because it pictures the car's loads rather than the balance.
+
+### GRIP USE
+
+A prediction, before the car is driven, of how much of each axle's grip is in use when the car
+reaches its limit, from `gripUseOf` (see [FORMULAS.md](FORMULAS.md) "Grip use"; `visGripUseBody`,
+parts `visuals.q.grip.use`, `visuals.q.grip.notes`). The full-width MID / ENTRY / EXIT toggle at the
+top of the group picks the phase (`gripPhase`, session-only) for this chart and the answer line.
+
+| Part | Meaning |
+|---|---|
+| FRONT / REAR meters | one per axle, front blue and rear orange: the fill runs 0–100% to the share in use, into an amber band (`C_WARN`, not red, which is for errors) over the last 5% before the limit. On ENTRY / EXIT the fill's hatched start is the part the braking or drive takes. The line above each meter prints the share, on ENTRY / EXIT the braking or drive share, `INNER LIFTS` in amber when the inner wheel unloads, then LIMIT for the axle that runs out first (its meter outlined white) or the other's share to spare |
+| caption | `% OF GRIP IN USE AT THE LIMIT · {phase}`, so the unit is never in doubt beside LOAD TRANSFER's pounds |
+| verdict | which axle runs out first and what that means at the limit: front → understeer, rear → oversteer, within 2% → balanced |
+| ENTRY / EXIT note | the figures include pitch, the car's own weight transfer, so they predict the car; the bar's ENTRY / EXIT leave it out (that line says `excl. pitch`) to show what the settings change. Use the bar's to decide brake bias, centre split or diff; use these to know which end lets go first |
+
+Both tyres on an axle use the same share: they run one slip angle, so the model splits the
+axle's force in proportion to their capacity. That is why it draws a meter per axle: it replaced
+a four-wheel sketch whose left and right wheels always printed the same figure. The model has no friction coefficient, so the
+limit itself has no g figure, only the shares.
+
+## HOW DOES IT RIDE AND SETTLE?
+
+Ride frequency and damping per axle, then how each axle settles. Parts: `visuals.q.ride.hz`,
+`visuals.q.ride.damp`, `visuals.q.ride.dynamics`.
+
+### The tracks (`VisSuspTracks` over `VisTrack`)
+
+The ARB track sits in the lean group, the other three here. Each track has two rows, F then R, on one shared scale. The zone bands are drawn
+solid, each colour mixed toward the card's `#1e293b` by `VIS_BAND_MIX` (0.55, through `mixHex`)
+rather than faded with opacity, so adjacent bands stay told apart on any backdrop; a band's label is printed under the track when the band is at
 wide enough for the label (six units a character, plus four). The filled dot is the value; the printed number at the right
 edge is the same value in the unit the output card uses.
 
@@ -204,9 +285,9 @@ doesn't exist, and the printed values are the N/m that `arbOut` gives the ARB ca
 the track can never contradict the number you type into the game.
 
 **REBOUND ζ and BUMP ζ.** `tune.zetaF`/`zetaR` (rebound) and `tune.bumpZetaF`/`bumpZetaR`
-(bump): the ζ the printed clicks give, the same figures DYNAMICS and the DAMPERS table read. They
-fall back to `physics.*` only if the tune lacks them. On two tracks that are one hideable part (`visuals.ride.damp`, the id the single
-DAMPING ζ track had, so stored layouts carry over untouched). Both run 10–200%, so a bump dot sits
+(bump): the ζ the printed clicks give, the same figures DYNAMICS and the DAMPERS table read
+(`dampZetasOf`). They fall back to `physics.*` only if the tune lacks them. On two tracks that are
+one hideable part (`visuals.q.ride.damp`). Both run 10–200%, so a bump dot sits
 straight below where the same value would sit on REBOUND ζ. The BUMP ζ track also rings each
 axle's rebound (a ghost ring in that row's colour), so bump below rebound still reads across, as
 it did when one track held both dots. When bump exceeds rebound by more than half a point (the
@@ -260,7 +341,8 @@ stated here.
 
 The hollow rings on the RIDE Hz and ARB tracks show where the **derived** axle, the
 one Ride Reference doesn't fix, would have to sit for that component alone to carry
-a given balance: grey for natural balance, green for the Balance Target. They sit on
+a given balance: grey for natural balance, green for the Balance Target. On the RIDE Hz track they
+describe the lean group's balance from inside the ride group; its ⓘ says so. They sit on
 the rear row unless Ride Reference is REAR, in which case they sit on the front row.
 
 A ring is omitted when its value is off the track's scale, and the green ring is
@@ -269,7 +351,7 @@ The formula is `visGhost`, documented in
 [PHYSICS.md](PHYSICS.md#visuals-ghost-rings-visghost), including what it
 approximates.
 
-## DYNAMICS
+### DYNAMICS
 
 A damped step response per axle: the trace starts displaced and settles back to ride
 height, as after one bump or one corner. It shows how fast each axle settles, whether
@@ -280,11 +362,11 @@ it overshoots, and how ride Hz and damping interact.
   `physics.reboundZeta` / `physics.bumpZeta`, then 70 / 39.
 - **Trace:** `computeOscillation`, which switches between rebound and bump ζ by the
   sign of the velocity, so bump is fully represented here.
-- **RIDE / ROLL / LANDING toggle** (full width at the top of the open group, session-only `dynView`, not persisted): ROLL
+- **RIDE / ROLL toggle** (full width above the chart, session-only `dynView`, not persisted): ROLL
   scales each axle's ζ by `s = √(rsSp/(rsSp+rsAb))` and its Hz by `1/s` — the bar
   adds roll stiffness without damping. Same band, markers and readouts. A
-  comparison view: roll centres and chassis coupling are ignored. LANDING is a different chart,
-  described [below](#landing-view). The group's ⓘ follows the view.
+  comparison view: roll centres and chassis coupling are ignored. LANDING, once a third view, is
+  its own chart under [WILL IT BOTTOM OUT?](#landing). The chart's ⓘ follows the view.
 - **Window and measurement:** `measureSettle`, shared with the DAMPERS table's
   Settle-row MEAS figure so the two quote the same number. The window is sized from the settle
   time, between 1.5 s and a 4 s cap.
@@ -314,10 +396,9 @@ or past 100% never turns round, and that axle reads `NO RETURN`; under 0.05% rea
   between 1.5 and 3.5 Hz, and over half at 80/20 and 5 Hz. The RIDE ⓘ says the curve reads it low.
 - **Plain text** in the chart's neutral readout colour (`#cbd5e1`, as LANDING's DROP line): no
   band, verdict or colour grade. It is a fact about the curve, not a rating.
-- **Hidden in ROLL**, where ζ is scaled by the spring share; LANDING is a different chart.
+- **Hidden in ROLL**, where ζ is scaled by the spring share.
 - **Phone cost:** one 10 px line, 15 px of height at 375 px (13 px line plus the column's 2 px
-  gap). The widest case, `NO RETURN` on both axles, is about 210 px, so it never wraps. It is not
-  in the header, which has no room for that case beside DYNAMICS, its ⓘ, ▲ and PIN.
+  gap). The widest case, `NO RETURN` on both axles, is about 210 px, so it never wraps.
 - **No rebound + bump sum** anywhere on the chart: at the same sum the split changes the decay,
   so a sum would claim what the model doesn't. [HISTORY.md](HISTORY.md) has the figures.
 
@@ -338,26 +419,76 @@ quotes. The analytic figure sees rebound ζ only, and SETTLE TIME mode back-solv
 against it, so changing it would break that round trip. The chart's ⓘ links to its
 `dynamics-chart` glossary entry, which says so; the hint itself is too short to.
 
-### LANDING view
+## WILL IT BOTTOM OUT?
 
-The RIDE trace starts displaced, so its first stroke is rebound and bump only acts on the
-overshoot. LANDING shows bump's own job: the car drops the stored LANDING height, each axle meets
+Whether the travel holds: under load and cornering (SAG vs LOAD), and landing a drop (LANDING).
+Both need the ride heights; without RIDE HEIGHT → CG the group shows one line saying where to turn
+it on, and its answer reads `NEEDS RIDE HEIGHT`.
+
+### SAG vs LOAD
+
+Suspension compression against load, per axle, with the ride height as the
+bottom-out line (`visSagBody`, part `visuals.q.bottom.sag`). It draws only when ride height drives
+the CG estimate (`ch.useRideHeightCG`); it reads no tyre size, so none is needed (it once also
+required both to parse, inherited from the ride-height CG estimate it arrived with). The model is in
+[PHYSICS.md](PHYSICS.md#natural-sag-and-bottoming-risk-ride-height-chassis-toggle).
+
+- **Inputs:** `tune.fHz`/`rHz`, `ch.rideHeightF`/`R`, `tune.rollDeg` and `ch.trackF`/`R`.
+- **Title row:** `F {risk} · R {risk}`, the letter in the axle's colour and the risk in its own:
+  LOW `C_GOOD`, MED `C_CAUTION`, HIGH `C_WARN`, BOTTOMED `C_ERR`. Risk is `sag_1g / rideHeight`
+  (`sagRatioOf`): LOW below 0.5, MED from 0.5, HIGH from 0.8, BOTTOMED from 1.0 (`sagRiskOf`).
+- **X axis:** load in g, from 0 to `gMax`. `gMax` is the largest bottom-out g on the
+  chart plus 25%, at least 1 and at most 6, so a bottom-out point is always on
+  screen when there is one within 6 g. Integer ticks.
+- **Y axis:** compression, from 0 to 8% above the tallest thing drawn. The top
+  label is in cm or in, following the length unit.
+
+| Mark | Meaning |
+|---|---|
+| dashed horizontal line | the axle's ride height: compression past it is bottoming |
+| lightly shaded strip under it | the top 12% of travel (`BUMP_STOP_ZONE`), a bump-stop reminder: real springs go progressive here, and the lines are linear. BUMP MODE → LANDING catches drops below it |
+| solid diagonal from the origin | compression under uniform vertical load, `n × sag_1g` |
+| hollow ring on it at 1 g | the static operating point |
+| filled dot on the ride-height line | vertical bottom-out, `rideHeight / sag_1g` |
+| short-dashed diagonal from `sag_1g` | the **outside** wheel in a corner: static sag plus the body roll's spring compression per g, `rollDeg × track / 2` |
+| hollow ring on the ride-height line | where that outside-wheel line bottoms |
+
+The left edge carries only `0` and the length unit. Each axle's ride height and 1 g sag print
+under the chart instead (`F ride … · sag … in`), as text that wraps: four values in the margin
+collided, front beside rear (`5.124.72`) and the tallest ride height under the axis label.
+
+Readouts per axle: `bottoms ≈Xg` (or `no bottom ≤gMax g`) for the vertical line, and
+`outside ≈Xg lat` (or `outside: no bottom`) for the cornering line. The two are g of
+different things, vertical load and cornering, so either can come first: the outside line
+starts from static sag but climbs only the roll's `φ·track/2` per g.
+
+Braking load transfer and bump loads are not modelled by either line. Treat HIGH,
+BOTTOMED and every bottom-out figure as a prompt to check, not a certainty.
+
+### LANDING
+
+Once a DYNAMICS view (`visLandingBody`, part `visuals.q.bottom.landing`). The RIDE trace starts
+displaced, so its first stroke is rebound and bump only acts on the overshoot. LANDING shows bump's
+own job: the car drops the stored LANDING height, each axle meets
 the ground at √(2g·drop), and the first stroke is a compression arriving at speed, against the
 bump stops.
 
 - **Inputs:** the drop (the same metres for both axles), and per axle `tune.fHz`/`rHz`, rebound and
   bump ζ (as the RIDE view) and `ch.rideHeightF`/`R`. These are the DAMPERS table's own inputs, so
   each peak² is the drop over that axle's Catch row.
-- **Drop:** inside BUMP MODE → LANDING, its own Drop (`physics.landingDrop`, `landingPct` % of the
-  RIDE REF. axle's ride height). Outside it, the drop the current bump catches on the RIDE REF. axle,
-  `landingSeedPct`: the figure entering LANDING seeds, so the chart depends only on the dampers and
-  reads the same either side of the switch. It once used the stored `landingPct` there, which is 75%
+- **Drop:** `landingDropOf`, shared with the answer line. Inside BUMP MODE → LANDING, its own Drop (`physics.landingDrop`, `landingPct` % of the
+  RIDE REF. axle's ride height). Outside it, the drop the current bump catches on the RIDE REF. axle
+  (SHARED: the axles' mean bump, Hz and ride height), so the chart depends only on the dampers. It is
+  measured with `landingSeedPct` on the printed bump ζ and Hz the peaks are drawn from, so that axle
+  sits exactly on the line: the requested anchor on the pre-snap Hz, which entering LANDING seeds
+  from, put it a click's rounding past (101% on BeamNG's default car) and turned the answer line
+  amber. The two drops differ by that rounding only. It once used the stored `landingPct` there, which is 75%
   on a fresh tune whatever the bump, so the same clicks measured differently per BUMP MODE until
   LANDING had been opened once. A bump that catches less than the Drop slider's 10% floor seeds
   10%, so its RIDE REF. axle reads past the line here and LANDING firms it up.
-- **Gate:** RIDE HEIGHT → CG (`ch.useRideHeightCG`), like BUMP MODE's LANDING and the Catch row.
-  The LANDING choice is always offered; with the toggle off it shows an absent note instead of
-  the chart. Tyre sizes are not needed.
+- **Gate:** RIDE HEIGHT → CG (`ch.useRideHeightCG`), like BUMP MODE's LANDING and the Catch row,
+  through the group: without it the group shows its direction line instead of both charts. Tyre
+  sizes are not needed.
 - **Peak:** `landingPeakOf(drop, bump ζ, Hz, ride height)`, as a fraction of the axle's travel to
   the bump stops (`landingTravel`): `√(drop / landingCatchDrop)`. It is the LANDING solve's own
   figure, exactly 1 at the drop the bump catches, so inside BUMP MODE → LANDING the RIDE REF. axle
@@ -392,49 +523,14 @@ design. Outside it, it says the drop is the one the bump catches on the RIDE REF
 would open on. Neither
 the ±10% band nor the settle and neutral markers are drawn, since this view is about the peak.
 
-## SAG vs LOAD
+## IS THE TYRE FLAT ON THE ROAD?
 
-Suspension compression against load, per axle, with the ride height as the
-bottom-out line. It appears only when ride height drives the CG estimate
-(`ch.useRideHeightCG`); it reads no tyre size, so none is needed (it once also required both to
-parse, inherited from the ride-height CG estimate it arrived with). The model is in
-[PHYSICS.md](PHYSICS.md#natural-sag-and-bottoming-risk-ride-height-chassis-toggle).
+The outside tyre's camber as the body rolls, and where each alignment value sits in its range.
 
-- **Inputs:** `tune.fHz`/`rHz`, `ch.rideHeightF`/`R`, `tune.rollDeg` and `ch.trackF`/`R`.
-- **Header:** open or collapsed, `F {risk} · R {risk}`, the letter in the axle's colour and the
-  risk in its own: LOW `C_GOOD`, MED `C_CAUTION`, HIGH `C_WARN`, BOTTOMED `C_ERR`. Risk is
-  `sag_1g / rideHeight`: LOW below 0.5, MED from 0.5, HIGH from 0.8, BOTTOMED from 1.0.
-- **X axis:** load in g, from 0 to `gMax`. `gMax` is the largest bottom-out g on the
-  chart plus 25%, at least 1 and at most 6, so a bottom-out point is always on
-  screen when there is one within 6 g. Integer ticks.
-- **Y axis:** compression, from 0 to 8% above the tallest thing drawn. The top
-  label is in cm or in, following the length unit.
+### ALIGNMENT
 
-| Mark | Meaning |
-|---|---|
-| dashed horizontal line | the axle's ride height: compression past it is bottoming |
-| lightly shaded strip under it | the top 12% of travel (`BUMP_STOP_ZONE`), a bump-stop reminder: real springs go progressive here, and the lines are linear. BUMP MODE → LANDING catches drops below it |
-| solid diagonal from the origin | compression under uniform vertical load, `n × sag_1g` |
-| hollow ring on it at 1 g | the static operating point |
-| filled dot on the ride-height line | vertical bottom-out, `rideHeight / sag_1g` |
-| short-dashed diagonal from `sag_1g` | the **outside** wheel in a corner: static sag plus the body roll's spring compression per g, `rollDeg × track / 2` |
-| hollow ring on the ride-height line | where that outside-wheel line bottoms |
-
-The left edge carries only `0` and the length unit. Each axle's ride height and 1 g sag print
-under the chart instead (`F ride … · sag … in`), as text that wraps: four values in the margin
-collided, front beside rear (`5.124.72`) and the tallest ride height under the axis label.
-
-Readouts per axle: `bottoms ≈Xg` (or `no bottom ≤gMax g`) for the vertical line, and
-`outside ≈Xg lat` (or `outside: no bottom`) for the cornering line. The two are g of
-different things, vertical load and cornering, so either can come first: the outside line
-starts from static sag but climbs only the roll's `φ·track/2` per g.
-
-Braking load transfer and bump loads are not modelled by either line. Treat HIGH,
-BOTTOMED and every bottom-out figure as a prompt to check, not a certainty.
-
-## ALIGNMENT
-
-Two panels, `VisCamberRoll` and `VisAlignStrips`, reading the alignment the output prints
+Two panels, `VisCamberRoll` and `VisAlignStrips` (parts `visuals.q.tyre.camber`,
+`visuals.q.tyre.strips`), reading the alignment the output prints
 (`align`, from `alignOut`) and AUTO's own (`autoAlign`). Forza modes only: `ALIGN_GAME` and
 `ALIGN_REC` are Forza's ranges. Like every VISUALS group it starts below BEG, so in practice
 INT and PRO. The maths is in [ALIGNMENT.md](ALIGNMENT.md).
@@ -474,52 +570,15 @@ Toe is drawn across ±1° rather than the game's ±5° because on ±5° the band
 would fit in a few pixels. A toe beyond ±1° pins to the strip's end, and its figure gives the real
 value. `MANUAL` shows in the header while MANUAL is on.
 
-## LOAD TRANSFER
-
-PRO only. The grip model's own lateral load transfer at 1 g cornering, from
-`loadTransferOf` (see [FORMULAS.md](FORMULAS.md) "Load transfer readout"), so the springs and
-bars move it. Collapsed, the header reads `F {share}% · WT {weight}%`, plus `· LIFT` in amber
-when an inside wheel lifts.
-
-| Part | Meaning |
-|---|---|
-| FRONT TAKES · WEIGHT | the front axle's share of the total transfer beside the weight split; `C_US` blue when the front takes more than its weight share (leans understeer), `C_OS` orange when less, white within 1 point |
-| top-down sketch | the four wheels in a left turn, load moving to the right-hand (outer) side; front blue, rear orange. Each wheel is an outline with a bar growing outward from it, its **length** the wheel's load against the heaviest wheel's, and the load printed under it; the caption names the mass unit. A lifted wheel is an amber dashed outline reading LIFT, with no bar. Length, not shading, so it reads apart from GRIP USE's meters at a glance: one is pounds per wheel, the other % of grip per axle |
-| CORNER | static corner mass |
-| XFER | each axle's transfer per g, then split into SPR+ARB (through the springs and bars: the part the tune moves) and GEOMETRY (through the roll centre: fixed) |
-| OUT / IN | outer and inner wheel loads; IN reads LIFTS in amber once the inner wheel unloads, and OUT is then the whole axle |
-| FORE-AFT · AXLE LOADS | front and rear axle loads, and % front, under `ENTRY_G` braking and `EXIT_G` drive, with no cornering |
-
-It sat at the bottom of the expanded Handling Balance panel until it was rebuilt; it moved
-here because it pictures the car's loads, as the other groups do, rather than the balance.
-
-## GRIP USE
-
-PRO only. A prediction, before the car is driven, of how much of each axle's grip is in use
-when the car reaches its limit, from `gripUseOf` (see [FORMULAS.md](FORMULAS.md) "Grip use").
-A full-width MID / ENTRY / EXIT toggle at the top of the open group picks the phase (`gripPhase`, session-only;
-in the header it clipped at sidebar width); collapsed,
-the header reads `F LIMIT · {spare}% SPARE`, `R LIMIT · …` or `EVEN`.
-
-| Part | Meaning |
-|---|---|
-| FRONT / REAR meters | one per axle, front blue and rear orange: the fill runs 0–100% to the share in use, into an amber band (`C_WARN`, not red, which is for errors) over the last 5% before the limit. On ENTRY / EXIT the fill's hatched start is the part the braking or drive takes. The line above each meter prints the share, on ENTRY / EXIT the braking or drive share, `INNER LIFTS` in amber when the inner wheel unloads, then LIMIT for the axle that runs out first (its meter outlined white) or the other's share to spare |
-| caption | `% OF GRIP IN USE AT THE LIMIT · {phase}`, so the unit is never in doubt beside LOAD TRANSFER's pounds |
-| verdict | which axle runs out first and what that means at the limit: front → understeer, rear → oversteer, within 2% → balanced |
-| ENTRY / EXIT note | the figures include pitch, the car's own weight transfer, so they predict the car; the bar's ENTRY / EXIT leave it out (that line says `excl. pitch`) to show what the settings change. Use the bar's to decide brake bias, centre split or diff; use these to know which end lets go first |
-
-Both tyres on an axle use the same share: they run one slip angle, so the model splits the
-axle's force in proportion to their capacity. That is why it draws a meter per axle: it replaced
-a four-wheel sketch whose left and right wheels always printed the same figure. The model has no friction coefficient, so the
-limit itself has no g figure, only the shares.
-
 ## Changing a chart
 
-- A new group needs an `open` key initialised in the `open` `useState`
-  (`tests-docs.js` checks this) and listed in `VIS_KEYS`, its gate in `visAvail` and its
-  hide id in `VIS_HIDE_ID` (and a `HIDE_ITEMS` row; pieces inside it that can be hidden are
-  `VisPart`s with rows of their own), a place in the `VIS_FOR_SEC` rows it suits, `{visPin(key)}` in its
-  header, a row in the container table above, and a section here.
+- A new group is a new question. It needs an `open` key initialised in the `open` `useState`
+  (`tests-docs.js` checks this) and listed in `VIS_KEYS`, its gate in `visAvail`, its hide id
+  `visuals.q.<group>` in `VIS_HIDE_ID` (and a `HIDE_ITEMS` row; each chart inside it is a
+  `VisPart` `visuals.q.<group>.<part>` with a row of its own, which `tests-sections.js` checks), a
+  place in the `VIS_FOR_SEC` rows whose controls change its answer, a `VisQHeader` with an answer
+  helper under the answer-lines banner, a row in the container tables above, and a section here.
+- A retired hide id or pin key is never reused; map it in `VIS_HIDE_MIGRATE` / `VIS_PIN_MIGRATE`.
 - Keep front blue and rear orange, NAT grey and target green. The card is read by
   colour at a glance, and a group that disagrees costs every other group its meaning.
 - Components that render only inside VISUALS are listed in

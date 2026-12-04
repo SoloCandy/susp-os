@@ -1123,7 +1123,7 @@ console.log('\nmirror vs app (reads index.html)');
     'balancedZetas,forceZetas,impliedZeta,DAMP_BAL_MODE_DEC,migrateDampBalMode,' +
     'peakCompressionFactor,landingTravel,landingCatchDrop,landingBumpZeta,landingPeakOf,landingStrokeOf,landingWindowOf,landingTraceOf,computeOscillation,cycleResidual,landingRef,clampLandingPct,landingSeedPct,bumpAnchorOf,seedKeep,switchSeed,holdSeed,printSeeded,printedTuneKey,springUnit,holdHzMult,hzStopDir,settleRefHz,LANDING_PCT_MIN,LANDING_PCT_MAX,LANDING_ZETA_MIN,LANDING_ZETA_MAX,' +
     'BUMP_STOP_ZONE,floorDampPair,splitDampZetas,catchZetas,casterSteerCamber,CASTER_REF_STEER,' +
-    'recommendedCenterOf,exitSplitOf,phaseRsOf,phaseTermsAt,EXIT_G,massText};'
+    'recommendedCenterOf,exitSplitOf,phaseRsOf,phaseTermsAt,EXIT_G,massText,landingDropOf,landingAxesOf,mixHex,splitFR};'
   )();
 
   // Structural equality with a relative numeric tolerance. Objects are compared over the
@@ -1201,6 +1201,85 @@ console.log('\nmirror vs app (reads index.html)');
     const bad = src.split('\n').map((l, i) => [i + 1, l]).filter(([, l]) => KG_DIV_LB.test(l));
     if (bad.length) { console.error(`  ✗  no lb text divides by KG_TO_LB\n       ${bad.map(([n, l]) => `${n}: ${l.trim()}`).join('\n       ')}`); failed++; }
     else { console.log('  ✓  no lb text divides by KG_TO_LB'); passed++; }
+  }
+
+  // VISUALS answer lines: each question group's header states its answer, read from the figure the
+  // chart or bar beside it already shows (docs/VISUALS.md). Wording and thresholds are the design's.
+  {
+    const V = new Function(
+      slice('// ── colour meanings ──', 'const KG_TO_LB=') + '\n' +
+      slice('// ── VISUALS: answer lines ──', '// ── VISUALS: ride · roll · damping tracks ──') + '\n' +
+      slice('const PHASE_NEUTRAL=', 'const PhaseHeadline=') +
+      '\nreturn{visLeanAnswer,visGripAnswer,visRideAnswer,sagRatioOf,sagRiskOf,visBottomAnswer,visTyreAnswer,visDnaAnswer};'
+    )();
+    const ans = (name, a, text, warn) => {
+      assertEq(`answer: ${name} text`, a.text, text);
+      assertEq(`answer: ${name} warn`, a.warn, warn);
+    };
+    ans('lean PRO neutral', V.visLeanAnswer(0.4, true), 'NEUTRAL', false);
+    ans('lean PRO loose', V.visLeanAnswer(1.24, true), 'LOOSE +1.2%', false);
+    ans('lean PRO strong push', V.visLeanAnswer(-6, true), 'STRONG PUSH −6.0%', false);
+    ans('lean INT push', V.visLeanAnswer(-4.4, false), 'PUSH −4 PTS', false);
+    ans('grip entry rear first', V.visGripAnswer('entry', { limit: 'rear', front: { use: 0.88, lifts: false }, rear: { use: 1, lifts: false } }),
+      'ENTRY · REAR FIRST · F 12% SPARE', false);
+    ans('grip mid even, lifting', V.visGripAnswer('mid', { limit: 'front', front: { use: 1, lifts: true }, rear: { use: 0.99, lifts: false } }),
+      'MID · EVEN', true);
+    ans('ride slower axle', V.visRideAnswer(0.62, 0.714, 1.5, false), 'SETTLES 0.71 S', false);
+    ans('ride past window, crossed', V.visRideAnswer(null, 0.5, 4, true), 'SETTLES >4.00 S · BUMP > REB', true);
+    ans('bottom without ride height', V.visBottomAnswer({ cg: false }), 'NEEDS RIDE HEIGHT', false);
+    ans('bottom bottoms', V.visBottomAnswer({ cg: true, ratioF: 0.3, ratioR: 1.02, peakF: 0.5, peakR: 0.5 }), 'R BOTTOMS', true);
+    ans('bottom landing, sag in stops', V.visBottomAnswer({ cg: true, ratioF: 0.3, ratioR: 0.3, peakF: null, peakR: 0.5 }), 'LANDING INTO STOPS', true);
+    ans('bottom med, tie names front', V.visBottomAnswer({ cg: true, ratioF: 0.6, ratioR: 0.6, peakF: 0.9, peakR: 0.9 }), 'F MED RISK', false);
+    ans('bottom low, peak rounds to 100', V.visBottomAnswer({ cg: true, ratioF: 0.2, ratioR: 0.3, peakF: 0.9, peakR: 1.004 }), 'LOW RISK', false);
+    ans('tyre rear off', V.visTyreAnswer(-2.1, -1.5, -2.0, -1.8, false), 'R 0.3° OFF', false);
+    ans('tyre on target at a limit', V.visTyreAnswer(-2.0, -1.6, -2.0, -1.8, true), 'ON TARGET', true);
+    ans('dna two changed', V.visDnaAnswer([{ drift: false }, { drift: true }, { drift: true }]), '2 CHANGED', true);
+    ans('dna all match', V.visDnaAnswer([{ drift: false }]), 'ALL MATCH', false);
+    assert('answer: sagRatioOf(2 Hz, 0.12 m) = 1 g sag ÷ ride height', V.sagRatioOf(2, 0.12), 0.5176, 0.001);
+    assertEq('answer: sagRiskOf(0.5) is MED', V.sagRiskOf(0.5)[0], 'MED');
+    assertEq('answer: sagRiskOf(0.8) is HIGH', V.sagRiskOf(0.8)[0], 'HIGH');
+    assertEq('answer: sagRiskOf(1.0) is BOTTOMED', V.sagRiskOf(1.0)[0], 'BOTTOMED');
+  }
+
+  // VisTrack's zone bands are drawn solid, each colour mixed toward the track's #1e293b, rather than
+  // at 0.28 opacity, where they could not be told apart.
+  assertEq('mixHex: halfway black to white is #808080 (round half up)', A.mixHex('#000000', '#ffffff', 0.5), '#808080');
+  assertEq('mixHex: t = 0 is the first colour', A.mixHex('#72829a', '#1e293b', 0), '#72829a');
+  assertEq('mixHex: t = 1 is the second colour', A.mixHex('#72829a', '#1e293b', 1), '#1e293b');
+  assertEq('splitFR: a rear fraction prints as the divide does', A.splitFR(0.52), 'F 48 · R 52');
+  assertEq('splitFR: clamps outside 0..1', A.splitFR(1.2), 'F 0 · R 100');
+
+  // The LANDING chart and WILL IT BOTTOM OUT?'s answer read one drop and one set of axles, so the
+  // two cannot quote different peaks. Outside LANDING the drop is what the bump catches on the RIDE
+  // REF. axle (landingSeedPct); inside it, LANDING's own physics.landingDrop.
+  {
+    const ch = A.DEF_CH, fe = A.DEF_FE;
+    for (const m of ['horizon', 'motorsport', 'beamng']) {
+      const { physics, tune } = A.solveTune(ch, A.resolveFeEffective(ch, fe), m);
+      // The printed bump on the printed Hz: the requested anchor on the pre-snap Hz put the
+      // reference axle's own peak a click's rounding past the line (101% on BeamNG's default car).
+      const want = A.landingSeedPct(physics.rideRef, tune.fHz, tune.rHz, ch, tune.bumpZetaF ?? physics.bumpZeta) / 100
+        * A.landingRef(physics.rideRef, 0, 0, ch).rh;
+      const drop = A.landingDropOf(physics, tune, ch, 'ratio');
+      assert(`landing axes: ${m} drop outside LANDING is the caught drop (m)`, drop, want, 1e-12);
+      assert(`landing axes: ${m} drop inside LANDING is physics.landingDrop (m)`,
+        A.landingDropOf({ ...physics, landingDrop: 0.123 }, tune, ch, 'landing'), 0.123, 1e-12);
+      const axes = A.landingAxesOf(tune, physics, ch, drop);
+      assertEq(`landing axes: ${m} is [F, R]`, axes.map(a => a.k).join(), 'F,R');
+      assert(`landing axes: ${m} front peak = landingPeakOf`, axes[0].peak,
+        A.landingPeakOf(drop, tune.bumpZetaF ?? physics.bumpZeta ?? 39, tune.fHz, ch.rideHeightF ?? 0.13), 1e-12);
+      assert(`landing axes: ${m} rear peak = landingPeakOf`, axes[1].peak,
+        A.landingPeakOf(drop, tune.bumpZetaR ?? physics.bumpZeta ?? 39, tune.rHz, ch.rideHeightR ?? 0.12), 1e-12);
+      // Outside LANDING the drop is the one the reference axle's own bump catches, so that axle sits on
+      // the line in every game mode and WILL IT BOTTOM OUT? never flags it for click rounding alone.
+      assert(`landing axes: ${m} the FRONT reference axle peaks on the line`, axes[0].peak, 1, 1e-4);
+    }
+    for (const m of ['horizon', 'beamng']) {
+      const chR = { ...ch, rideHeightR: 0.2 }; // enough rear travel that the 10% drop floor doesn't bind
+      const { physics, tune } = A.solveTune(chR, A.resolveFeEffective(chR, { ...fe, rideRef: 'rear' }), m);
+      const axes = A.landingAxesOf(tune, physics, chR, A.landingDropOf(physics, tune, chR, 'ratio'));
+      assert(`landing axes: ${m} the REAR reference axle peaks on the line`, axes[1].peak, 1, 1e-4);
+    }
   }
 
   // ── mech balance model (the lift fix is exactly what drifted last time; the high
@@ -1688,7 +1767,7 @@ console.log('\nmirror vs app (reads index.html)');
       // The label sits on the RIDE trace, so it must be fed what the trace is: the same per-axle
       // fReb/fBmp/rReb/rBmp the chart passes measureSettle (including ROLL's scaling, which is 1 in
       // RIDE), and hidden in ROLL. JSX is not executable here, so this is checked as source text.
-      const dyn = slice("const roll=dynView==='roll';", '<Hide id="visuals.sag">');
+      const dyn = slice("const roll=dynView==='roll';", 'const visLandingBody=');
       const calls = [...dyn.matchAll(/cycleResidual\(([^)]*)\)/g)].map(m => m[1].replace(/\s/g, ''));
       assertEq('cycle residual: DYNAMICS calls it with fReb,fBmp and rReb,rBmp only', JSON.stringify(calls), JSON.stringify(['fReb,fBmp', 'rReb,rBmp']));
       assertEq('cycle residual: the trace is measureSettle(fHzV,fReb,fBmp,rHzV,rReb,rBmp,…)', /measureSettle\(fHzV,fReb,fBmp,rHzV,rReb,rBmp,/.test(dyn), true);

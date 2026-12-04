@@ -564,8 +564,9 @@ Entering BUMP MODE → LANDING seeds Drop with the drop the current bump already
 doesn't move (`landingSeedPct`, kept to five decimals so the clicks come back exactly). Drop's floor is
 10% of the RIDE REF. axle's ride height, though. A soft bump on short travel (the default car's
 rear at a REAR ride reference catches under 10%) seeds the floor, and LANDING solves a firmer bump
-for it. DYNAMICS → LANDING uses the same seed outside LANDING, so it shows that axle past the line
-before the switch rather than disagreeing after it. Lowering the floor would let LANDING express
+for it. The LANDING chart under WILL IT BOTTOM OUT? measures the same catch outside LANDING, so it
+shows that axle past the line before the switch rather than disagreeing after it, and the group's
+answer reads `LANDING INTO STOPS` (the default car at a REAR ride reference does). Lowering the floor would let LANDING express
 drops too small to mean a landing; it stays.
 
 ## Limitation — leaving RATIO under SYNC / HYBRID moves bump when a rebound is at the 100% cap
@@ -651,16 +652,16 @@ rather than solve for it.
 
 ## Open — bump's catch against drop size has no curve
 
-VISUALS grades bump's value (the BUMP ζ track) and, since DYNAMICS → LANDING, shows one landing:
+VISUALS grades bump's value (the BUMP ζ track) and, in the LANDING chart, shows one landing:
 LANDING's drop (outside BUMP MODE → LANDING, the drop the bump catches) against the bump-stop line,
 each axle's peak as a % of its travel. What it doesn't show is how that peak moves with the size of
 the drop, and the drop can't be changed from the chart. One idea is left:
 
 - **A catch curve**: peak compression (% of usable travel) against drop %, per axle at the
   current bump ζ, with faint curves at ζ 10% and 115%. Damping spans only about 2.6× in peak
-  compression, while springs move the whole curve. It belongs inside DYNAMICS as a companion to
-  the LANDING view, not in SAG vs LOAD (load in g is a different question). Build it only if the
-  LANDING view, used for a while, still leaves the drop question hard to read.
+  compression, while springs move the whole curve. It belongs under WILL IT BOTTOM OUT? as a companion to
+  the LANDING chart, not in SAG vs LOAD (load in g is a different question). Build it only if the
+  LANDING chart, used for a while, still leaves the drop question hard to read.
 
 ## Considered and rejected — a wheel-hop figure for bump ζ
 

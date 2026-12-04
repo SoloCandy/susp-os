@@ -62,19 +62,22 @@ const M = new Function(
   slice('const ownBumpBalMode=', '\n') + '\n' +
   slice('const hasBalTargetSolve=', '// rideStiffness now stores') + '\n' +
   slice('const DIFF_TYPE_DEC=', '// Community-estimated scale factors') + '\n' + // diffTypesOf, diffTypeOf
+  slice('const mergeDefaults=', '// Storage-full tracking') + '\n' +
   slice('const DEF_CH=', '// ── Section visibility') + '\n' +
   slice('// ── Section visibility', '// Every preset authors damping') + '\n' +
   slice('const TUTORIALS={', '// Standalone reference') +
   '\nreturn{SECTION_VIS,HIDE_ITEMS,sectionKeysOf,sectionDefaults,sectionChanged,hiddenChangedIn,repairHidden,DEF_CH,DEF_FE,DEF_DR,' +
   'SEC_ZONE,SPOT_MARKS,spotZone,spotCss,TUTORIALS,DEF_TUT_PROGRESS,repairTutProgress,TUT_V1_TITLES,tutProgressFromV1,tutResumeStep,heldFields,holdWarnings,HOLD_DEPS,holdable,HIDE_BY_ID,' +
   'LAYOUT_GAMES,LAYOUT_MAX,LAYOUT_NAME_MAX,LAYOUT_FILE_KIND,LAYOUT_SECS,repairLayouts,legacyLayouts,importLayouts,hideIdApplies,' +
-  'HIDE_OPTS,optOf,hideIdValid,OUT_ORDER_DEF,outFamily,OUT_FIGS,outFigShown,outFigApplies,outFigAutoFrom,repairFigs,MODE_INTENT,SPRING_SHARE_INTENT,MARKS_DEF,repairMarks};'
+  'HIDE_OPTS,optOf,hideIdValid,OUT_ORDER_DEF,outFamily,OUT_FIGS,outFigShown,outFigApplies,outFigAutoFrom,repairFigs,MODE_INTENT,SPRING_SHARE_INTENT,MARKS_DEF,repairMarks,' +
+  'VIS_KEYS,VIS_HIDE_MIGRATE,VIS_PIN_MIGRATE,migrateVisHidden,repairVisUI,VIS_UI_DEF,mergeDefaults};'
 )();
 const { SECTION_VIS, HIDE_ITEMS, sectionKeysOf, sectionDefaults, sectionChanged, hiddenChangedIn, repairHidden,
         DEF_CH, DEF_FE, DEF_DR, SEC_ZONE, SPOT_MARKS, spotZone, spotCss, TUTORIALS,
         DEF_TUT_PROGRESS, repairTutProgress, TUT_V1_TITLES, tutProgressFromV1, tutResumeStep, heldFields, holdWarnings, HOLD_DEPS, holdable, HIDE_BY_ID,
         LAYOUT_GAMES, LAYOUT_MAX, LAYOUT_NAME_MAX, LAYOUT_FILE_KIND, LAYOUT_SECS, repairLayouts, legacyLayouts, importLayouts, hideIdApplies,
-        HIDE_OPTS, optOf, hideIdValid, OUT_ORDER_DEF, outFamily, OUT_FIGS, outFigShown, outFigApplies, outFigAutoFrom, repairFigs, MODE_INTENT, SPRING_SHARE_INTENT, MARKS_DEF, repairMarks } = M;
+        HIDE_OPTS, optOf, hideIdValid, OUT_ORDER_DEF, outFamily, OUT_FIGS, outFigShown, outFigApplies, outFigAutoFrom, repairFigs, MODE_INTENT, SPRING_SHARE_INTENT, MARKS_DEF, repairMarks,
+        VIS_KEYS, VIS_HIDE_MIGRATE, VIS_PIN_MIGRATE, migrateVisHidden, repairVisUI, VIS_UI_DEF, mergeDefaults } = M;
 
 let pass = 0, fail = 0;
 const t = (name, fn) => {
@@ -273,7 +276,7 @@ t('a hidden item holds exactly its fields', () => {
   eq(heldFields(['chassis.tyres'], 'pro'), { ...NONE, ch: ['tyreF', 'tyreR'] });
 });
 t('output, bar, toolbar and VISUALS parts hold nothing', () => {
-  eq(heldFields(['out.card.arb', 'out.arbF', 'bar.stack', 'tbDna', 'visuals', 'visuals.ride'], 'pro'), NONE);
+  eq(heldFields(['out.card.arb', 'out.arbF', 'bar.stack', 'tbDna', 'visuals', 'visuals.q.ride'], 'pro'), NONE);
 });
 t('a hidden section holds its PRO-only items\' extra fields only in PRO', () => {
   // springShareAuto belongs to no section's RESET, only to PRO's arb.springShare item.
@@ -337,8 +340,8 @@ t('spotCss: no spot, no stylesheet', () => {
   eq(spotCss([], ['arb']), '');
 });
 t('spotCss: lights every id and dims each focused zone, only where a spot is', () => {
-  const css = spotCss(['arb.bias', 'visuals.ride'], ['arb', 'visuals']);
-  for (const id of ['arb.bias', 'visuals.ride'])
+  const css = spotCss(['arb.bias', 'visuals.q.ride'], ['arb', 'visuals']);
+  for (const id of ['arb.bias', 'visuals.q.ride'])
     ok(css.includes(`[data-hid="${id}"]`) && css.includes(`[data-spot="${id}"]`), id);
   const dims = css.split('\n').filter(l => l.includes('opacity'));
   eq(dims.map(l => l.match(/^#zone-([\w-]+):has\(/)?.[1]), ['arb', 'visuals']);
@@ -459,7 +462,7 @@ t('junk order repairs to the default', () => {
 });
 t('pins keep sidebar controls only, once each, in order', () => {
   const r = repairLayouts({ layouts: [{ id: 'a', name: 'A',
-    pins: ['arb.bias', 'out.card.springs', 'tbDna', 'visuals.ride', 'bar.stack', 'arb', 'ghost', 'ride.ref', 'arb.bias', 3] }] }).layouts[0];
+    pins: ['arb.bias', 'out.card.springs', 'tbDna', 'visuals.q.ride', 'bar.stack', 'arb', 'ghost', 'ride.ref', 'arb.bias', 3] }] }).layouts[0];
   eq(r.pins, ['arb.bias', 'ride.ref']);
   eq(repairLayouts({ layouts: [{ id: 'a', name: 'A', pins: 'x' }] }).layouts[0].pins, []);
 });
@@ -519,6 +522,17 @@ t('first load: the old per-tier lists and PERSIST become INT and PRO', () => {
     eq(legacyLayouts().layouts.map(l => l.hidden.length + ':' + l.held.length), ['0:0', '0:0'], 'nothing stored');
     global.localStorage = { getItem: () => '{not json' };
     eq(legacyLayouts().layouts.length, 2, 'unreadable storage');
+  } finally { delete global.localStorage; }
+});
+t('first load: retired VISUALS ids in the old per-tier lists migrate, not drop', () => {
+  // suspos_hidden_v1 predates layouts and is read once into them; repairHidden filtered by
+  // hideIdValid first, so a chart hidden then came back. migrateVisHidden runs before the filter.
+  const store = { suspos_hidden_v1: JSON.stringify({ intermediate: ['visuals.sag', 'arb'], pro: ['visuals.dynamics', 'visuals.grip.notes'] }) };
+  global.localStorage = { getItem: k => store[k] ?? null };
+  try {
+    const r = legacyLayouts();
+    eq(r.layouts[0].hidden, ['visuals.q.bottom.sag', 'arb']);
+    eq(r.layouts[1].hidden, ['visuals.q.ride.dynamics', 'visuals.q.bottom.landing', 'visuals.q.grip.notes']);
   } finally { delete global.localStorage; }
 });
 t('import adds layouts under new ids, renames clashes, rejects other files', () => {
@@ -622,12 +636,14 @@ t('layouts keep choice ids and drop unknown ones', () => {
   eq(repairLayouts({ layouts: [{ id: 'a', name: 'A', hidden: ['arb.balMode:mech', 'arb.balMode:ghost', 'ghost:mech'] }] }).layouts[0].hidden,
      ['arb.balMode:mech']);
 });
-t('every VisPart id is a three-part visuals row, and every such row is drawn', () => {
+// A part is a visuals row one segment below a group row: visuals.q.lean.split under visuals.q.lean.
+t('every VisPart id is a visuals part row (one below its group row), and every such row is drawn', () => {
   const drawn = new Set([...src.matchAll(/<VisPart id="([^"]+)"/g)].map(m => m[1]));
-  const rows = HIDE_ITEMS.filter(i => i.sec === 'visuals' && i.id.split('.').length === 3).map(i => i.id);
-  eq([...drawn].filter(id => !rows.includes(id)), [], 'drawn but not listed');
+  const vis = HIDE_ITEMS.filter(i => i.sec === 'visuals').map(i => i.id);
+  const parent = id => id.split('.').slice(0, -1).join('.');
+  const rows = vis.filter(id => parent(id) !== 'visuals' && vis.includes(parent(id)));
+  eq([...drawn].filter(id => !rows.includes(id)), [], 'drawn but not listed, or its group row is missing');
   eq(rows.filter(id => !drawn.has(id)), [], 'listed but not drawn');
-  for (const id of rows) ok(HIDE_ITEMS.some(i => i.id === id.split('.').slice(0, 2).join('.')), id + ' has no group row');
 });
 
 section('output order');
@@ -714,6 +730,56 @@ t('every Forza card draws its CardFigs line from cardFigs', () => {
     const i = map.indexOf(`\n          '${k}':<>`), j = map.indexOf('\n          </>,', i);
     ok(map.slice(i, j).includes(`<CardFigs figs={cardFigs.${c}}/>`), k);
   }
+});
+
+section('VISUALS question regroup: id and pin migration');
+t('every old VISUALS hide id maps to new visuals.q.* ids (or visuals.dna) only', () => {
+  for (const [k, v] of Object.entries(VIS_HIDE_MIGRATE)) {
+    ok(!k.startsWith('visuals.q.'), k);
+    ok(v.length && v.every(n => n === 'visuals.dna' || n.startsWith('visuals.q.')), k);
+  }
+});
+t('migrateVisHidden: a hidden group becomes its parts; others pass through', () => {
+  eq(migrateVisHidden(['arb', 'visuals.ride', 'visuals.ride.hz']),
+     ['arb', 'visuals.q.lean.split', 'visuals.q.lean.arb', 'visuals.q.ride.hz', 'visuals.q.ride.damp']);
+  eq(migrateVisHidden(['visuals.dynamics']), ['visuals.q.ride.dynamics', 'visuals.q.bottom.landing']);
+  eq(migrateVisHidden(['visuals.q.ride.hz', 'visuals.dna']), ['visuals.q.ride.hz', 'visuals.dna']);
+});
+t('every old pin key maps only to VIS_KEYS members', () => {
+  for (const [k, v] of Object.entries(VIS_PIN_MIGRATE)) ok(v.length && v.every(n => VIS_KEYS.includes(n)), k);
+});
+t('suspos_visuals_ui_v1: a stored v1 value migrates through usePersist\'s default merge', () => {
+  // usePersist merges the stored value over its default before repairing it, so a default that
+  // carried v:2 stamped every v1 value as already migrated and its pins were never mapped.
+  eq(repairVisUI(mergeDefaults(VIS_UI_DEF, { dock: true, pins: ['visRide'] })).pins, ['visLean', 'visRide']);
+  eq(repairVisUI(VIS_UI_DEF), { v: 2, dock: false, pins: [] });
+});
+
+t('repairVisUI: v1 pins migrate once; v2 pins are kept as stored', () => {
+  const a = repairVisUI({ dock: true, pins: ['visRide', 'visDynamics', 'junk'] });
+  eq(a, { v: 2, dock: true, pins: ['visLean', 'visRide', 'visBottom'] });
+  eq(repairVisUI(a), a);
+  eq(repairVisUI({ v: 2, dock: false, pins: ['visRide'] }).pins, ['visRide']);
+  eq(repairVisUI(null), { v: 2, dock: false, pins: [] });
+});
+
+t('every VISUALS hide id a migration produces is a known HIDE_ITEMS id', () => {
+  for (const v of Object.values(VIS_HIDE_MIGRATE)) for (const n of v) ok(HIDE_BY_ID[n], n);
+});
+t('no retired VISUALS id is still a HIDE_ITEMS id', () => {
+  for (const k of Object.keys(VIS_HIDE_MIGRATE)) ok(!HIDE_BY_ID[k], k);
+});
+t('a layout (stored or imported) holding every old VISUALS id comes back with exactly the mapped set', () => {
+  const old = Object.keys(VIS_HIDE_MIGRATE);
+  const want = [...new Set(old.flatMap(k => VIS_HIDE_MIGRATE[k]))].sort();
+  eq(repairLayouts({ layouts: [{ id: 'a', name: 'A', hidden: old }] }).layouts[0].hidden.slice().sort(), want);
+  const im = importLayouts({ layouts: [] }, { kind: 'suspos-layouts', layouts: [{ name: 'X', hidden: old }] });
+  eq(im.store.layouts[0].hidden.slice().sort(), want);
+});
+t('a hidden old group hides its parts, not the new group headers', () => {
+  const h = repairLayouts({ layouts: [{ id: 'a', name: 'A', hidden: ['visuals.ride'] }] }).layouts[0].hidden;
+  ok(!h.includes('visuals.q.lean') && !h.includes('visuals.q.ride'), 'no group id');
+  ok(h.includes('visuals.q.lean.split') && h.includes('visuals.q.ride.damp'), 'parts');
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

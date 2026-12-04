@@ -52,12 +52,13 @@ The result is a tune that starts from a principled baseline rather than trial-an
 - **CHECK** opens Tune Check, a reverse calculator that reads frequencies and damping ratios back out of existing spring/damper values and imports them as a tune, or (PRO) as a Vehicle DNA. From INT it also imports an existing alignment into ALIGNMENT's MANUAL.
 - ⟲ RESET clears the tune or the tutorials back to defaults (garage saves are untouched).
 
-**VISUALS.** The header's VISUALS button (a tab on a phone) opens every readout and graph: a column between the inputs and the tune on a wide screen, a view that swaps with the tune cards on a narrower one. Its groups open and close with their sidebar sections (ANTI-ROLL BARS, RIDE, DAMPERS and the rest), and PIN takes one out of that, so it opens and closes only from its own header:
+**VISUALS.** The header's VISUALS button (a tab on a phone) opens every readout and graph: a column between the inputs and the tune on a wide screen, a view that swaps with the tune cards on a narrower one. Its groups are the questions a tune answers, each header stating its answer in a few words (`NEUTRAL`, `SETTLES 0.71 S`, `F MED RISK`) read from the chart beside it. They open and close with the sidebar sections that change them (ANTI-ROLL BARS, RIDE, DAMPERS and the rest), and PIN takes one out of that, so it opens and closes only from its own header:
 - **DNA MATCH** — only while a Vehicle DNA is linked: each axis's target against the tune's current value.
-- **RIDE · ROLL · DAMPING** — the front/rear roll-stiffness split (springs vs ARBs, with NAT and target ticks), body roll and ARB share, then ride Hz, ARB, and rebound and bump ζ on one shared scale per quantity (bump graded on its own bands, with each axle's rebound marked beside it).
-- **DYNAMICS** — a damped step response per axle with a ±10% settle band, settle-time marker and first-neutral-crossing ring, all measured off the drawn curve, plus CYCLE 2: what one full cycle leaves of the bump per axle, worked out exactly from rebound and bump ζ. RIDE / ROLL / LANDING switch the view: LANDING drops the car the LANDING height (needs RIDE HEIGHT → CG), so the first stroke is bump, drawn against the bump-stop line with each axle's peak as a % of its travel.
-- **SAG** — sag vs load, when RIDE HEIGHT → CG is active.
-- **ALIGNMENT** — Forza modes: camber against body roll with the build's target, and each alignment value on its range beside AUTO's.
+- **WHICH WAY WILL IT LEAN?** — the balance bar's mid-corner verdict, over the front/rear roll-stiffness split (springs vs ARBs, with NAT and target ticks), body roll, ARB share and the ARB track.
+- **WHERE IS THE GRIP GOING?** (PRO) — which axle runs out of grip first by phase: LOAD TRANSFER and GRIP USE.
+- **HOW DOES IT RIDE AND SETTLE?** — ride Hz and rebound and bump ζ on one shared scale per quantity (bump graded on its own bands, with each axle's rebound marked beside it), then **DYNAMICS**: a damped step response per axle with a ±10% settle band, settle-time marker and first-neutral-crossing ring, all measured off the drawn curve, plus CYCLE 2: what one full cycle leaves of the bump per axle, worked out exactly from rebound and bump ζ. RIDE / ROLL switch the view.
+- **WILL IT BOTTOM OUT?** — SAG vs LOAD, and LANDING: the car dropped the LANDING height, so the first stroke is bump, drawn against the bump-stop line with each axle's peak as a % of its travel. Both need RIDE HEIGHT → CG; without it the group says where to turn it on.
+- **IS THE TYRE FLAT ON THE ROAD?** — Forza modes: camber against body roll with the build's target, and each alignment value on its range beside AUTO's.
 
 What every scale, band, marker and colour means is in [VISUALS.md](docs/VISUALS.md).
 

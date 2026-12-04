@@ -1573,7 +1573,7 @@ Hz) sag more; no separate spring-rate solve is needed since `solveSpring`
 already folds mass into Hz. Since compression scales linearly with vertical
 wheel load (mass cancels out the same way at any load factor, not just 1g),
 sag at load factor `n` is simply `n × sag_1g` — a straight line through the
-origin. This feeds the SAG vs LOAD group of the VISUALS card (INT/PRO mode,
+origin. This feeds the SAG vs LOAD chart under VISUALS' WILL IT BOTTOM OUT? (INT/PRO mode,
 CG Height Source set to RIDE HEIGHT; see [VISUALS.md](VISUALS.md#sag-vs-load)): an inline SVG plotting each axle's compression line
 against load (g) on the x-axis, with a dashed reference line at that axle's
 entered ride height — where the diagonal crosses the dashed line is the
@@ -1854,8 +1854,8 @@ with the toggle on, but a tune already in LANDING keeps the button.
 Switching in seeds the % that the current bump anchor already catches
 (`landingSeedPct`, to five decimals, on the Hz the solve uses), so the tune doesn't move.
 
-**The VISUALS picture of it.** DYNAMICS → LANDING draws this same landing per axle
-([VISUALS.md](VISUALS.md#landing-view)), in fractions of each axle's travel. Its peak is
+**The VISUALS picture of it.** The LANDING chart under WILL IT BOTTOM OUT? draws this same landing per axle
+([VISUALS.md](VISUALS.md#landing)), in fractions of each axle's travel. Its peak is
 `landingPeakOf = √(drop / landingCatchDrop)`, which follows from the formulas above (peak goes
 as V, V as √drop) and reads exactly 1 at the drop a bump catches. The first stroke is drawn
 from the closed form behind `peakCompressionFactor` (`landingTraceOf`), not integrated:
