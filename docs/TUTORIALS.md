@@ -126,8 +126,9 @@ and keeps VISUALS on screen, so pressing it from a tier guide's step leaves VISU
   PREV step over the rest (`stepOver`, which the tier guides' `tutMove` uses too).
 - **Groups.** A card's `visQ` group opens when the card does, and the guide leaves section tracking
   alone while it runs. Closing it puts every group back open or folded as it was before.
-- **Hidden parts.** While it runs, VISUALS shows the groups and charts the layout hides, so every
-  card has its chart to point at. It is not `guideOn`: the sidebar keeps its layout order and HOLD
+- **Hidden parts and spots.** While it runs, VISUALS shows the groups and charts the layout hides,
+  and each group and chart carries its `data-hid` (`LayoutCtx.visGuide`: `Hide` for the groups, a
+  wrapper from `VisPart` for the charts), so every card has its part to point at. It is not `guideOn`: the sidebar keeps its layout order and HOLD
   marks.
 - **Closes** with ✕ or DONE, and when VISUALS closes (✕, TUNE ›, the VISUALS switch, another
   phone tab), the level or the game changes, another guide opens, or the LAYOUT panel or edit

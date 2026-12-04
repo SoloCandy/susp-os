@@ -6347,7 +6347,10 @@ const HideIdCtx=React.createContext(null);
 // has no edit-view toggle; the layout panel's VISUALS tab hides it. Shown during a guide.
 const VisPart=({id,children})=>{
   const L=React.useContext(LayoutCtx);
-  return L.isHidden(id)&&!L.edit?null:(children??null);
+  if(L.isHidden(id)&&!L.edit)return null;
+  // The VISUALS guide lights a chart by its id, so while it runs the chart gets a wrapper to find.
+  // A flex column, so a child's alignSelf (the wheel sketch's centring) still applies.
+  return L.visGuide&&!L.edit?<div data-hid={id} style={{display:'flex',flexDirection:'column'}}>{children}</div>:(children??null);
 };
 // A VISUALS question group's header: the question, its answer line (the vis*Answer helpers,
 // amber when answer.warn), ▲/▼ and PIN. The answer is shown open or folded, so a folded column
@@ -6431,8 +6434,9 @@ const Toggle=({label,value,onChange,options,hint,hintTerm=null})=>(
 // What the user has hidden in this tier, and whether the edit view is on. App provides it; the
 // default (no provider: the modals' own Cards) hides nothing. While a guide runs App passes an
 // empty list, so its spotlights always find their controls. guide is set while either guide
-// runs, so every Hide puts a data-hid element on the page for spotCss to light or dim.
-const LayoutCtx=React.createContext({edit:false,guide:false,modeNotes:true,isHidden:()=>false,toggle:()=>{},isPinned:()=>false,pinOn:false,togglePin:()=>{},
+// runs, so every Hide puts a data-hid element on the page for spotCss to light or dim. visGuide
+// is set while the VISUALS guide runs, and does the same for VISUALS' own parts only.
+const LayoutCtx=React.createContext({edit:false,guide:false,visGuide:false,modeNotes:true,isHidden:()=>false,toggle:()=>{},isPinned:()=>false,pinOn:false,togglePin:()=>{},
   heldBy:()=>null,toggleHold:()=>{}});
 // One hideable part (a HIDE_ITEMS id). Regular view: nothing when hidden, otherwise the
 // children unwrapped, so the layout is untouched. Edit view: the part sits inert under a
@@ -6456,7 +6460,7 @@ const Hide=({id,inline=false,style=null,bodyStyle=null,children})=>{
   });
   const Tag=inline?'span':'div';
   // A guide's spotlights need an element to find: the edit view's two levels, nothing else.
-  if(!L.edit&&L.guide&&!off)return(
+  if(!L.edit&&(L.guide||L.visGuide&&id.startsWith('visuals.'))&&!off)return(
     <Tag className={inline?'hz-inline':undefined} data-hid={id} style={style??undefined}>
       <Tag style={bodyStyle??undefined}>{children}</Tag>
     </Tag>
@@ -11115,6 +11119,10 @@ function App(){
   // stays open and keeps the reader's own layout (it is not guideOn), so it opens from the panel's
   // ? GUIDE and closes with the panel. A step's lpTab turns the panel to that tab.
   const[lpTut,setLpTut]=useState(null);
+  // The VISUALS guide (TUTORIALS.visuals), opened by VISUALS' ? GUIDE: null, or {step, shown, snap}.
+  // shown is fixed when it opens (visGuideShown); snap is each group's open/folded state then,
+  // put back when it closes. Not saved, and not guideOn: only VISUALS changes while it runs.
+  const[visGuide,setVisGuide]=useState(null);
   const[onboardSeen,setOnboardSeen]=usePersist('suspos_onboard_v1',true);
   // LEGACY — still read by the saves_v9 migration below and by the Beginner builds drawer.
   // The suspos_builds_v1 KEY itself is also a migration source for the unified garage; see
@@ -11369,9 +11377,11 @@ function App(){
     const heldBy=id=>hold.includes(id)?'self':HIDE_BY_ID[id]&&hold.includes(HIDE_BY_ID[id].sec)?'sec':null;
     // MODE NOTES: the active layout's switch; on during a guide and in BEG, which has no layout.
     const modeNotes=guideOn||!activeLayout||activeLayout.modeNotes!==false;
-    return{edit:editing,guide:guideOn,modeNotes,isHidden:id=>list.includes(id),toggle:id=>setSecHidden(id,!hiddenHere.includes(id)),
+    // The VISUALS guide shows VISUALS' hidden groups and charts, so each card has its part to point at.
+    const visOpen=!!visGuide;
+    return{edit:editing,guide:guideOn,visGuide:visOpen,modeNotes,isHidden:id=>list.includes(id)&&!(visOpen&&id.startsWith('visuals.')),toggle:id=>setSecHidden(id,!hiddenHere.includes(id)),
            isPinned:id=>pins.includes(id),pinOn,togglePin,heldBy,toggleHold};
-  },[editing,guideOn,hiddenHere,heldHere,uiMode,activeLayout,pinOn]); // eslint-disable-line
+  },[editing,guideOn,hiddenHere,heldHere,uiMode,activeLayout,pinOn,!!visGuide]); // eslint-disable-line
   // Every Sec's visibility props in one spread: its own hide, plus the line for hidden
   // controls inside it that still change the tune (hiddenChangedIn).
   const secProps=key=>{
@@ -11388,8 +11398,8 @@ function App(){
   // The step on screen, from either guide, and the stylesheet its spot list puts on the page.
   // The balance guide dims nothing outside the bar, so its spots dim only inside it.
   const guideStep=tutMode?tutSteps(tutMode,tutQuick)[tutStep]:balTutOpen?TUTORIALS.balance[balTutStep]
-    :lpTut!=null?TUTORIALS.layout[lpTut]:null;
-  const guideCss=spotCss(guideStep?.spot,tutMode?tutFocus:balTutOpen?['balance-bar']:[]);
+    :lpTut!=null?TUTORIALS.layout[lpTut]:visGuide?TUTORIALS.visuals[visGuide.step]:null;
+  const guideCss=spotCss(guideStep?.spot,tutMode?tutFocus:balTutOpen?['balance-bar']:visGuide?['visuals']:[]);
   useEffect(()=>{if(!layoutPanel)setLpTut(null);},[layoutPanel]);
   useEffect(()=>{const t=lpTut!=null&&TUTORIALS.layout[lpTut]?.lpTab;if(t)setLayoutPanel(t);},[lpTut]);
   // On phones the bar's stack folds behind its summary line: a step pointing into the bar opens it.
@@ -12320,7 +12330,7 @@ function App(){
     const now=openSecKey?openSecKey.split(','):[],prev=visPrevSecs.current??[];
     const appeared=visShown&&!visWasShown.current;
     visPrevSecs.current=now;visWasShown.current=visShown;
-    if(!visShown||tutMode)return;
+    if(!visShown||tutMode||visGuide)return;
     const pins=visUI.pins,free=k=>!pins.includes(k),keep=new Set(now.flatMap(visWant));
     if(appeared){
       // A fresh load or VIS just pressed: the open sections decide the unpinned groups. Pins open
@@ -12339,6 +12349,28 @@ function App(){
       else if(opened.includes('drivetrain'))setGripPhase('exit');
     }
   },[openSecKey,visShown]); // eslint-disable-line
+  // The VISUALS guide. Opening it ends any other guide, the LAYOUT panel and the edit view, and keeps
+  // VISUALS on screen (pressed from a tier guide's step, VISUALS may be showing only for that step).
+  const openVisGuide=()=>{
+    if(tutMode)closeTut();
+    closeBalTut();setLpTut(null);setLayoutPanel(null);setLayoutEdit(false);
+    if(visWide)setVisUI(u=>u.dock?u:{...u,dock:true});else setVisView(true);
+    setVisGuide({step:0,shown:visGuideShown(TUTORIALS.visuals,{uiMode,physMode,dnaLink,cg:!!ch.useRideHeightCG}),
+                 snap:Object.fromEntries(VIS_KEYS.map(k=>[k,!!open[k]]))});
+  };
+  // Each card opens its group; closing (by any route: every close is setVisGuide(null)) puts the
+  // groups back as they were. The section tracking above sits out while it runs, so nothing else moves.
+  const visGuidePrev=useRef(null);
+  useEffect(()=>{
+    const was=visGuidePrev.current;visGuidePrev.current=visGuide;
+    if(was&&!visGuide){setOpen(p=>({...p,...was.snap}));return;}
+    const q=visGuide&&TUTORIALS.visuals[visGuide.step]?.visQ;
+    if(q)setOpen(p=>p[q]?p:{...p,[q]:true});
+  },[visGuide]);
+  // It closes with VISUALS, with another guide, the LAYOUT panel or the edit view, and on a change of
+  // level or game (its card list was worked out for the old one).
+  useEffect(()=>{if(visGuide&&(!visShown||guideOn||layoutPanel||editing))setVisGuide(null);},[visShown,guideOn,layoutPanel,editing]); // eslint-disable-line
+  useEffect(()=>{setVisGuide(null);},[uiMode,fe.gameMode]);
   // Touching a control in a sidebar section makes it the active one too (opening it via tog does
   // already); the zone id names the section through SEC_ZONE.
   const SEC_OF_ZONE=useMemo(()=>Object.fromEntries(Object.entries(SEC_ZONE).map(([k,z])=>[z,k])),[]);
@@ -13626,6 +13658,8 @@ function App(){
             title={off?'Hidden: show VISUALS again':'Hide VISUALS'} onClick={()=>layoutCtx.toggle('visuals')}
             style={{fontSize:10,letterSpacing:1,padding:'0 8px',minWidth:64,minHeight:26,borderRadius:2,background:'none',fontFamily:'inherit',
                     cursor:'pointer',color:off?'#e2e8f0':'#818cf8',border:`1px solid ${off?'#475569':'#818cf855'}`}}>{off?'SHOW':'HIDE'}</button>}
+          {!layoutCtx.edit&&<button className="tbtn" style={{fontSize:11,color:'#94a3b8'}} onClick={openVisGuide}
+            title="How to read each VISUALS question and chart">? GUIDE</button>}
           {/* Not on a phone, where the tab bar does it. */}
           {!isMobile&&<button className="tbtn" style={{fontSize:11}} aria-label={col?'Close visuals':'Back to the tune'}
             onClick={()=>col?setVisUI(u=>({...u,dock:false})):setVisView(false)}>{col?'✕':'TUNE ›'}</button>}
@@ -14186,6 +14220,11 @@ function App(){
         onNext={()=>setLpTut(s=>Math.min(s+1,(TUTORIALS.layout?.length??1)-1))}
         onPrev={()=>setLpTut(s=>Math.max(s-1,0))}
         onClose={()=>setLpTut(null)}
+        zoom={effZoom}/>}
+      {visGuide&&<TutorialPanel mode='visuals' step={visGuide.step} shown={visGuide.shown} game={fe.gameMode}
+        onNext={()=>setVisGuide(g=>g&&{...g,step:stepOver(g.shown,g.step,1)})}
+        onPrev={()=>setVisGuide(g=>g&&{...g,step:stepOver(g.shown,g.step,-1)})}
+        onClose={()=>setVisGuide(null)}
         zoom={effZoom}/>}
 
       {/* ONBOARDING POPUP */}
