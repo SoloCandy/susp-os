@@ -322,6 +322,10 @@ const SPRING_UNITS={
   kgfmm:{f:KGFMM_PER_LBIN,label:'kgf/mm',dp:1,step:0.1},
 };
 const springUnit=k=>SPRING_UNITS[k]??SPRING_UNITS.lbin;
+// A mass in kg as display text, whole kg or whole lb. LOAD TRANSFER and MEASURE's step 2 print masses
+// through it. LOAD TRANSFER's own copy once divided by KG_TO_LB, printing every imperial load about
+// 4.9× low (docs/HISTORY.md), so keep this the one place a kg figure becomes lb text.
+const massText=(kg,metric)=>metric?`${Math.round(kg)} kg`:`${Math.round(kg*KG_TO_LB)} lb`;
 // Forza ARB click → roll stiffness per m² of track (N·m/rad), at the suspension (before the tyre —
 // see TYRE_HZ). Fitted to an in-game MAN bar sweep on three cars under the tyre-series model:
 // ~579 (MX-5 Cup), ~438 (Ultima Evo), ~626 (Scirocco R). Forza normalises its 1–N slider per car,
@@ -8224,7 +8228,7 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,alignOk,gameMode,on
             // Step 1's springs as step 2 must keep them: at the Hz step 1 was read at, which is not
             // the live Measure Hz once that has moved (arbHzMismatch).
             const solveRate=m=>springRate(arbSolveHz,m);
-            const massTxt=kg=>mMass?kg.toFixed(0)+' kg':(kg*KG_TO_LB).toFixed(0)+' lb';
+            const massTxt=kg=>massText(kg,mMass);
             const lead={fontSize:11,color:'#94a3b8',lineHeight:1.6};
             const colHead={fontSize:10,letterSpacing:1,color:T_MUTED,textAlign:'right'};
             const cell={fontFamily:'var(--font-mono)',fontSize:12,color:'#e2e8f0',textAlign:'right'};
@@ -11688,7 +11692,7 @@ function App(){
   },[]);
 
   const cm=useMemo(()=>cornerMasses(ch),[ch]);
-  const dispMass=kg=>mMass?`${Math.round(kg)} kg`:`${Math.round(kg/KG_TO_LB)} lb`;
+  const dispMass=kg=>massText(kg,mMass);
   const natGripBalance=balanceFromRsBal(ch,natRsOf(ch)); // grip model: roll-stiffness space
   const _brakeWtMod=ch.wheelbase>0?Math.round((ch.cgHeight/ch.wheelbase)*50):8;
   const _brakeBuildMod={street:0,track:3,drift:-5,rally:0,offroad:-3,drag:-8}[dr.buildType??'street']??0;

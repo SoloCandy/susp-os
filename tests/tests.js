@@ -1123,7 +1123,7 @@ console.log('\nmirror vs app (reads index.html)');
     'balancedZetas,forceZetas,impliedZeta,DAMP_BAL_MODE_DEC,migrateDampBalMode,' +
     'peakCompressionFactor,landingTravel,landingCatchDrop,landingBumpZeta,landingPeakOf,landingStrokeOf,landingWindowOf,landingTraceOf,computeOscillation,cycleResidual,landingRef,clampLandingPct,landingSeedPct,bumpAnchorOf,seedKeep,switchSeed,holdSeed,printSeeded,printedTuneKey,springUnit,holdHzMult,hzStopDir,settleRefHz,LANDING_PCT_MIN,LANDING_PCT_MAX,LANDING_ZETA_MIN,LANDING_ZETA_MAX,' +
     'BUMP_STOP_ZONE,floorDampPair,splitDampZetas,catchZetas,casterSteerCamber,CASTER_REF_STEER,' +
-    'recommendedCenterOf,exitSplitOf,phaseRsOf,phaseTermsAt,EXIT_G};'
+    'recommendedCenterOf,exitSplitOf,phaseRsOf,phaseTermsAt,EXIT_G,massText};'
   )();
 
   // Structural equality with a relative numeric tolerance. Objects are compared over the
@@ -1183,6 +1183,25 @@ console.log('\nmirror vs app (reads index.html)');
   check('rollCenterHeight', ['rollCenterHeight'], CH, ch => diff(rollCenterHeight(ch), A.rollCenterHeight(ch)));
   check('cornerMasses and cornerMassesM', ['cornerMasses', 'cornerMassesM'], CH,
     ch => diff(cornerMasses(ch), A.cornerMasses(ch), 'cornerMasses') || diff(cornerMassesM(ch), A.cornerMasses(ch), 'cornerMassesM'));
+  // LOAD TRANSFER prints masses through massText. A front corner of a W lb car at B% front is W·B/200 lb
+  // and that many lb ÷ KG_TO_LB in kg; it once divided again, reading 171 lb for a 3200 lb car's 832.
+  check('massText', ['massText'], CH, ch => {
+    const lb = ch.weight * ch.frontBias / 200, kg = lb / KG_TO_LB, front = A.cornerMasses(ch).front;
+    const imp = A.massText(front, false), met = A.massText(front, true);
+    const n = parseFloat(imp), m = parseFloat(met);
+    if (!/ lb$/.test(imp) || Math.abs(n - lb) > 0.5 + 1e-9) return `imperial ${imp}, want ${Math.round(lb)} lb`;
+    if (!/ kg$/.test(met) || Math.abs(m - kg) > 0.5 + 1e-9) return `metric ${met}, want ${Math.round(kg)} kg`;
+    return null;
+  });
+  // ...and nothing else turns kg into lb text on its own. A divide by KG_TO_LB followed by "lb" before
+  // any "kg" is the old LOAD TRANSFER bug (kg ÷ 2.2 printed as lb). Showing a stored lb weight in kg
+  // divides correctly and is followed by "kg", so it passes.
+  {
+    const KG_DIV_LB = /\/\s*KG_TO_LB(?:(?!kg).)*\blb\b/;
+    const bad = src.split('\n').map((l, i) => [i + 1, l]).filter(([, l]) => KG_DIV_LB.test(l));
+    if (bad.length) { console.error(`  ✗  no lb text divides by KG_TO_LB\n       ${bad.map(([n, l]) => `${n}: ${l.trim()}`).join('\n       ')}`); failed++; }
+    else { console.log('  ✓  no lb text divides by KG_TO_LB'); passed++; }
+  }
 
   // ── mech balance model (the lift fix is exactly what drifted last time; the high
   // stiffness ratios below put inside wheels in the air on several of these chassis)

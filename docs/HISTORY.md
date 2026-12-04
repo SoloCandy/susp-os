@@ -11,6 +11,20 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Fixed — LOAD TRANSFER printed every imperial load about 4.9× low
+
+LOAD TRANSFER's figures are kg from `loadTransferOf`. In lb they went through `dispMass`, which
+divided by `KG_TO_LB` where it should multiply, so a 3200 lb car at 52% front read 171 lb a front
+corner instead of 832. Wheel loads, XFER, SPR+ARB, GEOMETRY, OUT / IN and the FORE-AFT axle loads
+were all off by the same 2.2046² ≈ 4.86. Metric was right, and so were the shares (FRONT TAKES, % F)
+and the bar lengths, which are ratios of the same wrong numbers. It went unnoticed because nothing
+on the card is checked against the car's weight, which sits in another section.
+
+The conversion is now `massText`, at module scope beside the other unit helpers so `tests.js` can
+reach it. MEASURE's step 2, which had its own correct copy, uses it too, so there is one place a kg
+figure becomes lb text. `tests.js` checks a front corner prints `weight × bias / 200` lb on every test
+chassis, and fails on any line of `index.html` that divides by `KG_TO_LB` and then prints `lb`.
+
 ## Fixed — the other mode switches moved the tune they seeded from
 
 After the BUMP MODE seeds, a sweep of every button that seeds a control. Each rounded its seed to
