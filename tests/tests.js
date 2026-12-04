@@ -1203,6 +1203,44 @@ console.log('\nmirror vs app (reads index.html)');
     else { console.log('  ✓  no lb text divides by KG_TO_LB'); passed++; }
   }
 
+  // VISUALS answer lines: each question group's header states its answer, read from the figure the
+  // chart or bar beside it already shows (docs/VISUALS.md). Wording and thresholds are the design's.
+  {
+    const V = new Function(
+      slice('// ── colour meanings ──', 'const KG_TO_LB=') + '\n' +
+      slice('// ── VISUALS: answer lines ──', '// ── VISUALS: ride · roll · damping tracks ──') + '\n' +
+      slice('const PHASE_NEUTRAL=', 'const PhaseHeadline=') +
+      '\nreturn{visLeanAnswer,visGripAnswer,visRideAnswer,sagRatioOf,sagRiskOf,visBottomAnswer,visTyreAnswer,visDnaAnswer};'
+    )();
+    const ans = (name, a, text, warn) => {
+      assertEq(`answer: ${name} text`, a.text, text);
+      assertEq(`answer: ${name} warn`, a.warn, warn);
+    };
+    ans('lean PRO neutral', V.visLeanAnswer(0.4, true), 'NEUTRAL', false);
+    ans('lean PRO loose', V.visLeanAnswer(1.24, true), 'LOOSE +1.2%', false);
+    ans('lean PRO strong push', V.visLeanAnswer(-6, true), 'STRONG PUSH −6.0%', false);
+    ans('lean INT push', V.visLeanAnswer(-4.4, false), 'PUSH −4 PTS', false);
+    ans('grip entry rear first', V.visGripAnswer('entry', { limit: 'rear', front: { use: 0.88, lifts: false }, rear: { use: 1, lifts: false } }),
+      'ENTRY · REAR FIRST · F 12% SPARE', false);
+    ans('grip mid even, lifting', V.visGripAnswer('mid', { limit: 'front', front: { use: 1, lifts: true }, rear: { use: 0.99, lifts: false } }),
+      'MID · EVEN', true);
+    ans('ride slower axle', V.visRideAnswer(0.62, 0.714, 1.5, false), 'SETTLES 0.71 S', false);
+    ans('ride past window, crossed', V.visRideAnswer(null, 0.5, 4, true), 'SETTLES >4.00 S · BUMP > REB', true);
+    ans('bottom without ride height', V.visBottomAnswer({ cg: false }), 'NEEDS RIDE HEIGHT', false);
+    ans('bottom bottoms', V.visBottomAnswer({ cg: true, ratioF: 0.3, ratioR: 1.02, peakF: 0.5, peakR: 0.5 }), 'R BOTTOMS', true);
+    ans('bottom landing, sag in stops', V.visBottomAnswer({ cg: true, ratioF: 0.3, ratioR: 0.3, peakF: null, peakR: 0.5 }), 'LANDING INTO STOPS', true);
+    ans('bottom med, tie names front', V.visBottomAnswer({ cg: true, ratioF: 0.6, ratioR: 0.6, peakF: 0.9, peakR: 0.9 }), 'F MED RISK', false);
+    ans('bottom low, peak rounds to 100', V.visBottomAnswer({ cg: true, ratioF: 0.2, ratioR: 0.3, peakF: 0.9, peakR: 1.004 }), 'LOW RISK', false);
+    ans('tyre rear off', V.visTyreAnswer(-2.1, -1.5, -2.0, -1.8, false), 'R 0.3° OFF', false);
+    ans('tyre on target at a limit', V.visTyreAnswer(-2.0, -1.6, -2.0, -1.8, true), 'ON TARGET', true);
+    ans('dna two changed', V.visDnaAnswer([{ drift: false }, { drift: true }, { drift: true }]), '2 CHANGED', true);
+    ans('dna all match', V.visDnaAnswer([{ drift: false }]), 'ALL MATCH', false);
+    assert('answer: sagRatioOf(2 Hz, 0.12 m) = 1 g sag ÷ ride height', V.sagRatioOf(2, 0.12), 0.5176, 0.001);
+    assertEq('answer: sagRiskOf(0.5) is MED', V.sagRiskOf(0.5)[0], 'MED');
+    assertEq('answer: sagRiskOf(0.8) is HIGH', V.sagRiskOf(0.8)[0], 'HIGH');
+    assertEq('answer: sagRiskOf(1.0) is BOTTOMED', V.sagRiskOf(1.0)[0], 'BOTTOMED');
+  }
+
   // ── mech balance model (the lift fix is exactly what drifted last time; the high
   // stiffness ratios below put inside wheels in the air on several of these chassis)
   check('mechBalanceLLT', ['mechBalanceLLT'],

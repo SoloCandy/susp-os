@@ -5978,6 +5978,53 @@ const FeelSlider=({label,value,onChange,min,max,step=1,leftLabel,rightLabel,read
   );
 };
 
+// ── VISUALS: answer lines ──
+// Each question group's header states its answer in a few capitals, read from the figure the chart
+// or bar beside it already shows, so the two can never disagree. Each returns {text, warn}; warn
+// turns the line amber. Thresholds and wording: docs/VISUALS.md.
+const signed=(v,s)=>`${v<0?'−':'+'}${s}`;
+// Which way will it lean: the balance bar's MID headline figure in the bar's own words.
+const visLeanAnswer=(v,pro)=>{
+  const w=pro?balWord(v,PHASE_NEUTRAL,PHASE_STRONG):balWord(v,PTS_NEUTRAL,PTS_STRONG);
+  return{text:w==='NEUTRAL'?w:`${w} ${pro?signed(v,`${Math.abs(v).toFixed(1)}%`):signed(v,`${Math.abs(Math.round(v))} PTS`)}`,warn:false};
+};
+// Where is the grip going: gripUseOf's limit axle and the other's spare; under 2% both run out together.
+const visGripAnswer=(phase,gu)=>{
+  const ph=phase.toUpperCase(),spare=1-Math.min(gu.front.use,gu.rear.use),warn=!!(gu.front.lifts||gu.rear.lifts);
+  if(spare<0.02)return{text:`${ph} · EVEN`,warn};
+  const lim=gu.limit==='front';
+  return{text:`${ph} · ${lim?'FRONT':'REAR'} FIRST · ${lim?'R':'F'} ${Math.round(spare*100)}% SPARE`,warn};
+};
+// How does it ride and settle: the slower axle's DYNAMICS RIDE settle; amber when bump crosses rebound.
+const visRideAnswer=(fSettle,rSettle,durSec,crossed)=>{
+  const t=fSettle==null||rSettle==null?`>${durSec.toFixed(2)}`:Math.max(fSettle,rSettle).toFixed(2);
+  return{text:`SETTLES ${t} S${crossed?' · BUMP > REB':''}`,warn:!!crossed};
+};
+// SAG vs LOAD's risk: 1 g static sag (mm) over ride height, and its band.
+const sagRatioOf=(hz,rideHeightM)=>9810/Math.pow(2*Math.PI*hz,2)/(rideHeightM*1000);
+const sagRiskOf=r=>r>=1?['BOTTOMED',C_ERR]:r>=0.8?['HIGH',C_WARN]:r>=0.5?['MED',C_CAUTION]:['LOW',C_GOOD];
+// Will it bottom out: the worst of SAG's risk and the LANDING peak, front on a tie. A null peak is
+// static sag already in the bump stops; a peak counts once it rounds past 100%, as LANDING marks it.
+const visBottomAnswer=({cg,ratioF,ratioR,peakF,peakR})=>{
+  if(!cg)return{text:'NEEDS RIDE HEIGHT',warn:false};
+  const ax=ratioR>ratioF?'R':'F',worst=Math.max(ratioF,ratioR);
+  if(worst>=1)return{text:`${ax} BOTTOMS`,warn:true};
+  if([peakF,peakR].some(p=>p==null||Math.round(p*100)>100))return{text:'LANDING INTO STOPS',warn:true};
+  const[band]=sagRiskOf(worst);
+  return band==='LOW'?{text:'LOW RISK',warn:false}:{text:`${ax} ${band} RISK`,warn:band==='HIGH'};
+};
+// Is the tyre flat on the road: dynamic camber at the tune's roll against its target, 0.25° either way.
+const visTyreAnswer=(dynF,dynR,tgtF,tgtR,atLimit)=>{
+  const eF=Math.abs(dynF-tgtF),eR=Math.abs(dynR-tgtR),warn=!!atLimit;
+  if(eF<=0.25&&eR<=0.25)return{text:'ON TARGET',warn};
+  return{text:eR>eF?`R ${eR.toFixed(1)}° OFF`:`F ${eF.toFixed(1)}° OFF`,warn};
+};
+// DNA MATCH: how many axes have drifted since APPLY.
+const visDnaAnswer=rows=>{
+  const n=rows.filter(r=>r.drift).length;
+  return n?{text:`${n} CHANGED`,warn:true}:{text:'ALL MATCH',warn:false};
+};
+
 // ── VISUALS: ride · roll · damping tracks ──────────────────────────────────
 // Replaced SpringDial / ArbDial / DampingDial (three 120px arc dials whose values showed only
 // on hover). Everything here is a straight track in the DYNAMICS / SAG chart frame: front and
