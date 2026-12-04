@@ -181,7 +181,7 @@ equalises quotes the table's figures) with `damperTargets` (which of those keys 
 an own BUMP BALANCE equalise — the table's highlighted rows), `peakCompressionFactor`/`landingTravel`/
 `landingCatchDrop`/`landingBumpZeta`/`landingRef`/`clampLandingPct`/`landingSeedPct` (BUMP MODE → LANDING: the drop-height
 solve and the per-axle Catch figure; `landingSeedPct` is the drop a bump catches, shared by the LANDING
-button's seed and the DYNAMICS → LANDING view outside LANDING; `bumpAnchorOf` / `seedKeep` are the anchor
+button's seed and, on the printed bump ζ and Hz (`landingDropOf`), the LANDING chart outside LANDING; `bumpAnchorOf` / `seedKeep` are the anchor
 the solve split and the 0.001 rounding every BUMP MODE button seeds with; `BUMP_STOP_ZONE` is the travel kept clear, shared with the SAG
 chart's shading — see PHYSICS.md "LANDING bump mode"), `cornerMasses`,
 `rollCenterHeight`, `axleRollStiffness` (one axle's spring roll stiffness from
@@ -262,8 +262,8 @@ settle time measured off `computeOscillation`'s trace via `curveSettle`,
 with the two-pass window fit — shared by the DYNAMICS chart's dashed markers
 and the DAMPERS table's Settle-row MEAS hover so both quote the same number; the chart's
 own `firstCrossing` reads the neutral crossing off the same points),
-`landingPeakOf` / `landingStrokeOf` / `landingWindowOf` / `landingTraceOf` (the DYNAMICS chart's
-LANDING view: an axle's peak as a fraction of its travel to the bump stops, from
+`landingPeakOf` / `landingStrokeOf` / `landingWindowOf` / `landingTraceOf` (the LANDING chart
+under WILL IT BOTTOM OUT?: an axle's peak as a fraction of its travel to the bump stops, from
 `landingCatchDrop`; the closed-form bump stroke to that peak; the shared window; and the trace,
 that stroke followed by `computeOscillation` scaled by the peak),
 `resolveCoSolveSpringShare`
@@ -1028,6 +1028,15 @@ lists and the single PERSIST switch from before layouts (PERSIST on becomes held
 is not written until a layout changes, so until then every load rebuilds from these keys; deleting
 them, or the read, silently empties a user's layout. They also let an older copy of the app keep
 its own lists.
+
+**`VIS_HIDE_MIGRATE`, `VIS_PIN_MIGRATE`, `migrateVisHidden`, `repairVisUI`'s `v` check, and
+`VIS_UI_DEF` having no `v`** — the VISUALS regroup's id and pin migration. The old
+per-mechanism ids (`visuals.ride`, `visuals.dynamics`, …) are retired, so these maps look dead,
+but stored layouts, layout files, `suspos_hidden_v1` (through `repairHidden`) and pins saved
+before the regroup still carry them: removing a map silently unhides a chart or drops a pin.
+The default's missing `v` is deliberate: `usePersist` merges the stored value over its default
+before `repairVisUI` runs, so a `v: 2` default marks every stored value as already migrated —
+a bug caught before the regroup merged ([PERSISTENCE.md](PERSISTENCE.md)).
 
 **`arbBalMode: 'man'`** — a retired enum value. It stays at its original index
 in `ARB_BAL_MODE_DEC` so old share codes still decode to the right string;

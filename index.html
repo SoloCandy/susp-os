@@ -1410,7 +1410,7 @@ const landingBumpZeta=(drop,hz,rh)=>{
   for(let i=0;i<50;i++){const mid=(lo+hi)/2;if(peakCompressionFactor(mid)>r)lo=mid;else hi=mid;}
   return{zeta:hi,reachable:true};
 };
-// DYNAMICS → LANDING view. An axle landing a drop of `drop` metres at bump ζ peaks at this fraction
+// LANDING chart under WILL IT BOTTOM OUT?. An axle landing a drop of `drop` metres at bump ζ peaks at this fraction
 // of its travel to the bump stops (landingTravel): √(drop / the drop it catches), since peak
 // compression goes as entry speed, √drop. Defined from landingCatchDrop itself, so it reads exactly
 // 1 at the drop the bump catches and the view's verdict line can't drift from the LANDING solve.
@@ -1419,7 +1419,7 @@ const landingPeakOf=(drop,zPct,hz,rh)=>{
   const c=landingCatchDrop(zPct,hz,rh);
   return c>0?Math.sqrt(Math.max(0,drop)/c):null;
 };
-// The LANDING view's trace, in fractions of travel: x=0 at ride height, 1 at the bump stops, `peak`
+// The LANDING chart's trace, in fractions of travel: x=0 at ride height, 1 at the bump stops, `peak`
 // at the top of the first stroke. That stroke is bump (compressing from rest at the landing speed)
 // and is drawn from its closed form, not integrated: computeOscillation's fixed-step Euler misses a
 // short, stiff stroke's peak by several percent, too much for a line that is the verdict. At the
@@ -1468,25 +1468,32 @@ const LANDING_PCT_MIN=10, LANDING_PCT_MAX=600, LANDING_PCT_DEF=75;
 // where one percent is 7% of the height, a click of bump. Displays round with Math.round.
 const clampLandingPct=p=>Math.max(LANDING_PCT_MIN,Math.min(LANDING_PCT_MAX,p));
 // The drop, as a % of the RIDE REF. axle's ride height, that bump anchor `bumpZ` catches: what
-// entering BUMP MODE → LANDING seeds, and what the DYNAMICS → LANDING view measures against outside
-// LANDING. fHz/rHz must be the Hz computeTune's LANDING re-solve reads — the pre-snap front
+// entering BUMP MODE → LANDING seeds (the LANDING chart measures the same catch on the printed
+// bump and Hz, landingDropOf). fHz/rHz must be the Hz computeTune's LANDING re-solve reads — the pre-snap front
 // (physics.frontHz) and the post-CO-SOLVE rear target (tune.rHzTarget) — so seeding and then
 // solving lands on the same ζ, and the same clicks. Kept to 0.00001% (five decimals): at 0.001% the
 // ζ the solve got back came out 39.199 for 39.2, which the next BUMP MODE seed carried on, so a
-// chain of switches crept by 0.001 a lap. One helper for both, so the view can't disagree with what LANDING opens on.
+// chain of switches crept by 0.001 a lap.
 const landingSeedPct=(rideRef,fHz,rHz,ch,bumpZ)=>{
   const r=landingRef(rideRef,fHz,rHz,ch);
   const z=Math.max(LANDING_ZETA_MIN,Math.min(LANDING_ZETA_MAX,bumpZ));
   return clampLandingPct(r.rh>0?Math.round(landingCatchDrop(z,r.hz,r.rh)/r.rh*1e7)/1e5:0);
 };
 // The LANDING chart's drop (m), shared with WILL IT BOTTOM OUT?'s answer. Inside BUMP MODE →
-// LANDING, its own drop. Outside it, the drop the bump catches on the RIDE REF. axle
-// (landingSeedPct, what entering LANDING seeds): the stored landingPct is stale there — 75% on a
-// fresh tune — and read as the same clicks measuring differently in each BUMP MODE. So the chart
-// depends only on the dampers. docs/VISUALS.md.
-const landingDropOf=(physics,tune,ch,dampingMode)=>dampingMode==='landing'?physics.landingDrop
-  :landingSeedPct(physics.rideRef,physics.frontHz,tune.rHzTarget??tune.rHz,ch,physics.bumpZeta)/100
-    *landingRef(physics.rideRef,0,0,ch).rh;
+// LANDING, its own drop. Outside it, the drop the bump catches on the RIDE REF. axle: the stored
+// landingPct is stale there — 75% on a fresh tune — and read as the same clicks measuring
+// differently in each BUMP MODE. So the chart depends only on the dampers. It is measured on the
+// printed bump ζ and Hz the peaks are drawn from, not the requested anchor and pre-snap Hz
+// entering LANDING seeds from (bumpAnchorOf): those put the reference axle's own peak a click's
+// rounding past the line (101% on BeamNG's default car), which the answer line then flagged. So
+// the drop here can differ from LANDING's seed by that rounding. SHARED takes the axles' mean bump,
+// as landingRef takes their mean Hz and ride height. docs/VISUALS.md.
+const landingDropOf=(physics,tune,ch,dampingMode)=>{
+  if(dampingMode==='landing')return physics.landingDrop;
+  const bF=tune.bumpZetaF??physics.bumpZeta,bR=tune.bumpZetaR??physics.bumpZeta;
+  const bz=physics.rideRef==='rear'?bR:physics.rideRef==='shared'?(bF+bR)/2:bF;
+  return landingSeedPct(physics.rideRef,tune.fHz,tune.rHz,ch,bz)/100*landingRef(physics.rideRef,0,0,ch).rh;
+};
 // Each axle landing `drop`: the DAMPERS table's own inputs, so peak² = drop / its Catch row. peak is
 // null when static sag already reaches the bump stops.
 const landingAxesOf=(tune,physics,ch,drop)=>
@@ -4993,8 +5000,9 @@ const DEF_HIDDEN={intermediate:[],pro:[]};
 const hideIdValid=(k,t)=>SECTION_VIS.some(s=>s.key===k&&s.tiers.includes(t))
   ||(HIDE_BY_ID[k]!=null&&hideItemTiers(HIDE_BY_ID[k]).includes(t))
   ||(o=>!!o&&hideIdValid(o.ctrl,t)&&(!o.tiers||o.tiers.includes(t)))(optOf(k));
+// Retired VISUALS ids migrate before the validity filter would drop them (VIS_HIDE_MIGRATE).
 const repairHidden=v=>Object.fromEntries(Object.keys(DEF_HIDDEN).map(t=>[t,
-  Array.isArray(v?.[t])?[...new Set(v[t].filter(k=>typeof k==='string'&&hideIdValid(k,t)))]:[]]));
+  Array.isArray(v?.[t])?migrateVisHidden(v[t].filter(k=>typeof k==='string')).filter(k=>hideIdValid(k,t)):[]]));
 // HOLD: the settings a layout's held list keeps through every commit (loads, DNA, codes,
 // RESET), as {ch,fe,dr} key lists. A held section holds its own fields and those of every
 // item in it, so a held ANTI-ROLL BARS holds arbManF / arbManR, which its RESET doesn't own.
@@ -12205,7 +12213,7 @@ function App(){
   },[]);
   useLayoutEffect(()=>{if(isMobile)measureBar();});
   // Which groups can render now: the same gates the groups use, and not hidden in the edit view.
-  // RIDE HEIGHT → CG only, as the LANDING view and the Catch row: the chart reads no tyre size. The
+  // RIDE HEIGHT → CG only, as the LANDING chart and the Catch row: the chart reads no tyre size. The
   // tyre gate it once had came with the ride-height CG estimate it was added beside.
   const sagAvail=!!ch.useRideHeightCG;
   const VIS_HIDE_ID={visDna:'visuals.dna',visLean:'visuals.q.lean',visGrip:'visuals.q.grip',visRide:'visuals.q.ride',
@@ -12223,7 +12231,7 @@ function App(){
   // sections already open. A pinned group is out of all of this: it opens and closes only from
   // its own header, so a pin collapsed by hand stays collapsed. `open` is session-only, so pins
   // open the first time VISUALS appears in a session and are not touched again. BRAKES opening
-  // turns GRIP USE to ENTRY and DRIVETRAIN to EXIT, unless GRIP USE is pinned. Off during a
+  // turns GRIP USE to ENTRY and DRIVETRAIN to EXIT, unless WHERE IS THE GRIP GOING? is pinned. Off during a
   // guide, which opens sections for its own reasons; the tracking carries on so its end moves
   // nothing.
   // Each section opens the questions its controls change, not the charts that draw it.
@@ -13104,16 +13112,15 @@ function App(){
   // The group gates it on RIDE HEIGHT → CG.
   const visLandingBody=()=>{
                 const boxStyle={background:'#0a0f1a',border:'1px solid #1e293b',borderRadius:3,padding:'6px 8px',marginBottom:6,display:'flex',flexDirection:'column',gap:4};
-                  // LANDING view: each axle lands the stored LANDING drop (physics.landingDrop, the same
+                  // Each axle lands the drop (physics.landingDrop inside LANDING; the same
                   // metres for both), so its first stroke is bump. Y is the axle's own travel to the
                   // bump stops (landingTravel), so one line at 1 is the verdict for both. Gated on
                   // ride heights like BUMP MODE's LANDING and the Catch row. docs/VISUALS.md.
                   // The drop and the axles come from landingDropOf / landingAxesOf, which WILL IT
                   // BOTTOM OUT?'s answer reads too. dropPct is only the caption's figure.
                   const inLanding=dampingMode==='landing';
-                  const dropPct=inLanding?physics.landingPct
-                    :landingSeedPct(physics.rideRef,physics.frontHz,tune.rHzTarget??tune.rHz,ch,physics.bumpZeta);
                   const drop=landingDropOf(physics,tune,ch,dampingMode);
+                  const dropPct=inLanding?physics.landingPct:drop/landingRef(physics.rideRef,0,0,ch).rh*100;
                   const ax=landingAxesOf(tune,physics,ch,drop).map(a=>({...a,col:a.k==='F'?'#38bdf8':'#fb923c'}));
                   const live=ax.filter(a=>a.peak!=null);
                   const durSec=live.length?landingWindowOf(Math.max(...live.map(a=>landingStrokeOf(a.hz,a.bmp).tPeak)),Math.min(...live.map(a=>a.hz))):1;
@@ -15629,7 +15636,7 @@ function App(){
                   // the tune. Clamped to the slider's 10-600%; a car whose sag eats its ride height
                   // seeds the floor. landingSeedPct reads the Hz the solve will (not physics.rearHz,
                   // which is pre-CO-SOLVE) and keeps the fraction, so the clicks don't move, and the
-                  // DYNAMICS → LANDING view outside LANDING uses the same figure.
+                  // LANDING chart outside LANDING measures the same catch on the printed bump (landingDropOf).
                   return{...p,dampingMode:'landing',
                     landingPct:landingSeedPct(physics.rideRef,physics.frontHz,tune.rHzTarget??tune.rHz,ch,physics.bumpZeta)};
                 })}>LANDING</button>}

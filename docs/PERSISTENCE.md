@@ -18,7 +18,8 @@ see [KNOWN_ISSUES.md](KNOWN_ISSUES.md) for the rest, which still have the hole.
 `suspos_layouts_v1` passes `repairLayouts`, which drops unknown ids, renews duplicate or
 malformed layout ids, caps the count and fills every tier × game assignment, because its lists
 are arrays and `mergeDefaults` replaces arrays whole. The legacy `suspos_hidden_v1` it is first
-built from goes through `repairHidden` (only ids valid for each tier) on that one read.
+built from goes through `repairHidden` (retired VISUALS ids migrated through `migrateVisHidden` first, then
+only ids valid for each tier) on that one read.
 
 A repair must live here rather than in a mount effect: an effect runs too late to
 protect the first render. See [HISTORY.md](HISTORY.md).

@@ -1256,7 +1256,9 @@ console.log('\nmirror vs app (reads index.html)');
     const ch = A.DEF_CH, fe = A.DEF_FE;
     for (const m of ['horizon', 'motorsport', 'beamng']) {
       const { physics, tune } = A.solveTune(ch, A.resolveFeEffective(ch, fe), m);
-      const want = A.landingSeedPct(physics.rideRef, physics.frontHz, tune.rHzTarget ?? tune.rHz, ch, physics.bumpZeta) / 100
+      // The printed bump on the printed Hz: the requested anchor on the pre-snap Hz put the
+      // reference axle's own peak a click's rounding past the line (101% on BeamNG's default car).
+      const want = A.landingSeedPct(physics.rideRef, tune.fHz, tune.rHz, ch, tune.bumpZetaF ?? physics.bumpZeta) / 100
         * A.landingRef(physics.rideRef, 0, 0, ch).rh;
       const drop = A.landingDropOf(physics, tune, ch, 'ratio');
       assert(`landing axes: ${m} drop outside LANDING is the caught drop (m)`, drop, want, 1e-12);
@@ -1268,6 +1270,15 @@ console.log('\nmirror vs app (reads index.html)');
         A.landingPeakOf(drop, tune.bumpZetaF ?? physics.bumpZeta ?? 39, tune.fHz, ch.rideHeightF ?? 0.13), 1e-12);
       assert(`landing axes: ${m} rear peak = landingPeakOf`, axes[1].peak,
         A.landingPeakOf(drop, tune.bumpZetaR ?? physics.bumpZeta ?? 39, tune.rHz, ch.rideHeightR ?? 0.12), 1e-12);
+      // Outside LANDING the drop is the one the reference axle's own bump catches, so that axle sits on
+      // the line in every game mode and WILL IT BOTTOM OUT? never flags it for click rounding alone.
+      assert(`landing axes: ${m} the FRONT reference axle peaks on the line`, axes[0].peak, 1, 1e-4);
+    }
+    for (const m of ['horizon', 'beamng']) {
+      const chR = { ...ch, rideHeightR: 0.2 }; // enough rear travel that the 10% drop floor doesn't bind
+      const { physics, tune } = A.solveTune(chR, A.resolveFeEffective(chR, { ...fe, rideRef: 'rear' }), m);
+      const axes = A.landingAxesOf(tune, physics, chR, A.landingDropOf(physics, tune, chR, 'ratio'));
+      assert(`landing axes: ${m} the REAR reference axle peaks on the line`, axes[1].peak, 1, 1e-4);
     }
   }
 

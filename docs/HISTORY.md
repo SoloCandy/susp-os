@@ -42,6 +42,13 @@ card by `VIS_BAND_MIX` (`mixHex`). And ROLL SPLIT's footer printed NAT and the t
 fractions (`nat 0.52`) under a header that prints the divide as `F 48 · R 52`; both now use the
 header's form (`splitFR`), so a tick and the divide read in the same units.
 
+LANDING's drop outside BUMP MODE → LANDING is now measured on the printed bump ζ and Hz the peaks
+are drawn from, not the requested anchor on the pre-snap Hz. The old figure put the ride-reference
+axle a click's rounding past the line (101% on BeamNG's default car); as LANDING's own toggle view
+that was a ⚠ few saw, but as WILL IT BOTTOM OUT?'s answer it turned a fresh car amber. Hidden lists
+read from the pre-layouts `suspos_hidden_v1` migrate their retired VISUALS ids too: `repairHidden`
+filtered them out before `repairLayout`'s migration could see them.
+
 ## Fixed — LOAD TRANSFER printed every imperial load about 4.9× low
 
 LOAD TRANSFER's figures are kg from `loadTransferOf`. In lb they went through `dispMass`, which

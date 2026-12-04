@@ -524,6 +524,17 @@ t('first load: the old per-tier lists and PERSIST become INT and PRO', () => {
     eq(legacyLayouts().layouts.length, 2, 'unreadable storage');
   } finally { delete global.localStorage; }
 });
+t('first load: retired VISUALS ids in the old per-tier lists migrate, not drop', () => {
+  // suspos_hidden_v1 predates layouts and is read once into them; repairHidden filtered by
+  // hideIdValid first, so a chart hidden then came back. migrateVisHidden runs before the filter.
+  const store = { suspos_hidden_v1: JSON.stringify({ intermediate: ['visuals.sag', 'arb'], pro: ['visuals.dynamics', 'visuals.grip.notes'] }) };
+  global.localStorage = { getItem: k => store[k] ?? null };
+  try {
+    const r = legacyLayouts();
+    eq(r.layouts[0].hidden, ['visuals.q.bottom.sag', 'arb']);
+    eq(r.layouts[1].hidden, ['visuals.q.ride.dynamics', 'visuals.q.bottom.landing', 'visuals.q.grip.notes']);
+  } finally { delete global.localStorage; }
+});
 t('import adds layouts under new ids, renames clashes, rejects other files', () => {
   const base = repairLayouts(undefined);
   eq(importLayouts(base, { foo: 1 }).err, 'Not a SUSP.OS layouts file.');

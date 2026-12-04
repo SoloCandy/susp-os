@@ -61,7 +61,7 @@ zones, the settle band, and the ARB bands. The prose is not checked.
 
 - **PIN**, on every group header, takes that group out of the section tracking: it opens and
   closes only from its own header, so no section opening or collapsing moves it, and one
-  collapsed by hand stays collapsed (a pinned GRIP USE keeps its phase too). Pinning opens it.
+  collapsed by hand stays collapsed (a pinned WHERE IS THE GRIP GOING? keeps its phase too). Pinning opens it.
   Pins are remembered (`visUI.pins`, [PERSISTENCE.md](PERSISTENCE.md)); open/closed is not, so
   pinned groups open the first time VISUALS appears in a session and are left alone after. Pins
   of the retired groups carry over once (`repairVisUI`): RIDE · ROLL · DAMPING pins lean and ride,
@@ -477,9 +477,12 @@ bump stops.
   bump ζ (as the RIDE view) and `ch.rideHeightF`/`R`. These are the DAMPERS table's own inputs, so
   each peak² is the drop over that axle's Catch row.
 - **Drop:** `landingDropOf`, shared with the answer line. Inside BUMP MODE → LANDING, its own Drop (`physics.landingDrop`, `landingPct` % of the
-  RIDE REF. axle's ride height). Outside it, the drop the current bump catches on the RIDE REF. axle,
-  `landingSeedPct`: the figure entering LANDING seeds, so the chart depends only on the dampers and
-  reads the same either side of the switch. It once used the stored `landingPct` there, which is 75%
+  RIDE REF. axle's ride height). Outside it, the drop the current bump catches on the RIDE REF. axle
+  (SHARED: the axles' mean bump, Hz and ride height), so the chart depends only on the dampers. It is
+  measured with `landingSeedPct` on the printed bump ζ and Hz the peaks are drawn from, so that axle
+  sits exactly on the line: the requested anchor on the pre-snap Hz, which entering LANDING seeds
+  from, put it a click's rounding past (101% on BeamNG's default car) and turned the answer line
+  amber. The two drops differ by that rounding only. It once used the stored `landingPct` there, which is 75%
   on a fresh tune whatever the bump, so the same clicks measured differently per BUMP MODE until
   LANDING had been opened once. A bump that catches less than the Drop slider's 10% floor seeds
   10%, so its RIDE REF. axle reads past the line here and LANDING firms it up.

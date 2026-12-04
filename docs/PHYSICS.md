@@ -1854,7 +1854,7 @@ with the toggle on, but a tune already in LANDING keeps the button.
 Switching in seeds the % that the current bump anchor already catches
 (`landingSeedPct`, to five decimals, on the Hz the solve uses), so the tune doesn't move.
 
-**The VISUALS picture of it.** DYNAMICS → LANDING draws this same landing per axle
+**The VISUALS picture of it.** The LANDING chart under WILL IT BOTTOM OUT? draws this same landing per axle
 ([VISUALS.md](VISUALS.md#landing)), in fractions of each axle's travel. Its peak is
 `landingPeakOf = √(drop / landingCatchDrop)`, which follows from the formulas above (peak goes
 as V, V as √drop) and reads exactly 1 at the drop a bump catches. The first stroke is drawn
