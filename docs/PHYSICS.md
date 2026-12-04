@@ -1390,8 +1390,8 @@ stops changing, so further roll stiffness on that end moves nothing. `balanceEnv
 raises a soft `LIFT` flag there — the figures are sound, but the axle has stopped
 responding, which is worth knowing while tuning.
 
-The cap lives in `axleLatG` (under `mechBalanceLLT`), not in `latLoadTransfer`, whose other consumer (the
-SAG vs LOAD outside-wheel line) wants the uncapped compression the springs see.
+The cap lives in `axleLatG` (under `mechBalanceLLT`), not in `latLoadTransfer`, whose other consumers
+(LOAD TRANSFER and `balanceEnvelope`'s LIFT check) want the uncapped transfer.
 
 `fy` itself is hyperbolic rather than linear-with-a-floor: same value and same slope at
 `FzRef`, so `TIRE_LOAD_SENS` keeps its meaning and `MECH_BAL_GAIN` needed no refit, but
@@ -1585,26 +1585,34 @@ diagonal marks the static 1g operating point (`g=1`).
 The main diagonal is still uniform-vertical-load-only — it does not include
 dynamic load transfer from cornering or braking, or bump loads. The chart
 now adds a second, fainter dashed line per axle that folds in *cornering*:
-the outside wheel's extra compression from lateral load transfer, reusing
-the same `latLoadTransfer` model as [`mechBalanceLLT`](#mech-balance-grip-model-axlelatgmechbalancelltbalancefromrsbal):
+the outside wheel's extra spring compression as the body rolls.
 
 ```js
-Kf, Kr = tune.rsSpF+tune.rsAbF, tune.rsSpR+tune.rsAbR   // total roll stiffness per axle
-dWf, dWr = latLoadTransfer(ch, Kf, Kr)                  // outside-wheel load transfer (N) at 1g lateral
-kWheel = cornerMass * (2π·hz)²                          // wheel-rate spring constant, N/m
-dSag_mm = dWf / kWheelF * 1000                          // extra compression per g of lateral accel
+φ = tune.rollDeg · π/180                                 // body roll per g (rad), the tune's own
+dSag_mm = φ · track / 2 · 1000                           // outside wheel's rise into the body, per g
 outside_line(g) = sag_1g + dSag_mm * g                  // starts at static sag, not the origin
 ```
 
-`latLoadTransfer` was factored out of `mechBalanceLLT` so both consumers
-share one lateral-load-transfer implementation rather than duplicating it.
-Because it takes the *same* `Kf`/`Kr` split the ARB/spring solve already
-produced, the outside-wheel line reflects the car's actual current roll
-stiffness balance, not a generic assumption. Its own hollow-ring marker and
-"outside ≈Ng lat" readout show the lateral g at which the outside wheel
-bottoms from roll transfer alone — independent of, and typically reached at
-a lower g than, the vertical-g bottom-out on the main diagonal, since it's
-added on top of static sag rather than starting from zero.
+The body rolls about the roll axis, so the outside wheel moves `φ·track/2` into
+it, and that is what the spring compresses: in wheel-rate terms the spring's
+own share of the elastic transfer, `Ksp·φ/track` over the wheel rate
+`k = 2·Ksp/track²`, is exactly `φ·track/2`. It once divided the axle's whole
+lateral load transfer (`latLoadTransfer`'s `dW`) by the spring-only wheel rate,
+but two parts of `dW` never pass through the spring: the bar's share of the
+elastic transfer, and the geometric share that goes through the roll centre.
+That read the line too steep — 43 mm per g where roll gives 26 mm at the
+default car's front, `outside ≈1.1g` for about 1.85 g. `rollDeg` already comes
+from the solved spring and bar stiffnesses, so the line still follows the
+tune's roll stiffness, and both axles share one roll angle, as a rigid body
+does; they differ by track and by how much travel static sag has left.
+
+Its own hollow-ring marker and "outside ≈Ng lat" readout show the lateral g at
+which the outside wheel bottoms from roll alone, independent of the vertical-g
+bottom-out on the main diagonal. The two answer different questions (g of
+cornering against g of vertical load), so neither is expected to come first:
+the outside line starts from static sag, but per g it climbs only `φ·track/2`,
+less than a full static sag on most cars. On the default car the vertical one
+comes first (front 1.6 g, outside 1.85 g lateral).
 
 The top 12% of each axle's dashed ride-height line (`BUMP_STOP_ZONE`) is
 shaded as a "bump stop zone" reminder — a real spring goes progressive well
@@ -1728,10 +1736,42 @@ physical-unit modes the car is the snapped springs, so the stiffness is also tri
 a few ticks either way on its 0.001 Hz grid to find a value that seats both. When
 none does (a SHARED stiffness moves both axles at once), the pre-snap check is
 enough, and the Ride Balance mode is left alone. The ratio it seeds goes through
-`holdHzMult`, as do `holdHzRatio` and the MULTIPLIER Hz-mode button's ratio. That
-puts it on a 0.0001 grid rather than 0.01, a step worth up to ~0.01 Hz on the
-derived axle. An INDEPENDENT Hz goes through `hzToRs` onto the same 0.001 Hz grid
-as the stiffness. What still cannot hold is in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+`holdHzMult`, as does `holdHzRatio`. That puts it on a 0.0001 grid rather than
+0.01, a step worth up to ~0.01 Hz on the derived axle, rounded outward when the
+derived axle sits on `HZ_MIN` / `HZ_MAX` (`hzStopDir`) so the clamp still binds.
+An INDEPENDENT Hz goes through `hzToRs` onto the same 0.001 Hz grid as the
+stiffness. The MULTIPLIER and INDEPENDENT buttons, and the other MECH →
+MULTIPLIER paths, seed through `switchSeed` instead (see "Mode-switch seeds"
+below). What still cannot hold is in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+
+### Mode-switch seeds
+
+A mode button that has a control on the other side (ARB BASIC / ROLL ° / SHARE %,
+Rebound Mode CHARACTER / SETTLE TIME, Ride Balance MULTIPLIER / INDEPENDENT) seeds
+it with the value the car is on, through `switchSeed(to, ctx)`:
+
+| Switch to | Seed | From |
+|---|---|---|
+| ARB BASIC | `100·(B/C − 1)/(lim.arb − 1)`, `C = arbClickRsOf F + R` | `B = tune.arbBudget`; under MAN, `rsAbF + rsAbR` |
+| ARB ROLL ° | `rollMoment/(rsSp + B)` in degrees | the same `B` |
+| ARB SHARE % | `100·B/(rsSp + B)` | the same `B` |
+| SETTLE TIME | `settleTimeFromZeta(baseZeta, settleRefHz(…))` | pre-CO-SOLVE physics Hz, as the back-solve |
+| CHARACTER | `baseZeta` | the ζ in force |
+| INDEPENDENT | the derived axle's Hz | physics Hz |
+| MULTIPLIER | rear ÷ front | physics Hz; rounded per `hzStopDir` |
+
+`B` is the budget the split was solved against before click rounding and pinning
+(`computeTune` returns it as `arbBudget`). Seeding from the bars that came out
+instead (the roll or share they give) re-solves a slightly different pair, and one
+sitting on a 0.05-click tie rounds the other way. Each seed is then kept to the
+fewest decimals, from the slider's own step up to six, for which the tune solved
+with it prints the same springs, bars and dampers (`holdSeed`, `printSeeded`,
+`printedTuneKey`), and to the value itself in the rare case only it holds. Where no
+value holds the tune on screen (the switches [KNOWN_ISSUES.md](KNOWN_ISSUES.md)
+lists, or a tier drop that turns Balance Mode MECH into WEIGHT as it seeds the
+multiplier), the seed is the fewest decimals that print what the exact value
+prints, so rounding adds nothing to the move. Clicking the mode already selected
+seeds nothing.
 
 ### LANDING bump mode
 
@@ -1811,8 +1851,8 @@ LANDING build onto a different chassis and bump ζ re-solves to catch the
 same % of that chassis's ride height. The solve reads `ch.rideHeightF/R` regardless of the RIDE
 HEIGHT → CG toggle, as BOTTOM G's does. The LANDING button is offered only
 with the toggle on, but a tune already in LANDING keeps the button.
-Switching in seeds the % that the current bump anchor already catches,
-so the tune doesn't move.
+Switching in seeds the % that the current bump anchor already catches
+(`landingSeedPct`, to five decimals, on the Hz the solve uses), so the tune doesn't move.
 
 **The VISUALS picture of it.** DYNAMICS → LANDING draws this same landing per axle
 ([VISUALS.md](VISUALS.md#landing-view)), in fractions of each axle's travel. Its peak is

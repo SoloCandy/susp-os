@@ -558,6 +558,59 @@ like BOTTOM G's, and shares its assumptions:
   fit `lim.damping`, the final bump is softer than solved. The Catch row reads the final ζ,
   so it shows the shortfall.
 
+## Limitation — entering LANDING firms a bump that catches less than 10% of ride height
+
+Entering BUMP MODE → LANDING seeds Drop with the drop the current bump already catches, so the tune
+doesn't move (`landingSeedPct`, kept to five decimals so the clicks come back exactly). Drop's floor is
+10% of the RIDE REF. axle's ride height, though. A soft bump on short travel (the default car's
+rear at a REAR ride reference catches under 10%) seeds the floor, and LANDING solves a firmer bump
+for it. DYNAMICS → LANDING uses the same seed outside LANDING, so it shows that axle past the line
+before the switch rather than disagreeing after it. Lowering the floor would let LANDING express
+drops too small to mean a landing; it stays.
+
+## Limitation — leaving RATIO under SYNC / HYBRID moves bump when a rebound is at the 100% cap
+
+BUMP MODE's switches seed the next mode from the bump anchor, so the clicks hold (`bumpAnchorOf`).
+One case can't: SYNC's settle split stops at 100% (`rateToZeta`, the fastest settle in its
+envelope model), so with a firm rebound on a stiffer ride-reference axle the other axle's rebound
+sits at the cap rather than where the split's proportion would put it. RATIO's bump is the ratio
+times each axle's rebound, so it inherits the cap; INDEPENDENT and LANDING split one anchor by the
+proportion, so no anchor gives both axles. Example: REAR ride reference, SYNC, rebound 90%, ratio
+56% — RATIO's front bump is 56% (100 × 0.56), any anchor splits to 60.5% front for 50.4% rear, and
+the front moves 5.2 → 5.6 clicks. HYBRID averages SYNC in, so it shares this. The one-anchor
+model is the point of INDEPENDENT, so it stays.
+
+## Limitation — a few mode switches still move the tune
+
+A mode button seeds its control at the value the car is on, and `switchSeed` keeps the fewest
+decimals that leave every printed click and lb/in where it was (`tests.js` runs ARB BASIC /
+ROLL ° / SHARE %, Rebound Mode and Ride Balance MULTIPLIER / INDEPENDENT across games, balance
+modes and ride references). These cases move anyway, by construction:
+
+- **A seed past its slider's range.** ROLL ° 0.3–5.0°, SHARE % 0–80%, BASIC 0–100% (bars at their
+  1-click floor sit below BASIC's 0%), Settle Target 0.10–1.50s: the seed clamps, and the solve
+  follows the clamped value.
+- **SETTLE TIME from a rebound ζ above 100%.** A settle time names two ζ roots and the back-solve
+  takes the underdamped one, clamped at 100%; see the Settle Target row in
+  [SLIDERS.md](SLIDERS.md).
+- **An ARB mode from MAN.** MAN's two bars are typed; BASIC, ROLL ° and SHARE % size a budget and
+  let Balance Mode split it. The seed carries MAN's total, so the split moves to wherever Balance
+  Mode puts it.
+- **An ARB mode switch under Ride Balance MECH or CO-SOLVE.** Both solve the springs around the
+  Stiffness Mode's own budget model (`mechSpringSplit`'s `shareOf`, `resolveCoSolveSpringShare`),
+  and each mode's budget answers a spring change differently: AUTO's share and ROLL's budget follow
+  the springs, SHARE's and BASIC's don't. The seed matches the budget at the springs the car is on,
+  but the solve that put them there, Balance Target refinement included, now runs on the new
+  mode's response. It usually lands 1 lb/in away, and further where AUTO had grown its budget
+  (`autoReachBudget`).
+- **Balance Mode MECH with a bar pinned** at 1 click or the game's ceiling. The target is out of
+  reach, and the secant that refines it stops "as close as the bars allow", where each Stiffness
+  Mode's budget leads it. A seeded budget doesn't reproduce that path.
+- **INDEPENDENT under Balance Mode MECH with Ride Balance MECH.** Both chase the Balance Target.
+  INDEPENDENT holds the derived axle at the Hz it was on, but the secant that refines the target
+  moved that axle at every step under MECH and no longer can, so it settles on a different target
+  and the bars follow, usually by a few tenths of a click.
+
 ## Considered and rejected — a bump mode that works in force at a reference speed
 
 Raised alongside LANDING: set bump as a force (N at some shaft speed) instead of a ζ.
@@ -599,9 +652,9 @@ rather than solve for it.
 ## Open — bump's catch against drop size has no curve
 
 VISUALS grades bump's value (the BUMP ζ track) and, since DYNAMICS → LANDING, shows one landing:
-the stored LANDING drop against the bump-stop line, each axle's peak as a % of its travel. What it
-doesn't show is how that peak moves with the size of the drop, and the LANDING view reads one
-stored drop that outside BUMP MODE → LANDING can't be changed from the chart. One idea is left:
+LANDING's drop (outside BUMP MODE → LANDING, the drop the bump catches) against the bump-stop line,
+each axle's peak as a % of its travel. What it doesn't show is how that peak moves with the size of
+the drop, and the drop can't be changed from the chart. One idea is left:
 
 - **A catch curve**: peak compression (% of usable travel) against drop %, per axle at the
   current bump ζ, with faint curves at ζ 10% and 115%. Damping spans only about 2.6× in peak
@@ -780,9 +833,9 @@ plausibility checks, not measured physics:
   standing in for.
 - Bottoming risk (and the LOW/MED/HIGH/BOTTOMED badge specifically) is
   still static-vertical-load-only — sag vs. entered ride height at a plain
-  g multiplier. The chart's second, fainter line adds *cornering* via the
-  same lateral-load-transfer model `mechBalanceLLT` uses (`latLoadTransfer`,
-  see [PHYSICS.md](PHYSICS.md#natural-sag-and-bottoming-risk-ride-height-chassis-toggle)),
+  g multiplier. The chart's second, fainter line adds *cornering* from the
+  tune's body roll (`rollDeg × track / 2` of spring compression per g, see
+  [PHYSICS.md](PHYSICS.md#natural-sag-and-bottoming-risk-ride-height-chassis-toggle)),
   so outside-wheel bottoming under a given lateral g is now covered — but
   braking-induced (longitudinal) load transfer and dynamic bump loads are
   still not modeled by either line. A car flagged LOW could still bottom
@@ -1342,7 +1395,9 @@ This is deliberate. Two alternatives were considered and rejected:
 
 Typing into the Hz box, or stepping either Hz slider, still lands on 0.01 — the
 third decimal only appears when BOTTOM G's put it there, or when a RIDE REF.
-switch hands the slider the Hz the car is on. The same goes for the Hz-mode
-values a switch or a rehome seeds: the MULTIPLIER ratio can read four decimals
-(`holdHzMult`'s 0.0001 grid) and an INDEPENDENT Hz three, because rounding either
-to the slider's 0.01 step moved the derived axle.
+switch hands the slider the Hz the car is on. The same goes for every value a
+mode switch seeds: a RIDE REF. rehome's MULTIPLIER ratio can read four decimals
+(`holdHzMult`'s 0.0001 grid), and a mode button's seed (MULTIPLIER, INDEPENDENT,
+the ARB modes, Rebound Mode) up to six (`holdSeed`), because rounding to the
+slider's step moved the printed tune. `holdSeed` keeps no more decimals than that
+needs, so most seeds still read at the slider's own step or one past it.

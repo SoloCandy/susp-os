@@ -69,18 +69,18 @@ zones, the settle band, and the ARB bands. The prose is not checked.
 | [DNA MATCH](#dna-match) | `visDna` | a Vehicle DNA link is active (`dnaLink`) |
 | [RIDE · ROLL · DAMPING](#ride--roll--damping) | `visRide` | always |
 | [DYNAMICS](#dynamics) | `visDynamics` | always |
-| [SAG vs LOAD](#sag-vs-load) | `visSag` | CHASSIS → CG Height Source is RIDE HEIGHT (`ch.useRideHeightCG`) and both tyre sizes parse to a radius |
+| [SAG vs LOAD](#sag-vs-load) | `visSag` | CHASSIS → CG Height Source is RIDE HEIGHT (`ch.useRideHeightCG`) |
 | [ALIGNMENT](#alignment) | `visAlign` | a Forza game mode (`!physMode`) |
 | [LOAD TRANSFER](#load-transfer) | `visLoad` | PRO (`uiMode==='pro'`) |
 | [GRIP USE](#grip-use) | `visGrip` | PRO (`uiMode==='pro'`) |
 
 Every group header is a `collapsible-hdr` row. A collapsed header shows a one-line
-summary where one is useful (RIDE · ROLL · DAMPING, SAG's risk badges), so the card is
-still informative folded.
+summary where one is useful (RIDE · ROLL · DAMPING, SAG's risk, LOAD TRANSFER's front share,
+GRIP USE's limit), so the card is still informative folded.
 
 **Colours.** Front is blue and rear is orange throughout. The RIDE · ROLL · DAMPING
-tracks and SAG vs LOAD use `#60a5fa` / `#fb923c` (`VIS_COL_F`/`VIS_COL_R`, and SAG's
-local `COL_F`/`COL_R`); DYNAMICS uses a lighter sky blue, `#38bdf8`, for the front
+tracks and SAG vs LOAD use `#60a5fa` / `#fb923c` (`VIS_COL_F`/`VIS_COL_R`, which SAG's
+local `COL_F`/`COL_R` alias); DYNAMICS uses a lighter sky blue, `#38bdf8`, for the front
 trace. Grey `#94a3b8` means the chassis's **natural** balance and green `#4ade80` the
 **Balance Target**, in every group that shows either. Amber `#f59e0b` is a warning.
 
@@ -92,6 +92,7 @@ banner in `index.html`, and used everywhere rather than retyped:
 | `C_OS` | orange `#f97316` | oversteer, a + balance figure (the MECH Δ colour) |
 | `C_US` | blue `#60a5fa` | understeer, a − balance figure |
 | `C_WARN` | amber `#f59e0b` | a warning: near or past a limit, clamped, drifted |
+| `C_CAUTION` | yellow `#eab308` | a caution a step short of a warning (SAG vs LOAD's MED risk) |
 | `C_ERR` | light red `#f87171` | an error or hard failure (bottomed out, bad input) |
 | `C_GOOD` | green `#4ade80` | in range, matched, target met |
 | `C_TAG` | grey `#94a3b8` | a neutral category tag (ROAD, MED…) |
@@ -202,13 +203,15 @@ and the amber warning are then suppressed, because they would imply a limit that
 doesn't exist, and the printed values are the N/m that `arbOut` gives the ARB card, so
 the track can never contradict the number you type into the game.
 
-**REBOUND ζ and BUMP ζ.** `physics.zetaF`/`zetaR` (rebound) and `physics.bumpZetaF`/`bumpZetaR`
-(bump), on two tracks that are one hideable part (`visuals.ride.damp`, the id the single
+**REBOUND ζ and BUMP ζ.** `tune.zetaF`/`zetaR` (rebound) and `tune.bumpZetaF`/`bumpZetaR`
+(bump): the ζ the printed clicks give, the same figures DYNAMICS and the DAMPERS table read. They
+fall back to `physics.*` only if the tune lacks them. On two tracks that are one hideable part (`visuals.ride.damp`, the id the single
 DAMPING ζ track had, so stored layouts carry over untouched). Both run 10–200%, so a bump dot sits
 straight below where the same value would sit on REBOUND ζ. The BUMP ζ track also rings each
 axle's rebound (a ghost ring in that row's colour), so bump below rebound still reads across, as
-it did when one track held both dots. When bump exceeds rebound, which is unusual enough to flag,
-that row's dot and text and the header turn amber. REBOUND ζ prints the value; BUMP ζ prints the
+it did when one track held both dots. When bump exceeds rebound by more than half a point (the
+DAMPERS table's CROSSED margin, so click rounding at a 100% ratio doesn't trip it), which is
+unusual enough to flag, that row's dot and text and the header turn amber. REBOUND ζ prints the value; BUMP ζ prints the
 value and its band (`39 SPORT`, from `bumpZetaBand`), because bump's 10-unit bands are too
 narrow on this axis for the track's own labels: only FIRM prints under it.
 
@@ -342,10 +345,16 @@ overshoot. LANDING shows bump's own job: the car drops the stored LANDING height
 the ground at √(2g·drop), and the first stroke is a compression arriving at speed, against the
 bump stops.
 
-- **Inputs:** `physics.landingDrop` (BUMP MODE → LANDING's Drop, `landingPct` % of the RIDE REF.
-  axle's ride height; the same metres for both axles), and per axle `tune.fHz`/`rHz`, rebound and
+- **Inputs:** the drop (the same metres for both axles), and per axle `tune.fHz`/`rHz`, rebound and
   bump ζ (as the RIDE view) and `ch.rideHeightF`/`R`. These are the DAMPERS table's own inputs, so
   each peak² is the drop over that axle's Catch row.
+- **Drop:** inside BUMP MODE → LANDING, its own Drop (`physics.landingDrop`, `landingPct` % of the
+  RIDE REF. axle's ride height). Outside it, the drop the current bump catches on the RIDE REF. axle,
+  `landingSeedPct`: the figure entering LANDING seeds, so the chart depends only on the dampers and
+  reads the same either side of the switch. It once used the stored `landingPct` there, which is 75%
+  on a fresh tune whatever the bump, so the same clicks measured differently per BUMP MODE until
+  LANDING had been opened once. A bump that catches less than the Drop slider's 10% floor seeds
+  10%, so its RIDE REF. axle reads past the line here and LANDING firms it up.
 - **Gate:** RIDE HEIGHT → CG (`ch.useRideHeightCG`), like BUMP MODE's LANDING and the Catch row.
   The LANDING choice is always offered; with the toggle off it shows an absent note instead of
   the chart. Tyre sizes are not needed.
@@ -373,26 +382,28 @@ bump stops.
 | line labelled RIDE HT | ride height at rest, 0% |
 | blue / orange trace | front / rear compression after touchdown |
 | ring | the axle's peak compression; amber when past the line |
+| `F` / `R` | the trace colours, at the top right; beside the BUMP STOPS label instead when the line sits up there (peaks near 100%, the usual case), where they used to overlap it |
 
 Readouts per axle: `F peak N% of travel` (amber, with `⚠ INTO BUMP STOPS`, once it rounds past
 100%), or `⚠ SAG IN BUMP STOPS` and no trace when static sag already uses the travel up
 (`landingPeakOf` is null). Below them, `DROP p% of {front / rear / average} ride height · length`,
 then one muted line. Inside BUMP MODE → LANDING it says the reference axle peaks on the line by
-design. Outside it, it says the drop is LANDING's as last set there: nothing else on screen states
-that value then, and entering LANDING re-seeds it to the drop the current bump catches. Neither
+design. Outside it, it says the drop is the one the bump catches on the RIDE REF. axle, what LANDING
+would open on. Neither
 the ±10% band nor the settle and neutral markers are drawn, since this view is about the peak.
 
 ## SAG vs LOAD
 
 Suspension compression against load, per axle, with the ride height as the
 bottom-out line. It appears only when ride height drives the CG estimate
-(`ch.useRideHeightCG`) and both tyre sizes parse; the model is in
+(`ch.useRideHeightCG`); it reads no tyre size, so none is needed (it once also required both to
+parse, inherited from the ride-height CG estimate it arrived with). The model is in
 [PHYSICS.md](PHYSICS.md#natural-sag-and-bottoming-risk-ride-height-chassis-toggle).
 
-- **Inputs:** `tune.fHz`/`rHz`, `ch.rideHeightF`/`R`, `cornerMasses(ch)`, the roll
-  stiffnesses `rsSp*`/`rsAb*`, and `latLoadTransfer`.
-- **Header:** when open, `● FRONT {risk} ● REAR {risk}`. Risk is `sag_1g / rideHeight`:
-  LOW below 0.5, MED from 0.5, HIGH from 0.8, BOTTOMED from 1.0.
+- **Inputs:** `tune.fHz`/`rHz`, `ch.rideHeightF`/`R`, `tune.rollDeg` and `ch.trackF`/`R`.
+- **Header:** open or collapsed, `F {risk} · R {risk}`, the letter in the axle's colour and the
+  risk in its own: LOW `C_GOOD`, MED `C_CAUTION`, HIGH `C_WARN`, BOTTOMED `C_ERR`. Risk is
+  `sag_1g / rideHeight`: LOW below 0.5, MED from 0.5, HIGH from 0.8, BOTTOMED from 1.0.
 - **X axis:** load in g, from 0 to `gMax`. `gMax` is the largest bottom-out g on the
   chart plus 25%, at least 1 and at most 6, so a bottom-out point is always on
   screen when there is one within 6 g. Integer ticks.
@@ -406,7 +417,7 @@ bottom-out line. It appears only when ride height drives the CG estimate
 | solid diagonal from the origin | compression under uniform vertical load, `n × sag_1g` |
 | hollow ring on it at 1 g | the static operating point |
 | filled dot on the ride-height line | vertical bottom-out, `rideHeight / sag_1g` |
-| short-dashed diagonal from `sag_1g` | the **outside** wheel in a corner: static sag plus lateral load transfer per g |
+| short-dashed diagonal from `sag_1g` | the **outside** wheel in a corner: static sag plus the body roll's spring compression per g, `rollDeg × track / 2` |
 | hollow ring on the ride-height line | where that outside-wheel line bottoms |
 
 The left edge carries only `0` and the length unit. Each axle's ride height and 1 g sag print
@@ -414,8 +425,9 @@ under the chart instead (`F ride … · sag … in`), as text that wraps: four v
 collided, front beside rear (`5.124.72`) and the tallest ride height under the axis label.
 
 Readouts per axle: `bottoms ≈Xg` (or `no bottom ≤gMax g`) for the vertical line, and
-`outside ≈Xg lat` (or `outside: no bottom`) for the cornering line. The outside
-line usually bottoms first, because it starts from static sag rather than zero.
+`outside ≈Xg lat` (or `outside: no bottom`) for the cornering line. The two are g of
+different things, vertical load and cornering, so either can come first: the outside line
+starts from static sag but climbs only the roll's `φ·track/2` per g.
 
 Braking load transfer and bump loads are not modelled by either line. Treat HIGH,
 BOTTOMED and every bottom-out figure as a prompt to check, not a certainty.
