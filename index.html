@@ -5298,6 +5298,7 @@ const SPOT_MARKS=[
   {id:'garage.save',    zone:'garage'},
   {id:'garage.search',  zone:'garage'},
   {id:'garage.factory', zone:'garage'},
+  {id:'vis.guide',      zone:'visuals'},
   {id:'garage.list',    zone:'garage'},
   {id:'tb.layout',      zone:'toolbar'},
   {id:'lp.uses',        zone:'layout'},
@@ -9959,10 +9960,10 @@ const TUTORIALS={
      focus:['arb'],spot:['arb.mode','arb.basic','arb.roll','arb.share','arb.manF','arb.manR','arb.balMode','arb.neutralMethod'],
      body:'Stiffness Mode sets the total bar stiffness: AUTO, BASIC, ROLL °, SHARE % or MAN (front and rear typed directly, which hides Balance Mode and ARB Bias). Balance Mode splits it front to rear: WEIGHT follows the weight split; NEUTRAL works from the springs, by CANCEL or EQUAL ROLL.',
      glossary:['stiffness-mode','balance-mode','bal-neutral']},
-    {title:'ARB Bias & Visuals',
-     focus:['arb','visuals'],spot:['arb.bias','visuals.q.lean'],
-     body:'ARB Bias nudges that split: toward FRONT HEAVY for more understeer and stability, toward REAR HEAVY for more rotation. VISUALS (in the header) answers WHICH WAY WILL IT LEAN? from the balance bar, with the roll split, body roll and bar stiffness that set it.',
-     glossary:['arb-bias','vis-lean','ride-roll-damping']},
+    {title:'ARB Bias',
+     focus:['arb'],spot:['arb.bias'],
+     body:'ARB Bias nudges that split: toward FRONT HEAVY for more understeer and stability, toward REAR HEAVY for more rotation. VISUALS\' WHICH WAY WILL IT LEAN? shows where the split leaves the balance.',
+     glossary:['arb-bias']},
     {title:'Ride Ref & Rear Hz',
      focus:['feel'],spot:['ride.ref','ride.hzMode','ride.targetSpeed','ride.hzMult','ride.hzMan'],
      body:'RIDE REF. picks the axle the stiffness slider sets: FRONT, SHARED (the average) or REAR. RIDE BALANCE derives the other: MULTIPLIER (fixed ratio, default), FLAT RIDE (less pitch bounce at Target Speed), INDEPENDENT (set by hand; not with SHARED) or SHARED (needs RIDE REF. SHARED and BOTTOM G\'s).',
@@ -10002,8 +10003,8 @@ const TUTORIALS={
      bng:'Small figures beside each value show what the solver worked out from your sidebar: ζ and settle time on the dampers, and on the springs Hz or bottom-out g, whichever you didn\'t set. One that would only repeat a setting is left out. FIGURES in the LAYOUT panel turns any figure on or off.',
      glossary:['output-cards']},
     {title:'VISUALS',
-     focus:['visuals'],spot:['visuals.q.lean','visuals.q.ride','visuals.q.bottom'],
-     body:'VISUALS (in the header; a tab on a phone) asks what a tune does: which way it leans, how it rides and settles, whether it bottoms out, and in Forza whether the tyre sits flat. Each header states its answer; the section you edit opens the questions it changes. Tap a header to fold it, or PIN it.',
+     focus:['visuals'],spot:['vis.guide'],
+     body:'VISUALS (in the header; a tab on a phone) asks what a tune does: which way it leans, how it rides and settles, whether it bottoms out, and in Forza whether the tyre sits flat. Each header states its answer, and the section you edit opens the questions it changes. Its ? GUIDE walks through each question and chart.',
      glossary:['vis-lean','vis-ride','vis-bottom']},
     {title:'Handling Balance Bar',
      focus:['balance-bar'],spot:['bar.head','bar.main','bar.legend'],sidebar:'close',
@@ -10074,10 +10075,10 @@ const TUTORIALS={
      body:'MECH BALANCE reads balance on the game\'s 0–1 scale: NAT the car on its own, CUR the current setup, TGT your target while something solves toward it. RESPONSE rates how quickly the car reacts to steering, PLANTED to REACTIVE.',
      bng:'MECH BALANCE reads balance on a 0–1 scale, the rear\'s share of roll stiffness: NAT the car on its own, CUR the current setup, TGT your target while something solves toward it. RESPONSE rates how quickly the car reacts to steering, PLANTED to REACTIVE.',
      glossary:['mech-balance-strip','response','response-factors']},
-    {title:'Load Transfer',
-     focus:['visuals'],spot:['visuals.q.grip'],
-     body:'WHERE IS THE GRIP GOING? in VISUALS answers which axle runs out of grip first, and what the other has spare, in the phase you pick. LOAD TRANSFER shows the loads behind it at 1 g cornering: FRONT TAKES is the front\'s share of the transfer against the weight split. GRIP USE shows each axle\'s share in use.',
-     glossary:['vis-grip','load-transfer','grip-use']},
+    {title:'Where the Grip Goes',
+     focus:['visuals'],spot:['visuals.q.grip','vis.guide'],
+     body:'PRO adds WHERE IS THE GRIP GOING? to VISUALS: which axle runs out of grip first, and what the other has spare, in the phase you pick. Its LOAD TRANSFER and GRIP USE charts take some reading; the VISUALS ? GUIDE explains them.',
+     glossary:['vis-grip']},
     {title:'Tune Check',
      focus:['toolbar'],spot:['tbCheck'],
      body:'CHECK, under ⋯, opens Tune Check: DECODE reads back the frequencies and damping behind a tune you already have, and MEASURE holds the NAT BAL and ARB SCALE steps.',
@@ -10246,12 +10247,12 @@ const TUT_V1_TITLES={
     'Weight & Front Bias','Ride Stiffness','Balance','Character','Handling Balance Bar','Reading the Results',
     'Output Toolbar','Saving Your Own'],
   intermediate:['Welcome — Intermediate Mode','Chassis','Build Type','ARB Stiffness & Balance Mode',
-    'ARB Bias & Visuals','Ride Ref & Rear Hz','Dampers','Brakes','Diff Type','Corner Exit & Entry',
+    'ARB Bias','Ride Ref & Rear Hz','Dampers','Brakes','Diff Type','Corner Exit & Entry',
     'AWD Centre Diff','VISUALS Card','Handling Balance Bar','Reading the Results','Output Toolbar','Garage',
     'Organizing & Searching','Sharing & Backup'],
   pro:['Welcome — Pro Mode','Chassis Geometry','Calibrating Natural Balance','Calibrating ARB Scale',
     'Mech Balance Target','Balance Target Mode','Alignment Mode','PRO ARB Balance Modes','RIDE BALANCE MECH',
-    'Brake Bias Centre','Manual Differential','Handling Balance Expanded','Load Transfer',
+    'Brake Bias Centre','Manual Differential','Handling Balance Expanded','Where the Grip Goes',
     'Output Panel & Tune Check','Vehicle DNA'],
 };
 const tutProgressFromV1=v1=>Object.fromEntries(Object.keys(DEF_TUT_PROGRESS).map(m=>{
@@ -13658,7 +13659,7 @@ function App(){
             title={off?'Hidden: show VISUALS again':'Hide VISUALS'} onClick={()=>layoutCtx.toggle('visuals')}
             style={{fontSize:10,letterSpacing:1,padding:'0 8px',minWidth:64,minHeight:26,borderRadius:2,background:'none',fontFamily:'inherit',
                     cursor:'pointer',color:off?'#e2e8f0':'#818cf8',border:`1px solid ${off?'#475569':'#818cf855'}`}}>{off?'SHOW':'HIDE'}</button>}
-          {!layoutCtx.edit&&<button className="tbtn" style={{fontSize:11,color:'#94a3b8'}} onClick={openVisGuide}
+          {!layoutCtx.edit&&<button className="tbtn" data-spot="vis.guide" style={{fontSize:11,color:'#94a3b8'}} onClick={openVisGuide}
             title="How to read each VISUALS question and chart">? GUIDE</button>}
           {/* Not on a phone, where the tab bar does it. */}
           {!isMobile&&<button className="tbtn" style={{fontSize:11}} aria-label={col?'Close visuals':'Back to the tune'}

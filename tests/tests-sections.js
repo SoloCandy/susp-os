@@ -371,6 +371,13 @@ t('visuals guide: every visQ is a VIS_KEYS key, and the step spots its own group
   eq(VG.filter(s => s.visQ && (!VIS_KEYS.includes(s.visQ) || !s.spot?.every(id => id.startsWith(
     { visDna: 'visuals.dna', visLean: 'visuals.q.lean', visGrip: 'visuals.q.grip', visRide: 'visuals.q.ride',
       visBottom: 'visuals.q.bottom', visTyre: 'visuals.q.tyre' }[s.visQ])))).map(s => s.title), []));
+t('tier guides point to the VISUALS guide, not explain it', () => {
+  const byTitle = (g, x) => TUTORIALS[g].find(s => s.title === x);
+  eq(byTitle('intermediate', 'VISUALS')?.spot, ['vis.guide']);
+  eq(byTitle('intermediate', 'ARB Bias')?.spot, ['arb.bias']);
+  eq(byTitle('intermediate', 'ARB Bias & Visuals'), undefined);
+  ok(byTitle('pro', 'Where the Grip Goes')?.spot.includes('vis.guide'));
+});
 t('stepOver: skips hidden steps both ways, stays put at either end', () => {
   const sh = [true, false, false, true, false];
   eq(stepOver(sh, 0, 1), 3); eq(stepOver(sh, 3, -1), 0);
@@ -396,12 +403,14 @@ t('the _v1 titles no longer in their guide are the retired ones', () => {
 });
 t('_v1 indices convert to the same step by title, or the next _v1 step still there', () => {
   // _v1 counted BEG Output Toolbar as 11, INT Ride Ref & Rear Hz as 5 and Reading the Results as
-  // 13, PRO Calibrating ARB Scale as 3 and Load Transfer as 12.
+  // 13, PRO Calibrating ARB Scale as 3 and Load Transfer (now Where the Grip Goes) as 12.
   const v2 = tutProgressFromV1({ beginner: 11, intermediate: 5, pro: 12 });
   const at = (m, t) => ({ title: t, step: TUTORIALS[m].findIndex(s => s.title === t) });
   eq(v2.beginner, at('beginner', 'Saving Your Own'));
   eq(v2.intermediate, at('intermediate', 'Ride Ref & Rear Hz'));
-  eq(v2.pro, at('pro', 'Load Transfer'));
+  eq(v2.pro, at('pro', 'Where the Grip Goes'));
+  // Renamed since _v1, so TUT_V1_TITLES carries the new title: INT's ARB Bias (& Visuals) was 4.
+  eq(tutProgressFromV1({ intermediate: 4 }).intermediate, at('intermediate', 'ARB Bias'));
   eq(tutProgressFromV1({ pro: 3 }).pro, at('pro', 'Mech Balance Target'));
   // Every INT step from Reading the Results on has gone: the last step.
   eq(tutProgressFromV1({ intermediate: 13 }).intermediate, at('intermediate', TUTORIALS.intermediate.at(-1).title));

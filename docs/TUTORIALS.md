@@ -398,7 +398,7 @@ Welcome card and live in the glossary.
 | 1 | Welcome — Intermediate Mode | — | | | Sections, the jump bar's chips, RESET on a header (twice), collapse / expand all under ⋯; TERMS chips for Hz, ζ and roll stiffness. |
 | 2 | Chassis & Build | `chassis`, `build` | `chassis.layout` / `.weight` / `.frontBias` / `.tyres` / `.cgSource`, `build.type` | | Layout / weight / bias in CHASSIS; CG height source; what Build Type steers. `bng` drops Forza's screen and the diff type. |
 | 3 | ARB Stiffness & Balance Mode | `arb` | `arb.mode` / `.basic` / `.roll` / `.share` / `.manF` / `.manR` / `.balMode` / `.neutralMethod` | | Stiffness modes AUTO / BASIC / ROLL ° / SHARE % / MAN; WEIGHT / NEUTRAL split. |
-| 4 | ARB Bias & Visuals | `arb`, `visuals` | `arb.bias`, `visuals.q.lean` | | ARB Bias; WHICH WAY WILL IT LEAN? in VISUALS, with the roll split and ARB track under it. |
+| 4 | ARB Bias | `arb` | `arb.bias` | | ARB Bias; WHICH WAY WILL IT LEAN? in VISUALS shows where it leaves the balance. |
 | 5 | Ride Ref & Rear Hz | `feel` | `ride.ref` / `.hzMode` / `.targetSpeed` / `.hzMult` / `.hzMan` | | RIDE REF.; RIDE BALANCE MULTIPLIER / FLAT RIDE / INDEPENDENT / SHARED. |
 | 6 | Dampers | `damping` | `dampers.reboundZeta` / `.bumpRatio` / `.bias` | | Rebound ζ, Bump Ratio, Damping Bias and DAMP in the ENTRY lane. |
 | 7 | Audit with LANDING | `damping` | `dampers.bumpMode` / `.landing` / `.table` | | The Catch row reads the drop your bump already absorbs; LANDING (which opens on that drop) works back from a target drop to the ζ it needs. ⚠ MAX or far above your bump points at the springs; returning to BUMP RATIO keeps the bump in force, so reset Drop first. Absent note until LANDING is picked (it needs RIDE HEIGHT → CG). No `bng`: nothing in it is Forza-only. |
@@ -407,7 +407,7 @@ Welcome card and live in the glossary.
 | 10 | Differential | `drivetrain` | `drive.diffType` / `.exit` / `.entry` | | Horizon's diff types (Sport is accel-only), then EXIT (GRIP ↔ LOOSE) and ENTRY (STABLE ↔ LOOSE); right = more rotation; DIFF in the lanes follows. One step for every game: the type sentence names Horizon, so Motorsport and BeamNG need no skip. |
 | 11 | AWD Centre Diff | `drivetrain`, `output` | `drive.powerSplit` / `.frontExit`, `out.diff.recCenter`, `out.card.center` | open | POWER SPLIT, CENTRE SPLIT recommendation and → USE, FRONT AXLE EXIT. Skipped unless the layout is AWD; on a Sport diff the absent note says to pick another Diff Type. |
 | 12 | Reading the Figures | `output` | `out.card.springs` / `.dampers` / `.suspF` / `.suspR` | close | The smaller figures beside each value, which the solver worked out (AUTO leaves out what only repeats a setting); each card's header and balance line; FIGURES in the LAYOUT panel. `bng` drops the balance line, which BeamNG's cards don't have. |
-| 13 | VISUALS | `visuals` | `visuals.q.lean` / `.ride` / `.bottom` | | The VISUALS view (a tab on a phone): its question groups, each header stating its answer; fold a group, or PIN it. |
+| 13 | VISUALS | `visuals` | `vis.guide` | | The VISUALS view (a tab on a phone): its question groups, each header stating its answer; its ? GUIDE (the [VISUALS guide](#visuals-guide)) explains each question and chart. |
 | 14 | Handling Balance Bar | `balance-bar` | `bar.head` / `.main` / `.legend` | close | The three-phase headline in words; the CAR tick, SPR, ARB and ALIGN, the MID tick; tap for the rows. |
 | 15 | Entry & Exit Lanes | `balance-bar` | `bar.lanes` | close | The ENTRY / EXIT lanes INT adds, off MID, toe included; where each ends is that phase. |
 | 16 | Make It Yours | `toolbar` | `tb.layout` | | LAYOUT… under ⋯ (or ✎ on the jump bar): what shows, order, MY CONTROLS, HOLD; per level and game; points to the panel's own ? GUIDE (the [Layouts guide](#layouts-guide)). Holds ⋯ open. |
@@ -428,7 +428,7 @@ Welcome card and live in the glossary.
 | 9 | Manual Differential | `drivetrain` | `drive.diffMode` / `.splitMode` and the seven `drive.man*` | | MANUAL lock % fields (AWD adds front, rear and Centre Split); Split Mode's SOLVE EXIT in AUTO. Absent note until the diff is MANUAL. |
 | 10 | Handling Balance Expanded | `balance-bar` | `bal.tip` / `.rows`, `bar.phase` | | Opens the expanded panel. Grip-margin % by phase (ENTRY / MID / EXIT) and what each phase adds; tips. |
 | 11 | Mech Balance & Response | `balance-bar` | `bar.mechHead` / `.mechStrip` / `.response` | | The MECH BALANCE strip (NAT, CUR, TGT on the 0–1 scale) and RESPONSE. |
-| 12 | Load Transfer | `visuals` | `visuals.q.grip` | | WHERE IS THE GRIP GOING?: LOAD TRANSFER (FRONT TAKES vs weight at 1 g) and GRIP USE (which axle runs out first, by phase). |
+| 12 | Where the Grip Goes | `visuals` | `visuals.q.grip`, `vis.guide` | | WHERE IS THE GRIP GOING?, the question PRO adds to VISUALS; the VISUALS ? GUIDE explains its charts. |
 | 13 | Tune Check | `toolbar` | `tbCheck` | | CHECK (DECODE / MEASURE). Was Output Panel & Tune Check, which repeated SHARE and RESET. |
 | 14 | Vehicle DNA | `toolbar` | `tbDna` | | DNA's handling targets, APPLY (once, undoable), MY DNA. |
 
@@ -584,9 +584,9 @@ In BeamNG (`bng`):
 
 > Stiffness Mode sets the total bar stiffness: AUTO, BASIC, ROLL °, SHARE % or MAN (front and rear typed directly, which hides Balance Mode and ARB Bias). Balance Mode splits it front to rear: WEIGHT follows the weight split; NEUTRAL works from the springs, by CANCEL or EQUAL ROLL.
 
-#### 4. ARB Bias & Visuals
+#### 4. ARB Bias
 
-> ARB Bias nudges that split: toward FRONT HEAVY for more understeer and stability, toward REAR HEAVY for more rotation. VISUALS (in the header) answers WHICH WAY WILL IT LEAN? from the balance bar, with the roll split, body roll and bar stiffness that set it.
+> ARB Bias nudges that split: toward FRONT HEAVY for more understeer and stability, toward REAR HEAVY for more rotation. VISUALS' WHICH WAY WILL IT LEAN? shows where the split leaves the balance.
 
 #### 5. Ride Ref & Rear Hz
 
@@ -642,7 +642,7 @@ In BeamNG (`bng`):
 
 #### 13. VISUALS
 
-> VISUALS (in the header; a tab on a phone) asks what a tune does: which way it leans, how it rides and settles, whether it bottoms out, and in Forza whether the tyre sits flat. Each header states its answer; the section you edit opens the questions it changes. Tap a header to fold it, or PIN it.
+> VISUALS (in the header; a tab on a phone) asks what a tune does: which way it leans, how it rides and settles, whether it bottoms out, and in Forza whether the tyre sits flat. Each header states its answer, and the section you edit opens the questions it changes. Its ? GUIDE walks through each question and chart.
 
 #### 14. Handling Balance Bar
 
@@ -734,9 +734,9 @@ In BeamNG (`bng`):
 
 > MECH BALANCE reads balance on a 0–1 scale, the rear's share of roll stiffness: NAT the car on its own, CUR the current setup, TGT your target while something solves toward it. RESPONSE rates how quickly the car reacts to steering, PLANTED to REACTIVE.
 
-#### 12. Load Transfer
+#### 12. Where the Grip Goes
 
-> WHERE IS THE GRIP GOING? in VISUALS answers which axle runs out of grip first, and what the other has spare, in the phase you pick. LOAD TRANSFER shows the loads behind it at 1 g cornering: FRONT TAKES is the front's share of the transfer against the weight split. GRIP USE shows each axle's share in use.
+> PRO adds WHERE IS THE GRIP GOING? to VISUALS: which axle runs out of grip first, and what the other has spare, in the phase you pick. Its LOAD TRANSFER and GRIP USE charts take some reading; the VISUALS ? GUIDE explains them.
 
 #### 13. Tune Check
 
