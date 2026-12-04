@@ -4701,22 +4701,25 @@ const HIDE_ITEMS=[
   {id:'drive.manDecel',          sec:'drivetrain', label:'Decel Lock (MANUAL)', tiers:['pro'], fields:['dr',['diffDecel']],      live:st=>!!st.dr.diffManual&&st.ch.layout!=='AWD'&&diffTypeOf(st.dr,st.fe.gameMode)!=='sport'},
   // VISUALS: display only.
   {id:'visuals.dna',             sec:'visuals', label:'DNA MATCH'},
-  {id:'visuals.ride',            sec:'visuals', label:'RIDE · ROLL · DAMPING'},
-  {id:'visuals.ride.split',      sec:'visuals', label:'ROLL SPLIT'},
-  {id:'visuals.ride.hz',         sec:'visuals', label:'RIDE Hz track'},
-  {id:'visuals.ride.arb',        sec:'visuals', label:'ARB track'},
-  {id:'visuals.ride.damp',       sec:'visuals', label:'REBOUND ζ / BUMP ζ tracks'},
-  {id:'visuals.dynamics',        sec:'visuals', label:'DYNAMICS'},
-  {id:'visuals.sag',             sec:'visuals', label:'SAG'},
-  {id:'visuals.align',           sec:'visuals', label:'ALIGNMENT', games:GAMES_FORZA},
-  {id:'visuals.align.camber',    sec:'visuals', label:'CAMBER vs ROLL', games:GAMES_FORZA},
-  {id:'visuals.align.strips',    sec:'visuals', label:'Alignment range strips', games:GAMES_FORZA},
-  {id:'visuals.load',            sec:'visuals', label:'LOAD TRANSFER', tiers:['pro']},
-  {id:'visuals.load.wheels',     sec:'visuals', label:'Wheel-load diagram', tiers:['pro']},
-  {id:'visuals.load.table',      sec:'visuals', label:'Corner loads table', tiers:['pro']},
-  {id:'visuals.load.foreAft',    sec:'visuals', label:'FORE-AFT · AXLE LOADS', tiers:['pro']},
-  {id:'visuals.grip',            sec:'visuals', label:'GRIP USE', tiers:['pro']},
-  {id:'visuals.grip.notes',      sec:'visuals', label:'Verdict and notes', tiers:['pro']},
+  {id:'visuals.q.lean',          sec:'visuals', label:'WHICH WAY WILL IT LEAN?'},
+  {id:'visuals.q.lean.split',    sec:'visuals', label:'ROLL SPLIT'},
+  {id:'visuals.q.lean.arb',      sec:'visuals', label:'ARB track'},
+  {id:'visuals.q.grip',          sec:'visuals', label:'WHERE IS THE GRIP GOING?', tiers:['pro']},
+  {id:'visuals.q.grip.wheels',   sec:'visuals', label:'Wheel-load diagram', tiers:['pro']},
+  {id:'visuals.q.grip.table',    sec:'visuals', label:'Corner loads table', tiers:['pro']},
+  {id:'visuals.q.grip.foreAft',  sec:'visuals', label:'FORE-AFT · AXLE LOADS', tiers:['pro']},
+  {id:'visuals.q.grip.use',      sec:'visuals', label:'GRIP USE meters', tiers:['pro']},
+  {id:'visuals.q.grip.notes',    sec:'visuals', label:'GRIP USE verdict and notes', tiers:['pro']},
+  {id:'visuals.q.ride',          sec:'visuals', label:'HOW DOES IT RIDE AND SETTLE?'},
+  {id:'visuals.q.ride.hz',       sec:'visuals', label:'RIDE Hz track'},
+  {id:'visuals.q.ride.damp',     sec:'visuals', label:'REBOUND ζ / BUMP ζ tracks'},
+  {id:'visuals.q.ride.dynamics', sec:'visuals', label:'DYNAMICS'},
+  {id:'visuals.q.bottom',        sec:'visuals', label:'WILL IT BOTTOM OUT?'},
+  {id:'visuals.q.bottom.sag',    sec:'visuals', label:'SAG vs LOAD'},
+  {id:'visuals.q.bottom.landing',sec:'visuals', label:'LANDING'},
+  {id:'visuals.q.tyre',          sec:'visuals', label:'IS THE TYRE FLAT ON THE ROAD?', games:GAMES_FORZA},
+  {id:'visuals.q.tyre.camber',   sec:'visuals', label:'CAMBER vs ROLL', games:GAMES_FORZA},
+  {id:'visuals.q.tyre.strips',   sec:'visuals', label:'Alignment range strips', games:GAMES_FORZA},
   // OUTPUT. Cards are per layout (Forza by subsystem, BeamNG by axle); a row both games show
   // shares one id, so hiding it hides it in either. Warnings are never hideable.
   {id:'out.card.align',          sec:'output', label:'ALIGNMENT card', games:GAMES_FORZA},
@@ -5202,7 +5205,8 @@ const repairHeld=l=>{
 const repairLayout=(l,i)=>({
   id:typeof l?.id==='string'&&/^[\w-]{1,40}$/.test(l.id)?l.id:newLayoutId(),
   name:layoutName(l?.name,`LAYOUT ${i+1}`),
-  hidden:Array.isArray(l?.hidden)?[...new Set(l.hidden.filter(k=>typeof k==='string'&&hideIdKnown(k)))]:[],
+  // migrateVisHidden first: the per-mechanism VISUALS ids are retired, so hideIdKnown would drop them.
+  hidden:Array.isArray(l?.hidden)?[...new Set(migrateVisHidden(l.hidden.filter(k=>typeof k==='string')).filter(hideIdKnown))]:[],
   held:repairHeld(l),
   order:repairSecOrder(l?.order),startOpen:secSubset(l?.startOpen),noChip:secSubset(l?.noChip),
   pins:Array.isArray(l?.pins)?[...new Set(l.pins.filter(k=>typeof k==='string'&&pinnable(k)))]:[],
@@ -6267,14 +6271,14 @@ const VisSuspTracks=({tune,physics,natBal,target,arbLimit,physical,dispF,dispR,h
   const fmtArb=(v,d)=>physical?Math.round(d??v).toString():v.toFixed(1);
   return(
     <div style={{display:'flex',flexDirection:'column',gap:7}}>
-      {parts.includes('hz')&&<VisPart id="visuals.ride.hz"><VisTrack title="RIDE Hz" lo={HZ_MIN} hi={HZ_MAX} bands={HZ_ZONES}
+      {parts.includes('hz')&&<VisPart id="visuals.q.ride.hz"><VisTrack title="RIDE Hz" lo={HZ_MIN} hi={HZ_MAX} bands={HZ_ZONES}
         summary={fHz>0?`R/F ×${(rHz/fHz).toFixed(2)}`:'—'} summaryWarn={hzClamped}
         hint={`Front and rear ride frequency on one SOFT→RACE scale (${HZ_MIN}–${HZ_MAX} Hz). Amber = an axle's Hz hit a limit.`}
         rows={[
           {v:fHz,text:fHz.toFixed(2),ghosts:derivedR?[]:hzG},
           {v:rHz,text:rHz.toFixed(2),warn:hzClamped,ghosts:derivedR?hzG:[]},
         ]} hintTerm="ride-roll-damping"/></VisPart>}
-      {parts.includes('arb')&&<VisPart id="visuals.ride.arb"><VisTrack title="ARB" lo={0} hi={Lim} bands={ARB_ZONES}
+      {parts.includes('arb')&&<VisPart id="visuals.q.lean.arb"><VisTrack title="ARB" lo={0} hi={Lim} bands={ARB_ZONES}
         summary={physical?'N/m':`of ${Lim}`} summaryWarn={warnF||warnR}
         hint={physical?"Front and rear bar stiffness in N/m on one shared scale. BeamNG has no ceiling, so there are no warning bands."
           :"Front and rear ARB clicks from 0 to the game's ceiling. Bands mark 50 / 75 / 90% of it; a dot turns amber past 88%."}
@@ -6286,7 +6290,7 @@ const VisSuspTracks=({tune,physics,natBal,target,arbLimit,physical,dispF,dispR,h
           its own (the Bump ζ slider's), with that axle's rebound as a ring so bump-below-rebound
           still reads across. The bump band name rides in the row text: its 10-unit bands are too
           narrow for the track's own labels. */}
-      {parts.includes('damp')&&<VisPart id="visuals.ride.damp"><div style={{display:'flex',flexDirection:'column',gap:7}}>
+      {parts.includes('damp')&&<VisPart id="visuals.q.ride.damp"><div style={{display:'flex',flexDirection:'column',gap:7}}>
         <VisTrack title="REBOUND ζ" lo={10} hi={200} bands={ZETA_ZONES}
           hint="Rebound damping ratio per axle, 10–200%: BOUNCY below 40, SOFT to 70, FIRM to 100, OVERDAMPED beyond."
           rows={[
@@ -6323,6 +6327,29 @@ const VisPart=({id,children})=>{
   const L=React.useContext(LayoutCtx);
   return L.isHidden(id)&&!L.edit?null:(children??null);
 };
+// A VISUALS question group's header: the question, its answer line (the vis*Answer helpers,
+// amber when answer.warn), ▲/▼ and PIN. The answer is shown open or folded, so a folded column
+// still reads as a list of answers. On a narrow column the answer wraps under the question whole.
+const VisQHeader=({title,sub=null,answer=null,open,onToggle,pin,hint=null,hintTerm=null})=>(
+  <div className="collapsible-hdr" onClick={onToggle}
+    style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:'2px 6px',cursor:'pointer',marginBottom:3,marginTop:6,userSelect:'none',padding:'3px 4px'}}>
+    <span style={{fontSize:10,letterSpacing:2,color:T_MUTED}}>{title}</span>
+    {sub&&<span style={{fontSize:10,color:'#818cf8'}}>{sub}</span>}
+    {hint&&<Hint text={hint} term={hintTerm}/>}
+    <span style={{marginLeft:'auto',display:'flex',alignItems:'center',gap:6,whiteSpace:'nowrap'}}>
+      {answer&&<span data-vis-answer style={{fontSize:10,fontFamily:'var(--font-mono)',color:answer.warn?C_WARN:'#cbd5e1'}}>{answer.text}</span>}
+      <span style={{fontSize:10,color:T_MUTED}}>{open?'▲':'▼'}</span>{pin}
+    </span>
+  </div>
+);
+// A chart's title inside a question group: what used to be that chart's own group header.
+const VisSub=({title,hint=null,term=null,children=null})=>(
+  <div style={{display:'flex',alignItems:'center',gap:6,fontFamily:'var(--font-mono)',fontSize:10,marginBottom:1}}>
+    <span style={{color:T_MUTED,letterSpacing:1.5}}>{title}</span>
+    {hint&&<Hint text={hint} term={term}/>}
+    {children&&<span style={{marginLeft:'auto'}}>{children}</span>}
+  </div>
+);
 const OptionSeg=({children,label=null,style=null})=>{
   // Choices the layout hides go (before the columns are worked out, so the rest close up), except
   // the selected one, kept and marked. The edit view keeps them all, faded.
@@ -9907,7 +9934,7 @@ const TUTORIALS={
      body:'Stiffness Mode sets the total bar stiffness: AUTO, BASIC, ROLL °, SHARE % or MAN (front and rear typed directly, which hides Balance Mode and ARB Bias). Balance Mode splits it front to rear: WEIGHT follows the weight split; NEUTRAL works from the springs, by CANCEL or EQUAL ROLL.',
      glossary:['stiffness-mode','balance-mode','bal-neutral']},
     {title:'ARB Bias & Visuals',
-     focus:['arb','visuals'],spot:['arb.bias','visuals.ride'],
+     focus:['arb','visuals'],spot:['arb.bias','visuals.q.lean'],
      body:'ARB Bias nudges that split: toward FRONT HEAVY for more understeer and stability, toward REAR HEAVY for more rotation. VISUALS (in the header) shows the resulting roll split, body roll and bar stiffness under RIDE · ROLL · DAMPING.',
      glossary:['arb-bias','ride-roll-damping']},
     {title:'Ride Ref & Rear Hz',
@@ -9949,7 +9976,7 @@ const TUTORIALS={
      bng:'Small figures beside each value show what the solver worked out from your sidebar: ζ and settle time on the dampers, and on the springs Hz or bottom-out g, whichever you didn\'t set. One that would only repeat a setting is left out. FIGURES in the LAYOUT panel turns any figure on or off.',
      glossary:['output-cards']},
     {title:'VISUALS',
-     focus:['visuals'],spot:['visuals.ride','visuals.dynamics','visuals.sag'],
+     focus:['visuals'],spot:['visuals.q.lean','visuals.q.ride','visuals.q.bottom'],
      body:'VISUALS (in the header; a tab on a phone) follows the section you edit: RIDE · ROLL · DAMPING (roll split, ride Hz, bars, damping), DYNAMICS (step response, ±10% settle band), SAG vs LOAD (needs the RIDE HEIGHT CG source) and ALIGNMENT (camber against body roll). Tap a header to fold a group, or PIN it so it opens and closes only when you tap it.',
      glossary:['ride-roll-damping','dynamics-chart','sag-vs-load']},
     {title:'Handling Balance Bar',
@@ -10022,7 +10049,7 @@ const TUTORIALS={
      bng:'MECH BALANCE reads balance on a 0–1 scale, the rear\'s share of roll stiffness: NAT the car on its own, CUR the current setup, TGT your target while something solves toward it. RESPONSE rates how quickly the car reacts to steering, PLANTED to REACTIVE.',
      glossary:['mech-balance-strip','response','response-factors']},
     {title:'Load Transfer',
-     focus:['visuals'],spot:['visuals.load','visuals.grip'],
+     focus:['visuals'],spot:['visuals.q.grip'],
      body:'LOAD TRANSFER in VISUALS shows the loads at 1 g cornering: FRONT TAKES is the front\'s share of the transfer against the weight split. GRIP USE below it predicts which axle runs out of grip first on entry, mid-corner and exit.',
      glossary:['load-transfer','grip-use']},
     {title:'Tune Check',
@@ -11336,9 +11363,9 @@ function App(){
   // SECTION_VIS key, and SECTION_VIS keeps its `visuals` row for the stored hidden lists.
   const SECTION_KEYS=['mine','chassis','build','brakes','balance','ride','dampers','arb','drivetrain','alignment'];
   // A load opens the sections the active layout starts open (its startOpen); nothing else does.
-  const[open,setOpen]=useState(()=>({mine:false,chassis:false,build:false,balance:false,ride:false,dampers:false,arb:false,drivetrain:false,alignment:false,brakes:false,balanceExpanded:false,factoryOpen:true,dnaSavedOpen:true,visuals:false,visDna:false,visRide:true,visDynamics:false,visSag:false,visAlign:false,visLoad:false,visGrip:false,
+  const[open,setOpen]=useState(()=>({mine:false,chassis:false,build:false,balance:false,ride:false,dampers:false,arb:false,drivetrain:false,alignment:false,brakes:false,balanceExpanded:false,factoryOpen:true,dnaSavedOpen:true,visuals:false,visDna:false,visLean:true,visGrip:false,visRide:false,visBottom:false,visTyre:false,
     ...Object.fromEntries((activeLayout?.startOpen??[]).map(k=>[k,true]))}));
-  // DYNAMICS chart RIDE / ROLL / LANDING view. Session-only UI state, deliberately not persisted.
+  // DYNAMICS chart RIDE / ROLL view (LANDING is its own chart under WILL IT BOTTOM OUT?). Session-only UI state, deliberately not persisted.
   const[dynView,setDynView]=useState('ride');
   // GRIP USE's phase view (MID / ENTRY / EXIT). Session-only UI state, deliberately not persisted.
   const[gripPhase,setGripPhase]=useState('mid');
@@ -11346,14 +11373,14 @@ function App(){
   // group and its headers instead of every chart stacked behind an inner scroll. The opened
   // group's header is scrolled to the top of the box, for the one case it still scrolls (a group
   // taller than the box's vh cap).
-  const VIS_KEYS=['visDna','visRide','visDynamics','visSag','visAlign','visLoad','visGrip'];
   // VISUALS' home (docs/VISUALS.md, "The container"). dock: the wide-screen column is open —
   // stored, a layout preference like the garage's sort. pins: groups that stay open whatever
   // section is being edited. visView: below the column breakpoint VISUALS swaps with the tune
   // cards — session-only, so a reload always lands on the tune. activeSec: the input section
   // last opened or touched, which picks the groups (VIS_FOR_SEC); session-only.
-  const[visUI,setVisUI]=usePersist('suspos_visuals_ui_v1',{dock:false,pins:[]},
-    v=>({dock:v.dock===true,pins:Array.isArray(v.pins)?[...new Set(v.pins.filter(k=>VIS_KEYS.includes(k)))]:[]}));
+  // VIS_KEYS and repairVisUI are module-level (after HIDE_BY_ID): the repair also migrates the
+  // per-mechanism groups' pins, once, marking the value v:2.
+  const[visUI,setVisUI]=usePersist('suspos_visuals_ui_v1',{v:2,dock:false,pins:[]},repairVisUI);
   const[visView,setVisView]=useState(false);
   const[activeSec,setActiveSec]=useState(null);
   const visPinned=k=>visUI.pins.includes(k);
@@ -12157,14 +12184,15 @@ function App(){
   // RIDE HEIGHT → CG only, as the LANDING view and the Catch row: the chart reads no tyre size. The
   // tyre gate it once had came with the ride-height CG estimate it was added beside.
   const sagAvail=!!ch.useRideHeightCG;
-  const VIS_HIDE_ID={visDna:'visuals.dna',visRide:'visuals.ride',visDynamics:'visuals.dynamics',visSag:'visuals.sag',
-    visAlign:'visuals.align',visLoad:'visuals.load',visGrip:'visuals.grip'};
+  const VIS_HIDE_ID={visDna:'visuals.dna',visLean:'visuals.q.lean',visGrip:'visuals.q.grip',visRide:'visuals.q.ride',
+    visBottom:'visuals.q.bottom',visTyre:'visuals.q.tyre'};
+  // WILL IT BOTTOM OUT? shows without ride heights too: its answer and one line say where to turn
+  // them on, rather than the group vanishing as SAG vs LOAD once did. sagAvail gates its charts.
   const visAvail=k=>{
     if(VIS_HIDE_ID[k]&&layoutCtx.isHidden(VIS_HIDE_ID[k]))return false;
-    return{visDna:!!dnaLink,visRide:true,visDynamics:true,visSag:sagAvail,visAlign:!physMode,
-      visLoad:uiMode==='pro',visGrip:uiMode==='pro'}[k];
+    return{visDna:!!dnaLink,visLean:true,visGrip:uiMode==='pro',visRide:true,visBottom:true,visTyre:!physMode}[k];
   };
-  // Contextual groups: VISUALS mirrors the sidebar. Opening a section opens its groups
+  // Contextual groups: VISUALS follows the sidebar. Opening a section opens its groups
   // (VIS_FOR_SEC, those that can render now); collapsing it closes them again, unless another
   // open section still wants them. Groups a section doesn't name are left as they are, so one
   // opened by hand stays until its own header closes it. When VISUALS appears it matches the
@@ -12174,9 +12202,10 @@ function App(){
   // turns GRIP USE to ENTRY and DRIVETRAIN to EXIT, unless GRIP USE is pinned. Off during a
   // guide, which opens sections for its own reasons; the tracking carries on so its end moves
   // nothing.
-  const VIS_FOR_SEC={chassis:['visSag','visLoad'],build:['visRide'],balance:['visRide','visGrip'],
-    ride:['visRide','visSag'],dampers:['visDynamics'],arb:['visRide','visLoad'],
-    drivetrain:['visGrip'],brakes:['visGrip'],alignment:['visAlign']};
+  // Each section opens the questions its controls change, not the charts that draw it.
+  const VIS_FOR_SEC={arb:['visLean','visGrip'],ride:['visLean','visRide','visBottom'],dampers:['visRide','visBottom'],
+    chassis:['visBottom','visGrip'],build:['visLean'],balance:['visLean','visGrip'],
+    brakes:['visGrip'],drivetrain:['visGrip'],alignment:['visTyre']};
   const visWant=sec=>(VIS_FOR_SEC[sec]??[]).filter(visAvail);
   const openSecKey=SECTION_KEYS.filter(k=>open[k]).join(',');
   const visPrevSecs=useRef(null),visWasShown=useRef(false),visPinsSeeded=useRef(false);
@@ -12934,152 +12963,20 @@ function App(){
   // defined in App's body is new every render, which would remount every chart and close an
   // open ⓘ. visualsPanel wraps them for either home — the docked column (col) or the view that
   // swaps with the tune cards — under one zone-visuals id, so guides and the edit view find it.
-  const visualsBody=()=>(<>
-              {dnaLink&&<Hide id="visuals.dna">
-              <div className="collapsible-hdr" onClick={visTog('visDna')}
-                style={{display:'flex',alignItems:'center',gap:6,cursor:'pointer',marginBottom:3,userSelect:'none',padding:'3px 4px'}}>
-                <span style={{fontSize:10,letterSpacing:2,color:T_FAINT}}>DNA MATCH</span>
-                <span style={{fontSize:10,color:'#818cf8'}}>{dnaLink.name}</span>
-                <span style={{marginLeft:'auto',fontSize:10,color:T_MUTED}}>{open.visDna?'▲':'▼'}</span>{visPin('visDna')}
-              </div>
-              {open.visDna&&<div style={{padding:'0 4px',marginBottom:14,fontSize:10}}>
-                <div style={{display:'grid',gridTemplateColumns:'1fr 64px 64px 14px',gap:'2px 6px',color:T_MUTED,fontSize:10,letterSpacing:1,marginBottom:2}}>
-                  <span>AXIS</span><span style={{textAlign:'right'}}>TARGET</span><span style={{textAlign:'right'}}>NOW</span><span/>
-                </div>
-                {dnaLink.rows.map(r=>{
-                  const ui=DNA_AXIS_UI.find(a=>a.k===r.k);
-                  return(
-                    <div key={r.k} style={{display:'grid',gridTemplateColumns:'1fr 64px 64px 14px',gap:'2px 6px',lineHeight:1.7}}>
-                      <span style={{color:'#94a3b8'}}>{ui.label}</span>
-                      <span style={{textAlign:'right',color:T_MUTED,fontFamily:'var(--font-mono)'}}>{dnaFmt(r.k,r.target)}</span>
-                      <span style={{textAlign:'right',color:r.drift?C_WARN:'#cbd5e1',fontFamily:'var(--font-mono)'}}>
-                        {r.cur==null?'MODE':dnaFmt(r.k,r.cur)}</span>
-                      <span style={{color:r.drift?C_WARN:C_GOOD,textAlign:'center'}}>{r.drift?'≠':'✓'}</span>
-                    </div>
-                  );
-                })}
-                <div style={{fontSize:10,color:T_MUTED,marginTop:4,lineHeight:1.5}}>
-                  ≠ = changed since APPLY. MODE = that control is no longer in the mode DNA set. <TermLink id="dna-match"/>
-                </div>
-              </div>}
-              </Hide>}
-              {(()=>{
-                // RIDE · ROLL · DAMPING — replaced the ARB (ArbDial + roll seesaw) and RIDE /
-                // DAMPERS (SpringDial + DampingDial) groups. The split divide is the display-space
-                // mech balance the MECH BALANCE strip plots; a null falls back to the raw roll-
-                // stiffness rear fraction so the card still draws.
-                const rsTot=tune.rsSpF+tune.rsAbF+tune.rsSpR+tune.rsAbR;
-                const mechBal=tune.mechBalance??(rsTot>0?(tune.rsSpR+tune.rsAbR)/rsTot:0.5);
-                return<Hide id="visuals.ride"><div>
-              <div className="collapsible-hdr" onClick={visTog('visRide')}
-                style={{display:'flex',alignItems:'center',gap:6,cursor:'pointer',marginBottom:3,userSelect:'none',padding:'3px 4px'}}>
-                <span style={{fontSize:10,letterSpacing:2,color:T_MUTED}}>RIDE · ROLL · DAMPING</span>
-                {!open.visRide&&<span style={{fontSize:10,color:'#94a3b8',fontFamily:'var(--font-mono)'}}>
-                  R {Math.round(mechBal*100)}% · ×{tune.fHz>0?(tune.rHz/tune.fHz).toFixed(2):'—'} · {tune.rollDeg.toFixed(2)}°</span>}
-                <span style={{marginLeft:'auto',fontSize:10,color:T_MUTED}}>{open.visRide?'▲':'▼'}</span>{visPin('visRide')}
-              </div>
-              {open.visRide&&
-              <div style={{background:'#0a0f1a',border:'1px solid #1e293b',borderRadius:3,padding:'6px 8px',marginBottom:10,display:'flex',flexDirection:'column',gap:8}}>
-                <VisPart id="visuals.ride.split"><VisRollSplit mechBal={mechBal} natBal={natMechBalance} target={feEffective.arbBalTarget}
-                  rsSpF={tune.rsSpF} rsAbF={tune.rsAbF} rsSpR={tune.rsSpR} rsAbR={tune.rsAbR}
-                  rollDeg={tune.rollDeg} rollClamped={tune.rollClamped}
-                  rollTarget={arbMode==='roll'?tune.rollTarget:null} arbShare={tune.arbShare}/>
-                <div style={{height:1,background:'#1e293b'}}/></VisPart>
-                {/* No ceiling in physical modes, so the ARB track gets a dynamic full scale
-                    with 25% headroom above the stiffer bar; VisSuspTracks hides its bands. */}
-                <VisSuspTracks tune={tune} physics={physics}
-                  natBal={natMechBalance} target={feEffective.arbBalTarget}
-                  arbLimit={lim.arb??Math.max(1,tune.arbF,tune.arbR)*1.25} physical={physMode}
-                  dispF={arbOut(tune.arbF,lim,ch.trackF,ch.arbMotionRatioF,jbAdj(ch,'Arb','F')).value}
-                  dispR={arbOut(tune.arbR,lim,ch.trackR,ch.arbMotionRatioR,jbAdj(ch,'Arb','R')).value}
-                  hzClamped={physics.rearHzClamped}/>
-              </div>}
-                </div></Hide>;
-              })()}
-
-              <Hide id="visuals.dynamics">
-              <div className="collapsible-hdr" onClick={visTog('visDynamics')}
-                style={{display:'flex',alignItems:'center',gap:6,cursor:'pointer',marginBottom:3,userSelect:'none',padding:'3px 4px'}}>
-                <span style={{fontSize:10,letterSpacing:2,color:T_FAINT}}>DYNAMICS</span>
-                <Hint text={dynView==='landing'
-                  ?`A landing per axle, from BUMP MODE → LANDING's drop, or outside LANDING the drop your bump catches: the first stroke is bump. Dashed line = the bump stops (top ${Math.round(BUMP_STOP_ZONE*100)}% of ride height); ring = peak compression.`
-                  :dynView==='roll'
-                  ?'Each axle settling back to ride height after one bump. Strip = ±10% of the initial displacement; dashed line = settle time (last exit from the strip); ring = first ride-height crossing.'
-                  :'Each axle settling back to ride height after one bump. Strip = ±10% of the initial displacement; dashed line = settle time (last exit); ring = first ride-height crossing. CYCLE 2 = height left after one cycle, computed exactly; the drawn curve reads it low.'} term="dynamics-chart"/>
-                <span style={{marginLeft:'auto',fontSize:10,color:T_MUTED}}>{open.visDynamics?'▲':'▼'}</span>{visPin('visDynamics')}
-              </div>
-              {open.visDynamics&&(()=>{
-                // RIDE / ROLL / LANDING in the body, full width, as GRIP USE's phase tabs: the header has no room.
+  // ── VISUALS question groups ──
+  // The ride · roll tracks' inputs, shared by the lean group's ARB track and the ride group's Hz and ζ
+  // tracks. No ceiling in physical modes, so the ARB track gets a dynamic full scale with 25%
+  // headroom above the stiffer bar; VisSuspTracks hides its bands.
+  const suspTrackProps=()=>({tune,physics,natBal:natMechBalance,target:feEffective.arbBalTarget,arbLimit:lim.arb??Math.max(1,tune.arbF,tune.arbR)*1.25,physical:physMode,dispF:arbOut(tune.arbF,lim,ch.trackF,ch.arbMotionRatioF,jbAdj(ch,'Arb','F')).value,dispR:arbOut(tune.arbR,lim,ch.trackR,ch.arbMotionRatioR,jbAdj(ch,'Arb','R')).value,hzClamped:physics.rearHzClamped});
+  // HOW DOES IT RIDE AND SETTLE?'s step response: RIDE / ROLL. Called as a function, as visualsBody is.
+  const visDynBody=()=>{
+                // RIDE / ROLL in the body, full width. LANDING is its own chart under WILL IT BOTTOM OUT?.
                 const viewSeg=(<OptionSeg label="Dynamics view">
                   {[['ride','RIDE','Ride (heave) response per axle.'],
-                    ['roll','ROLL','Roll response per axle: the ARB adds roll stiffness without damping. A comparison view only.'],
-                    ['landing','LANDING','A landing per axle: the first stroke is bump, against the bump stops.']].map(([k,l,tt])=>
+                    ['roll','ROLL','Roll response per axle: the ARB adds roll stiffness without damping. A comparison view only.']].map(([k,l,tt])=>
                     <button key={k} className={`tog${dynView===k?' on':''}`} title={tt} onClick={()=>setDynView(k)}>{l}</button>)}
                 </OptionSeg>);
                 const boxStyle={background:'#0a0f1a',border:'1px solid #1e293b',borderRadius:3,padding:'6px 8px',marginBottom:6,display:'flex',flexDirection:'column',gap:4};
-                if(dynView==='landing'){
-                  // LANDING view: each axle lands the stored LANDING drop (physics.landingDrop, the same
-                  // metres for both), so its first stroke is bump. Y is the axle's own travel to the
-                  // bump stops (landingTravel), so one line at 1 is the verdict for both. Gated on
-                  // ride heights like BUMP MODE's LANDING and the Catch row. docs/VISUALS.md.
-                  if(!ch.useRideHeightCG)return(<div style={boxStyle}>{viewSeg}
-                    <div data-landing-absent style={{fontSize:10,color:T_MUTED,lineHeight:1.5}}>
-                      LANDING needs your ride heights: set CHASSIS → CG Height Source to RIDE HEIGHT.</div></div>);
-                  // The drop and the axles come from landingDropOf / landingAxesOf, which WILL IT
-                  // BOTTOM OUT?'s answer reads too. dropPct is only the caption's figure.
-                  const inLanding=dampingMode==='landing';
-                  const dropPct=inLanding?physics.landingPct
-                    :landingSeedPct(physics.rideRef,physics.frontHz,tune.rHzTarget??tune.rHz,ch,physics.bumpZeta);
-                  const drop=landingDropOf(physics,tune,ch,dampingMode);
-                  const ax=landingAxesOf(tune,physics,ch,drop).map(a=>({...a,col:a.k==='F'?'#38bdf8':'#fb923c'}));
-                  const live=ax.filter(a=>a.peak!=null);
-                  const durSec=live.length?landingWindowOf(Math.max(...live.map(a=>landingStrokeOf(a.hz,a.bmp).tPeak)),Math.min(...live.map(a=>a.hz))):1;
-                  live.forEach(a=>{a.tr=landingTraceOf(a.hz,a.reb,a.bmp,a.peak,durSec);});
-                  // Rounded, so a ride-reference axle solved onto the line doesn't flag on a click's rounding.
-                  const over=a=>Math.round(a.peak*100)>100;
-                  const lo=Math.min(-0.25,...live.flatMap(a=>a.tr.pts.map(p=>p.x-0.05)));
-                  const hi=Math.min(3,Math.max(1.15,...live.map(a=>a.peak+0.08)));
-                  const W=280,H=90,padT=3,padB=3,xScale=W/durSec;
-                  const yS=x=>padT+(hi-Math.max(lo,Math.min(hi,x)))/(hi-lo)*(H-padT-padB);
-                  const toPolyPts=pts=>pts.map(p=>`${(p.t*xScale).toFixed(1)},${yS(p.x).toFixed(1)}`).join(' ');
-                  const refName=physics.rideRef==='rear'?'rear':physics.rideRef==='shared'?'average':'front';
-                  return(
-                    <div style={boxStyle}>
-                      {viewSeg}
-                      <svg viewBox={`0 0 ${W} ${H}`} style={{width:'100%',height:'auto',display:'block'}} data-landing-chart>
-                        {/* The bump-stop zone, and its edge: the line both axles are read against. */}
-                        <rect x={0} y={padT} width={W} height={Math.max(0,yS(1)-padT)} fill={C_WARN} opacity={0.06}/>
-                        <line x1={0} y1={yS(1)} x2={W} y2={yS(1)} stroke={C_WARN} strokeWidth={0.8} strokeDasharray="3 3" opacity={0.8}/>
-                        {/* Right end, under the line: both traces have settled there, so the label never sits on one. */}
-                        <text x={W-4} y={yS(1)+10} textAnchor="end" fontSize={10} fill={C_WARN} opacity={0.85} fontFamily="JetBrains Mono, monospace">BUMP STOPS</text>
-                        <line x1={0} y1={yS(0)} x2={W} y2={yS(0)} stroke="#1e293b" strokeWidth={1}/>
-                        <text x={W-4} y={yS(0)-3} textAnchor="end" fontSize={10} fill={T_MUTED} fontFamily="JetBrains Mono, monospace">RIDE HT</text>
-                        {[...live].reverse().map(a=><polyline key={a.k} points={toPolyPts(a.tr.pts)} fill="none" stroke={a.col} strokeWidth={1.5} strokeLinejoin="round"/>)}
-                        {live.map(a=><circle key={a.k} data-landing-peak={a.k} cx={a.tr.tPeak*xScale} cy={yS(a.peak)} r={2.4} fill="#020617" stroke={over(a)?C_WARN:a.col} strokeWidth={1.4}/>)}
-                        {/* F / R at the top right, unless the bump-stop line is up there (peaks near 100%: inside
-                            LANDING, and outside it by construction), where they sat on BUMP STOPS. Then they
-                            go on that label's own line, left of it: the traces have settled well below by then. */}
-                        {yS(1)<34
-                          ?<text x={W-70} y={yS(1)+10} textAnchor="end" fontSize={10} fontFamily="JetBrains Mono, monospace">
-                            <tspan fill="#38bdf8">F</tspan><tspan fill="#fb923c"> R</tspan></text>
-                          :<>
-                          <text x={W-6} y={13} textAnchor="end" fontSize={10} fill="#38bdf8" fontFamily="JetBrains Mono, monospace">F</text>
-                          <text x={W-6} y={25} textAnchor="end" fontSize={10} fill="#fb923c" fontFamily="JetBrains Mono, monospace">R</text>
-                          </>}
-                      </svg>
-                      <div style={{display:'flex',flexDirection:'column',gap:2,fontFamily:'var(--font-mono)'}}>
-                        <div style={{display:'flex',gap:'2px 12px',flexWrap:'wrap'}}>
-                          {ax.map(a=><span key={a.k} data-landing-readout={a.k} style={{fontSize:10,color:a.peak==null||over(a)?C_WARN:a.col}}>
-                            {a.k} {a.peak==null?'⚠ SAG IN BUMP STOPS':`peak ${Math.round(a.peak*100)}% of travel${over(a)?' ⚠ INTO BUMP STOPS':''}`}</span>)}
-                        </div>
-                        <span data-landing-drop style={{fontSize:10,color:'#cbd5e1'}}>DROP {Math.round(dropPct)}% of {refName} ride height · {fmtLen(drop)}</span>
-                      </div>
-                      {inLanding
-                        ?<div style={{fontSize:10,color:T_MUTED,lineHeight:1.5}}>The ride-reference axle peaks on the line by design: bump ζ is the softest that catches this drop.</div>
-                        :<div style={{fontSize:10,color:T_MUTED,lineHeight:1.5}}>The drop is the one your bump catches on the {refName==='average'?'average of both axles':`${refName} axle`}: what BUMP MODE → LANDING would open on.</div>}
-                    </div>
-                  );
-                }
                 // ROLL view: the same damper and spring plus an undamped bar, per axle —
                 // s = √(rsSp/(rsSp+rsAb)); ζ scales by s, frequency by 1/s. Settle and neutral
                 // markers are the same definitions applied to the roll trace.
@@ -13131,6 +13028,7 @@ function App(){
                 );
                 return(
                   <div style={boxStyle}>
+                    <VisSub title="DYNAMICS" hint={dynView==='roll'?'Each axle settling back to ride height after one bump. Strip = ±10% of the initial displacement; dashed line = settle time (last exit from the strip); ring = first ride-height crossing.':'Each axle settling back to ride height after one bump. Strip = ±10% of the initial displacement; dashed line = settle time (last exit); ring = first ride-height crossing. CYCLE 2 = height left after one cycle, computed exactly; the drawn curve reads it low.'} term="dynamics-chart"/>
                     {viewSeg}
                     <svg viewBox={`0 0 ${W} ${H}`} style={{width:'100%',height:'auto',display:'block'}}>
                       {/* The ±10% band the settle markers are measured against. Without it the
@@ -13176,11 +13074,73 @@ function App(){
                     </div>
                   </div>
                 );
-              })()}
-              </Hide>
-
-              <Hide id="visuals.sag">
-              {ch.useRideHeightCG&&(()=>{
+  };
+  // WILL IT BOTTOM OUT?'s LANDING chart, once a view of DYNAMICS: each axle lands the drop
+  // (landingDropOf), so its first stroke is bump; Y is each axle's own travel to the bump stops.
+  // The group gates it on RIDE HEIGHT → CG.
+  const visLandingBody=()=>{
+                const boxStyle={background:'#0a0f1a',border:'1px solid #1e293b',borderRadius:3,padding:'6px 8px',marginBottom:6,display:'flex',flexDirection:'column',gap:4};
+                  // LANDING view: each axle lands the stored LANDING drop (physics.landingDrop, the same
+                  // metres for both), so its first stroke is bump. Y is the axle's own travel to the
+                  // bump stops (landingTravel), so one line at 1 is the verdict for both. Gated on
+                  // ride heights like BUMP MODE's LANDING and the Catch row. docs/VISUALS.md.
+                  // The drop and the axles come from landingDropOf / landingAxesOf, which WILL IT
+                  // BOTTOM OUT?'s answer reads too. dropPct is only the caption's figure.
+                  const inLanding=dampingMode==='landing';
+                  const dropPct=inLanding?physics.landingPct
+                    :landingSeedPct(physics.rideRef,physics.frontHz,tune.rHzTarget??tune.rHz,ch,physics.bumpZeta);
+                  const drop=landingDropOf(physics,tune,ch,dampingMode);
+                  const ax=landingAxesOf(tune,physics,ch,drop).map(a=>({...a,col:a.k==='F'?'#38bdf8':'#fb923c'}));
+                  const live=ax.filter(a=>a.peak!=null);
+                  const durSec=live.length?landingWindowOf(Math.max(...live.map(a=>landingStrokeOf(a.hz,a.bmp).tPeak)),Math.min(...live.map(a=>a.hz))):1;
+                  live.forEach(a=>{a.tr=landingTraceOf(a.hz,a.reb,a.bmp,a.peak,durSec);});
+                  // Rounded, so a ride-reference axle solved onto the line doesn't flag on a click's rounding.
+                  const over=a=>Math.round(a.peak*100)>100;
+                  const lo=Math.min(-0.25,...live.flatMap(a=>a.tr.pts.map(p=>p.x-0.05)));
+                  const hi=Math.min(3,Math.max(1.15,...live.map(a=>a.peak+0.08)));
+                  const W=280,H=90,padT=3,padB=3,xScale=W/durSec;
+                  const yS=x=>padT+(hi-Math.max(lo,Math.min(hi,x)))/(hi-lo)*(H-padT-padB);
+                  const toPolyPts=pts=>pts.map(p=>`${(p.t*xScale).toFixed(1)},${yS(p.x).toFixed(1)}`).join(' ');
+                  const refName=physics.rideRef==='rear'?'rear':physics.rideRef==='shared'?'average':'front';
+                  return(
+                    <div style={boxStyle}>
+                      <VisSub title="LANDING" hint={`A landing per axle, from BUMP MODE → LANDING's drop, or outside LANDING the drop your bump catches: the first stroke is bump. Dashed line = the bump stops (top ${Math.round(BUMP_STOP_ZONE*100)}% of ride height); ring = peak compression.`} term="dynamics-chart"/>
+                      <svg viewBox={`0 0 ${W} ${H}`} style={{width:'100%',height:'auto',display:'block'}} data-landing-chart>
+                        {/* The bump-stop zone, and its edge: the line both axles are read against. */}
+                        <rect x={0} y={padT} width={W} height={Math.max(0,yS(1)-padT)} fill={C_WARN} opacity={0.06}/>
+                        <line x1={0} y1={yS(1)} x2={W} y2={yS(1)} stroke={C_WARN} strokeWidth={0.8} strokeDasharray="3 3" opacity={0.8}/>
+                        {/* Right end, under the line: both traces have settled there, so the label never sits on one. */}
+                        <text x={W-4} y={yS(1)+10} textAnchor="end" fontSize={10} fill={C_WARN} opacity={0.85} fontFamily="JetBrains Mono, monospace">BUMP STOPS</text>
+                        <line x1={0} y1={yS(0)} x2={W} y2={yS(0)} stroke="#1e293b" strokeWidth={1}/>
+                        <text x={W-4} y={yS(0)-3} textAnchor="end" fontSize={10} fill={T_MUTED} fontFamily="JetBrains Mono, monospace">RIDE HT</text>
+                        {[...live].reverse().map(a=><polyline key={a.k} points={toPolyPts(a.tr.pts)} fill="none" stroke={a.col} strokeWidth={1.5} strokeLinejoin="round"/>)}
+                        {live.map(a=><circle key={a.k} data-landing-peak={a.k} cx={a.tr.tPeak*xScale} cy={yS(a.peak)} r={2.4} fill="#020617" stroke={over(a)?C_WARN:a.col} strokeWidth={1.4}/>)}
+                        {/* F / R at the top right, unless the bump-stop line is up there (peaks near 100%: inside
+                            LANDING, and outside it by construction), where they sat on BUMP STOPS. Then they
+                            go on that label's own line, left of it: the traces have settled well below by then. */}
+                        {yS(1)<34
+                          ?<text x={W-70} y={yS(1)+10} textAnchor="end" fontSize={10} fontFamily="JetBrains Mono, monospace">
+                            <tspan fill="#38bdf8">F</tspan><tspan fill="#fb923c"> R</tspan></text>
+                          :<>
+                          <text x={W-6} y={13} textAnchor="end" fontSize={10} fill="#38bdf8" fontFamily="JetBrains Mono, monospace">F</text>
+                          <text x={W-6} y={25} textAnchor="end" fontSize={10} fill="#fb923c" fontFamily="JetBrains Mono, monospace">R</text>
+                          </>}
+                      </svg>
+                      <div style={{display:'flex',flexDirection:'column',gap:2,fontFamily:'var(--font-mono)'}}>
+                        <div style={{display:'flex',gap:'2px 12px',flexWrap:'wrap'}}>
+                          {ax.map(a=><span key={a.k} data-landing-readout={a.k} style={{fontSize:10,color:a.peak==null||over(a)?C_WARN:a.col}}>
+                            {a.k} {a.peak==null?'⚠ SAG IN BUMP STOPS':`peak ${Math.round(a.peak*100)}% of travel${over(a)?' ⚠ INTO BUMP STOPS':''}`}</span>)}
+                        </div>
+                        <span data-landing-drop style={{fontSize:10,color:'#cbd5e1'}}>DROP {Math.round(dropPct)}% of {refName} ride height · {fmtLen(drop)}</span>
+                      </div>
+                      {inLanding
+                        ?<div style={{fontSize:10,color:T_MUTED,lineHeight:1.5}}>The ride-reference axle peaks on the line by design: bump ζ is the softest that catches this drop.</div>
+                        :<div style={{fontSize:10,color:T_MUTED,lineHeight:1.5}}>The drop is the one your bump catches on the {refName==='average'?'average of both axles':`${refName} axle`}: what BUMP MODE → LANDING would open on.</div>}
+                    </div>
+                  );
+  };
+  // WILL IT BOTTOM OUT?'s SAG vs LOAD: compression against load per axle, ride height as the line.
+  const visSagBody=()=>{
                 const gConst=9810;
                 const sagF=gConst/Math.pow(2*Math.PI*tune.fHz,2);
                 const sagR=gConst/Math.pow(2*Math.PI*tune.rHz,2);
@@ -13214,20 +13174,13 @@ function App(){
                 const gEndOutR=Math.min(gMax,sagR+dSagR*gMax<=yMax||dSagR<=0?gMax:(yMax-sagR)/dSagR);
                 const xTicks=Array.from({length:Math.floor(gMax)+1},(_,i)=>i).filter(g_=>g_<=gMax);
                 return(<>
-                  <div className="collapsible-hdr" onClick={visTog('visSag')}
-                    style={{display:'flex',alignItems:'center',gap:6,cursor:'pointer',marginBottom:3,marginTop:6,userSelect:'none',padding:'3px 4px'}}>
-                    <span style={{fontSize:10,letterSpacing:2,color:T_FAINT}}>SAG vs LOAD</span>
-                    <Hint text="Solid line = sag vs vertical load; dashed = ride height, and where they meet is the g that bottoms that axle. Short-dashed = outside wheel when cornering. Real springs stiffen near the top." term="sag-vs-load"/>
-                    {/* Open or collapsed, as the other summaries: the axle letter in its colour, the
-                        risk in the risk's (BOTTOMED red, HIGH amber, MED yellow, LOW green). */}
-                    <span data-sag-risk style={{marginLeft:'auto',fontSize:10,fontFamily:'var(--font-mono)',whiteSpace:'nowrap'}}>
+                  <VisSub title="SAG vs LOAD" hint="Solid line = sag vs vertical load; dashed = ride height, and where they meet is the g that bottoms that axle. Short-dashed = outside wheel when cornering. Real springs stiffen near the top." term="sag-vs-load">
+                    <span data-sag-risk style={{fontSize:10,fontFamily:'var(--font-mono)',whiteSpace:'nowrap'}}>
                       <span style={{color:COL_F}}>F</span> <span style={{color:rFCol}}>{rF}</span>
                       <span style={{color:T_MUTED}}> · </span>
                       <span style={{color:COL_R}}>R</span> <span style={{color:rRCol}}>{rR}</span>
                     </span>
-                    <span style={{fontSize:10,color:T_MUTED}}>{open.visSag?'▲':'▼'}</span>{visPin('visSag')}
-                  </div>
-                  {open.visSag&&
+                  </VisSub>
                   <div style={{background:'#0a0f1a',border:'1px solid #1e293b',borderRadius:2,padding:'6px 8px',marginBottom:4,display:'flex',flexDirection:'column',gap:4}}>
                     <svg viewBox={`0 0 ${W} ${H}`} style={{width:'100%',height:'auto'}}>
                       {/* axes */}
@@ -13280,32 +13233,12 @@ function App(){
                         <span style={{fontSize:10,color:COL_R,opacity:0.75}}>{isFinite(gBottomOutR)&&gBottomOutR<=gMax?`outside ≈${gBottomOutR.toFixed(1)}g lat`:'outside: no bottom'}</span>
                       </div>
                     </div>
-                  </div>}
-                </>);
-              })()}
-              </Hide>
-              {/* ALIGNMENT (INT+, Forza modes): camber vs roll and the range strips. See docs/VISUALS.md. */}
-              {!physMode&&<Hide id="visuals.align">{(()=>{
-                const{camberGain,rearGainMult}=camberGainOf(ch,ch.layout);
-                return(<div style={{paddingTop:6,display:'flow-root'}}>
-                  <div className="collapsible-hdr" onClick={visTog('visAlign')}
-                    style={{display:'flex',alignItems:'center',gap:6,cursor:'pointer',marginBottom:3,userSelect:'none',padding:'3px 4px'}}>
-                    <span style={{fontSize:10,letterSpacing:2,color:T_FAINT}}>ALIGNMENT</span>
-                    <span style={{marginLeft:'auto',fontSize:10,color:T_MUTED}}>{open.visAlign?'▲':'▼'}</span>{visPin('visAlign')}
                   </div>
-                  {open.visAlign&&<div style={{background:'#0a0f1a',border:'1px solid #1e293b',borderRadius:2,padding:'6px 8px',marginBottom:4,display:'flex',flexDirection:'column',gap:8}}>
-                    <VisPart id="visuals.align.camber"><VisCamberRoll camberF={align.recCamberF} camberR={align.recCamberR}
-                      targetF={autoAlign.target.camberF} targetR={autoAlign.target.camberR}
-                      rollDeg={tune.rollDeg} gainF={camberGain} gainR={camberGain*rearGainMult}/></VisPart>
-                    <VisPart id="visuals.align.strips"><VisAlignStrips align={align} autoAlign={autoAlign} gameMode={fe.gameMode}/></VisPart>
-                  </div>}
-                </div>);
-              })()}</Hide>}
-              {/* LOAD TRANSFER (PRO): the grip model's own transfer at 1 g (loadTransferOf), so the
-                  springs and bars move it. Moved here from the bottom of the expanded Handling
-                  Balance panel: it is a picture of the car's loads, like the groups above. */}
-              <Hide id="visuals.load">
-              {uiMode==='pro'&&(()=>{
+                </>);
+  };
+  // WHERE IS THE GRIP GOING?'s LOAD TRANSFER (PRO): the grip model's own transfer at 1 g
+  // (loadTransferOf), so the springs and bars move it.
+  const visLoadBody=()=>{
                 const lt=loadTransferOf(ch,tune);
                 const{front:F,rear:R}=lt;
                 const lift=C_WARN;
@@ -13339,24 +13272,14 @@ function App(){
                 const d=lt.frontShare-lt.weightFront;
                 const shareCol=Math.abs(d)<1?'#e2e8f0':d>0?C_US:C_OS;
                 const anyLift=F.lifts||R.lifts;
-                return(<div style={{paddingTop:6,display:'flow-root'}}>
-                  <div className="collapsible-hdr" onClick={visTog('visLoad')}
-                    style={{display:'flex',alignItems:'center',gap:6,cursor:'pointer',marginBottom:3,userSelect:'none',padding:'3px 4px'}}>
-                    <span style={{fontSize:10,letterSpacing:2,color:T_FAINT}}>LOAD TRANSFER</span>
-                    <Hint text="Loads at 1 g cornering from the balance model, so springs and bars move them. FRONT TAKES is the front axle's share of the transfer; above the weight split leans understeer." term="load-transfer"/>
-                    {!open.visLoad&&<span style={{fontSize:10,color:'#94a3b8',fontFamily:'var(--font-mono)'}}>
-                      F <span style={{color:shareCol}}>{lt.frontShare.toFixed(0)}%</span> · WT {lt.weightFront.toFixed(0)}%
-                      {anyLift&&<span style={{color:lift}}> · LIFT</span>}
-                    </span>}
-                    <span style={{marginLeft:'auto',fontSize:10,color:T_MUTED}}>{open.visLoad?'▲':'▼'}</span>{visPin('visLoad')}
-                  </div>
-                  {open.visLoad&&
+                return(<div style={{display:'flow-root'}}>
+                  <VisSub title="LOAD TRANSFER" hint="Loads at 1 g cornering from the balance model, so springs and bars move them. FRONT TAKES is the front axle's share of the transfer; above the weight split leans understeer." term="load-transfer"/>
                   <div style={{background:'#0a0f1a',border:'1px solid #1e293b',borderRadius:2,padding:'6px 8px',marginBottom:4,display:'flex',flexDirection:'column',gap:6}}>
                     <div style={{fontSize:10,color:T_MUTED,fontFamily:'var(--font-mono)'}}>
                       FRONT TAKES <span style={{color:shareCol}}>{lt.frontShare.toFixed(1)}%</span>
                       {' · '}WEIGHT <span style={{color:'#94a3b8'}}>{lt.weightFront.toFixed(0)}%</span>
                     </div>
-                    <VisPart id="visuals.load.wheels"><svg viewBox="0 0 170 150" style={{width:220,maxWidth:'100%',alignSelf:'center'}} role="img"
+                    <VisPart id="visuals.q.grip.wheels"><svg viewBox="0 0 170 150" style={{width:220,maxWidth:'100%',alignSelf:'center'}} role="img"
                          aria-label={`Wheel loads at 1 g, left turn: front ${dispMass(F.inn)} inner, ${dispMass(F.out)} outer; rear ${dispMass(R.inn)} inner, ${dispMass(R.out)} outer`}>
                       <rect x={55} y={14} width={60} height={122} rx={12} fill="#020617" stroke="#1e293b"/>
                       <text x={85} y={30} textAnchor="middle" fontSize={9} fill={T_MUTED} letterSpacing={1}>FRONT</text>
@@ -13368,7 +13291,7 @@ function App(){
                       <text x={85} y={78} textAnchor="middle" fontSize={9} fill={T_MUTED}>◀ TURN</text>
                       <text x={85} y={148} textAnchor="middle" fontSize={9} fill={T_MUTED}>{`bar = wheel load (${mMass?'kg':'lb'}) at 1 g`}</text>
                     </svg></VisPart>
-                    <VisPart id="visuals.load.table"><div style={{border:'1px solid #0f172a',borderRadius:2,overflow:'hidden'}}>
+                    <VisPart id="visuals.q.grip.table"><div style={{border:'1px solid #0f172a',borderRadius:2,overflow:'hidden'}}>
                       <Row la="F CORNER" lv={dispMass(F.corner)} ra="R CORNER" rv={dispMass(R.corner)} dim/>
                       <Row la="XFER F" lv={`${dispMass(F.xfer)}/g`} ra="XFER R" rv={`${dispMass(R.xfer)}/g`}/>
                       <Row la="· SPR+ARB" lv={dispMass(F.elastic)} ra="· SPR+ARB" rv={dispMass(R.elastic)} dim/>
@@ -13382,19 +13305,17 @@ function App(){
                         ?'Both inside wheels unload before 1 g: past that point more roll stiffness on that end stops shifting balance.'
                         :`The ${F.lifts?'front':'rear'} inside wheel unloads before 1 g: past that point more roll stiffness on that end stops shifting balance.`}
                     </div>}
-                    <VisPart id="visuals.load.foreAft"><div style={{fontSize:10,color:T_MUTED,letterSpacing:1}}>FORE-AFT · AXLE LOADS</div>
+                    <VisPart id="visuals.q.grip.foreAft"><div style={{fontSize:10,color:T_MUTED,letterSpacing:1}}>FORE-AFT · AXLE LOADS</div>
                     <div style={{border:'1px solid #0f172a',borderRadius:2,overflow:'hidden'}}>
                       <Row la={`ENTRY ${ENTRY_G} g`} lv={`${dispMass(lt.entry.front)} F · ${dispMass(lt.entry.rear)} R`} ra="" rv={`${lt.entry.frontPct.toFixed(0)}% F`}/>
                       <Row la={`EXIT ${EXIT_G} g`} lv={`${dispMass(lt.exit.front)} F · ${dispMass(lt.exit.rear)} R`} ra="" rv={`${lt.exit.frontPct.toFixed(0)}% F`} last/>
                     </div></VisPart>
-                  </div>}
+                  </div>
                 </div>);
-              })()}
-              </Hide>
-              {/* GRIP USE (PRO): each axle's share of its grip in use when the car reaches its limit, by
-                  phase (gripUseOf) — the grip model's prediction before the car is driven. */}
-              <Hide id="visuals.grip">
-              {uiMode==='pro'&&(()=>{
+  };
+  // WHERE IS THE GRIP GOING?'s GRIP USE (PRO): each axle's share of its grip in use at the limit,
+  // by phase (gripUseOf). The phase tabs sit at the top of the group.
+  const visGripUseBody=()=>{
                 const gu=gripUseOf(ch,tune,gripPhase,brakeBias,diff);
                 const{front:F,rear:R}=gu;
                 const lift=C_WARN;
@@ -13432,41 +13353,154 @@ function App(){
                     </div>
                   </div>);
                 };
-                return(<div style={{paddingTop:6,display:'flow-root'}}>
-                  <div className="collapsible-hdr" onClick={visTog('visGrip')}
-                    style={{display:'flex',alignItems:'center',gap:6,cursor:'pointer',marginBottom:3,userSelect:'none',padding:'3px 4px'}}>
-                    <span style={{fontSize:10,letterSpacing:2,color:T_FAINT}}>GRIP USE</span>
-                    <Hint text="Each axle's share of its grip in use when the car reaches its limit: the first to 100% sets understeer or oversteer. Predicted by the balance model, so it needs no laps." term="grip-use"/>
-                    {!open.visGrip&&<span style={{fontSize:10,color:'#94a3b8',fontFamily:'var(--font-mono)'}}>
-                      {even?'EVEN':`${gu.limit==='front'?'F':'R'} LIMIT · ${pct(spare)} SPARE`}
-                    </span>}
-                    <span style={{marginLeft:'auto',fontSize:10,color:T_MUTED}}>{open.visGrip?'▲':'▼'}</span>{visPin('visGrip')}
-                  </div>
-                  {open.visGrip&&
+                return(<div style={{display:'flow-root'}}>
+                  <VisSub title="GRIP USE" hint="Each axle's share of its grip in use when the car reaches its limit: the first to 100% sets understeer or oversteer. Predicted by the balance model, so it needs no laps." term="grip-use"/>
                   <div style={{background:'#0a0f1a',border:'1px solid #1e293b',borderRadius:2,padding:'6px 8px',marginBottom:4,display:'flex',flexDirection:'column',gap:6}}>
-                    {/* The phase tabs sit in the body, full width: in the header they clipped at sidebar width. */}
+                    <VisPart id="visuals.q.grip.use"><div role="img" aria-label={`Grip in use at the limit, ${where}: front ${pct(F.use)}, rear ${pct(R.use)}; ${verdict}`}
+                         style={{border:'1px solid #0f172a',borderRadius:2,overflow:'hidden'}}>
+                      <Meter label="FRONT" ax={F} col={VIS_COL_F} isLim={gu.limit==='front'}/>
+                      <Meter label="REAR" ax={R} col={VIS_COL_R} isLim={gu.limit==='rear'}/>
+                      <div style={{fontSize:10,color:T_MUTED,padding:'3px 6px',letterSpacing:1}}>
+                        % OF GRIP IN USE AT THE LIMIT · {where.toUpperCase()}</div>
+                    </div></VisPart>
+                    <VisPart id="visuals.q.grip.notes"><div style={{fontSize:10,color:'#94a3b8',lineHeight:1.5}}>{verdict}</div>
+                    {gripPhase!=='mid'&&<div style={{fontSize:10,color:T_MUTED,lineHeight:1.5}}>
+                      Includes pitch, the car's own weight transfer, so this predicts the car. The bar's ENTRY / EXIT leave it out to show what your settings change.
+                    </div>}</VisPart>
+                  </div>
+                </div>);
+  };
+  const visualsBody=()=>{
+    // Each question's answer line, from the figure its charts or the balance bar already show
+    // (the vis*Answer helpers; docs/VISUALS.md). Computed here, so only while VISUALS is drawn.
+    const visAns=(()=>{
+      const pro=uiMode==='pro';
+      const dz=dampZetasOf(tune,physics);
+      const rs=measureSettle(tune.fHz,tune.zetaF??physics.reboundZeta??70,tune.bumpZetaF??physics.bumpZeta??39,
+        tune.rHz,tune.zetaR??physics.reboundZeta??70,tune.bumpZetaR??physics.bumpZeta??39,tune.settleF,tune.settleR);
+      const bottom=(()=>{
+        if(!sagAvail)return visBottomAnswer({cg:false});
+        const ax=landingAxesOf(tune,physics,ch,landingDropOf(physics,tune,ch,dampingMode));
+        return visBottomAnswer({cg:true,ratioF:sagRatioOf(tune.fHz,ch.rideHeightF),ratioR:sagRatioOf(tune.rHz,ch.rideHeightR),
+          peakF:ax[0].peak,peakR:ax[1].peak});
+      })();
+      const tyre=(()=>{
+        if(physMode)return null;
+        const{camberGain,rearGainMult}=camberGainOf(ch,ch.layout);
+        return visTyreAnswer(align.recCamberF+tune.rollDeg*camberGain,align.recCamberR+tune.rollDeg*camberGain*rearGainMult,
+          autoAlign.target.camberF,autoAlign.target.camberR,Object.values(align.limit??{}).some(Boolean));
+      })();
+      return{
+        dna:dnaLink?visDnaAnswer(dnaLink.rows):null,
+        lean:visLeanAnswer(hbVal,pro),
+        grip:pro?visGripAnswer(gripPhase,gripUseOf(ch,tune,gripPhase,brakeBias,diff)):null,
+        ride:visRideAnswer(rs.fSettle,rs.rSettle,rs.durSec,dz.crossF||dz.crossR),
+        bottom,tyre,
+      };
+    })();
+    return(<>
+              {dnaLink&&<Hide id="visuals.dna">
+              <VisQHeader title="DNA MATCH" sub={dnaLink.name} answer={visAns.dna} open={open.visDna}
+                onToggle={visTog('visDna')} pin={visPin('visDna')}/>
+              {open.visDna&&<div style={{padding:'0 4px',marginBottom:14,fontSize:10}}>
+                <div style={{display:'grid',gridTemplateColumns:'1fr 64px 64px 14px',gap:'2px 6px',color:T_MUTED,fontSize:10,letterSpacing:1,marginBottom:2}}>
+                  <span>AXIS</span><span style={{textAlign:'right'}}>TARGET</span><span style={{textAlign:'right'}}>NOW</span><span/>
+                </div>
+                {dnaLink.rows.map(r=>{
+                  const ui=DNA_AXIS_UI.find(a=>a.k===r.k);
+                  return(
+                    <div key={r.k} style={{display:'grid',gridTemplateColumns:'1fr 64px 64px 14px',gap:'2px 6px',lineHeight:1.7}}>
+                      <span style={{color:'#94a3b8'}}>{ui.label}</span>
+                      <span style={{textAlign:'right',color:T_MUTED,fontFamily:'var(--font-mono)'}}>{dnaFmt(r.k,r.target)}</span>
+                      <span style={{textAlign:'right',color:r.drift?C_WARN:'#cbd5e1',fontFamily:'var(--font-mono)'}}>
+                        {r.cur==null?'MODE':dnaFmt(r.k,r.cur)}</span>
+                      <span style={{color:r.drift?C_WARN:C_GOOD,textAlign:'center'}}>{r.drift?'≠':'✓'}</span>
+                    </div>
+                  );
+                })}
+                <div style={{fontSize:10,color:T_MUTED,marginTop:4,lineHeight:1.5}}>
+                  ≠ = changed since APPLY. MODE = that control is no longer in the mode DNA set. <TermLink id="dna-match"/>
+                </div>
+              </div>}
+              </Hide>}
+              {(()=>{
+                // WHICH WAY WILL IT LEAN? — the roll split and the ARB track. The split divide is the display-space
+                // mech balance the MECH BALANCE strip plots; a null falls back to the raw roll-
+                // stiffness rear fraction so the card still draws.
+                const rsTot=tune.rsSpF+tune.rsAbF+tune.rsSpR+tune.rsAbR;
+                const mechBal=tune.mechBalance??(rsTot>0?(tune.rsSpR+tune.rsAbR)/rsTot:0.5);
+                return<Hide id="visuals.q.lean"><div>
+              <VisQHeader title="WHICH WAY WILL IT LEAN?" answer={visAns.lean} open={open.visLean}
+                onToggle={visTog('visLean')} pin={visPin('visLean')}/>
+              {open.visLean&&
+              <div style={{background:'#0a0f1a',border:'1px solid #1e293b',borderRadius:3,padding:'6px 8px',marginBottom:10,display:'flex',flexDirection:'column',gap:8}}>
+                <VisPart id="visuals.q.lean.split"><VisRollSplit mechBal={mechBal} natBal={natMechBalance} target={feEffective.arbBalTarget}
+                  rsSpF={tune.rsSpF} rsAbF={tune.rsAbF} rsSpR={tune.rsSpR} rsAbR={tune.rsAbR}
+                  rollDeg={tune.rollDeg} rollClamped={tune.rollClamped}
+                  rollTarget={arbMode==='roll'?tune.rollTarget:null} arbShare={tune.arbShare}/>
+                <div style={{height:1,background:'#1e293b'}}/></VisPart>
+                <VisSuspTracks {...suspTrackProps()} parts={['arb']}/>
+
+              </div>}
+                </div></Hide>;
+              })()}
+
+              {/* WHERE IS THE GRIP GOING? (PRO): LOAD TRANSFER then GRIP USE, under one phase choice. */}
+              {uiMode==='pro'&&<Hide id="visuals.q.grip"><div>
+              <VisQHeader title="WHERE IS THE GRIP GOING?" answer={visAns.grip} open={open.visGrip}
+                onToggle={visTog('visGrip')} pin={visPin('visGrip')}/>
+              {open.visGrip&&<div style={{display:'flex',flexDirection:'column',gap:8,marginBottom:10}}>
+                    {/* The phase tabs head the group, full width: they pick the phase for GRIP USE and the answer line. */}
                     <OptionSeg label="Grip Use phase">
                       {[['mid','MID'],['entry','ENTRY'],['exit','EXIT']].map(([k,l])=>
                         <button key={k} className={`tog${gripPhase===k?' on':''}`}
                           title={k==='mid'?'Steady cornering.':k==='entry'?`Cornering while braking at ${ENTRY_G} g, ${brakeBias==null?'at the entry-load ideal split (STOCK brakes)':'at the brake bias'}.`:`Cornering under ${EXIT_G} g of drive, at the drive split.`}
                           onClick={()=>setGripPhase(k)}>{l}</button>)}
                     </OptionSeg>
-                    <div role="img" aria-label={`Grip in use at the limit, ${where}: front ${pct(F.use)}, rear ${pct(R.use)}; ${verdict}`}
-                         style={{border:'1px solid #0f172a',borderRadius:2,overflow:'hidden'}}>
-                      <Meter label="FRONT" ax={F} col={VIS_COL_F} isLim={gu.limit==='front'}/>
-                      <Meter label="REAR" ax={R} col={VIS_COL_R} isLim={gu.limit==='rear'}/>
-                      <div style={{fontSize:10,color:T_MUTED,padding:'3px 6px',letterSpacing:1}}>
-                        % OF GRIP IN USE AT THE LIMIT · {where.toUpperCase()}</div>
-                    </div>
-                    <VisPart id="visuals.grip.notes"><div style={{fontSize:10,color:'#94a3b8',lineHeight:1.5}}>{verdict}</div>
-                    {gripPhase!=='mid'&&<div style={{fontSize:10,color:T_MUTED,lineHeight:1.5}}>
-                      Includes pitch, the car's own weight transfer, so this predicts the car. The bar's ENTRY / EXIT leave it out to show what your settings change.
-                    </div>}</VisPart>
+                {visLoadBody()}
+                {visGripUseBody()}
+              </div>}
+              </div></Hide>}
+
+              {/* HOW DOES IT RIDE AND SETTLE?: ride Hz and the ζ tracks, then the step response. */}
+              <Hide id="visuals.q.ride"><div>
+              <VisQHeader title="HOW DOES IT RIDE AND SETTLE?" answer={visAns.ride} open={open.visRide}
+                onToggle={visTog('visRide')} pin={visPin('visRide')}/>
+              {open.visRide&&<>
+              <div style={{background:'#0a0f1a',border:'1px solid #1e293b',borderRadius:3,padding:'6px 8px',marginBottom:10,display:'flex',flexDirection:'column',gap:8}}>
+                <VisSuspTracks {...suspTrackProps()} parts={['hz','damp']}/>
+              </div>
+              <VisPart id="visuals.q.ride.dynamics">{visDynBody()}</VisPart>
+              </>}
+              </div></Hide>
+
+              {/* WILL IT BOTTOM OUT?: SAG vs LOAD and LANDING, both needing the ride heights. Without
+                  them the group stays, saying where to turn them on, rather than vanishing. */}
+              <Hide id="visuals.q.bottom"><div>
+              <VisQHeader title="WILL IT BOTTOM OUT?" answer={visAns.bottom} open={open.visBottom}
+                onToggle={visTog('visBottom')} pin={visPin('visBottom')}/>
+              {open.visBottom&&(sagAvail?<>
+              <VisPart id="visuals.q.bottom.sag">{visSagBody()}</VisPart>
+              <VisPart id="visuals.q.bottom.landing">{visLandingBody()}</VisPart>
+              </>:<div data-bottom-absent style={{fontSize:10,color:T_MUTED,lineHeight:1.5,padding:'0 4px',marginBottom:10}}>
+                CHECKING TRAVEL NEEDS RIDE HEIGHTS: SET CHASSIS → CG HEIGHT SOURCE TO RIDE HEIGHT.</div>)}
+              </div></Hide>
+
+              {/* IS THE TYRE FLAT ON THE ROAD? (Forza modes): camber vs roll and the range strips. */}
+              {!physMode&&<Hide id="visuals.q.tyre">{(()=>{
+                const{camberGain,rearGainMult}=camberGainOf(ch,ch.layout);
+                return(<div style={{display:'flow-root'}}>
+                  <VisQHeader title="IS THE TYRE FLAT ON THE ROAD?" answer={visAns.tyre} open={open.visTyre}
+                    onToggle={visTog('visTyre')} pin={visPin('visTyre')}/>
+                  {open.visTyre&&<div style={{background:'#0a0f1a',border:'1px solid #1e293b',borderRadius:2,padding:'6px 8px',marginBottom:4,display:'flex',flexDirection:'column',gap:8}}>
+                    <VisPart id="visuals.q.tyre.camber"><VisCamberRoll camberF={align.recCamberF} camberR={align.recCamberR}
+                      targetF={autoAlign.target.camberF} targetR={autoAlign.target.camberR}
+                      rollDeg={tune.rollDeg} gainF={camberGain} gainR={camberGain*rearGainMult}/></VisPart>
+                    <VisPart id="visuals.q.tyre.strips"><VisAlignStrips align={align} autoAlign={autoAlign} gameMode={fe.gameMode}/></VisPart>
                   </div>}
                 </div>);
-              })()}
-              </Hide>
-  </>);
+              })()}</Hide>}
+  </>);};
   const visColW=Math.min(420,Math.max(360,Math.floor(windowWidth*0.28)));
   const visualsPanel=col=>{
     const off=layoutCtx.isHidden('visuals');

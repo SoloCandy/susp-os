@@ -1748,7 +1748,7 @@ console.log('\nmirror vs app (reads index.html)');
       // The label sits on the RIDE trace, so it must be fed what the trace is: the same per-axle
       // fReb/fBmp/rReb/rBmp the chart passes measureSettle (including ROLL's scaling, which is 1 in
       // RIDE), and hidden in ROLL. JSX is not executable here, so this is checked as source text.
-      const dyn = slice("const roll=dynView==='roll';", '<Hide id="visuals.sag">');
+      const dyn = slice("const roll=dynView==='roll';", 'const visLandingBody=');
       const calls = [...dyn.matchAll(/cycleResidual\(([^)]*)\)/g)].map(m => m[1].replace(/\s/g, ''));
       assertEq('cycle residual: DYNAMICS calls it with fReb,fBmp and rReb,rBmp only', JSON.stringify(calls), JSON.stringify(['fReb,fBmp', 'rReb,rBmp']));
       assertEq('cycle residual: the trace is measureSettle(fHzV,fReb,fBmp,rHzV,rReb,rBmp,…)', /measureSettle\(fHzV,fReb,fBmp,rHzV,rReb,rBmp,/.test(dyn), true);

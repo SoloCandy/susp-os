@@ -758,14 +758,15 @@ ROLL, which has no CYCLE 2:
 
 > Each axle settling back to ride height after one bump. Strip = ±10% of the initial displacement; dashed line = settle time (last exit from the strip); ring = first ride-height crossing.
 
-LANDING (`{zone}` is `BUMP_STOP_ZONE` as a %):
+LANDING, now its own chart under WILL IT BOTTOM OUT? (`{zone}` is `BUMP_STOP_ZONE` as a %):
 
 > A landing per axle, from BUMP MODE → LANDING's drop, or outside LANDING the drop your bump catches: the first stroke is bump. Dashed line = the bump stops (top {zone}% of ride height); ring = peak compression.
 
-Inside the LANDING view, the absent note with RIDE HEIGHT → CG off, then one of two lines under the
-readouts (inside BUMP MODE → LANDING, and outside it):
+WILL IT BOTTOM OUT? with RIDE HEIGHT → CG off shows one line in place of both its charts:
 
-> LANDING needs your ride heights: set CHASSIS → CG Height Source to RIDE HEIGHT.
+> CHECKING TRAVEL NEEDS RIDE HEIGHTS: SET CHASSIS → CG HEIGHT SOURCE TO RIDE HEIGHT.
+
+Under the LANDING chart's readouts, one of two lines (inside BUMP MODE → LANDING, and outside it):
 
 > The ride-reference axle peaks on the line by design: bump ζ is the softest that catches this drop.
 

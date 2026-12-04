@@ -275,7 +275,7 @@ t('a hidden item holds exactly its fields', () => {
   eq(heldFields(['chassis.tyres'], 'pro'), { ...NONE, ch: ['tyreF', 'tyreR'] });
 });
 t('output, bar, toolbar and VISUALS parts hold nothing', () => {
-  eq(heldFields(['out.card.arb', 'out.arbF', 'bar.stack', 'tbDna', 'visuals', 'visuals.ride'], 'pro'), NONE);
+  eq(heldFields(['out.card.arb', 'out.arbF', 'bar.stack', 'tbDna', 'visuals', 'visuals.q.ride'], 'pro'), NONE);
 });
 t('a hidden section holds its PRO-only items\' extra fields only in PRO', () => {
   // springShareAuto belongs to no section's RESET, only to PRO's arb.springShare item.
@@ -339,8 +339,8 @@ t('spotCss: no spot, no stylesheet', () => {
   eq(spotCss([], ['arb']), '');
 });
 t('spotCss: lights every id and dims each focused zone, only where a spot is', () => {
-  const css = spotCss(['arb.bias', 'visuals.ride'], ['arb', 'visuals']);
-  for (const id of ['arb.bias', 'visuals.ride'])
+  const css = spotCss(['arb.bias', 'visuals.q.ride'], ['arb', 'visuals']);
+  for (const id of ['arb.bias', 'visuals.q.ride'])
     ok(css.includes(`[data-hid="${id}"]`) && css.includes(`[data-spot="${id}"]`), id);
   const dims = css.split('\n').filter(l => l.includes('opacity'));
   eq(dims.map(l => l.match(/^#zone-([\w-]+):has\(/)?.[1]), ['arb', 'visuals']);
@@ -461,7 +461,7 @@ t('junk order repairs to the default', () => {
 });
 t('pins keep sidebar controls only, once each, in order', () => {
   const r = repairLayouts({ layouts: [{ id: 'a', name: 'A',
-    pins: ['arb.bias', 'out.card.springs', 'tbDna', 'visuals.ride', 'bar.stack', 'arb', 'ghost', 'ride.ref', 'arb.bias', 3] }] }).layouts[0];
+    pins: ['arb.bias', 'out.card.springs', 'tbDna', 'visuals.q.ride', 'bar.stack', 'arb', 'ghost', 'ride.ref', 'arb.bias', 3] }] }).layouts[0];
   eq(r.pins, ['arb.bias', 'ride.ref']);
   eq(repairLayouts({ layouts: [{ id: 'a', name: 'A', pins: 'x' }] }).layouts[0].pins, []);
 });
@@ -624,12 +624,14 @@ t('layouts keep choice ids and drop unknown ones', () => {
   eq(repairLayouts({ layouts: [{ id: 'a', name: 'A', hidden: ['arb.balMode:mech', 'arb.balMode:ghost', 'ghost:mech'] }] }).layouts[0].hidden,
      ['arb.balMode:mech']);
 });
-t('every VisPart id is a three-part visuals row, and every such row is drawn', () => {
+// A part is a visuals row one segment below a group row: visuals.q.lean.split under visuals.q.lean.
+t('every VisPart id is a visuals part row (one below its group row), and every such row is drawn', () => {
   const drawn = new Set([...src.matchAll(/<VisPart id="([^"]+)"/g)].map(m => m[1]));
-  const rows = HIDE_ITEMS.filter(i => i.sec === 'visuals' && i.id.split('.').length === 3).map(i => i.id);
-  eq([...drawn].filter(id => !rows.includes(id)), [], 'drawn but not listed');
+  const vis = HIDE_ITEMS.filter(i => i.sec === 'visuals').map(i => i.id);
+  const parent = id => id.split('.').slice(0, -1).join('.');
+  const rows = vis.filter(id => parent(id) !== 'visuals' && vis.includes(parent(id)));
+  eq([...drawn].filter(id => !rows.includes(id)), [], 'drawn but not listed, or its group row is missing');
   eq(rows.filter(id => !drawn.has(id)), [], 'listed but not drawn');
-  for (const id of rows) ok(HIDE_ITEMS.some(i => i.id === id.split('.').slice(0, 2).join('.')), id + ' has no group row');
 });
 
 section('output order');
@@ -740,6 +742,25 @@ t('repairVisUI: v1 pins migrate once; v2 pins are kept as stored', () => {
   eq(repairVisUI(a), a);
   eq(repairVisUI({ v: 2, dock: false, pins: ['visRide'] }).pins, ['visRide']);
   eq(repairVisUI(null), { v: 2, dock: false, pins: [] });
+});
+
+t('every VISUALS hide id a migration produces is a known HIDE_ITEMS id', () => {
+  for (const v of Object.values(VIS_HIDE_MIGRATE)) for (const n of v) ok(HIDE_BY_ID[n], n);
+});
+t('no retired VISUALS id is still a HIDE_ITEMS id', () => {
+  for (const k of Object.keys(VIS_HIDE_MIGRATE)) ok(!HIDE_BY_ID[k], k);
+});
+t('a layout (stored or imported) holding every old VISUALS id comes back with exactly the mapped set', () => {
+  const old = Object.keys(VIS_HIDE_MIGRATE);
+  const want = [...new Set(old.flatMap(k => VIS_HIDE_MIGRATE[k]))].sort();
+  eq(repairLayouts({ layouts: [{ id: 'a', name: 'A', hidden: old }] }).layouts[0].hidden.slice().sort(), want);
+  const im = importLayouts({ layouts: [] }, { kind: 'suspos-layouts', layouts: [{ name: 'X', hidden: old }] });
+  eq(im.store.layouts[0].hidden.slice().sort(), want);
+});
+t('a hidden old group hides its parts, not the new group headers', () => {
+  const h = repairLayouts({ layouts: [{ id: 'a', name: 'A', hidden: ['visuals.ride'] }] }).layouts[0].hidden;
+  ok(!h.includes('visuals.q.lean') && !h.includes('visuals.q.ride'), 'no group id');
+  ok(h.includes('visuals.q.lean.split') && h.includes('visuals.q.ride.damp'), 'parts');
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

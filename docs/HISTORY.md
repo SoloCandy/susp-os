@@ -11,6 +11,31 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — VISUALS grouped by tuning question, with answer lines
+
+VISUALS was seven groups, one per mechanism (RIDE · ROLL · DAMPING, DYNAMICS, SAG vs LOAD,
+ALIGNMENT, LOAD TRANSFER, GRIP USE, plus DNA MATCH), opened by the sidebar section being edited.
+You saw the part you were changing (a dot moving on the ARB track), not what the change did: the
+balance and the grip it moved sat in other groups or in the balance bar, and nothing stated a
+conclusion. It is now six questions: WHICH WAY WILL IT LEAN?, WHERE IS THE GRIP GOING?, HOW DOES IT
+RIDE AND SETTLE?, WILL IT BOTTOM OUT?, IS THE TYRE FLAT ON THE ROAD?, and DNA MATCH. Each header
+states its answer (`NEUTRAL`, `ENTRY · REAR FIRST · F 12% SPARE`, `SETTLES 0.71 S`, …), read through
+a helper from the figure the chart or bar beside it already shows, so the two cannot disagree.
+Sections open the questions their controls change: ANTI-ROLL BARS opens lean and grip.
+
+Every chart moved unchanged except LANDING, which left DYNAMICS' view toggle for WILL IT BOTTOM
+OUT?, and WILL IT BOTTOM OUT? stays visible without ride heights, saying where to turn them on,
+where SAG vs LOAD used to vanish. The old groups' folded summaries went with their headers; every
+figure in them is still printed in its chart.
+
+The group and part hide ids moved to `visuals.q.*` and the old ones are retired, not reused: a
+reused `visuals.ride` would have silently changed what a saved layout hides. Layouts (stored or
+imported) map them through `migrateVisHidden` before `repairLayout` drops unknown ids, a hidden old
+group becoming its charts' new ids rather than a new group, since no new group holds the same set.
+Pins carry over once through `repairVisUI`, which marks the stored value `v: 2`: `visRide` and
+`visGrip` are both old and new keys, and without the mark a new ride pin would be mapped to lean and
+ride again on every load. The design is `docs/superpowers/specs/2026-12-04-visuals-rebuild-design.md`.
+
 ## Fixed — LOAD TRANSFER printed every imperial load about 4.9× low
 
 LOAD TRANSFER's figures are kg from `loadTransferOf`. In lb they went through `dispMass`, which
