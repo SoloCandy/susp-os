@@ -48,3 +48,32 @@ jobs:
             exit 1
           fi
           echo "All suites passed."
+
+  # GEAR.OS copies parseTyreRaw. Its tests-parity.js compares the two; running it here catches a
+  # tyre-parsing change on the SUSP.OS PR that makes it, rather than days later in gear-os.
+  gear-os-parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: susp-os
+
+      - uses: actions/checkout@v5
+        with:
+          repository: SoloCandy/gear-os
+          ref: main
+          path: gear-os
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+
+      - name: parseTyre parity with GEAR.OS
+        working-directory: gear-os
+        run: |
+          if [ ! -f tests-parity.js ]; then
+            echo "::notice::gear-os main has no tests-parity.js yet; skipping."
+            exit 0
+          fi
+          node tests-parity.js

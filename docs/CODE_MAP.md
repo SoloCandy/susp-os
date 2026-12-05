@@ -1187,9 +1187,22 @@ root, so they run from any working directory.
 **CI runs every suite** (`.github/workflows/tests.yml`) on each push to `main` and each
 pull request: it runs every `tests/*.js` file, so a new suite is picked up without editing
 the workflow, and it runs them all before failing, so one red run names every broken
-suite. The suites need only Node's own `fs` and `path`, so there is no install step. CI
-proves exactly what the suites prove and no more: it never loads the page, so a JSX error
-the suites' string slices skip, or a component that throws on render, still passes.
+suite. The suites need only Node's own `fs` and `path`, so there is no install step. The
+suites never load the page, so a JSX error their string slices skip, or a component that
+throws on render, passes them.
+
+**The browser smoke test is the exception** (`tests/browser/smoke.mjs`, run by
+`.github/workflows/smoke.yml`). It loads `index.html` in headless Chromium for every tier ×
+game on desktop and every tier on a phone, opens every sidebar section (`.stog`), and fails on a
+page error, a console error (Babel's over-500KB styling note and a font that fails to download
+excepted), a section that won't open, or `zone-output` vanishing. On desktop it also checks the
+tier's `zone-*` ids and that `zone-output` has content, and in INT and PRO opens VISUALS and every
+collapsed question group in it (a header showing ▼). A page that never renders shows its own
+load-failure screen, which the test quotes. It proves the page *renders*, not that it
+renders *correctly*. It lives under `tests/browser/` because it needs Playwright, and the
+suite loop runs every `tests/*.js` with plain Node; it needs network, since React, ReactDOM
+and Babel load from their CDNs. Run it locally with `npm install --no-save playwright && npx
+playwright install chromium`, then `node tests/browser/smoke.mjs`.
 There is **no linter, no type checker, no build step, and no git hooks.** `tests.js` tests a hand-maintained duplicate of the physics functions,
 and its final section — mirror vs app — lifts the real definitions out of
 `index.html` and fails if any mirror disagrees with its app counterpart. A tripwire

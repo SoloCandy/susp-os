@@ -8,3 +8,6 @@ BALANCE_GUIDE_PLAN.md
 GRIP_NEUTRAL_TEST_PLAN.md
 PLAN-beamng-damper-mr-offset.md
 calibration/
+
+# Playwright, installed with --no-save for tests/browser/smoke.mjs
+node_modules/
