@@ -66,7 +66,7 @@ main` and check you're not behind** — PRs land mid-session.
 
 ## Downstream: the BeamNG helper reads this file
 
-`../susp-os-beamng-helper` (an in-game BeamNG mod) generates its `solver.js` by slicing
+`../beamng-helper` (an in-game BeamNG mod) generates its `solver.js` by slicing
 `index.html` by marker string and calls the codec and pure-physics functions directly. Renaming
 those markers, renaming or re-signaturing an exported function, or changing a share-code id it
 writes breaks it. The marker list, the export list and the ids are in that project's
