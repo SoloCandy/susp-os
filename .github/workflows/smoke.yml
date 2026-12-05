@@ -30,7 +30,7 @@ jobs:
 
       - name: Install Playwright and Chromium
         run: |
-          npm install --no-save --no-audit --no-fund playwright@1
+          npm install --no-save --no-audit --no-fund playwright@1.65.2   # pinned: bump on purpose, a new Chromium can change console output
           npx playwright install --with-deps chromium
 
       - name: Run the smoke test

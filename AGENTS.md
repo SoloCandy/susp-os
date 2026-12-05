@@ -92,8 +92,9 @@ don't skip it silently. The helper's own CI checks it against `main` daily.
 
 ## Downstream: GEAR.OS shares the tyre parser
 
-`../gear-os` (the gear ratio calculator) reads tyre sizes with a copy of `parseTyreRaw`, and its
-`tests-parity.js` compares the two on every PR there and daily against this repo's `main`.
+`../gear-os` (the gear ratio calculator) reads tyre sizes with a copy of `parseTyreRaw`. Its
+`tests-parity.js` compares the two, through `parseTyre` as well; this repo's CI runs it on every
+PR here (the `gear-os-parity` job in `tests.yml`), and gear-os runs it on its own PRs.
 Changing what `parseTyreRaw` accepts or returns breaks that check: make the same change in
 GEAR.OS's `parseTyre`, or record the divergence in its `docs/KNOWN_ISSUES.md`.
 
