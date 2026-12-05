@@ -64,6 +64,15 @@ main` and check you're not behind** — PRs land mid-session.
   where the fix reached only one. `tests-docs.js` catches the structured cases;
   this habit catches the rest.
 
+## Downstream: the BeamNG helper reads this file
+
+`../beamng-helper` (an in-game BeamNG mod) generates its `solver.js` by slicing
+`index.html` by marker string and calls the codec and pure-physics functions directly. Renaming
+those markers, renaming or re-signaturing an exported function, or changing a share-code id it
+writes breaks it. The marker list, the export list and the ids are in that project's
+`CLAUDE.md` ("The SUSP.OS coupling"). After any change here, its `npm run extract && npm test`
+re-syncs and re-checks parity.
+
 ## Navigating `index.html`
 
 One file, several thousand lines, with all JS/JSX/styles inline and no build
