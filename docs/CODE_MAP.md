@@ -1193,10 +1193,12 @@ throws on render, passes them.
 
 **The browser smoke test is the exception** (`tests/browser/smoke.mjs`, run by
 `.github/workflows/smoke.yml`). It loads `index.html` in headless Chromium for every tier ×
-game on desktop and every tier on a phone, opens every sidebar section (`.stog`) and, in INT
-and PRO, VISUALS, and fails on a missing `zone-*`, a near-empty `zone-output`, a page error or a
-console error (Babel's over-500KB styling note excepted). A page that never renders shows its
-own load-failure screen, which the test quotes. It proves the page *renders*, not that it
+game on desktop and every tier on a phone, opens every sidebar section (`.stog`), and fails on a
+page error, a console error (Babel's over-500KB styling note and a font that fails to download
+excepted), a section that won't open, or `zone-output` vanishing. On desktop it also checks the
+tier's `zone-*` ids and that `zone-output` has content, and in INT and PRO opens VISUALS and every
+collapsed question group in it (a header showing ▼). A page that never renders shows its own
+load-failure screen, which the test quotes. It proves the page *renders*, not that it
 renders *correctly*. It lives under `tests/browser/` because it needs Playwright, and the
 suite loop runs every `tests/*.js` with plain Node; it needs network, since React, ReactDOM
 and Babel load from their CDNs. Run it locally with `npm install --no-save playwright && npx

@@ -31,6 +31,9 @@ const PAGE = pathToFileURL(path.join(ROOT, 'index.html')).href;
 // Console errors that are not failures. Babel logs this note through console.error on every load
 // because index.html's JSX is over its 500KB pretty-printing limit.
 const BENIGN = [/\[BABEL\] Note: The code generator has deoptimised the styling/];
+// A font that fails to download is a network blip, not a broken page. React, ReactDOM and Babel
+// failing to load are not exempt: the page then never renders, which fails on its own.
+const BENIGN_URL = /^https:\/\/fonts\.(googleapis|gstatic)\.com\//;
 
 // Zones every tier must render on desktop (docs/CODE_MAP.md, "zone-* ids").
 const COMMON = ['zone-toolbar', 'zone-output', 'zone-balance-bar', 'zone-garage'];
@@ -61,7 +64,9 @@ async function run(browser, { tier, game, viewport }) {
   const errors = [];
   page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
   page.on('console', m => {
-    if (m.type() === 'error' && !BENIGN.some(re => re.test(m.text()))) errors.push(`console.error: ${m.text()}`);
+    if (m.type() !== 'error' || BENIGN.some(re => re.test(m.text()))) return;
+    if (/^Failed to load resource/.test(m.text()) && BENIGN_URL.test(m.location().url || '')) return;
+    errors.push(`console.error: ${m.text()}`);
   });
   // Seed the stored tier and game (usePersist merges a partial fe over DEF_FE).
   await page.addInitScript(([t, g]) => {
@@ -99,15 +104,38 @@ async function run(browser, { tier, game, viewport }) {
       if (!opened) break;
       await page.waitForTimeout(30);
     }
+    // Fail rather than pass vacuously: a renamed class or a header that won't open would
+    // otherwise leave the sections unrendered and the case green.
+    const secs = await page.$$eval('.stog', els => ({
+      all: els.length,
+      closed: els.filter(e => !e.classList.contains('stog-open')).map(e => e.textContent.trim().slice(0, 20)),
+    }));
+    if (tier !== 'beginner' && secs.all === 0) problems.push('no sidebar section headers (.stog) found');
+    if (secs.closed.length) problems.push(`sections still closed: ${secs.closed.join(', ')}`);
 
     // VISUALS (INT and PRO): open it and check it rendered.
     if (tier !== 'beginner' && viewport === DESKTOP) {
-      const vis = await page.$('button:has-text("VISUALS")');
+      const vis = await page.$('button >> text=/^VISUALS$/');
       if (!vis) problems.push('no VISUALS button');
+      else if (await page.$('#zone-visuals')) problems.push('#zone-visuals was already open, so the button went untested');
       else {
         await vis.evaluate(e => e.click());
-        await page.waitForSelector('#zone-visuals', { state: 'attached', timeout: 5000 })
-          .catch(() => problems.push('VISUALS did not render #zone-visuals'));
+        const shown = await page.waitForSelector('#zone-visuals', { state: 'attached', timeout: 5000 })
+          .then(() => true, () => { problems.push('VISUALS did not render #zone-visuals'); return false; });
+        // Open every collapsed question group (its header shows ▼), so every chart renders.
+        const openOne = () => {
+          const a = [...document.querySelectorAll('#zone-visuals *')]
+            .find(e => e.children.length === 0 && e.textContent.trim() === '▼');
+          if (!a) return false;
+          a.click();
+          return true;
+        };
+        let groupsLeft = shown;
+        for (let i = 0; groupsLeft && i < 20; i++) {
+          groupsLeft = await page.evaluate(openOne);
+          if (groupsLeft) await page.waitForTimeout(50);
+        }
+        if (groupsLeft) problems.push('a VISUALS group would not open (still ▼ after 20 tries)');
       }
     }
 
