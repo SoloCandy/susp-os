@@ -554,6 +554,16 @@ check('no doc link points at a file or heading that does not exist', () => {
   return problems.length === 0 || `broken link(s): ${problems.join(', ')}`;
 });
 
+check('every doc AGENTS.md or CLAUDE.md names exists', () => {
+  // The agent guidance names docs in code spans (`docs/VISUALS.md`), not links, so the
+  // link check above can't see them. A renamed doc would send every agent to a dead file.
+  const problems = [];
+  for (const f of ['AGENTS.md', 'CLAUDE.md'])
+    for (const m of read(path.join(ROOT, f)).matchAll(/docs\/([A-Z_]+\.md)/g))
+      if (!doc[m[1]]) problems.push(`${f} → docs/${m[1]}`);
+  return problems.length === 0 || `names missing doc(s): ${[...new Set(problems)].join(', ')}`;
+});
+
 check('every docs/*.md file is linked from the README', () => {
   const missing = docFiles.filter(f => !README.includes(`docs/${f}`));
   return missing.length === 0 || `not listed in README Documentation section: ${missing.join(', ')}`;

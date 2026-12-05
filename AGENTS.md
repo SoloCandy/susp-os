@@ -9,7 +9,7 @@ solocandy.github.io/susp-os. This file is for any coding agent; `CLAUDE.md` impo
 
 ```bash
 node tests/tests-docs.js                     # docs vs code: run after any docs change
-for t in tests/*.js; do node "$t" || echo "FAILED: $t"; done   # every suite, as CI runs them
+f=0; for t in tests/*.js; do node "$t" || { echo "FAILED: $t"; f=1; }; done; [ $f = 0 ]   # every suite, as CI runs them
 ```
 
 No install step, linter, type checker or build. The suites prove the physics and the docs,
@@ -84,7 +84,9 @@ share-code id it writes breaks it. The marker list, the export list and the ids 
 project's `AGENTS.md` ("The SUSP.OS coupling"). After a change to the physics, the codec or
 those markers, run `../parity.sh --sync` from here (or `npm run extract && npm test` in the
 helper) and commit the regenerated `solver.js` there. If the helper can't follow yet, note
-the gap in its `PLAN.md`.
+the gap in its `PLAN.md`. If `../beamng-helper` isn't checked out beside this repo (a cloud
+agent, an outside contributor), say in the PR that the change touches the helper's coupling;
+don't skip it silently. The helper's own CI checks it against `main` daily.
 
 ## Navigating `index.html`
 
