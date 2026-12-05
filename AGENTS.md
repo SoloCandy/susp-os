@@ -90,6 +90,13 @@ the gap in its `PLAN.md`. If `../beamng-helper` isn't checked out beside this re
 agent, an outside contributor), say in the PR that the change touches the helper's coupling;
 don't skip it silently. The helper's own CI checks it against `main` daily.
 
+## Downstream: GEAR.OS shares the tyre parser
+
+`../gear-os` (the gear ratio calculator) reads tyre sizes with a copy of `parseTyreRaw`, and its
+`tests-parity.js` compares the two on every PR there and daily against this repo's `main`.
+Changing what `parseTyreRaw` accepts or returns breaks that check: make the same change in
+GEAR.OS's `parseTyre`, or record the divergence in its `docs/KNOWN_ISSUES.md`.
+
 ## Navigating `index.html`
 
 One file, many thousands of lines, with all JS/JSX/styles inline and no build
