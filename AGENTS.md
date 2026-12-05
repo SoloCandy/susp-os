@@ -10,12 +10,14 @@ solocandy.github.io/susp-os. This file is for any coding agent; `CLAUDE.md` impo
 ```bash
 node tests/tests-docs.js                     # docs vs code: run after any docs change
 f=0; for t in tests/*.js; do node "$t" || { echo "FAILED: $t"; f=1; }; done; [ $f = 0 ]   # every suite, as CI runs them
+node tests/browser/smoke.mjs                 # page renders in every tier and game (needs Playwright)
 ```
 
-No install step, linter, type checker or build. The suites prove the physics and the docs,
-never the rendered page: a JSX error or a component that throws still passes. A UI change
-is only verified in a browser. `docs/CODE_MAP.md`'s "Testing reality" has what each suite
-can and cannot prove.
+No linter, type checker or build. The suites prove the physics and the docs and need no
+install. The browser smoke test proves the page renders without errors in every tier and game,
+not that it renders correctly; it needs `npm install --no-save playwright && npx playwright
+install chromium` once. A UI change is still only verified by looking at it in a browser.
+`docs/CODE_MAP.md`'s "Testing reality" has what each suite can and cannot prove.
 
 ## How work lands
 

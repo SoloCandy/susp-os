@@ -1,0 +1,37 @@
+name: Browser smoke
+
+# Loads index.html in headless Chromium for every tier and game, opens every sidebar section and
+# VISUALS, and fails on a render crash, a page error or a console error. The suites in tests.yml
+# never load the page; this does. See tests/browser/smoke.mjs.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+
+      - name: Install Playwright and Chromium
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1
+          npx playwright install --with-deps chromium
+
+      - name: Run the smoke test
+        run: node tests/browser/smoke.mjs
