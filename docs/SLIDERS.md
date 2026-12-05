@@ -96,7 +96,7 @@ inside the track's ends. The slider's screen-reader value reads the number with 
 (`0.80 s, SPORT`).
 
 > Keep this in sync with `index.html` whenever a slider's range, mechanism,
-> or tier gating changes — see the note in `CLAUDE.md` about reviewing docs
+> or tier gating changes — see the note in `AGENTS.md` about reviewing docs
 > after major changes.
 
 ---

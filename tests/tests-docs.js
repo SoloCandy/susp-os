@@ -560,13 +560,13 @@ check('every docs/*.md file is linked from the README', () => {
 });
 
 check('no doc states a hardcoded line count for index.html', () => {
-  // CLAUDE.md called index.html a "~6,600-line file" while it was over 7,500 —
+  // CLAUDE.md (now AGENTS.md) called index.html a "~6,600-line file" while it was over 7,500 —
   // a stale number sitting in the very file that tells you not to leave stale
   // numbers around. Sizes drift every commit, so the rule is simply not to quote
   // one. CODE_MAP.md already bans line numbers for the same reason; this extends
   // it to counts, which look harmless and rot just as fast.
   const problems = [];
-  const sources = { 'CLAUDE.md': read(path.join(ROOT, 'CLAUDE.md')), 'README.md': README, ...doc };
+  const sources = { 'AGENTS.md': read(path.join(ROOT, 'AGENTS.md')), 'CLAUDE.md': read(path.join(ROOT, 'CLAUDE.md')), 'README.md': README, ...doc };
   for (const [file, text] of Object.entries(sources))
     for (const m of text.matchAll(/([\d][\d,]{2,})[- ]line\b/g)) {
       // Allow it only when THIS CLAUSE is explicitly about the past. A ±120-char
