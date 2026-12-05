@@ -554,19 +554,29 @@ check('no doc link points at a file or heading that does not exist', () => {
   return problems.length === 0 || `broken link(s): ${problems.join(', ')}`;
 });
 
+check('every doc AGENTS.md or CLAUDE.md names exists', () => {
+  // The agent guidance names docs in code spans (`docs/VISUALS.md`), not links, so the
+  // link check above can't see them. A renamed doc would send every agent to a dead file.
+  const problems = [];
+  for (const f of ['AGENTS.md', 'CLAUDE.md'])
+    for (const m of read(path.join(ROOT, f)).matchAll(/docs\/([A-Z_]+\.md)/g))
+      if (!doc[m[1]]) problems.push(`${f} → docs/${m[1]}`);
+  return problems.length === 0 || `names missing doc(s): ${[...new Set(problems)].join(', ')}`;
+});
+
 check('every docs/*.md file is linked from the README', () => {
   const missing = docFiles.filter(f => !README.includes(`docs/${f}`));
   return missing.length === 0 || `not listed in README Documentation section: ${missing.join(', ')}`;
 });
 
 check('no doc states a hardcoded line count for index.html', () => {
-  // CLAUDE.md called index.html a "~6,600-line file" while it was over 7,500 —
+  // CLAUDE.md (now AGENTS.md) called index.html a "~6,600-line file" while it was over 7,500 —
   // a stale number sitting in the very file that tells you not to leave stale
   // numbers around. Sizes drift every commit, so the rule is simply not to quote
   // one. CODE_MAP.md already bans line numbers for the same reason; this extends
   // it to counts, which look harmless and rot just as fast.
   const problems = [];
-  const sources = { 'CLAUDE.md': read(path.join(ROOT, 'CLAUDE.md')), 'README.md': README, ...doc };
+  const sources = { 'AGENTS.md': read(path.join(ROOT, 'AGENTS.md')), 'CLAUDE.md': read(path.join(ROOT, 'CLAUDE.md')), 'README.md': README, ...doc };
   for (const [file, text] of Object.entries(sources))
     for (const m of text.matchAll(/([\d][\d,]{2,})[- ]line\b/g)) {
       // Allow it only when THIS CLAUSE is explicitly about the past. A ±120-char
