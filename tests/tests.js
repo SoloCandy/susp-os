@@ -1121,7 +1121,7 @@ console.log('\nmirror vs app (reads index.html)');
     'resolveArbBalTarget,computeDiff,computeAlignment,rsToHz,hzToRs,flatRideRearHz,solveSpring,' +
     'solveDampRaw,solveTune,resolveFeEffective,dampRate,settleTimeFromZeta,rateToZeta,settleZetas,' +
     'balancedZetas,forceZetas,impliedZeta,DAMP_BAL_MODE_DEC,migrateDampBalMode,' +
-    'peakCompressionFactor,landingTravel,bottomGOf,hzOfBottomG,landingCatchDrop,landingBumpZeta,landingPeakOf,landingStrokeOf,landingWindowOf,landingTraceOf,computeOscillation,cycleResidual,landingRef,clampLandingPct,landingSeedPct,bumpAnchorOf,seedKeep,switchSeed,holdSeed,printSeeded,printedTuneKey,springUnit,holdHzMult,hzStopDir,settleRefHz,LANDING_PCT_MIN,LANDING_PCT_MAX,LANDING_ZETA_MIN,LANDING_ZETA_MAX,' +
+    'peakCompressionFactor,landingTravel,bottomGOf,hzOfBottomG,sagLinesOf,landingCatchDrop,landingBumpZeta,landingPeakOf,landingStrokeOf,landingWindowOf,landingTraceOf,computeOscillation,cycleResidual,landingRef,clampLandingPct,landingSeedPct,bumpAnchorOf,seedKeep,switchSeed,holdSeed,printSeeded,printedTuneKey,springUnit,holdHzMult,hzStopDir,settleRefHz,LANDING_PCT_MIN,LANDING_PCT_MAX,LANDING_ZETA_MIN,LANDING_ZETA_MAX,' +
     'BUMP_STOP_ZONE,floorDampPair,splitDampZetas,catchZetas,casterSteerCamber,CASTER_REF_STEER,' +
     'recommendedCenterOf,exitSplitOf,phaseRsOf,phaseTermsAt,EXIT_G,massText,landingDropOf,landingAxesOf,landingTicksOf,mixHex,splitFR,hasRideHeights,travelModesOf,RH_LEGACY_F,RH_LEGACY_R,ownBumpBalMode,cgEstMmOf,damperMetrics};'
   )();
@@ -1752,6 +1752,24 @@ console.log('\nmirror vs app (reads index.html)');
           const k = A.printedTuneKey(ch, A.solveTune(ch, A.resolveFeEffective(ch, fe), fe.gameMode).tune, fe.gameMode, su(fe.gameMode));
           return k.split('|').slice(0, 2).join('|') !== r.key.split('|').slice(0, 2).join('|'); });
       assertEq('static model: SHARED split unchanged by the model (golden springs)', bad.map(r => r.note).join(', '), '');
+      // SAG vs LOAD's lines (sagLinesOf): compression from rest. The vertical line leaves 0 at 1 g
+      // with slope sag₁g per g and meets the ride height at bottomGOf; the outside-wheel line leaves 0
+      // at 0 g lateral with slope φ·track/2 and meets it at rh/(φ·track/2).
+      {
+        const chS = { ...A.DEF_CH, rideHeightF: 0.13, rideHeightR: 0.12, trackF: 1.6, trackR: 1.5 };
+        const tS = { fHz: 1.75, rHz: 2.1, rollDeg: 1.2 };
+        const L = A.sagLinesOf(tS, chS), phi = 1.2 * Math.PI / 180;
+        const sag = hz => 9.81 / Math.pow(2 * Math.PI * hz, 2);
+        assert('sag lines: front 1 g sag', L.F.sag, sag(1.75), 1e-12);
+        assert('sag lines: front bottoms at bottomGOf', L.F.gBottom, A.bottomGOf(1.75, 0.13), 1e-12);
+        assert('sag lines: rear bottoms at bottomGOf', L.R.gBottom, A.bottomGOf(2.1, 0.12), 1e-12);
+        assert('sag lines: vertical line is 0 at 1 g', L.F.at(1), 0, 1e-12);
+        assert('sag lines: vertical line meets ride height at gBottom', L.F.at(L.F.gBottom), 0.13, 1e-12);
+        assert('sag lines: outside slope is φ·track/2', L.R.dSag, phi * 1.5 / 2, 1e-12);
+        assert('sag lines: outside line is 0 at 0 g', L.R.outAt(0), 0, 1e-12);
+        assert('sag lines: outside bottoms at rh/(φ·track/2)', L.F.gBottomOut, 0.13 / (phi * 1.6 / 2), 1e-12);
+        assertEq('sag lines: no roll → outside never bottoms', A.sagLinesOf({ ...tS, rollDeg: 0 }, chS).F.gBottomOut, Infinity);
+      }
     }
     // DYNAMICS → LANDING view. Its peak is the verdict (the bump-stop line is 1), so the drawn
     // trace has to top out where the LANDING solve says, across stiff short strokes too, where

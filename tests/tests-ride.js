@@ -362,5 +362,21 @@ t('FeelSlider steps through wheelStepOf, and the BOTTOM G\'s mirror reads the st
     [true, false, false, false], 'cgEstWrites'));
 }
 
+console.log('\n── static travel model: every reader takes bottom-out and travel from one place ──');
+t('no inline bottom-g formula is left (every reader calls bottomGOf / hzOfBottomG)', () => {
+  const hits = src.split('\n').map((l, i) => [i + 1, l]).filter(([, l]) => /9810/.test(l));
+  if (hits.length) throw new Error(hits.map(([n, l]) => `${n}: ${l.trim().slice(0, 100)}`).join('\n       '));
+});
+t('SAG IN BUMP STOPS is gone: a set ride height always leaves travel', () => {
+  if (/SAG IN BUMP STOPS/.test(src)) throw new Error('still in index.html');
+});
+t('shortAxles has no "no travel" cause', () => {
+  if (/static sag already uses its ride height/.test(src)) throw new Error('still in index.html');
+});
+t('the SAG vs LOAD chart draws from sagLinesOf', () => {
+  const i = src.indexOf('const visSagBody='), body = src.slice(i, src.indexOf('const visLoadBody=', i));
+  if (!/sagLinesOf\(tune,ch\)/.test(body)) throw new Error('visSagBody does not read sagLinesOf(tune,ch)');
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

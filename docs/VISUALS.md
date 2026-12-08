@@ -103,7 +103,7 @@ about four words and a figure; amber when the group has a warning.
 | lean | the balance bar's MID headline figure, `hbVal` (`visLeanAnswer`, through `balWord`) | `NEUTRAL`, or PUSH / LOOSE (STRONG past the strong band) and the figure: `LOOSE +1.2%` in PRO, `PUSH −4 PTS` in INT | never |
 | grip | `gripUseOf` at the group's phase (`visGripAnswer`) | `{PHASE} · EVEN` when the axle with grip to spare has under 2% of it, else `{PHASE} · FRONT FIRST · R 12% SPARE` | an inner wheel lifts |
 | ride | the DYNAMICS RIDE trace's settle (`measureSettle`, `visRideAnswer`) | `SETTLES 0.71 S`, the slower axle; `>4.00 S` when one runs past the window | bump crosses above rebound (`dampZetasOf`, the DAMPERS table's 0.5-point margin), adding `· BUMP > REB` |
-| bottom | SAG's risk (`sagRatioOf`, `sagRiskOf`) and the LANDING peaks (`landingDropOf`, `landingAxesOf`), worst first (`visBottomAnswer`) | `F BOTTOMS`, `LANDING INTO STOPS` (a peak rounding past 100%, or sag already in the stops), `R HIGH RISK`, `F MED RISK`, `LOW RISK`; the worse axle, front on a tie; `NEEDS RIDE HEIGHT` without ride heights | BOTTOMS, LANDING, HIGH |
+| bottom | SAG's risk (`bottomGOf`, `bottomRiskOf`) and the LANDING peaks (`landingDropOf`, `landingAxesOf`), worst first (`visBottomAnswer`) | `F BOTTOMS`, `LANDING INTO STOPS` (a peak rounding past 100%), `R HIGH RISK`, `F MED RISK`, `LOW RISK`; the axle with the lower bottom-out g, front on a tie; `NEEDS RIDE HEIGHT` without ride heights | BOTTOMS, LANDING, HIGH |
 | tyre | CAMBER vs ROLL's `dyn` figures against `computeAlignment`'s target (`visTyreAnswer`) | `ON TARGET` within 0.25° on both axles, else the worse, `F 0.6° OFF` | any `align.limit` value |
 
 **Colours.** Front is blue and rear is orange throughout. The ROLL SPLIT and the
@@ -432,7 +432,7 @@ saying so, and its answer reads `NEEDS RIDE HEIGHT`.
 
 ### SAG vs LOAD
 
-Suspension compression against load, per axle, with the ride height as the
+Suspension compression from rest against load, per axle (`sagLinesOf`), with the ride height as the
 bottom-out line (`visSagBody`, part `visuals.q.bottom.sag`). It draws only when both ride heights are
 entered (`hasRideHeights(ch)`), whatever the CG Height Source; it reads no tyre size, so none is needed (it once also
 required both to parse, inherited from the ride-height CG estimate it arrived with). The model is in
@@ -440,32 +440,34 @@ required both to parse, inherited from the ride-height CG estimate it arrived wi
 
 - **Inputs:** `tune.fHz`/`rHz`, `ch.rideHeightF`/`R`, `tune.rollDeg` and `ch.trackF`/`R`.
 - **Title row:** `F {risk} · R {risk}`, the letter in the axle's colour and the risk in its own:
-  LOW `C_GOOD`, MED `C_CAUTION`, HIGH `C_WARN`, BOTTOMED `C_ERR`. Risk is `sag_1g / rideHeight`
-  (`sagRatioOf`): LOW below 0.5, MED from 0.5, HIGH from 0.8, BOTTOMED from 1.0 (`sagRiskOf`).
+  LOW `C_GOOD`, MED `C_CAUTION`, HIGH `C_WARN`, BOTTOMED `C_ERR`. Risk rates the axle's
+  bottom-out g (`bottomGOf`, `bottomRiskOf`): BOTTOMED at 1 g or below (on the stops at rest,
+  which a set ride height never is), HIGH below 1.5 g, MED below 2.0 g, LOW from 2.0 g.
 - **X axis:** load in g, from 0 to `gMax`. `gMax` is the largest bottom-out g on the
-  chart plus 25%, at least 1 and at most 6, so a bottom-out point is always on
-  screen when there is one within 6 g. Integer ticks.
-- **Y axis:** compression, from 0 to 8% above the tallest thing drawn. The top
+  chart plus 25%, at least 2 and at most 6, so a bottom-out point is always on
+  screen when there is one within 6 g. It starts at 0 so the outside-wheel line, which
+  starts at 0 g lateral, fits. Integer ticks.
+- **Y axis:** compression from rest, from 0 to 8% above the taller ride height. The top
   label is in cm or in, following the length unit.
 
 | Mark | Meaning |
 |---|---|
 | dashed horizontal line | the axle's ride height: compression past it is bottoming |
 | lightly shaded strip under it | the top 12% of travel (`BUMP_STOP_ZONE`), a bump-stop reminder: real springs go progressive here, and the lines are linear. BUMP MODE → LANDING catches drops below it |
-| solid diagonal from the origin | compression under uniform vertical load, `n × sag_1g` |
-| hollow ring on it at 1 g | the static operating point |
-| filled dot on the ride-height line | vertical bottom-out, `rideHeight / sag_1g` |
-| short-dashed diagonal from `sag_1g` | the **outside** wheel in a corner: static sag plus the body roll's spring compression per g, `rollDeg × track / 2` |
+| solid line from 0 at 1 g | compression from rest under uniform vertical load, `(n − 1) × sag_1g` |
+| hollow ring at 0, 1 g | rest: the static operating point, where the car sits at its ride height |
+| filled dot on the ride-height line | vertical bottom-out, `1 + rideHeight / sag_1g` (`bottomGOf`) |
+| short-dashed line from the origin | the **outside** wheel in a corner: the body roll's spring compression per g lateral, `rollDeg × track / 2`, from 0 at 0 g |
 | hollow ring on the ride-height line | where that outside-wheel line bottoms |
 
-The left edge carries only `0` and the length unit. Each axle's ride height and 1 g sag print
+The left edge carries only `0` and the length unit. Each axle's ride height and static sag (the solid line's rise per g) print
 under the chart instead (`F ride … · sag … in`), as text that wraps: four values in the margin
 collided, front beside rear (`5.124.72`) and the tallest ride height under the axis label.
 
 Readouts per axle: `bottoms ≈Xg` (or `no bottom ≤gMax g`) for the vertical line, and
 `outside ≈Xg lat` (or `outside: no bottom`) for the cornering line. The two are g of
-different things, vertical load and cornering, so either can come first: the outside line
-starts from static sag but climbs only the roll's `φ·track/2` per g.
+different things, vertical load and cornering, so either can come first. On the default car
+the vertical one comes first: about 2.6 g at the front, against about 4.9 g lateral outside.
 
 Braking load transfer and bump loads are not modelled by either line. Treat HIGH,
 BOTTOMED and every bottom-out figure as a prompt to check, not a certainty.
@@ -521,17 +523,16 @@ bump stops.
 
 | Mark | Meaning |
 |---|---|
-| dashed line in the axle's colour, labelled `F BUMP STOPS` / `R BUMP STOPS` (the letter in the axle's colour, the words amber), faint amber above it | that axle's bump stops, at its own travel (`landingTravel`: ride height less the top `BUMP_STOP_ZONE`, less static sag): the axle's verdict line. The label sits under its line, or above it when the line is too close to REST for the label to clear it. Two lines closer than a label share one label, `F R BUMP STOPS`, placed for the lower |
+| dashed line in the axle's colour, labelled `F BUMP STOPS` / `R BUMP STOPS` (the letter in the axle's colour, the words amber), faint amber above it | that axle's bump stops, at its own travel from rest (`landingTravel`: ride height less the top `BUMP_STOP_ZONE`): the axle's verdict line. The label sits under its line, or above it when the line is too close to REST for the label to clear it. Two lines closer than a label share one label, `F R BUMP STOPS`, placed for the lower |
 | line at 0, labelled REST in the gutter | the car at rest on its springs |
 | gutter numbers, faint guides | compression in the length unit |
 | blue / orange trace | front / rear compression after touchdown |
 | ring | the axle's peak compression; amber when past its line |
 
 Readouts per axle: `F peak 1.3 in of 1.9 in · 68%`, the peak and that axle's travel as lengths,
-then the % (amber, with `⚠ INTO BUMP STOPS`, once it rounds past 100%), or `⚠ SAG IN BUMP STOPS`
-and no trace when static sag already uses the travel up (`landingPeakOf` is null). Then
-`TRAVEL = ride height − 12% − sag · sag F … · R …`, the model's static sag per axle as a length,
-so what sets each line is on screen. Then `DROP p% of {front / rear / average} ride height · length`,
+then the % (amber, with `⚠ INTO BUMP STOPS`, once it rounds past 100%). Then
+`TRAVEL = ride height − 12%, from rest`, so what sets each line is on screen: static sag is
+already spent at rest, so it takes nothing off. Then `DROP p% of {front / rear / average} ride height · length`,
 then one muted line. Inside BUMP MODE → LANDING it says the reference axle peaks on the line by
 design. Outside it, it says the drop is the one the bump catches on the RIDE REF. axle, what LANDING
 would open on. Neither
