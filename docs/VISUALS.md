@@ -436,7 +436,7 @@ Suspension compression against load, per axle, with the ride height as the
 bottom-out line (`visSagBody`, part `visuals.q.bottom.sag`). It draws only when both ride heights are
 entered (`hasRideHeights(ch)`), whatever the CG Height Source; it reads no tyre size, so none is needed (it once also
 required both to parse, inherited from the ride-height CG estimate it arrived with). The model is in
-[PHYSICS.md](PHYSICS.md#natural-sag-and-bottoming-risk-ride-height-chassis-toggle).
+[PHYSICS.md](PHYSICS.md#natural-sag-and-bottoming-risk-sag-vs-load).
 
 - **Inputs:** `tune.fHz`/`rHz`, `ch.rideHeightF`/`R`, `tune.rollDeg` and `ch.trackF`/`R`.
 - **Title row:** `F {risk} · R {risk}`, the letter in the axle's colour and the risk in its own:

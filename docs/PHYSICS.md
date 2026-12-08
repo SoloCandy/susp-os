@@ -1106,10 +1106,13 @@ frequency (dispatch lives in `feelToPhysics`):
   rearHz  = avgHz * sqrt(rhAvg_mm / rhR_mm)
   ```
 
-  Substituting back into `bottomG = rideHeight_mm·(2π·hz)²/9810` collapses
-  both axles' g to `rhAvg_mm·(2π·avgHz)²/9810` — exactly the value the Avg
+  Substituting back into `bottomGOf(hz, rh) = 1 + rh·(2π·hz)²/9.81` collapses
+  both axles' g to `bottomGOf(avgHz, rhAvg)` — exactly the value the Avg
   Bottom-Out slider already shows — so the slider target *is* the shared
-  bottom-out g, not just an average of two different numbers. Clamped to
+  bottom-out g, not just an average of two different numbers. The split
+  needs only `rh·ωn²` equal on both axles, so it is the same whether
+  bottom-out is measured from rest (`1 + …`, today) or from the unloaded
+  spring (before the static model). Clamped to
   `HZ_MIN`/`HZ_MAX` per axle same as the other modes.
 - **CO-SOLVE** (PRO only — the branch in `feelToPhysics`, plus the main
   solve in `computeTune`) — solves rear Hz *and* ARB split together, with
@@ -1560,37 +1563,52 @@ formulas the retired dials' ghost rings used, carried over unchanged.
 
 ---
 
-## Natural sag and bottoming risk (ride-height CHASSIS toggle)
+## Natural sag and bottoming risk (SAG vs LOAD)
 
 ```js
-sag_mm = 9810 / (2π * hz)²   // per axle, using tune.fHz / tune.rHz
+sag_1g      = 9.81 / (2π·hz)²          // m, per axle, using tune.fHz / tune.rHz
+compression = (n − 1) · sag_1g          // from rest, at vertical load n g
+bottomGOf   = 1 + rideHeight / sag_1g   // the n where compression reaches the ride height
 ```
 
 Static suspension compression under the car's own weight is a direct
 function of natural frequency alone — mass cancels out of the classic
 `f = (1/2π)√(g/δ)` relation, leaving `δ = g/(2πf)²`. Softer springs (lower
 Hz) sag more; no separate spring-rate solve is needed since `solveSpring`
-already folds mass into Hz. Since compression scales linearly with vertical
-wheel load (mass cancels out the same way at any load factor, not just 1g),
-sag at load factor `n` is simply `n × sag_1g` — a straight line through the
-origin. This feeds the SAG vs LOAD chart under VISUALS' WILL IT BOTTOM OUT? (INT/PRO mode,
-with both ride heights entered, whatever the CG Height Source; see [VISUALS.md](VISUALS.md#sag-vs-load)): an inline SVG plotting each axle's compression line
-against load (g) on the x-axis, with a dashed reference line at that axle's
-entered ride height — where the diagonal crosses the dashed line is the
-load (in g) at which that axle bottoms out, also given as a plain number
-and an at-a-glance LOW/MED/HIGH/BOTTOMED badge (`sag_1g/rideHeight`: <0.5
-LOW, <0.8 MED, <1.0 HIGH, ≥1.0 BOTTOMED). A hollow ring on the main
-diagonal marks the static 1g operating point (`g=1`).
+already folds mass into Hz. Compression scales linearly with vertical wheel
+load (mass cancels the same way at any load factor), so at load factor `n` the
+spring sits `n × sag_1g` from unloaded.
 
-The main diagonal is still uniform-vertical-load-only — it does not include
+**Ride height is the car at rest**, as the game shows it, so it is the travel
+left *after* static sag. Further load only adds `(n − 1)·sag_1g`, and an axle
+bottoms at `n = 1 + rh/sag_1g` (`bottomGOf(hz, rh)`, beside `landingTravel`
+in `index.html`, the one place every reader takes it from). Earlier versions
+bottomed an axle when *total* sag from the unloaded spring reached the ride
+height (`rh/sag_1g`), counting static sag twice: the default Horizon car's
+front bottomed at 1.6 g instead of 2.6 g, and a soft car sitting at its own
+ride height could be graded BOTTOMED. Stored BOTTOM G's and LANDING targets
+from then convert so no saved tune moves ([CODEC.md](CODEC.md),
+[PERSISTENCE.md](PERSISTENCE.md)).
+
+This feeds the SAG vs LOAD chart under VISUALS' WILL IT BOTTOM OUT? (INT/PRO mode,
+with both ride heights entered, whatever the CG Height Source; see [VISUALS.md](VISUALS.md#sag-vs-load)): an inline SVG plotting each axle's compression from rest
+against load (g) on the x-axis, starting at 1 g, with a dashed reference line at that axle's
+entered ride height — where the line crosses the dashed one is the
+load (in g) at which that axle bottoms out, also given as a plain number
+and an at-a-glance badge (`bottomRiskOf`, on that g: ≤ 1 BOTTOMED, < 1.5 HIGH,
+< 2.0 MED, otherwise LOW). BOTTOMED at or below 1 g is a car already on its
+stops at rest, which a set ride height never is.
+
+The main line is still uniform-vertical-load-only — it does not include
 dynamic load transfer from cornering or braking, or bump loads. The chart
-now adds a second, fainter dashed line per axle that folds in *cornering*:
+adds a second, fainter dashed line per axle that folds in *cornering*:
 the outside wheel's extra spring compression as the body rolls.
 
 ```js
-φ = tune.rollDeg · π/180                                 // body roll per g (rad), the tune's own
-dSag_mm = φ · track / 2 · 1000                           // outside wheel's rise into the body, per g
-outside_line(g) = sag_1g + dSag_mm * g                  // starts at static sag, not the origin
+φ = tune.rollDeg · π/180                       // body roll per g (rad), the tune's own
+dSag = φ · track / 2                           // outside wheel's rise into the body, per g lateral
+outside_line(g) = dSag · g                     // from rest: 0 at 0 g lateral
+outside bottoms at rideHeight / dSag           // g lateral
 ```
 
 The body rolls about the roll axis, so the outside wheel moves `φ·track/2` into
@@ -1601,18 +1619,17 @@ lateral load transfer (`latLoadTransfer`'s `dW`) by the spring-only wheel rate,
 but two parts of `dW` never pass through the spring: the bar's share of the
 elastic transfer, and the geometric share that goes through the roll centre.
 That read the line too steep — 43 mm per g where roll gives 26 mm at the
-default car's front, `outside ≈1.1g` for about 1.85 g. `rollDeg` already comes
+default car's front. `rollDeg` already comes
 from the solved spring and bar stiffnesses, so the line still follows the
 tune's roll stiffness, and both axles share one roll angle, as a rigid body
-does; they differ by track and by how much travel static sag has left.
+does; they differ by track and by ride height.
 
 Its own hollow-ring marker and "outside ≈Ng lat" readout show the lateral g at
 which the outside wheel bottoms from roll alone, independent of the vertical-g
-bottom-out on the main diagonal. The two answer different questions (g of
-cornering against g of vertical load), so neither is expected to come first:
-the outside line starts from static sag, but per g it climbs only `φ·track/2`,
-less than a full static sag on most cars. On the default car the vertical one
-comes first (front 1.6 g, outside 1.85 g lateral).
+bottom-out on the main line. The two answer different questions (g of
+cornering against g of vertical load), so neither is expected to come first.
+On the default car (ride heights 130/120 mm) the vertical one comes first:
+front 2.6 g vertical, outside about 4.9 g lateral.
 
 The top 12% of each axle's dashed ride-height line (`BUMP_STOP_ZONE`) is
 shaded as a "bump stop zone" reminder — a real spring goes progressive well
@@ -1625,8 +1642,7 @@ Braking-induced (longitudinal) load transfer and dynamic bump loads are
 still not modeled by either line — treat HIGH/BOTTOMED, and any bottom-out
 g figure here, as a prompt to double-check, not a certainty. See the
 Calibration constants section above and [KNOWN_ISSUES.md](KNOWN_ISSUES.md)
-for the same caveat as it applies to the CG-height estimate this toggle
-also drives.
+for the same caveat as it applies to the CG-height estimate.
 
 ### BOTTOM G's stiffness mode
 
@@ -1634,12 +1650,11 @@ The INT/PRO RIDE panel's Ride Stiffness slider can also be driven in the
 other direction — set a target vertical-g bottom-out and back-solve the Hz
 that produces it — via a HZ / BOTTOM G's mode toggle next to RIDE REF.
 (`index.html`, RIDE panel IIFE; BOTTOM G's is greyed until both ride heights are entered). It
-inverts the same `sag_mm` formula above for whichever axle RIDE REF.
-currently anchors:
+inverts `bottomGOf` above for whichever axle RIDE REF. currently anchors:
 
 ```js
-bottomG = rideHeight_mm * (2π*hz)² / 9810        // forward, same as sag_1g/rideHeight above (inverted)
-hz      = √(9810 * bottomG / rideHeight_mm) / 2π  // inverse — what the slider solves for
+bottomG = bottomGOf(hz, rh)   = 1 + rh·(2π·hz)²/9.81       // forward, the SAG vs LOAD crossing
+hz      = hzOfBottomG(g, rh)  = √(9.81·(g − 1)/rh) / 2π     // inverse — what the slider solves for
 ```
 
 The slider's own min/max in g-space are just this formula evaluated at
@@ -1654,7 +1669,7 @@ above. That Ride Balance mode only surfaces here, since it needs a per-axle bott
 g to equalise rather than a Hz ratio to hold.
 
 Unlike RIDE REF., this is **not** a display-only toggle — `fe.rideStiffMode`
-and the target `fe.rideBottomG` are real persisted fields (codec ids 63/64;
+and the target `fe.rideBottomG` are real persisted fields (codec ids 63/123;
 see [CODEC.md](CODEC.md)), because the target is meant to survive being
 applied to a different chassis: copying a build/share-code tuned in BOTTOM
 G's mode onto a chassis with a different ride height re-solves Hz to hit the
@@ -1783,18 +1798,25 @@ it bottoms; this one asks how big a hit it absorbs. Same sag model, same
 ride heights, same RIDE REF. axle.
 
 ```js
-travel    = rideHeight·(1 − 0.12) - 9.81/ωn²       // clear of the bump-stop zone, less 1g sag
+travel    = rideHeight·(1 − 0.12)                 // from rest, clear of the bump-stop zone
 V         = √(2·9.81·drop)                        // landing speed
 peak      = (V/ωn) · peakCompressionFactor(ζ)     // max compression after the hit
 solve     : peak = travel  →  factor = travel·ωn/V  →  bisect ζ in 10..115
 ```
 
-Why a percentage: with `drop = p·rh` and `bottomG B = rh·ωn²/9.81`, the solve
+Why a percentage: with `drop = p·rh` and `B = rh·ωn²/9.81` (`bottomGOf − 1`), the solve
 condition reduces to
 
 ```js
-factor(ζ) ≤ (0.88·B − 1) / √(2·p·B)
+factor(ζ) ≤ 0.88 · √(B / (2·p))
 ```
+
+Travel is measured from rest: static sag is already spent when the car sits
+at its ride height, and the landing compresses from there. Earlier versions
+took the 1 g sag off the travel as well (`0.88·rh − 9.81/ωn²`), counting it
+twice: the default car's front caught drops with 1.3 in of travel instead of
+4.5 in. Old LANDING targets convert so the solved bump stays put
+([CODEC.md](CODEC.md)).
 
 The 0.12 is `BUMP_STOP_ZONE`, the band the SAG chart shades: a drop is
 caught when it stops short of the bump stops, not when it stops short of
@@ -1827,10 +1849,8 @@ solve reports instead of pretending:
   says FLOOR).
 - When even **115%** bottoms it pins there and returns `reachable:false`.
   The readout says `⚠ MAX …%`, the biggest % that can be caught
-  (`(0.88B−1)²/(2B·0.33²)`, so about 410% at 3 g), and the output's landing warning repeats it
-  with the length. When static sag already reaches the bump-stop zone
-  (bottom g ≤ 1/0.88 ≈ 1.14), nothing catches anything, and the readout
-  says `⚠ SAG IN BUMP STOPS`.
+  (`0.88²·B/(2·0.33²)`, so about 710% at 3 g bottom-out, past the 600% the
+  slider allows), and the output's landing warning repeats it with the length.
 
 The solve runs on the RIDE REF. axle's Hz and ride height (`landingRef`; for
 SHARED, the average of both), exactly as SETTLE TIME back-solves on that
@@ -1841,11 +1861,11 @@ whenever both ride heights are entered, since it needs real ones; under
 BUMP RATIO and INDEPENDENT it is a reading with no target) shows `landingCatchDrop` for each axle's *final* bump ζ (after the split
 and the click snap) on that axle's own Hz and ride height, as a % of the
 reference ride height the target uses (lengths in the tooltip), and under LANDING
-turns amber when an axle falls short. The output panel uses the same test (catch under 99% of the drop): that axle's Bump row reads `⚠ SHORT`, and the landing warning names each short axle with its cause: no travel at rest, bump ζ pinned at 115%, or a split that gave it less than the drop needs (only the reference axle is solved for it, unless EQUAL CATCH, where Bump Bias can ask an axle to catch less). The row's tooltip gives peak bump force per
+turns amber when an axle falls short. The output panel uses the same test (catch under 99% of the drop): that axle's Bump row reads `⚠ SHORT`, and the landing warning names each short axle with its cause: bump ζ pinned at 115%, or a split that gave it less than the drop needs (only the reference axle is solved for it, unless EQUAL CATCH, where Bump Bias can ask an axle to catch less). The row's tooltip gives peak bump force per
 corner at the target drop, `c·V = 2·m·ωn·ζ·V`, in model kN rather than game
 clicks.
 
-Like `rideBottomG`, the drop is a stored target (codec id 84): load a
+Like `rideBottomG`, the drop is a stored target (codec id 124): load a
 LANDING build onto a different chassis and bump ζ re-solves to catch the
 same % of that chassis's ride height. The solve reads `ch.rideHeightF/R` regardless of the RIDE
 HEIGHT → CG toggle, as BOTTOM G's does. The LANDING button is offered only

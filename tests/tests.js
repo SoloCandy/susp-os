@@ -1121,7 +1121,7 @@ console.log('\nmirror vs app (reads index.html)');
     'resolveArbBalTarget,computeDiff,computeAlignment,rsToHz,hzToRs,flatRideRearHz,solveSpring,' +
     'solveDampRaw,solveTune,resolveFeEffective,dampRate,settleTimeFromZeta,rateToZeta,settleZetas,' +
     'balancedZetas,forceZetas,impliedZeta,DAMP_BAL_MODE_DEC,migrateDampBalMode,' +
-    'peakCompressionFactor,landingTravel,landingCatchDrop,landingBumpZeta,landingPeakOf,landingStrokeOf,landingWindowOf,landingTraceOf,computeOscillation,cycleResidual,landingRef,clampLandingPct,landingSeedPct,bumpAnchorOf,seedKeep,switchSeed,holdSeed,printSeeded,printedTuneKey,springUnit,holdHzMult,hzStopDir,settleRefHz,LANDING_PCT_MIN,LANDING_PCT_MAX,LANDING_ZETA_MIN,LANDING_ZETA_MAX,' +
+    'peakCompressionFactor,landingTravel,bottomGOf,hzOfBottomG,landingCatchDrop,landingBumpZeta,landingPeakOf,landingStrokeOf,landingWindowOf,landingTraceOf,computeOscillation,cycleResidual,landingRef,clampLandingPct,landingSeedPct,bumpAnchorOf,seedKeep,switchSeed,holdSeed,printSeeded,printedTuneKey,springUnit,holdHzMult,hzStopDir,settleRefHz,LANDING_PCT_MIN,LANDING_PCT_MAX,LANDING_ZETA_MIN,LANDING_ZETA_MAX,' +
     'BUMP_STOP_ZONE,floorDampPair,splitDampZetas,catchZetas,casterSteerCamber,CASTER_REF_STEER,' +
     'recommendedCenterOf,exitSplitOf,phaseRsOf,phaseTermsAt,EXIT_G,massText,landingDropOf,landingAxesOf,landingTicksOf,mixHex,splitFR,hasRideHeights,travelModesOf,RH_LEGACY_F,RH_LEGACY_R,ownBumpBalMode,cgEstMmOf,damperMetrics};'
   )();
@@ -1210,7 +1210,7 @@ console.log('\nmirror vs app (reads index.html)');
       slice('// ── colour meanings ──', 'const KG_TO_LB=') + '\n' +
       slice('// ── VISUALS: answer lines ──', '// ── VISUALS: ride · roll · damping tracks ──') + '\n' +
       slice('const PHASE_NEUTRAL=', 'const PhaseHeadline=') +
-      '\nreturn{visLeanAnswer,visGripAnswer,visRideAnswer,sagRatioOf,sagRiskOf,visBottomAnswer,visTyreAnswer,visDnaAnswer};'
+      '\nreturn{visLeanAnswer,visGripAnswer,visRideAnswer,bottomRiskOf,visBottomAnswer,visTyreAnswer,visDnaAnswer};'
     )();
     const ans = (name, a, text, warn) => {
       assertEq(`answer: ${name} text`, a.text, text);
@@ -1227,18 +1227,20 @@ console.log('\nmirror vs app (reads index.html)');
     ans('ride slower axle', V.visRideAnswer(0.62, 0.714, 1.5, false), 'SETTLES 0.71 S', false);
     ans('ride past window, crossed', V.visRideAnswer(null, 0.5, 4, true), 'SETTLES >4.00 S · BUMP > REB', true);
     ans('bottom without ride height', V.visBottomAnswer({ rh: false }), 'NEEDS RIDE HEIGHT', false);
-    ans('bottom bottoms', V.visBottomAnswer({ rh: true, ratioF: 0.3, ratioR: 1.02, peakF: 0.5, peakR: 0.5 }), 'R BOTTOMS', true);
-    ans('bottom landing, sag in stops', V.visBottomAnswer({ rh: true, ratioF: 0.3, ratioR: 0.3, peakF: null, peakR: 0.5 }), 'LANDING INTO STOPS', true);
-    ans('bottom med, tie names front', V.visBottomAnswer({ rh: true, ratioF: 0.6, ratioR: 0.6, peakF: 0.9, peakR: 0.9 }), 'F MED RISK', false);
-    ans('bottom low, peak rounds to 100', V.visBottomAnswer({ rh: true, ratioF: 0.2, ratioR: 0.3, peakF: 0.9, peakR: 1.004 }), 'LOW RISK', false);
+    ans('bottom bottoms', V.visBottomAnswer({ rh: true, gF: 2.6, gR: 0.98, peakF: 0.5, peakR: 0.5 }), 'R BOTTOMS', true);
+    ans('bottom landing into stops', V.visBottomAnswer({ rh: true, gF: 2.6, gR: 2.6, peakF: 1.02, peakR: 0.5 }), 'LANDING INTO STOPS', true);
+    ans('bottom med, tie names front', V.visBottomAnswer({ rh: true, gF: 1.7, gR: 1.7, peakF: 0.9, peakR: 0.9 }), 'F MED RISK', false);
+    ans('bottom high, lower g names its axle', V.visBottomAnswer({ rh: true, gF: 2.2, gR: 1.3, peakF: 0.9, peakR: 0.9 }), 'R HIGH RISK', true);
+    ans('bottom low, peak rounds to 100', V.visBottomAnswer({ rh: true, gF: 2.6, gR: 3.1, peakF: 0.9, peakR: 1.004 }), 'LOW RISK', false);
     ans('tyre rear off', V.visTyreAnswer(-2.1, -1.5, -2.0, -1.8, false), 'R 0.3° OFF', false);
     ans('tyre on target at a limit', V.visTyreAnswer(-2.0, -1.6, -2.0, -1.8, true), 'ON TARGET', true);
     ans('dna two changed', V.visDnaAnswer([{ drift: false }, { drift: true }, { drift: true }]), '2 CHANGED', true);
     ans('dna all match', V.visDnaAnswer([{ drift: false }]), 'ALL MATCH', false);
-    assert('answer: sagRatioOf(2 Hz, 0.12 m) = 1 g sag ÷ ride height', V.sagRatioOf(2, 0.12), 0.5176, 0.001);
-    assertEq('answer: sagRiskOf(0.5) is MED', V.sagRiskOf(0.5)[0], 'MED');
-    assertEq('answer: sagRiskOf(0.8) is HIGH', V.sagRiskOf(0.8)[0], 'HIGH');
-    assertEq('answer: sagRiskOf(1.0) is BOTTOMED', V.sagRiskOf(1.0)[0], 'BOTTOMED');
+    assertEq('answer: bottomRiskOf(1.0) is BOTTOMED', V.bottomRiskOf(1.0)[0], 'BOTTOMED');
+    assertEq('answer: bottomRiskOf(1.01) is HIGH', V.bottomRiskOf(1.01)[0], 'HIGH');
+    assertEq('answer: bottomRiskOf(1.5) is MED', V.bottomRiskOf(1.5)[0], 'MED');
+    assertEq('answer: bottomRiskOf(1.99) is MED', V.bottomRiskOf(1.99)[0], 'MED');
+    assertEq('answer: bottomRiskOf(2.0) is LOW', V.bottomRiskOf(2.0)[0], 'LOW');
   }
 
   // VisTrack's zone bands are drawn solid, each colour mixed toward the track's #1e293b, rather than
@@ -1684,7 +1686,7 @@ console.log('\nmirror vs app (reads index.html)');
       assert('landing: same bottom g and % → same ζ at any ride height', zOf(0.12), zOf(0.40), 1e-6);
     }
     // Round trip: the solved ζ catches exactly the target drop.
-    for (const [drop, hz, rh] of [[0.05, 1.75, 0.13], [0.20, 1.5, 0.25], [0.45, 1.5, 0.25]]) {
+    for (const [drop, hz, rh] of [[0.20, 1.75, 0.13], [0.60, 1.5, 0.25], [1.20, 1.5, 0.25]]) {
       const r = A.landingBumpZeta(drop, hz, rh);
       assertEq(`landing: ${drop} m at ${hz} Hz / ${rh} m is reachable`, r.reachable, true);
       assert(`landing: solved ζ catches ${drop} m`, A.landingCatchDrop(r.zeta, hz, rh), drop, 1e-6);
@@ -1692,22 +1694,65 @@ console.log('\nmirror vs app (reads index.html)');
     // Floor: a drop even 10% absorbs solves to the floor, not below it.
     assertEq('landing: tiny drop pins at the 10% floor', A.landingBumpZeta(0.02, 1.5, 0.25).zeta, A.LANDING_ZETA_MIN);
     // Ceiling: unreachable pins at 115 and says so.
-    const hi = A.landingBumpZeta(1.0, 1.5, 0.25);
-    assertEq('landing: 1 m on 250 mm at 1.5 Hz is unreachable', hi.reachable, false);
+    const hi = A.landingBumpZeta(3.0, 1.5, 0.25);
+    assertEq('landing: 3 m on 250 mm at 1.5 Hz is unreachable', hi.reachable, false);
     assertEq('landing: unreachable pins at 115%', hi.zeta, A.LANDING_ZETA_MAX);
-    // Sag past ride height (bottom g ≤ 1): nothing catches anything.
-    assertEq('landing: no travel → unreachable', A.landingBumpZeta(0.05, 0.8, 0.30).reachable, false);
-    assertEq('landing: no travel → catches 0', A.landingCatchDrop(50, 0.8, 0.30), 0);
+    // No spring (0 Hz) means no travel: nothing catches anything. With ride height read as the
+    // travel left at rest, a set ride height and any Hz always leave some.
+    assertEq('landing: no travel → unreachable', A.landingBumpZeta(0.05, 0, 0.30).reachable, false);
+    assertEq('landing: no travel → catches 0', A.landingCatchDrop(50, 0, 0.30), 0);
     // End to end: under STANDARD with a FRONT ref, the front axle's bump anchor is the solve.
     const ch = { ...A.DEF_CH, rideHeightF: 0.25, rideHeightR: 0.25 };
-    const fe = { ...A.DEF_FE, rideStiffness: 1.5, rearHzMode: 'multiplier', rearHzMult: 1.0, dampingMode: 'landing', landingPct: 80 };
+    const fe = { ...A.DEF_FE, rideStiffness: 1.5, rearHzMode: 'multiplier', rearHzMult: 1.0, dampingMode: 'landing', landingPct: 240 };
     const s = A.solveTune(ch, A.resolveFeEffective(ch, fe), 'beamng');
-    assert('landing: 80% of 250 mm resolves to 0.20 m', s.physics.landingDrop, 0.20, 1e-12);
-    assert('landing: solveTune anchors bump ζ to the drop solve', s.physics.bumpZeta, A.landingBumpZeta(0.20, 1.5, 0.25).zeta, 1e-9);
-    assert('landing: final front bump catches the drop (BeamNG snap only)', A.landingCatchDrop(s.tune.bumpZetaF, s.tune.fHz, 0.25), 0.20, 0.01);
+    assert('landing: 240% of 250 mm resolves to 0.60 m', s.physics.landingDrop, 0.60, 1e-12);
+    assert('landing: solveTune anchors bump ζ to the drop solve', s.physics.bumpZeta, A.landingBumpZeta(0.60, 1.5, 0.25).zeta, 1e-9);
+    assert('landing: final front bump catches the drop (BeamNG snap only)', A.landingCatchDrop(s.tune.bumpZetaF, s.tune.fHz, 0.25), 0.60, 0.03);
     // Travel stops at the SAG chart's bump-stop zone, not at full ride height.
     assert('landing: travel ends at the bump-stop zone', A.landingTravel(1.5, 0.25),
-      0.25 * (1 - A.BUMP_STOP_ZONE) - 9.81 / Math.pow(2 * Math.PI * 1.5, 2), 1e-12);
+      0.25 * (1 - A.BUMP_STOP_ZONE), 1e-12);
+    // The static model: ride height is the travel left at rest (static sag already spent), so
+    // bottom-out load is 1 + rh/sag₁g and LANDING travel is rh·(1 − BUMP_STOP_ZONE).
+    {
+      let worst = 0;
+      for (const hz of [0.8, 1.5, 2.5, 4]) for (const rh of [0.05, 0.13, 0.4])
+        worst = Math.max(worst, Math.abs(A.hzOfBottomG(A.bottomGOf(hz, rh), rh) - hz));
+      assert('static model: bottomGOf and hzOfBottomG invert each other', worst, 0, 1e-12);
+      let worstG = 0;
+      for (const hz of [0.8, 1.5, 2.5, 4]) for (const rh of [0.05, 0.13, 0.4])
+        worstG = Math.max(worstG, Math.abs(A.bottomGOf(hz, rh) - (1 + rh / (9.81 / Math.pow(2 * Math.PI * hz, 2)))));
+      assert('static model: bottomGOf is 1 + rh/sag', worstG, 0, 1e-12);
+      assert('static model: landingTravel ignores sag', A.landingTravel(1.2, 0.13), 0.1144, 1e-12);
+      assertEq('static model: landingTravel > 0 at every Hz > 0', [0.01, 0.8, 1.2, 5].every(hz => A.landingTravel(hz, 0.13) > 0), true);
+      assertEq('static model: hzOfBottomG at 1 g (or below) is 0', A.hzOfBottomG(0.5, 0.13), 0);
+      let worstPk = 0;
+      for (const hz of [0.8, 1.2, 2.5]) for (const bz of [10, 39, 115]) {
+        const c = A.landingCatchDrop(bz, hz, 0.13);
+        worstPk = Math.max(worstPk, Math.abs(A.landingPeakOf(c, bz, hz, 0.13) - 1));
+      }
+      assert('static model: landingCatchDrop and landingPeakOf agree (peak 1 at the catch drop)', worstPk, 0, 1e-12);
+      // Springs read Hz, never the drop: LANDING's % moves only the bump.
+      const RH = { rideHeightF: 0.13, rideHeightR: 0.12 };
+      const CHS = [{ ...RH }, { ...RH, weight: 2400, frontBias: 45, layout: 'RWD', trackF: 1.45, trackR: 1.48 },
+        { ...RH, weight: 4200, frontBias: 60, layout: 'FWD', trackF: 1.62, trackR: 1.58 }];
+      let moved = [];
+      for (const game of ['horizon', 'motorsport', 'beamng']) for (const co of CHS) for (const rideRef of ['front', 'rear', 'shared']) {
+        const ch = { ...A.DEF_CH, ...co };
+        const at = pct => { const fe = { ...A.DEF_FE, gameMode: game, dampingMode: 'landing', landingPct: pct, rideRef, ...(rideRef === 'shared' ? { rearHzMode: 'shared' } : {}) };
+          const r = A.solveTune(ch, A.resolveFeEffective(ch, fe), game); return [r.physics.frontHz, r.tune.rHzTarget, r.tune.fHz, r.tune.rHz].join('|'); };
+        if (at(20) !== at(400)) moved.push(`${game}/${rideRef}`);
+      }
+      assertEq('static model: springs do not depend on landingPct', moved.join(', '), '');
+      // SHARED's split (each axle's Hz so both bottom at one g) is the same under both models:
+      // rh·ω² equal on both axles ⇔ 1 + rh·ω²/g equal. The golden springs prove it.
+      const golden = require('./fixtures/travel-golden.json');
+      const su = g => g === 'beamng' ? null : A.springUnit('lbin');
+      const bad = golden.filter(r => r.kind === 'persisted' && r.fe.rideRef === 'shared' && r.fe.rearHzMode === 'shared' && r.fe.dampingMode === 'landing')
+        .filter(r => { const ch = { ...A.DEF_CH, ...r.ch }, fe = { ...A.DEF_FE, ...r.fe };
+          const k = A.printedTuneKey(ch, A.solveTune(ch, A.resolveFeEffective(ch, fe), fe.gameMode).tune, fe.gameMode, su(fe.gameMode));
+          return k.split('|').slice(0, 2).join('|') !== r.key.split('|').slice(0, 2).join('|'); });
+      assertEq('static model: SHARED split unchanged by the model (golden springs)', bad.map(r => r.note).join(', '), '');
+    }
     // DYNAMICS → LANDING view. Its peak is the verdict (the bump-stop line is 1), so the drawn
     // trace has to top out where the LANDING solve says, across stiff short strokes too, where
     // computeOscillation's own Euler misses the peak by several percent.
@@ -1765,11 +1810,11 @@ console.log('\nmirror vs app (reads index.html)');
       assertEq('landing view: first stroke rises from ride height to the peak (bump)', rises, true);
       assert('landing view: after the peak it is the RIDE trace scaled by the peak', worstTail, 0, 1e-12);
       // Inside LANDING the solved bump peaks exactly on the bump-stop line.
-      for (const [drop, hz, rh] of [[0.05, 1.75, 0.13], [0.20, 1.5, 0.25]]) {
+      for (const [drop, hz, rh] of [[0.20, 1.75, 0.13], [0.60, 1.5, 0.25]]) {
         const r = A.landingBumpZeta(drop, hz, rh);
         assert(`landing view: solved ζ for ${drop} m peaks on the line`, A.landingPeakOf(drop, r.zeta, hz, rh), 1, 1e-6);
       }
-      assertEq('landing view: no travel → no peak', A.landingPeakOf(0.05, 50, 0.8, 0.30), null);
+      assertEq('landing view: no travel (0 Hz) → no peak', A.landingPeakOf(0.05, 50, 0, 0.30), null);
     }
     // DYNAMICS → RIDE's CYCLE 2: cycleResidual is the closed form for computeOscillation's first
     // return peak. Checked against a fine-step run of the app's own integrator (where Euler's

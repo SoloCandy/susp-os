@@ -1380,17 +1380,21 @@ const peakCompressionFactor=zPct=>{
   const s=Math.sqrt(z*z-1),tau=Math.atanh(s/z)/s; // tanh(s·τ)=s/ζ at the peak
   return Math.exp(-z*tau)*Math.sinh(s*tau)/s;
 };
-// Same sag model as BOTTOM G's and the SAG vs LOAD chart: ride height is the travel from the
-// unloaded position, 1g sag is g/ωn². LANDING stops short of the top BUMP_STOP_ZONE of it — the
-// band the SAG chart shades, where real springs go progressive — so what's left to catch a drop
-// at rest is rh·(1 − BUMP_STOP_ZONE) − g/ωn². Metres.
+// The travel model, one place for every reader (BOTTOM G's, RIDE BALANCE SHARED, the SAG vs LOAD
+// chart, LANDING, the garage): ride height is the car AT REST, as the game shows it, so it is the
+// travel LEFT after static sag (g/ωn²) is already spent. Further load adds (n − 1)·sag₁g, and an
+// axle bottoms at n = 1 + rh/sag₁g. Earlier versions bottomed at rh/sag₁g, counting static sag
+// twice; their stored targets convert on read (docs/PHYSICS.md, docs/CODEC.md).
+// LANDING stops short of the top BUMP_STOP_ZONE — the band the SAG chart shades, where real
+// springs go progressive — so what's left to catch a drop is rh·(1 − BUMP_STOP_ZONE). Metres.
 const LANDING_G=9.81, LANDING_ZETA_MIN=10, LANDING_ZETA_MAX=115, BUMP_STOP_ZONE=0.12;
-const landingTravel=(hz,rh)=>{
-  const wn=2*Math.PI*hz;
-  return wn>0?rh*(1-BUMP_STOP_ZONE)-LANDING_G/(wn*wn):0;
-};
+const landingTravel=(hz,rh)=>hz>0?rh*(1-BUMP_STOP_ZONE):0;
+// Bottom-out load (g) of an axle at hz on ride height rhM (m): 1 + rhM·ωn²/g. And its inverse, the Hz
+// that bottoms at g (0 at or below 1 g, which no spring reaches from rest).
+const bottomGOf=(hz,rhM)=>1+rhM*Math.pow(2*Math.PI*hz,2)/LANDING_G;
+const hzOfBottomG=(g,rhM)=>Math.sqrt(LANDING_G*Math.max(0,g-1)/rhM)/(2*Math.PI);
 // The drop height (m) an axle at this ζ, Hz and ride height absorbs without bottoming:
-// V = travel·ωn/factor, h = V²/2g. 0 when static sag already uses up the ride height.
+// V = travel·ωn/factor, h = V²/2g. 0 only without a spring (0 Hz).
 const landingCatchDrop=(zPct,hz,rh)=>{
   const T=landingTravel(hz,rh);
   if(T<=0)return 0;
@@ -1417,7 +1421,7 @@ const landingBumpZeta=(drop,hz,rh)=>{
 // of its travel to the bump stops (landingTravel): √(drop / the drop it catches), since peak
 // compression goes as entry speed, √drop. Defined from landingCatchDrop itself, so it reads exactly
 // 1 at the drop the bump catches and the view's verdict line can't drift from the LANDING solve.
-// null when static sag already uses the travel up.
+// null only without a spring (0 Hz): a set ride height always leaves travel.
 const landingPeakOf=(drop,zPct,hz,rh)=>{
   const c=landingCatchDrop(zPct,hz,rh);
   return c>0?Math.sqrt(Math.max(0,drop)/c):null;
@@ -1477,10 +1481,9 @@ const landingRef=(rideRef,fHz,rHz,ch)=>{
     :{hz:fHz,rh:rhF};
 };
 // The stored target is a drop height as a % of the ride-reference axle's ride height, not metres.
-// With h = p·rh and bottomG B = rh·ωn²/g, the catch condition reduces to
-// factor(ζ) ≤ (B·(1 − BUMP_STOP_ZONE) − 1)/√(2·p·B): absolute ride height cancels, so the solved ζ
-// depends only on
-// BOTTOM G's and the %. Same % on any chassis = same severity for its size.
+// With h = p·rh and B = rh·ωn²/g (bottomGOf − 1), the catch condition reduces to
+// factor(ζ) ≤ (1 − BUMP_STOP_ZONE)·√(B/(2·p)): absolute ride height cancels, so the solved ζ
+// depends only on BOTTOM G's and the %. Same % on any chassis = same severity for its size.
 const LANDING_PCT_MIN=10, LANDING_PCT_MAX=600, LANDING_PCT_DEF=75;
 // Clamps, never rounds: the slider steps in whole percent on its own, and a seed (below) must
 // survive to the solve as it was. Rounding here moved a seeded tune: 14% of ride height is a drop
@@ -2227,10 +2230,11 @@ const feelToPhysics=(ch,fe)=>{
       }
     } else if(rearHzMode==='shared'){
       // Solve front/rear Hz so both axles bottom out at the identical g, from each
-      // axle's own static ride height and 1g sag (same model as the SAG vs LOAD chart /
-      // BOTTOM G's stiffness mode). frontHz=avgHz*sqrt(rhAvg/rhF) makes gF=rhF*(2π*frontHz)²/9810
-      // collapse to rhAvg*(2π*avgHz)²/9810 — i.e. the g the Avg Bottom-Out slider shows —
-      // and the same substitution for rearHz makes gR match it too.
+      // axle's own static ride height and 1g sag (bottomGOf, as the SAG vs LOAD chart and
+      // BOTTOM G's read it). frontHz=avgHz*sqrt(rhAvg/rhF) makes bottomGOf(frontHz,rhF)
+      // collapse to bottomGOf(avgHz,rhAvg) — i.e. the g the Avg Bottom-Out slider shows —
+      // and the same substitution for rearHz makes gR match it too. The 1 + … of the static model
+      // leaves this split as it was: rh·ωn² equal on both axles is the condition either way.
       const rhF_mm=ch.rideHeightF*1000,rhR_mm=ch.rideHeightR*1000; // set: SHARED is dormant otherwise
       const rhAvg_mm=(rhF_mm+rhR_mm)/2;
       const rawF=avgHz*Math.sqrt(rhAvg_mm/Math.max(1e-6,rhF_mm));
@@ -2568,11 +2572,11 @@ const bottomGStep=(prev,{wantsG,live,rRef,rh_mm,hzNow,target,rs,restoring})=>{
   // A restore can flip RIDE REF., but the snapshot already holds the rideBottomG that goes with it.
   if(restoring)return{prev:next,patch:null};
   if(mirror){
-    const g=rh_mm*Math.pow(2*Math.PI*hzNow,2)/9810;
+    const g=bottomGOf(hzNow,rh_mm/1000);
     return{prev:next,patch:target==null||Math.abs(g-target)>1e-9?{rideBottomG:g}:null};
   }
   if(target==null)return{prev:next,patch:null};
-  const want=hzToRs(clampHz(Math.sqrt(9810*target/rh_mm)/(2*Math.PI)));
+  const want=hzToRs(clampHz(hzOfBottomG(target,rh_mm/1000)));
   // Sub-grid epsilon: one hzToRs tick IS 0.001, so testing >0.001 would discard every
   // single-tick resolve and strand the target one step away from the Hz it asks for.
   return{prev:next,patch:Math.abs(want-rs)>1e-6?{rideStiffness:want}:null};
@@ -4496,7 +4500,7 @@ const entrySummary=(e,metric)=>{
         const rhPrimary_mm=rRef==='rear'?e.ch.rideHeightR*1000
           :rRef==='shared'?(e.ch.rideHeightF+e.ch.rideHeightR)/2*1000
           :e.ch.rideHeightF*1000;
-        const g=rhPrimary_mm*Math.pow(2*Math.PI*hz,2)/9810;
+        const g=bottomGOf(hz,rhPrimary_mm/1000);
         bits.push(`${g.toFixed(2)} g`);
       }
     }else if(e.fe.rideStiffMode==='bottomG'&&e.fe.rideBottomG!=null){
@@ -6165,17 +6169,17 @@ const visRideAnswer=(fSettle,rSettle,durSec,crossed)=>{
   const t=fSettle==null||rSettle==null?`>${durSec.toFixed(2)}`:Math.max(fSettle,rSettle).toFixed(2);
   return{text:`SETTLES ${t} S${crossed?' · BUMP > REB':''}`,warn:!!crossed};
 };
-// SAG vs LOAD's risk: 1 g static sag (mm) over ride height, and its band.
-const sagRatioOf=(hz,rideHeightM)=>9810/Math.pow(2*Math.PI*hz,2)/(rideHeightM*1000);
-const sagRiskOf=r=>r>=1?['BOTTOMED',C_ERR]:r>=0.8?['HIGH',C_WARN]:r>=0.5?['MED',C_CAUTION]:['LOW',C_GOOD];
-// Will it bottom out: the worst of SAG's risk and the LANDING peak, front on a tie. A null peak is
-// static sag already in the bump stops; a peak counts once it rounds past 100%, as LANDING marks it.
-const visBottomAnswer=({rh,ratioF,ratioR,peakF,peakR})=>{
+// SAG vs LOAD's risk: an axle's bottom-out load (bottomGOf), and its band. BOTTOMED is at or below
+// 1 g, which a set ride height never reaches from rest; the cut-offs are the owner's to retune.
+const bottomRiskOf=g=>g<=1?['BOTTOMED',C_ERR]:g<1.5?['HIGH',C_WARN]:g<2.0?['MED',C_CAUTION]:['LOW',C_GOOD];
+// Will it bottom out: the lower bottom-out g and the LANDING peak, front on a tie. A peak counts
+// once it rounds past 100%, as LANDING marks it.
+const visBottomAnswer=({rh,gF,gR,peakF,peakR})=>{
   if(!rh)return{text:'NEEDS RIDE HEIGHT',warn:false};
-  const ax=ratioR>ratioF?'R':'F',worst=Math.max(ratioF,ratioR);
-  if(worst>=1)return{text:`${ax} BOTTOMS`,warn:true};
-  if([peakF,peakR].some(p=>p==null||Math.round(p*100)>100))return{text:'LANDING INTO STOPS',warn:true};
-  const[band]=sagRiskOf(worst);
+  const ax=gR<gF?'R':'F',worst=Math.min(gF,gR);
+  if(worst<=1)return{text:`${ax} BOTTOMS`,warn:true};
+  if([peakF,peakR].some(p=>Math.round(p*100)>100))return{text:'LANDING INTO STOPS',warn:true};
+  const[band]=bottomRiskOf(worst);
   return band==='LOW'?{text:'LOW RISK',warn:false}:{text:`${ax} ${band} RISK`,warn:band==='HIGH'};
 };
 // Is the tyre flat on the road: dynamic camber at the tune's roll against its target, 0.25° either way.
@@ -9810,7 +9814,7 @@ const sanitizeTune=({ch,fe,dr})=>{
       // the clamp is the envelope over every legal ride height: wide enough to never cut a real
       // target, narrow enough that no code can carry an absurd one.
       rideBottomG:      (typeof fe?.rideBottomG==='number'&&isFinite(fe.rideBottomG)&&fe.rideBottomG>0)
-                          ?Math.max(12.7*(2*Math.PI*HZ_MIN)**2/9810,Math.min(1220*(2*Math.PI*HZ_MAX)**2/9810,fe.rideBottomG)):null,
+                          ?Math.max(bottomGOf(HZ_MIN,0.0127),Math.min(bottomGOf(HZ_MAX,1.22),fe.rideBottomG)):null,
       arbManF:          cl(fe?.arbManF, arbManB.lo, arbManB.hi, arbManB.def),
       arbManR:          cl(fe?.arbManR, arbManB.lo, arbManB.hi, arbManB.def),
       settleTarget:     cl(fe?.settleTarget,      0.10,  1.50,  DEF_FE.settleTarget),
@@ -13471,8 +13475,8 @@ function App(){
                 const sagF=gConst/Math.pow(2*Math.PI*tune.fHz,2);
                 const sagR=gConst/Math.pow(2*Math.PI*tune.rHz,2);
                 const rhF=ch.rideHeightF*1000,rhR=ch.rideHeightR*1000;
-                const riskOf=sagRiskOf; // sagRatioOf + sagRiskOf: shared with WILL IT BOTTOM OUT?'s answer
-                const[rF,rFCol]=riskOf(sagRatioOf(tune.fHz,ch.rideHeightF)),[rR,rRCol]=riskOf(sagRatioOf(tune.rHz,ch.rideHeightR));
+                // bottomGOf + bottomRiskOf: shared with WILL IT BOTTOM OUT?'s answer
+                const[rF,rFCol]=bottomRiskOf(bottomGOf(tune.fHz,ch.rideHeightF)),[rR,rRCol]=bottomRiskOf(bottomGOf(tune.rHz,ch.rideHeightR));
                 const COL_F=VIS_COL_F,COL_R=VIS_COL_R;
                 const gBottomF=rhF/sagF,gBottomR=rhR/sagR;
                 // Outside-wheel line: static sag plus the spring compression body roll adds, so
@@ -13707,7 +13711,7 @@ function App(){
       const bottom=(()=>{
         if(!sagAvail)return visBottomAnswer({rh:false});
         const ax=landingAxesOf(tune,physics,ch,landingDropOf(physics,tune,ch,dampingMode));
-        return visBottomAnswer({rh:true,ratioF:sagRatioOf(tune.fHz,ch.rideHeightF),ratioR:sagRatioOf(tune.rHz,ch.rideHeightR),
+        return visBottomAnswer({rh:true,gF:bottomGOf(tune.fHz,ch.rideHeightF),gR:bottomGOf(tune.rHz,ch.rideHeightR),
           peakF:ax[0].peak,peakR:ax[1].peak});
       })();
       const tyre=(()=>{

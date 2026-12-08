@@ -38,7 +38,7 @@ const M = new Function(
   slice('const GAME_MODE_ENC=', 'const CODEC_FIELDS=') + '\n' +
   slice('const KG_TO_LB=', 'const arbRowMeta=') +
   '\nreturn{computeTune,feelToPhysics,coSolveRearOf,rideRefSwitch,bottomGStep,RIDE_REF_HOLD_TOL,' +
-  'wheelStepOf,DEF_CH,DEF_FE,hzToRs,rsToHz,clampHz,HZ_MIN,HZ_MAX,rideHeightOf,rideHeightEdit,landingBumpSeed,cgEstWrites,printedTuneKey,springUnit,hasRideHeights};'
+  'wheelStepOf,DEF_CH,DEF_FE,hzToRs,rsToHz,clampHz,HZ_MIN,HZ_MAX,rideHeightOf,rideHeightEdit,landingBumpSeed,cgEstWrites,printedTuneKey,springUnit,hasRideHeights,hzOfBottomG};'
 )();
 
 let pass = 0, fail = 0;
@@ -201,10 +201,10 @@ t('the RIDE REF. buttons go through rideRefSwitch', () => {
 console.log('\n── BOTTOM G\'s: resolve, mirror, dormant ──');
 const FRESH = { rh: null, rRef: null, dormant: false };
 const base = { wantsG: true, live: true, rRef: 'front', rh_mm: 130, hzNow: 2.0, target: 3.0, rs: 2.0, restoring: false };
-const gOf = (rh, hz) => rh * Math.pow(2 * Math.PI * hz, 2) / 9810;
+const gOf = (rh, hz) => 1 + rh * Math.pow(2 * Math.PI * hz, 2) / 9810; // the static model: 1 + rh/sag₁g, rh in mm
 t('live, on mount: resolves the stored target to Hz', () => {
   const r = M.bottomGStep(FRESH, base);
-  const want = M.hzToRs(Math.sqrt(9810 * 3.0 / 130) / (2 * Math.PI));
+  const want = M.hzToRs(M.hzOfBottomG(3.0, 0.130));
   if (!r.patch || r.patch.rideBottomG !== undefined) throw new Error(`expected a rideStiffness patch, got ${JSON.stringify(r.patch)}`);
   near(r.patch.rideStiffness, want, 1e-9, 'resolved rideStiffness');
 });

@@ -646,7 +646,7 @@ t('rideBottomG is clamped to the envelope of every legal ride height and Hz', ()
   const g = v => M.sanitizeTune({ ...mine(), fe: { ...M.DEF_FE, rideBottomG: v } }).fe.rideBottomG;
   const hi = g(1e300), lo = g(1e-9);
   assert(hi > 100 && hi < 200, `upper clamp ${hi}`);
-  assert(lo > 0.01 && lo < 0.05, `lower clamp ${lo}`);
+  assert(lo > 1.01 && lo < 1.05, `lower clamp ${lo}`); // 1 + rh/sag at the softest Hz and lowest ride height
   assert(g(1.4) === 1.4, `an ordinary target moved: ${g(1.4)}`);
 });
 

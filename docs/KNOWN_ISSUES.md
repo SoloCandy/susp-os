@@ -836,7 +836,7 @@ plausibility checks, not measured physics:
   still static-vertical-load-only — sag vs. entered ride height at a plain
   g multiplier. The chart's second, fainter line adds *cornering* from the
   tune's body roll (`rollDeg × track / 2` of spring compression per g, see
-  [PHYSICS.md](PHYSICS.md#natural-sag-and-bottoming-risk-ride-height-chassis-toggle)),
+  [PHYSICS.md](PHYSICS.md#natural-sag-and-bottoming-risk-sag-vs-load)),
   so outside-wheel bottoming under a given lateral g is now covered — but
   braking-induced (longitudinal) load transfer and dynamic bump loads are
   still not modeled by either line. A car flagged LOW could still bottom
