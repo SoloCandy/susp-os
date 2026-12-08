@@ -46,7 +46,7 @@ const M = new Function(
   'GAME_LIMITS,arbScaleOf,arbClickRsOf,CARRY_BIT,CARRY_ALL,partCarried,carriedSel,codecSum,crossArbUnits,ARB_MAN_LIN_MAX,ARB_MAN_STORED_MAX,' +
   'computeAlignment,alignOut,alignOfsFrom,alignDrOut,ALIGN_KEYS,ALIGN_GAME,ALIGN_OFS_RANGE,' +
   'migrateLegacyAl,alignBeyondReach,alignFieldsOf,alignReachText,alignInGame,migrateToeSign,' +
-  'alignBalanceOf,ALIGN_BAL_TOE,ALIGN_BAL_CAMBER,balWord,PHASE_NEUTRAL,PHASE_STRONG,PTS_NEUTRAL,PTS_STRONG,migrateRideHeights,RH_SCHEMA,CODEC_VERSION};'
+  'alignBalanceOf,ALIGN_BAL_TOE,ALIGN_BAL_CAMBER,balWord,PHASE_NEUTRAL,PHASE_STRONG,PTS_NEUTRAL,PTS_STRONG,migrateRideHeights,RH_SCHEMA,CODEC_VERSION,repairCh};'
 )();
 
 let pass = 0, fail = 0;
@@ -810,6 +810,25 @@ section('codec v2: ride height absent means not set; v1 codes keep theirs');
     const c = v1({}, { dampingMode: 'landing' });
     const once = dec(c);
     assert(JSON.stringify(M.sanitizeTune(once)) === JSON.stringify(once), 'second pass changed it');
+  });
+}
+
+section('persisted chassis: migrates on read, against the stored fe');
+{
+  const raw = { ...M.DEF_CH, rideHeightF: 0.13, rideHeightR: 0.12, useRideHeightCG: false };
+  delete raw.schemaV; delete raw.cgHeightSet;
+  const merged = { ...M.DEF_CH, ...raw };   // what usePersist's mergeDefaults hands repair
+  t('repairCh: MANUAL, plain modes → not set', () => assert(M.repairCh(merged, raw, M.DEF_FE).rideHeightF === null, 'kept'));
+  t('repairCh: MANUAL in LANDING keeps', () => assert(M.repairCh(merged, raw, { ...M.DEF_FE, dampingMode: 'landing' }).rideHeightF === 0.13, 'lost'));
+  t('repairCh: MANUAL marks CG set', () => assert(M.repairCh(merged, raw, M.DEF_FE).cgHeightSet === true, 'flag'));
+  t('repairCh: nothing stored is the default', () => assert(M.repairCh(M.DEF_CH, null, M.DEF_FE) === M.DEF_CH, 'touched'));
+  t('repairCh: a current record is untouched', () => {
+    const cur = { ...M.DEF_CH, rideHeightF: 0.2, rideHeightR: 0.2 };
+    assert(JSON.stringify(M.repairCh(cur, cur, M.DEF_FE)) === JSON.stringify(cur), 'changed');
+  });
+  t('repairCh: twice is once', () => {
+    const once = M.repairCh(merged, raw, M.DEF_FE);
+    assert(JSON.stringify(M.repairCh(once, once, M.DEF_FE)) === JSON.stringify(once), 'changed');
   });
 }
 

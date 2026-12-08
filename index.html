@@ -4101,8 +4101,8 @@ const useStorageFull=()=>{
 const usePersist=(key,initial,repair)=>{
   const[val,setVal]=useState(()=>{
     try{const s=localStorage.getItem(key);
-      const v=s?mergeDefaults(initial,JSON.parse(s)):initial;
-      return repair?repair(v):v;}
+      const raw=s?JSON.parse(s):null,v=s?mergeDefaults(initial,raw):initial;
+      return repair?repair(v,raw):v;}
     catch(e){return initial;} // private browsing or parse error — use defaults
   });
   // `latest` is the last value set, committed or not. A function update applies to it rather than
@@ -4279,6 +4279,13 @@ const stampOf=e=>e?.updatedAt??e?.createdAt
 // The single choke point for everything entering the entry list (migration, legacy file
 // import, v2 file import). Because mergeDefaults skips arrays, this is what makes missing
 // fields survivable without every render site needing its own ?? defaulting.
+// A garage entry's chassis, migrated against the entry's own modes (DEF_FE for a chassis-only
+// entry). Runs on read (usePersist) and on import (normalizeEntry); a current entry is returned as is.
+const migrateEntry=e=>{
+  if(!e?.ch)return e;
+  const ch=migrateStoredCh(e.ch,e.fe??DEF_FE);
+  return ch===e.ch?e:{...e,ch};
+};
 const normalizeEntry=raw=>{
   const t=stampOf(raw??{});
   return{
@@ -4286,7 +4293,7 @@ const normalizeEntry=raw=>{
     name:      (typeof raw?.name==='string'&&raw.name.trim())?raw.name:'Untitled',
     // omit absent payloads rather than storing null — kindOf keys off truthiness, and
     // absent keys keep backup files smaller
-    ...(raw?.ch?{ch:raw.ch}:{}),
+    ...(raw?.ch?{ch:migrateEntry(raw).ch}:{}),
     ...(raw?.fe?{fe:raw.fe}:{}),
     ...(raw?.dr?{dr:raw.dr}:{}),
     // Beside fe/dr: which DNA a build was stamped from. Alone: a saved DNA (kind 'dna').
@@ -4617,6 +4624,13 @@ const migrateRideHeights=(ch,fe)=>{
     ...(drop?{rideHeightF:null,rideHeightR:null}:{}),
     cgHeightSet:local?ch.useRideHeightCG===false:ch.cgHeight!==DEF_CH.cgHeight};
 };
+// A chassis stored on this device (persisted state, a garage entry) before schemaV. Absent ride
+// heights meant the old defaults, and an absent useRideHeightCG its default (RIDE HEIGHT), so it
+// migrates as the local record it is.
+const migrateStoredCh=(ch,fe)=>!ch||typeof ch!=='object'||ch.schemaV>=RH_SCHEMA?ch:migrateRideHeights({...ch,
+  useRideHeightCG:ch.useRideHeightCG??DEF_CH.useRideHeightCG,
+  rideHeightF:'rideHeightF' in ch?ch.rideHeightF:RH_LEGACY_F,
+  rideHeightR:'rideHeightR' in ch?ch.rideHeightR:RH_LEGACY_R},fe);
 const BRAKE_BIAS_SCALE=0.20;
 
 // ── Section visibility ──────────────────────────────────────────────────────
@@ -9590,6 +9604,14 @@ const partDiffers=(current,incoming,partId)=>{
 // every persisted key is the general fix, and is a decision about every key — see
 // docs/KNOWN_ISSUES.md.
 const repairFe=fe=>GAME_MODE_DEC.includes(fe?.gameMode)?fe:{...fe,gameMode:DEF_FE.gameMode};
+// Persisted chassis: migrates the record as STORED (raw), not as merged with DEF_CH, whose schemaV
+// would mark it current. Its modes are the stored fe's, read here because usePersist repairs each
+// key alone. docs/PERSISTENCE.md.
+const storedFe=()=>{try{return{...DEF_FE,...JSON.parse(localStorage.getItem('suspos_fe_v8')??'null')};}catch(e){return DEF_FE;}};
+const repairCh=(ch,raw,fe)=>{
+  if(!raw||typeof raw!=='object'||raw.schemaV>=RH_SCHEMA)return ch;
+  return{...ch,...migrateStoredCh(raw,fe??storedFe())};
+};
 
 const sanitizeTune=({ch,fe,dr})=>{
   const n=(v,def)=>(typeof v==='number'&&isFinite(v))?v:def;
@@ -11119,7 +11141,7 @@ function App(){
   // The *Raw setters bypass undo history. Only effects that DERIVE state (migrations, the RIDE
   // HEIGHT → CG sync, tier fallbacks, BOTTOM G, ARB unit conversion) and the restore itself use
   // them. Everything a user does goes through setCh/setFe/setDr below, which record.
-  const[ch,setChRaw]=usePersist('suspos_ch_v8',DEF_CH);
+  const[ch,setChRaw]=usePersist('suspos_ch_v8',DEF_CH,repairCh);
   const[fe,setFeRaw]=usePersist('suspos_fe_v8',DEF_FE,repairFe);
   const[dr,setDrRaw]=usePersist('suspos_dr_v8',DEF_DR,d=>migrateToeSign(migrateLegacyAl(d)));
   // Declared this early because the tier effects below list restoreTick as a dependency, and
@@ -11204,7 +11226,7 @@ function App(){
   // the note on that effect. Do not remove.
   const[myBuilds,setMyBuilds]=usePersist('suspos_builds_v1',[]);
   // Unified GARAGE entry list — chassis / build / car entries in one place.
-  const[entries,setEntries]=usePersist('suspos_garage_v2',[]);
+  const[entries,setEntries]=usePersist('suspos_garage_v2',[],list=>Array.isArray(list)?list.map(migrateEntry):list);
   // Standalone, deliberately NOT a key in `open`: collapse / expand all (now under ⋯) once
   // blanket-toggled every key in that object, which would fling a full-height overlay across the results
   // with no visible cause.
