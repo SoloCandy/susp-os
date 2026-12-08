@@ -579,6 +579,17 @@ bump intent, where the same old % read on the reader's car would have given a di
 whole-code load prints exactly what it did. Converting on the reader's car instead would need the
 merge result inside the decoder, and the helper's `solveCode` would have to follow. CODEC.md, Version.
 
+Two relatives of this have no chassis to convert on at all, so the old % is kept as it is:
+
+- **An old LANDING code without ride heights** (a v2 code that leaves out ids 65/66). There is no
+  travel to solve on, so `decodeTune` keeps its drop and marks it current (`schemaV`). Loading only
+  its DAMPERS part onto a car with ride heights then reads that old % in the static model, and the
+  bump comes out softer than the sender's would have on that car (the converted drop is larger).
+- **LOAD BUILD of a garage entry that has its own chassis, onto a different car.** The entry
+  converted on read against its own chassis (`migrateEntry`), which is what LOAD of the whole entry
+  prints, so its build brings that chassis' bump, not the bump its old % would have solved on the
+  live car. A build-only entry has no chassis and converts on the live car instead (`buildFeOnLoad`).
+
 ## Limitation — EQUAL CATCH builds from before the static travel model move one axle's bump
 
 One drop value cannot keep both axles' bump when the travel model changes, because each axle's
