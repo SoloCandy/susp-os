@@ -849,16 +849,11 @@ plausibility checks, not measured physics:
   before contact — it is not a modeled progressive-rate curve. LANDING keeps
   drops out of that zone but does not model its rate either.
 
-Both toggle state and its ride-height inputs (`useRideHeightCG`,
-`rideHeightF`, `rideHeightR`) are excluded from `CODEC_FIELDS` — only the
-resulting `ch.cgHeight` value travels in share codes, since `cgHeight` is a
-self-contained absolute value nothing else needs to re-derive. (This used to
-be described as following the same pattern as `useMeasuredNatBal` — it no
-longer does, since `useMeasuredNatBal`/`measuredNatBal` are now codec ids
-60/61; see the "share codes reinterpret the Balance Target" entry below and
-[CODEC.md](CODEC.md) for why that exclusion turned out to be wrong for a
-value feeding a *delta*-based target. Ride-height CG's exclusion stands on
-its own merits, unaffected by that change.)
+The CG Height Source toggle (`useRideHeightCG`) and `cgHeightSet` stay out of
+`CODEC_FIELDS` — the resulting `ch.cgHeight` travels as id 4, a self-contained
+absolute value. The ride heights themselves do travel (ids 65/66, absent = not
+set since codec v2), because BOTTOM G's, LANDING and EQUAL CATCH read them
+directly; see [CODEC.md](CODEC.md).
 
 ## Resolved — BeamNG anti-roll output reads soft; ARB Motion Ratio input added
 
