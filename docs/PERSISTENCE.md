@@ -253,7 +253,9 @@ exactly, and the LANDING drop to the one that gives the same bump ζ on that rec
   the entry keeps the keys it was saved with.
 - **A build-only entry** (an `fe` with no `ch`) has no ride heights to convert on, so it stays
   unversioned in the garage and converts as it loads (`garageLoadBuild` → `buildFeOnLoad`),
-  against the live chassis it lands on. That prints what it printed there before.
+  against the live chassis it lands on. That prints what it printed there before. Its COPY CODE
+and card summary convert the same way, on the live chassis (`entryCodeFe`), so a v3 code never
+carries an old-model target.
 - **Share codes**: codec v3 ([CODEC.md](CODEC.md#version)).
 
 Outside LANDING, or without ride heights, there is no solve to keep: `landingPct` is left as it

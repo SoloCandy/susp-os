@@ -131,7 +131,7 @@ t('a saved DNA alone (kind dna) gets no DNA chip', () => {
     slice('// ── GARAGE entry model ──', '// Auto-tags:') + '\n' +
     slice('const KG_TO_LB=', 'const arbRowMeta=') + '\n' + // the solve, for legacyLandingPct
     slice('const GAME_MODE_ENC=', 'const CODEC_FIELDS=') +
-    '\nreturn{normalizeEntry,parseBackup,migrateEntry,buildFeOnLoad,DEF_CH,DEF_FE,DEF_DR,RH_SCHEMA,FE_SCHEMA,' +
+    '\nreturn{normalizeEntry,parseBackup,migrateEntry,buildFeOnLoad,entryCodeFe,DEF_CH,DEF_FE,DEF_DR,RH_SCHEMA,FE_SCHEMA,' +
     'solveTune,resolveFeEffective,printedTuneKey,springUnit,bottomGStep,rsToHz,feelToPhysics};'
   )();
   // An entry as the app saved it before ride height could be not set: no schemaV, 130/120 mm.
@@ -206,6 +206,17 @@ t('a saved DNA alone (kind dna) gets no DNA chip', () => {
       if (!same(got, row)) bad.push(`${row.note}: ${row.key} → ${got}`);
     }
     assert(bad.length === 0, `${bad.length} moved: ` + bad.slice(0, 8).join(' / '));
+  });
+  t('COPY CODE of a build-only entry carries the targets LOAD BUILD would', () => {
+    const e = G.migrateEntry({ id: 1, name: 'b', fe: { rideStiffMode: 'bottomG', rideBottomG: 1.6 } });
+    const live = { ...G.DEF_CH, rideHeightF: 0.13, rideHeightR: 0.12 };
+    const fe = G.entryCodeFe(e, live, G.DEF_DR);
+    assert(Math.abs(fe.rideBottomG - 2.6) < 1e-9 && fe.schemaV === 2, JSON.stringify(fe));
+    const row = GOLDEN.find(r => r.kind === 'build' && r.fe.dampingMode === 'landing');
+    const b = G.migrateEntry(entryOf(row)), lv = { ...G.DEF_CH, ...row.ch };
+    assert(G.entryCodeFe(b, lv, G.DEF_DR).landingPct === G.buildFeOnLoad(b.fe, lv, G.DEF_DR).landingPct);
+    const withCh = G.migrateEntry({ id: 2, name: 'c', ch: { rideHeightF: 0.13, rideHeightR: 0.12 }, fe: { rideStiffMode: 'bottomG', rideBottomG: 1.6 } });
+    assert(G.entryCodeFe(withCh, live, G.DEF_DR) === withCh.fe);
   });
   t('a build-only entry keeps no schemaV on read, and gets it on load', () => {
     const row = GOLDEN.find(r => r.kind === 'build' && r.fe.dampingMode === 'landing');

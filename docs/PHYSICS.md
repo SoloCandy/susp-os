@@ -1590,8 +1590,9 @@ bottomed an axle when *total* sag from the unloaded spring reached the ride
 height (`rh/sag_1g`), counting static sag twice: the default Horizon car's
 front bottomed at 1.6 g instead of 2.6 g, and a soft car sitting at its own
 ride height could be graded BOTTOMED. Stored BOTTOM G's and LANDING targets
-from then convert so no saved tune moves ([CODEC.md](CODEC.md),
-[PERSISTENCE.md](PERSISTENCE.md)).
+from then convert so the tune they printed stays put ([CODEC.md](CODEC.md),
+[PERSISTENCE.md](PERSISTENCE.md)), except EQUAL CATCH's other axle and a LANDING
+drop that converts past 600% ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
 
 This feeds the SAG vs LOAD chart under VISUALS' WILL IT BOTTOM OUT? (INT/PRO mode,
 with both ride heights entered, whatever the CG Height Source; see [VISUALS.md](VISUALS.md#sag-vs-load)): an inline SVG plotting each axle's compression from rest
@@ -1819,7 +1820,8 @@ at its ride height, and the landing compresses from there. Earlier versions
 took the 1 g sag off the travel as well (`0.88·rh − 9.81/ωn²`), counting it
 twice: the default car's front caught drops with 1.3 in of travel instead of
 4.5 in. Old LANDING targets convert so the solved bump stays put
-([CODEC.md](CODEC.md)).
+([CODEC.md](CODEC.md)), except an EQUAL CATCH axle and a drop that converts past
+600% ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
 
 The 0.12 is `BUMP_STOP_ZONE`, the band the SAG chart shades: a drop is
 caught when it stops short of the bump stops, not when it stops short of

@@ -588,6 +588,16 @@ EQUAL CATCH asks. Where the other axle catches the drop at the 10% floor, `catch
 drops until the floored axle's catch is its target, so the RIDE REF. axle moves too: on the test
 grid, a FRONT reference at 10% of ride height. `tests-share.js` lists them.
 
+## Limitation — an old LANDING drop that converts past 600% clamps, and its bump softens
+
+The conversion to the static travel model (`legacyLandingPct`) scales an old drop by
+`(T_new / T_old)²`, the square of how much travel each axle gained. On tall ride heights with
+stiff springs, where static sag was a large share of the old travel, a large old drop converts
+past LANDING's 600% ceiling and clamps there (`clampLandingPct`), so the solved bump comes out
+softer than before: at the default 1.75 Hz on 0.30 m, an old 400% loads as 600%. These are
+the rally and trophy-truck builds LANDING exists for. Raising the ceiling would let the slider
+show drops no landing needs; the move was accepted instead. `tests-share.js` pins one.
+
 ## Limitation — leaving RATIO under SYNC / HYBRID moves bump when a rebound is at the 100% cap
 
 BUMP MODE's switches seed the next mode from the bump anchor, so the clicks hold (`bumpAnchorOf`).

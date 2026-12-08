@@ -507,7 +507,8 @@ Both paths decode through `safeDecodeURI`, not bare `decodeURIComponent`: a link
   v3 code ignores them. The conversion keeps every printed tune except EQUAL CATCH's
   non-reference axle, and, on a FRONT reference at a drop small enough that the rear
   catches it at the 10% floor, the front too (the floor scales both drops;
-  `tests-share.js` lists these).
+  `tests-share.js` lists these). A converted drop past LANDING's 600% ceiling clamps
+  there and its bump softens: tall ride heights with large old drops (KNOWN_ISSUES).
 
 (No other field has been deleted since the codec's v1 sparse-table redesign;
 ids that predate it were never individually numbered.)

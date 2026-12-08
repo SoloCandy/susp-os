@@ -4364,6 +4364,10 @@ const buildFeOnLoad=(fe,ch,dr)=>{
   const full={...DEF_FE,...fe,schemaV:undefined},m=migrateFeTargets(full,ch,dr);
   return{...fe,schemaV:FE_SCHEMA,...['rideBottomG','landingPct'].reduce((o,k)=>m[k]!==full[k]?{...o,[k]:m[k]}:o,{})};
 };
+// The fe a garage entry's COPY CODE sends: a build-only entry's targets convert on the live chassis,
+// exactly as its LOAD BUILD would (an entry with a ch converted on read, in migrateEntry), so a v3
+// code never carries old-model values.
+const entryCodeFe=(e,ch,dr)=>e?.ch||!e?.fe?e?.fe:buildFeOnLoad(e.fe,ch,e.dr?{...DEF_DR,...e.dr}:dr);
 const normalizeEntry=raw=>{
   const t=stampOf(raw??{});
   return{
@@ -9626,8 +9630,11 @@ const decodeTune=(code)=>{
   // still means what the sender's tune printed. A v3 code's are current. Only a code with a target to
   // convert pays for the solve (a helper chassis code has none, and stays a pure decode).
   if(version<3&&(typeof fe.rideBottomG==='number'||fe.dampingMode==='landing')){
-    const s=sanitizeTune({ch,fe,dr}),m=migrateFeTargets(s.fe,s.ch,s.dr);
-    Object.assign(fe,{schemaV:FE_SCHEMA,rideBottomG:m.rideBottomG,landingPct:m.landingPct});
+    // The +1 goes on the raw value, before sanitizeTune clamps it to the new model's envelope: an old
+    // target under that floor (soft cars sat below 1 g) would otherwise convert from the floor.
+    const pre={...fe,...(typeof fe.rideBottomG==='number'?{rideBottomG:fe.rideBottomG+1}:{}),schemaV:FE_SCHEMA};
+    const s=sanitizeTune({ch,fe:pre,dr}),lp=legacyLandingPct(s.ch,s.fe,s.dr);
+    Object.assign(fe,{schemaV:FE_SCHEMA,rideBottomG:s.fe.rideBottomG,landingPct:lp??s.fe.landingPct});
   }else fe.schemaV=FE_SCHEMA;
   // meta rides alongside ch/fe/dr rather than inside them: sanitizeTune takes {ch,fe,dr}
   // and every caller destructures those three, so an extra key is inert for anyone not
@@ -10007,7 +10014,7 @@ const copyToClipboard=(text,onDone)=>{
 
 // One garage entry. Takes a props object rather than positional args — the old inline
 // card() helper had 7 positionals and this needs roughly twice that.
-const EntryCard=({entry,metricUnits,onLoadChassis,onLoadBuild,onLoadDna,onRewrite,onDelete,onRename,onNotes,onAddTag,onRemoveTag,allTags})=>{
+const EntryCard=({entry,liveCh,liveDr,metricUnits,onLoadChassis,onLoadBuild,onLoadDna,onRewrite,onDelete,onRename,onNotes,onAddTag,onRemoveTag,allTags})=>{
   const kind=kindOf(entry);
   const km=KIND_META[kind];
   const[editing,setEditing]=useState(false);
@@ -10062,7 +10069,7 @@ const EntryCard=({entry,metricUnits,onLoadChassis,onLoadBuild,onLoadDna,onRewrit
             onClick={()=>{onRewrite(entry.id,k);setRwOpen(false);}}>{l}</button>
         ))}
       </div>}
-      {kind!=='empty'&&<span style={{fontSize:10,color:T_MUTED}}>{entrySummary(entry,metricUnits)}</span>}
+      {kind!=='empty'&&<span style={{fontSize:10,color:T_MUTED}}>{entrySummary(entry.fe?{...entry,fe:entryCodeFe(entry,liveCh,liveDr)}:entry,metricUnits)}</span>}
       {kind==='empty'&&<span style={{fontSize:10,color:C_WARN}}>Corrupt entry — no data. Delete it.</span>}
       {/* tags */}
       <div style={{display:'flex',flexWrap:'wrap',gap:3,alignItems:'center'}}>
@@ -10116,7 +10123,7 @@ const EntryCard=({entry,metricUnits,onLoadChassis,onLoadBuild,onLoadDna,onRewrit
             // code says which ones are real (id 85) — or LOAD CODE would offer the defaults.
             // Defaults filled in, as LOAD does: an entry saved before a field existed would otherwise
             // encode it as "id:undefined".
-            encodeTune({...DEF_CH,...entry.ch},{...DEF_FE,...entry.fe},{...DEF_DR,...entry.dr},entry.tier,
+            encodeTune({...DEF_CH,...entry.ch},{...DEF_FE,...entryCodeFe(entry,liveCh,liveDr)},{...DEF_DR,...entry.dr},entry.tier,
               (entry.ch?CARRY_BIT.ch:0)|(entry.fe?CARRY_BIT.fe:0)|(entry.dr?CARRY_BIT.dr:0)),
             ()=>{setCodeCopied(true);setTimeout(()=>setCodeCopied(false),1500);}
           )}>{codeCopied?'COPIED':'COPY CODE'}</button>
@@ -14379,7 +14386,7 @@ function App(){
                              NO SAVED DNA<div style={{fontSize:10,marginTop:4,letterSpacing:0}}>
                                Set the sliders above, name it, then save.</div></div>
                           :dnaEntries.map(e=>(
-                             <EntryCard key={e.id} entry={e} metricUnits={mMass} allTags={allTags}
+                             <EntryCard key={e.id} entry={e} liveCh={ch} liveDr={dr} metricUnits={mMass} allTags={allTags}
                                onLoadDna={dnaLoadSaved}
                                onRewrite={garageRewrite} onDelete={garageDelete} onRename={garageRename}
                                onNotes={garageNotes} onAddTag={garageAddTag} onRemoveTag={garageRemoveTag}/>
@@ -18155,7 +18162,7 @@ function App(){
                           onClick={()=>setGarageUI(u=>({...u,filter:'all'}))}>SHOW ALL</button></div></>}
                  </div>
                 :garageList.map(e=>(
-                   <EntryCard key={e.id} entry={e} metricUnits={mMass} allTags={allTags}
+                   <EntryCard key={e.id} entry={e} liveCh={ch} liveDr={dr} metricUnits={mMass} allTags={allTags}
                      onLoadChassis={garageLoadChassis} onLoadBuild={garageLoadBuild}
                      onRewrite={garageRewrite} onDelete={garageDelete} onRename={garageRename}
                      onNotes={garageNotes} onAddTag={garageAddTag} onRemoveTag={garageRemoveTag}/>

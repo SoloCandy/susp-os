@@ -910,6 +910,16 @@ const oldCode = (ch, fe, v = 2) => {
   return btoa([v, '~' + M.codecSum(body.join('|')), ...body].join('|'));
 };
 const RH = { rideHeightF: 0.13, rideHeightR: 0.12 };
+t('old code: a soft rideBottomG below the new floor converts before the clamp', () => {
+  for (const g of [0.4, 0.9]) {
+    const got = M.decodeTune(oldCode(RH, { rideStiffMode: 'bottomG', rideBottomG: g })).fe.rideBottomG;
+    assert(Math.abs(got - (g + 1)) < 1e-9, `${g} → ${got}`);
+  }
+});
+t('old code: a tall-ride LANDING drop past 600% clamps there (the bump moves; KNOWN_ISSUES)', () => {
+  const fe = M.decodeTune(oldCode({ rideHeightF: 0.30, rideHeightR: 0.30 }, { dampingMode: 'landing', landingPct: 400 })).fe;
+  assert(fe.landingPct === 600, String(fe.landingPct));
+});
 t('old code: rideBottomG converts by +1 exactly', () => {
   for (const g of [1.2, 2, 3.37]) {
     const d = M.decodeTune(oldCode(RH, { rideStiffMode: 'bottomG', rideBottomG: g }));

@@ -23,7 +23,8 @@ are by bottom-out g (HIGH below 1.5, MED below 2.0), and the `⚠ SAG IN BUMP ST
 Stored BOTTOM G's and LANDING targets convert so the tune they printed stays put: codec v3 moved
 them to ids 123/124 (64/84 retired, still read from v1/v2 codes), and stored `fe` carries
 `schemaV: 2` (`migrateFeTargets`). EQUAL CATCH builds with a FRONT ride reference at the 10% floor
-are the one exception: one drop cannot hold both axles' bump, and the rear moves.
+are one exception: one drop cannot hold both axles' bump, and the rear moves. A tall-ride drop
+that converts past LANDING's 600% ceiling is the other: it clamps, and its bump softens.
 
 ## Changed — ride height is its own input, with a "not set" state
 
