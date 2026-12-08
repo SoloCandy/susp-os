@@ -250,7 +250,8 @@ exactly, and the LANDING drop to the one that gives the same bump ζ on that rec
   on `ch.schemaV`: `usePersist` writes the migrated chassis back before `fe` is read.
 - **A garage entry with a chassis**: `migrateEntry`, on read and on import (`normalizeEntry`),
   against the entry's own migrated chassis. Only the converted keys and `schemaV` are written:
-  the entry keeps the keys it was saved with.
+  the entry keeps the keys it was saved with. LOAD BUILD of such an entry onto a different car
+  keeps that converted bump ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
 - **A build-only entry** (an `fe` with no `ch`) has no ride heights to convert on, so it stays
   unversioned in the garage and converts as it loads (`garageLoadBuild` → `buildFeOnLoad`),
   against the live chassis it lands on. That prints what it printed there before. Its COPY CODE
