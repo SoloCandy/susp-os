@@ -234,6 +234,31 @@ then `migrateRideHeights`):
 
 A garage entry migrates against its own `fe` (`DEF_FE` for a chassis-only entry).
 
+### Travel targets: fe's own version (`fe.schemaV`)
+
+The travel model reads ride height as the travel left at rest
+([PHYSICS.md](PHYSICS.md#natural-sag-and-bottoming-risk-sag-vs-load)), so a BOTTOM G's target
+(`rideBottomG`) and a LANDING drop (`landingPct`) stored before that change mean something else
+now. An `fe` record carries `schemaV` (`FE_SCHEMA`, 2; local, no codec id, kept by
+`sanitizeTune`), and one without it converts once (`migrateFeTargets`): `rideBottomG + 1`
+exactly, and the LANDING drop to the one that gives the same bump ζ on that record's chassis
+(`legacyLandingPct`). Where it happens:
+
+- **Persisted state** (`suspos_fe_v8`): `repairFe(fe, raw)` checks the stored record (`raw`),
+  not the one merged with `DEF_FE`, whose `schemaV` would mark it current, and converts against
+  the stored chassis (`storedCh`, migrated as `repairCh` leaves it) and drivetrain. It cannot key
+  on `ch.schemaV`: `usePersist` writes the migrated chassis back before `fe` is read.
+- **A garage entry with a chassis**: `migrateEntry`, on read and on import (`normalizeEntry`),
+  against the entry's own migrated chassis. Only the converted keys and `schemaV` are written:
+  the entry keeps the keys it was saved with.
+- **A build-only entry** (an `fe` with no `ch`) has no ride heights to convert on, so it stays
+  unversioned in the garage and converts as it loads (`garageLoadBuild` → `buildFeOnLoad`),
+  against the live chassis it lands on. That prints what it printed there before.
+- **Share codes**: codec v3 ([CODEC.md](CODEC.md#version)).
+
+Outside LANDING, or without ride heights, there is no solve to keep: `landingPct` is left as it
+was and the record is still marked current (entering LANDING seeds a new drop anyway).
+
 ## Array-valued keys need read-time normalization
 
 **`mergeDefaults` returns arrays verbatim.** It only spreads when *both* the

@@ -4333,10 +4333,23 @@ const stampOf=e=>e?.updatedAt??e?.createdAt
 // fields survivable without every render site needing its own ?? defaulting.
 // A garage entry's chassis, migrated against the entry's own modes (DEF_FE for a chassis-only
 // entry). Runs on read (usePersist) and on import (normalizeEntry); a current entry is returned as is.
+// Its fe's BOTTOM G's and LANDING targets convert to the static travel model too (migrateFeTargets),
+// against that migrated chassis, and only the keys the entry stored are written back. A build-only
+// entry (no ch) has no ride heights to convert on: it keeps no schemaV and converts when it loads,
+// on the chassis it lands on (buildFeOnLoad).
 const migrateEntry=e=>{
   if(!e?.ch)return e;
   const ch=migrateStoredCh(e.ch,e.fe??DEF_FE);
-  return ch===e.ch?e:{...e,ch};
+  const fe=e.fe&&typeof e.fe==='object'&&!(e.fe.schemaV>=FE_SCHEMA)
+    ?buildFeOnLoad(e.fe,{...DEF_CH,...ch},{...DEF_DR,...e.dr}):e.fe;
+  return ch===e.ch&&fe===e.fe?e:{...e,ch,...(e.fe?{fe}:{})};
+};
+// A stored build's fe (partial: the keys it was saved with) with its targets converted on (ch, dr):
+// the targets and schemaV change, nothing else is added. As is when current.
+const buildFeOnLoad=(fe,ch,dr)=>{
+  if(!fe||typeof fe!=='object'||fe.schemaV>=FE_SCHEMA)return fe;
+  const full={...DEF_FE,...fe,schemaV:undefined},m=migrateFeTargets(full,ch,dr);
+  return{...fe,schemaV:FE_SCHEMA,...['rideBottomG','landingPct'].reduce((o,k)=>m[k]!==full[k]?{...o,[k]:m[k]}:o,{})};
 };
 const normalizeEntry=raw=>{
   const t=stampOf(raw??{});
@@ -4346,7 +4359,7 @@ const normalizeEntry=raw=>{
     // omit absent payloads rather than storing null — kindOf keys off truthiness, and
     // absent keys keep backup files smaller
     ...(raw?.ch?{ch:migrateEntry(raw).ch}:{}),
-    ...(raw?.fe?{fe:raw.fe}:{}),
+    ...(raw?.fe?{fe:migrateEntry(raw).fe}:{}),
     ...(raw?.dr?{dr:raw.dr}:{}),
     // Beside fe/dr: which DNA a build was stamped from. Alone: a saved DNA (kind 'dna').
     ...(raw?.dna&&typeof raw.dna==='object'
@@ -9727,11 +9740,21 @@ const partDiffers=(current,incoming,partId)=>{
 // fatal; this stops the bad value being live at all. Widening this into a per-key validator for
 // every persisted key is the general fix, and is a decision about every key — see
 // docs/KNOWN_ISSUES.md.
-const repairFe=fe=>GAME_MODE_DEC.includes(fe?.gameMode)?fe:{...fe,gameMode:DEF_FE.gameMode};
+// It also converts a stored fe from before the static travel model (raw without schemaV) once,
+// against the stored chassis and drivetrain: usePersist repairs each key alone, and has already
+// written the chassis back migrated, so its version says nothing about fe's. docs/PERSISTENCE.md.
+const repairFe=(fe,raw)=>{
+  const g=GAME_MODE_DEC.includes(fe?.gameMode)?fe:{...fe,gameMode:DEF_FE.gameMode};
+  if(!raw||typeof raw!=='object'||raw.schemaV>=FE_SCHEMA)return g;
+  return migrateFeTargets({...g,schemaV:undefined},storedCh(),{...DEF_DR,...storedJson('suspos_dr_v8')});
+};
 // Persisted chassis: migrates the record as STORED (raw), not as merged with DEF_CH, whose schemaV
 // would mark it current. Its modes are the stored fe's, read here because usePersist repairs each
 // key alone. docs/PERSISTENCE.md.
-const storedFe=()=>{try{return{...DEF_FE,...JSON.parse(localStorage.getItem('suspos_fe_v8')??'null')};}catch(e){return DEF_FE;}};
+const storedJson=k=>{try{const v=JSON.parse(localStorage.getItem(k)??'null');return v&&typeof v==='object'?v:null;}catch(e){return null;}};
+const storedFe=()=>({...DEF_FE,...storedJson('suspos_fe_v8')});
+// The stored chassis as repairCh leaves it (migrated against the stored fe's modes).
+const storedCh=()=>{const raw=storedJson('suspos_ch_v8');return{...DEF_CH,...(raw?migrateStoredCh(raw,storedFe()):{})};};
 const repairCh=(ch,raw,fe)=>{
   if(!raw||typeof raw!=='object'||raw.schemaV>=RH_SCHEMA)return ch;
   return{...ch,...migrateStoredCh(raw,fe??storedFe())};
@@ -13282,9 +13305,11 @@ function App(){
   // A build entry saved before dampBalMode existed still carries the legacy settleMode/
   // settleBias fields verbatim (same reason sanitizeTune/the mount-effect migration exist) —
   // a plain {...DEF_FE,...e.fe} spread doesn't migrate them, so route through the shared helper.
+  // A build-only entry from before the static travel model converts its targets here, on the chassis
+  // it lands on (buildFeOnLoad; an entry with a chassis converted on read, migrateEntry).
   const garageLoadBuild=e=>{if(e.fe||e.dr)commit(`load build ${e.name}`,()=>{
     if(e.fe){
-      const merged={...DEF_FE,...e.fe};
+      const merged={...DEF_FE,...buildFeOnLoad(e.fe,ch,e.dr?{...DEF_DR,...e.dr}:dr)};
       const dampBal=migrateDampBalMode(merged);
       const{settleMode:_sm,settleBias:_sb,...rest}=merged;
       setFe({...rest,...dampBal});

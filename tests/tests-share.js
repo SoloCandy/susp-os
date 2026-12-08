@@ -47,7 +47,7 @@ const M = new Function(
   'computeAlignment,alignOut,alignOfsFrom,alignDrOut,ALIGN_KEYS,ALIGN_GAME,ALIGN_OFS_RANGE,' +
   'migrateLegacyAl,alignBeyondReach,alignFieldsOf,alignReachText,alignInGame,migrateToeSign,' +
   'alignBalanceOf,ALIGN_BAL_TOE,ALIGN_BAL_CAMBER,balWord,PHASE_NEUTRAL,PHASE_STRONG,PTS_NEUTRAL,PTS_STRONG,migrateRideHeights,RH_SCHEMA,CODEC_VERSION,repairCh,' +
-  'legacyLandingPct,migrateFeTargets,FE_SCHEMA,solveTune,resolveFeEffective,printedTuneKey,springUnit,bottomGStep,rsToHz,feelToPhysics,landingRef,landingBumpZeta};'
+  'legacyLandingPct,migrateFeTargets,FE_SCHEMA,repairFe,storedCh,solveTune,resolveFeEffective,printedTuneKey,springUnit,bottomGStep,rsToHz,feelToPhysics,landingRef,landingBumpZeta};'
 )();
 
 let pass = 0, fail = 0;
@@ -956,6 +956,42 @@ t('legacyLandingPct: null outside LANDING or without ride heights', () => {
   assert(M.legacyLandingPct({ ...M.DEF_CH, ...RH }, M.DEF_FE, M.DEF_DR) === null, 'ratio mode');
   assert(M.legacyLandingPct(M.DEF_CH, { ...M.DEF_FE, dampingMode: 'landing' }, M.DEF_DR) === null, 'no ride heights');
 });
+
+section('static travel model: stored records convert once');
+{
+  // usePersist hands repair the record merged with DEF_* (v) and the stored one (raw), and the other
+  // keys are read from localStorage. PR 1's write-back has already saved ch migrated (schemaV 2).
+  const store = {};
+  globalThis.localStorage = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
+  const persist = (ch, fe) => { store.suspos_ch_v8 = JSON.stringify(ch); store.suspos_fe_v8 = JSON.stringify(fe); delete store.suspos_dr_v8; };
+  const loadFe = raw => M.repairFe({ ...M.DEF_FE, ...raw }, raw);
+  t('every golden persisted record prints as under PR 1', () => {
+    const bad = [];
+    for (const row of GOLDEN.filter(r => r.kind === 'persisted')) {
+      persist(row.ch, row.fe);
+      const ch = M.repairCh({ ...M.DEF_CH, ...row.ch }, row.ch, { ...M.DEF_FE, ...row.fe });
+      const got = goldenKeyOf(ch, loadFe(row.fe), M.DEF_DR);
+      if (!sameKey(got, row) && !CLAMPED.includes(row.note)) bad.push(`${row.note}: ${row.key} → ${got}`);
+    }
+    assert(bad.length === 0, `${bad.length} moved:\n       ` + bad.slice(0, 12).join('\n       '));
+  });
+  t('repairFe converts an unversioned fe whatever the stored ch\'s version', () => {
+    const fe = { gameMode: 'horizon', dampingMode: 'landing', landingPct: 40, rideStiffMode: 'bottomG', rideBottomG: 1.6 };
+    persist({ ...M.DEF_CH, rideHeightF: 0.13, rideHeightR: 0.12, schemaV: M.RH_SCHEMA }, fe);
+    const r = loadFe(fe);
+    assert(r.schemaV === M.FE_SCHEMA && r.rideBottomG === 2.6 && r.landingPct > 40, JSON.stringify([r.schemaV, r.rideBottomG, r.landingPct]));
+    const again = M.repairFe(r, JSON.parse(JSON.stringify(r)));
+    assert(again === r, 'a converted fe converted again');
+  });
+  t('repairFe: nothing stored, or a current record, is left alone', () => {
+    persist(M.DEF_CH, M.DEF_FE);
+    assert(M.repairFe(M.DEF_FE, null) === M.DEF_FE, 'fresh install touched');
+    const cur = { ...M.DEF_FE, rideStiffMode: 'bottomG', rideBottomG: 2.6 };
+    assert(M.repairFe(cur, cur) === cur, 'current touched');
+  });
+  t('repairFe still repairs a bad gameMode', () => assert(M.repairFe({ ...M.DEF_FE, gameMode: 'nope' }, { gameMode: 'nope', schemaV: 2 }).gameMode === M.DEF_FE.gameMode, 'kept'));
+  delete globalThis.localStorage;
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
