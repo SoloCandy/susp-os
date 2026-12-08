@@ -9171,7 +9171,10 @@ const BUILD_DEC=['street','track','drift','rally','offroad','drag'];
 // this table, so adding a field later never touches existing codes or
 // requires a length guard — codes are sparse "id:value" pairs, defaults
 // are omitted, and unknown ids are ignored on decode (forward-compatible).
-const CODEC_VERSION=1;
+// 2: ride height can be not set, so absent ids 65/66 mean not set. A v1 code omitted them at the
+// old 130/120 mm default; decodeTune restores that only where the code's modes read ride height
+// (migrateRideHeights). decodeTune accepts both; an older app rejects v2 as outdated. CODEC.md.
+const CODEC_VERSION=2;
 // ── complexity tier, as saved metadata ──
 // uiMode lives in its own localStorage key, not in ch/fe/dr — it's a property of the
 // SESSION, not the tune. But which tier a tune was authored in tells you how much of it
@@ -9426,7 +9429,7 @@ const decodeTune=(code)=>{
   catch{throw codecError('Invalid code — make sure you pasted the full string.');}
   let parts=text.split('|');
   const version=parseInt(parts[0],10);
-  if(version!==CODEC_VERSION)throw codecError('Outdated or invalid tune code — ask for a new one.');
+  if(version!==1&&version!==CODEC_VERSION)throw codecError('Outdated or invalid tune code — ask for a new one.');
   if(parts[1]?.startsWith('~')){
     if(codecSum(parts.slice(2).join('|'))!==parts[1].slice(1))
       throw codecError('This code is damaged or cut short — copy it again from the sender.');
@@ -9455,6 +9458,13 @@ const decodeTune=(code)=>{
   }
   ch.tyreF=`${tyreParts.F.width}/${tyreParts.F.aspectRatio}R${tyreParts.F.rimDiameter}`;
   ch.tyreR=`${tyreParts.R.width}/${tyreParts.R.aspectRatio}R${tyreParts.R.rimDiameter}`;
+  // Ride height: a v1 code's absent 65/66 were the old default, kept only where its own modes read
+  // them; a v2 code's absent 65/66 are not set. Either way the record leaves here versioned, with
+  // cgHeightSet saying whether it carried a CG (id 4).
+  if(version===1){
+    ch.rideHeightF??=RH_LEGACY_F;ch.rideHeightR??=RH_LEGACY_R;
+    Object.assign(ch,migrateRideHeights(ch,fe));
+  }else Object.assign(ch,{schemaV:RH_SCHEMA,cgHeightSet:ch.cgHeight!==DEF_CH.cgHeight});
   // meta rides alongside ch/fe/dr rather than inside them: sanitizeTune takes {ch,fe,dr}
   // and every caller destructures those three, so an extra key is inert for anyone not
   // asking for it.
@@ -9547,6 +9557,9 @@ const mergeTune=(current,incoming,parts)=>{
     for(const k of p.keys)if(k in src)out[p.group][k]=src[k];
     // A code's alignment is AUTO + offsets; left in MANUAL, the reader would not see it.
     if(p.id==='align')out.dr.alignManual=false;
+    // A chassis whose code carried a CG brings it in force: CG Height Source MANUAL, and marked
+    // set so ESTIMATE never overwrites it. cgHeightSet is local, so no part lists it.
+    if(p.id==='ch'){out.ch.cgHeightSet=!!src.cgHeightSet;if(src.cgHeightSet)out.ch.useRideHeightCG=false;}
   }
   // `ride` carries gameMode, `arb` the bars. Taking the first without the second keeps the
   // reader's own bars, still in the reader's units, so they cross the boundary as the game-mode

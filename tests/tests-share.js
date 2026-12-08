@@ -46,7 +46,7 @@ const M = new Function(
   'GAME_LIMITS,arbScaleOf,arbClickRsOf,CARRY_BIT,CARRY_ALL,partCarried,carriedSel,codecSum,crossArbUnits,ARB_MAN_LIN_MAX,ARB_MAN_STORED_MAX,' +
   'computeAlignment,alignOut,alignOfsFrom,alignDrOut,ALIGN_KEYS,ALIGN_GAME,ALIGN_OFS_RANGE,' +
   'migrateLegacyAl,alignBeyondReach,alignFieldsOf,alignReachText,alignInGame,migrateToeSign,' +
-  'alignBalanceOf,ALIGN_BAL_TOE,ALIGN_BAL_CAMBER,balWord,PHASE_NEUTRAL,PHASE_STRONG,PTS_NEUTRAL,PTS_STRONG,migrateRideHeights,RH_SCHEMA};'
+  'alignBalanceOf,ALIGN_BAL_TOE,ALIGN_BAL_CAMBER,balWord,PHASE_NEUTRAL,PHASE_STRONG,PTS_NEUTRAL,PTS_STRONG,migrateRideHeights,RH_SCHEMA,CODEC_VERSION};'
 )();
 
 let pass = 0, fail = 0;
@@ -754,6 +754,62 @@ t('DEF_CH: not set, current schema, CG untouched', () => {
     assert(JSON.stringify(mig(once)) === JSON.stringify(once), 'changed on a second run');
     const cur = { ...M.DEF_CH, rideHeightF: 0.2, rideHeightR: 0.2, useRideHeightCG: false };
     assert(mig(cur) === cur, 'a current record was rewritten');
+  });
+}
+
+section('codec v2: ride height absent means not set; v1 codes keep theirs');
+{
+  const withVersion = (code, v) => btoa(atob(code).replace(/^\d+\|/, `${v}|`));
+  const decodesOk = c => { try { M.decodeTune(c); return true; } catch { return false; } };
+  // A v1 code as the old app wrote it: ride heights at their old default were omitted.
+  const v1 = (ch = {}, fe = {}) => withVersion(M.encodeTune({ ...M.DEF_CH, ...ch }, { ...M.DEF_FE, ...fe }, M.DEF_DR), 1);
+  const dec = c => M.sanitizeTune(M.decodeTune(c));
+  t('CODEC_VERSION is 2', () => assert(M.CODEC_VERSION === 2 && atob(M.encodeTune(M.DEF_CH, M.DEF_FE, M.DEF_DR)).startsWith('2|'), 'not 2'));
+  t('decode accepts v1 and v2 only', () => {
+    const c = M.encodeTune(M.DEF_CH, M.DEF_FE, M.DEF_DR);
+    assert([1, 2, 3, 0].map(v => decodesOk(withVersion(c, v))).join() === 'true,true,false,false', 'wrong versions accepted');
+    let msg = ''; try { M.decodeTune(withVersion(c, 3)); } catch (e) { msg = e.message; }
+    assert(/Outdated or invalid/.test(msg), msg);
+  });
+  t('v1 code without 65/66, no travel mode → not set', () => assert(dec(v1()).ch.rideHeightF === null && dec(v1()).ch.rideHeightR === null, 'set'));
+  t('v1 code without 65/66 in LANDING → 130/120', () => {
+    const c = dec(v1({}, { dampingMode: 'landing' })).ch;
+    assert(c.rideHeightF === 0.13 && c.rideHeightR === 0.12, JSON.stringify([c.rideHeightF, c.rideHeightR]));
+  });
+  t('v1 code without 65/66 in SHARED / EQUAL CATCH / BOTTOM G\'s → 130/120', () => {
+    for (const fe of [{ rideRef: 'shared', rearHzMode: 'shared' }, { dampingMode: 'landing', bumpBalMode: 'catch' }, { rideStiffMode: 'bottomG' }])
+      assert(dec(v1({}, fe)).ch.rideHeightF === 0.13, JSON.stringify(fe));
+  });
+  t('v1 code with real ride heights keeps them', () => assert(dec(v1({ rideHeightF: 0.2, rideHeightR: 0.19 })).ch.rideHeightR === 0.19, 'lost'));
+  t('v1 chassis-only load uses the code\'s fe', () => {
+    const local = { ch: { ...M.DEF_CH, rideHeightF: null, rideHeightR: null }, fe: { ...M.DEF_FE }, dr: { ...M.DEF_DR } };
+    const out = M.mergeTune(local, dec(v1({}, { dampingMode: 'landing' })), { ch: true });
+    assert(out.ch.rideHeightF === 0.13 && out.fe.dampingMode === M.DEF_FE.dampingMode, JSON.stringify([out.ch.rideHeightF, out.fe.dampingMode]));
+  });
+  t('v2 round-trip keeps null', () => {
+    const c = dec(M.encodeTune({ ...M.DEF_CH }, M.DEF_FE, M.DEF_DR)).ch;
+    assert(c.rideHeightF === null && c.schemaV === M.RH_SCHEMA, JSON.stringify([c.rideHeightF, c.schemaV]));
+  });
+  t('v2 keeps ride heights that equal the old defaults', () => {
+    const c = dec(M.encodeTune({ ...M.DEF_CH, rideHeightF: 0.13, rideHeightR: 0.12 }, M.DEF_FE, M.DEF_DR)).ch;
+    assert(c.rideHeightF === 0.13 && c.rideHeightR === 0.12, 'v2 heights were migrated away');
+  });
+  t('a code carrying id 4 marks CG set, v1 and v2', () => {
+    assert(dec(v1({ cgHeight: 0.5 })).ch.cgHeightSet === true, 'v1');
+    assert(dec(M.encodeTune({ ...M.DEF_CH, cgHeight: 0.5 }, M.DEF_FE, M.DEF_DR)).ch.cgHeightSet === true, 'v2');
+    assert(dec(M.encodeTune(M.DEF_CH, M.DEF_FE, M.DEF_DR)).ch.cgHeightSet === false, 'default CG');
+  });
+  t('loading a chassis with a set CG brings it in force (MANUAL), and its flag', () => {
+    const local = { ch: { ...M.DEF_CH, useRideHeightCG: true, cgHeightSet: false }, fe: { ...M.DEF_FE }, dr: { ...M.DEF_DR } };
+    const out = M.mergeTune(local, dec(M.encodeTune({ ...M.DEF_CH, cgHeight: 0.5 }, M.DEF_FE, M.DEF_DR)), { ch: true });
+    assert(out.ch.cgHeight === 0.5 && out.ch.cgHeightSet === true && out.ch.useRideHeightCG === false, JSON.stringify(out.ch));
+    const kept = M.mergeTune(local, dec(M.encodeTune({ ...M.DEF_CH, cgHeight: 0.5 }, M.DEF_FE, M.DEF_DR)), { damp: true });
+    assert(kept.ch.useRideHeightCG === true && kept.ch.cgHeightSet === false, 'touched without the chassis part');
+  });
+  t('decode run twice gives the same tune', () => {
+    const c = v1({}, { dampingMode: 'landing' });
+    const once = dec(c);
+    assert(JSON.stringify(M.sanitizeTune(once)) === JSON.stringify(once), 'second pass changed it');
   });
 }
 
