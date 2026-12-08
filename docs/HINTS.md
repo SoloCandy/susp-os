@@ -771,9 +771,9 @@ ROLL, which has no CYCLE 2:
 
 > Each axle settling back to ride height after one bump. Strip = ±10% of the initial displacement; dashed line = settle time (last exit from the strip); ring = first ride-height crossing.
 
-LANDING, now its own chart under WILL IT BOTTOM OUT? (`{zone}` is `BUMP_STOP_ZONE` as a %):
+LANDING, now its own chart under WILL IT BOTTOM OUT? (`{zone}` is `BUMP_STOP_ZONE` as a %, `{unit}` the CHASSIS length unit, cm or in):
 
-> A landing per axle, from BUMP MODE → LANDING's drop, or outside LANDING the drop your bump catches: the first stroke is bump. Dashed line = the bump stops (top {zone}% of ride height); ring = peak compression.
+> A landing per axle, from BUMP MODE → LANDING's drop, or outside LANDING the drop your bump catches: the first stroke is bump. Height = compression from rest in {unit}. Dashed lines = each axle's bump stops: ride height less the top {zone}% and sag; ring = peak.
 
 WILL IT BOTTOM OUT? with RIDE HEIGHT → CG off shows one line in place of both its charts:
 

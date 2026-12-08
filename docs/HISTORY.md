@@ -11,6 +11,17 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — LANDING's height is compression in distance, not % of travel
+
+LANDING plotted each axle as a share of its own travel to the bump stops, one line at 100% for
+both. That scale was the model's derived figure, ride height less the bump-stop zone less static
+sag, and sag goes as 1/Hz²: at 130 mm of ride height 100% was 75 mm at 2.5 Hz and 4 mm at 1.5 Hz, so
+a spring change re-scaled the chart under the trace, and front and rear sat on different rulers on
+one plot. The height is now compression from rest in the CHASSIS length unit, one scale for both,
+with labelled ticks (`landingTicksOf`) and a bump-stop line per axle at its own travel. The readout
+gives the peak and travel as lengths before the %, and a line shows each axle's static sag, the term
+that sets the travel. Display only: the peaks, the verdict and every solve are unchanged.
+
 ## Changed — VISUALS explained in a guide of its own
 
 The tier guides explained VISUALS in passing: INT's VISUALS and ARB Bias & Visuals steps and PRO's

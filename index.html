@@ -1437,6 +1437,20 @@ const landingStrokeOf=(hz,bumpZ)=>{
 // The view's window, shared by both axles: the later peak plus 1.5 periods of the slower axle,
 // 0.6-3 s, so the stroke and the settle after it both fit.
 const landingWindowOf=(tPeakMax,hzMin)=>Math.min(3,Math.max(0.6,tPeakMax+1.5/hzMin));
+// The LANDING chart's height ticks, in metres: whole steps of the display unit (`unitM` metres,
+// 0.01 for cm, 0.0254 for in) from a 1-2-2.5-5 ladder, the smallest that keeps the ticks inside
+// [loM, hiM] to four or fewer above rest. Rest (0) itself is not a tick: it has its own line.
+const LANDING_TICK_STEPS=[0.1,0.2,0.25,0.5,1,2,2.5,5,10,20,25,50];
+const landingTicksOf=(loM,hiM,unitM)=>{
+  const span=Math.max(0,hiM)/unitM;
+  const step=LANDING_TICK_STEPS.find(s=>span/s<=4)??LANDING_TICK_STEPS[LANDING_TICK_STEPS.length-1];
+  const out=[];
+  for(let v=Math.ceil(loM/unitM/step)*step;v<=hiM/unitM+1e-9;v+=step){
+    const r=Math.round(v/step)*step;
+    if(Math.abs(r)>1e-9)out.push(r*unitM);
+  }
+  return out;
+};
 const landingTraceOf=(hz,rebZ,bumpZ,peak,durSec,nPts=300)=>{
   const{tPeak,shape}=landingStrokeOf(hz,bumpZ);
   const v0=peak/shape(tPeak); // entry speed that tops out at `peak`
@@ -1499,7 +1513,7 @@ const landingDropOf=(physics,tune,ch,dampingMode)=>{
 const landingAxesOf=(tune,physics,ch,drop)=>
   [['F',tune.fHz,tune.zetaF??physics.reboundZeta??70,tune.bumpZetaF??physics.bumpZeta??39,ch.rideHeightF??0.13],
    ['R',tune.rHz,tune.zetaR??physics.reboundZeta??70,tune.bumpZetaR??physics.bumpZeta??39,ch.rideHeightR??0.12]]
-    .map(([k,hz,reb,bmp,rh])=>({k,hz,reb,bmp,rh,peak:landingPeakOf(drop,bmp,hz,rh)}));
+    .map(([k,hz,reb,bmp,rh])=>({k,hz,reb,bmp,rh,travel:landingTravel(hz,rh),peak:landingPeakOf(drop,bmp,hz,rh)}));
 // The bump anchor computeTune actually split, for BUMP MODE's switches to seed the next mode from,
 // so the clicks on screen don't move. physics.bumpZeta, except under LANDING, whose anchor
 // computeTune re-solves on the Hz landingSeedPct names (physics.bumpZeta there is feelToPhysics'
@@ -10193,7 +10207,7 @@ const TUTORIALS={
      glossary:['sag-vs-load']},
     {title:'LANDING',
      focus:['visuals'],visQ:'visBottom',spot:['visuals.q.bottom.landing'],need:['cg'],
-     body:'The car lands from a drop: each trace is an axle\'s compression after touchdown, against the BUMP STOPS line at 100% of its travel. The ring is the peak, amber past the line. The drop is the one your bump damping catches on the Ride Reference axle (SHARED: their average), so that axle sits on or near the line. Watch the other: more bump damping or ride height on it keeps it under.',
+     body:'The car lands from a drop: each trace is an axle\'s compression after touchdown, in distance from rest, against its own BUMP STOPS line. The ring is the peak, amber past the line. The drop is the one your bump damping catches on the Ride Reference axle (SHARED: their average), so that axle sits on or near the line. Watch the other: more bump damping or ride height on it keeps it under.',
      glossary:['landing']},
     {title:'Is the Tyre Flat?',
      focus:['visuals'],visQ:'visTyre',spot:['visuals.q.tyre'],need:['forza'],
@@ -10418,7 +10432,7 @@ const GLOSSARY=[
     {id:'vis-ride',term:'How Does It Ride and Settle?',tier:'intermediate',def:"The VISUALS question about ride and damping. Its header gives the slower axle's settle time after one bump, measured off the DYNAMICS RIDE trace (SETTLES 0.71 S, or >4.00 S when it runs past the chart). It turns amber, adding BUMP > REB, when an axle's bump ζ is above its rebound.\n\nRIDE Hz puts front and rear on one SOFT to RACE scale (0.8–5.5 Hz), R/F × in the header, amber when the derived axle hit a limit. REBOUND ζ and BUMP ζ share one 10–200% scale. REBOUND ζ is zoned BOUNCY below 40, SOFT to 70, FIRM to 100, OVERDAMPED beyond. BUMP ζ uses bump's own bands (COMFORT, ROAD, SPORT, FIRM, named beside each value) and rings each axle's rebound, so bump below rebound reads across; its header gives bump as a % of rebound, and the dot and header turn amber if bump exceeds rebound.\n\nThe hollow rings on RIDE Hz answer the balance question, WHICH WAY WILL IT LEAN?: grey marks where the derived axle (the one Ride Reference does not fix) would sit for springs alone to carry natural balance, green the same for the Balance Target once one is set. DYNAMICS, below, draws the settling itself.",see:['dynamics-chart','hz','zeta','settle-time']},
     {id:'vis-bottom',term:'Will It Bottom Out?',tier:'intermediate',def:"The VISUALS question about travel. Its header takes the worse of two checks. SAG vs LOAD rates static sag against ride height per axle: LOW below 50%, MED from 50%, HIGH from 80%, BOTTOMS at 100%. LANDING drops the car and reads LANDING INTO STOPS when an axle's peak passes the bump stops. It names the worse axle, front on a tie; BOTTOMS, LANDING and HIGH turn it amber.\n\nBoth charts need the ride heights, so with CG Height Source on MANUAL the group reads NEEDS RIDE HEIGHT and says where to switch it.",see:['sag-vs-load','landing','bottoming','cg-source']},
     {id:'vis-tyre',term:'Is the Tyre Flat on the Road?',tier:'intermediate',def:"The VISUALS question about camber, in Forza modes. Its header compares the outside tyre's dynamic camber, the static camber plus each axle's gain at this tune's body roll, with the build's target: ON TARGET within 0.25° on both axles, otherwise the axle furthest off (F 0.6° OFF). It turns amber when an alignment value sits at its limit.\n\nCAMBER vs ROLL draws that camber against roll; RANGES puts each alignment value on its range beside AUTO's.",see:['camber','align-mode','build-type']},
-    {id:'dynamics-chart',term:'DYNAMICS Chart',tier:'intermediate',def:"A chart in VISUALS' HOW DOES IT RIDE AND SETTLE? of each axle's damped step response: the trace starts displaced, as after one bump or corner, and settles to ride height (front blue, rear orange). The shaded strip is ±10% of that initial displacement. The dashed line is settle time, the last moment the trace leaves the strip, measured off the drawn curve, so it reflects the bump/rebound split, not just rebound ζ. The ring is the first ride-height crossing, a rise-speed marker. Both read out below, with CYCLE 2 under them in RIDE: how much of the bump each axle has left after one full cycle (see Cycle Residual).\n\nTwo correct results look wrong: past roughly 60% ζ the dashed line can land before the ring, because the trace enters the strip on the way down and stays; and it falls in steps as rebound ζ rises, each step one overshoot peak dropping inside the strip. The quickest settle is not at critical damping.\n\nThe DAMPERS rows quote a quick estimate from rebound ζ and Hz alone, blind to bump damping: long below about 79% ζ, short above (about 40% at 100%). SETTLE TIME mode back-solves against it, so the two differ on purpose. RIDE / ROLL switches to roll response: the ARB adds stiffness without damping, so roll ζ = ζ × √(spring share) and roll Hz = Hz ÷ √(spring share); a comparison that ignores roll centres and chassis coupling.\n\nLANDING, its own chart under WILL IT BOTTOM OUT?, drops the car a set height, so each axle's first stroke is bump: inside BUMP MODE → LANDING, its Drop; outside it, the drop your bump already catches on the RIDE REF. axle, which is what LANDING would open on, so the chart reads the same in every BUMP MODE. Height is each axle's travel to the bump stops, so one dashed line is the verdict for both: a ring past it means that axle's bump lets the drop into the stops at this Hz and ride height. The peak is the LANDING solve's own figure, not an estimate. Inside BUMP MODE → LANDING the ride-reference axle peaks on the line by design. It needs RIDE HEIGHT → CG for the ride heights.",see:['settle-time','zeta','rebound-mode','bump','landing','cycle-residual']},
+    {id:'dynamics-chart',term:'DYNAMICS Chart',tier:'intermediate',def:"A chart in VISUALS' HOW DOES IT RIDE AND SETTLE? of each axle's damped step response: the trace starts displaced, as after one bump or corner, and settles to ride height (front blue, rear orange). The shaded strip is ±10% of that initial displacement. The dashed line is settle time, the last moment the trace leaves the strip, measured off the drawn curve, so it reflects the bump/rebound split, not just rebound ζ. The ring is the first ride-height crossing, a rise-speed marker. Both read out below, with CYCLE 2 under them in RIDE: how much of the bump each axle has left after one full cycle (see Cycle Residual).\n\nTwo correct results look wrong: past roughly 60% ζ the dashed line can land before the ring, because the trace enters the strip on the way down and stays; and it falls in steps as rebound ζ rises, each step one overshoot peak dropping inside the strip. The quickest settle is not at critical damping.\n\nThe DAMPERS rows quote a quick estimate from rebound ζ and Hz alone, blind to bump damping: long below about 79% ζ, short above (about 40% at 100%). SETTLE TIME mode back-solves against it, so the two differ on purpose. RIDE / ROLL switches to roll response: the ARB adds stiffness without damping, so roll ζ = ζ × √(spring share) and roll Hz = Hz ÷ √(spring share); a comparison that ignores roll centres and chassis coupling.\n\nLANDING, its own chart under WILL IT BOTTOM OUT?, drops the car a set height, so each axle's first stroke is bump: inside BUMP MODE → LANDING, its Drop; outside it, the drop your bump already catches on the RIDE REF. axle, which is what LANDING would open on, so the chart reads the same in every BUMP MODE. Height is compression from rest in your length unit, one scale for both axles, and each axle has its own dashed bump-stop line at its travel (ride height less the top 12% and static sag): a ring past its line means that axle's bump lets the drop into the stops at this Hz and ride height. The peak is the LANDING solve's own figure, not an estimate. Inside BUMP MODE → LANDING the ride-reference axle peaks on the line by design. It needs RIDE HEIGHT → CG for the ride heights.",see:['settle-time','zeta','rebound-mode','bump','landing','cycle-residual']},
     {id:'cycle-residual',term:'Cycle Residual',tier:'intermediate',def:"Cycle residual is how much of a bump is still there after one full cycle, as a % of where it started. The DYNAMICS chart prints it per axle under its RIDE trace as CYCLE 2, the height the trace starts its second cycle at.\n\nEach half-cycle runs from one peak to the next on a single stroke and keeps a fixed share of its height: e^(−πζ/√(1−ζ²)), with ζ as a fraction. The trace starts displaced, so the first half is rebound and the second bump, and the residual is the two shares multiplied. 70% rebound keeps 4.6% and 39% bump keeps 26%, so the default leaves 1.2%. Hz sets how long a cycle takes, not how much it keeps.\n\nBecause the shares multiply, rebound plus bump does not set the decay. At the same total of 100, a 50/50 split leaves 2.7% after one cycle, 70/30 leaves 1.7% and 80/20 0.8%: moving damping to the firmer stroke cuts its share by more than the softer stroke's grows, so an uneven split settles faster than an even one with the same sum. That is also why the damper table's bump/rebound mean is only a rough overall figure.\n\nNO RETURN means a stroke is at or past critical damping (100%): it creeps back without turning round, so there is no second cycle to measure. The figure is exact for the model; the drawn trace's coarse time steps read that peak low, by more at higher Hz and ζ. The model is linear and leaves out the tyre, the bump stops and the other axle.",see:['dynamics-chart','bump-zeta','rebound','damper-table']},
     {id:'sag-vs-load',term:'SAG vs LOAD',tier:'intermediate',def:"A chart in VISUALS' WILL IT BOTTOM OUT? of suspension compression against load, per axle, shown only with the RIDE HEIGHT CG source. The solid line is static sag times load factor (compression scales linearly with vertical wheel load; mass cancels out of the spring/frequency relation), with a ring at the static 1 g point. The dashed line is your ride height: where the solid line reaches it (filled dot, bottoms ≈ g) is the vertical load that bottoms that axle.\n\nThe faint short-dashed line adds the outside wheel's compression as the body rolls in a corner (the tune's roll per g, times half the track); its hollow ring gives the lateral g that bottoms that wheel from roll alone. The F and R tags in the header rate static sag against ride height: LOW below 50%, MED from 50%, HIGH from 80%, BOTTOMED at 100%.\n\nThe shaded top 12% of travel is a reminder that real springs stiffen near the bump stop, so near the top this linear line reads softer than the real spring. It does not combine cornering with braking or bump load, and treats the axles independently.",see:['sag','bottoming','load-transfer','ride-ref']},
     {id:'dna-match',term:'DNA Match',tier:'pro',def:"After a Vehicle DNA is applied the tune stays linked to it: a chip in the sidebar names it, the sliders it set carry a mark, and VISUALS shows DNA MATCH with each axis's TARGET and NOW. ✓ means the axis still sits where APPLY left it; amber ≠ means it has moved beyond rounding since APPLY; MODE means that control is no longer in the mode the DNA set, so the value is not comparable.\n\nTARGET is the DNA's own target, which can differ from what APPLY achieved when an axis gave way or used its slack; drift is judged against the achieved value. Loading a garage build replaces the link with the DNA saved in that entry, if any. A FACTORY preset, a share code's feel or drivetrain parts, RESET, or leaving PRO removes it.",see:['dna','dna-priority','garage','share-code']},
@@ -13230,47 +13244,66 @@ function App(){
                   const inLanding=dampingMode==='landing';
                   const drop=landingDropOf(physics,tune,ch,dampingMode);
                   const dropPct=inLanding?physics.landingPct:drop/landingRef(physics.rideRef,0,0,ch).rh*100;
-                  const ax=landingAxesOf(tune,physics,ch,drop).map(a=>({...a,col:a.k==='F'?'#38bdf8':'#fb923c'}));
+                  const ax=landingAxesOf(tune,physics,ch,drop).map(a=>({...a,col:a.k==='F'?'#38bdf8':'#fb923c',
+                    sag:a.rh*(1-BUMP_STOP_ZONE)-a.travel}));
                   const live=ax.filter(a=>a.peak!=null);
                   const durSec=live.length?landingWindowOf(Math.max(...live.map(a=>landingStrokeOf(a.hz,a.bmp).tPeak)),Math.min(...live.map(a=>a.hz))):1;
-                  live.forEach(a=>{a.tr=landingTraceOf(a.hz,a.reb,a.bmp,a.peak,durSec);});
+                  // Height is compression from rest in metres, one scale for both axles: the trace comes
+                  // back as fractions of the axle's own travel, so it is scaled by that travel here, and
+                  // each axle gets its own bump-stop line at its own travel. A shared percentage scale
+                  // used to stretch with Hz (sag moves the travel) and put the axles on different rulers.
+                  live.forEach(a=>{const tr=landingTraceOf(a.hz,a.reb,a.bmp,a.peak,durSec);
+                    a.tr={tPeak:tr.tPeak,pts:tr.pts.map(p=>({t:p.t,x:p.x*a.travel}))};a.peakM=a.peak*a.travel;});
                   // Rounded, so a ride-reference axle solved onto the line doesn't flag on a click's rounding.
                   const over=a=>Math.round(a.peak*100)>100;
-                  const lo=Math.min(-0.25,...live.flatMap(a=>a.tr.pts.map(p=>p.x-0.05)));
-                  const hi=Math.min(3,Math.max(1.15,...live.map(a=>a.peak+0.08)));
-                  const W=280,H=90,padT=3,padB=3,xScale=W/durSec;
+                  const maxT=live.length?Math.max(...live.map(a=>a.travel)):0.05;
+                  const lo=Math.min(-0.25*maxT,...live.flatMap(a=>a.tr.pts.map(p=>p.x-0.05*maxT)));
+                  const hi=Math.min(3*maxT,Math.max(1.15*maxT,...live.map(a=>a.peakM+0.08*maxT)));
+                  const unitM=mLen?0.01:0.0254,unitL=mLen?'cm':'in';
+                  // Up to two decimals with trailing zeros dropped, so a 0.25 step prints 0.25 and 0.75, not 0.3 and 0.8.
+                  const fmtU=m=>`${+(m/unitM).toFixed(2)}`;
+                  const ticks=landingTicksOf(lo,hi,unitM);
+                  const W=280,H=90,padT=3,padB=3,padL=28,xScale=(W-padL)/durSec;
                   const yS=x=>padT+(hi-Math.max(lo,Math.min(hi,x)))/(hi-lo)*(H-padT-padB);
-                  const toPolyPts=pts=>pts.map(p=>`${(p.t*xScale).toFixed(1)},${yS(p.x).toFixed(1)}`).join(' ');
+                  const toPolyPts=pts=>pts.map(p=>`${(padL+p.t*xScale).toFixed(1)},${yS(p.x).toFixed(1)}`).join(' ');
                   const refName=physics.rideRef==='rear'?'rear':physics.rideRef==='shared'?'average':'front';
+                  const mono="JetBrains Mono, monospace";
+                  // Stop labels sit at the right end under their line, where the traces have settled.
+                  // Two lines closer than a label's height share one label, under the lower line.
+                  const stopsClose=live.length===2&&Math.abs(yS(live[0].travel)-yS(live[1].travel))<11;
+                  // Under the line, unless that would put it on REST and the settling traces: then above.
+                  const stopLabelY=t=>yS(0)-yS(t)<22?yS(t)-3:yS(t)+10;
+                  const topTick=ticks.length?ticks[ticks.length-1]:null;
                   return(
                     <div style={boxStyle}>
-                      <VisSub title="LANDING" hint={`A landing per axle, from BUMP MODE → LANDING's drop, or outside LANDING the drop your bump catches: the first stroke is bump. Dashed line = the bump stops (top ${Math.round(BUMP_STOP_ZONE*100)}% of ride height); ring = peak compression.`} term="dynamics-chart"/>
+                      <VisSub title="LANDING" hint={`A landing per axle, from BUMP MODE → LANDING's drop, or outside LANDING the drop your bump catches: the first stroke is bump. Height = compression from rest in ${unitL}. Dashed lines = each axle's bump stops: ride height less the top ${Math.round(BUMP_STOP_ZONE*100)}% and sag; ring = peak.`} term="dynamics-chart"/>
                       <svg viewBox={`0 0 ${W} ${H}`} style={{width:'100%',height:'auto',display:'block'}} data-landing-chart>
-                        {/* The bump-stop zone, and its edge: the line both axles are read against. */}
-                        <rect x={0} y={padT} width={W} height={Math.max(0,yS(1)-padT)} fill={C_WARN} opacity={0.06}/>
-                        <line x1={0} y1={yS(1)} x2={W} y2={yS(1)} stroke={C_WARN} strokeWidth={0.8} strokeDasharray="3 3" opacity={0.8}/>
-                        {/* Right end, under the line: both traces have settled there, so the label never sits on one. */}
-                        <text x={W-4} y={yS(1)+10} textAnchor="end" fontSize={10} fill={C_WARN} opacity={0.85} fontFamily="JetBrains Mono, monospace">BUMP STOPS</text>
-                        <line x1={0} y1={yS(0)} x2={W} y2={yS(0)} stroke="#1e293b" strokeWidth={1}/>
-                        <text x={W-4} y={yS(0)-3} textAnchor="end" fontSize={10} fill={T_MUTED} fontFamily="JetBrains Mono, monospace">RIDE HT</text>
+                        {/* Height ticks in the length unit, in the left gutter, with faint guides. */}
+                        {ticks.map(v=><g key={v}>
+                          <line x1={padL} y1={yS(v)} x2={W} y2={yS(v)} stroke="#0f172a" strokeWidth={1}/>
+                          <text x={padL-3} y={Math.max(yS(v)+3,padT+8)} textAnchor="end" fontSize={9} fill={T_FAINT} fontFamily={mono}>{fmtU(v)}{v===topTick?unitL:''}</text>
+                        </g>)}
+                        {/* Each axle's bump-stop zone and its edge, in the axle's colour: the line it is read against. */}
+                        {live.map(a=><g key={a.k} data-landing-stop={a.k}>
+                          <rect x={padL} y={padT} width={W-padL} height={Math.max(0,yS(a.travel)-padT)} fill={C_WARN} opacity={0.04}/>
+                          <line x1={padL} y1={yS(a.travel)} x2={W} y2={yS(a.travel)} stroke={a.col} strokeWidth={0.8} strokeDasharray="3 3" opacity={0.8}/>
+                        </g>)}
+                        {stopsClose
+                          ?<text x={W-4} y={stopLabelY(Math.min(live[0].travel,live[1].travel))} textAnchor="end" fontSize={10} fontFamily={mono}>
+                            <tspan fill="#38bdf8">F</tspan><tspan fill="#fb923c"> R</tspan><tspan fill={C_WARN}> BUMP STOPS</tspan></text>
+                          :live.map(a=><text key={a.k} x={W-4} y={stopLabelY(a.travel)} textAnchor="end" fontSize={10} fontFamily={mono}>
+                            <tspan fill={a.col}>{a.k}</tspan><tspan fill={C_WARN}> BUMP STOPS</tspan></text>)}
+                        <line x1={padL} y1={yS(0)} x2={W} y2={yS(0)} stroke="#1e293b" strokeWidth={1}/>
+                        <text x={padL-3} y={yS(0)+3} textAnchor="end" fontSize={9} fill={T_MUTED} fontFamily={mono}>REST</text>
                         {[...live].reverse().map(a=><polyline key={a.k} points={toPolyPts(a.tr.pts)} fill="none" stroke={a.col} strokeWidth={1.5} strokeLinejoin="round"/>)}
-                        {live.map(a=><circle key={a.k} data-landing-peak={a.k} cx={a.tr.tPeak*xScale} cy={yS(a.peak)} r={2.4} fill="#020617" stroke={over(a)?C_WARN:a.col} strokeWidth={1.4}/>)}
-                        {/* F / R at the top right, unless the bump-stop line is up there (peaks near 100%: inside
-                            LANDING, and outside it by construction), where they sat on BUMP STOPS. Then they
-                            go on that label's own line, left of it: the traces have settled well below by then. */}
-                        {yS(1)<34
-                          ?<text x={W-70} y={yS(1)+10} textAnchor="end" fontSize={10} fontFamily="JetBrains Mono, monospace">
-                            <tspan fill="#38bdf8">F</tspan><tspan fill="#fb923c"> R</tspan></text>
-                          :<>
-                          <text x={W-6} y={13} textAnchor="end" fontSize={10} fill="#38bdf8" fontFamily="JetBrains Mono, monospace">F</text>
-                          <text x={W-6} y={25} textAnchor="end" fontSize={10} fill="#fb923c" fontFamily="JetBrains Mono, monospace">R</text>
-                          </>}
+                        {live.map(a=><circle key={a.k} data-landing-peak={a.k} cx={padL+a.tr.tPeak*xScale} cy={yS(a.peakM)} r={2.4} fill="#020617" stroke={over(a)?C_WARN:a.col} strokeWidth={1.4}/>)}
                       </svg>
                       <div style={{display:'flex',flexDirection:'column',gap:2,fontFamily:'var(--font-mono)'}}>
                         <div style={{display:'flex',gap:'2px 12px',flexWrap:'wrap'}}>
                           {ax.map(a=><span key={a.k} data-landing-readout={a.k} style={{fontSize:10,color:a.peak==null||over(a)?C_WARN:a.col}}>
-                            {a.k} {a.peak==null?'⚠ SAG IN BUMP STOPS':`peak ${Math.round(a.peak*100)}% of travel${over(a)?' ⚠ INTO BUMP STOPS':''}`}</span>)}
+                            {a.k} {a.peak==null?'⚠ SAG IN BUMP STOPS':`peak ${fmtLen(a.peakM)} of ${fmtLen(a.travel)} · ${Math.round(a.peak*100)}%${over(a)?' ⚠ INTO BUMP STOPS':''}`}</span>)}
                         </div>
+                        <span data-landing-travel style={{fontSize:10,color:T_MUTED}}>TRAVEL = ride height − {Math.round(BUMP_STOP_ZONE*100)}% − sag · sag {ax.map(a=>`${a.k} ${fmtLen(Math.max(0,a.sag))}`).join(' · ')}</span>
                         <span data-landing-drop style={{fontSize:10,color:'#cbd5e1'}}>DROP {Math.round(dropPct)}% of {refName} ride height · {fmtLen(drop)}</span>
                       </div>
                       {inLanding
