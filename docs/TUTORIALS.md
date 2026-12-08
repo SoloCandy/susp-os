@@ -481,7 +481,7 @@ Every card focuses `visuals`; `visQ` names the group it opens and `need` what it
 | 11 | DYNAMICS | `visRide` | `visuals.q.ride.dynamics` | — | Settle line and band; neutral ring; CYCLE 2; ROLL. |
 | 12 | Will It Bottom Out? | `visBottom` | `visuals.q.bottom` | — | Sag and landing; the answer's grades; the RIDE HEIGHT → CG gate. |
 | 13 | SAG vs LOAD | `visBottom` | `visuals.q.bottom.sag` | cg | Ride-height line; vertical and outside-wheel lines; the risk grades. |
-| 14 | LANDING | `visBottom` | `visuals.q.bottom.landing` | cg | BUMP STOPS line; peak ring; the drop the bump catches. |
+| 14 | LANDING | `visBottom` | `visuals.q.bottom.landing` | cg | Compression in distance; each axle's BUMP STOPS line; peak ring; the drop the bump catches. |
 | 15 | Is the Tyre Flat? | `visTyre` | `visuals.q.tyre` | forza | ON TARGET within 0.25°; amber at a limit. |
 | 16 | Camber & Ranges | `visTyre` | `visuals.q.tyre.camber`, `visuals.q.tyre.strips` | forza | CAMBER vs ROLL dot and target; RANGES band, AUTO ring, value dot. |
 
@@ -855,7 +855,7 @@ In BeamNG (`bng`):
 
 #### 14. LANDING
 
-> The car lands from a drop: each trace is an axle's compression after touchdown, against the BUMP STOPS line at 100% of its travel. The ring is the peak, amber past the line. The drop is the one your bump damping catches on the Ride Reference axle (SHARED: their average), so that axle sits on or near the line. Watch the other: more bump damping or ride height on it keeps it under.
+> The car lands from a drop: each trace is an axle's compression after touchdown, in distance from rest, against its own BUMP STOPS line. The ring is the peak, amber past the line. The drop is the one your bump damping catches on the Ride Reference axle (SHARED: their average), so that axle sits on or near the line. Watch the other: more bump damping or ride height on it keeps it under.
 
 #### 15. Is the Tyre Flat?
 

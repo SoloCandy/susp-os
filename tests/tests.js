@@ -1123,7 +1123,7 @@ console.log('\nmirror vs app (reads index.html)');
     'balancedZetas,forceZetas,impliedZeta,DAMP_BAL_MODE_DEC,migrateDampBalMode,' +
     'peakCompressionFactor,landingTravel,landingCatchDrop,landingBumpZeta,landingPeakOf,landingStrokeOf,landingWindowOf,landingTraceOf,computeOscillation,cycleResidual,landingRef,clampLandingPct,landingSeedPct,bumpAnchorOf,seedKeep,switchSeed,holdSeed,printSeeded,printedTuneKey,springUnit,holdHzMult,hzStopDir,settleRefHz,LANDING_PCT_MIN,LANDING_PCT_MAX,LANDING_ZETA_MIN,LANDING_ZETA_MAX,' +
     'BUMP_STOP_ZONE,floorDampPair,splitDampZetas,catchZetas,casterSteerCamber,CASTER_REF_STEER,' +
-    'recommendedCenterOf,exitSplitOf,phaseRsOf,phaseTermsAt,EXIT_G,massText,landingDropOf,landingAxesOf,mixHex,splitFR};'
+    'recommendedCenterOf,exitSplitOf,phaseRsOf,phaseTermsAt,EXIT_G,massText,landingDropOf,landingAxesOf,landingTicksOf,mixHex,splitFR};'
   )();
 
   // Structural equality with a relative numeric tolerance. Objects are compared over the
@@ -1698,6 +1698,30 @@ console.log('\nmirror vs app (reads index.html)');
           }
       assert('landing view: peak = V·factor/ωn over travel (worst relative error)', worstPk, 0, 1e-9);
       assert('landing view: the drawn trace tops out at that peak (within 0.5%)', worstMax, 0, 0.005);
+      // The chart plots in metres: landingAxesOf carries each axle's travel, and peak × travel is
+      // the compression it draws, the same V·factor/ωn the solve uses.
+      {
+        const chL = { ...A.DEF_CH, rideHeightF: 0.20, rideHeightR: 0.18 };
+        const t = { fHz: 2.5, rHz: 2.0, zetaF: 70, zetaR: 70, bumpZetaF: 40, bumpZetaR: 40 };
+        const axs = A.landingAxesOf(t, { reboundZeta: 70, bumpZeta: 40 }, chL, 0.10);
+        assert('landing chart: axle travel is landingTravel', axs[1].travel, A.landingTravel(2.0, 0.18), 1e-12);
+        const V = Math.sqrt(2 * 9.81 * 0.10);
+        assert('landing chart: peak × travel = V·factor/ωn (m)', axs[0].peak * axs[0].travel,
+          V * A.peakCompressionFactor(40) / (2 * Math.PI * 2.5), 1e-9);
+      }
+      // Height ticks: whole display-unit steps, rest excluded, at most four above rest.
+      {
+        const tk = A.landingTicksOf(-0.02, 0.09, 0.01);
+        assertEq('landing ticks: 9 cm span steps by 2.5 cm', JSON.stringify(tk.map(v => +(v / 0.01).toFixed(6))), JSON.stringify([2.5, 5, 7.5]));
+        const tin = A.landingTicksOf(-0.01, 0.06, 0.0254);
+        assertEq('landing ticks: inches, 1 in steps over a 2.4 in span', JSON.stringify(tin.map(v => +(v / 0.0254).toFixed(6))), JSON.stringify([1, 2]));
+        let ok = true;
+        for (const hi of [0.003, 0.02, 0.07, 0.15, 0.4, 1.2]) for (const u of [0.01, 0.0254]) {
+          const k = A.landingTicksOf(-0.25 * hi, hi, u);
+          if (!k.length || k.filter(v => v > 0).length > 4 || k.some(v => v === 0 || v < -0.25 * hi - 1e-12 || v > hi + 1e-12)) ok = false;
+        }
+        assertEq('landing ticks: 1–4 above rest, inside the range, never 0', ok, true);
+      }
       assertEq('landing view: first stroke rises from ride height to the peak (bump)', rises, true);
       assert('landing view: after the peak it is the RIDE trace scaled by the peak', worstTail, 0, 1e-12);
       // Inside LANDING the solved bump peaks exactly on the bump-stop line.

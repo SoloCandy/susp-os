@@ -495,7 +495,8 @@ bump stops.
   through the group: without it the group shows its direction line instead of both charts. Tyre
   sizes are not needed.
 - **Peak:** `landingPeakOf(drop, bump ζ, Hz, ride height)`, as a fraction of the axle's travel to
-  the bump stops (`landingTravel`): `√(drop / landingCatchDrop)`. It is the LANDING solve's own
+  the bump stops (`landingTravel`, carried per axle as `landingAxesOf`'s `travel`): `√(drop / landingCatchDrop)`.
+  The chart draws it times that travel, as a distance. It is the LANDING solve's own
   figure, exactly 1 at the drop the bump catches, so inside BUMP MODE → LANDING the RIDE REF. axle
   peaks on the line by design (below it at FLOOR, above it at ⚠ MAX).
 - **Trace:** `landingTraceOf`. The bump stroke up to the peak is the closed form (`landingStrokeOf`,
@@ -507,22 +508,29 @@ bump stops.
   `computeOscillation`.
 - **Window:** `landingWindowOf`: the later axle's peak time plus 1.5 periods of the slower axle,
   0.6–3 s, shared by both traces.
-- **Axes:** a 280 × 90 frame. Height is each axle's own travel, so 0 is ride height at rest and 1
-  is the bump stops for both. The range runs from −25% (or the trace's lowest point) to 115% (or
-  the highest peak plus 8%), capped at 300%, past which the trace is clipped and the readout
-  carries the number.
+- **Axes:** a 280 × 90 frame with a 28-unit left gutter for the height ticks. Height is
+  compression from rest as a distance, one scale for both axles: each trace is
+  `landingTraceOf`'s fractions times its axle's travel. With `T` the larger axle's travel, the range
+  runs from −0.25·T (or the trace's lowest point) to 1.15·T (or the highest peak plus 0.08·T),
+  capped at 3·T, past which the trace is clipped and the readout carries the number. It used to be
+  each axle's own % of travel. That scale stretched with Hz (sag moves the travel) and put front and
+  rear on different rulers on one plot.
+- **Ticks:** `landingTicksOf`: whole steps of the CHASSIS length unit (cm or in) from a 1, 2, 2.5,
+  5 ladder, the smallest with at most four above rest, the top one carrying the unit.
 
 | Mark | Meaning |
 |---|---|
-| faint amber zone, dashed amber line, labelled BUMP STOPS | the start of the bump-stop zone (`BUMP_STOP_ZONE` of ride height), at 100% of travel: the verdict line |
-| line labelled RIDE HT | ride height at rest, 0% |
+| dashed line in the axle's colour, labelled `F BUMP STOPS` / `R BUMP STOPS`, faint amber above it | that axle's bump stops, at its own travel (`landingTravel`: ride height less the top `BUMP_STOP_ZONE`, less static sag): the axle's verdict line. Two lines closer than a label share one label, `F R BUMP STOPS`, under the lower |
+| line at 0, labelled REST in the gutter | the car at rest on its springs |
+| gutter numbers, faint guides | compression in the length unit |
 | blue / orange trace | front / rear compression after touchdown |
-| ring | the axle's peak compression; amber when past the line |
-| `F` / `R` | the trace colours, at the top right; beside the BUMP STOPS label instead when the line sits up there (peaks near 100%, the usual case), where they used to overlap it |
+| ring | the axle's peak compression; amber when past its line |
 
-Readouts per axle: `F peak N% of travel` (amber, with `⚠ INTO BUMP STOPS`, once it rounds past
-100%), or `⚠ SAG IN BUMP STOPS` and no trace when static sag already uses the travel up
-(`landingPeakOf` is null). Below them, `DROP p% of {front / rear / average} ride height · length`,
+Readouts per axle: `F peak 1.3 in of 1.9 in · 68%`, the peak and that axle's travel as lengths,
+then the % (amber, with `⚠ INTO BUMP STOPS`, once it rounds past 100%), or `⚠ SAG IN BUMP STOPS`
+and no trace when static sag already uses the travel up (`landingPeakOf` is null). Then
+`TRAVEL = ride height − 12% − sag · sag F … · R …`, the model's static sag per axle as a length,
+so what sets each line is on screen. Then `DROP p% of {front / rear / average} ride height · length`,
 then one muted line. Inside BUMP MODE → LANDING it says the reference axle peaks on the line by
 design. Outside it, it says the drop is the one the bump catches on the RIDE REF. axle, what LANDING
 would open on. Neither
