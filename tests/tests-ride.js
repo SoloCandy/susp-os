@@ -38,7 +38,7 @@ const M = new Function(
   slice('const GAME_MODE_ENC=', 'const CODEC_FIELDS=') + '\n' +
   slice('const KG_TO_LB=', 'const arbRowMeta=') +
   '\nreturn{computeTune,feelToPhysics,coSolveRearOf,rideRefSwitch,bottomGStep,RIDE_REF_HOLD_TOL,' +
-  'wheelStepOf,DEF_CH,DEF_FE,hzToRs,rsToHz,clampHz,HZ_MIN,HZ_MAX,rideHeightOf,rideHeightEdit,cgEstWrites,printedTuneKey,springUnit,hasRideHeights};'
+  'wheelStepOf,DEF_CH,DEF_FE,hzToRs,rsToHz,clampHz,HZ_MIN,HZ_MAX,rideHeightOf,rideHeightEdit,landingBumpSeed,cgEstWrites,printedTuneKey,springUnit,hasRideHeights};'
 )();
 
 let pass = 0, fail = 0;
@@ -322,6 +322,24 @@ t('FeelSlider steps through wheelStepOf, and the BOTTOM G\'s mirror reads the st
     const moved = cases.filter(([w, , fe]) => fe.dampingMode === 'landing' && fe.bumpBalMode !== 'catch')
       .filter(([w, ch, fe]) => { const c = edit(ch, fe, 'rideHeightR', null); return key(c.ch, c.fe) !== key(ch, fe); }).map(c => c[0]);
     eqj(moved, [], 'moved');
+  });
+  // Any route that leaves LANDING without ride heights (a CHASSIS load, a garage chassis, a code)
+  // runs the bump as INDEPENDENT at fe.bumpZeta, so App keeps it at LANDING's solved anchor.
+  t('LANDING keeps fe.bumpZeta at its anchor, so a chassis load that drops the ride heights keeps the bump', () => {
+    const moved = cases.filter(([w, , fe]) => fe.dampingMode === 'landing' && fe.bumpBalMode !== 'catch')
+      .filter(([w, ch, fe]) => {
+        const r = solve(ch, fe), patch = M.landingBumpSeed(fe, r.physics, r.tune, ch);
+        if (!patch) throw new Error(`${w}: no seed`);
+        const fe2 = { ...fe, ...patch };
+        if (M.landingBumpSeed(fe2, r.physics, r.tune, ch)) throw new Error(`${w}: seeds again`);
+        const loaded = { ...ch, rideHeightF: null, rideHeightR: null };
+        return key(loaded, fe2) !== key(ch, fe);
+      }).map(c => c[0]);
+    eqj(moved, [], 'moved');
+  });
+  t('no seed outside a live LANDING', () => {
+    const r = solve({ ...M.DEF_CH }, { ...M.DEF_FE, dampingMode: 'landing' });
+    eqj(M.landingBumpSeed({ ...M.DEF_FE, dampingMode: 'landing' }, r.physics, r.tune, M.DEF_CH), null, 'dormant');
   });
   t('clearing a ride height in SHARED keeps the printed springs', () => {
     const springs = k => k.split('|').slice(0, 2).join('|');

@@ -173,7 +173,7 @@ const mkHost = stored => {
   const localStorage = { getItem: k => store.has(k) ? store.get(k) : null, setItem: (k, v) => store.set(k, String(v)) };
   const P = new Function('useState', 'useRef', 'localStorage',
     slice('const mergeDefaults=', '// ── Deploy check') + '\nreturn{usePersist};')(useState, useRef, localStorage);
-  return { render: (...a) => { at = 0; return P.usePersist(...a); }, stored: k => JSON.parse(store.get(k)) };
+  return { render: (...a) => { at = 0; return P.usePersist(...a); }, stored: k => JSON.parse(store.get(k)), has: k => store.has(k) };
 };
 const DEF = { cgHeight: 0.45, wheelbase: 2.7, rideHeightF: 0.13 };
 
@@ -214,6 +214,18 @@ t('rehydration merges stored keys over the defaults, then runs repair', () => {
   const h = mkHost({ ch: JSON.stringify({ cgHeight: 0.6, junk: 1 }) });
   const [v] = h.render('ch', DEF, x => { const { junk, ...rest } = x; return rest; });
   eq(v, { ...DEF, cgHeight: 0.6 }, 'state');
+});
+
+t('a repaired value is written back, so the next load does not judge the stored record again', () => {
+  const h = mkHost({ ch: JSON.stringify({ cgHeight: 0.6 }) });
+  h.render('ch', DEF, x => ({ ...x, rideHeightF: null }));
+  eq(h.stored('ch'), { ...DEF, cgHeight: 0.6, rideHeightF: null }, 'stored');
+});
+
+t('a repair that changes nothing writes nothing', () => {
+  const h = mkHost();
+  h.render('ch', DEF, x => x);
+  eq(h.has('ch'), false, 'wrote defaults');
 });
 
 console.log(`\n${pass + fail} tests: ${pass} passed, ${fail} failed`);

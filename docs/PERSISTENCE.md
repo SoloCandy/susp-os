@@ -12,6 +12,8 @@ The merge fills keys the stored object is **missing**; it does not check the one
 that are present, so a persisted value that is invalid rather than absent beats its
 default on every reload. The optional third argument, `repair`, runs once on the
 rehydrated value **before the first render** for callers that need a key validated.
+A repair that changes the value is written straight back, so the next load starts from the
+repaired record rather than judging the stored one again.
 Several keys pass one. `suspos_fe_v8` passes `repairFe`, for `gameMode`, because that
 one key's bad value used to crash the app rather than fall through to a default —
 see [KNOWN_ISSUES.md](KNOWN_ISSUES.md) for the rest, which still have the hole.
@@ -221,8 +223,12 @@ then `migrateRideHeights`):
 - CG Height Source RIDE HEIGHT (`useRideHeightCG` true or absent): ride heights kept; they
   were shown and accepted. A record from before ride heights existed reads 130/120 mm.
 - CG Height Source MANUAL: kept if the record's modes read ride height (RIDE BALANCE
-  SHARED, BUMP MODE → LANDING, BUMP BALANCE → EQUAL CATCH, BOTTOM G's: `travelModesOf`),
-  since they shaped the printed tune; otherwise `null`, since nobody saw them.
+  SHARED, BUMP MODE → LANDING, BUMP BALANCE → EQUAL CATCH: `travelModesOf`), since they
+  shaped the printed tune; otherwise `null`, since nobody saw them. BOTTOM G's does not
+  count here: under MANUAL it lay dormant, so keeping the heights for it alone would wake a
+  stale target and move the springs on the first load.
+- In a share code (no `useRideHeightCG`), BOTTOM G's does count: the reader's default
+  source ran it.
 - `cgHeightSet` (local, no codec id) is set for MANUAL: that CG was chosen, so CG Height
   Source → ESTIMATE never overwrites it.
 

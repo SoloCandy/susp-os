@@ -735,6 +735,10 @@ t('DEF_CH: not set, current schema, CG untouched', () => {
   const mig = (ch, fe = M.DEF_FE) => M.migrateRideHeights(ch, fe);
   t('rh: MANUAL, no travel mode → null', () => assert(mig({ ...old, useRideHeightCG: false }).rideHeightF === null, 'kept'));
   t('rh: MANUAL in LANDING keeps', () => assert(mig({ ...old, useRideHeightCG: false }, { ...M.DEF_FE, dampingMode: 'landing' }).rideHeightF === 0.13, 'lost'));
+  t('rh: MANUAL with only BOTTOM G\'s → null (it lay dormant under MANUAL, so the heights never shaped the tune)', () =>
+    assert(mig({ ...old, useRideHeightCG: false }, { ...M.DEF_FE, rideStiffMode: 'bottomG' }).rideHeightF === null, 'kept, which wakes a stale target'));
+  t('rh: a code in BOTTOM G\'s at legacy defaults keeps (the reader\'s default source ran it)', () =>
+    assert(mig(Object.fromEntries(Object.entries(old).filter(([k]) => k !== 'useRideHeightCG')), { ...M.DEF_FE, rideStiffMode: 'bottomG' }).rideHeightF === 0.13, 'lost'));
   t('rh: RIDE HEIGHT keeps', () => assert(mig({ ...old, useRideHeightCG: true }).rideHeightF === 0.13, 'lost'));
   t('rh: MANUAL marks CG set, RIDE HEIGHT does not', () => {
     assert(mig({ ...old, useRideHeightCG: false }).cgHeightSet === true, 'MANUAL');

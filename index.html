@@ -2464,13 +2464,20 @@ const cgEstWrites=ch=>!!ch.useRideHeightCG&&hasRideHeights(ch)&&!ch.cgHeightSet;
 // (rideStiffness stores Hz as is), or a click can move. Becoming set with a CG someone set: CG
 // Height Source goes MANUAL, so the estimate never replaces it. physics/tune: the solve on the
 // chassis before the edit.
+// A live LANDING's bump anchor, kept in fe.bumpZeta: whatever leaves LANDING without ride heights
+// (a cleared box, a CHASSIS load, a garage chassis) runs the bump as INDEPENDENT at fe.bumpZeta, so
+// it must hold the bump LANDING solved. The fe patch, or null when there is nothing to write.
+const landingBumpSeed=(fe,physics,tune,ch)=>{
+  if(physics.dampingMode!=='landing')return null;
+  const z=Math.max(10,Math.min(115,seedKeep(bumpAnchorOf(physics,tune,ch))));
+  return Number.isFinite(z)&&Math.abs(z-(fe.bumpZeta??NaN))>1e-9?{bumpZeta:z}:null;
+};
 const rideHeightEdit=(ch,fe,key,m,physics,tune)=>{
   const nextCh={...ch,[key]:m};
   const was=hasRideHeights(ch),now=hasRideHeights(nextCh);
   let nextFe=fe;
   if(was&&!now){
-    if(physics.dampingMode==='landing')
-      nextFe={...nextFe,bumpZeta:Math.max(10,Math.min(115,seedKeep(bumpAnchorOf(physics,tune,ch))))};
+    nextFe={...nextFe,...landingBumpSeed(fe,physics,tune,ch)};
     if(physics.rearHzMode==='shared'&&physics.frontHz>0)
       nextFe={...nextFe,rideStiffness:(physics.frontHz+physics.rearHz)/2,
         rearHzMult:Math.max(0.5,Math.min(3,physics.rearHz/physics.frontHz))};
@@ -4138,7 +4145,12 @@ const usePersist=(key,initial,repair)=>{
   const[val,setVal]=useState(()=>{
     try{const s=localStorage.getItem(key);
       const raw=s?JSON.parse(s):null,v=s?mergeDefaults(initial,raw):initial;
-      return repair?repair(v,raw):v;}
+      if(!repair)return v;
+      // A repair is written back, so the next load starts from the repaired record rather than
+      // judging the stored one again (ride-height migration reads the stored fe, which may change).
+      const r=repair(v,raw);
+      if(s&&r!==v){const out=JSON.stringify(r);if(out!==s)try{localStorage.setItem(key,out);}catch(e){}}
+      return r;}
     catch(e){return initial;} // private browsing or parse error — use defaults
   });
   // `latest` is the last value set, committed or not. A function update applies to it rather than
@@ -4647,7 +4659,8 @@ const travelModesOf=fe=>fe?.rearHzMode==='shared'||fe?.dampingMode==='landing'
   ||fe?.bumpBalMode==='catch'||fe?.rideStiffMode==='bottomG';
 // Record version for ch. A record without it predates not-set ride heights and migrates once:
 // - local (has useRideHeightCG): RIDE HEIGHT source kept its heights (shown and accepted); MANUAL
-//   keeps them only if a travel mode used them, else they were never seen and become not set.
+//   keeps them only if a travel mode used them (not BOTTOM G's, dormant under MANUAL), else they
+//   were never seen and become not set.
 // - share code (no useRideHeightCG): heights at the legacy defaults were the absent default, not
 //   entered, so they go unless a travel mode used them.
 // cgHeightSet records whether CG was chosen (MANUAL, or a code carrying id 4), so ESTIMATE never
@@ -4656,7 +4669,9 @@ const RH_SCHEMA=2;
 const migrateRideHeights=(ch,fe)=>{
   if(!ch||ch.schemaV>=RH_SCHEMA)return ch;
   const local='useRideHeightCG' in ch;
-  const drop=!travelModesOf(fe)&&(local?ch.useRideHeightCG===false
+  // Under MANUAL, BOTTOM G's lay dormant (it was live only with RIDE HEIGHT), so it never read them.
+  const used=local&&ch.useRideHeightCG===false?travelModesOf({...fe,rideStiffMode:'hz'}):travelModesOf(fe);
+  const drop=!used&&(local?ch.useRideHeightCG===false
     :ch.rideHeightF===RH_LEGACY_F&&ch.rideHeightR===RH_LEGACY_R);
   return{...ch,schemaV:RH_SCHEMA,
     ...(drop?{rideHeightF:null,rideHeightR:null}:{}),
@@ -12255,6 +12270,13 @@ function App(){
   // BOTTOM G's stiffness mode keeps fe.rideBottomG resolved to Hz — see bottomGStep for when it
   // resolves, when it mirrors instead, and when it lies dormant. One effect, one decision per fire.
   const bottomGPrevRef=useRef({rh:null,rRef:null,dormant:false});
+  // A live LANDING keeps fe.bumpZeta at its solved anchor (landingBumpSeed), so LANDING going dormant
+  // by any route leaves the bump where it was. Not on a restore: the snapshot holds its own.
+  useEffect(()=>{
+    if(restoringRef.current)return;
+    const patch=landingBumpSeed(fe,physics,tune,ch);
+    if(patch)setFeRaw(p=>({...p,...patch}));
+  },[physics.dampingMode,tune]); // eslint-disable-line
   useEffect(()=>{
     const rRef=physics.rideRef??'front';
     const r=bottomGStep(bottomGPrevRef.current,{
