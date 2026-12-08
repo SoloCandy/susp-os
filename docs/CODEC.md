@@ -727,6 +727,12 @@ semantic-changes note above for why that turned out to be wrong once a
 second consumer (BOTTOM G's mode) needed the raw inputs, not just their
 `cgHeight` output.
 
+`schemaV` and `cgHeightSet` are local-only too. `schemaV` is the record version
+`migrateRideHeights` writes (see PERSISTENCE.md); a code's own version is the
+codec version, so the decoder sets it. `cgHeightSet` records that CG was typed
+or measured so CG Height Source → ESTIMATE never overwrites it; a decoded code
+sets it when it carries id 4 at a value other than the default.
+
 `useMeasuredNatBal`/`measuredNatBal` used to follow the same excluded pattern
 too, on the (incorrect, as it turned out) assumption that they were
 "computed-locally, shared-as-output" like ride-height CG. They're now codec

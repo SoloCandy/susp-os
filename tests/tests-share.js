@@ -46,7 +46,7 @@ const M = new Function(
   'GAME_LIMITS,arbScaleOf,arbClickRsOf,CARRY_BIT,CARRY_ALL,partCarried,carriedSel,codecSum,crossArbUnits,ARB_MAN_LIN_MAX,ARB_MAN_STORED_MAX,' +
   'computeAlignment,alignOut,alignOfsFrom,alignDrOut,ALIGN_KEYS,ALIGN_GAME,ALIGN_OFS_RANGE,' +
   'migrateLegacyAl,alignBeyondReach,alignFieldsOf,alignReachText,alignInGame,migrateToeSign,' +
-  'alignBalanceOf,ALIGN_BAL_TOE,ALIGN_BAL_CAMBER,balWord,PHASE_NEUTRAL,PHASE_STRONG,PTS_NEUTRAL,PTS_STRONG};'
+  'alignBalanceOf,ALIGN_BAL_TOE,ALIGN_BAL_CAMBER,balWord,PHASE_NEUTRAL,PHASE_STRONG,PTS_NEUTRAL,PTS_STRONG,migrateRideHeights,RH_SCHEMA};'
 )();
 
 let pass = 0, fail = 0;
@@ -713,6 +713,49 @@ t('a code without the new ids decodes to no splits and the default tyre fingerpr
     M.DEF_FE, M.DEF_DR, 'pro')));
   assert(dec.ch.measuredTyreBal1 === null && dec.ch.measuredArbTyreHz === null, 'not null');
 });
+
+section('ride height: not set, sanitize, per-record migration');
+t('sanitize keeps null and clamps 0', () => {
+  assert(M.sanitizeTune({ ch: { ...M.DEF_CH, rideHeightF: null }, fe: M.DEF_FE, dr: M.DEF_DR }).ch.rideHeightF === null, 'null not kept');
+  assert(M.sanitizeTune({ ch: { ...M.DEF_CH, rideHeightF: 'x' }, fe: M.DEF_FE, dr: M.DEF_DR }).ch.rideHeightF === null, 'non-number not null');
+  assert(M.sanitizeTune({ ch: { ...M.DEF_CH, rideHeightF: 0, rideHeightR: 0.12 }, fe: M.DEF_FE, dr: M.DEF_DR }).ch.rideHeightF === 0.0127, '0 not clamped');
+});
+t('sanitize carries schemaV and cgHeightSet', () => {
+  const c = M.sanitizeTune({ ch: { ...M.DEF_CH, schemaV: M.RH_SCHEMA, cgHeightSet: true }, fe: M.DEF_FE, dr: M.DEF_DR }).ch;
+  assert(c.schemaV === M.RH_SCHEMA && c.cgHeightSet === true, JSON.stringify([c.schemaV, c.cgHeightSet]));
+  const d = M.sanitizeTune({ ch: { ...M.DEF_CH, schemaV: undefined, cgHeightSet: undefined }, fe: M.DEF_FE, dr: M.DEF_DR }).ch;
+  assert(d.schemaV === undefined && d.cgHeightSet === false, 'a pre-change record must stay unversioned: ' + JSON.stringify([d.schemaV, d.cgHeightSet]));
+});
+t('DEF_CH: not set, current schema, CG untouched', () => {
+  assert(M.DEF_CH.rideHeightF === null && M.DEF_CH.rideHeightR === null, 'not null');
+  assert(M.DEF_CH.schemaV === M.RH_SCHEMA && M.RH_SCHEMA === 2 && M.DEF_CH.cgHeightSet === false, 'schema/flag');
+});
+{
+  const old = { ...M.DEF_CH, schemaV: undefined, rideHeightF: 0.13, rideHeightR: 0.12 };
+  const mig = (ch, fe = M.DEF_FE) => M.migrateRideHeights(ch, fe);
+  t('rh: MANUAL, no travel mode → null', () => assert(mig({ ...old, useRideHeightCG: false }).rideHeightF === null, 'kept'));
+  t('rh: MANUAL in LANDING keeps', () => assert(mig({ ...old, useRideHeightCG: false }, { ...M.DEF_FE, dampingMode: 'landing' }).rideHeightF === 0.13, 'lost'));
+  t('rh: RIDE HEIGHT keeps', () => assert(mig({ ...old, useRideHeightCG: true }).rideHeightF === 0.13, 'lost'));
+  t('rh: MANUAL marks CG set, RIDE HEIGHT does not', () => {
+    assert(mig({ ...old, useRideHeightCG: false }).cgHeightSet === true, 'MANUAL');
+    assert(mig({ ...old, useRideHeightCG: true }).cgHeightSet === false, 'RIDE HEIGHT');
+  });
+  t('rh: migration writes the schema version', () => assert(mig({ ...old, useRideHeightCG: false }).schemaV === M.RH_SCHEMA, 'no schemaV'));
+  const { useRideHeightCG, ...codeCh } = old;
+  t('rh: code at legacy defaults, no travel mode → null', () => assert(mig(codeCh).rideHeightR === null, 'kept'));
+  t('rh: code at legacy defaults in SHARED keeps', () => assert(mig(codeCh, { ...M.DEF_FE, rearHzMode: 'shared' }).rideHeightR === 0.12, 'lost'));
+  t('rh: code with real heights keeps', () => assert(mig({ ...codeCh, rideHeightF: 0.2 }).rideHeightF === 0.2, 'lost'));
+  t('rh: code carrying a CG marks it set', () => {
+    assert(mig({ ...codeCh, cgHeight: 0.5 }).cgHeightSet === true, 'typed CG');
+    assert(mig(codeCh).cgHeightSet === false, 'default CG');
+  });
+  t('migration is idempotent', () => {
+    const once = mig({ ...old, useRideHeightCG: false });
+    assert(JSON.stringify(mig(once)) === JSON.stringify(once), 'changed on a second run');
+    const cur = { ...M.DEF_CH, rideHeightF: 0.2, rideHeightR: 0.2, useRideHeightCG: false };
+    assert(mig(cur) === cur, 'a current record was rewritten');
+  });
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -4465,7 +4465,11 @@ const DEF_CH={weight:3200,frontBias:52,wheelbase:2.7,cgHeight:0.45,
               // own front/rear Hz. A row is all three or none. See tyreFitOf.
               measuredTyreHzF1:null,measuredTyreHzR1:null,measuredTyreBal1:null,
               measuredTyreHzF2:null,measuredTyreHzR2:null,measuredTyreBal2:null,measuredArbTyreHz:null,
-              useRideHeightCG:true,rideHeightF:0.13,rideHeightR:0.12,
+              // Ride height is the travel left at rest, its own input whatever CG Height Source says.
+              // null = not set: every travel feature lies dormant (hasRideHeights). useRideHeightCG
+              // means only CG Height Source = ESTIMATE. cgHeightSet: CG was typed or decoded, so the
+              // estimate never overwrites it. schemaV: migrateRideHeights' record version.
+              useRideHeightCG:true,rideHeightF:null,rideHeightR:null,schemaV:2,cgHeightSet:false,
               // Spring/damper travel per unit wheel travel. 1.0 = direct-acting, which is
               // what Forza displays, so these are inert in the Forza modes and only affect
               // physical-unit output (rate/mr²). They are display-only by design — nothing
@@ -4573,6 +4577,33 @@ const migrateLegacyAl=dr=>{
     return{...dr,alignManual:manual,
       ...Object.fromEntries(ALIGN_KEYS.map(k=>[alignManKey(k),num(al[k],dr[alignManKey(k)])]))};
   }catch(e){return dr;}
+};
+// ── ride height: not set, and the per-record migration ──
+// What a build without ride heights meant before they could be not set (DEF_CH's old 130/120 mm).
+// Only a v1 share code's absent ids 65/66 and migrateRideHeights read them; no solve falls back to them.
+const RH_LEGACY_F=0.13, RH_LEGACY_R=0.12;
+// Not set is all-or-nothing: one axle entered and the other blank counts as not set.
+const hasRideHeights=ch=>[ch?.rideHeightF,ch?.rideHeightR].every(v=>typeof v==='number'&&isFinite(v));
+// The modes that read ride height: RIDE BALANCE SHARED, BUMP MODE → LANDING, BUMP BALANCE →
+// EQUAL CATCH, BOTTOM G's. A build in one of them was shaped by its ride heights.
+const travelModesOf=fe=>fe?.rearHzMode==='shared'||fe?.dampingMode==='landing'
+  ||fe?.bumpBalMode==='catch'||fe?.rideStiffMode==='bottomG';
+// Record version for ch. A record without it predates not-set ride heights and migrates once:
+// - local (has useRideHeightCG): RIDE HEIGHT source kept its heights (shown and accepted); MANUAL
+//   keeps them only if a travel mode used them, else they were never seen and become not set.
+// - share code (no useRideHeightCG): heights at the legacy defaults were the absent default, not
+//   entered, so they go unless a travel mode used them.
+// cgHeightSet records whether CG was chosen (MANUAL, or a code carrying id 4), so ESTIMATE never
+// overwrites it. See docs/PERSISTENCE.md.
+const RH_SCHEMA=2;
+const migrateRideHeights=(ch,fe)=>{
+  if(!ch||ch.schemaV>=RH_SCHEMA)return ch;
+  const local='useRideHeightCG' in ch;
+  const drop=!travelModesOf(fe)&&(local?ch.useRideHeightCG===false
+    :ch.rideHeightF===RH_LEGACY_F&&ch.rideHeightR===RH_LEGACY_R);
+  return{...ch,schemaV:RH_SCHEMA,
+    ...(drop?{rideHeightF:null,rideHeightR:null}:{}),
+    cgHeightSet:local?ch.useRideHeightCG===false:ch.cgHeight!==DEF_CH.cgHeight};
 };
 const BRAKE_BIAS_SCALE=0.20;
 
@@ -9570,8 +9601,12 @@ const sanitizeTune=({ch,fe,dr})=>{
       trackR:       cl(ch?.trackR,         1.0,  2.6,  DEF_CH.trackR),
       // Bounds mirror the Ride Height F/R Field inputs' min/max (0.5in/48in imperial,
       // 1.3cm/122cm metric) — see docs/CODEC.md ids 65/66.
-      rideHeightF:  cl(ch?.rideHeightF,    0.0127, 1.22, DEF_CH.rideHeightF),
-      rideHeightR:  cl(ch?.rideHeightR,    0.0127, 1.22, DEF_CH.rideHeightR),
+      // null (or anything not a number) = not set; see hasRideHeights.
+      rideHeightF:  n(ch?.rideHeightF,null)==null?null:cl(ch.rideHeightF, 0.0127, 1.22, null),
+      rideHeightR:  n(ch?.rideHeightR,null)==null?null:cl(ch.rideHeightR, 0.0127, 1.22, null),
+      // Local keys, no codec id. schemaV stays absent on a pre-change record, so it still migrates.
+      ...(typeof ch?.schemaV==='number'?{schemaV:ch.schemaV}:{}),
+      cgHeightSet:!!ch?.cgHeightSet,
       tyreF: parseTyre(ch?.tyreF)?ch.tyreF:DEF_CH.tyreF,
       tyreR: parseTyre(ch?.tyreR)?ch.tyreR:DEF_CH.tyreR,
       layout:       LAYOUT_DEC.includes(ch?.layout)?ch.layout:DEF_CH.layout,

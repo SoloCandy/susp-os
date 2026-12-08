@@ -1123,7 +1123,7 @@ console.log('\nmirror vs app (reads index.html)');
     'balancedZetas,forceZetas,impliedZeta,DAMP_BAL_MODE_DEC,migrateDampBalMode,' +
     'peakCompressionFactor,landingTravel,landingCatchDrop,landingBumpZeta,landingPeakOf,landingStrokeOf,landingWindowOf,landingTraceOf,computeOscillation,cycleResidual,landingRef,clampLandingPct,landingSeedPct,bumpAnchorOf,seedKeep,switchSeed,holdSeed,printSeeded,printedTuneKey,springUnit,holdHzMult,hzStopDir,settleRefHz,LANDING_PCT_MIN,LANDING_PCT_MAX,LANDING_ZETA_MIN,LANDING_ZETA_MAX,' +
     'BUMP_STOP_ZONE,floorDampPair,splitDampZetas,catchZetas,casterSteerCamber,CASTER_REF_STEER,' +
-    'recommendedCenterOf,exitSplitOf,phaseRsOf,phaseTermsAt,EXIT_G,massText,landingDropOf,landingAxesOf,landingTicksOf,mixHex,splitFR};'
+    'recommendedCenterOf,exitSplitOf,phaseRsOf,phaseTermsAt,EXIT_G,massText,landingDropOf,landingAxesOf,landingTicksOf,mixHex,splitFR,hasRideHeights,travelModesOf,RH_LEGACY_F,RH_LEGACY_R};'
   )();
 
   // Structural equality with a relative numeric tolerance. Objects are compared over the
@@ -1243,6 +1243,14 @@ console.log('\nmirror vs app (reads index.html)');
 
   // VisTrack's zone bands are drawn solid, each colour mixed toward the track's #1e293b, rather than
   // at 0.28 opacity, where they could not be told apart.
+  // Ride height is its own input and can be not set (null); both axles or it counts as not set.
+  assertEq('rh: both set', A.hasRideHeights({ rideHeightF: 0.13, rideHeightR: 0.12 }), true);
+  assertEq('rh: one null is not set', A.hasRideHeights({ rideHeightF: 0.13, rideHeightR: null }), false);
+  assertEq('rh: default chassis is not set', A.hasRideHeights(A.DEF_CH), false);
+  assertEq('rh: travel modes', ['shared', 'multiplier'].map(m => A.travelModesOf({ rearHzMode: m })).join(), 'true,false');
+  assertEq('rh: LANDING, EQUAL CATCH, BOTTOM G\'s are travel modes',
+    [{ dampingMode: 'landing' }, { bumpBalMode: 'catch' }, { rideStiffMode: 'bottomG' }].map(A.travelModesOf).join(), 'true,true,true');
+  assertEq('rh: legacy defaults', [A.RH_LEGACY_F, A.RH_LEGACY_R].join(), '0.13,0.12');
   assertEq('mixHex: halfway black to white is #808080 (round half up)', A.mixHex('#000000', '#ffffff', 0.5), '#808080');
   assertEq('mixHex: t = 0 is the first colour', A.mixHex('#72829a', '#1e293b', 0), '#72829a');
   assertEq('mixHex: t = 1 is the second colour', A.mixHex('#72829a', '#1e293b', 1), '#1e293b');
