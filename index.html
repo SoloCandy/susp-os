@@ -1362,7 +1362,8 @@ const splitDampZetas=(mode,rideRef,mF,fHz,mR,rHz,anchor,storedBias)=>{
 // back to LANDING brings it back, the way Bump Bias survives SAME.
 const BUMP_BAL_MODE_DEC=['same','standard','sync','neutral','hybrid','catch']; // codec id 86 indices — permanent
 const BUMP_BAL_MODE_ENC={same:0,standard:1,sync:2,neutral:3,hybrid:4,catch:5};
-const ownBumpBalMode=(m,dampingMode)=>(m&&m!=='same'&&BUMP_BAL_MODE_DEC.includes(m)&&(m!=='catch'||dampingMode==='landing'))?m:null;
+// hasRh: EQUAL CATCH needs ride heights as well as LANDING; without them it lies dormant (SAME).
+const ownBumpBalMode=(m,dampingMode,hasRh)=>(m&&m!=='same'&&BUMP_BAL_MODE_DEC.includes(m)&&(m!=='catch'||(dampingMode==='landing'&&hasRh)))?m:null;
 // ── landing bump solve (BUMP MODE → LANDING) ──
 // A linear spring-damper struck at velocity V from static equilibrium compresses at most
 // (V/ωn)·peakCompressionFactor(ζ). The factor is 1 undamped, e^-1 at critical, and keeps
@@ -1464,9 +1465,11 @@ const landingTraceOf=(hz,rebZ,bumpZ,peak,durSec,nPts=300)=>{
   return{pts,tPeak};
 };
 // The ride-reference axle's Hz and ride height for the LANDING anchor — same choice SETTLE
-// TIME makes for its back-solve (SHARED takes the average of both).
+// TIME makes for its back-solve (SHARED takes the average of both). null without ride heights:
+// every caller treats that as LANDING dormant (hasRideHeights).
 const landingRef=(rideRef,fHz,rHz,ch)=>{
-  const rhF=ch.rideHeightF??0.13,rhR=ch.rideHeightR??0.12;
+  if(!hasRideHeights(ch))return null;
+  const rhF=ch.rideHeightF,rhR=ch.rideHeightR;
   return rideRef==='rear'?{hz:rHz,rh:rhR}
     :rideRef==='shared'?{hz:(fHz+rHz)/2,rh:(rhF+rhR)/2}
     :{hz:fHz,rh:rhF};
@@ -1490,6 +1493,7 @@ const clampLandingPct=p=>Math.max(LANDING_PCT_MIN,Math.min(LANDING_PCT_MAX,p));
 // chain of switches crept by 0.001 a lap.
 const landingSeedPct=(rideRef,fHz,rHz,ch,bumpZ)=>{
   const r=landingRef(rideRef,fHz,rHz,ch);
+  if(!r)return null;
   const z=Math.max(LANDING_ZETA_MIN,Math.min(LANDING_ZETA_MAX,bumpZ));
   return clampLandingPct(r.rh>0?Math.round(landingCatchDrop(z,r.hz,r.rh)/r.rh*1e7)/1e5:0);
 };
@@ -1503,16 +1507,17 @@ const landingSeedPct=(rideRef,fHz,rHz,ch,bumpZ)=>{
 // the drop here can differ from LANDING's seed by that rounding. SHARED takes the axles' mean bump,
 // as landingRef takes their mean Hz and ride height. docs/VISUALS.md.
 const landingDropOf=(physics,tune,ch,dampingMode)=>{
+  if(!hasRideHeights(ch))return null;
   if(dampingMode==='landing')return physics.landingDrop;
   const bF=tune.bumpZetaF??physics.bumpZeta,bR=tune.bumpZetaR??physics.bumpZeta;
   const bz=physics.rideRef==='rear'?bR:physics.rideRef==='shared'?(bF+bR)/2:bF;
   return landingSeedPct(physics.rideRef,tune.fHz,tune.rHz,ch,bz)/100*landingRef(physics.rideRef,0,0,ch).rh;
 };
 // Each axle landing `drop`: the DAMPERS table's own inputs, so peak² = drop / its Catch row. peak is
-// null when static sag already reaches the bump stops.
-const landingAxesOf=(tune,physics,ch,drop)=>
-  [['F',tune.fHz,tune.zetaF??physics.reboundZeta??70,tune.bumpZetaF??physics.bumpZeta??39,ch.rideHeightF??0.13],
-   ['R',tune.rHz,tune.zetaR??physics.reboundZeta??70,tune.bumpZetaR??physics.bumpZeta??39,ch.rideHeightR??0.12]]
+// null when static sag already reaches the bump stops. The whole result is null without ride heights.
+const landingAxesOf=(tune,physics,ch,drop)=>!hasRideHeights(ch)||drop==null?null:
+  [['F',tune.fHz,tune.zetaF??physics.reboundZeta??70,tune.bumpZetaF??physics.bumpZeta??39,ch.rideHeightF],
+   ['R',tune.rHz,tune.zetaR??physics.reboundZeta??70,tune.bumpZetaR??physics.bumpZeta??39,ch.rideHeightR]]
     .map(([k,hz,reb,bmp,rh])=>({k,hz,reb,bmp,rh,travel:landingTravel(hz,rh),peak:landingPeakOf(drop,bmp,hz,rh)}));
 // The bump anchor computeTune actually split, for BUMP MODE's switches to seed the next mode from,
 // so the clicks on screen don't move. physics.bumpZeta, except under LANDING, whose anchor
@@ -1537,7 +1542,8 @@ const seedKeep=v=>Math.round(v*1e3)/1e3;
 // Catch row keeps the biased ratio (the other axle firms up, and pins at 115% if it can't follow).
 const catchZetas=(rideRef,fHz,rHz,ch,drop,storedBias)=>{
   const b=Math.max(-50,Math.min(50,storedBias??0)),k=Math.pow(2,-b/50);
-  const rhF=ch.rideHeightF??0.13,rhR=ch.rideHeightR??0.12;
+  // Only reached with ride heights set: EQUAL CATCH lies dormant without them (ownBumpBalMode).
+  const rhF=ch.rideHeightF,rhR=ch.rideHeightR;
   let[dF,dR]=rideRef==='rear'?[drop/k,drop]:rideRef==='shared'?[drop/Math.sqrt(k),drop*Math.sqrt(k)]:[drop,drop*k];
   const solve=()=>({zF:landingBumpZeta(dF,fHz,rhF).zeta,zR:landingBumpZeta(dR,rHz,rhR).zeta});
   const z=solve();
@@ -1570,7 +1576,7 @@ const damperMetrics=(tune,ch)=>{
     bsettle:{f:settleTimeFromZeta(bF,fHz),r:settleTimeFromZeta(bR,rHz)},
     bforce:forceShare(bF,bR),
     roll:{f:zF*sh(tune.rsSpF??0,tune.rsAbF??0),r:zR*sh(tune.rsSpR??0,tune.rsAbR??0)},
-    catch:{f:landingCatchDrop(bF,fHz,ch.rideHeightF),r:landingCatchDrop(bR,rHz,ch.rideHeightR)},
+    catch:hasRideHeights(ch)?{f:landingCatchDrop(bF,fHz,ch.rideHeightF),r:landingCatchDrop(bR,rHz,ch.rideHeightR)}:null,
   };
 };
 // Which damperMetrics keys each mode equalises: Damping Balance Mode on rebound, an own BUMP
@@ -1944,6 +1950,7 @@ const FIT_HZ=[2.5,3.5],FIT_CORNER_KG=[269,476],FIT_TYRE_W=[215,335];
 // running on the clamped value. Both callers read this one expression.
 const CG_EST_MIN=200,CG_EST_MAX=1500;
 const cgEstMmOf=ch=>{
+  if(!hasRideHeights(ch))return null;
   const pF=parseTyre(ch.tyreF),pR=parseTyre(ch.tyreR);
   if(pF?.radius==null||pR?.radius==null)return null;
   return (pF.radius+pR.radius)/2
@@ -2129,7 +2136,12 @@ const crossArbUnits=(fe,ch,fromMode)=>{
 
 const feelToPhysics=(ch,fe)=>{
   let frontHz=rsToHz(fe.rideStiffness);
-  const rearHzMode=fe.rearHzMode??'flatRide';
+  // Without ride heights every travel mode lies dormant on its plain control (the stored mode is
+  // untouched and comes back when they're entered): RIDE BALANCE SHARED → MULTIPLIER at
+  // fe.rearHzMult, BUMP MODE → LANDING → INDEPENDENT at fe.bumpZeta, EQUAL CATCH → SAME.
+  // physics.rearHzMode/dampingMode report what ran. See docs/PHYSICS.md.
+  const hasRh=hasRideHeights(ch);
+  const rearHzMode=(m=>m==='shared'&&!hasRh?'multiplier':m)(fe.rearHzMode??'flatRide');
   // uiRideRef: the reference the user has chosen (front/rear/shared)
   // rideRef:   the internal physics direction (always 'front' in CO-SOLVE since it
   //            works front→rear; we honor uiRideRef by pre-adjusting frontHz instead)
@@ -2217,7 +2229,7 @@ const feelToPhysics=(ch,fe)=>{
       // BOTTOM G's stiffness mode). frontHz=avgHz*sqrt(rhAvg/rhF) makes gF=rhF*(2π*frontHz)²/9810
       // collapse to rhAvg*(2π*avgHz)²/9810 — i.e. the g the Avg Bottom-Out slider shows —
       // and the same substitution for rearHz makes gR match it too.
-      const rhF_mm=(ch.rideHeightF??0.13)*1000,rhR_mm=(ch.rideHeightR??0.12)*1000;
+      const rhF_mm=ch.rideHeightF*1000,rhR_mm=ch.rideHeightR*1000; // set: SHARED is dormant otherwise
       const rhAvg_mm=(rhF_mm+rhR_mm)/2;
       const rawF=avgHz*Math.sqrt(rhAvg_mm/Math.max(1e-6,rhF_mm));
       const rawR=avgHz*Math.sqrt(rhAvg_mm/Math.max(1e-6,rhR_mm));
@@ -2304,7 +2316,7 @@ const feelToPhysics=(ch,fe)=>{
       frontHz=secondaryHz; // re-assign: secondary is now front
     }
   }
-  const dampingMode=fe.dampingMode??'ratio';
+  const dampingMode=(m=>m==='landing'&&!hasRh?'independent':m)(fe.dampingMode??'ratio');
   // Damping Balance Mode — four peer modes stored directly in dampBalMode: 'standard',
   // 'sync' (TIME SYNC), 'hybrid' (mean of TIME SYNC and EQUAL FORCE), 'neutral' (EQUAL FORCE). STANDARD biases
   // the anchor ζ directly by percentage (Hz-agnostic). SYNC (formerly the "Settle Sync" toggle)
@@ -2349,7 +2361,7 @@ const feelToPhysics=(ch,fe)=>{
   // The % target resolves to metres on the ride-reference axle's ride height here; everything
   // downstream (computeTune's re-solve, the Catch row, the warning) works in metres.
   const landingPct=clampLandingPct(fe.landingPct??LANDING_PCT_DEF);
-  const landingDrop=landingPct/100*landingRef(uiRideRef,0,0,ch).rh;
+  const landingDrop=hasRh?landingPct/100*landingRef(uiRideRef,0,0,ch).rh:null;
   const landing=dampingMode==='landing'
     ? (()=>{const r=landingRef(uiRideRef,frontHz,rearHz,ch);return landingBumpZeta(landingDrop,r.hz,r.rh);})()
     : null;
@@ -2372,7 +2384,7 @@ const feelToPhysics=(ch,fe)=>{
   // everywhere else (the slider reaches 115 and the readout says CROSSED). The old
   // `min(zetaF/zetaR, bumpZeta)` fed the same typed ζ to both axles and then silently clipped
   // whichever axle's rebound sat lower; see docs/HISTORY.md.
-  const bumpBalMode=ownBumpBalMode(fe.bumpBalMode,dampingMode);
+  const bumpBalMode=ownBumpBalMode(fe.bumpBalMode,dampingMode,hasRh);
   const bumpSplit=!bumpBalMode&&dampingMode==='ratio'&&dampBalMode!=='standard'
     ? floorDampPair({zF:zetaF*bumpRatioVal/100,zR:zetaR*bumpRatioVal/100})
     : bumpBalMode==='catch'

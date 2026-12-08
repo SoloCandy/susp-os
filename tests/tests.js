@@ -1123,7 +1123,7 @@ console.log('\nmirror vs app (reads index.html)');
     'balancedZetas,forceZetas,impliedZeta,DAMP_BAL_MODE_DEC,migrateDampBalMode,' +
     'peakCompressionFactor,landingTravel,landingCatchDrop,landingBumpZeta,landingPeakOf,landingStrokeOf,landingWindowOf,landingTraceOf,computeOscillation,cycleResidual,landingRef,clampLandingPct,landingSeedPct,bumpAnchorOf,seedKeep,switchSeed,holdSeed,printSeeded,printedTuneKey,springUnit,holdHzMult,hzStopDir,settleRefHz,LANDING_PCT_MIN,LANDING_PCT_MAX,LANDING_ZETA_MIN,LANDING_ZETA_MAX,' +
     'BUMP_STOP_ZONE,floorDampPair,splitDampZetas,catchZetas,casterSteerCamber,CASTER_REF_STEER,' +
-    'recommendedCenterOf,exitSplitOf,phaseRsOf,phaseTermsAt,EXIT_G,massText,landingDropOf,landingAxesOf,landingTicksOf,mixHex,splitFR,hasRideHeights,travelModesOf,RH_LEGACY_F,RH_LEGACY_R};'
+    'recommendedCenterOf,exitSplitOf,phaseRsOf,phaseTermsAt,EXIT_G,massText,landingDropOf,landingAxesOf,landingTicksOf,mixHex,splitFR,hasRideHeights,travelModesOf,RH_LEGACY_F,RH_LEGACY_R,ownBumpBalMode,cgEstMmOf,damperMetrics};'
   )();
 
   // Structural equality with a relative numeric tolerance. Objects are compared over the
@@ -1251,6 +1251,38 @@ console.log('\nmirror vs app (reads index.html)');
   assertEq('rh: LANDING, EQUAL CATCH, BOTTOM G\'s are travel modes',
     [{ dampingMode: 'landing' }, { bumpBalMode: 'catch' }, { rideStiffMode: 'bottomG' }].map(A.travelModesOf).join(), 'true,true,true');
   assertEq('rh: legacy defaults', [A.RH_LEGACY_F, A.RH_LEGACY_R].join(), '0.13,0.12');
+  // No solve reads a ride height that is not set: every travel mode lies dormant on its plain
+  // control. Tripwire grid, then each dormant mode against the plain mode it falls back to.
+  {
+    const chN = { ...A.DEF_CH, rideHeightF: null, rideHeightR: null };
+    const key = fe => { const r = A.solveTune(chN, A.resolveFeEffective(chN, fe), fe.gameMode); return A.printedTuneKey(chN, r.tune, fe.gameMode, A.springUnit('lbin')); };
+    const finite = o => Object.values(o).every(v => typeof v !== 'number' || Number.isFinite(v));
+    let bad = [];
+    for (const gameMode of ['horizon', 'beamng'])
+      for (const [rideRef, rearHzMode] of [['shared', 'shared'], ['shared', 'multiplier'], ['front', 'multiplier']])
+        for (const dampingMode of ['landing', 'independent', 'ratio'])
+          for (const bumpBalMode of ['catch', 'same'])
+            for (const rideStiffMode of ['hz', 'bottomG']) {
+              const fe = { ...A.DEF_FE, gameMode, rideRef, rearHzMode, dampingMode, bumpBalMode, rideStiffMode };
+              const r = A.solveTune(chN, A.resolveFeEffective(chN, fe), gameMode);
+              if (!finite(r.tune) || !finite(r.physics) || key(fe).includes('NaN')) bad.push(JSON.stringify({ gameMode, rideRef, rearHzMode, dampingMode, bumpBalMode, rideStiffMode }));
+            }
+    assertEq('null rh: every travel mode solves finite', bad.join(' '), '');
+    const fe0 = { ...A.DEF_FE, gameMode: 'horizon' };
+    assertEq('LANDING dormant = INDEPENDENT at bumpZeta',
+      key({ ...fe0, dampingMode: 'landing', bumpZeta: 44 }), key({ ...fe0, dampingMode: 'independent', bumpZeta: 44 }));
+    assertEq('SHARED dormant = MULTIPLIER',
+      key({ ...fe0, rideRef: 'shared', rearHzMode: 'shared', rearHzMult: 1.1 }), key({ ...fe0, rideRef: 'shared', rearHzMode: 'multiplier', rearHzMult: 1.1 }));
+    assertEq('EQUAL CATCH dormant = SAME',
+      key({ ...fe0, dampingMode: 'landing', bumpBalMode: 'catch', bumpZeta: 44 }), key({ ...fe0, dampingMode: 'independent', bumpBalMode: 'same', bumpZeta: 44 }));
+    assertEq('ownBumpBalMode: catch needs ride heights', [A.ownBumpBalMode('catch', 'landing', true), A.ownBumpBalMode('catch', 'landing', false)].join(), 'catch,');
+    assertEq('cg estimate needs ride heights', A.cgEstMmOf(chN), null);
+    assertEq('landingRef needs ride heights', A.landingRef('front', 2, 2, chN), null);
+    const rN = A.solveTune(chN, A.resolveFeEffective(chN, fe0), 'horizon');
+    assertEq('Catch row needs ride heights', A.damperMetrics(rN.tune, chN).catch, null);
+    assertEq('LANDING drop needs ride heights', A.landingDropOf(rN.physics, rN.tune, chN, 'ratio'), null);
+    assertEq('LANDING axes need ride heights', A.landingAxesOf(rN.tune, rN.physics, chN, 0.1), null);
+  }
   assertEq('mixHex: halfway black to white is #808080 (round half up)', A.mixHex('#000000', '#ffffff', 0.5), '#808080');
   assertEq('mixHex: t = 0 is the first colour', A.mixHex('#72829a', '#1e293b', 0), '#72829a');
   assertEq('mixHex: t = 1 is the second colour', A.mixHex('#72829a', '#1e293b', 1), '#1e293b');
@@ -1261,7 +1293,7 @@ console.log('\nmirror vs app (reads index.html)');
   // two cannot quote different peaks. Outside LANDING the drop is what the bump catches on the RIDE
   // REF. axle (landingSeedPct); inside it, LANDING's own physics.landingDrop.
   {
-    const ch = A.DEF_CH, fe = A.DEF_FE;
+    const ch = { ...A.DEF_CH, rideHeightF: 0.13, rideHeightR: 0.12 }, fe = A.DEF_FE;
     for (const m of ['horizon', 'motorsport', 'beamng']) {
       const { physics, tune } = A.solveTune(ch, A.resolveFeEffective(ch, fe), m);
       // The printed bump on the printed Hz: the requested anchor on the pre-snap Hz put the
