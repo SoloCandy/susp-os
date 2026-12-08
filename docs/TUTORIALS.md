@@ -122,7 +122,7 @@ and keeps VISUALS on screen, so pressing it from a tier guide's step leaves VISU
 
 - **Which cards.** Each card's `need` (below) says what must be on screen for it to show, and
   `visGuideShown` works the list out once, when the guide opens: INT skips the grip cards, BeamNG
-  the tyre cards, no DNA link DNA MATCH, and no RIDE HEIGHT → CG SAG vs LOAD and LANDING. NEXT and
+  the tyre cards, no DNA link DNA MATCH, and no ride heights SAG vs LOAD and LANDING. NEXT and
   PREV step over the rest (`stepOver`, which the tier guides' `tutMove` uses too).
 - **Groups.** A card's `visQ` group opens when the card does, and the guide leaves section tracking
   alone while it runs (so the cards that describe it say "outside this guide"). Closing it puts
@@ -248,7 +248,7 @@ Each step is an object in its guide's array:
 | `bng` | no | The body to show instead in BeamNG, for a step whose text names Forza's screens, Forza-only figures or Forza-only behaviour. Quoted in [Step text](#step-text) after the body. |
 | `lpTab` | no | Layouts guide only: the LAYOUT panel tab the step turns to (`sidebar`, `tune`, `visuals` or `layouts`). |
 | `visQ` | no | VISUALS guide only: the group the card opens (a `VIS_KEYS` key). Its spots are that group or its charts. |
-| `need` | no | VISUALS guide only: what must be on screen for the card to show, any of `'pro'`, `'forza'` (a Forza game mode), `'dna'` (a DNA link) and `'cg'` (RIDE HEIGHT → CG). Its chips may be PRO when it needs `'pro'`. Bodies stay within 390 characters (`tests-docs.js`). |
+| `need` | no | VISUALS guide only: what must be on screen for the card to show, any of `'pro'`, `'forza'` (a Forza game mode), `'dna'` (a DNA link) and `'rh'` (both ride heights entered). Its chips may be PRO when it needs `'pro'`. Bodies stay within 390 characters (`tests-docs.js`). |
 | `glossary` | no | Array of `GLOSSARY` ids, rendered as TERMS chips that open the glossary at that entry. Keep it to three at most, and only entries whose `tier` is at or below the guide's tier, so a chip never opens a term the reader can't see yet. |
 | `focus` | yes (may be `null`) | Array of zone keys to spotlight. `null` = info step, nothing spotlit. |
 | `spot` | no | Array of part ids to light inside the focused zones: `HIDE_ITEMS` ids (`arb.bias`, `out.card.springs`, `bar.response`) or `SPOT_MARKS` ids (`tb.share`, `bal.tip`, `garage.save`). Each must sit in a zone the step focuses (the balance guide: `balance-bar`) and render in the guide's tier (the Layouts guide: INT's); ids that don't render right now (another mode, layout or game) are skipped. List the most important first. See [Spots](#spots-single-controls-cards-and-bar-parts). |
@@ -402,7 +402,7 @@ Welcome card and live in the glossary.
 | 4 | ARB Bias | `arb` | `arb.bias` | | ARB Bias; WHICH WAY WILL IT LEAN? in VISUALS shows where it leaves the balance. |
 | 5 | Ride Ref & Rear Hz | `feel` | `ride.ref` / `.hzMode` / `.targetSpeed` / `.hzMult` / `.hzMan` | | RIDE REF.; RIDE BALANCE MULTIPLIER / FLAT RIDE / INDEPENDENT / SHARED. |
 | 6 | Dampers | `damping` | `dampers.reboundZeta` / `.bumpRatio` / `.bias` | | Rebound ζ, Bump Ratio, Damping Bias and DAMP in the ENTRY lane. |
-| 7 | Audit with LANDING | `damping` | `dampers.bumpMode` / `.landing` / `.table` | | The Catch row reads the drop your bump already absorbs; LANDING (which opens on that drop) works back from a target drop to the ζ it needs. ⚠ MAX or far above your bump points at the springs; returning to BUMP RATIO keeps the bump in force, so reset Drop first. Absent note until LANDING is picked (it needs RIDE HEIGHT → CG). No `bng`: nothing in it is Forza-only. |
+| 7 | Audit with LANDING | `damping` | `dampers.bumpMode` / `.landing` / `.table` | | The Catch row reads the drop your bump already absorbs; LANDING (which opens on that drop) works back from a target drop to the ζ it needs. ⚠ MAX or far above your bump points at the springs; returning to BUMP RATIO keeps the bump in force, so reset Drop first. Absent note until LANDING is picked (it needs both ride heights). No `bng`: nothing in it is Forza-only. |
 | 8 | Brakes | `brakes` | `brakes.stock` / `.bias` | | Brake Bias: a STABLE ↔ LOOSE shift from the recommendation; STOCK for a car without race brakes. |
 | 9 | Alignment | `alignment` | `align.mode` / `.ofsCamberF` / `.ofsCamberR` / `.ofsToeF` / `.ofsToeR` / `.ofsCaster` | | AUTO's five intent sliders and MANUAL; switching carries the numbers across. Absent note under MANUAL. `bng`: BeamNG's % sliders against its live readout. |
 | 10 | Differential | `drivetrain` | `drive.diffType` / `.exit` / `.entry` | | Horizon's diff types (Sport is accel-only), then EXIT (GRIP ↔ LOOSE) and ENTRY (STABLE ↔ LOOSE); right = more rotation; DIFF in the lanes follows. One step for every game: the type sentence names Horizon, so Motorsport and BeamNG need no skip. |
@@ -479,7 +479,7 @@ Every card focuses `visuals`; `visQ` names the group it opens and `need` what it
 | 9 | How Does It Ride? | `visRide` | `visuals.q.ride` | — | Settle time from DYNAMICS; BUMP > REB. |
 | 10 | Hz & Damping Tracks | `visRide` | `visuals.q.ride.hz`, `visuals.q.ride.damp` | — | RIDE Hz bands and ratio; REBOUND / BUMP ζ on one scale; whose rings these are. |
 | 11 | DYNAMICS | `visRide` | `visuals.q.ride.dynamics` | — | Settle line and band; neutral ring; CYCLE 2; ROLL. |
-| 12 | Will It Bottom Out? | `visBottom` | `visuals.q.bottom` | — | Sag and landing; the answer's grades; the RIDE HEIGHT → CG gate. |
+| 12 | Will It Bottom Out? | `visBottom` | `visuals.q.bottom` | — | Sag and landing; the answer's grades; the ride-height gate. |
 | 13 | SAG vs LOAD | `visBottom` | `visuals.q.bottom.sag` | cg | Ride-height line; vertical and outside-wheel lines; the risk grades. |
 | 14 | LANDING | `visBottom` | `visuals.q.bottom.landing` | cg | Compression in distance; each axle's BUMP STOPS line; peak ring; the drop the bump catches. |
 | 15 | Is the Tyre Flat? | `visTyre` | `visuals.q.tyre` | forza | ON TARGET within 0.25°; amber at a limit. |
@@ -603,7 +603,7 @@ In BeamNG (`bng`):
 
 Absent note (shown while its controls are not on screen):
 
-> LANDING shows with RIDE HEIGHT → CG on in CHASSIS; pick it under BUMP MODE to see Drop.
+> LANDING needs ride heights: enter Ride Height F and R in CHASSIS, then pick it under BUMP MODE to see Drop.
 
 #### 8. Brakes
 
@@ -847,7 +847,7 @@ In BeamNG (`bng`):
 
 #### 12. Will It Bottom Out?
 
-> Whether the suspension runs out of travel: under load and cornering (SAG vs LOAD), and landing a drop (LANDING). The answer gives the worse axle's risk, LOW RISK up to BOTTOMS, or LANDING INTO STOPS. Both charts need ride heights: without CHASSIS → CG Height Source RIDE HEIGHT the group says where to turn it on.
+> Whether the suspension runs out of travel: under load and cornering (SAG vs LOAD), and landing a drop (LANDING). The answer gives the worse axle's risk, LOW RISK up to BOTTOMS, or LANDING INTO STOPS. Both charts need ride heights: until Ride Height F and R are entered in CHASSIS, the group says so.
 
 #### 13. SAG vs LOAD
 

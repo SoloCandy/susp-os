@@ -11,6 +11,17 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — ride height is its own input, with a "not set" state
+
+Ride Height F and R showed only under CHASSIS → CG Height Source RIDE HEIGHT, yet BOTTOM G's,
+LANDING, EQUAL CATCH and RIDE BALANCE SHARED read them under either source, so a MANUAL CG left
+those modes measuring travel from 130/120 mm defaults nobody had entered. The heights are now
+always shown and start blank (`null`); every mode that needs them is greyed until both are entered
+(`hasRideHeights`), and a stored one lies dormant, running as its plain fallback. The CG estimate
+writes CG height only with both heights entered and no CG typed by hand (`cgEstWrites`). Stored
+tunes migrate once per record (`schemaV`); share codes went to version 2, where an absent id 65/66
+means not set, while version 1 codes still read 130/120 mm. No physics change.
+
 ## Changed — LANDING's height is compression in distance, not % of travel
 
 LANDING plotted each axle as a share of its own travel to the bump stops, one line at 100% for

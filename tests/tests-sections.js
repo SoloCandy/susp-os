@@ -228,8 +228,9 @@ t('live(): a control that only applies in another mode does not count', () => {
   const zeta = st({ fe: { reboundZeta: 90 } });
   eq(hiddenChangedIn('dampers', ['dampers.reboundZeta'], zeta, 'pro'), ['dampers.reboundZeta']);
   eq(hiddenChangedIn('dampers', ['dampers.reboundZeta'], st({ fe: { reboundZeta: 90, dampCharMode: 'settle' } }), 'pro'), []);
-  const cg = { ch: { cgHeight: 0.6 } };
+  const cg = { ch: { cgHeight: 0.6, rideHeightF: 0.13, rideHeightR: 0.12 } };
   eq(hiddenChangedIn('chassis', ['chassis.cgHeight'], st(cg), 'pro'), [], 'computed from ride height');
+  eq(hiddenChangedIn('chassis', ['chassis.cgHeight'], st({ ch: { cgHeight: 0.6 } }), 'pro'), ['chassis.cgHeight'], 'no ride heights: CG Height is in force');
   eq(hiddenChangedIn('chassis', ['chassis.cgHeight'], st({ ch: { ...cg.ch, useRideHeightCG: false } }), 'pro'), ['chassis.cgHeight']);
 });
 t('section gates still apply: BALANCE and below-PRO BRAKES', () => {
@@ -353,8 +354,8 @@ t('spotCss: lights every id and dims each focused zone, only where a spot is', (
 section('visuals guide');
 const VG = TUTORIALS.visuals ?? [];
 const vgTitles = st => { const sh = visGuideShown(VG, st); return VG.filter((_, i) => sh[i]).map(s => s.title); };
-const INT_BEAM = { uiMode: 'intermediate', physMode: true, dnaLink: null, cg: false };
-const PRO_FORZA = { uiMode: 'pro', physMode: false, dnaLink: {}, cg: true };
+const INT_BEAM = { uiMode: 'intermediate', physMode: true, dnaLink: null, rh: false };
+const PRO_FORZA = { uiMode: 'pro', physMode: false, dnaLink: {}, rh: true };
 t('visuals guide: 16 cards, every one focuses visuals', () => {
   eq(VG.length, 16);
   eq(VG.filter(s => JSON.stringify(s.focus) !== '["visuals"]').map(s => s.title), []);
@@ -363,8 +364,8 @@ t('visuals guide: PRO Forza with DNA and CG sees all 16', () => eq(vgTitles(PRO_
 t('visuals guide: INT BeamNG, no DNA, no CG sees 8', () =>
   eq(vgTitles(INT_BEAM), ['VISUALS', 'Which Way Will It Lean?', 'ROLL SPLIT', 'ARB Track & Rings',
     'How Does It Ride?', 'Hz & Damping Tracks', 'DYNAMICS', 'Will It Bottom Out?']));
-t('visuals guide: CG on adds SAG vs LOAD and LANDING', () =>
-  eq(vgTitles({ ...INT_BEAM, cg: true }).slice(-2), ['SAG vs LOAD', 'LANDING']));
+t('visuals guide: ride heights add SAG vs LOAD and LANDING', () =>
+  eq(vgTitles({ ...INT_BEAM, rh: true }).slice(-2), ['SAG vs LOAD', 'LANDING']));
 t('visuals guide: DNA needs PRO as well as a link', () =>
   eq(vgTitles({ ...INT_BEAM, dnaLink: {} }).includes('DNA MATCH'), false));
 t('visuals guide: every visQ is a VIS_KEYS key, and the step spots its own group', () =>
@@ -827,6 +828,19 @@ t('a hidden old group hides its parts, not the new group headers', () => {
   ok(!h.includes('visuals.q.lean') && !h.includes('visuals.q.ride'), 'no group id');
   ok(h.includes('visuals.q.lean.split') && h.includes('visuals.q.ride.damp'), 'parts');
 });
+
+section('ride height: its own input, gates what needs it');
+{
+  const live = (id, o) => { const it = HIDE_ITEMS.find(x => x.id === id); return it.live ? it.live({ ch: { ...DEF_CH, ...o.ch }, fe: { ...DEF_FE, ...o.fe } }) : true; };
+  const RH = { rideHeightF: 0.13, rideHeightR: 0.12 };
+  t('ride height fields live in every CG source', () => eq(
+    [live('chassis.rideHeightF', { ch: { useRideHeightCG: false } }), live('chassis.rideHeightR', { ch: { useRideHeightCG: true } })], [true, true]));
+  t('stiffness mode needs ride heights', () => eq(
+    [live('ride.stiffMode', { ch: { useRideHeightCG: true } }), live('ride.stiffMode', { ch: { useRideHeightCG: false, ...RH } })], [false, true]));
+  t('CG Height is in force unless the estimate is', () => eq(
+    [live('chassis.cgHeight', { ch: { useRideHeightCG: true } }), live('chassis.cgHeight', { ch: { useRideHeightCG: true, ...RH } }),
+     live('chassis.cgHeight', { ch: { useRideHeightCG: false, ...RH } })], [true, false, true]));
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -54,7 +54,7 @@ below). A choice offered only in PRO, or only in Forza, has its line only where 
 
 > The default: CG height estimated from your ride heights and tyre size.
 
-> For a measured CG height: type it in. Ride heights go, and with them BOTTOM G's and LANDING.
+> For a measured CG height (the BeamNG helper's, or your own): type it in. Ride heights still count.
 
 **ALIGNMENT → Alignment Mode** — AUTO, MANUAL:
 
@@ -292,13 +292,13 @@ reads *CG Height is entered under ESTIMATES below ↓*.
 
 **CG Height Source:**
 
-> RIDE HEIGHT estimates CG height from Forza's ride heights plus tyre radius. MANUAL lets you type CG height if you have a better source.
+> RIDE HEIGHT estimates CG height from the ride heights plus tyre radius, once both are entered. MANUAL takes a CG height you type, such as the BeamNG helper's. Ride heights count either way.
 
-**Ride Height F / Ride Height R** (RIDE HEIGHT source) — `{unit}` is the length unit:
+**Ride Height F / Ride Height R** (always shown; blank = not set) — `{unit}` is the length unit:
 
-> Front ride height as shown on the car's stat/tuning screen in Forza ({unit}). Feeds the CG estimate and bottoming risk.
+> Front ride height at rest, as the car's stat/tuning screen shows it ({unit}). Measures travel, and feeds the CG estimate. Blank = not set.
 
-> Rear ride height as shown on the car's stat/tuning screen in Forza ({unit}).
+> Rear ride height at rest, as the car's stat/tuning screen shows it ({unit}). Blank = not set.
 
 **CG Height** (MANUAL source):
 
@@ -556,9 +556,9 @@ rest; `{unit}` is "clicks" on Forza and, on BeamNG:
 
 > Which axle the stiffness slider sets. FRONT or REAR: that axle, the other is derived. SHARED: the average, with the mode below setting the ratio. Switching never changes the actual Hz.
 
-**STIFFNESS** (with RIDE HEIGHT → CG on):
+**STIFFNESS**:
 
-> What the stiffness slider below sets. HZ: spring frequency. BOTTOM G's: the vertical load at which the RIDE REF. axle bottoms out. Shown only with RIDE HEIGHT → CG on (CHASSIS section).
+> What the stiffness slider below sets. HZ: spring frequency. BOTTOM G's: the vertical load at which the RIDE REF. axle bottoms out. BOTTOM G's needs ride heights (CHASSIS).
 
 **Front / Rear / Avg Bottom-Out** (BOTTOM G's) — `{axle}` is front, rear or average,
 following RIDE REF.:
@@ -775,9 +775,9 @@ LANDING, now its own chart under WILL IT BOTTOM OUT? (`{zone}` is `BUMP_STOP_ZON
 
 > A landing per axle, from BUMP MODE → LANDING's drop, or outside LANDING the drop your bump catches: the first stroke is bump. Height = compression from rest in {unit}. Dashed lines = each axle's bump stops: ride height less the top {zone}% and sag; ring = peak.
 
-WILL IT BOTTOM OUT? with RIDE HEIGHT → CG off shows one line in place of both its charts:
+WILL IT BOTTOM OUT? with ride heights not set shows one line in place of both its charts:
 
-> CHECKING TRAVEL NEEDS RIDE HEIGHTS: SET CHASSIS → CG HEIGHT SOURCE TO RIDE HEIGHT.
+> CHECKING TRAVEL NEEDS RIDE HEIGHTS: ENTER RIDE HEIGHT F AND R IN CHASSIS.
 
 Under the LANDING chart's readouts, one of two lines (inside BUMP MODE → LANDING, and outside it):
 
@@ -787,7 +787,7 @@ Under the LANDING chart's readouts, one of two lines (inside BUMP MODE → LANDI
 
 `{ref}` is `front axle`, `rear axle` or `average of both axles`, after RIDE REF.
 
-**SAG vs LOAD** (RIDE HEIGHT → CG on):
+**SAG vs LOAD** (with both ride heights entered):
 
 > Solid line = sag vs vertical load; dashed = ride height, and where they meet is the g that bottoms that axle. Short-dashed = outside wheel when cornering. Real springs stiffen near the top.
 

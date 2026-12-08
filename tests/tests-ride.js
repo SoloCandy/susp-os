@@ -38,7 +38,7 @@ const M = new Function(
   slice('const GAME_MODE_ENC=', 'const CODEC_FIELDS=') + '\n' +
   slice('const KG_TO_LB=', 'const arbRowMeta=') +
   '\nreturn{computeTune,feelToPhysics,coSolveRearOf,rideRefSwitch,bottomGStep,RIDE_REF_HOLD_TOL,' +
-  'wheelStepOf,DEF_CH,DEF_FE,hzToRs,rsToHz,clampHz,HZ_MIN,HZ_MAX};'
+  'wheelStepOf,DEF_CH,DEF_FE,hzToRs,rsToHz,clampHz,HZ_MIN,HZ_MAX,rideHeightOf,rideHeightEdit,landingBumpSeed,cgEstWrites,printedTuneKey,springUnit,hasRideHeights};'
 )();
 
 let pass = 0, fail = 0;
@@ -240,8 +240,8 @@ t('HZ stiffness mode: writes nothing and forgets the axle', () => {
   if (r.patch || r.prev.rRef !== null || r.prev.dormant) throw new Error(JSON.stringify(r));
 });
 t('App gates the effect on what the slider can reach', () => {
-  if (!/live:!!ch\.useRideHeightCG&&uiMode!=='beginner'/.test(src))
-    throw new Error('the BOTTOM G\'s effect no longer passes RIDE HEIGHT → CG and the tier as `live`');
+  if (!/live:hasRideHeights\(ch\)&&uiMode!=='beginner'/.test(src))
+    throw new Error('the BOTTOM G\'s effect no longer passes ride heights set and the tier as `live`');
 });
 
 console.log('\n── stiffness sliders: bound to the stored setting, every wheel notch moves ──');
@@ -293,6 +293,74 @@ t('FeelSlider steps through wheelStepOf, and the BOTTOM G\'s mirror reads the st
   if (!src.includes('onChangeRef.current(wheelStepOf(valRef.current,')) throw new Error('FeelSlider no longer uses wheelStepOf');
   if (!src.includes(`hzNow:${STORED},`)) throw new Error('the BOTTOM G\'s effect no longer mirrors from the stored setting');
 });
+
+// ── ride height: blank is not set; clearing one keeps the printed tune; a set CG stays ──
+{
+  const eqj = (a, b, w) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${w}: got ${JSON.stringify(a)}, expected ${JSON.stringify(b)}`); };
+  t('blank is null, zero clamps', () => eqj([M.rideHeightOf(null, 25.4), M.rideHeightOf(NaN, 25.4), M.rideHeightOf(0, 25.4), M.rideHeightOf(5, 25.4)],
+    [null, null, 0.0127, 0.127], 'rideHeightOf'));
+  const su = M.springUnit('lbin');
+  const key = (ch, fe) => { const r = solve(ch, fe); return M.printedTuneKey(ch, r.tune, fe.gameMode, su); };
+  const ch0 = { ...M.DEF_CH, rideHeightF: 0.13, rideHeightR: 0.12 };
+  const cases = [];
+  for (const gameMode of ['horizon', 'motorsport', 'beamng'])
+    for (const [name, o] of CHS)
+      for (const fe of [{ dampingMode: 'landing', landingPct: 90 }, { rideRef: 'shared', rearHzMode: 'shared', rideStiffness: 2.2 },
+                        { dampingMode: 'landing', bumpBalMode: 'catch', landingPct: 60 }])
+        cases.push([`${gameMode}/${name}/${JSON.stringify(fe)}`, { ...ch0, ...o }, { ...M.DEF_FE, gameMode, ...fe }]);
+  const edit = (ch, fe, k, v) => { const r = solve(ch, fe); return M.rideHeightEdit(ch, fe, k, v, r.physics, r.tune); };
+  t('clear and re-enter keeps the printed tune', () => {
+    for (const [w, ch, fe] of cases) {
+      const before = key(ch, fe);
+      const cleared = edit(ch, fe, 'rideHeightF', null);
+      if (M.hasRideHeights(cleared.ch)) throw new Error(`${w}: still set`);
+      const back = edit(cleared.ch, cleared.fe, 'rideHeightF', ch.rideHeightF);
+      eqj(key(back.ch, back.fe), before, w);
+    }
+  });
+  t('clearing a ride height in LANDING keeps the printed tune', () => {
+    const moved = cases.filter(([w, , fe]) => fe.dampingMode === 'landing' && fe.bumpBalMode !== 'catch')
+      .filter(([w, ch, fe]) => { const c = edit(ch, fe, 'rideHeightR', null); return key(c.ch, c.fe) !== key(ch, fe); }).map(c => c[0]);
+    eqj(moved, [], 'moved');
+  });
+  // Any route that leaves LANDING without ride heights (a CHASSIS load, a garage chassis, a code)
+  // runs the bump as INDEPENDENT at fe.bumpZeta, so App keeps it at LANDING's solved anchor.
+  t('LANDING keeps fe.bumpZeta at its anchor, so a chassis load that drops the ride heights keeps the bump', () => {
+    const moved = cases.filter(([w, , fe]) => fe.dampingMode === 'landing' && fe.bumpBalMode !== 'catch')
+      .filter(([w, ch, fe]) => {
+        const r = solve(ch, fe), patch = M.landingBumpSeed(fe, r.physics, r.tune, ch);
+        if (!patch) throw new Error(`${w}: no seed`);
+        const fe2 = { ...fe, ...patch };
+        if (M.landingBumpSeed(fe2, r.physics, r.tune, ch)) throw new Error(`${w}: seeds again`);
+        const loaded = { ...ch, rideHeightF: null, rideHeightR: null };
+        return key(loaded, fe2) !== key(ch, fe);
+      }).map(c => c[0]);
+    eqj(moved, [], 'moved');
+  });
+  t('no seed outside a live LANDING', () => {
+    const r = solve({ ...M.DEF_CH }, { ...M.DEF_FE, dampingMode: 'landing' });
+    eqj(M.landingBumpSeed({ ...M.DEF_FE, dampingMode: 'landing' }, r.physics, r.tune, M.DEF_CH), null, 'dormant');
+  });
+  t('clearing a ride height in SHARED keeps the printed springs', () => {
+    const springs = k => k.split('|').slice(0, 2).join('|');
+    const moved = cases.filter(([w, , fe]) => fe.rearHzMode === 'shared')
+      .filter(([w, ch, fe]) => { const c = edit(ch, fe, 'rideHeightF', null); return springs(key(c.ch, c.fe)) !== springs(key(ch, fe)); }).map(c => c[0]);
+    eqj(moved, [], 'moved');
+  });
+  t('entering ride heights keeps a typed CG', () => {
+    const ch = { ...M.DEF_CH, cgHeightSet: true, cgHeight: 0.5, useRideHeightCG: true, rideHeightF: 0.13 };
+    const r = edit(ch, M.DEF_FE, 'rideHeightR', 0.12).ch;
+    eqj([r.cgHeight, r.useRideHeightCG, M.cgEstWrites(r)], [0.5, false, false], 'typed CG');
+  });
+  t('entering ride heights on an untouched CG lets the estimate take over', () => {
+    const r = edit({ ...M.DEF_CH, rideHeightF: 0.13 }, M.DEF_FE, 'rideHeightR', 0.12).ch;
+    eqj([r.useRideHeightCG, M.cgEstWrites(r)], [true, true], 'estimate');
+  });
+  t('the estimate writes only with ESTIMATE, ride heights and an untouched CG', () => eqj(
+    [M.cgEstWrites({ ...ch0, useRideHeightCG: true }), M.cgEstWrites({ ...ch0, useRideHeightCG: false }),
+     M.cgEstWrites({ ...M.DEF_CH, useRideHeightCG: true }), M.cgEstWrites({ ...ch0, useRideHeightCG: true, cgHeightSet: true })],
+    [true, false, false, false], 'cgEstWrites'));
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

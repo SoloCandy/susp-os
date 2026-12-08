@@ -81,7 +81,7 @@ zones, the settle band, and the ARB bands. The prose is not checked.
 | [WHICH WAY WILL IT LEAN?](#which-way-will-it-lean) | `visLean` | `visuals.q.lean` | always |
 | [WHERE IS THE GRIP GOING?](#where-is-the-grip-going) | `visGrip` | `visuals.q.grip` | PRO (`uiMode==='pro'`) |
 | [HOW DOES IT RIDE AND SETTLE?](#how-does-it-ride-and-settle) | `visRide` | `visuals.q.ride` | always |
-| [WILL IT BOTTOM OUT?](#will-it-bottom-out) | `visBottom` | `visuals.q.bottom` | always; its charts need CHASSIS → CG Height Source RIDE HEIGHT (`ch.useRideHeightCG`), and without it one line says where to turn it on |
+| [WILL IT BOTTOM OUT?](#will-it-bottom-out) | `visBottom` | `visuals.q.bottom` | always; its charts need both ride heights (`hasRideHeights(ch)`), and without them one line says where to enter them |
 | [IS THE TYRE FLAT ON THE ROAD?](#is-the-tyre-flat-on-the-road) | `visTyre` | `visuals.q.tyre` | a Forza game mode (`!physMode`) |
 
 Every group header is a `VisQHeader`: the question and an ⓘ that says how its answer is read and
@@ -427,14 +427,14 @@ against it, so changing it would break that round trip. The chart's ⓘ links to
 ## WILL IT BOTTOM OUT?
 
 Whether the travel holds: under load and cornering (SAG vs LOAD), and landing a drop (LANDING).
-Both need the ride heights; without RIDE HEIGHT → CG the group shows one line saying where to turn
-it on, and its answer reads `NEEDS RIDE HEIGHT`.
+Both need the ride heights; until Ride Height F and R are entered in CHASSIS the group shows one line
+saying so, and its answer reads `NEEDS RIDE HEIGHT`.
 
 ### SAG vs LOAD
 
 Suspension compression against load, per axle, with the ride height as the
-bottom-out line (`visSagBody`, part `visuals.q.bottom.sag`). It draws only when ride height drives
-the CG estimate (`ch.useRideHeightCG`); it reads no tyre size, so none is needed (it once also
+bottom-out line (`visSagBody`, part `visuals.q.bottom.sag`). It draws only when both ride heights are
+entered (`hasRideHeights(ch)`), whatever the CG Height Source; it reads no tyre size, so none is needed (it once also
 required both to parse, inherited from the ride-height CG estimate it arrived with). The model is in
 [PHYSICS.md](PHYSICS.md#natural-sag-and-bottoming-risk-ride-height-chassis-toggle).
 
@@ -491,8 +491,8 @@ bump stops.
   on a fresh tune whatever the bump, so the same clicks measured differently per BUMP MODE until
   LANDING had been opened once. A bump that catches less than the Drop slider's 10% floor seeds
   10%, so its RIDE REF. axle reads past the line here and LANDING firms it up.
-- **Gate:** RIDE HEIGHT → CG (`ch.useRideHeightCG`), like BUMP MODE's LANDING and the Catch row,
-  through the group: without it the group shows its direction line instead of both charts. Tyre
+- **Gate:** both ride heights (`hasRideHeights(ch)`), like BUMP MODE's LANDING and the Catch row,
+  through the group: without them the group shows its direction line instead of both charts. Tyre
   sizes are not needed.
 - **Peak:** `landingPeakOf(drop, bump ζ, Hz, ride height)`, as a fraction of the axle's travel to
   the bump stops (`landingTravel`, carried per axle as `landingAxesOf`'s `travel`): `√(drop / landingCatchDrop)`.

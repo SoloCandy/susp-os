@@ -12,9 +12,15 @@ The merge fills keys the stored object is **missing**; it does not check the one
 that are present, so a persisted value that is invalid rather than absent beats its
 default on every reload. The optional third argument, `repair`, runs once on the
 rehydrated value **before the first render** for callers that need a key validated.
+A repair that changes the value is written straight back, so the next load starts from the
+repaired record rather than judging the stored one again.
 Several keys pass one. `suspos_fe_v8` passes `repairFe`, for `gameMode`, because that
 one key's bad value used to crash the app rather than fall through to a default —
 see [KNOWN_ISSUES.md](KNOWN_ISSUES.md) for the rest, which still have the hole.
+`suspos_ch_v8` passes `repairCh`, and `suspos_garage_v2` maps `migrateEntry` over its
+entries: both run the ride-height migration below. `repair` gets the stored value as a
+second argument, because `repairCh` must judge the record as stored: merged with `DEF_CH`
+it would carry `DEF_CH`'s `schemaV` and look current.
 `suspos_layouts_v1` passes `repairLayouts`, which drops unknown ids, renews duplicate or
 malformed layout ids, caps the count and fills every tier × game assignment, because its lists
 are arrays and `mergeDefaults` replaces arrays whole. The legacy `suspos_hidden_v1` it is first
@@ -42,7 +48,7 @@ Writes outside `usePersist` (the migration sentinels) are not tracked.
 
 | Key | Holds | Default |
 |---|---|---|
-| `suspos_ch_v8` | Chassis state (`ch`) — weight, frontBias, tyres, wheelbase, track widths, CG height + CG source (`useRideHeightCG`, `rideHeightF`/`rideHeightR`), layout, measured nat-bal (`useMeasuredNatBal`, `measuredNatBal`, `measuredNatBalHz`, and `measuredNatBalRef` — the prediction it was taken against, for `natBalStale`), measured ARB click scale (`useMeasuredArbClick`, `measuredArbClick` — the front scale, or both axles' — and `measuredArbClickR`, the rear's own, `null` unless step 2 split them; plus `measuredArbNat`/`measuredArbNatHz`/`measuredArbTyreHz`, for `arbScaleStale`), MEASURE NAT BAL's SPRING SPLITS (`measuredTyreHzF1`/`measuredTyreHzR1`/`measuredTyreBal1` and the same for row 2 — each row's front Hz, rear Hz and reading, all three or none; `tyreFitOf` derives the car's tyre from them), BeamNG motion ratios (`motionRatioF`/`motionRatioR`, `arbMotionRatioF`/`arbMotionRatioR`, `damperMotionRatioF`/`damperMotionRatioR` — 0 = SAME), JBEAM ADJUST (`jbScale{Spring,Arb,Bump,Reb}{F,R}` / `jbOffset…`, identity 1 / 0). New keys are default-filled on read, so no key bump | `DEF_CH` |
+| `suspos_ch_v8` | Chassis state (`ch`) — weight, frontBias, tyres, wheelbase, track widths, CG height + CG source (`useRideHeightCG`, `cgHeightSet`), ride heights (`rideHeightF`/`rideHeightR`, `null` = not set) and their record version `schemaV`, layout, measured nat-bal (`useMeasuredNatBal`, `measuredNatBal`, `measuredNatBalHz`, and `measuredNatBalRef` — the prediction it was taken against, for `natBalStale`), measured ARB click scale (`useMeasuredArbClick`, `measuredArbClick` — the front scale, or both axles' — and `measuredArbClickR`, the rear's own, `null` unless step 2 split them; plus `measuredArbNat`/`measuredArbNatHz`/`measuredArbTyreHz`, for `arbScaleStale`), MEASURE NAT BAL's SPRING SPLITS (`measuredTyreHzF1`/`measuredTyreHzR1`/`measuredTyreBal1` and the same for row 2 — each row's front Hz, rear Hz and reading, all three or none; `tyreFitOf` derives the car's tyre from them), BeamNG motion ratios (`motionRatioF`/`motionRatioR`, `arbMotionRatioF`/`arbMotionRatioR`, `damperMotionRatioF`/`damperMotionRatioR` — 0 = SAME), JBEAM ADJUST (`jbScale{Spring,Arb,Bump,Reb}{F,R}` / `jbOffset…`, identity 1 / 0). New keys are default-filled on read, so no key bump | `DEF_CH` |
 | `suspos_fe_v8` | Feel/tune state (`fe`) — ride stiffness + its input mode (`rideStiffMode` HZ/BOTTOM G's, `rideBottomG` target), Ride Balance mode + ride reference, ARB modes, damping, balance targets (`arbBalTargetMode`; a stored legacy `'manual'` is read as NATURAL by `balTargetModeOf`, never as MANUAL `'abs'`, whose value is `arbBalAbs`; PHASE adds `phaseExitG`) | `DEF_FE` |
 | `suspos_dr_v8` | Drivetrain state (`dr`) — build type, diff type, diff lock/bias fields, POWER SPLIT's `diffSplitMode` / `diffExitTarget` (a `diffComplement` left by the retired MATCH CHASSIS is ignored), and BRAKES' `brakeStock`, `brakeBiasShift`, `brakeCentre`, `brakeDecel`, `brakeEntryTarget`, and ALIGNMENT's `alignManual`, MANUAL values `alignMan*` and intent offsets `alignOfs*`, all in the model's toe sign (+ = toe-in; see [ALIGNMENT.md](ALIGNMENT.md)), and `alignToeV2`, the toe-sign migration's marker. The key's repair runs `migrateLegacyAl` then `migrateToeSign`: a stored `dr` without `alignToeV2`, in MANUAL, in a Forza mode, has its MANUAL toe negated once, because it was typed as Forza's number and read the other way | `DEF_DR` |
 | `suspos_al_v2` | Legacy alignment state (`al`: `mode` build/mech/grip/manual, `nudgeStrength`, MANUAL `camberF`…`caster`, `alignManual`) — **read-only**. `migrateLegacyAl`, `suspos_dr_v8`'s repair, reads it while the stored `dr` has no `alignManual` key, taking MANUAL and its angles (MECH/GRIP → AUTO); the first `dr` write ends that. Never written or deleted | — |
@@ -203,6 +209,30 @@ anyone who hasn't opened the app since the unification. See
 That migration reads localStorage directly rather than the React state, because
 both migration effects run on the same mount pass — the state variables still hold
 their pre-migration values while localStorage is already current.
+
+### Ride heights: a per-record version (`schemaV`)
+
+Ride height can be not set (`null`, `DEF_CH`'s default). A chassis record (`ch`) carries
+`schemaV`, written with the migration's result, so each record migrates exactly once
+wherever it comes from: persisted state (`repairCh`, which reads the stored `suspos_fe_v8`
+for the modes), each garage entry on read (`migrateEntry`) and on import (`normalizeEntry`,
+so a backup from before the change migrates as it lands), and share codes (codec v1, see
+[CODEC.md](CODEC.md)). A record without `schemaV` predates the change (`migrateStoredCh`,
+then `migrateRideHeights`):
+
+- CG Height Source RIDE HEIGHT (`useRideHeightCG` true or absent): ride heights kept; they
+  were shown and accepted. A record from before ride heights existed reads 130/120 mm.
+- CG Height Source MANUAL: kept if the record's modes read ride height (RIDE BALANCE
+  SHARED, BUMP MODE → LANDING, BUMP BALANCE → EQUAL CATCH: `travelModesOf`), since they
+  shaped the printed tune; otherwise `null`, since nobody saw them. BOTTOM G's does not
+  count here: under MANUAL it lay dormant, so keeping the heights for it alone would wake a
+  stale target and move the springs on the first load.
+- In a share code (no `useRideHeightCG`), BOTTOM G's does count: the reader's default
+  source ran it.
+- `cgHeightSet` (local, no codec id) is set for MANUAL: that CG was chosen, so CG Height
+  Source → ESTIMATE never overwrites it.
+
+A garage entry migrates against its own `fe` (`DEF_FE` for a chassis-only entry).
 
 ## Array-valued keys need read-time normalization
 

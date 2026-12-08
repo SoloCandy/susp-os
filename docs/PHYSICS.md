@@ -1418,7 +1418,7 @@ reporting on numbers the user cannot see; it shipped un-gated and was corrected.
 | `MASS` | soft | Either corner mass is outside `FIT_CORNER_KG`, where the √load tyre scaling is extrapolated |
 | `TYRE` | soft | Either section width is outside `FIT_TYRE_W` |
 | `LIFT` | soft | An inside wheel unloads completely at 1 g, so that axle has stopped responding to roll stiffness. Soft since the transfer cap: the model stays monotone through lift, so this reports a fact about the car, not a broken figure |
-| `CG` | hard | The RIDE HEIGHT → CG estimate (`cgEstMmOf`) is past the CG Height field's 200–1500 mm range, so CG has stopped responding to ride-height edits |
+| `CG` | hard | The ride-height CG estimate (`cgEstMmOf`) is past the CG Height field's 200–1500 mm range, so CG has stopped responding to ride-height edits |
 
 **Soft is not amber.** A soft flag says the model is behaving but unverified here; a
 hard flag says it has stopped answering correctly. Only a hard flag colours the badge,
@@ -1574,7 +1574,7 @@ already folds mass into Hz. Since compression scales linearly with vertical
 wheel load (mass cancels out the same way at any load factor, not just 1g),
 sag at load factor `n` is simply `n × sag_1g` — a straight line through the
 origin. This feeds the SAG vs LOAD chart under VISUALS' WILL IT BOTTOM OUT? (INT/PRO mode,
-CG Height Source set to RIDE HEIGHT; see [VISUALS.md](VISUALS.md#sag-vs-load)): an inline SVG plotting each axle's compression line
+with both ride heights entered, whatever the CG Height Source; see [VISUALS.md](VISUALS.md#sag-vs-load)): an inline SVG plotting each axle's compression line
 against load (g) on the x-axis, with a dashed reference line at that axle's
 entered ride height — where the diagonal crosses the dashed line is the
 load (in g) at which that axle bottoms out, also given as a plain number
@@ -1633,7 +1633,7 @@ also drives.
 The INT/PRO RIDE panel's Ride Stiffness slider can also be driven in the
 other direction — set a target vertical-g bottom-out and back-solve the Hz
 that produces it — via a HZ / BOTTOM G's mode toggle next to RIDE REF.
-(`index.html`, RIDE panel IIFE, only shown with RIDE HEIGHT → CG on). It
+(`index.html`, RIDE panel IIFE; BOTTOM G's is greyed until both ride heights are entered). It
 inverts the same `sag_mm` formula above for whichever axle RIDE REF.
 currently anchors:
 
@@ -1644,9 +1644,8 @@ hz      = √(9810 * bottomG / rideHeight_mm) / 2π  // inverse — what the sli
 
 The slider's own min/max in g-space are just this formula evaluated at
 `HZ_MIN`/`HZ_MAX` for the active axle's ride height, so the bounds shift per
-axle and per chassis. It reads `ch.rideHeightF/R` directly (defaults 130mm
-front / 120mm rear) regardless of whether the RIDE HEIGHT → CG toggle is on
-— it doesn't require the SAG vs LOAD chart to be visible to work, though the
+axle and per chassis. It reads `ch.rideHeightF/R` directly (`null` = not set,
+the default) whatever the CG Height Source — it doesn't require the SAG vs LOAD chart to be visible to work, though the
 two are the same underlying model and should always agree.
 
 This mode is also what makes the SHARED **Ride Balance mode** (as opposed to SHARED
@@ -1678,10 +1677,10 @@ resolving Hz from it:
   rounding-drift false positives) — everything else (ride height, the target
   itself) is a genuine "resolve" trigger.
 - **The target coming back into reach.** It is only live where its slider is:
-  BOTTOM G's needs RIDE HEIGHT → CG, and BEG has no STIFFNESS toggle. While
+  BOTTOM G's needs both ride heights (`hasRideHeights`), and BEG has no STIFFNESS toggle. While
   either hides it the target lies dormant — nothing resolves — and when it
   returns it is mirrored the same way. The mode used to be read alone, so a
-  BOTTOM G's left on from INT/PRO, or under CHASSIS → MANUAL, kept resolving
+  BOTTOM G's left on from INT/PRO kept resolving
   under the Hz slider shown in its place and pulled every drag straight back:
   the slider looked frozen.
 
@@ -1838,7 +1837,7 @@ SHARED, the average of both), exactly as SETTLE TIME back-solves on that
 axle. Damping Balance Mode then splits the anchor front/rear like any
 INDEPENDENT bump anchor, so only the reference axle is guaranteed to catch
 the drop. The DAMPERS table's **Catch** row (shown under every BUMP MODE
-whenever RIDE HEIGHT → CG is on, since it needs real ride heights; under
+whenever both ride heights are entered, since it needs real ones; under
 BUMP RATIO and INDEPENDENT it is a reading with no target) shows `landingCatchDrop` for each axle's *final* bump ζ (after the split
 and the click snap) on that axle's own Hz and ride height, as a % of the
 reference ride height the target uses (lengths in the tooltip), and under LANDING

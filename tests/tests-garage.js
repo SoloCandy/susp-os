@@ -122,5 +122,47 @@ t('a saved DNA alone (kind dna) gets no DNA chip', () => {
   eq(labels({ dna: { axes: {} } }), []);
 });
 
+// ── ride heights: entries migrate once, on read and on import ──
+{
+  const assert = (c, m) => { if (!c) throw new Error(m); };
+  const G = new Function(
+    slice('// ── colour meanings ──', 'const KG_TO_LB=') + '\n' +
+    slice('const DEF_CH=', 'const BRAKE_BIAS_SCALE=') + '\n' +
+    slice('const TIER_DEC=', '// meta is a codec group') + '\n' +
+    slice('// ── GARAGE entry model ──', '// Auto-tags:') +
+    '\nreturn{normalizeEntry,parseBackup,migrateEntry,DEF_CH,DEF_FE,RH_SCHEMA};'
+  )();
+  // An entry as the app saved it before ride height could be not set: no schemaV, 130/120 mm.
+  const oldEntry = (ch = {}, fe) => {
+    const c = { ...G.DEF_CH, rideHeightF: 0.13, rideHeightR: 0.12, ...ch };
+    delete c.schemaV; delete c.cgHeightSet;
+    return { id: 1700000000000, name: 'old', ch: c, ...(fe ? { fe: { ...G.DEF_FE, ...fe } } : {}) };
+  };
+  t('entry MANUAL, plain modes → not set', () => eq(G.normalizeEntry(oldEntry({ useRideHeightCG: false }, {})).ch.rideHeightF, null));
+  t('entry MANUAL in SHARED keeps (same springs as before)', () => {
+    const c = G.normalizeEntry(oldEntry({ useRideHeightCG: false }, { rideRef: 'shared', rearHzMode: 'shared' })).ch;
+    eq([c.rideHeightF, c.rideHeightR, c.cgHeightSet], [0.13, 0.12, true]);
+  });
+  t('entry RIDE HEIGHT keeps', () => eq(G.normalizeEntry(oldEntry({ useRideHeightCG: true }, {})).ch.rideHeightF, 0.13));
+  t('chassis-only entry migrates against the default modes', () => eq(G.normalizeEntry(oldEntry({ useRideHeightCG: false })).ch.rideHeightF, null));
+  t('an entry from before ride heights existed reads the old defaults', () => {
+    const e = oldEntry({ useRideHeightCG: true }, {}); delete e.ch.rideHeightF; delete e.ch.rideHeightR;
+    eq([G.normalizeEntry(e).ch.rideHeightF, G.normalizeEntry(e).ch.rideHeightR], [0.13, 0.12]);
+  });
+  t('restored pre-change backup migrates once', () => {
+    const once = G.parseBackup({ version: 2, entries: [oldEntry({ useRideHeightCG: false }, { dampingMode: 'landing' })] });
+    eq(G.parseBackup({ version: 2, entries: once }), once);
+    eq(once[0].ch.schemaV, G.RH_SCHEMA);
+  });
+  t('stored entries migrate on read (migrateEntry), current ones untouched', () => {
+    const e = oldEntry({ useRideHeightCG: false }, {});
+    eq(G.migrateEntry(e).ch.rideHeightF, null);
+    const cur = G.migrateEntry(e);
+    assert(G.migrateEntry(cur) === cur, 'a migrated entry was rewritten');
+    const dna = { id: 1, name: 'd', dna: { axes: {} } };
+    assert(G.migrateEntry(dna) === dna, 'a DNA entry was touched');
+  });
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

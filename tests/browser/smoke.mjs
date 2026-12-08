@@ -53,13 +53,19 @@ const PHONE = { width: 390, height: 844 };
 const cases = [
   ...TIERS.flatMap(tier => GAMES.map(game => ({ tier, game, viewport: DESKTOP, name: `${tier} · ${game} · desktop` }))),
   ...TIERS.map(tier => ({ tier, game: 'horizon', viewport: PHONE, name: `${tier} · horizon · phone` })),
+  // Every travel mode stored (LANDING + EQUAL CATCH, SHARED + BOTTOM G's): live with ride heights,
+  // dormant without them (a fresh tune's default). Both must render.
+  ...TIERS.flatMap(tier => GAMES.flatMap(game => [true, false].map(rh => ({ tier, game, viewport: DESKTOP,
+    fe: { dampingMode: 'landing', bumpBalMode: 'catch', rideRef: 'shared', rearHzMode: 'shared', rideStiffMode: 'bottomG', rideBottomG: 2 },
+    ch: rh ? { rideHeightF: 0.13, rideHeightR: 0.12 } : { rideHeightF: null, rideHeightR: null },
+    name: `${tier} · ${game} · travel modes, ride heights ${rh ? 'set' : 'not set'}` })))),
 ];
 
 class NeverRendered extends Error {
   constructor(shown) { super(`page never rendered #zone-output${shown ? `. Page shows: ${shown}` : ''}`); }
 }
 
-async function run(browser, { tier, game, viewport }) {
+async function run(browser, { tier, game, viewport, fe = {}, ch = null }) {
   const page = await browser.newPage({ viewport });
   const errors = [];
   page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
@@ -69,10 +75,11 @@ async function run(browser, { tier, game, viewport }) {
     errors.push(`console.error: ${m.text()}`);
   });
   // Seed the stored tier and game (usePersist merges a partial fe over DEF_FE).
-  await page.addInitScript(([t, g]) => {
+  await page.addInitScript(([t, g, f, c]) => {
     localStorage.setItem('suspos_uimode_v1', JSON.stringify(t));
-    localStorage.setItem('suspos_fe_v8', JSON.stringify({ gameMode: g }));
-  }, [tier, game]);
+    localStorage.setItem('suspos_fe_v8', JSON.stringify({ gameMode: g, ...f }));
+    if (c) localStorage.setItem('suspos_ch_v8', JSON.stringify({ schemaV: 2, ...c }));
+  }, [tier, game, fe, ch]);
 
   const problems = [];
   try {

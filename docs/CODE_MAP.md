@@ -248,7 +248,7 @@ carrying a `hard` severity — feeds the PRO-only FIT? badge in the Handling Bal
 the only place the app says a figure is extrapolated; `hard:false` is an
 unverified extrapolation of a fit, `hard:true` means the model has stopped
 answering correctly, and only the second turns the badge amber) and `cgEstMmOf`
-(the unclamped RIDE HEIGHT → CG estimate, shared by App's sync effect and the
+(the unclamped ride-height CG estimate, `null` without both ride heights, shared by App's sync effect and the
 envelope's saturation check so the clamp and the flag for hitting it cannot
 disagree),
 `computeOscillation`

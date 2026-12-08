@@ -15,6 +15,25 @@ for tyre sub-fields) — this is what makes old codes forward-compatible with
 new fields added later, and new codes backward-compatible with fields a
 future version might not carry.
 
+## Version
+
+A code starts with its codec version (`CODEC_VERSION`, now **2**). `decodeTune`
+accepts versions 1 and 2 and refuses anything else as "Outdated or invalid tune
+code". An app from before version 2 refuses a version-2 code the same way, which
+is the honest answer: it would read absent ride heights as 130/120 mm.
+
+- **v1 → v2 (ride height can be not set).** `DEF_CH.rideHeightF/R` became `null`,
+  so ids 65/66 are absent when ride height is not set. A v1 code omitted them at
+  the old 130/120 mm default. Decoding a v1 code fills absent 65/66 with
+  `RH_LEGACY_F/R` (0.13/0.12 m) and runs `migrateRideHeights` with the code's own
+  `fe`: the heights stay when one of its modes reads them (RIDE BALANCE SHARED,
+  BUMP MODE → LANDING, BUMP BALANCE → EQUAL CATCH, BOTTOM G's) and become not set
+  otherwise, so the code prints the same tune it always did. A v2 code's absent
+  65/66 are simply not set.
+
+Bump the version only when a field's absence changes meaning; a new id or enum
+value needs no bump (see "Extending an enum").
+
 ## Field table
 
 | ID | Group | Key | Encoding |
@@ -421,7 +440,7 @@ version: `codecSum` (32-bit FNV-1a, base 36) of everything after it.
 - **Not an id.** It describes the string, not the tune, and ids are permanent. An older
   client skips it as it skips any pair without a `:`.
 - **Legacy codes** (no `~` pair) are accepted unchecked, as before. The one exception is a
-  code with nothing after its version (`1` or `1|`), which is what a new code cut down to
+  code with nothing after its version (`2` or `2|`), which is what a new code cut down to
   its version looks like. The only legacy code that ever read that way was an all-default
   tune with no recorded tier, which carried nothing.
 - Errors `decodeTune` raises on purpose carry `codec:true` (`codecError`), so `stageCode`
@@ -658,6 +677,12 @@ reinterprets old codes under new rules. Two examples so far:
   without ids 65/66 decode to `DEF_CH.rideHeightF/R` (130mm/120mm) exactly as
   before — no behavior change for codes that predate this fix, since none of
   them could have carried a different value anyway.
+- **ids 65/66: absent means not set (codec v2).** Ride height became optional:
+  `DEF_CH.rideHeightF/R` are `null` and nothing reads a ride height that is not
+  set. From version 2 an absent 65/66 is not set; a v1 code keeps its 130/120 mm
+  only where its modes read them (see "Version" above). A decoded chassis also
+  sets the local `cgHeightSet` when it carried a CG (id 4), and loading that
+  chassis switches CG Height Source to MANUAL so the loaded CG is the one in force.
 
 When making a change like this, note it here so future debugging of "why
 did my old share code load weird" has a paper trail.
@@ -726,6 +751,12 @@ used to be excluded on the same reasoning but are now ids 65/66 — see the
 semantic-changes note above for why that turned out to be wrong once a
 second consumer (BOTTOM G's mode) needed the raw inputs, not just their
 `cgHeight` output.
+
+`schemaV` and `cgHeightSet` are local-only too. `schemaV` is the record version
+`migrateRideHeights` writes (see PERSISTENCE.md); a code's own version is the
+codec version, so the decoder sets it. `cgHeightSet` records that CG was typed
+or measured so CG Height Source → ESTIMATE never overwrites it; a decoded code
+sets it when it carries id 4 at a value other than the default.
 
 `useMeasuredNatBal`/`measuredNatBal` used to follow the same excluded pattern
 too, on the (incorrect, as it turned out) assumption that they were
