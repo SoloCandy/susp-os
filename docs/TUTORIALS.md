@@ -851,7 +851,7 @@ In BeamNG (`bng`):
 
 #### 13. SAG vs LOAD
 
-> Compression against load in g, per axle. The dashed line is the ride height: past it the suspension bottoms. The solid line is straight-down load, ringed at 1 g; the short-dashed one is the outside wheel in a corner. The title grades each axle LOW, MED, HIGH or BOTTOMED. Stiffer springs or more ride height push the bottom-out points out.
+> Compression from rest against load in g, per axle. The dashed line is the ride height: past it the suspension bottoms. The solid line is straight-down load, rising from rest at 1 g (the ring); the short-dashed one is the outside wheel in a corner. The title grades each axle LOW, MED, HIGH or BOTTOMED. Stiffer springs or more ride height push the bottom-out points out.
 
 #### 14. LANDING
 

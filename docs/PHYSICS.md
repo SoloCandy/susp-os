@@ -444,12 +444,15 @@ is the floor under every stiffness input, not any slider's step — the Hz slide
 themselves still step by 0.01, which is what arrow keys and the wheel move by.
 
 The grid is finer than the sliders because BOTTOM G's does not write Hz directly:
-it solves `Hz = √(9810·g / rideHeight_mm) / 2π` from a g target whose slider steps
-by 0.01 g. That map is `Hz ∝ √g`, so `dHz/dg = Hz/2g` and one g step is worth less
-and less Hz as the target rises — roughly 0.007 Hz at 1 g and 0.002 Hz at the stiff
-end of the range. On the old 0.01 Hz grid most of those steps rounded to the value
-they started from, so several consecutive g steps changed nothing. 0.001 Hz is
-finer than any step that slider can take at any ride height.
+it solves Hz from a g target (`hzOfBottomG`: `Hz = √(LANDING_G·(g − 1) / rideHeight) / 2π`,
+bottoming from rest) whose slider steps by 0.01 g. That map is `Hz ∝ √(g − 1)`, so
+`dHz/dg = Hz / 2(g − 1)` and one g step is worth less and less Hz as the target rises.
+On the default car's 0.13 m front it is roughly 0.012 Hz at the soft end and 0.002 Hz
+at the stiff end. On the old 0.01 Hz grid most of the stiff-end steps rounded to the
+value they started from, so several consecutive g steps changed nothing. 0.001 Hz is
+finer than any step that slider can take on ride heights up to about 0.23 m; above
+that the stiff end of the slider steps finer than the grid, and a g step there can
+land on the Hz it started from.
 
 The secondary axle is unaffected either way: `rearHzMan` and `rearHzMult` are
 clamp-only in `sanitizeTune`, so a derived secondary Hz carries full precision. In

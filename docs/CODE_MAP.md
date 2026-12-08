@@ -183,7 +183,7 @@ an own BUMP BALANCE equalise — the table's highlighted rows), `peakCompression
 solve and the per-axle Catch figure; `landingSeedPct` is the drop a bump catches, shared by the LANDING
 button's seed and, on the printed bump ζ and Hz (`landingDropOf`), the LANDING chart outside LANDING; `bumpAnchorOf` / `seedKeep` are the anchor
 the solve split and the 0.001 rounding every BUMP MODE button seeds with; `BUMP_STOP_ZONE` is the travel kept clear, shared with the SAG
-chart's shading — see PHYSICS.md "LANDING bump mode"), `cornerMasses`,
+chart's shading — see PHYSICS.md "LANDING bump mode"), `bottomGOf`/`hzOfBottomG` (the g that bottoms an axle from rest, and its inverse: BOTTOM G's, the SAG chart, the garage chips and SOLVED SPLIT all read these), `sagLinesOf` (the SAG vs LOAD chart's per-axle lines), `bottomRiskOf`/`visBottomAnswer` (WILL IT BOTTOM OUT?'s grades and answer), `legacyLandingPct`/`migrateFeTargets` (convert a pre-v3 BOTTOM G's or LANDING target to the static model, so the tune it printed stays put; `decodeTune`, `repairFe`, `migrateEntry` and `buildFeOnLoad` call them, `storedCh` gives `repairFe` the chassis), `cornerMasses`,
 `rollCenterHeight`, `axleRollStiffness` (one axle's spring roll stiffness from
 its Hz — unrelated to `hzToRs`, the legacy Ride Stiffness slider mapping),
 `rollMomentOf`, `clampBalTarget` (the Balance Target's stored `BAL_TARGET_MIN..BAL_TARGET_MAX` band, 0.05..0.95, which the Balance Guide strip spans under SHOW FULL — by default it zooms to its markers, see `guideFull`; its controls step and round by `BAL_TARGET_STEP`, 0.005, through `roundBalStep`;
@@ -1006,7 +1006,7 @@ Special ones — a three-deep migration chain plus its two sentinels:
 ...parsed}`), so a partial object in storage is valid and missing keys fall
 back to their default. A key that is *present but invalid* is not checked —
 `usePersist`'s optional third argument `repair` is the opt-in for that, run once
-before the first render; `fe` passes `repairFe` (`gameMode` only) and the
+before the first render; `fe` passes `repairFe` (`gameMode`, and the `fe.schemaV` conversion of stored BOTTOM G's and LANDING targets) and the
 layouts pass `repairLayouts`, among others. See
 [PERSISTENCE.md](PERSISTENCE.md).
 

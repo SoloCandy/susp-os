@@ -11,6 +11,20 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — travel is measured from rest: static sag no longer counted twice
+
+Ride height is the car at rest, with static sag already spent, but the model took sag off it again.
+An axle bottomed when total sag from the unloaded spring reached the ride height (`rh/sag`), and
+LANDING's travel was `0.88·rh − sag`: the default Horizon car's front bottomed at 1.6 g instead of
+2.6 g and caught drops with 1.3 in of travel instead of 4.5 in, and a soft car could be graded
+BOTTOMED sitting still. Bottom-out is now `1 + rh/sag` (`bottomGOf`, inverted by `hzOfBottomG`)
+and travel is `0.88·rh` (`landingTravel`). SAG vs LOAD's lines start from rest at 1 g, its grades
+are by bottom-out g (HIGH below 1.5, MED below 2.0), and the `⚠ SAG IN BUMP STOPS` readout went.
+Stored BOTTOM G's and LANDING targets convert so the tune they printed stays put: codec v3 moved
+them to ids 123/124 (64/84 retired, still read from v1/v2 codes), and stored `fe` carries
+`schemaV: 2` (`migrateFeTargets`). EQUAL CATCH builds with a FRONT ride reference at the 10% floor
+are the one exception: one drop cannot hold both axles' bump, and the rear moves.
+
 ## Changed — ride height is its own input, with a "not set" state
 
 Ride Height F and R showed only under CHASSIS → CG Height Source RIDE HEIGHT, yet BOTTOM G's,

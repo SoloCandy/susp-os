@@ -739,7 +739,7 @@ their ⓘ says.
 
 > The slower axle's settle time after one bump, from DYNAMICS. Amber = an axle's bump ζ is above its rebound.
 
-> The worse of static sag against ride height (MED from 50%, HIGH from 80%) and a landing into the bump stops.
+> The worse of the load that bottoms each axle from rest (MED below 2 g, HIGH below 1.5 g) and a landing into the bump stops.
 
 > The outside tyre's camber at this tune's roll against the build's target: ON TARGET within 0.25°. Amber = an alignment value at its limit.
 
