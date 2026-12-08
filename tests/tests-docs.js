@@ -279,6 +279,22 @@ check('CODEC.md documents the DNA codec ids as the code assigns them', () => {
   return problems.length === 0 || problems.join('; ');
 });
 
+// Retired ids stay retired: every id CODEC_LEGACY_FE still reads (old codes only) is out of
+// CODEC_FIELDS and listed under "Retired — never reuse", and the codec version says it is current.
+check('CODEC.md lists every legacy-read id as retired, and states CODEC_VERSION', () => {
+  const problems = [];
+  const legacy = /const CODEC_LEGACY_FE=\{([^}]*)\}/.exec(SRC_NC);
+  if (!legacy) return 'no CODEC_LEGACY_FE in index.html';
+  const retired = (doc['CODEC.md'].split('## Retired — never reuse')[1] || '').split('\n## ')[0];
+  for (const m of legacy[1].matchAll(/(\d+):'(\w+)'/g)) {
+    if (codecRows.some(r => r.id === +m[1])) problems.push(`id ${m[1]} is retired but still in CODEC_FIELDS`);
+    if (!new RegExp(`\\b${m[1]}\\b`).test(retired)) problems.push(`id ${m[1]} (${m[2]}) not under "Retired — never reuse"`);
+  }
+  const ver = /const CODEC_VERSION=(\d+)/.exec(SRC_NC);
+  if (!ver || !doc['CODEC.md'].includes(`now **${ver[1]}**`)) problems.push('CODEC.md does not state the current CODEC_VERSION');
+  return problems.length === 0 || problems.join('; ');
+});
+
 check('CODEC.md "next available id" is max+1', () => {
   const stated = /Next available id:\s*(\d+)/.exec(doc['CODEC.md']);
   if (!stated) return 'no "Next available id" line in CODEC.md';

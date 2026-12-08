@@ -17,10 +17,11 @@ future version might not carry.
 
 ## Version
 
-A code starts with its codec version (`CODEC_VERSION`, now **2**). `decodeTune`
-accepts versions 1 and 2 and refuses anything else as "Outdated or invalid tune
-code". An app from before version 2 refuses a version-2 code the same way, which
-is the honest answer: it would read absent ride heights as 130/120 mm.
+A code starts with its codec version (`CODEC_VERSION`, now **3**). `decodeTune`
+accepts versions 1, 2 and 3 and refuses anything else as "Outdated or invalid tune
+code". An older app refuses a newer code the same way, which is the honest answer:
+before version 2 it would read absent ride heights as 130/120 mm, and before
+version 3 it would read a LANDING drop at the default 75% and lose a BOTTOM G's target.
 
 - **v1 → v2 (ride height can be not set).** `DEF_CH.rideHeightF/R` became `null`,
   so ids 65/66 are absent when ride height is not set. A v1 code omitted them at
@@ -30,6 +31,20 @@ is the honest answer: it would read absent ride heights as 130/120 mm.
   BUMP MODE → LANDING, BUMP BALANCE → EQUAL CATCH, BOTTOM G's) and become not set
   otherwise, so the code prints the same tune it always did. A v2 code's absent
   65/66 are simply not set.
+- **v2 → v3 (the static travel model).** Ride height is now read as the travel left
+  at rest ([PHYSICS.md](PHYSICS.md#natural-sag-and-bottoming-risk-sag-vs-load)), so
+  BOTTOM G's and LANDING targets mean something new and moved to new ids: 123
+  `rideBottomG` and 124 `landingPct`. Ids 64 and 84 are retired (below). A v1/v2
+  code's 64/84 (`CODEC_LEGACY_FE`) are read and converted by `migrateFeTargets`,
+  on the code's own chassis, so the code prints the tune it always did: the BOTTOM
+  G's target `+ 1` exactly, and the LANDING drop by `legacyLandingPct`, the drop that
+  gives the same bump ζ at the Hz the solve reads. An absent 84 meant the old 75%,
+  which converts too. A v3 code ignores 64/84. The decoded `fe` carries
+  `schemaV: FE_SCHEMA` either way. Because the conversion runs on the code's
+  chassis, loading only the DAMPERS part of an old LANDING code onto a different
+  car keeps the sender's bump, not the bump the old % would have given on the
+  reader's car ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)). EQUAL CATCH keeps the RIDE REF.
+  axle's bump only; see "Retired" for the one case where that moves too.
 
 Bump the version only when a field's absence changes meaning; a new id or enum
 value needs no bump (see "Extending an enum").
@@ -100,7 +115,6 @@ value needs no bump (see "Extending an enum").
 | 61 | ch | measuredNatBal | raw number |
 | 62 | fe | dampBalMode | enum (`DAMP_BAL_MODE_ENC/DEC`) |
 | 63 | fe | rideStiffMode | enum (`'hz'`:0, `'bottomG'`:1) |
-| 64 | fe | rideBottomG | raw number |
 | 65 | ch | rideHeightF | raw number |
 | 66 | ch | rideHeightR | raw number |
 | 67 | fe | arbNeutralEqual | bool |
@@ -118,7 +132,6 @@ value needs no bump (see "Extending an enum").
 | 81 | dr | brakeCentre | enum (`{rec:0,grip:1,entry:2}`, `BRAKE_CENTRE_DEC`) — PRO's BRAKES Centre |
 | 82 | dr | brakeDecel | raw number — the g GRIP's brake bias is solved at |
 | 83 | dr | brakeEntryTarget | raw number — ENTRY Centre's ENTRY BRK target, grip-margin %, + = looser |
-| 84 | fe | landingPct | raw number — BUMP MODE → LANDING's drop height, % of the RIDE REF. axle's ride height; a target that re-solves bump ζ, see note. Whole percent from the slider, up to 5 decimals when seeded by switching into LANDING |
 | 85 | meta | carries | raw number — bitmask of the groups the sender ticked under INCLUDE (`CARRY_BIT`: ch 1, fe 2, dr 4); omitted when all three were. See note |
 | 86 | fe | bumpBalMode | enum (`BUMP_BAL_MODE_ENC/DEC`) — BUMP BALANCE; `same` (0, the default) follows the rebound's `dampBalMode`. See note |
 | 87 | fe | bumpDampingBias | raw number — Bump Bias, −50..+50, stored sign as id 33 (+ = FRONT); read only when id 86 is not `same` |
@@ -157,8 +170,10 @@ value needs no bump (see "Extending an enum").
 | 120 | ch | measuredTyreHzR2 | raw number — row 2's rear Hz |
 | 121 | ch | measuredTyreBal2 | raw number — row 2's mech balance reading |
 | 122 | ch | measuredArbTyreHz | raw number — the tyre Hz a measured ARB scale was fitted on; absent/null = `TYRE_HZ`; see note |
+| 123 | fe | rideBottomG | raw number — BOTTOM G's target, bottom-out g from rest (`1 + rh/sag`); replaces retired 64, see Version |
+| 124 | fe | landingPct | raw number — BUMP MODE → LANDING's drop height, % of the RIDE REF. axle's ride height, caught within the travel left at rest; a target that re-solves bump ζ, see note. Whole percent from the slider, up to 5 decimals when seeded by switching into LANDING. Replaces retired 84, see Version |
 
-**Next available id: 123.**
+**Next available id: 125.**
 
 Ids 116–121 are MEASURE NAT BAL's optional **SPRING SPLITS**: up to two readings at bars 1/1
 with the springs split front/rear, each stored as its front Hz, rear Hz and the mech balance
@@ -199,11 +214,11 @@ closest to them (exact within the slider ranges), and those go out. They ride th
 ALIGNMENT part, and applying it puts the reader in AUTO (`mergeTune`). An app older than these
 ids skips them and shows plain AUTO.
 
-Id 84 is a target, like `rideBottomG` (64): a code carries the drop the sender wanted
+Id 124 is a target, like `rideBottomG` (123): a code carries the drop the sender wanted
 caught, and bump ζ re-solves against the reader's Hz and ride heights. Because the drop is a
 % of ride height, the solved ζ depends only on the reader's BOTTOM G's and that %.
 
-**Id 84 is the one deliberate reuse.** It first shipped as `landingDrop` in metres and was
+**Id 84 (now retired) was the one deliberate reuse.** It first shipped as `landingDrop` in metres and was
 live for about half an hour before becoming `landingPct`. The owner chose to reuse the id
 rather than retire it, judging that no codes from that window were in circulation. A stray
 one decodes its metres value (0.02–1.50) as a % and clamps to the 10% floor: a valid, softer
@@ -273,7 +288,7 @@ when nothing is ticked.
 takes only the three tune groups, so the extra key is inert for callers that do not
 ask for it.
 
-Ids 63/64 are the Ride Stiffness slider's BOTTOM G's mode (a target
+Ids 63/123 are the Ride Stiffness slider's BOTTOM G's mode (a target
 vertical-g bottom-out load factor, alternative to entering Hz directly — see
 [PHYSICS.md](PHYSICS.md#bottom-gs-stiffness-mode)). `rideBottomG` is
 intentionally a *stored target*: it's meant to actively re-solve
@@ -483,6 +498,16 @@ Both paths decode through `safeDecodeURI`, not bare `decodeURIComponent`: a link
   it pushed the car past it. Removed from `CODEC_FIELDS`, so decoding skips it as unknown and a
   code that carried it loads without the bias; `sanitizeTune` does not carry the key over.
   POWER SPLIT's SOLVE EXIT (ids 96/97) took over its job for AWD.
+
+- **64/84** — `rideBottomG`/`landingPct` in the travel model before codec v3, which
+  bottomed an axle when *total* sag from the unloaded spring reached its ride height,
+  counting static sag twice. Their values mean something else in the static model, so
+  they moved to 123/124 rather than change meaning in place. Never written; a v1/v2
+  code's 64/84 are read through `CODEC_LEGACY_FE` and converted (see Version), and a
+  v3 code ignores them. The conversion keeps every printed tune except EQUAL CATCH's
+  non-reference axle, and, on a FRONT reference at a drop small enough that the rear
+  catches it at the 10% floor, the front too (the floor scales both drops;
+  `tests-share.js` lists these).
 
 (No other field has been deleted since the codec's v1 sparse-table redesign;
 ids that predate it were never individually numbered.)

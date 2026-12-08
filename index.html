@@ -4586,7 +4586,9 @@ const DEF_FE={rideStiffness:1.75,arbBias:0,dampingBias:0,dampBalMode:'standard',
               // stays inside the practitioner 10–20% band at moderate stiffness; it remains
               // fully available as a Hz Mode choice. 1.20 sits at the upper end of that band.
               rearHzMode:'multiplier',rearHzMan:1.5,rearHzMult:1.20,rideRef:'front',
-              rideStiffMode:'hz',rideBottomG:null};
+              rideStiffMode:'hz',rideBottomG:null,
+              // schemaV: migrateFeTargets' record version (FE_SCHEMA). Local, like ch.schemaV.
+              schemaV:2};
 // buildType:'street' pairs with diffType:'sport' — recommendedDiffType maps
 // street→sport, track→race (index.html, search recommendedDiffType), so these two
 // must move together or a fresh INT/PRO install shows a spurious RECOMMENDED
@@ -4688,6 +4690,47 @@ const migrateStoredCh=(ch,fe)=>!ch||typeof ch!=='object'||ch.schemaV>=RH_SCHEMA?
   useRideHeightCG:ch.useRideHeightCG??DEF_CH.useRideHeightCG,
   rideHeightF:'rideHeightF' in ch?ch.rideHeightF:RH_LEGACY_F,
   rideHeightR:'rideHeightR' in ch?ch.rideHeightR:RH_LEGACY_R},fe);
+// fe's record version. 2: BOTTOM G's and LANDING targets read in the static travel model (ride
+// height is the travel left at rest; see landingTravel). An fe without schemaV holds them in the old
+// model, which counted static sag twice, and converts once so the tune prints as it did:
+// - rideBottomG: the old g was rh/sag₁g, the new 1 + rh/sag₁g, so + 1 exactly (any chassis, any Hz).
+// - landingPct (legacyLandingPct): the drop that keeps the solved bump ζ, on this chassis.
+// Separate from ch.schemaV because persisted ch is written back migrated before fe is read.
+// docs/PERSISTENCE.md, docs/CODEC.md.
+const FE_SCHEMA=2;
+// An old-model LANDING drop (% of the RIDE REF. ride height) converted to the static model: the drop
+// whose bump ζ is the one the old solve gave, on (ch, fe, dr), at the Hz computeTune's LANDING
+// re-solve reads (landingSeedPct's). The solve depends on the drop only through travel·ωn/V, so
+// scaling the drop by (T_new/T_old)² is exact. Where the old travel was gone (T_old ≤ 0, the old
+// ⚠ SAG IN BUMP STOPS) ζ was pinned at LANDING_ZETA_MAX: convert to the drop that pins it there.
+// Clamped to the slider's range, which can move the bump (tests list where). null outside LANDING or
+// without ride heights: nothing solved on it, so nothing to keep.
+const legacyLandingPct=(ch,fe,dr)=>{
+  if((fe?.dampingMode??DEF_FE.dampingMode)!=='landing'||!hasRideHeights(ch))return null;
+  const build=dr?.buildType??DEF_DR.buildType;
+  // BOTTOM G's: the Hz App resolves the (converted) target to on load, which is the Hz the old target
+  // resolved to: the conversion is exact, so a code's own rideStiffness is that Hz already.
+  if(fe.rideStiffMode==='bottomG'&&typeof fe.rideBottomG==='number'){
+    const rRef=feelToPhysics(ch,fe).rideRef??'front';
+    const rh_mm=(rRef==='rear'?ch.rideHeightR:rRef==='shared'?(ch.rideHeightF+ch.rideHeightR)/2:ch.rideHeightF)*1000;
+    const st=bottomGStep({rh:null,rRef:null,dormant:false},{wantsG:true,live:true,rRef,rh_mm,
+      hzNow:rsToHz(fe.rideStiffness??DEF_FE.rideStiffness),target:fe.rideBottomG,rs:fe.rideStiffness,restoring:false});
+    if(st.patch)fe={...fe,...st.patch};
+  }
+  const{physics,tune}=solveTune(ch,resolveFeEffective(ch,fe,build,null),fe.gameMode??DEF_FE.gameMode,build,null);
+  const r=landingRef(physics.rideRef,physics.frontHz,tune.rHzTarget??tune.rHz,ch);
+  const wn=2*Math.PI*r.hz,tNew=landingTravel(r.hz,r.rh),tOld=r.rh*(1-BUMP_STOP_ZONE)-LANDING_G/(wn*wn);
+  const pct=fe.landingPct??LANDING_PCT_DEF;
+  return clampLandingPct(tOld>0?pct*(tNew/tOld)**2
+    :100*(tNew*wn/peakCompressionFactor(LANDING_ZETA_MAX))**2/(2*LANDING_G)/r.rh*(1+1e-6));
+};
+// fe as is when current; otherwise its targets converted and the version written. Pure; idempotent.
+const migrateFeTargets=(fe,ch,dr)=>{
+  if(!fe||typeof fe!=='object'||fe.schemaV>=FE_SCHEMA)return fe;
+  const bg=typeof fe.rideBottomG==='number'?{rideBottomG:fe.rideBottomG+1}:{};
+  const lp=legacyLandingPct(ch,{...fe,...bg},dr);
+  return{...fe,schemaV:FE_SCHEMA,...bg,...(lp!=null?{landingPct:lp}:{})};
+};
 const BRAKE_BIAS_SCALE=0.20;
 
 // ── Section visibility ──────────────────────────────────────────────────────
@@ -9247,8 +9290,12 @@ const BUILD_DEC=['street','track','drift','rally','offroad','drag'];
 // are omitted, and unknown ids are ignored on decode (forward-compatible).
 // 2: ride height can be not set, so absent ids 65/66 mean not set. A v1 code omitted them at the
 // old 130/120 mm default; decodeTune restores that only where the code's modes read ride height
-// (migrateRideHeights). decodeTune accepts both; an older app rejects v2 as outdated. CODEC.md.
-const CODEC_VERSION=2;
+// (migrateRideHeights).
+// 3: BOTTOM G's and LANDING targets in the static travel model, ids 123/124. A v1/v2 code's ids
+// 64/84 (retired: CODEC_LEGACY_FE) hold old-model values, and an absent 84 its old 75%;
+// decodeTune converts them (migrateFeTargets). An older app rejects v3 as outdated, rather than
+// read LANDING at 75% and drop the BOTTOM G's target. decodeTune accepts 1, 2 and 3. CODEC.md.
+const CODEC_VERSION=3;
 // ── complexity tier, as saved metadata ──
 // uiMode lives in its own localStorage key, not in ch/fe/dr — it's a property of the
 // SESSION, not the tune. But which tier a tune was authored in tells you how much of it
@@ -9346,9 +9393,10 @@ const CODEC_FIELDS=[
   {id:82,group:'dr',key:'brakeDecel'},
   {id:83,group:'dr',key:'brakeEntryTarget'},
   {id:89,group:'dr',key:'brakeStock',bool:true},
-  // 84: BUMP MODE → LANDING's drop-height target, a % of the RIDE REF. axle's ride height. A
-  // target like rideBottomG (id 64): bump ζ re-solves from it against whatever chassis it lands on.
-  {id:84,group:'fe',key:'landingPct'}, // was landingDrop (metres) for ~30 min live; reused deliberately, see CODEC.md
+  // 124 (was 84): BUMP MODE → LANDING's drop-height target, a % of the RIDE REF. axle's ride height,
+  // caught within the travel left at rest (landingTravel). A target like rideBottomG (id 123): bump ζ
+  // re-solves from it against whatever chassis it lands on. 84 is retired: CODEC_LEGACY_FE.
+  {id:124,group:'fe',key:'landingPct'},
   {id:55,group:'fe',key:'springShareAuto',bool:true},
   {id:56,group:'fe',key:'arbSplitOpposite',bool:true},
   // 58/59: motion ratios. group:'ch' because they describe the car's suspension geometry,
@@ -9370,7 +9418,8 @@ const CODEC_FIELDS=[
   // calibration input to a value that already travels — it's meant to actively re-solve
   // rideStiffness (id 7) against whatever chassis it's applied to. See docs/CODEC.md.
   {id:63,group:'fe',key:'rideStiffMode',enc:{'hz':0,'bottomG':1},dec:['hz','bottomG']},
-  {id:64,group:'fe',key:'rideBottomG'},
+  // 123 (was 64): the target as bottom-out g from rest (bottomGOf). 64 is retired: CODEC_LEGACY_FE.
+  {id:123,group:'fe',key:'rideBottomG'},
   // 65/66: rideHeightF/R. Previously excluded on the assumption they were pure calibration
   // inputs to cgHeight (id 4), which already travels — true for that one consumer, but ids
   // 63/64 (added later) re-solve rideStiffness from rideBottomG against ch.rideHeightF/R
@@ -9455,8 +9504,12 @@ const CODEC_FIELDS=[
   {id:122,group:'ch',key:'measuredArbTyreHz'},
   // Retired ids — never reuse: 70/71 (useMeasuredArbScale/measuredArbScale) — a click scale measured
   // without the tyre term, about half what 73/74 mean; decoding drops them (unknown id) rather than
-  // misread a stale scale as half-stiff bars. See docs/CODEC.md.
+  // misread a stale scale as half-stiff bars. 64/84 (rideBottomG/landingPct in the old travel model):
+  // read from v1/v2 codes only, through CODEC_LEGACY_FE, and converted. See docs/CODEC.md.
 ];
+// Retired fe ids a v1/v2 code may carry, read into these keys and converted by migrateFeTargets.
+// Never written, and ignored in a v3 code.
+const CODEC_LEGACY_FE={64:'rideBottomG',84:'landingPct'};
 const codecFieldDefault=f=>f.tyre?f.def:DEF_GROUPS[f.group][f.key];
 const codecReadField=(src,f)=>{
   if(f.tyre){
@@ -9503,7 +9556,7 @@ const decodeTune=(code)=>{
   catch{throw codecError('Invalid code — make sure you pasted the full string.');}
   let parts=text.split('|');
   const version=parseInt(parts[0],10);
-  if(version!==1&&version!==CODEC_VERSION)throw codecError('Outdated or invalid tune code — ask for a new one.');
+  if(version!==1&&version!==2&&version!==CODEC_VERSION)throw codecError('Outdated or invalid tune code — ask for a new one.');
   if(parts[1]?.startsWith('~')){
     if(codecSum(parts.slice(2).join('|'))!==parts[1].slice(1))
       throw codecError('This code is damaged or cut short — copy it again from the sender.');
@@ -9525,7 +9578,10 @@ const decodeTune=(code)=>{
     if(ci<0)continue;
     const id=Number(parts[i].slice(0,ci)),raw=parts[i].slice(ci+1);
     const f=CODEC_FIELDS.find(x=>x.id===id);
-    if(!f)continue; // unknown id (e.g. from a newer app version) — safely ignored
+    if(!f){
+      if(version<3&&CODEC_LEGACY_FE[id])fe[CODEC_LEGACY_FE[id]]=Number(raw);
+      continue; // unknown id (e.g. from a newer app version) — safely ignored
+    }
     const val=f.enc?(f.dec[Number(raw)]??codecFieldDefault(f)):(f.bool?raw==='1':Number(raw));
     if(f.tyre)tyreParts[f.tyre][f.part]=val;
     else dest(f)[f.key]=val;
@@ -9539,6 +9595,14 @@ const decodeTune=(code)=>{
     ch.rideHeightF??=RH_LEGACY_F;ch.rideHeightR??=RH_LEGACY_R;
     Object.assign(ch,migrateRideHeights(ch,fe));
   }else Object.assign(ch,{schemaV:RH_SCHEMA,cgHeightSet:ch.cgHeight!==DEF_CH.cgHeight});
+  // BOTTOM G's and LANDING: a v1/v2 code's targets are old-model values, converted on the code's
+  // own chassis (its ride heights, its Hz), as sanitizeTune will hand them on, so a part loaded alone
+  // still means what the sender's tune printed. A v3 code's are current. Only a code with a target to
+  // convert pays for the solve (a helper chassis code has none, and stays a pure decode).
+  if(version<3&&(typeof fe.rideBottomG==='number'||fe.dampingMode==='landing')){
+    const s=sanitizeTune({ch,fe,dr}),m=migrateFeTargets(s.fe,s.ch,s.dr);
+    Object.assign(fe,{schemaV:FE_SCHEMA,rideBottomG:m.rideBottomG,landingPct:m.landingPct});
+  }else fe.schemaV=FE_SCHEMA;
   // meta rides alongside ch/fe/dr rather than inside them: sanitizeTune takes {ch,fe,dr}
   // and every caller destructures those three, so an extra key is inert for anyone not
   // asking for it.
@@ -9797,6 +9861,8 @@ const sanitizeTune=({ch,fe,dr})=>{
       bumpRatio:        cl(fe?.bumpRatio,         10,  100,  DEF_FE.bumpRatio),
       bumpZeta:         cl(fe?.bumpZeta,          10,  115,  DEF_FE.bumpZeta),
       landingPct:       cl(fe?.landingPct,        10, 600, DEF_FE.landingPct),
+      // Local, no codec id. Stays absent on a pre-change record, so it still converts (migrateFeTargets).
+      ...(typeof fe?.schemaV==='number'?{schemaV:fe.schemaV}:{}),
       arbMode:          (()=>{
                           const am=ARB_MODE_DEC.includes(fe?.arbMode)?fe.arbMode:DEF_FE.arbMode;
                           // Migrate old saves/share codes where MAN was a Balance Mode value.

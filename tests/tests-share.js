@@ -46,7 +46,8 @@ const M = new Function(
   'GAME_LIMITS,arbScaleOf,arbClickRsOf,CARRY_BIT,CARRY_ALL,partCarried,carriedSel,codecSum,crossArbUnits,ARB_MAN_LIN_MAX,ARB_MAN_STORED_MAX,' +
   'computeAlignment,alignOut,alignOfsFrom,alignDrOut,ALIGN_KEYS,ALIGN_GAME,ALIGN_OFS_RANGE,' +
   'migrateLegacyAl,alignBeyondReach,alignFieldsOf,alignReachText,alignInGame,migrateToeSign,' +
-  'alignBalanceOf,ALIGN_BAL_TOE,ALIGN_BAL_CAMBER,balWord,PHASE_NEUTRAL,PHASE_STRONG,PTS_NEUTRAL,PTS_STRONG,migrateRideHeights,RH_SCHEMA,CODEC_VERSION,repairCh};'
+  'alignBalanceOf,ALIGN_BAL_TOE,ALIGN_BAL_CAMBER,balWord,PHASE_NEUTRAL,PHASE_STRONG,PTS_NEUTRAL,PTS_STRONG,migrateRideHeights,RH_SCHEMA,CODEC_VERSION,repairCh,' +
+  'legacyLandingPct,migrateFeTargets,FE_SCHEMA,solveTune,resolveFeEffective,printedTuneKey,springUnit,bottomGStep,rsToHz,feelToPhysics,landingRef,landingBumpZeta};'
 )();
 
 let pass = 0, fail = 0;
@@ -768,11 +769,11 @@ section('codec v2: ride height absent means not set; v1 codes keep theirs');
   // A v1 code as the old app wrote it: ride heights at their old default were omitted.
   const v1 = (ch = {}, fe = {}) => withVersion(M.encodeTune({ ...M.DEF_CH, ...ch }, { ...M.DEF_FE, ...fe }, M.DEF_DR), 1);
   const dec = c => M.sanitizeTune(M.decodeTune(c));
-  t('CODEC_VERSION is 2', () => assert(M.CODEC_VERSION === 2 && atob(M.encodeTune(M.DEF_CH, M.DEF_FE, M.DEF_DR)).startsWith('2|'), 'not 2'));
-  t('decode accepts v1 and v2 only', () => {
+  t('CODEC_VERSION is 3; decode accepts 1, 2 and 3 only', () => {
+    assert(M.CODEC_VERSION === 3 && atob(M.encodeTune(M.DEF_CH, M.DEF_FE, M.DEF_DR)).startsWith('3|'), 'not 3');
     const c = M.encodeTune(M.DEF_CH, M.DEF_FE, M.DEF_DR);
-    assert([1, 2, 3, 0].map(v => decodesOk(withVersion(c, v))).join() === 'true,true,false,false', 'wrong versions accepted');
-    let msg = ''; try { M.decodeTune(withVersion(c, 3)); } catch (e) { msg = e.message; }
+    assert([1, 2, 3, 4, 0].map(v => decodesOk(withVersion(c, v))).join() === 'true,true,true,false,false', 'wrong versions accepted');
+    let msg = ''; try { M.decodeTune(withVersion(c, 4)); } catch (e) { msg = e.message; }
     assert(/Outdated or invalid/.test(msg), msg);
   });
   t('v1 code without 65/66, no travel mode → not set', () => assert(dec(v1()).ch.rideHeightF === null && dec(v1()).ch.rideHeightR === null, 'set'));
@@ -835,6 +836,126 @@ section('persisted chassis: migrates on read, against the stored fe');
     assert(JSON.stringify(M.repairCh(once, once, M.DEF_FE)) === JSON.stringify(once), 'changed');
   });
 }
+
+// ── PR 2 of the ride-height work: the static travel model. Old BOTTOM G's (id 64) and LANDING (id 84)
+// targets convert so the tune prints as it did. tests/fixtures/travel-golden.json was made from the
+// app before the change (tests/fixtures/make-travel-golden.js).
+const GOLDEN = require('./fixtures/travel-golden.json');
+const suOf = g => g === 'beamng' ? null : M.springUnit('lbin');
+// App's load: one BOTTOM G's resolve on a fresh bottomGPrevRef, then the solve.
+const resolveBG = (ch, fe) => {
+  if (fe.rideStiffMode !== 'bottomG' || fe.rideBottomG == null) return fe;
+  const rRef = M.feelToPhysics(ch, fe).rideRef ?? 'front';
+  const rh_mm = rRef === 'rear' ? ch.rideHeightR * 1000 : rRef === 'shared' ? (ch.rideHeightF + ch.rideHeightR) / 2 * 1000 : ch.rideHeightF * 1000;
+  const r = M.bottomGStep({ rh: null, rRef: null, dormant: false }, { wantsG: true, live: true, rRef, rh_mm,
+    hzNow: M.rsToHz(fe.rideStiffness ?? M.DEF_FE.rideStiffness), target: fe.rideBottomG, rs: fe.rideStiffness, restoring: false });
+  return r.patch ? { ...fe, ...r.patch } : fe;
+};
+const goldenKeyOf = (ch0, fe0, dr0) => {
+  const ch = { ...M.DEF_CH, ...ch0 }, dr = { ...M.DEF_DR, ...dr0 };
+  const fe = resolveBG(ch, { ...M.DEF_FE, ...fe0 });
+  const tune = M.solveTune(ch, M.resolveFeEffective(ch, fe, dr.buildType, null), fe.gameMode, dr.buildType, null).tune;
+  return M.printedTuneKey(ch, tune, fe.gameMode, suOf(fe.gameMode));
+};
+const loadCode = (code, current = { ch: M.DEF_CH, fe: M.DEF_FE, dr: M.DEF_DR }, sel = null) => {
+  const d = M.decodeTune(code);
+  const m = M.mergeTune(current, M.sanitizeTune(d), M.carriedSel(sel ?? Object.fromEntries(M.SHARE_PART_IDS.map(id => [id, true])), d.meta.carries));
+  return m;
+};
+// EQUAL CATCH (the accepted exception): only the RIDE REF. axle's bump must hold.
+const sameKey = (got, row) => {
+  if (!row.catchRef) return got === row.key;
+  const skip = row.catchRef === 'F' ? 7 : 6, a = got.split('|'), b = row.key.split('|');
+  return a.every((v, i) => i === skip || v === b[i]);
+};
+// Builds whose printed bump the conversion moves, listed by golden note (a v1 copy of a code row
+// shares its note plus " (v1 code)"). None is a 10..600% clamp: on this grid every conversion that
+// would pass 600% had its old ζ pinned at 115, and still has. All are EQUAL CATCH on a FRONT ref at
+// 10%, where the rear catches the drop at the 10% floor: catchZetas then scales both drops until the
+// floored axle's catch is its target, so the old front bump was set by the rear's floor, and the rear
+// has a different travel ratio. The accepted EQUAL CATCH exception (spec, PR 2), and KNOWN_ISSUES.
+const CLAMPED = ['horizon', 'motorsport', 'beamng'].flatMap(g => ['default', 'light RWD', 'heavy FWD']
+  .map(c => `${g} ${c} LANDING 10% front EQUAL CATCH`)).flatMap(n => [n, `${n} (v1 code)`]);
+const goldenCheck = (kind, keyOf) => {
+  const bad = [], clamped = [];
+  for (const row of GOLDEN.filter(r => r.kind === kind)) {
+    const got = keyOf(row);
+    if (sameKey(got, row)) continue;
+    (CLAMPED.includes(row.note) ? clamped : bad).push(`${row.note}: ${row.key} → ${got}`);
+  }
+  return { bad, clamped };
+};
+
+section('static travel model: old codes print as before');
+t('every golden code prints as under PR 1', () => {
+  const { bad, clamped } = goldenCheck('code', row => { const m = loadCode(row.code); return goldenKeyOf(m.ch, m.fe, m.dr); });
+  assert(bad.length === 0, `${bad.length} moved:\n       ` + bad.slice(0, 12).join('\n       '));
+  assert(clamped.length === CLAMPED.filter(n => GOLDEN.some(r => r.kind === 'code' && r.note === n)).length, `a listed clamp no longer moves: ${clamped.length}`);
+});
+t('64/84 are never written; 123/124 are', () => {
+  const code = M.encodeTune({ ...M.DEF_CH, rideHeightF: 0.13, rideHeightR: 0.12 },
+    { ...M.DEF_FE, rideStiffMode: 'bottomG', rideBottomG: 2.5, dampingMode: 'landing', landingPct: 120 }, M.DEF_DR, 'pro');
+  const ids = atob(code).split('|').slice(2).map(p => +p.split(':')[0]);
+  assert(!ids.includes(64) && !ids.includes(84), `retired id written: ${ids}`);
+  assert(ids.includes(123) && ids.includes(124), `live id missing: ${ids}`);
+  const d = M.decodeTune(code);
+  assert(d.fe.rideBottomG === 2.5 && d.fe.landingPct === 120 && d.fe.schemaV === M.FE_SCHEMA, JSON.stringify([d.fe.rideBottomG, d.fe.landingPct, d.fe.schemaV]));
+});
+// A v2 code as PR 1 wrote it: ids 64/84 hold old-model values.
+const oldCode = (ch, fe, v = 2) => {
+  const body = atob(M.encodeTune({ ...M.DEF_CH, ...ch }, { ...M.DEF_FE, ...fe, rideBottomG: null, landingPct: M.DEF_FE.landingPct }, M.DEF_DR, 'pro'))
+    .split('|').slice(2);
+  if (fe.rideBottomG != null) body.push(`64:${fe.rideBottomG}`);
+  if (fe.landingPct != null && fe.landingPct !== 75) body.push(`84:${fe.landingPct}`);
+  return btoa([v, '~' + M.codecSum(body.join('|')), ...body].join('|'));
+};
+const RH = { rideHeightF: 0.13, rideHeightR: 0.12 };
+t('old code: rideBottomG converts by +1 exactly', () => {
+  for (const g of [1.2, 2, 3.37]) {
+    const d = M.decodeTune(oldCode(RH, { rideStiffMode: 'bottomG', rideBottomG: g }));
+    assert(d.fe.rideBottomG === g + 1, `${g} → ${d.fe.rideBottomG}`);
+  }
+});
+t('old code with no old travel converts to the drop that pins 115', () => {
+  const rows = GOLDEN.filter(r => r.kind === 'code' && r.soft);
+  assert(rows.length > 0, 'no soft golden rows');
+  for (const row of rows) {
+    const m = loadCode(row.code), ch = { ...M.DEF_CH, ...m.ch }, fe = { ...M.DEF_FE, ...m.fe };
+    const r = M.solveTune(ch, M.resolveFeEffective(ch, fe), fe.gameMode);
+    const ref = M.landingRef(r.physics.rideRef, r.physics.frontHz, r.tune.rHzTarget ?? r.tune.rHz, ch);
+    const z = M.landingBumpZeta(r.physics.landingDrop, ref.hz, ref.rh);
+    assert(z.zeta === 115 && !z.reachable, `${row.note}: ζ ${z.zeta}`);
+  }
+});
+t('old code without id 84 in LANDING converts the default 75', () => {
+  const code = oldCode(RH, { dampingMode: 'landing', landingPct: 75 });
+  assert(!atob(code).split('|').some(p => p.startsWith('84:')), 'carries 84');
+  const d = M.decodeTune(code);
+  const want = M.legacyLandingPct(M.sanitizeTune(d).ch, { ...M.sanitizeTune(d).fe, landingPct: 75 }, M.sanitizeTune(d).dr);
+  assert(d.fe.landingPct !== 75 && Math.abs(d.fe.landingPct - want) < 1e-9, `${d.fe.landingPct} vs ${want}`);
+});
+t('a dampers-only load converts on the code\'s own chassis', () => {
+  const code = oldCode({ ...RH, weight: 2400, frontBias: 45 }, { dampingMode: 'landing', landingPct: 40 });
+  const d = M.decodeTune(code), s = M.sanitizeTune(d);
+  const own = M.legacyLandingPct(s.ch, { ...s.fe, landingPct: 40, schemaV: undefined }, s.dr);
+  const recv = { ch: { ...M.DEF_CH, rideHeightF: 0.2, rideHeightR: 0.2, weight: 4200 }, fe: { ...M.DEF_FE, dampingMode: 'landing' }, dr: M.DEF_DR };
+  const other = M.legacyLandingPct(recv.ch, { ...recv.fe, landingPct: 40 }, recv.dr);
+  const m = loadCode(code, recv, { damp: true });
+  assert(Math.abs(m.fe.landingPct - own) < 1e-9 && Math.abs(own - other) > 1e-3, `${m.fe.landingPct} own ${own} receiver ${other}`);
+});
+t('migrateFeTargets is idempotent', () => {
+  const ch = { ...M.DEF_CH, ...RH }, dr = M.DEF_DR;
+  const fe = { ...M.DEF_FE, dampingMode: 'landing', landingPct: 40, rideStiffMode: 'bottomG', rideBottomG: 1.6, schemaV: undefined };
+  const once = M.migrateFeTargets(fe, ch, dr), twice = M.migrateFeTargets(once, ch, dr);
+  assert(once.schemaV === M.FE_SCHEMA && once.rideBottomG === 2.6 && once.landingPct !== 40, JSON.stringify(once));
+  assert(twice === once, 'second pass changed it');
+  const cur = { ...M.DEF_FE };
+  assert(M.migrateFeTargets(cur, ch, dr) === cur && M.DEF_FE.schemaV === M.FE_SCHEMA && M.FE_SCHEMA === 2, 'a current fe moved');
+});
+t('legacyLandingPct: null outside LANDING or without ride heights', () => {
+  assert(M.legacyLandingPct({ ...M.DEF_CH, ...RH }, M.DEF_FE, M.DEF_DR) === null, 'ratio mode');
+  assert(M.legacyLandingPct(M.DEF_CH, { ...M.DEF_FE, dampingMode: 'landing' }, M.DEF_DR) === null, 'no ride heights');
+});
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -569,6 +569,25 @@ shows that axle past the line before the switch rather than disagreeing after it
 answer reads `LANDING INTO STOPS` (the default car at a REAR ride reference does). Lowering the floor would let LANDING express
 drops too small to mean a landing; it stays.
 
+## Limitation — an old LANDING code converts on its own chassis, even when only its DAMPERS load
+
+A share code from before codec v3 holds its LANDING drop (id 84) in the old travel model, which
+took static sag off the travel. `decodeTune` converts it to the drop that gives the same bump ζ,
+solved on the code's own chassis (its ride heights and Hz), as the spec asks: that is the bump the
+sender printed. Loading only the DAMPERS part onto a different car therefore brings the sender's
+bump intent, where the same old % read on the reader's car would have given a different ζ. Every
+whole-code load prints exactly what it did. Converting on the reader's car instead would need the
+merge result inside the decoder, and the helper's `solveCode` would have to follow. CODEC.md, Version.
+
+## Limitation — EQUAL CATCH builds from before the static travel model move one axle's bump
+
+One drop value cannot keep both axles' bump when the travel model changes, because each axle's
+travel changes by its own ratio (its own Hz and ride height). The conversion (`legacyLandingPct`)
+keeps the RIDE REF. axle's bump; the other axle re-solves to catch the converted drop, which is what
+EQUAL CATCH asks. Where the other axle catches the drop at the 10% floor, `catchZetas` scales both
+drops until the floored axle's catch is its target, so the RIDE REF. axle moves too: on the test
+grid, a FRONT reference at 10% of ride height. `tests-share.js` lists them.
+
 ## Limitation — leaving RATIO under SYNC / HYBRID moves bump when a rebound is at the 100% cap
 
 BUMP MODE's switches seed the next mode from the bump anchor, so the clicks hold (`bumpAnchorOf`).
