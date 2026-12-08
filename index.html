@@ -117,6 +117,8 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none}
    one is set apart by its fill and border instead. */
 .tog:hover{border-color:#334155;color:#cbd5e1}
 .tog.on{border-color:#e2e8f055;background:#1e293b;color:#e2e8f0}
+/* A mode that needs an input not yet entered (ride heights): greyed in place, title says what to enter. */
+.tog:disabled,.tog:disabled:hover{opacity:.38;cursor:not-allowed;border-color:#1e293b;color:#9ca3af}
 /* Option selector (OptionSeg): equal columns, one row while the labels fit, otherwise balanced rows.
    OptionSeg picks the column count; see its comment. */
 .seg{display:grid;gap:3px;width:100%}
@@ -2000,7 +2002,7 @@ const balanceEnvelope=(ch,tune,gameMode)=>{
         detail:`at 1 g lateral the ${liftF&&liftR?'inside wheels of both axles':(liftF?'front':'rear')+' inside wheel'} unload completely, so more bar or spring on that end will not move the balance`});
     }
   }
-  const est=ch.useRideHeightCG?cgEstMmOf(ch):null;
+  const est=cgEstWrites(ch)?cgEstMmOf(ch):null;
   if(est!=null&&(est<CG_EST_MIN||est>CG_EST_MAX))out.push({tag:'CG',hard:true,
     detail:`the ride-height CG estimate (${Math.round(est)} mm) is outside the ${CG_EST_MIN}-${CG_EST_MAX} mm CG Height range, so it is clamped and ride-height edits no longer move CG`});
   return out;
@@ -2447,6 +2449,40 @@ const hzStopDir=(ref,fHz,rHz)=>{
   const at=hz=>hz>=HZ_MAX-1e-9?1:hz<=HZ_MIN+1e-9?-1:0;
   return ref==='front'?at(rHz):ref==='rear'?-at(fHz):0;
 };
+// Ride Height F/R box: the length unit in (inMm per unit), metres out. Blank (null, or not a
+// number) is not set; a number clamps to sanitizeTune's 0.0127–1.22 m.
+const rideHeightOf=(v,inMm)=>typeof v==='number'&&isFinite(v)?Math.max(0.0127,Math.min(1.22,v*inMm/1000)):null;
+// Does CG Height Source → ESTIMATE write the estimate into ch.cgHeight? Only with ride heights to
+// estimate from and a CG nobody set (typed, or loaded from a code or the helper).
+const cgEstWrites=ch=>!!ch.useRideHeightCG&&hasRideHeights(ch)&&!ch.cgHeightSet;
+// Editing ride height `key` to metres `m` (null = not set), as {ch,fe}. Going not set, each travel
+// mode in force lies dormant on its plain control, so that control is seeded with what the mode
+// prints now: LANDING's solved bump anchor into Bump ζ (as switching to INDEPENDENT does), SHARED's
+// Hz into the MULTIPLIER. The stored modes and targets stay. SHARED's own split averages a little
+// above the slider (avg·√(rhAvg/rh) per axle), so going dormant moves the slider to the springs'
+// mean and coming back sets the average that lands SHARED on the same front Hz: both unrounded
+// (rideStiffness stores Hz as is), or a click can move. Becoming set with a CG someone set: CG
+// Height Source goes MANUAL, so the estimate never replaces it. physics/tune: the solve on the
+// chassis before the edit.
+const rideHeightEdit=(ch,fe,key,m,physics,tune)=>{
+  const nextCh={...ch,[key]:m};
+  const was=hasRideHeights(ch),now=hasRideHeights(nextCh);
+  let nextFe=fe;
+  if(was&&!now){
+    if(physics.dampingMode==='landing')
+      nextFe={...nextFe,bumpZeta:Math.max(10,Math.min(115,seedKeep(bumpAnchorOf(physics,tune,ch))))};
+    if(physics.rearHzMode==='shared'&&physics.frontHz>0)
+      nextFe={...nextFe,rideStiffness:(physics.frontHz+physics.rearHz)/2,
+        rearHzMult:Math.max(0.5,Math.min(3,physics.rearHz/physics.frontHz))};
+  }
+  if(!was&&now){
+    if(fe.rearHzMode==='shared'&&physics.rearHzMode!=='shared'&&physics.rideRef==='shared'&&physics.frontHz>0)
+      nextFe={...nextFe,rideStiffness:clampHz(physics.frontHz
+        /Math.sqrt((nextCh.rideHeightF+nextCh.rideHeightR)/2/nextCh.rideHeightF))};
+    if(ch.cgHeightSet)nextCh.useRideHeightCG=false;
+  }
+  return{ch:nextCh,fe:nextFe};
+};
 const rideRefSwitch=(ch,feEff,p,to,physics,tune)=>{
   const preF=physics.frontHz,preR=tune.rHzTarget??tune.rHz;
   const gm=feEff.gameMode,snapped=isPhysical(gm);
@@ -2504,9 +2540,9 @@ const rideRefSwitch=(ch,feEff,p,to,physics,tune)=>{
 // `prev` to remember only whether RIDE REF. itself just changed, since that's the sole case that
 // should mirror instead of resolve — avoids the race entirely.
 //
-// The target is only live where its slider is (`live`): BOTTOM G's needs RIDE HEIGHT → CG, and
+// The target is only live where its slider is (`live`): BOTTOM G's needs ride heights, and
 // BEG has no STIFFNESS toggle at all. The mode used to be read alone, so a BOTTOM G's left on
-// from INT/PRO (or under CHASSIS → MANUAL) kept resolving under the Hz slider shown instead, and
+// from INT/PRO (or with ride heights cleared) kept resolving under the Hz slider shown instead, and
 // pulled every drag back to the stored target — the slider looked frozen. While out of reach the
 // target lies dormant; when it comes back it is mirrored from the springs as they stand, the same
 // as an axle switch, so a control reappearing never moves the car either.
@@ -4442,13 +4478,15 @@ const entrySummary=(e,metric)=>{
       // stored target) can be computed on THIS entry's ride height — same sag model as
       // the SAG vs LOAD chart / BOTTOM G's stiffness mode. Shown regardless of which
       // stiffness mode was active when saved, since the chassis context makes it a real
-      // reading either way, not just an aspiration.
-      const rRef=e.fe.rideRef??'front';
-      const rhPrimary_mm=rRef==='rear'?(e.ch.rideHeightR??0.12)*1000
-        :rRef==='shared'?((e.ch.rideHeightF??0.13)+(e.ch.rideHeightR??0.12))/2*1000
-        :(e.ch.rideHeightF??0.13)*1000;
-      const g=rhPrimary_mm*Math.pow(2*Math.PI*hz,2)/9810;
-      bits.push(`${g.toFixed(2)} g`);
+      // reading either way, not just an aspiration. Without ride heights there is no figure.
+      if(hasRideHeights(e.ch)){
+        const rRef=e.fe.rideRef??'front';
+        const rhPrimary_mm=rRef==='rear'?e.ch.rideHeightR*1000
+          :rRef==='shared'?(e.ch.rideHeightF+e.ch.rideHeightR)/2*1000
+          :e.ch.rideHeightF*1000;
+        const g=rhPrimary_mm*Math.pow(2*Math.PI*hz,2)/9810;
+        bits.push(`${g.toFixed(2)} g`);
+      }
     }else if(e.fe.rideStiffMode==='bottomG'&&e.fe.rideBottomG!=null){
       // Build entries have no chassis, so there's no ride height to compute a real bottom-out
       // g from — but if BOTTOM G's mode was selected, the stored target itself is still
@@ -4682,10 +4720,10 @@ const HIDE_ITEMS=[
   {id:'chassis.frontBias',       sec:'chassis', label:'Front Weight Bias', fields:['ch',['frontBias']]},
   {id:'chassis.tyres',           sec:'chassis', label:'Tyre Size', fields:['ch',['tyreF','tyreR']]},
   {id:'chassis.cgSource',        sec:'chassis', label:'CG Height Source', fields:['ch',['useRideHeightCG']]},
-  {id:'chassis.rideHeightF',     sec:'chassis', label:'Ride Height F', fields:['ch',['rideHeightF']], live:st=>st.ch.useRideHeightCG!==false},
-  {id:'chassis.rideHeightR',     sec:'chassis', label:'Ride Height R', fields:['ch',['rideHeightR']], live:st=>st.ch.useRideHeightCG!==false},
+  {id:'chassis.rideHeightF',     sec:'chassis', label:'Ride Height F', fields:['ch',['rideHeightF']]},
+  {id:'chassis.rideHeightR',     sec:'chassis', label:'Ride Height R', fields:['ch',['rideHeightR']]},
   {id:'chassis.cgEst',           sec:'chassis', label:'CG Height (estimate read-out)'},
-  {id:'chassis.cgHeight',        sec:'chassis', label:'CG Height', fields:['ch',['cgHeight']], live:st=>st.ch.useRideHeightCG===false},
+  {id:'chassis.cgHeight',        sec:'chassis', label:'CG Height', fields:['ch',['cgHeight']], live:st=>!(st.ch.useRideHeightCG&&hasRideHeights(st.ch))},
   {id:'chassis.measureNatBal',   sec:'chassis', label:'Measure Nat Bal', tiers:['pro'], fields:['ch',['useMeasuredNatBal','measuredNatBal','measuredNatBalHz','measuredNatBalRef']]},
   {id:'chassis.wheelbase',       sec:'chassis', label:'Wheelbase', tiers:['pro'], fields:['ch',['wheelbase']]},
   {id:'chassis.trackF',          sec:'chassis', label:'Track Width F', tiers:['pro'], fields:['ch',['trackF']]},
@@ -4740,7 +4778,7 @@ const HIDE_ITEMS=[
   {id:'arb.bias',                sec:'arb', label:'ARB Bias', fields:['fe',['arbBias']], live:st=>st.fe.arbMode!=='man'&&['weight','neutral','chassis'].includes(st.fe.arbBalMode??'weight')},
   // RIDE. Under CO-SOLVE the rear Hz is solved, so the RIDE BALANCE controls do not apply.
   {id:'ride.ref',                sec:'ride', label:'Ride Ref.', fields:['fe',['rideRef']]},
-  {id:'ride.stiffMode',          sec:'ride', label:'Stiffness Mode', fields:['fe',['rideStiffMode']], live:st=>st.ch.useRideHeightCG!==false},
+  {id:'ride.stiffMode',          sec:'ride', label:'Stiffness Mode', fields:['fe',['rideStiffMode']], live:st=>hasRideHeights(st.ch)},
   {id:'ride.stiffness',          sec:'ride', label:'Ride Stiffness / Bottom-Out', fields:['fe',['rideStiffness','rideBottomG']]},
   {id:'ride.hzMode',             sec:'ride', label:'Ride Balance', fields:['fe',['rearHzMode']], live:st=>!(st.fe.arbMode!=='man'&&st.fe.arbBalMode==='coSolve')},
   {id:'ride.targetSpeed',        sec:'ride', label:'Target Speed (FLAT RIDE)', fields:['fe',['targetSpeed']], live:st=>(st.fe.rearHzMode??'flatRide')==='flatRide'&&!(st.fe.arbMode!=='man'&&st.fe.arbBalMode==='coSolve')},
@@ -4759,7 +4797,7 @@ const HIDE_ITEMS=[
   {id:'dampers.bumpRatio',       sec:'dampers', label:'Bump Ratio', fields:['fe',['bumpRatio']],  live:st=>(st.fe.dampingMode??'ratio')==='ratio'},
   {id:'dampers.bumpZeta',        sec:'dampers', label:'Bump ζ (INDEPENDENT)', fields:['fe',['bumpZeta']],   live:st=>st.fe.dampingMode==='independent'},
   {id:'dampers.bumpBalMode',     sec:'dampers', label:'Bump Balance', fields:['fe',['bumpBalMode']]},
-  {id:'dampers.bumpBias',        sec:'dampers', label:'Bump Bias', fields:['fe',['bumpDampingBias']], live:st=>ownBumpBalMode(st.fe.bumpBalMode,st.fe.dampingMode)!=null},
+  {id:'dampers.bumpBias',        sec:'dampers', label:'Bump Bias', fields:['fe',['bumpDampingBias']], live:st=>ownBumpBalMode(st.fe.bumpBalMode,st.fe.dampingMode,hasRideHeights(st.ch))!=null},
   {id:'dampers.table',           sec:'dampers', label:'Damping read-out table'},
   // BRAKES. Below PRO only STOCK and the shift count (liveKeys), so the PRO-only rows never do
   // there; on STOCK nothing else does.
@@ -4932,7 +4970,7 @@ const DAMP_BAL_INTENT={
 const MODE_INTENT={
   'chassis.cgSource':{
     rideHeight:'The default: CG height estimated from your ride heights and tyre size.',
-    manual:'For a measured CG height: type it in. Ride heights go, and with them BOTTOM G\'s and LANDING.',
+    manual:'For a measured CG height (the BeamNG helper\'s, or your own): type it in. Ride heights still count.',
   },
   'align.mode':{
     auto:'The usual choice: an alignment recommended for your build, then the sliders below shift it by feel.',
@@ -5098,7 +5136,7 @@ const heldFields=(held,tier)=>{
 // what that value means (a Damping Bias under STANDARD swings ζ; under TIME SYNC, settle time), so
 // the HOLD line names the change. Keys and values are HIDE_ITEMS ids.
 const HOLD_DEPS={
-  'chassis.rideHeightF':['chassis.cgSource'],'chassis.rideHeightR':['chassis.cgSource'],'chassis.cgHeight':['chassis.cgSource'],
+  'chassis.cgHeight':['chassis.cgSource'],
   'balance.targetNat':['balance.targetMode'],'balance.targetAbs':['balance.targetMode'],
   'balance.offset':['balance.targetMode'],'balance.exitLoad':['balance.targetMode'],
   ...Object.fromEntries(['ofsCamberF','ofsCamberR','ofsToeF','ofsToeR','ofsCaster','camberF','camberR','toeF','toeR','caster']
@@ -5735,7 +5773,7 @@ const CopyFrontBtn=({onClick,title,text='= FRONT'})=>(
 // The box is NumBox, as on every FeelSlider: an unedited box commits nothing on blur, Escape
 // cancels, and a typed value is clamped and trimmed to 6 dp. (Field once had its own input,
 // which committed on every blur and ignored Escape.) `bands` / `refs` are SliderTrack's markers.
-const Field=({label,value,onChange,min,max,step=0.01,unit='',hint=null,logScale=false,logMid=null,noSlider=false,stacked=false,hintTerm=null,onCopyFront=null,copyTitle=null,bands=null,refs=null})=>{
+const Field=({label,value,onChange,min,max,step=0.01,unit='',hint=null,logScale=false,logMid=null,noSlider=false,stacked=false,hintTerm=null,onCopyFront=null,copyTitle=null,bands=null,refs=null,allowBlank=false,placeholder})=>{
   const mid=logMid??Math.sqrt(min*max);
   const clamp=v=>Math.max(min,Math.min(max,v));
   const scale=logScale?{
@@ -5783,7 +5821,7 @@ const Field=({label,value,onChange,min,max,step=0.01,unit='',hint=null,logScale=
           {onCopyFront&&<span style={{marginLeft:'auto',display:'flex'}}><CopyFrontBtn onClick={onCopyFront} title={copyTitle} text="= F"/></span>}
         </div>
         <span style={{flexShrink:0}}>
-          <NumBox value={value} onCommit={onChange} min={min} max={max} dp={dp} unit={unit} label={strLabel}/>
+          <NumBox value={value} onCommit={onChange} min={min} max={max} dp={dp} unit={unit} label={strLabel} allowBlank={allowBlank} placeholder={placeholder}/>
         </span>
       </div>
       {!noSlider&&<SliderTrack value={value} min={min} max={max} step={step} onChange={onChange} scale={scale}
@@ -5816,7 +5854,8 @@ const Field=({label,value,onChange,min,max,step=0.01,unit='',hint=null,logScale=
 // once edited — MEASURE step 2, where after a reading or two the predictions are usually what the
 // game shows. Typing over it commits as usual; Escape takes the auto-entered value back out
 // (onCommit(null)), so a box opened by mistake goes back to NOT SET.
-const NumBox=({value,onCommit,min,max,dp=0,unit,label,disabled=false,placeholder,seed,commitOnEdit=false,onEnter,wheel=null,seedOnFocus=false})=>{
+// allowBlank: emptying the box commits null (a value that can be not set, e.g. Ride Height).
+const NumBox=({value,onCommit,min,max,dp=0,unit,label,disabled=false,placeholder,seed,commitOnEdit=false,onEnter,wheel=null,seedOnFocus=false,allowBlank=false})=>{
   const fmt=v=>{
     if(!Number.isFinite(v))return'';
     const raw=String(parseFloat(v.toFixed(6)));
@@ -5862,8 +5901,10 @@ const NumBox=({value,onCommit,min,max,dp=0,unit,label,disabled=false,placeholder
   const commit=()=>{
     const draft=draftRef.current,v=parseFloat(draft);
     awayRef.current=false;autoRef.current=false;
-    if(!cancelRef.current&&(seeded||commitOnEdit?editedRef.current:draft!==openedRef.current)&&!isNaN(v))
+    const changed=!cancelRef.current&&(seeded||commitOnEdit?editedRef.current:draft!==openedRef.current);
+    if(changed&&!isNaN(v))
       commitRef.current(parseFloat(Math.max(min,Math.min(max,v)).toFixed(6)));
+    else if(changed&&allowBlank&&String(draft??'').trim()==='')commitRef.current(null);
     cancelRef.current=false;
     editedRef.current=false;
     setDraft(null);
@@ -6114,8 +6155,8 @@ const sagRatioOf=(hz,rideHeightM)=>9810/Math.pow(2*Math.PI*hz,2)/(rideHeightM*10
 const sagRiskOf=r=>r>=1?['BOTTOMED',C_ERR]:r>=0.8?['HIGH',C_WARN]:r>=0.5?['MED',C_CAUTION]:['LOW',C_GOOD];
 // Will it bottom out: the worst of SAG's risk and the LANDING peak, front on a tie. A null peak is
 // static sag already in the bump stops; a peak counts once it rounds past 100%, as LANDING marks it.
-const visBottomAnswer=({cg,ratioF,ratioR,peakF,peakR})=>{
-  if(!cg)return{text:'NEEDS RIDE HEIGHT',warn:false};
+const visBottomAnswer=({rh,ratioF,ratioR,peakF,peakR})=>{
+  if(!rh)return{text:'NEEDS RIDE HEIGHT',warn:false};
   const ax=ratioR>ratioF?'R':'F',worst=Math.max(ratioF,ratioR);
   if(worst>=1)return{text:`${ax} BOTTOMS`,warn:true};
   if([peakF,peakR].some(p=>p==null||Math.round(p*100)>100))return{text:'LANDING INTO STOPS',warn:true};
@@ -10284,11 +10325,11 @@ const TUTORIALS={
      body:'Whether the suspension runs out of travel: under load and cornering (SAG vs LOAD), and landing a drop (LANDING). The answer gives the worse axle\'s risk, LOW RISK up to BOTTOMS, or LANDING INTO STOPS. Both charts need ride heights: without CHASSIS → CG Height Source RIDE HEIGHT the group says where to turn it on.',
      glossary:['vis-bottom','cg-source']},
     {title:'SAG vs LOAD',
-     focus:['visuals'],visQ:'visBottom',spot:['visuals.q.bottom.sag'],need:['cg'],
+     focus:['visuals'],visQ:'visBottom',spot:['visuals.q.bottom.sag'],need:['rh'],
      body:'Compression against load in g, per axle. The dashed line is the ride height: past it the suspension bottoms. The solid line is straight-down load, ringed at 1 g; the short-dashed one is the outside wheel in a corner. The title grades each axle LOW, MED, HIGH or BOTTOMED. Stiffer springs or more ride height push the bottom-out points out.',
      glossary:['sag-vs-load']},
     {title:'LANDING',
-     focus:['visuals'],visQ:'visBottom',spot:['visuals.q.bottom.landing'],need:['cg'],
+     focus:['visuals'],visQ:'visBottom',spot:['visuals.q.bottom.landing'],need:['rh'],
      body:'The car lands from a drop: each trace is an axle\'s compression after touchdown, in distance from rest, against its own BUMP STOPS line. The ring is the peak, amber past the line. The drop is the one your bump damping catches on the Ride Reference axle (SHARED: their average), so that axle sits on or near the line. Watch the other: more bump damping or ride height on it keeps it under.',
      glossary:['landing']},
     {title:'Is the Tyre Flat?',
@@ -10315,8 +10356,8 @@ const TUT_END_NOTE={
 const tutSteps=(mode,quick)=>{const all=TUTORIALS[mode]??[];return quick?all.filter(x=>x.quick):all;};
 // Which VISUALS guide cards show: each one whose need list holds now. Worked out when the guide
 // opens, so the card count doesn't change under it.
-const visGuideShown=(steps,{uiMode,physMode,dnaLink,cg})=>{
-  const has={pro:uiMode==='pro',forza:!physMode,dna:!!dnaLink,cg:!!cg};
+const visGuideShown=(steps,{uiMode,physMode,dnaLink,rh})=>{
+  const has={pro:uiMode==='pro',forza:!physMode,dna:!!dnaLink,rh:!!rh};
   return steps.map(s=>(s.need??[]).every(n=>has[n]));
 };
 // The next shown step from i in direction dir (1 or -1), or i when there is none: NEXT and PREV
@@ -11626,19 +11667,19 @@ function App(){
     outRO.current=new ResizeObserver(measure);
     outRO.current.observe(el);
   },[]);
-  // RIDE HEIGHT → CG: when active, keep ch.cgHeight in sync with the ride-height/tyre-radius
-  // estimate instead of leaving it as a plain manual field. Only writes when both tyre sizes
-  // parse to a full radius, and only when the rounded-mm result actually changed, so this
-  // doesn't fight the user's own edits or churn on every render.
+  // CG Height Source → ESTIMATE: keep ch.cgHeight in sync with the ride-height/tyre-radius
+  // estimate instead of leaving it as a plain manual field. Only with ride heights set and a CG
+  // nobody set (cgEstWrites), only when both tyre sizes parse to a full radius, and only when the
+  // rounded-mm result actually changed, so this doesn't fight the user's own edits or churn.
   useEffect(()=>{
-    if(!ch.useRideHeightCG)return;
+    if(!cgEstWrites(ch))return;
     // cgEstMmOf is the unclamped estimate, shared with balanceEnvelope's CG check so the
     // clamp and the flag for hitting it cannot disagree. null = tyre size too partial.
     const raw=cgEstMmOf(ch);
     if(raw==null)return;
     const estMm=Math.max(CG_EST_MIN,Math.min(CG_EST_MAX,raw));
     if(Math.round(ch.cgHeight*1000)!==Math.round(estMm))setChRaw(p=>({...p,cgHeight:estMm/1000}));
-  },[ch.useRideHeightCG,ch.rideHeightF,ch.rideHeightR,ch.tyreF,ch.tyreR,ch.frontBias,ch.cgHeight]); // eslint-disable-line
+  },[ch.useRideHeightCG,ch.cgHeightSet,ch.rideHeightF,ch.rideHeightR,ch.tyreF,ch.tyreR,ch.frontBias,ch.cgHeight]); // eslint-disable-line
   const[showChecker,setShowChecker]=useState(false);
   const[checkerInitMode,setCheckerInitMode]=useState('decode');
   const[showGlossary,setShowGlossary]=useState(false);
@@ -11831,6 +11872,8 @@ function App(){
   // see docs/CODE_MAP.md, "Header layout".
 
   const pCh=k=>v=>setCh(p=>({...p,[k]:v}));
+  // A typed CG is a CG someone set: in force (MANUAL), and never overwritten by the estimate.
+  const setCgTyped=v=>setCh(p=>({...p,cgHeight:v/1000,cgHeightSet:true,useRideHeightCG:false}));
   // CHASSIS' JBEAM ADJUST block: closed by default, and open regardless while any of its values
   // differs from the identity, so a car that uses it never hides what its outputs are built on.
   // Session-only on purpose: the block opens itself when it matters, so there is nothing to persist.
@@ -12215,13 +12258,13 @@ function App(){
   useEffect(()=>{
     const rRef=physics.rideRef??'front';
     const r=bottomGStep(bottomGPrevRef.current,{
-      wantsG:(fe.rideStiffMode??'hz')==='bottomG',live:!!ch.useRideHeightCG&&uiMode!=='beginner',rRef,
+      wantsG:(fe.rideStiffMode??'hz')==='bottomG',live:hasRideHeights(ch)&&uiMode!=='beginner',rRef,
       rh_mm:rRef==='rear'?ch.rideHeightR*1000:rRef==='shared'?(ch.rideHeightF+ch.rideHeightR)/2*1000:ch.rideHeightF*1000,
       hzNow:rsToHz(fe.rideStiffness??DEF_FE.rideStiffness),
       target:fe.rideBottomG,rs:fe.rideStiffness,restoring:restoringRef.current});
     bottomGPrevRef.current=r.prev;
     if(r.patch)setFeRaw(p=>({...p,...r.patch}));
-  },[ch.rideHeightF,ch.rideHeightR,ch.useRideHeightCG,uiMode,fe.rideStiffMode,fe.rideBottomG,fe.rideStiffness,physics.rideRef,tune.fHz,tune.rHz]); // eslint-disable-line
+  },[ch.rideHeightF,ch.rideHeightR,uiMode,fe.rideStiffMode,fe.rideBottomG,fe.rideStiffness,physics.rideRef,tune.fHz,tune.rHz]); // eslint-disable-line
   const autoAlign=useMemo(()=>computeAlignment(ch,tune,ch.layout,dr.buildType),[ch,tune,ch.layout,dr.buildType]);
   // AUTO plus the intent offsets, or MANUAL (INT+); pure AUTO at BEG. See alignOut.
   const align=useMemo(()=>alignOut(autoAlign,dr,uiMode),[autoAlign,dr,uiMode]);
@@ -12395,9 +12438,9 @@ function App(){
   },[]);
   useLayoutEffect(()=>{if(isMobile)measureBar();});
   // Which groups can render now: the same gates the groups use, and not hidden in the edit view.
-  // RIDE HEIGHT → CG only, as the LANDING chart and the Catch row: the chart reads no tyre size. The
-  // tyre gate it once had came with the ride-height CG estimate it was added beside.
-  const sagAvail=!!ch.useRideHeightCG;
+  // Ride heights set (hasRideHeights), whatever CG Height Source says, as the LANDING chart and the
+  // Catch row: the chart reads no tyre size. The tyre gate it once had came with the CG estimate.
+  const sagAvail=hasRideHeights(ch);
   const VIS_HIDE_ID={visDna:'visuals.dna',visLean:'visuals.q.lean',visGrip:'visuals.q.grip',visRide:'visuals.q.ride',
     visBottom:'visuals.q.bottom',visTyre:'visuals.q.tyre'};
   // WILL IT BOTTOM OUT? shows without ride heights too: its answer and one line say where to turn
@@ -12452,7 +12495,7 @@ function App(){
     if(tutMode)closeTut();
     closeBalTut();setLpTut(null);setLayoutPanel(null);setLayoutEdit(false);
     if(visWide)setVisUI(u=>u.dock?u:{...u,dock:true});else setVisView(true);
-    setVisGuide({step:0,shown:visGuideShown(TUTORIALS.visuals,{uiMode,physMode,dnaLink,cg:!!ch.useRideHeightCG}),
+    setVisGuide({step:0,shown:visGuideShown(TUTORIALS.visuals,{uiMode,physMode,dnaLink,rh:hasRideHeights(ch)}),
                  snap:Object.fromEntries(VIS_KEYS.map(k=>[k,!!open[k]]))});
   };
   // Each card opens its group; closing (by any route: every close is setVisGuide(null)) puts the
@@ -12504,7 +12547,9 @@ function App(){
   // CO-SOLVE left over from before the switch, so its readouts and its hiding of RIDE BALANCE go too.
   const coSolveOn=arbMode!=='man'&&arbBalMode==='coSolve';
   const cancelOn=neutralCancelOf(fe); // hides RIDE BALANCE MECH (see neutralCancelOf)
-  const rearHzMode=fe.rearHzMode??'flatRide';
+  // The RIDE BALANCE in force: a stored SHARED lies dormant as MULTIPLIER without ride heights
+  // (feelToPhysics), and the panel shows what runs. The stored mode comes back with the heights.
+  const rearHzMode=(m=>m==='shared'&&!hasRideHeights(ch)?'multiplier':m)(fe.rearHzMode??'flatRide');
   // RIDE BALANCE MECH under CANCEL becomes MULTIPLIER at the ratio the car is sitting at, exactly as the
   // MULTIPLIER button seeds it, so the springs stay put. The CANCEL and NEUTRAL buttons apply it
   // in the same update, at the ratio from before the switch; the effect catches every other way
@@ -12515,10 +12560,12 @@ function App(){
   useEffect(()=>{
     if(cancelOn&&rearHzMode==='mech')setFeRaw(dropHzMech);
   },[cancelOn,rearHzMode]); // eslint-disable-line
-  const dampingMode=fe.dampingMode??'ratio';
+  // The BUMP MODE in force: a stored LANDING lies dormant as INDEPENDENT (at the seeded Bump ζ)
+  // without ride heights, as feelToPhysics solves it; the stored mode comes back with the heights.
+  const dampingMode=(m=>m==='landing'&&!hasRideHeights(ch)?'independent':m)(fe.dampingMode??'ratio');
   const dampCharMode=fe.dampCharMode??'zeta';
   const dampBalMode=fe.dampBalMode??'standard';
-  const bumpBalMode=ownBumpBalMode(fe.bumpBalMode,dampingMode); // null = BUMP BALANCE SAME (follows rebound), or EQUAL CATCH outside LANDING
+  const bumpBalMode=ownBumpBalMode(fe.bumpBalMode,dampingMode,hasRideHeights(ch)); // null = BUMP BALANCE SAME (follows rebound), or EQUAL CATCH outside LANDING
   // ── DAMPERS output: header, rows and warnings ──
   // Built once for both layouts: the Forza DAMPERS card, and BeamNG's SuspensionCards and summary
   // strip. The header names the settings the tune was built from, never an intermediate solve value
@@ -12542,7 +12589,8 @@ function App(){
       +(ownBump?` · bump balanced by ${NAME[ownBump]}`:'');
     const landing=mode==='landing',drop=physics.landingDrop;
     // Catch as % of the ride-reference axle's ride height: the base the Drop target and the table use.
-    const rhRef=landingRef(physics.rideRef,0,0,ch).rh;
+    // 0 without ride heights, which hides the catch figure (there is none: dm.catch is null).
+    const rhRef=landingRef(physics.rideRef,0,0,ch)?.rh??0;
     const pctRef=c=>rhRef>0?`${Math.round(c/rhRef*100)}%`:'—';
     const short=c=>landing&&c<drop*0.99;
     const fP=Math.round(dm.force*100),bfP=Math.round(dm.bforce*100);
@@ -12557,7 +12605,7 @@ function App(){
     const bumpMode=ownBump??balMode,bumpBias=ownBump?physics.bumpDampingBias??0:physics.dampingBias??0;
     const evened=(m,bias,want,s)=>m===want&&!bias&&follower(s);
     const axle=s=>{
-      const F=s==='f',z=dm.reb[s],bz=dm.bmp[s],c=dm.catch[s],ref=s===refAx;
+      const F=s==='f',z=dm.reb[s],bz=dm.bmp[s],c=dm.catch?.[s],ref=s===refAx;
       return{
         reb:{note:z>100?'⚠ OVERDAMPED':z<40?'⚠ UNDERDAMPED':null,meta:[
           {k:'dmp.settle',kind:(settleSet&&ref)||evened(balMode,physics.dampingBias,'sync',s)?'set':'solved',text:`${dm.settle[s].toFixed(2)}s settle`},
@@ -12788,10 +12836,11 @@ function App(){
     // RIDE slider sets it (BOTTOM G's, live) and under SHARED, which evens it front and rear.
     // Figures (OUT_FIGS) by what sets them. The axle Ride Stiffness sets: null under a SHARED
     // reference, which sets the average. Under BOTTOM G's it sets that axle's g, not its Hz.
-    // Bottom-out g needs the ride heights (the RIDE HEIGHT CG source), INT and PRO.
+    // Bottom-out g needs ride heights (hasRideHeights), INT and PRO; without them BOTTOM G's and
+    // SHARED lie dormant, and the Hz slider sets the axle again.
     const refAx=physics.rideRef==='rear'?'r':physics.rideRef==='shared'?null:'f';
-    const stiffG=uiMode!=='beginner'&&(fe.rideStiffMode??'hz')==='bottomG';
-    const gAvail=uiMode!=='beginner'&&(hzMode==='shared'||!!ch.useRideHeightCG);
+    const gAvail=uiMode!=='beginner'&&hasRideHeights(ch);
+    const stiffG=gAvail&&(fe.rideStiffMode??'hz')==='bottomG';
     const hzKind=s=>(s===refAx&&!stiffG)||(!co&&hzMode==='independent'&&refAx&&s!==refAx)?'set':'solved';
     const gKind=s=>(!co&&hzMode==='shared')||(stiffG&&s===refAx)?'set':'solved';
     const ratio=tune.fHz>0?tune.rHz/tune.fHz:null;
@@ -13634,9 +13683,9 @@ function App(){
       const rs=measureSettle(tune.fHz,tune.zetaF??physics.reboundZeta??70,tune.bumpZetaF??physics.bumpZeta??39,
         tune.rHz,tune.zetaR??physics.reboundZeta??70,tune.bumpZetaR??physics.bumpZeta??39,tune.settleF,tune.settleR);
       const bottom=(()=>{
-        if(!sagAvail)return visBottomAnswer({cg:false});
+        if(!sagAvail)return visBottomAnswer({rh:false});
         const ax=landingAxesOf(tune,physics,ch,landingDropOf(physics,tune,ch,dampingMode));
-        return visBottomAnswer({cg:true,ratioF:sagRatioOf(tune.fHz,ch.rideHeightF),ratioR:sagRatioOf(tune.rHz,ch.rideHeightR),
+        return visBottomAnswer({rh:true,ratioF:sagRatioOf(tune.fHz,ch.rideHeightF),ratioR:sagRatioOf(tune.rHz,ch.rideHeightR),
           peakF:ax[0].peak,peakR:ax[1].peak});
       })();
       const tyre=(()=>{
@@ -13738,7 +13787,7 @@ function App(){
               <VisPart id="visuals.q.bottom.sag">{visSagBody()}</VisPart>
               <VisPart id="visuals.q.bottom.landing">{visLandingBody()}</VisPart>
               </>:<div data-bottom-absent style={{fontSize:10,color:T_MUTED,lineHeight:1.5,padding:'0 4px',marginBottom:10}}>
-                CHECKING TRAVEL NEEDS RIDE HEIGHTS: SET CHASSIS → CG HEIGHT SOURCE TO RIDE HEIGHT.</div>)}
+                CHECKING TRAVEL NEEDS RIDE HEIGHTS: ENTER RIDE HEIGHT F AND R IN CHASSIS.</div>)}
               </div></Hide>
 
               {/* IS THE TYRE FLAT ON THE ROAD? (Forza modes): camber vs roll and the range strips. */}
@@ -14697,42 +14746,55 @@ function App(){
               <span style={{fontSize:12,color:'#9ca3af',display:'flex',alignItems:'center',gap:4,marginBottom:3}}>CG Height Source
                 <Hint text="RIDE HEIGHT estimates CG height from Forza's ride heights plus tyre radius. MANUAL lets you type CG height if you have a better source." term="cg-source"/></span>
               <OptionSeg label="CG Height Source">
-                <button data-opt="rideHeight" className={`tog${ch.useRideHeightCG?' on':''}`}
-                  onClick={()=>setCh(p=>({...p,useRideHeightCG:true}))}>RIDE HEIGHT</button>
-                <button data-opt="manual" className={`tog${!ch.useRideHeightCG?' on':''}`}
+                {/* RIDE HEIGHT = the estimate, which needs ride heights: greyed in place without them.
+                    Choosing it hands CG back to the estimate (cgHeightSet off). */}
+                <button data-opt="rideHeight" className={`tog${cgEstWrites(ch)?' on':''}`} disabled={!hasRideHeights(ch)}
+                  title={hasRideHeights(ch)?undefined:'Enter ride heights in CHASSIS'}
+                  onClick={()=>setCh(p=>({...p,useRideHeightCG:true,cgHeightSet:false}))}>RIDE HEIGHT</button>
+                <button data-opt="manual" className={`tog${!cgEstWrites(ch)?' on':''}`}
                   onClick={()=>setCh(p=>({...p,useRideHeightCG:false}))}>MANUAL</button>
               </OptionSeg>
             </div></Hide>
-            {ch.useRideHeightCG?(()=>{
+            {(()=>{
               const pF=parseTyre(ch.tyreF),pR=parseTyre(ch.tyreR);
               const tyresOk=pF?.radius!=null&&pR?.radius!=null;
               const inMm=mLen?10:IN_TO_MM; // display unit → mm: cm ×10, in ×25.4
               const unitLbl=mLen?'cm':'in';
+              // Ride height is its own input, in every CG source, and can be not set (blank).
+              // rideHeightEdit seeds the plain controls a travel mode falls back to as it goes
+              // dormant, and keeps a CG someone set when the heights come in.
+              const editRh=(k,m)=>{
+                const r=rideHeightEdit(ch,fe,k,m,physics,tune);
+                const feD=Object.fromEntries(Object.entries(r.fe).filter(([x,y])=>fe[x]!==y));
+                if(Object.keys(feD).length)setFe(p=>({...p,...feD}));
+                setCh(p=>({...p,[k]:r.ch[k],useRideHeightCG:r.ch.useRideHeightCG}));
+              };
+              const rhBox=m=>m==null?null:Math.round((m*1000/inMm)*10)/10;
               return(<>
                 <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'0 10px'}}>
-                  <Hide id="chassis.rideHeightF"><Field noSlider stacked label="Ride Height F" value={Math.round((ch.rideHeightF*1000/inMm)*10)/10}
-                    onChange={v=>pCh('rideHeightF')((v*inMm)/1000)}
+                  <Hide id="chassis.rideHeightF"><Field noSlider stacked label="Ride Height F" value={rhBox(ch.rideHeightF)} allowBlank placeholder="not set"
+                    onChange={v=>editRh('rideHeightF',rideHeightOf(v,inMm))}
                     min={mLen?1.3:0.5} max={mLen?122:48} step={mLen?0.5:0.1} unit={unitLbl}
                     hint={`Front ride height as shown on the car's stat/tuning screen in Forza (${unitLbl}). Feeds the CG estimate and bottoming risk.`} hintTerm="ride-height"/></Hide>
-                  <Hide id="chassis.rideHeightR"><Field noSlider stacked label="Ride Height R" value={Math.round((ch.rideHeightR*1000/inMm)*10)/10}
-                    onChange={v=>pCh('rideHeightR')((v*inMm)/1000)}
+                  <Hide id="chassis.rideHeightR"><Field noSlider stacked label="Ride Height R" value={rhBox(ch.rideHeightR)} allowBlank placeholder="not set"
+                    onChange={v=>editRh('rideHeightR',rideHeightOf(v,inMm))}
                     min={mLen?1.3:0.5} max={mLen?122:48} step={mLen?0.5:0.1} unit={unitLbl}
                     hint={`Rear ride height as shown on the car's stat/tuning screen in Forza (${unitLbl}).`} hintTerm="ride-height"
-                    onCopyFront={()=>pCh('rideHeightR')(ch.rideHeightF)} copyTitle="Copy front ride height to rear"/></Hide>
+                    onCopyFront={()=>editRh('rideHeightR',ch.rideHeightF)} copyTitle="Copy front ride height to rear"/></Hide>
                 </div>
-                <Hide id="chassis.cgEst"><div style={{background:'#0a0f1a',border:'1px solid #1e293b',borderRadius:2,padding:'6px 8px',marginBottom:8,display:'flex',alignItems:'center',gap:6}}>
+                {cgEstWrites(ch)&&<><Hide id="chassis.cgEst"><div style={{background:'#0a0f1a',border:'1px solid #1e293b',borderRadius:2,padding:'6px 8px',marginBottom:8,display:'flex',alignItems:'center',gap:6}}>
                   <span style={{fontSize:10,color:'#94a3b8',letterSpacing:1}}>CG HEIGHT (EST.)</span>
                   <span style={{marginLeft:'auto',fontFamily:'var(--font-mono)',fontSize:13,color:'#60a5fa'}}>{Math.round(ch.cgHeight*1000)} mm</span>
                 </div></Hide>
-                {!tyresOk&&<div style={{fontSize:10,color:C_WARN,padding:'2px 0 8px'}}>Enter valid tyre sizes above to compute CG height from ride height.</div>}
-                <div style={{fontSize:10,color:T_MUTED,padding:'0 0 4px'}}>SAG vs LOAD is in VISUALS (the header's VIS button)</div>
+                {!tyresOk&&<div style={{fontSize:10,color:C_WARN,padding:'2px 0 8px'}}>Enter valid tyre sizes above to compute CG height from ride height.</div>}</>}
+                {hasRideHeights(ch)&&<div style={{fontSize:10,color:T_MUTED,padding:'0 0 4px'}}>SAG vs LOAD is in VISUALS (the header's VIS button)</div>}
               </>);
-            })():uiMode==='pro'
+            })()}
+            {!cgEstWrites(ch)&&(uiMode==='pro'
               // PRO enters a MANUAL CG height under ESTIMATES below: the game doesn't show it.
               ?<div style={{fontSize:10,color:T_MUTED,padding:'0 0 4px'}}>CG Height is entered under ESTIMATES below ↓</div>
-              :<Hide id="chassis.cgHeight"><Field noSlider label="CG Height" value={Math.round(ch.cgHeight*1000)} onChange={v=>pCh('cgHeight')(v/1000)} min={200} max={1500} step={5} unit="mm"
-                hint="The game doesn't show CG height: use about 400–460 mm for sports cars, 480–550 for sedans, 580–700 for SUVs. Higher = more roll and load transfer." hintTerm="cg-height"/></Hide>
-            }
+              :<Hide id="chassis.cgHeight"><Field noSlider label="CG Height" value={Math.round(ch.cgHeight*1000)} onChange={setCgTyped} min={200} max={1500} step={5} unit="mm"
+                hint="The game doesn't show CG height: use about 400–460 mm for sports cars, 480–550 for sedans, 580–700 for SUVs. Higher = more roll and load transfer." hintTerm="cg-height"/></Hide>)}
             {uiMode==='pro'&&<>
             <Hide id="chassis.measureNatBal"><div style={{background:'#060c17',border:'1px solid #1e293b',borderRadius:2,padding:'5px 10px',marginTop:6,display:'flex',alignItems:'center',gap:6}}>
               {/* Unset, this used to sit at #475569 on a #060c17 panel and read as disabled
@@ -14766,9 +14828,9 @@ function App(){
                   onCopyFront={()=>pCh('trackR')(ch.trackF)} copyTitle="Copy front track width to rear"/></Hide>
               </div>
               :<div style={{fontSize:10,color:T_MUTED,padding:'0 0 8px'}}>Track widths not needed: the MEASURE NAT BAL reading above replaces them.</div>}
-            {(physMode||!ch.useRideHeightCG)&&<SrcHead label="ESTIMATES" note="not shown anywhere · typical values"
-              group={[...(!ch.useRideHeightCG?['chassis.cgHeight']:[]),...(physMode?['chassis.motionRatioF','chassis.motionRatioR','chassis.arbMotionRatioF','chassis.arbMotionRatioR','chassis.damperMotionRatioF','chassis.damperMotionRatioR']:[])]}/>}
-            {!ch.useRideHeightCG&&<Hide id="chassis.cgHeight"><Field noSlider label="CG Height" value={Math.round(ch.cgHeight*1000)} onChange={v=>pCh('cgHeight')(v/1000)} min={200} max={1500} step={5} unit="mm"
+            {(physMode||!cgEstWrites(ch))&&<SrcHead label="ESTIMATES" note="not shown anywhere · typical values"
+              group={[...(!cgEstWrites(ch)?['chassis.cgHeight']:[]),...(physMode?['chassis.motionRatioF','chassis.motionRatioR','chassis.arbMotionRatioF','chassis.arbMotionRatioR','chassis.damperMotionRatioF','chassis.damperMotionRatioR']:[])]}/>}
+            {!cgEstWrites(ch)&&<Hide id="chassis.cgHeight"><Field noSlider label="CG Height" value={Math.round(ch.cgHeight*1000)} onChange={setCgTyped} min={200} max={1500} step={5} unit="mm"
                 hint="The game doesn't show CG height: use about 400–460 mm for sports cars, 480–550 for sedans, 580–700 for SUVs. Higher = more roll and load transfer." hintTerm="cg-height"/></Hide>}
             {/* Physical-unit modes only. Forza's tuning screen shows wheel rate, which is what
                 the solver already produces, so a motion ratio would be meaningless there — the
@@ -15531,17 +15593,21 @@ function App(){
                   </OptionSeg>
                 </div></Hide>
                 {(()=>{
-                  const effStiffMode=(fe.rideStiffMode??'hz')==='bottomG'&&ch.useRideHeightCG?'bottomG':'hz';
-                  return ch.useRideHeightCG&&<Hide id="ride.stiffMode"><div style={{marginBottom:8}}>
+                  // BOTTOM G's needs ride heights: greyed in place without them, and a stored one lies
+                  // dormant (the Hz slider applies) until they're entered.
+                  const rhSet=hasRideHeights(ch);
+                  const effStiffMode=(fe.rideStiffMode??'hz')==='bottomG'&&rhSet?'bottomG':'hz';
+                  return<Hide id="ride.stiffMode"><div style={{marginBottom:8}}>
                   <span style={{fontSize:12,color:'#9ca3af',display:'flex',alignItems:'center',gap:4,marginBottom:3}}>Stiffness<Hint text="What the stiffness slider below sets. HZ: spring frequency. BOTTOM G's: the vertical load at which the RIDE REF. axle bottoms out. Shown only with RIDE HEIGHT → CG on (CHASSIS section)." term="bottom-g"/></span>
                   <OptionSeg label="Stiffness">
                     <button data-opt="hz" className={`tog${effStiffMode==='hz'?' on':''}`} onClick={()=>setFe(p=>({...p,rideStiffMode:'hz',
                       ...(p.rearHzMode==='shared'?holdHzRatio:{})}))}>HZ</button>
-                    <button data-opt="bottomG" className={`tog${effStiffMode==='bottomG'?' on':''}`} onClick={()=>setFe(p=>({...p,rideStiffMode:'bottomG',rideBottomG:primaryBottomG}))}>BOTTOM G's</button>
+                    <button data-opt="bottomG" className={`tog${effStiffMode==='bottomG'?' on':''}`} disabled={!rhSet} title={rhSet?undefined:'Enter ride heights in CHASSIS'}
+                      onClick={()=>setFe(p=>({...p,rideStiffMode:'bottomG',rideBottomG:primaryBottomG}))}>BOTTOM G's</button>
                   </OptionSeg>
                 </div></Hide>;
                 })()}
-                <Hide id="ride.stiffness">{(fe.rideStiffMode??'hz')==='bottomG'&&ch.useRideHeightCG?
+                <Hide id="ride.stiffness">{(fe.rideStiffMode??'hz')==='bottomG'&&hasRideHeights(ch)?
                 <FeelSlider
                   label={rRef==='rear'?'Rear Bottom-Out':rRef==='shared'?'Avg Bottom-Out':'Front Bottom-Out'}
                   value={shownBottomG}
@@ -15575,8 +15641,8 @@ function App(){
             {!coSolveOn&&(()=>{
               const isShared=(physics.rideRef??'front')==='shared';
               // SHARED Hz mode only makes sense with an actual per-axle bottom-out g to equalise —
-              // that's only exposed while STIFFNESS is BOTTOM G's (RIDE HEIGHT → CG required for it).
-              const showSharedG=isShared&&(fe.rideStiffMode??'hz')==='bottomG'&&ch.useRideHeightCG;
+              // that's only exposed while STIFFNESS is BOTTOM G's, and greyed without ride heights.
+              const showSharedG=isShared&&(fe.rideStiffMode??'hz')==='bottomG',rhSet=hasRideHeights(ch);
               const showHzMech=uiMode==='pro'&&!cancelOn; // see neutralCancelOf
               return<>
                 <Hide id="ride.hzMode"><div style={{display:'flex',alignItems:'center',marginBottom:3}}>
@@ -15584,14 +15650,15 @@ function App(){
                 </div>
                 <OptionSeg label="Ride Balance" style={{marginBottom:10}}>
                   <button data-opt="multiplier" className={`tog${rearHzMode==='multiplier'?' on':''}`}
-                    onClick={()=>seedSwitch('hz.multiplier',rearHzMode==='multiplier')}>MULTIPLIER</button>
+                    onClick={()=>seedSwitch('hz.multiplier',(fe.rearHzMode??'flatRide')==='multiplier')}>MULTIPLIER</button>
                   {showHzMech&&<button data-opt="mech" className={`tog${rearHzMode==='mech'?' on':''}`}
                     onClick={()=>setFe(p=>({...p,rearHzMode:'mech'}))}>MECH</button>}
                   <button data-opt="flatRide" className={`tog${rearHzMode==='flatRide'?' on':''}`}
                     onClick={()=>setFe(p=>({...p,rearHzMode:'flatRide'}))}>FLAT RIDE</button>
                   {!isShared&&<button data-opt="independent" className={`tog${rearHzMode==='independent'?' on':''}`}
                     onClick={()=>seedSwitch('hz.independent',rearHzMode==='independent')}>INDEPENDENT</button>}
-                  {showSharedG&&<button data-opt="shared" className={`tog${rearHzMode==='shared'?' on':''}`}
+                  {showSharedG&&<button data-opt="shared" className={`tog${rearHzMode==='shared'?' on':''}`} disabled={!rhSet}
+                    title={rhSet?undefined:'Enter ride heights in CHASSIS'}
                     onClick={()=>setFe(p=>({...p,rearHzMode:'shared'}))}>SHARED</button>}
                 </OptionSeg></Hide>
               </>;
@@ -15681,7 +15748,7 @@ function App(){
                 </div>
             : rearHzMode==='shared'
               ? (()=>{
-                  const rhF_mm=(ch.rideHeightF??0.13)*1000,rhR_mm=(ch.rideHeightR??0.12)*1000;
+                  const rhF_mm=ch.rideHeightF*1000,rhR_mm=ch.rideHeightR*1000; // in force only with them set
                   const gF=rhF_mm*Math.pow(2*Math.PI*physics.frontHz,2)/9810;
                   const gR=rhR_mm*Math.pow(2*Math.PI*physics.rearHz,2)/9810;
                   return <div style={{background:'#0a0f1a',border:'1px solid #1e293b',borderRadius:2,
@@ -15855,11 +15922,10 @@ function App(){
                   // 115, and an out-of-range value leaves the handle pinned at the end while the
                   // tune uses something else. That one does move, unavoidably.
                   bumpZeta:Math.max(10,Math.min(115,seedKeep(bumpAnchorOf(physics,tune,ch))))}))}>INDEPENDENT</button>
-              {/* LANDING needs ride heights, so it is offered with RIDE HEIGHT → CG on, like
-                  BOTTOM G's. A tune already in LANDING keeps the button (and the solve, which
-                  reads the stored ride heights regardless of the toggle) so it can be left. */}
-              {(ch.useRideHeightCG||dampingMode==='landing')&&
-              <button data-opt="landing" className={`tog${dampingMode==='landing'?' on':''}`}
+              {/* LANDING needs ride heights, like BOTTOM G's: greyed in place without them. A stored
+                  LANDING lies dormant as INDEPENDENT until they're entered. */}
+              <button data-opt="landing" className={`tog${dampingMode==='landing'?' on':''}`} disabled={!hasRideHeights(ch)}
+                title={hasRideHeights(ch)?undefined:'Enter ride heights in CHASSIS'}
                 onClick={()=>setFe(p=>{
                   if(p.dampingMode==='landing')return p;
                   // Seed the drop height the current bump anchor already catches on the
@@ -15870,7 +15936,7 @@ function App(){
                   // LANDING chart outside LANDING measures the same catch on the printed bump (landingDropOf).
                   return{...p,dampingMode:'landing',
                     landingPct:landingSeedPct(physics.rideRef,physics.frontHz,tune.rHzTarget??tune.rHz,ch,physics.bumpZeta)};
-                })}>LANDING</button>}
+                })}>LANDING</button>
             </OptionSeg></Hide>
             {dampingMode==='landing'
               ? (()=>{
@@ -15945,12 +16011,15 @@ function App(){
               <Hint text="How the bump anchor becomes a front/rear split. SAME: as rebound, with the same Damping Bias. Any other choice gives bump its own mode and Bump Bias. EQUAL CATCH (LANDING only): each axle absorbs the same drop." term="bump-balance"/>
             </div>
             <OptionSeg label="Bump Balance" style={{marginBottom:8}}>
-              {/* EQUAL CATCH only exists under LANDING — it needs LANDING's drop height. */}
+              {/* EQUAL CATCH only exists under LANDING — it needs LANDING's drop height, and so ride
+                  heights: greyed in place without them, while a stored LANDING lies dormant. */}
               {[['same','SAME'],['standard','STANDARD'],['sync','TIME SYNC'],['hybrid','HYBRID'],['neutral','EQUAL FORCE'],
-                ...(dampingMode==='landing'?[['catch','EQUAL CATCH']]:[])].map(([k,l])=>
-                <button key={k} data-opt={k} className={`tog${(bumpBalMode??'same')===k?' on':''}`}
+                ...((fe.dampingMode??'ratio')==='landing'?[['catch','EQUAL CATCH']]:[])].map(([k,l])=>{
+                const off=k==='catch'&&!hasRideHeights(ch);
+                return<button key={k} data-opt={k} className={`tog${(bumpBalMode??'same')===k?' on':''}`} disabled={off}
+                  title={off?'Enter ride heights in CHASSIS':undefined}
                   onClick={()=>setFe(p=>({...p,bumpBalMode:k,
-                    ...(k!=='same'&&!ownBumpBalMode(p.bumpBalMode,p.dampingMode)?{bumpDampingBias:p.dampingBias??0}:{})}))}>{l}</button>)}
+                    ...(k!=='same'&&!ownBumpBalMode(p.bumpBalMode,p.dampingMode,hasRideHeights(ch))?{bumpDampingBias:p.dampingBias??0}:{})}))}>{l}</button>;})}
             </OptionSeg></Hide>
             {bumpBalMode&&(()=>{
               const anchor=dampingMode==='ratio'?'Bump Ratio':dampingMode==='landing'?'the LANDING drop':'Bump ζ';
@@ -16033,13 +16102,14 @@ function App(){
                    mis:Math.abs(bfP-50)>=1,dir:bfP>50?'F':'R',
                    t:'Share of bump damping force (bump ζ × corner mass × Hz). Arrow = axle doing more work. BUMP BALANCE EQUAL FORCE targets 50/50.'});
               }
-              if(landingSol||ch.useRideHeightCG){
+              if(!hasRideHeights(ch))rows.push({k:'catch',l:'Catch',f:'—',r:'—',mis:false,t:'Enter ride heights in CHASSIS'});
+              else{
                 // What each axle's FINAL bump ζ (after the balance split and the click snap)
                 // actually catches, on its own Hz and ride height. Under LANDING it is amber when an
                 // axle falls short of the target — under STANDARD/TIME SYNC/etc. only the
                 // ride-reference axle is solved to it, the same way SETTLE TIME only guarantees that
                 // axle's time. Under BUMP RATIO and INDEPENDENT there is no target, so the row is a
-                // plain reading (it needs real ride heights, hence RIDE HEIGHT → CG, as LANDING does).
+                // plain reading (it needs real ride heights, as LANDING does).
                 // Shown as % of the ride-reference axle's ride height — the same base the target uses.
                 const refName=physics.rideRef==='rear'?'rear':physics.rideRef==='shared'?'average':'front';
                 const rhRef=landingRef(physics.rideRef,0,0,ch).rh,pc=c=>rhRef>0?`${Math.round(c/rhRef*100)}%`:'—';
@@ -16921,7 +16991,7 @@ function App(){
                   const summary={
                     ch:  t=>`${Math.round(t.ch.weight)} lb · ${r1(t.ch.frontBias)}% front · ${t.ch.tyreF}`,
                     ride:t=>`${r1(t.fe.rideStiffness)} Hz · rear ${up(t.fe.rearHzMode)}`,
-                    damp:t=>`${Math.round(t.fe.reboundZeta)}% ζ · bump ${Math.round(t.fe.bumpRatio)}% · ${up(t.fe.dampBalMode)}${ownBumpBalMode(t.fe.bumpBalMode,t.fe.dampingMode)?` / bump ${up(t.fe.bumpBalMode)}`:''}`,
+                    damp:t=>`${Math.round(t.fe.reboundZeta)}% ζ · bump ${Math.round(t.fe.bumpRatio)}% · ${up(t.fe.dampBalMode)}${ownBumpBalMode(t.fe.bumpBalMode,t.fe.dampingMode,hasRideHeights(t.ch))?` / bump ${up(t.fe.bumpBalMode)}`:''}`,
                     arb: t=>`${up(t.fe.arbMode)} · bias ${Math.round(t.fe.arbBias)} · spring ${Math.round(t.fe.springShare)}%`,
                     dr:  t=>`${up(t.dr.buildType)} · ${up(t.dr.diffType)} diff`,
                     // Offsets from AUTO, toe in the reader's game sign, since APPLY lands them

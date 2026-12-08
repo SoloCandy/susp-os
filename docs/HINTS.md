@@ -54,7 +54,7 @@ below). A choice offered only in PRO, or only in Forza, has its line only where 
 
 > The default: CG height estimated from your ride heights and tyre size.
 
-> For a measured CG height: type it in. Ride heights go, and with them BOTTOM G's and LANDING.
+> For a measured CG height (the BeamNG helper's, or your own): type it in. Ride heights still count.
 
 **ALIGNMENT → Alignment Mode** — AUTO, MANUAL:
 
@@ -775,9 +775,9 @@ LANDING, now its own chart under WILL IT BOTTOM OUT? (`{zone}` is `BUMP_STOP_ZON
 
 > A landing per axle, from BUMP MODE → LANDING's drop, or outside LANDING the drop your bump catches: the first stroke is bump. Height = compression from rest in {unit}. Dashed lines = each axle's bump stops: ride height less the top {zone}% and sag; ring = peak.
 
-WILL IT BOTTOM OUT? with RIDE HEIGHT → CG off shows one line in place of both its charts:
+WILL IT BOTTOM OUT? with ride heights not set shows one line in place of both its charts:
 
-> CHECKING TRAVEL NEEDS RIDE HEIGHTS: SET CHASSIS → CG HEIGHT SOURCE TO RIDE HEIGHT.
+> CHECKING TRAVEL NEEDS RIDE HEIGHTS: ENTER RIDE HEIGHT F AND R IN CHASSIS.
 
 Under the LANDING chart's readouts, one of two lines (inside BUMP MODE → LANDING, and outside it):
 
