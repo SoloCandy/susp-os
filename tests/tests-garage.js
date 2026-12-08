@@ -128,9 +128,11 @@ t('a saved DNA alone (kind dna) gets no DNA chip', () => {
   const G = new Function(
     slice('// ── colour meanings ──', 'const KG_TO_LB=') + '\n' +
     slice('const DEF_CH=', 'const BRAKE_BIAS_SCALE=') + '\n' +
-    slice('const TIER_DEC=', '// meta is a codec group') + '\n' +
-    slice('// ── GARAGE entry model ──', '// Auto-tags:') +
-    '\nreturn{normalizeEntry,parseBackup,migrateEntry,DEF_CH,DEF_FE,RH_SCHEMA};'
+    slice('// ── GARAGE entry model ──', '// Auto-tags:') + '\n' +
+    slice('const KG_TO_LB=', 'const arbRowMeta=') + '\n' + // the solve, for legacyLandingPct
+    slice('const GAME_MODE_ENC=', 'const CODEC_FIELDS=') +
+    '\nreturn{normalizeEntry,parseBackup,migrateEntry,buildFeOnLoad,entryCodeFe,DEF_CH,DEF_FE,DEF_DR,RH_SCHEMA,FE_SCHEMA,' +
+    'solveTune,resolveFeEffective,printedTuneKey,springUnit,bottomGStep,rsToHz,feelToPhysics};'
   )();
   // An entry as the app saved it before ride height could be not set: no schemaV, 130/120 mm.
   const oldEntry = (ch = {}, fe) => {
@@ -161,6 +163,79 @@ t('a saved DNA alone (kind dna) gets no DNA chip', () => {
     assert(G.migrateEntry(cur) === cur, 'a migrated entry was rewritten');
     const dna = { id: 1, name: 'd', dna: { axes: {} } };
     assert(G.migrateEntry(dna) === dna, 'a DNA entry was touched');
+  });
+
+  // ── static travel model: entries convert their BOTTOM G's and LANDING targets once ──
+  const GOLDEN = require('./fixtures/travel-golden.json');
+  const su = g => g === 'beamng' ? null : G.springUnit('lbin');
+  const resolveBG = (ch, fe) => {
+    if (fe.rideStiffMode !== 'bottomG' || fe.rideBottomG == null) return fe;
+    const rRef = G.feelToPhysics(ch, fe).rideRef ?? 'front';
+    const rh_mm = rRef === 'rear' ? ch.rideHeightR * 1000 : rRef === 'shared' ? (ch.rideHeightF + ch.rideHeightR) / 2 * 1000 : ch.rideHeightF * 1000;
+    const r = G.bottomGStep({ rh: null, rRef: null, dormant: false }, { wantsG: true, live: true, rRef, rh_mm,
+      hzNow: G.rsToHz(fe.rideStiffness ?? G.DEF_FE.rideStiffness), target: fe.rideBottomG, rs: fe.rideStiffness, restoring: false });
+    return r.patch ? { ...fe, ...r.patch } : fe;
+  };
+  const keyOf = (ch0, fe0, dr0) => {
+    const ch = { ...G.DEF_CH, ...ch0 }, dr = { ...G.DEF_DR, ...dr0 }, fe = resolveBG(ch, { ...G.DEF_FE, ...fe0 });
+    return G.printedTuneKey(ch, G.solveTune(ch, G.resolveFeEffective(ch, fe, dr.buildType, null), fe.gameMode, dr.buildType, null).tune, fe.gameMode, su(fe.gameMode));
+  };
+  // EQUAL CATCH keeps only the RIDE REF. axle's bump; the 10% FRONT ones move that too (tests-share.js).
+  const same = (got, row) => {
+    if (/LANDING 10% front EQUAL CATCH/.test(row.note)) return true;
+    if (!row.catchRef) return got === row.key;
+    const skip = row.catchRef === 'F' ? 7 : 6, a = got.split('|'), b = row.key.split('|');
+    return a.every((v, i) => i === skip || v === b[i]);
+  };
+  const entryOf = row => ({ id: 1700000000000, name: row.note, ...(row.ch && row.kind === 'entry' ? { ch: row.ch } : {}), fe: row.fe, dr: row.dr });
+  t('every golden garage entry prints as under PR 1', () => {
+    const bad = [];
+    for (const row of GOLDEN.filter(r => r.kind === 'entry')) {
+      const e = G.migrateEntry(entryOf(row));
+      const got = keyOf(e.ch, e.fe, e.dr);
+      if (!same(got, row)) bad.push(`${row.note}: ${row.key} → ${got}`);
+    }
+    assert(bad.length === 0, `${bad.length} moved: ` + bad.slice(0, 8).join(' / '));
+  });
+  t('a build-only entry converts against the chassis it loads onto', () => {
+    const bad = [];
+    for (const row of GOLDEN.filter(r => r.kind === 'build')) {
+      const e = G.migrateEntry(entryOf(row));
+      const live = { ...G.DEF_CH, ...row.ch };
+      const got = keyOf(live, G.buildFeOnLoad(e.fe, live, G.DEF_DR), e.dr);
+      if (!same(got, row)) bad.push(`${row.note}: ${row.key} → ${got}`);
+    }
+    assert(bad.length === 0, `${bad.length} moved: ` + bad.slice(0, 8).join(' / '));
+  });
+  t('COPY CODE of a build-only entry carries the targets LOAD BUILD would', () => {
+    const e = G.migrateEntry({ id: 1, name: 'b', fe: { rideStiffMode: 'bottomG', rideBottomG: 1.6 } });
+    const live = { ...G.DEF_CH, rideHeightF: 0.13, rideHeightR: 0.12 };
+    const fe = G.entryCodeFe(e, live, G.DEF_DR);
+    assert(Math.abs(fe.rideBottomG - 2.6) < 1e-9 && fe.schemaV === 2, JSON.stringify(fe));
+    const row = GOLDEN.find(r => r.kind === 'build' && r.fe.dampingMode === 'landing');
+    const b = G.migrateEntry(entryOf(row)), lv = { ...G.DEF_CH, ...row.ch };
+    assert(G.entryCodeFe(b, lv, G.DEF_DR).landingPct === G.buildFeOnLoad(b.fe, lv, G.DEF_DR).landingPct);
+    const withCh = G.migrateEntry({ id: 2, name: 'c', ch: { rideHeightF: 0.13, rideHeightR: 0.12 }, fe: { rideStiffMode: 'bottomG', rideBottomG: 1.6 } });
+    assert(G.entryCodeFe(withCh, live, G.DEF_DR) === withCh.fe);
+  });
+  t('a build-only entry keeps no schemaV on read, and gets it on load', () => {
+    const row = GOLDEN.find(r => r.kind === 'build' && r.fe.dampingMode === 'landing');
+    const e = G.migrateEntry(entryOf(row));
+    assert(e.fe.schemaV === undefined && e.fe.landingPct === row.fe.landingPct, JSON.stringify(e.fe));
+    const loaded = G.buildFeOnLoad(e.fe, { ...G.DEF_CH, ...row.ch }, G.DEF_DR);
+    assert(loaded.schemaV === G.FE_SCHEMA && loaded.landingPct !== row.fe.landingPct, JSON.stringify(loaded));
+    assert(G.buildFeOnLoad(loaded, { ...G.DEF_CH, ...row.ch }, G.DEF_DR) === loaded, 'converted twice');
+  });
+  t('import (normalizeEntry) converts like a read', () => {
+    const row = GOLDEN.find(r => r.kind === 'entry' && r.fe.rideStiffMode === 'bottomG');
+    const n = G.normalizeEntry(entryOf(row)), m = G.migrateEntry(entryOf(row));
+    assert(n.fe.schemaV === G.FE_SCHEMA && n.fe.rideBottomG === row.fe.rideBottomG + 1, JSON.stringify(n.fe));
+    assert(JSON.stringify(n.fe) === JSON.stringify(m.fe), 'import and read disagree');
+    assert(JSON.stringify(G.normalizeEntry(n).fe) === JSON.stringify(n.fe), 'twice is not once');
+  });
+  t('an entry keeps only the keys it stored (no DEF_FE spread in)', () => {
+    const e = G.migrateEntry({ id: 1, name: 'x', ch: { ...G.DEF_CH, rideHeightF: 0.13, rideHeightR: 0.12 }, fe: { rideStiffMode: 'bottomG', rideBottomG: 2 } });
+    assert(JSON.stringify(Object.keys(e.fe).sort()) === JSON.stringify(['rideBottomG', 'rideStiffMode', 'schemaV']), JSON.stringify(e.fe));
   });
 }
 

@@ -739,7 +739,7 @@ their ⓘ says.
 
 > The slower axle's settle time after one bump, from DYNAMICS. Amber = an axle's bump ζ is above its rebound.
 
-> The worse of static sag against ride height (MED from 50%, HIGH from 80%) and a landing into the bump stops.
+> The worse of the load that bottoms each axle from rest (MED below 2 g, HIGH below 1.5 g) and a landing into the bump stops.
 
 > The outside tyre's camber at this tune's roll against the build's target: ON TARGET within 0.25°. Amber = an alignment value at its limit.
 
@@ -773,7 +773,7 @@ ROLL, which has no CYCLE 2:
 
 LANDING, now its own chart under WILL IT BOTTOM OUT? (`{zone}` is `BUMP_STOP_ZONE` as a %, `{unit}` the CHASSIS length unit, cm or in):
 
-> A landing per axle, from BUMP MODE → LANDING's drop, or outside LANDING the drop your bump catches: the first stroke is bump. Height = compression from rest in {unit}. Dashed lines = each axle's bump stops: ride height less the top {zone}% and sag; ring = peak.
+> A landing per axle, from BUMP MODE → LANDING's drop, or outside LANDING the drop your bump catches: the first stroke is bump. Height = compression from rest in {unit}. Dashed lines = each axle's bump stops: ride height less the top {zone}%; ring = peak.
 
 WILL IT BOTTOM OUT? with ride heights not set shows one line in place of both its charts:
 
@@ -789,7 +789,7 @@ Under the LANDING chart's readouts, one of two lines (inside BUMP MODE → LANDI
 
 **SAG vs LOAD** (with both ride heights entered):
 
-> Solid line = sag vs vertical load; dashed = ride height, and where they meet is the g that bottoms that axle. Short-dashed = outside wheel when cornering. Real springs stiffen near the top.
+> Solid line = compression from rest vs vertical load, from 1 g; dashed = ride height, and where they meet is the g that bottoms that axle. Short-dashed = outside wheel when cornering, from 0 g. Real springs stiffen near the top.
 
 **ALIGNMENT → CAMBER vs ROLL** (Forza modes):
 

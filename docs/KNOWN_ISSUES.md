@@ -569,6 +569,35 @@ shows that axle past the line before the switch rather than disagreeing after it
 answer reads `LANDING INTO STOPS` (the default car at a REAR ride reference does). Lowering the floor would let LANDING express
 drops too small to mean a landing; it stays.
 
+## Limitation — an old LANDING code converts on its own chassis, even when only its DAMPERS load
+
+A share code from before codec v3 holds its LANDING drop (id 84) in the old travel model, which
+took static sag off the travel. `decodeTune` converts it to the drop that gives the same bump ζ,
+solved on the code's own chassis (its ride heights and Hz), as the spec asks: that is the bump the
+sender printed. Loading only the DAMPERS part onto a different car therefore brings the sender's
+bump intent, where the same old % read on the reader's car would have given a different ζ. Every
+whole-code load prints exactly what it did. Converting on the reader's car instead would need the
+merge result inside the decoder, and the helper's `solveCode` would have to follow. CODEC.md, Version.
+
+## Limitation — EQUAL CATCH builds from before the static travel model move one axle's bump
+
+One drop value cannot keep both axles' bump when the travel model changes, because each axle's
+travel changes by its own ratio (its own Hz and ride height). The conversion (`legacyLandingPct`)
+keeps the RIDE REF. axle's bump; the other axle re-solves to catch the converted drop, which is what
+EQUAL CATCH asks. Where the other axle catches the drop at the 10% floor, `catchZetas` scales both
+drops until the floored axle's catch is its target, so the RIDE REF. axle moves too: on the test
+grid, a FRONT reference at 10% of ride height. `tests-share.js` lists them.
+
+## Limitation — an old LANDING drop that converts past 600% clamps, and its bump softens
+
+The conversion to the static travel model (`legacyLandingPct`) scales an old drop by
+`(T_new / T_old)²`, the square of how much travel each axle gained. On tall ride heights with
+stiff springs, where static sag was a large share of the old travel, a large old drop converts
+past LANDING's 600% ceiling and clamps there (`clampLandingPct`), so the solved bump comes out
+softer than before: at the default 1.75 Hz on 0.30 m, an old 400% loads as 600%. These are
+the rally and trophy-truck builds LANDING exists for. Raising the ceiling would let the slider
+show drops no landing needs; the move was accepted instead. `tests-share.js` pins one.
+
 ## Limitation — leaving RATIO under SYNC / HYBRID moves bump when a rebound is at the 100% cap
 
 BUMP MODE's switches seed the next mode from the bump anchor, so the clicks hold (`bumpAnchorOf`).
@@ -836,7 +865,7 @@ plausibility checks, not measured physics:
   still static-vertical-load-only — sag vs. entered ride height at a plain
   g multiplier. The chart's second, fainter line adds *cornering* from the
   tune's body roll (`rollDeg × track / 2` of spring compression per g, see
-  [PHYSICS.md](PHYSICS.md#natural-sag-and-bottoming-risk-ride-height-chassis-toggle)),
+  [PHYSICS.md](PHYSICS.md#natural-sag-and-bottoming-risk-sag-vs-load)),
   so outside-wheel bottoming under a given lateral g is now covered — but
   braking-induced (longitudinal) load transfer and dynamic bump loads are
   still not modeled by either line. A car flagged LOW could still bottom

@@ -38,7 +38,7 @@ const M = new Function(
   slice('const GAME_MODE_ENC=', 'const CODEC_FIELDS=') + '\n' +
   slice('const KG_TO_LB=', 'const arbRowMeta=') +
   '\nreturn{computeTune,feelToPhysics,coSolveRearOf,rideRefSwitch,bottomGStep,RIDE_REF_HOLD_TOL,' +
-  'wheelStepOf,DEF_CH,DEF_FE,hzToRs,rsToHz,clampHz,HZ_MIN,HZ_MAX,rideHeightOf,rideHeightEdit,landingBumpSeed,cgEstWrites,printedTuneKey,springUnit,hasRideHeights};'
+  'wheelStepOf,DEF_CH,DEF_FE,hzToRs,rsToHz,clampHz,HZ_MIN,HZ_MAX,rideHeightOf,rideHeightEdit,landingBumpSeed,cgEstWrites,printedTuneKey,springUnit,hasRideHeights,hzOfBottomG};'
 )();
 
 let pass = 0, fail = 0;
@@ -201,10 +201,10 @@ t('the RIDE REF. buttons go through rideRefSwitch', () => {
 console.log('\n── BOTTOM G\'s: resolve, mirror, dormant ──');
 const FRESH = { rh: null, rRef: null, dormant: false };
 const base = { wantsG: true, live: true, rRef: 'front', rh_mm: 130, hzNow: 2.0, target: 3.0, rs: 2.0, restoring: false };
-const gOf = (rh, hz) => rh * Math.pow(2 * Math.PI * hz, 2) / 9810;
+const gOf = (rh, hz) => 1 + rh * Math.pow(2 * Math.PI * hz, 2) / 9810; // the static model: 1 + rh/sag₁g, rh in mm
 t('live, on mount: resolves the stored target to Hz', () => {
   const r = M.bottomGStep(FRESH, base);
-  const want = M.hzToRs(Math.sqrt(9810 * 3.0 / 130) / (2 * Math.PI));
+  const want = M.hzToRs(M.hzOfBottomG(3.0, 0.130));
   if (!r.patch || r.patch.rideBottomG !== undefined) throw new Error(`expected a rideStiffness patch, got ${JSON.stringify(r.patch)}`);
   near(r.patch.rideStiffness, want, 1e-9, 'resolved rideStiffness');
 });
@@ -361,6 +361,22 @@ t('FeelSlider steps through wheelStepOf, and the BOTTOM G\'s mirror reads the st
      M.cgEstWrites({ ...M.DEF_CH, useRideHeightCG: true }), M.cgEstWrites({ ...ch0, useRideHeightCG: true, cgHeightSet: true })],
     [true, false, false, false], 'cgEstWrites'));
 }
+
+console.log('\n── static travel model: every reader takes bottom-out and travel from one place ──');
+t('no inline bottom-g formula is left (every reader calls bottomGOf / hzOfBottomG)', () => {
+  const hits = src.split('\n').map((l, i) => [i + 1, l]).filter(([, l]) => /9810/.test(l));
+  if (hits.length) throw new Error(hits.map(([n, l]) => `${n}: ${l.trim().slice(0, 100)}`).join('\n       '));
+});
+t('SAG IN BUMP STOPS is gone: a set ride height always leaves travel', () => {
+  if (/SAG IN BUMP STOPS/.test(src)) throw new Error('still in index.html');
+});
+t('shortAxles has no "no travel" cause', () => {
+  if (/static sag already uses its ride height/.test(src)) throw new Error('still in index.html');
+});
+t('the SAG vs LOAD chart draws from sagLinesOf', () => {
+  const i = src.indexOf('const visSagBody='), body = src.slice(i, src.indexOf('const visLoadBody=', i));
+  if (!/sagLinesOf\(tune,ch\)/.test(body)) throw new Error('visSagBody does not read sagLinesOf(tune,ch)');
+});
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
