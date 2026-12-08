@@ -516,11 +516,12 @@ bump stops.
   each axle's own % of travel. That scale stretched with Hz (sag moves the travel) and put front and
   rear on different rulers on one plot.
 - **Ticks:** `landingTicksOf`: whole steps of the CHASSIS length unit (cm or in) from a 1, 2, 2.5,
-  5 ladder, the smallest with at most four above rest, the top one carrying the unit.
+  5 ladder, the smallest with at most four above rest, the top one carrying the unit. Labels keep up
+  to two decimals (0.25, not 0.3) and stay inside the frame at the top.
 
 | Mark | Meaning |
 |---|---|
-| dashed line in the axle's colour, labelled `F BUMP STOPS` / `R BUMP STOPS`, faint amber above it | that axle's bump stops, at its own travel (`landingTravel`: ride height less the top `BUMP_STOP_ZONE`, less static sag): the axle's verdict line. Two lines closer than a label share one label, `F R BUMP STOPS`, under the lower |
+| dashed line in the axle's colour, labelled `F BUMP STOPS` / `R BUMP STOPS` (the letter in the axle's colour, the words amber), faint amber above it | that axle's bump stops, at its own travel (`landingTravel`: ride height less the top `BUMP_STOP_ZONE`, less static sag): the axle's verdict line. The label sits under its line, or above it when the line is too close to REST for the label to clear it. Two lines closer than a label share one label, `F R BUMP STOPS`, placed for the lower |
 | line at 0, labelled REST in the gutter | the car at rest on its springs |
 | gutter numbers, faint guides | compression in the length unit |
 | blue / orange trace | front / rear compression after touchdown |
