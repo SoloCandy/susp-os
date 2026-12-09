@@ -4099,6 +4099,10 @@ const switchSeed=(to,ctx)=>{
   };
   const B=ph.arbMode==='man'?tune.rsAbF+tune.rsAbR:tune.arbBudget,rsSp=tune.rsSpF+tune.rsSpR;
   switch(to){
+    case'arb.auto':
+      // The offset at which AUTO's own budget is B (autoOffsetFor). Under MECH or CO-SOLVE a
+      // target can still grow it past B, as it grows any AUTO budget.
+      return hold(clampAutoOffset(autoOffsetFor(ch,rsSp,B)),0,c=>({arbMode:'auto',arbAutoOffset:c}));
     case'arb.roll':
       return hold(Math.max(0.3,Math.min(5.0,rsSp+B>0?rollMomentOf(ch)/(rsSp+B)*180/Math.PI:5.0)),2,
         c=>({arbMode:'roll',arbTargetRollMan:c}));
@@ -4982,6 +4986,7 @@ const HIDE_ITEMS=[
   {id:'arb.mode',                sec:'arb', label:'Stiffness Mode', fields:['fe',['arbMode']]},
   {id:'arb.basic',               sec:'arb', label:'ARB Stiffness (BASIC)', games:GAMES_FORZA, fields:['fe',['arbBasicMan']],      live:st=>st.fe.arbMode==='basic'},
   {id:'arb.roll',                sec:'arb', label:'Target Roll Angle (ROLL °)', fields:['fe',['arbTargetRollMan']], live:st=>st.fe.arbMode==='roll'},
+  {id:'arb.auto',                sec:'arb', label:'AUTO Offset', fields:['fe',['arbAutoOffset']],      live:st=>st.fe.arbMode==='auto'},
   {id:'arb.share',               sec:'arb', label:'ARB Share (SHARE %)', fields:['fe',['arbShareMan']],      live:st=>st.fe.arbMode==='share'},
   {id:'arb.manF',                sec:'arb', label:'Front ARB (MAN)', fields:['fe',['arbManF']],          live:st=>st.fe.arbMode==='man'},
   {id:'arb.manR',                sec:'arb', label:'Rear ARB (MAN)', fields:['fe',['arbManR']],          live:st=>st.fe.arbMode==='man'},
@@ -5203,7 +5208,7 @@ const MODE_INTENT={
     entry:'Tuned for turn-in balance: set how loose trail braking should feel against mid-corner, and the bias is solved.',
   },
   'arb.mode':{
-    auto:'The default: bar stiffness sized from how far the car would roll on its springs alone.',
+    auto:'The default: bars aimed at the chassis\'s natural roll, met halfway by your springs, so stiffer springs get softer bars.',
     basic:'One overall level to dial by feel, when you have no roll or share figure in mind.',
     roll:'For a body-roll target: the bars are sized to hold the car at the angle you set.',
     share:'For a fixed split of the work: the bars carry a set share of total roll stiffness.',
@@ -5358,7 +5363,7 @@ const HOLD_DEPS={
   'balance.offset':['balance.targetMode'],'balance.exitLoad':['balance.targetMode'],
   ...Object.fromEntries(['ofsCamberF','ofsCamberR','ofsToeF','ofsToeR','ofsCaster','camberF','camberR','toeF','toeR','caster']
     .map(k=>['align.'+k,['align.mode']])),
-  ...Object.fromEntries(['basic','roll','share','manF','manR'].map(k=>['arb.'+k,['arb.mode']])),
+  ...Object.fromEntries(['auto','basic','roll','share','manF','manR'].map(k=>['arb.'+k,['arb.mode']])),
   ...Object.fromEntries(['splitDir','neutralMethod','springShare','bias'].map(k=>['arb.'+k,['arb.balMode']])),
   'ride.stiffness':['ride.stiffMode','ride.ref'],
   'ride.targetSpeed':['ride.hzMode'],'ride.hzMult':['ride.hzMode'],'ride.hzMan':['ride.hzMode'],
@@ -10447,7 +10452,7 @@ const TUTORIALS={
      bng:'CHASSIS holds Layout, Weight and Front Weight Bias for this configuration, tyre sizes and CG Height Source (RIDE HEIGHT or MANUAL). BUILD\'s Build Type (STREET / TRACK / DRIFT / RALLY / OFFROAD / DRAG) sets the car\'s intended use: it steers the diff\'s automatic locks, brake balance and alignment.',
      glossary:['cg-source','build-type']},
     {title:'ARB Stiffness & Balance Mode',
-     focus:['arb'],spot:['arb.mode','arb.basic','arb.roll','arb.share','arb.manF','arb.manR','arb.balMode','arb.neutralMethod'],
+     focus:['arb'],spot:['arb.mode','arb.auto','arb.basic','arb.roll','arb.share','arb.manF','arb.manR','arb.balMode','arb.neutralMethod'],
      body:'Stiffness Mode sets the total bar stiffness: AUTO, BASIC, ROLL °, SHARE % or MAN (front and rear typed directly, which hides Balance Mode and ARB Bias). Balance Mode splits it front to rear: WEIGHT follows the weight split; NEUTRAL works from the springs, by CANCEL or EQUAL ROLL.',
      glossary:['stiffness-mode','balance-mode','bal-neutral']},
     {title:'ARB Bias',
@@ -10815,9 +10820,10 @@ const GLOSSARY=[
     {id:'natural-balance',term:'Natural Balance (Natural Mech Balance)',tier:'beginner',short:'Natural balance',def:"The Mech Balance a car shows on equal front/rear ride frequency with the ARBs backed off: the chassis's own lean, and the baseline for everything else. Unmeasured, the app predicts it at 2.2 Hz springs from track widths, corner masses and tyres. A MEASURE NAT BAL reading, taken at your chosen Hz, replaces that.\n\nTo measure, open STEP 1 · NAT BAL SETUP in Tune Check's MEASURE tab. Set the listed springs for Measure Hz (1.0–3.5, default 2.20; softer pins it more precisely), with ARBs at 1. Then type the Mech Balance shown (0.30–0.90). It saves with its Hz, and CLEAR returns to the prediction. It turns RE-MEASURE once chassis edits move the prediction by 0.01 or more. A reading shifts the Handling Balance bar's CHAS contributor.\n\n[INT] VISUALS marks it as the NAT tick.\n\n[PRO] It is the Balance Guide's NATURAL row and anchors NATURAL target mode and CHASSIS balance mode; GRIP BIAS is read there. A reading hides the track widths; wheelbase stays.",see:['mech-balance','balance-slider','arb-scale','bal-chassis','balance-guide']},
   ]},
   {group:'ARB Modes',terms:[
-    {id:'stiffness-mode',term:'Stiffness Mode',tier:'intermediate',def:"Stiffness Mode sets how much total anti-roll bar stiffness the solver hands out, before Balance Mode splits it front to rear. AUTO sizes the bars from how far the car would roll on its springs alone at 1g: about 7% ARB share per degree, kept between 5% and 50% of total roll stiffness, so a taller CG, a narrower track or softer springs get more bar. Weight alone does not change it, since spring rates already scale with corner mass. BASIC sets an overall level, SHARE % a fixed fraction of roll stiffness, ROLL ° a target body roll. Switching modes starts the new control from the car as it stands, so the bars do not jump.\n\nMAN takes front and rear values directly and bypasses the budget and the split, which is why Balance Mode and ARB Bias are hidden while it is on. It takes clicks up to the game mode's limit (65 in Horizon, 40 in Motorsport); in BeamNG it takes the anti-roll spring rate in N/m with no ceiling, stored as roll stiffness, so a track-width or ARB Motion Ratio change moves the number shown.",see:['balance-mode','arb-share','target-roll','arb-basic','arb-motion-ratio']},
+    {id:'stiffness-mode',term:'Stiffness Mode',tier:'intermediate',def:"Stiffness Mode sets how much total anti-roll bar stiffness the solver hands out, before Balance Mode splits it front to rear. AUTO aims the bars at a roll target taken from the chassis: its natural roll, the roll it would have on equal 2.5 Hz springs and no bars, blended half-and-half with the roll your springs alone give. Stiffer springs get softer bars, softer springs stiffer ones, up to half the total roll stiffness, and a taller CG or a narrower track get more bar. AUTO Offset moves the target. A Mech Balance Target can still raise the bars past it. BASIC sets an overall level, SHARE % a fixed fraction of roll stiffness, ROLL ° a target body roll. Switching modes starts the new control from the car as it stands, so the bars do not jump.\n\nMAN takes front and rear values directly and bypasses the budget and the split, which is why Balance Mode and ARB Bias are hidden while it is on. It takes clicks up to the game mode's limit (65 in Horizon, 40 in Motorsport); in BeamNG it takes the anti-roll spring rate in N/m with no ceiling, stored as roll stiffness, so a track-width or ARB Motion Ratio change moves the number shown.",see:['balance-mode','auto-offset','arb-share','target-roll','arb-basic','arb-motion-ratio']},
     {id:'arb-basic',term:'ARB Stiffness (BASIC)',tier:'intermediate',short:'ARB Stiffness',def:"ARB Stiffness is the overall anti-roll bar level set directly in Stiffness Mode BASIC: roughly 1 click at 0% up to the game mode's click limit at 100%, per axle at an even front/rear split. It defaults to 50%; switching into BASIC starts it near the level of the bars already on the car. Unlike SHARE %, it does not scale with spring rate, so moving the springs leaves the level alone. Balance Mode still splits it, and unequal track widths keep the clicks per side off the exact percentage.\n\nBeamNG has no click ceiling to scale against, so BASIC is not offered there and a BASIC tune falls back to AUTO.\n\n[PRO] When MECH or CO-SOLVE cannot reach the Mech Balance Target under BASIC, raising ARB Stiffness gives the bars a larger budget to split.",see:['stiffness-mode','arb-share','arb']},
     {id:'arb-share',term:'ARB Share (SHARE %)',tier:'intermediate',short:'ARB Share',def:"ARB Share is the fraction of total roll stiffness the anti-roll bars supply, set directly in Stiffness Mode SHARE %. 0% leaves all roll resistance to the springs; 20–30% is typical for a sport setup. The slider runs 0–80% (default 15%), and switching into SHARE % starts it at the car's current share. Higher means stiffer bars relative to the springs and more abrupt load transfer. Because the bar budget is a share of the total, stiffening the springs stiffens the bars with them, unlike BASIC.\n\n[PRO] When MECH or CO-SOLVE cannot reach the Mech Balance Target under SHARE %, raising the share gives the bars a larger budget to split.",see:['stiffness-mode','roll-stiffness','arb-basic']},
+    {id:'auto-offset',term:'AUTO Offset',tier:'intermediate',def:"AUTO Offset moves the roll target Stiffness Mode AUTO aims the bars at. That target starts from the chassis's natural roll, the roll it would have on equal 2.5 Hz springs and no bars, and meets your springs halfway: the roll they alone would give pulls it half the way, and the bars make up the rest. So stiffer springs get softer bars and softer springs stiffer ones, while the bars carry up to half the roll stiffness. 0% (the default) is that blend as it stands; negative means less roll and more bar, positive more roll and less bar, from −50% to +50%. Springs at the natural (2.5 Hz) or stiffer leave AUTO no bar at 0%, so the bars rest on their floor until the offset goes negative. The line under the slider shows the target roll beside the natural. Switching into AUTO starts the offset at the bars already on the car. Neither the 2.5 Hz reference nor the 0% default has been checked in game yet.\n\n[PRO] Under MECH or CO-SOLVE a Mech Balance Target can need more bar than the offset gives. The bars then grow to reach it, and the line reads 'held by Balance Target': moving the offset toward less bar changes nothing until the target needs less.",see:['stiffness-mode','target-roll','arb-share']},
     {id:'target-roll',term:'Target Roll Angle (ROLL °)',tier:'intermediate',short:'Target Roll Angle',def:"Target Roll Angle is the body roll, in degrees at 1g of cornering, that Stiffness Mode ROLL ° solves the anti-roll bars to allow. Low values around 0.5–1° mean stiff bars and flat cornering; high values around 3–5° mean soft bars that let the suspension articulate over rough ground. It runs 0.3–5.0° in 0.01° steps, and switching into ROLL ° starts it at the car's current roll.\n\nThe bars only add to what the springs give. If the springs alone already roll less than the target, the bars cannot loosen it further; if the bars reach the game's click ceiling first, the car rolls more than asked. Either way the ANTI-ROLL BARS card reports the roll achieved and which way to move the springs.\n\n[PRO] When MECH or CO-SOLVE cannot reach the Mech Balance Target under ROLL °, a lower Target Roll Angle gives the bars a larger budget to split.",see:['stiffness-mode','roll-stiffness']},
     {id:'balance-mode',term:'Balance Mode',tier:'intermediate',def:"Balance Mode sets how the anti-roll bar stiffness from Stiffness Mode is split front to rear — the lever that moves handling balance most directly. WEIGHT follows the car's weight distribution. NEUTRAL works from the springs instead: CANCEL solves the bars to cancel the springs' effect on the balance bar, EQUAL ROLL splits them in the springs' own proportion. ARB Bias then nudges either split. Balance Mode is hidden while Stiffness Mode is MAN, since MAN sets both bars directly.\n\n[PRO] CHASSIS is WEIGHT anchored on the car's natural mech balance instead of raw weight %. MECH solves the bar split alone to hit the Mech Balance Target; CO-SOLVE moves rear spring Hz and the bar split together toward it and hides RIDE BALANCE, since it solves rear Hz itself. MECH and CO-SOLVE set the split themselves, so ARB Bias is not shown. A target the car cannot reach within the game's limits is flagged.",see:['bal-weight','bal-neutral','bal-chassis','bal-mech','bal-cosolve','arb-bias']},
     {id:'bal-weight',term:'WEIGHT (Balance Mode)',tier:'intermediate',def:"WEIGHT splits the anti-roll bars by the car's raw weight distribution. With the default SAME split direction the front bar's share matches the front weight %, so a front-heavy car gets a front-heavy split that reinforces its natural tendency; OPPOSITE mirrors it. ARB Bias moves the split up to 20 points either way at its ends, and the result stays between 20% and 80% front. It is the default, the mode Beginner always runs, and the right choice before you have entered real geometry or measured anything in-game.\n\nWEIGHT does not look at the springs, so a stiffer rear spring still shifts the balance on top of whatever the bars do. NEUTRAL is the mode that accounts for them.",see:['balance-mode','split-direction','arb-bias','bal-neutral']},
@@ -10968,6 +10974,7 @@ const GLOSSARY_SUM={
   'stiffness-mode':"How much total anti-roll bar stiffness the solver hands out, before Balance Mode splits it.",
   'arb-basic':"Stiffness Mode BASIC: one overall anti-roll bar level, 0–100%, set directly.",
   'arb-share':"Stiffness Mode SHARE %: the fraction of total roll stiffness the bars supply.",
+  'auto-offset':"Stiffness Mode AUTO: moves the roll target from the chassis's natural roll.",
   'target-roll':"Stiffness Mode ROLL °: the body roll at 1 g that the bars are solved to allow.",
   'balance-mode':"How the anti-roll bar stiffness is split front to rear, the most direct handling-balance lever.",
   'bal-weight':"Splits the bars by the car's weight distribution; ARB Bias moves it from there.",
@@ -13095,7 +13102,8 @@ function App(){
   const arbView=(()=>{
     const man=physics.arbMode==='man',bal=physics.arbBalMode;
     const target=feEffective.arbBalTarget,opp=physics.arbSplitOpposite?' OPP':'';
-    const stiff={auto:'AUTO',basic:`BASIC ${Math.round(physics.arbBasicMan)}%`,roll:`ROLL ${tune.rollTarget.toFixed(2)}°`,
+    const autoOfs=Math.round(physics.arbAutoOffset??0),autoTxt=autoOfs?` ${autoOfs>0?'+':''}${autoOfs}%`:'';
+    const stiff={auto:`AUTO${autoTxt}`,basic:`BASIC ${Math.round(physics.arbBasicMan)}%`,roll:`ROLL ${tune.rollTarget.toFixed(2)}°`,
       share:`SHARE ${Math.round(physics.arbShareMan)}%`,man:'MAN'}[physics.arbMode]??'AUTO';
     const balName=man?null:{weight:`WEIGHT${opp}`,chassis:`CHASSIS${opp}`,
       neutral:physics.arbNeutralEqual?'NEUTRAL EQUAL ROLL':'NEUTRAL CANCEL',
@@ -13103,7 +13111,7 @@ function App(){
     const header=[stiff,balName,`${tune.rollDeg.toFixed(2)}°`].filter(Boolean).join(' · ');
     // The Forza card's header, the same facts in words: BeamNG's suspension mode line keeps `header`.
     const oppTxt=physics.arbSplitOpposite?', reversed':'';
-    const head=[{auto:'AUTO stiffness',basic:`BASIC ${Math.round(physics.arbBasicMan)}% stiffness`,
+    const head=[{auto:`AUTO stiffness${autoTxt}`,basic:`BASIC ${Math.round(physics.arbBasicMan)}% stiffness`,
         roll:`ROLL target ${tune.rollTarget.toFixed(2)}°`,share:`bars ${Math.round(physics.arbShareMan)}% of roll stiffness`,
         man:'MANUAL bars'}[physics.arbMode]??'AUTO stiffness',
       man?null:{weight:`split by WEIGHT${oppTxt}`,chassis:`split by CHASSIS${oppTxt}`,
@@ -15685,12 +15693,12 @@ function App(){
               <Hint text={`Total ARB stiffness. AUTO: from the car's roll tendency.${physMode?'':' BASIC: a direct level.'} ROLL °: a target roll angle. SHARE %: a fraction of roll stiffness. MAN: ${physMode?'rates in N/m':'clicks'} entered directly, so Balance Mode hides.`} term="stiffness-mode"/></span>
               <OptionSeg label="Stiffness Mode">
                 <button data-opt="auto" className={`tog${arbMode==='auto'?' on':''}`}
-                  onClick={()=>pFe('arbMode')('auto')}>AUTO</button>
+                  onClick={()=>seedSwitch('arb.auto',arbMode==='auto')}>AUTO</button>
                 {/* BASIC maps 0–100% onto 1..lim.arb clicks, so it is meaningless without a
                     ceiling. Hidden rather than given an invented physical range — AUTO, ROLL °
                     and SHARE % all still work unchanged. Switching into a physical mode while
                     BASIC is selected falls back to AUTO below. */}
-                {/* BASIC, ROLL ° and SHARE % open on the bar budget the tune is solving on now
+                {/* AUTO, BASIC, ROLL ° and SHARE % open on the bar budget the tune is solving on now
                     (switchSeed), at the fewest decimals that keep every printed click. */}
                 {!physMode&&<button data-opt="basic" className={`tog${arbMode==='basic'?' on':''}`}
                   onClick={()=>seedSwitch('arb.basic',arbMode==='basic')}>BASIC</button>}
@@ -15706,6 +15714,19 @@ function App(){
                   }}>MAN</button>
               </OptionSeg>
             </div></Hide>
+            {arbMode==='auto'&&
+              <Hide id="arb.auto"><Field label="AUTO Offset" value={fe.arbAutoOffset??0} onChange={pFe('arbAutoOffset')}
+                min={AUTO_OFFSET_MIN} max={AUTO_OFFSET_MAX} step={1} unit="%"
+                hint="Moves AUTO's roll target, the chassis's natural roll (equal 2.5 Hz springs, no bars) blended half-and-half with your springs' own. Negative = less roll, more bar; positive = more roll, less bar. Stiffer springs get softer bars either way." hintTerm="auto-offset"/>
+                {(()=>{
+                  // AUTO's own target (its budget before any Balance Target growth) beside the chassis's natural.
+                  const rm=rollMomentOf(ch),deg=180/Math.PI,rsSp=tune.rsSpF+tune.rsSpR;
+                  const tgt=rsSp+(tune.arbAutoBudget??0)>0?rm/(rsSp+(tune.arbAutoBudget??0))*deg:0,nat=rm/autoNatRs(ch)*deg;
+                  return <div style={{fontSize:10,color:T_MUTED,marginTop:-6,marginBottom:10,fontFamily:VIS_MONO}}>
+                    target {tgt.toFixed(2)}°/g · natural {nat.toFixed(2)}°
+                    {tune.arbAutoHeld&&<span style={{color:C_WARN}}> · held by Balance Target</span>}
+                  </div>;
+                })()}</Hide>}
             {arbMode==='basic'&&!physMode&&
               <Hide id="arb.basic"><Field label="ARB Stiffness" value={fe.arbBasicMan??50} onChange={pFe('arbBasicMan')}
                 min={0} max={100} step={1} unit="%"

@@ -650,13 +650,18 @@ model is the point of INDEPENDENT, so it stays.
 ## Limitation — a few mode switches still move the tune
 
 A mode button seeds its control at the value the car is on, and `switchSeed` keeps the fewest
-decimals that leave every printed click and lb/in where it was (`tests.js` runs ARB BASIC /
+decimals that leave every printed click and lb/in where it was (`tests.js` runs ARB AUTO / BASIC /
 ROLL ° / SHARE %, Rebound Mode and Ride Balance MULTIPLIER / INDEPENDENT across games, balance
 modes and ride references). These cases move anyway, by construction:
 
 - **A seed past its slider's range.** ROLL ° 0.3–5.0°, SHARE % 0–80%, BASIC 0–100% (bars at their
-  1-click floor sit below BASIC's 0%), Settle Target 0.10–1.50s: the seed clamps, and the solve
-  follows the clamped value.
+  1-click floor sit below BASIC's 0%), AUTO Offset ±50%, Settle Target 0.10–1.50s: the seed clamps,
+  and the solve follows the clamped value. AUTO also caps the bars at half the roll stiffness, so
+  a switch into AUTO from bars carrying more than that has no offset to hold them.
+- **Into AUTO under a Balance Target AUTO's budget can't reach.** A target under MECH, CO-SOLVE or
+  NEUTRAL CANCEL grows AUTO's budget and no other mode's (`autoReachBudget`), so a switch into AUTO
+  from bars short of the target lands on the grown budget, and the offset line reads 'held by
+  Balance Target'.
 - **SETTLE TIME from a rebound ζ above 100%.** A settle time names two ζ roots and the back-solve
   takes the underdamped one, clamped at 100%; see the Settle Target row in
   [SLIDERS.md](SLIDERS.md).
