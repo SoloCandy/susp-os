@@ -220,7 +220,6 @@ one offset can make the new curve meet the old at only one of them: of the 600 c
 further, because that solve jumps between spring solutions as its inputs change, before this
 change too: on the default car the old app's rear spring went 218 → 50 lb/in between 1.755 and
 1.76 Hz. There is no offset to land on there; the conversion takes the one whose share is closest.
-An offset past the slider's ±50 clamps, and the bars move.
 
 Loading only the ARB part of an old AUTO code onto a different car keeps the sender's offset, not
 the bars old AUTO would have given on the reader's car, the same limit the LANDING conversion has.
@@ -655,7 +654,7 @@ ROLL ° / SHARE %, Rebound Mode and Ride Balance MULTIPLIER / INDEPENDENT across
 modes and ride references). These cases move anyway, by construction:
 
 - **A seed past its slider's range.** ROLL ° 0.3–5.0°, SHARE % 0–80%, BASIC 0–100% (bars at their
-  1-click floor sit below BASIC's 0%), AUTO Offset ±50%, Settle Target 0.10–1.50s: the seed clamps,
+  1-click floor sit below BASIC's 0%), AUTO Offset −75…+50%, Settle Target 0.10–1.50s: the seed clamps,
   and the solve follows the clamped value. AUTO also caps the bars at half the roll stiffness, so
   a switch into AUTO from bars carrying more than that has no offset to hold them.
 - **Into AUTO under a Balance Target AUTO's budget can't reach.** A target under MECH, CO-SOLVE or

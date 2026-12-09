@@ -1115,7 +1115,7 @@ console.log('\nmirror vs app (reads index.html)');
     slice('const KG_TO_LB=', 'const arbRowMeta=') +
     '\nreturn{DEF_CH,DEF_FE,DEF_DR,KG_TO_LB,LB_IN_TO_NM,MPH_TO_MS,DAMPING_CALIBRATION,GAME_LIMITS,' +
     'TIRE_LOAD_SENS,MECH_BAL_GAIN,WIDTH_GRIP_EXP,MECH_BALANCE_TARGET,DIFF_BIAS_SCALE,DIFF_TYPE_SCALE,' +
-    'HZ_MIN,HZ_MAX,rollCenterHeight,cornerMasses,mechBalanceLLT,balanceFromRsBal,rollMomentOf,autoNatRs,autoArbShare,autoOffsetFor,legacyAutoShare,clampAutoOffset,' +
+    'HZ_MIN,HZ_MAX,rollCenterHeight,cornerMasses,mechBalanceLLT,balanceFromRsBal,rollMomentOf,autoNatRs,autoArbShare,autoOffsetFor,legacyAutoShare,clampAutoOffset,AUTO_OFFSET_MIN,AUTO_OFFSET_MAX,' +
     'TIRE_MECH_SCALE,TYRE_HZ,TYRE_REF_MASS,NAT_BAL_REF_HZ,NAT_BAL_PROBE_HZ,ARB_RS_SCALE,arbScaleOf,isPhysical,tireCorrOf,axleRollStiffness,' +
     'tyreRollStiffness,inSeries,displayRsBalance,natGeomOf,measuredNatBalOf,natOffsetOf,natRsOf,natDisplayModelOf,natDisplayOf,' +
     'resolveArbBalTarget,computeDiff,computeAlignment,rsToHz,hzToRs,flatRideRearHz,solveSpring,' +
@@ -1613,8 +1613,8 @@ console.log('\nmirror vs app (reads index.html)');
       }
       assertEq('legacyAutoShare keeps the 7%/° curve',
         [0.5, 1, 10].map(d => A.legacyAutoShare(d)).join(','), '0.05,0.07,0.5');
-      assertEq('clampAutoOffset: ±50, missing → 0',
-        [A.clampAutoOffset(80), A.clampAutoOffset(-80), A.clampAutoOffset(undefined), A.clampAutoOffset(NaN), A.clampAutoOffset(-12.5)].join(','), '50,-50,0,0,-12.5');
+      assertEq('clampAutoOffset: −75…+50, missing → 0',
+        [A.clampAutoOffset(80), A.clampAutoOffset(-80), A.clampAutoOffset(undefined), A.clampAutoOffset(NaN), A.clampAutoOffset(-12.5)].join(','), '50,-75,0,0,-12.5');
     }
     // AUTO in the solvers: computeTune's own budget (arbAutoBudget, before Balance Target growth)
     // comes from autoArbShare and the offset, and growth is flagged (arbAutoHeld).
@@ -1643,7 +1643,7 @@ console.log('\nmirror vs app (reads index.html)');
     // INDEPENDENT under MECH on both.
     {
       const su = A.springUnit('lbin');
-      const RANGE = { 'arb.auto': [-50, 50], 'arb.roll': [0.3, 5], 'arb.share': [0, 80], 'arb.basic': [0, 100], 'damp.settle': [0.1, 1.5], 'damp.zeta': [10, 200], 'hz.independent': [-Infinity, Infinity] };
+      const RANGE = { 'arb.auto': [A.AUTO_OFFSET_MIN, A.AUTO_OFFSET_MAX], 'arb.roll': [0.3, 5], 'arb.share': [0, 80], 'arb.basic': [0, 100], 'damp.settle': [0.1, 1.5], 'damp.zeta': [10, 200], 'hz.independent': [-Infinity, Infinity] };
       const bad = [], pinnedOnly = [], long = [];
       const ran = {}, dps = [];
       for (const game of ['horizon', 'motorsport', 'beamng'])

@@ -108,7 +108,8 @@ Default car (`DEF_CH`), equal springs, bars' share of roll stiffness:
 
 ## Controls
 
-- **AUTO offset %** (`fe.arbAutoOffset`), −50 to +50, step 1, shown under AUTO wherever the
+- **AUTO offset %** (`fe.arbAutoOffset`), −75 to +50, step 1 (−50 to +50 as first designed; widened at
+  review so old AUTO on the stiffest springs still converts), shown under AUTO wherever the
   other ARB Stiffness sliders show (INT, PRO). BEG uses AUTO at the default offset.
   Negative = less roll than the target = more bar.
 - Default: **0 %** (owner's decision): the chassis's natural roll, as the Balance Target
@@ -140,7 +141,8 @@ called by the conversion.
 - **MECH and CO-SOLVE** solve springs and bars together. At the converted offset, the new
   share equals the old share at the old springs, so the old solution is still a solution.
   Tests prove it (below).
-- **Clamps.** An offset outside ±50 % clamps and the bars move; old AUTO at its 50 % cap
+- **Clamps.** An offset outside the range clamps and the bars move (the range reaches every old
+  AUTO tune within the app's limits); old AUTO at its 50 % cap
   converts to the offset giving exactly 50 %. Bars at the floor have many valid offsets;
   take the one that puts the share at exactly 0.
 - **Partial loads.** Loading the ARB part of an old code onto a different car keeps the
@@ -194,7 +196,7 @@ intentionally-retained legacy), TUTORIALS if a step names AUTO's behaviour.
 ## Calls made by Claude (owner to check)
 
 - Reference frequency 2.5 Hz, its own constant (`AUTO_ROLL_REF_HZ`), not `NAT_BAL_REF_HZ`.
-- Offset as % of natural roll, range ±50 %, step 1.
+- Offset as % of natural roll, range −75…+50 % (±50 % before review), step 1.
 - 50 % share cap, 0 % floor.
 - Codec version bump to 4 instead of a new enum value.
 - Field id 125; `FE_SCHEMA` 3.

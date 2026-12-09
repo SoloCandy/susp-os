@@ -17,7 +17,7 @@ AUTO used to give the bars 7% of the roll stiffness per degree the springs alone
 kept between 5% and 50%: a vague rule with nothing to turn. On the default car that was 7–20% from
 3 Hz down to 1.75 Hz. It now aims at a roll target anchored to the chassis: its natural roll (equal
 2.5 Hz springs, no bars, 1.39°/g on the default car) met halfway by the springs' own, moved by the
-new **AUTO Offset** (−50…+50%, default 0). Stiffer springs get softer bars and softer springs
+new **AUTO Offset** (−75…+50%, default 0). Stiffer springs get softer bars and softer springs
 stiffer ones, the bars capped at half the roll stiffness. At 0% the default car gets 30/20/12/0/0%
 at 1.75/2.0/2.2/2.5/3.0 Hz, so tunes near or above 2.5 Hz carry much less bar than before; STREET's
 bars halve ([PRESETS.md](PRESETS.md)). Neither the reference nor the default is calibrated in game

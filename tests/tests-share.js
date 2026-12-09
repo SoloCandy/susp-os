@@ -47,7 +47,7 @@ const M = new Function(
   'computeAlignment,alignOut,alignOfsFrom,alignDrOut,ALIGN_KEYS,ALIGN_GAME,ALIGN_OFS_RANGE,' +
   'migrateLegacyAl,alignBeyondReach,alignFieldsOf,alignReachText,alignInGame,migrateToeSign,' +
   'alignBalanceOf,ALIGN_BAL_TOE,ALIGN_BAL_CAMBER,balWord,PHASE_NEUTRAL,PHASE_STRONG,PTS_NEUTRAL,PTS_STRONG,migrateRideHeights,RH_SCHEMA,CODEC_VERSION,repairCh,' +
-  'legacyLandingPct,legacyAutoOffset,migrateFeTargets,FE_SCHEMA,repairFe,storedCh,solveTune,resolveFeEffective,printedTuneKey,springUnit,bottomGStep,rsToHz,feelToPhysics,landingRef,landingBumpZeta};'
+  'legacyLandingPct,legacyAutoOffset,legacyAutoShare,autoArbShare,rollMomentOf,AUTO_OFFSET_MIN,AUTO_OFFSET_MAX,HZ_MAX,migrateFeTargets,FE_SCHEMA,repairFe,storedCh,solveTune,resolveFeEffective,printedTuneKey,springUnit,bottomGStep,rsToHz,feelToPhysics,landingRef,landingBumpZeta};'
 )();
 
 let pass = 0, fail = 0;
@@ -890,14 +890,14 @@ section('ARB AUTO: old codes and stored records print as before');
 {
   // tests/fixtures/auto-golden.json: the tunes old AUTO (7 %/° of spring roll) printed, made from the
   // app before the redesign (tests/fixtures/make-auto-golden.js). Each converts to the AUTO offset
-  // that prints the same (legacyAutoOffset); only one sitting on the slider's ±50 stop may move.
+  // that prints the same (legacyAutoOffset); only one sitting on a stop of the slider (AUTO_OFFSET_MIN…MAX) may move.
   const AUTO_GOLDEN = require('./fixtures/auto-golden.json');
   const keyOfFe = (ch0, fe0, dr0) => {
     const ch = { ...M.DEF_CH, ...ch0 }, dr = { ...M.DEF_DR, ...dr0 }, fe = { ...M.DEF_FE, ...fe0 };
     const tune = M.solveTune(ch, M.resolveFeEffective(ch, fe, dr.buildType, null), fe.gameMode, dr.buildType, null).tune;
     return M.printedTuneKey(ch, tune, fe.gameMode, fe.gameMode === 'beamng' ? null : M.springUnit('lbin'));
   };
-  const onStop = fe => Math.abs(fe.arbAutoOffset) === 50;
+  const onStop = fe => fe.arbAutoOffset === M.AUTO_OFFSET_MIN || fe.arbAutoOffset === M.AUTO_OFFSET_MAX;
   // Where the springs depend on the share (Rear Hz MECH, CO-SOLVE) the solver reads it at two spring
   // pairs (the rear solve's and the final one), and the two curves can only agree at one: the tune
   // may move by one display step. NEUTRAL CANCEL on Rear Hz MECH is excluded: that solve jumps between
@@ -946,6 +946,26 @@ section('ARB AUTO: old codes and stored records print as before');
     }
     assert(bad.length === 0, `${bad.length} moved: ` + bad.slice(0, 8).join(' / '));
   });
+  // The golden grid stops short of the stiffest springs, where old AUTO's 5 % floor needs the most
+  // negative offset: (1 − s)·√(rsNat/rsSp) − 1 is lowest at HZ_MAX on a tall, narrow chassis. Every
+  // one of those must convert inside the slider's range, to the offset whose share is old AUTO's.
+  t('old AUTO on the stiffest springs converts inside the offset range, on any chassis', () => {
+    const CHS = [{}, { cgHeight: 1.5, trackF: 1.0, trackR: 1.0 }, { frontBias: 30, cgHeight: 1.5, trackF: 1.0, trackR: 1.0 },
+      { frontBias: 70, cgHeight: 1.5, trackF: 1.0, trackR: 1.0 }, { cgHeight: 0.2, trackF: 2.6, trackR: 2.6 }];
+    const FES = [{}, { rearHzMode: 'independent', rearHzMan: M.HZ_MAX }];
+    const bad = [];
+    for (const chO of CHS) for (const feO of FES) for (const gameMode of ['horizon', 'beamng'])
+      for (const hz of [3.5, 4.5, 5.0, M.HZ_MAX]) {
+        const ch = { ...M.DEF_CH, ...chO }, fe = { ...M.DEF_FE, ...feO, gameMode, rideStiffness: hz };
+        const o = M.legacyAutoOffset(ch, fe, M.DEF_DR);
+        const { tune } = M.solveTune(ch, M.resolveFeEffective(ch, { ...fe, arbAutoOffset: o }, M.DEF_DR.buildType, null), gameMode, M.DEF_DR.buildType, null);
+        const rsSp = tune.rsSpF + tune.rsSpR;
+        const want = M.legacyAutoShare(M.rollMomentOf(ch) / rsSp * 180 / Math.PI), got = M.autoArbShare(ch, rsSp, o);
+        if (!(o > M.AUTO_OFFSET_MIN) || Math.abs(got - want) > 1e-6)
+          bad.push(`${JSON.stringify(chO)} ${JSON.stringify(feO)} ${gameMode} ${hz} Hz: offset ${o}, share ${got.toFixed(4)} want ${want.toFixed(4)}`);
+      }
+    assert(bad.length === 0, `${bad.length} off:\n       ` + bad.slice(0, 8).join('\n       '));
+  });
   t('codec v4 round-trips arbAutoOffset', () => {
     assert(M.CODEC_VERSION === 4, `CODEC_VERSION ${M.CODEC_VERSION}`);
     const code = M.encodeTune(M.DEF_CH, { ...M.DEF_FE, arbAutoOffset: -12.345678 }, M.DEF_DR, 'pro');
@@ -978,10 +998,10 @@ section('ARB AUTO: old codes and stored records print as before');
 }
 
 section('ARB AUTO offset: sanitizeTune');
-t('sanitizeTune clamps arbAutoOffset to ±50, missing → 0', () => {
+t('sanitizeTune clamps arbAutoOffset to AUTO_OFFSET_MIN…MAX, missing → 0', () => {
   const at = v => M.sanitizeTune({ ch: M.DEF_CH, fe: { ...M.DEF_FE, arbAutoOffset: v }, dr: M.DEF_DR }).fe.arbAutoOffset;
   const got = [at(80), at(-80), at(undefined), at(-12.5)].join(',');
-  assert(got === '50,-50,0,-12.5', got);
+  assert(got === `${M.AUTO_OFFSET_MAX},${M.AUTO_OFFSET_MIN},0,-12.5`, got);
 });
 
 section('static travel model: old codes print as before');

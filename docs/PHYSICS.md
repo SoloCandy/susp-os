@@ -1307,7 +1307,9 @@ budget too small to cancel shows, SHARE 0% included.
 ## ARB AUTO: natural roll
 
 ARB Stiffness Mode AUTO sizes the bar budget from a roll target anchored to the chassis, and the
-slider `fe.arbAutoOffset` (−50…+50 %, default 0) moves it. The chassis's **natural roll stiffness**
+slider `fe.arbAutoOffset` (−75…+50 %, default 0) moves it. The range reaches further down than up so
+that every old AUTO tune converts (`legacyAutoOffset`): old AUTO's 5 % floor on the stiffest springs
+(`HZ_MAX`, the tallest CG on the narrowest track) needs about −62 %. The chassis's **natural roll stiffness**
 is the roll stiffness of equal `AUTO_ROLL_REF_HZ` springs and no bars, the way natural balance is
 defined:
 

@@ -53,9 +53,10 @@ and before version 4 it would solve AUTO's bars on the old 7 %/° curve.
   conversions above: `legacyAutoOffset` finds the offset at which the new share equals the
   old one at the springs the tune solves to, and the code prints the tune it always did.
   Only when the code carries its `fe` (a chassis-only code stays a pure decode), and only on
-  AUTO (`arbMode` after `sanitizeTune`). Three limits, in [KNOWN_ISSUES.md](KNOWN_ISSUES.md):
+  AUTO (`arbMode` after `sanitizeTune`). Two limits, in [KNOWN_ISSUES.md](KNOWN_ISSUES.md):
   where the springs depend on the share (Rear Hz MECH, CO-SOLVE) the tune can move by one
-  display step; NEUTRAL CANCEL on Rear Hz MECH can move further; an offset past ±50 clamps.
+  display step; NEUTRAL CANCEL on Rear Hz MECH can move further. The offset's range reaches
+  every old AUTO tune the app's spring and chassis limits allow (about −62 % at worst).
   Loading only the ARB part onto a different car keeps the sender's offset.
 
 Bump the version only when a field's absence changes meaning; a new id or enum
@@ -184,7 +185,7 @@ value needs no bump (see "Extending an enum").
 | 122 | ch | measuredArbTyreHz | raw number — the tyre Hz a measured ARB scale was fitted on; absent/null = `TYRE_HZ`; see note |
 | 123 | fe | rideBottomG | raw number — BOTTOM G's target, bottom-out g from rest (`1 + rh/sag`); replaces retired 64, see Version |
 | 124 | fe | landingPct | raw number — BUMP MODE → LANDING's drop height, % of the RIDE REF. axle's ride height, caught within the travel left at rest; a target that re-solves bump ζ, see note. Whole percent from the slider, up to 5 decimals when seeded by switching into LANDING. Replaces retired 84, see Version |
-| 125 | fe | arbAutoOffset | raw number — ARB Stiffness AUTO's offset, % of the natural-roll target (−50…+50, step 1 from the slider). Up to 6 decimals when seeded by a mode switch or converted from an old AUTO code (v1–v3, see Version) |
+| 125 | fe | arbAutoOffset | raw number — ARB Stiffness AUTO's offset, % of the natural-roll target (−75…+50, step 1 from the slider). Up to 6 decimals when seeded by a mode switch or converted from an old AUTO code (v1–v3, see Version) |
 
 **Next available id: 126.**
 
