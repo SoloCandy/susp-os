@@ -45,12 +45,19 @@ the ratio shown is the one actually applied there.
 
 | # | Name | Build Type | Diff Type | Ride Stiffness | Rear Hz Mult | Damping Char | Notes |
 |---|---|---|---|---|---|---|---|
-| 1 | STREET | street | race | 2.20 Hz | 1.15× | CHARACTER ζ=30.3, bias 0 | Bump ratio 52, ARB AUTO. diffBiasExit −10 (GRIP-leaning on RWD/AWD), diffBiasEntry +10 (STABLE-leaning) |
+| 1 | STREET | street | race | 2.20 Hz | 1.15× | CHARACTER ζ=30.3, bias 0 | Bump ratio 52, ARB AUTO (offset 0). diffBiasExit −10 (GRIP-leaning on RWD/AWD), diffBiasEntry +10 (STABLE-leaning) |
 | 2 | TRACK | track | race | 2.50 Hz | 1.05× | CHARACTER ζ=36.6, bias −5 (FRONT) | Bump ratio 58, ARB ROLL @ 1.5°. diffBiasExit +5 (ROTATE-leaning on RWD/AWD), diffBiasEntry 0 (neutral) |
 | 3 | RALLY | rally | rally | 1.55 Hz | 1.05× | CHARACTER ζ=58, bias +5 (REAR) | Bump ratio 38, ARB SHARE @ 8%. diffBiasExit −5 (GRIP-leaning on RWD/AWD), diffBiasEntry −15 (LOOSE-leaning) |
 | 4 | DRIFT | drift | drift | 1.80 Hz | 1.30× | CHARACTER ζ=60, bias −18 (FRONT) | Bump ratio 40. diffBiasExit +22 (ROTATE-leaning on RWD/AWD), diffBiasEntry −18 (LOOSE-leaning), diffRearAccel 65, diffRearDecel 15 |
 | 5 | MOTORSPT | track | race | 3.20 Hz | 0.92× | CHARACTER ζ=45.8, bias −10 (FRONT) | Bump ratio 64, ARB ROLL @ 0.8°. diffBiasExit +10 (ROTATE-leaning on RWD/AWD), diffBiasEntry −5 (LOOSE-leaning) |
 | 6 | X COUNTRY | offroad | offroad | 0.90 Hz | 1.00× | CHARACTER ζ=40.7, bias −5 (FRONT) | Bump ratio 38, ARB SHARE @ 5% |
+
+> **STREET's bars halved when AUTO moved to the natural roll.** On the default car its 2.20 Hz
+> front and 1.15× rear sit just under AUTO's 2.5 Hz reference, so at offset 0 the bars carry
+> about 6% of the roll stiffness, not the 11% the old 7 %/° curve gave (Horizon 9.3 / 8.9 →
+> 4.4 / 4.3 clicks; BeamNG 10000 → 5000 N/m). Springs and dampers don't move. A saved STREET
+> tune keeps its old bars: it converts to the offset that prints them (about −6% on the default car). See
+> [PHYSICS.md](PHYSICS.md#arb-auto-natural-roll).
 
 > **STREET's diff type is `race`, not `sport`.** It was changed from `sport`
 > in `3960b38`, a commit whose message is entirely about surfacing the diff

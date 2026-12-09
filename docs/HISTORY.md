@@ -11,6 +11,28 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — ARB Stiffness AUTO aims at the chassis's natural roll, with an offset
+
+AUTO used to give the bars 7% of the roll stiffness per degree the springs alone would roll at 1 g,
+kept between 5% and 50%: a vague rule with nothing to turn. On the default car that was 7–20% from
+3 Hz down to 1.75 Hz. It now aims at a roll target anchored to the chassis: its natural roll (equal
+2.5 Hz springs, no bars, 1.39°/g on the default car) met halfway by the springs' own, moved by the
+new **AUTO Offset** (−50…+50%, default 0). Stiffer springs get softer bars and softer springs
+stiffer ones, the bars capped at half the roll stiffness. At 0% the default car gets 30/20/12/0/0%
+at 1.75/2.0/2.2/2.5/3.0 Hz, so tunes near or above 2.5 Hz carry much less bar than before; STREET's
+bars halve ([PRESETS.md](PRESETS.md)). Neither the reference nor the default is calibrated in game
+yet ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
+
+Old work keeps its bars: codec v4 adds id 125 `arbAutoOffset`, and a v1–v3 AUTO code, a stored
+record below fe schema 3 or an old garage entry converts on load to the offset that prints what it
+printed (`legacyAutoOffset`); the 7 %/° curve survives only for that (`legacyAutoShare`). Where the
+springs depend on the share (Rear Hz MECH, CO-SOLVE) a converted tune can move one display step,
+and NEUTRAL CANCEL on Rear Hz MECH further ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
+
+One fix came with it: a physical-mode zero bar budget (AUTO at a low share in BeamNG) skipped
+the Mech Balance Target growth the Forza modes got, so a target that needed bar left the bars at
+zero. AUTO now grows from a zero budget too, which matters more now that AUTO reaches zero.
+
 ## Changed — sidebar keys: Enter moves on, ↑/↓ step like the wheel, Escape puts back
 
 - **Enter** in a sidebar box committed and left focus nowhere. It now moves to the next box in
