@@ -427,15 +427,43 @@ const ARB_READ_HALF_STEP=0.005;
 // people learn to ignore.
 const ARB_FIT_MISFIT=0.0075;
 const rollCenterHeight=ch=>ch.cgHeight*0.20; // scales with CG height; ~0.09m for typical sports cars
-// ARB Stiffness Mode AUTO: the bars' fraction (0.05–0.50) of total roll stiffness, from the
-// roll angle the springs alone would give — 7% per degree. One definition for every solver
-// (feelToPhysics, resolveCoSolveSpringShare, computeTune) so the share each one assumes agrees.
 // One axle's spring roll stiffness (N·m/rad) from its ride frequency: wheel rate (2πf)²·m
 // across the track, k·t²/2. Not hzToRs, which is the legacy Ride Stiffness slider mapping.
 const axleRollStiffness=(hz,mass,track)=>Math.pow(hz*2*Math.PI,2)*mass*track*track/2;
 // Body roll moment at 1 g lateral (N·m): mass × sprung-CG height above the roll centre.
 const rollMomentOf=ch=>(ch.weight/KG_TO_LB)*9.81*(ch.cgHeight-rollCenterHeight(ch));
-const autoArbShare=springRollDeg=>Math.max(5,Math.min(50,springRollDeg*7))/100;
+// ARB Stiffness Mode AUTO before its natural-roll redesign: the bars' fraction (0.05–0.50) of total
+// roll stiffness, 7% per degree of the roll the springs alone would give. Uncalibrated round numbers.
+// No solver runs it any more: only legacyAutoOffset reads it, to convert an old code or saved tune to
+// the AUTO offset that prints the same. Intentionally retained (docs/CODE_MAP.md).
+const legacyAutoShare=springRollDeg=>Math.max(5,Math.min(50,springRollDeg*7))/100;
+// ARB Stiffness Mode AUTO: a roll target anchored to the chassis's natural roll. rsNat is the roll
+// stiffness of equal AUTO_ROLL_REF_HZ springs and no bars (mass cancels out of the roll it gives);
+// AUTO's total roll stiffness is rsNat^(1−k)·rsSp^k/(1+o), k = AUTO_FOLLOW, so half of a spring
+// change still reaches the roll and the bars take up the other half: stiffer springs, softer bars.
+// That holds while the bars carry under 1−k of the total, so the share is capped there
+// (AUTO_SHARE_MAX), the ceiling autoReachBudget also uses; at or below 0 the bars get no budget.
+// o is fe.arbAutoOffset in percent: negative = less roll than the target = more bar. The range reaches
+// further down than up: old AUTO's 5 % floor on the stiffest springs (HZ_MAX, a tall narrow chassis)
+// needs about −62 % to convert (legacyAutoOffset), and soft springs cap the share at 0.5 long before
+// +50 matters. One definition
+// for every solver (feelToPhysics, resolveCoSolveSpringShare, computeTune) so the share each one
+// assumes agrees. docs/PHYSICS.md "ARB AUTO: natural roll".
+const AUTO_ROLL_REF_HZ=2.5,AUTO_FOLLOW=0.5,AUTO_SHARE_MAX=0.5,AUTO_OFFSET_MIN=-75,AUTO_OFFSET_MAX=50;
+const clampAutoOffset=v=>Number.isFinite(v)?Math.max(AUTO_OFFSET_MIN,Math.min(AUTO_OFFSET_MAX,v)):0;
+const autoNatRs=ch=>{
+  const m=cornerMasses(ch);
+  return axleRollStiffness(AUTO_ROLL_REF_HZ,m.front,ch.trackF)+axleRollStiffness(AUTO_ROLL_REF_HZ,m.rear,ch.trackR);
+};
+const autoArbShare=(ch,rsSp,offsetPct)=>{
+  if(!(rsSp>0))return 0;
+  const s=1-(1+clampAutoOffset(offsetPct)/100)*Math.pow(rsSp/autoNatRs(ch),1-AUTO_FOLLOW);
+  return Math.max(0,Math.min(AUTO_SHARE_MAX,s));
+};
+// The offset (percent, unclamped) at which AUTO's total roll stiffness is rsSp + B: the inverse of
+// autoArbShare, for a mode-switch seed and for converting old AUTO (legacyAutoOffset).
+const autoOffsetFor=(ch,rsSp,B)=>rsSp+B>0&&rsSp>0
+  ?100*(Math.pow(autoNatRs(ch),1-AUTO_FOLLOW)*Math.pow(rsSp,AUTO_FOLLOW)/(rsSp+B)-1):0;
 // AUTO under a Balance Target split (MECH, CO-SOLVE): the natural-roll budget only reaches a narrow
 // band around where the springs alone put the balance, so grow it just past the smallest budget B
 // whose split reaches the target, capped at the springs' own roll stiffness (bars at most half the
@@ -2123,7 +2151,7 @@ const mechSpringSplit=(ch,fe,arbBalModeEarly,hzPairFor)=>{
   const shareOf=hz=>{
     const rsSp=axleRollStiffness(hz[0],m_m.front,ch.trackF)+axleRollStiffness(hz[1],m_m.rear,ch.trackR);
     if(arbMode==='share')return Math.max(0,Math.min(80,fe.arbShareMan??15))/100;
-    if(arbMode==='auto')return autoArbShare(rsSp>0?(rm/rsSp)*(180/Math.PI):5);
+    if(arbMode==='auto')return autoArbShare(ch,rsSp,fe.arbAutoOffset);
     const B=arbMode==='roll'?Math.max(0,rm/(Math.max(0.3,Math.min(5.0,fe.arbTargetRollMan??1.8))*(Math.PI/180))-rsSp)
       :arbMode==='basic'?(arbClickRsOf(ch,'F')+arbClickRsOf(ch,'R'))
         *(1+((limitsOf(fe.gameMode).arb??ARB_UTIL_REF)-1)*Math.max(0,Math.min(100,fe.arbBasicMan??50))/100)
@@ -2216,7 +2244,7 @@ const feelToPhysics=(ch,fe)=>{
     const csArbMode=fe.arbMode??'auto';
     const csOpts={arbBalTarget:clampBalTarget(fe.arbBalTarget??MECH_BALANCE_TARGET),arbMode:csArbMode,
       arbShareMan:Math.max(0,Math.min(80,fe.arbShareMan??15)),
-      arbBasicMan:Math.max(0,Math.min(100,fe.arbBasicMan??50)),
+      arbBasicMan:Math.max(0,Math.min(100,fe.arbBasicMan??50)),arbAutoOffset:clampAutoOffset(fe.arbAutoOffset),
       arbTargetRoll:csArbMode==='roll'?Math.max(0.3,Math.min(5.0,fe.arbTargetRollMan)):0,
       springShareAuto:fe.springShareAuto!==false,springShareManual:Math.max(0,Math.min(100,fe.springShare??50))};
     const want=frontHz;
@@ -2463,7 +2491,7 @@ const feelToPhysics=(ch,fe)=>{
   // set rearHzClamped spuriously. mechBalClamped covers coSolve limits instead.
   if(arbBalModeEarly==='coSolve') rearHzClamped=false;
   return{frontHz,rearHz,rearHzClamped,rearHzMode,rideRef:uiRideRef,reboundZeta,baseZeta,bumpZeta,zetaF,zetaR,bumpZetaF,bumpZetaR,dampingMode,
-    landingPct,landingDrop,dampBalMode,dampCharMode,dampingBias:fe.dampingBias??0,bumpBalMode,bumpDampingBias:fe.bumpDampingBias??0,bumpRatioVal,arbBalance,arbBias:fe.arbBias??0,arbTargetRoll,arbMode,arbShareMan,arbBasicMan,arbBalTarget,arbBalMode,arbSplitOpposite,arbNeutralEqual:!!fe.arbNeutralEqual,springShare,springShareAuto:fe.springShareAuto!==false,arbManF:fe.arbManF,arbManR:fe.arbManR};
+    landingPct,landingDrop,dampBalMode,dampCharMode,dampingBias:fe.dampingBias??0,bumpBalMode,bumpDampingBias:fe.bumpDampingBias??0,bumpRatioVal,arbBalance,arbBias:fe.arbBias??0,arbTargetRoll,arbMode,arbShareMan,arbBasicMan,arbAutoOffset:clampAutoOffset(fe.arbAutoOffset),arbBalTarget,arbBalMode,arbSplitOpposite,arbNeutralEqual:!!fe.arbNeutralEqual,springShare,springShareAuto:fe.springShareAuto!==false,arbManF:fe.arbManF,arbManR:fe.arbManR};
 };
 
 // RIDE REF. switch: the fe that puts the slider on axle `to` without moving the car. Hands the
@@ -2632,7 +2660,7 @@ const bottomGStep=(prev,{wantsG,live,rRef,rh_mm,hzNow,target,rs,restoring})=>{
 // form (it's a search), so feelToPhysics can't approximate it independently without the two
 // diverging — see docs/HISTORY.md.
 const resolveCoSolveSpringShare=(ch,fHz,opts,gameMode)=>{
-  const{arbBalTarget,arbMode,arbShareMan,arbBasicMan,arbTargetRoll,springShareAuto,springShareManual}=opts;
+  const{arbBalTarget,arbMode,arbShareMan,arbBasicMan,arbAutoOffset,arbTargetRoll,springShareAuto,springShareManual}=opts;
   const lim=GAME_LIMITS[gameMode],utilRef=lim?.arb??ARB_UTIL_REF;
   const m=cornerMasses(ch);
   const tireCorr=tireCorrOf(ch);
@@ -2670,8 +2698,7 @@ const resolveCoSolveSpringShare=(ch,fHz,opts,gameMode)=>{
       // what springs deliver and the search would hand them correction they can't make.
       const spUtil=Math.min(1,Math.abs(rsSpRs-rsSpR_base)/(kClkR*utilRef));
       const rsSp_s=rsSpF_cs+rsSpRs;
-      const nRoll=rsSp_s>0?(_rm/rsSp_s)*(180/Math.PI):5;
-      const autoSh=autoArbShare(nRoll);
+      const autoSh=autoArbShare(ch,rsSp_s,arbAutoOffset);
       const sh=arbMode==='share'?arbShareMan/100:autoSh;
       const budget0_s=arbMode==='roll'?Math.max(0,_rsTotTgt-rsSp_s)
         :arbMode==='basic'?_basicBudget
@@ -2733,7 +2760,7 @@ const computeTune=(ch,phys,gameMode)=>{
   // `dampCalib` of 1 and `physUnits` below are the only two switches here.
   const physUnits=isPhysical(gameMode);
   const dampCalib=physUnits?1:DAMPING_CALIBRATION;
-  const{frontHz:fHz0,rearHz:rHz,reboundZeta,bumpZeta,zetaF:zetaF0,zetaR:zetaR0,bumpZetaF:bumpZetaF0,bumpZetaR:bumpZetaR0,arbBalance,arbBias,arbTargetRoll,arbMode,arbShareMan,arbBasicMan,arbBalTarget,arbBalMode,arbSplitOpposite,arbNeutralEqual,arbManF,arbManR}=phys;
+  const{frontHz:fHz0,rearHz:rHz,reboundZeta,bumpZeta,zetaF:zetaF0,zetaR:zetaR0,bumpZetaF:bumpZetaF0,bumpZetaR:bumpZetaR0,arbBalance,arbBias,arbTargetRoll,arbMode,arbShareMan,arbBasicMan,arbAutoOffset,arbBalTarget,arbBalMode,arbSplitOpposite,arbNeutralEqual,arbManF,arbManR}=phys;
   let zetaF=zetaF0,zetaR=zetaR0,bumpZetaF=bumpZetaF0,bumpZetaR=bumpZetaR0;
   // Reassigned below in physical-unit modes, once the snapped spring rate says what the
   // front axle will really run. Everything above this point — CO-SOLVE's rear-Hz solve and
@@ -2752,7 +2779,7 @@ const computeTune=(ch,phys,gameMode)=>{
   let coSolveAutoS=null;      // resolved Spring Share (0-100) when AUTO mode is active
   if(arbBalMode==='coSolve'){
     const{S,R_baseline,rawHz}=coSolveRearOf(ch,fHz,
-      {arbBalTarget,arbMode,arbShareMan,arbBasicMan,arbTargetRoll,springShareAuto:phys.springShareAuto,springShareManual:phys.springShare??50},
+      {arbBalTarget,arbMode,arbShareMan,arbBasicMan,arbAutoOffset,arbTargetRoll,springShareAuto:phys.springShareAuto,springShareManual:phys.springShare??50},
       gameMode);
     coSolveR_baseline=R_baseline;
     coSolveAutoS=Math.round(S*100);
@@ -2863,8 +2890,7 @@ const computeTune=(ch,phys,gameMode)=>{
   const rsSp=rsSpF+rsSpR;
   const rollMoment=rollMomentOf(ch);                            // N·m at 1g
   const rsTotalTarget=rollMoment/(arbTargetRoll*(Math.PI/180)); // N·m/rad (used in roll mode)
-  const naturalRollDeg=(rsSp>0)?((rollMoment/rsSp)*(180/Math.PI)):5;
-  const autoShareTarget=autoArbShare(naturalRollDeg);
+  const autoShareTarget=autoArbShare(ch,rsSp,arbAutoOffset); // AUTO: natural-roll share (docs/PHYSICS.md "ARB AUTO: natural roll")
   const shareTarget=arbMode==='share'
     ? arbShareMan/100
     : autoShareTarget;                 // auto uses natural-roll-derived share
@@ -2879,13 +2905,19 @@ const computeTune=(ch,phys,gameMode)=>{
   // on holding the springs' own balance — so solve against a vanishing budget rather than none,
   // and the floor pin re-solves the other bar exactly as it does for a small positive budget.
   // No discontinuity at zero. Physical modes floor at 0, where two zero bars already hold it.
+  // AUTO's own budget, before a Balance Target grows it (the offset readout's 'held by' line).
+  const arbAutoBudget=arbMode==='auto'?Math.max(0,rsAbBudget):null;
   if(!physUnits&&arbMode!=='man'&&rsAbBudget<=0&&rsSp>0) rsAbBudget=rsSp*1e-6;
+  const autoBudgetPre=rsAbBudget;
   let rF=arbBalance/100;
   let cancelOutOfReach=false; // NEUTRAL CANCEL: the budget can't reach the cancelling split (see neutralClamped)
   let _rsBalK=null;
-  if((arbBalMode==='mech'||arbBalMode==='coSolve')&&rsAbBudget>0){
+  // AUTO enters with no budget too: on the natural roll it can hand the bars none (springs at or past
+  // the natural, offset 0), which a physical mode keeps at 0 (Forza made it vanishing above). The
+  // growth below must still run, or the Balance Target is silently dropped.
+  if((arbBalMode==='mech'||arbBalMode==='coSolve')&&(rsAbBudget>0||arbMode==='auto')){
     const _mechTgt=Math.max(0.001,Math.min(0.999,arbBalTarget-tireCorr-natOffset)); // pre-compensate for tyre-width and NAT-BAL calibration offsets
-    _rsBalK=_mechTgt/(1-_mechTgt); // convert rsBalance to Kr/Kf ratio
+    const _K=_mechTgt/(1-_mechTgt); // convert rsBalance to Kr/Kf ratio
     // MECH and CO-SOLVE on AUTO: the natural-roll budget reaches only a narrow band around where
     // the springs alone put the balance, so a stiff-rear multiplier left a front-leaning target
     // unreachable with the rear bar on its floor. Same answer NEUTRAL gives AUTO: grow the budget
@@ -2893,8 +2925,12 @@ const computeTune=(ch,phys,gameMode)=>{
     // the user's own choice and stay untouched. CO-SOLVE grows it too: a Spring Share below what
     // the springs alone would need left the bars the rest with a budget that could not carry it,
     // and resolveCoSolveSpringShare's Auto Spring Share simulates this same grown budget.
-    if(arbMode==='auto') rsAbBudget=autoReachBudget(_rsBalK,rsSpF,rsSpR,rsAbBudget);
-    rF=Math.max(0,Math.min(1,(_rsBalK*(rsSpF+rsAbBudget)-rsSpR)/(rsAbBudget*(1+_rsBalK))));
+    if(arbMode==='auto') rsAbBudget=autoReachBudget(_K,rsSpF,rsSpR,rsAbBudget);
+    // A budget still 0 (the springs alone sit on the target) has nothing to split.
+    if(rsAbBudget>0){
+      _rsBalK=_K;
+      rF=Math.max(0,Math.min(1,(_rsBalK*(rsSpF+rsAbBudget)-rsSpR)/(rsAbBudget*(1+_rsBalK))));
+    }
   } else if(arbBalMode==='neutral'&&arbNeutralEqual){
     // EQUAL ROLL: split the bars in the springs' own F/R proportion, so each axle's ARB
     // carries the same % of that axle's roll stiffness (rsAbF/rsSpF = rsAbR/rsSpR). The
@@ -3117,6 +3153,7 @@ const computeTune=(ch,phys,gameMode)=>{
          bSp,bAb,bTot,bChassis,mechBalance,gripBalance,
          rsSpF,rsSpR,rsAbF,rsAbR,
          arbBudget:rsAbBudget, // the bar budget the split solved against, before click rounding and pinning (switchSeed)
+         arbAutoBudget,arbAutoHeld:arbMode==='auto'&&rsAbBudget>autoBudgetPre, // AUTO's own budget, and whether a Balance Target grew it
          balArbSplit:(arbBalMode==='mech'||arbBalMode==='coSolve'||arbBalMode==='neutral'||arbBalMode==='chassis')?Math.round(rF*100):null,
          zetaF,zetaR,bumpZetaF,bumpZetaR,
          coSolveAutoS,coSolveSpCorr,coSolveAbCorr,coSolveLiftRisk};
@@ -4065,6 +4102,10 @@ const switchSeed=(to,ctx)=>{
   };
   const B=ph.arbMode==='man'?tune.rsAbF+tune.rsAbR:tune.arbBudget,rsSp=tune.rsSpF+tune.rsSpR;
   switch(to){
+    case'arb.auto':
+      // The offset at which AUTO's own budget is B (autoOffsetFor). Under MECH or CO-SOLVE a
+      // target can still grow it past B, as it grows any AUTO budget.
+      return hold(clampAutoOffset(autoOffsetFor(ch,rsSp,B)),0,c=>({arbMode:'auto',arbAutoOffset:c}));
     case'arb.roll':
       return hold(Math.max(0.3,Math.min(5.0,rsSp+B>0?rollMomentOf(ch)/(rsSp+B)*180/Math.PI:5.0)),2,
         c=>({arbMode:'roll',arbTargetRollMan:c}));
@@ -4393,8 +4434,9 @@ const migrateEntry=e=>{
 // the targets and schemaV change, nothing else is added. As is when current.
 const buildFeOnLoad=(fe,ch,dr)=>{
   if(!fe||typeof fe!=='object'||fe.schemaV>=FE_SCHEMA)return fe;
-  const full={...DEF_FE,...fe,schemaV:undefined},m=migrateFeTargets(full,ch,dr);
-  return{...fe,schemaV:FE_SCHEMA,...['rideBottomG','landingPct'].reduce((o,k)=>m[k]!==full[k]?{...o,[k]:m[k]}:o,{})};
+  // The stored version, not DEF_FE's (current): it says which steps this record still needs.
+  const full={...DEF_FE,...fe,schemaV:fe.schemaV},m=migrateFeTargets(full,ch,dr);
+  return{...fe,schemaV:FE_SCHEMA,...['rideBottomG','landingPct','arbAutoOffset'].reduce((o,k)=>m[k]!==full[k]?{...o,[k]:m[k]}:o,{})};
 };
 // The fe a garage entry's COPY CODE sends: a build-only entry's targets convert on the live chassis,
 // exactly as its LOAD BUILD would (an entry with a ch converted on read, in migrateEntry), so a v3
@@ -4629,7 +4671,7 @@ const DEF_CH={weight:3200,frontBias:52,wheelbase:2.7,cgHeight:0.45,
               jbScaleRebF:1,jbOffsetRebF:0,jbScaleRebR:1,jbOffsetRebR:0};
 const DEF_FE={rideStiffness:1.75,arbBias:0,dampingBias:0,dampBalMode:'standard',bumpBalMode:'same',bumpDampingBias:0,targetSpeed:70,gameMode:'horizon',
               dampingMode:'ratio',reboundZeta:70,bumpRatio:56,bumpZeta:39,landingPct:75,dampCharMode:'zeta',settleTarget:0.80,
-              arbMode:'auto',arbTargetRollMan:1.8,arbShareMan:15,arbBasicMan:50,
+              arbMode:'auto',arbTargetRollMan:1.8,arbShareMan:15,arbBasicMan:50,arbAutoOffset:0,
               // Must match sanitizeTune's cl(...,20) fallback — codecFieldDefault (ids 46/47)
               // reads these off DEF_GROUPS.fe, and an absent key there resolves to undefined,
               // which can never equal a real value, so encodeTune could never omit these at default.
@@ -4650,7 +4692,7 @@ const DEF_FE={rideStiffness:1.75,arbBias:0,dampingBias:0,dampBalMode:'standard',
               rearHzMode:'multiplier',rearHzMan:1.5,rearHzMult:1.20,rideRef:'front',
               rideStiffMode:'hz',rideBottomG:null,
               // schemaV: migrateFeTargets' record version (FE_SCHEMA). Local, like ch.schemaV.
-              schemaV:2};
+              schemaV:3};
 // buildType:'street' pairs with diffType:'sport' — recommendedDiffType maps
 // street→sport, track→race (index.html, search recommendedDiffType), so these two
 // must move together or a fresh INT/PRO install shows a spurious RECOMMENDED
@@ -4757,9 +4799,23 @@ const migrateStoredCh=(ch,fe)=>!ch||typeof ch!=='object'||ch.schemaV>=RH_SCHEMA?
 // model, which counted static sag twice, and converts once so the tune prints as it did:
 // - rideBottomG: the old g was rh/sag₁g, the new 1 + rh/sag₁g, so + 1 exactly (any chassis, any Hz).
 // - landingPct (legacyLandingPct): the drop that keeps the solved bump ζ, on this chassis.
+// 3: ARB Stiffness AUTO is the natural-roll target (autoArbShare). An fe below 3 on AUTO solved its bars
+// with the old 7 %/° curve, and converts once to the AUTO offset that prints the same (legacyAutoOffset).
+// Each step runs only for the versions below it, so a record at 2 keeps its converted targets.
 // Separate from ch.schemaV because persisted ch is written back migrated before fe is read.
 // docs/PERSISTENCE.md, docs/CODEC.md.
-const FE_SCHEMA=2;
+const FE_SCHEMA=3;
+// fe with BOTTOM G's resolved to the Hz App resolves its (converted) target to on load, which is the Hz
+// the old target resolved to: that conversion is exact, so a code's own rideStiffness is that Hz
+// already. As is outside BOTTOM G's. The conversions below solve on it, as App will.
+const feAtBottomG=(ch,fe)=>{
+  if(fe.rideStiffMode!=='bottomG'||typeof fe.rideBottomG!=='number'||!hasRideHeights(ch))return fe;
+  const rRef=feelToPhysics(ch,fe).rideRef??'front';
+  const rh_mm=(rRef==='rear'?ch.rideHeightR:rRef==='shared'?(ch.rideHeightF+ch.rideHeightR)/2:ch.rideHeightF)*1000;
+  const st=bottomGStep({rh:null,rRef:null,dormant:false},{wantsG:true,live:true,rRef,rh_mm,
+    hzNow:rsToHz(fe.rideStiffness??DEF_FE.rideStiffness),target:fe.rideBottomG,rs:fe.rideStiffness,restoring:false});
+  return st.patch?{...fe,...st.patch}:fe;
+};
 // An old-model LANDING drop (% of the RIDE REF. ride height) converted to the static model: the drop
 // whose bump ζ is the one the old solve gave, on (ch, fe, dr), at the Hz computeTune's LANDING
 // re-solve reads (landingSeedPct's). The solve depends on the drop only through travel·ωn/V, so
@@ -4770,15 +4826,7 @@ const FE_SCHEMA=2;
 const legacyLandingPct=(ch,fe,dr)=>{
   if((fe?.dampingMode??DEF_FE.dampingMode)!=='landing'||!hasRideHeights(ch))return null;
   const build=dr?.buildType??DEF_DR.buildType;
-  // BOTTOM G's: the Hz App resolves the (converted) target to on load, which is the Hz the old target
-  // resolved to: the conversion is exact, so a code's own rideStiffness is that Hz already.
-  if(fe.rideStiffMode==='bottomG'&&typeof fe.rideBottomG==='number'){
-    const rRef=feelToPhysics(ch,fe).rideRef??'front';
-    const rh_mm=(rRef==='rear'?ch.rideHeightR:rRef==='shared'?(ch.rideHeightF+ch.rideHeightR)/2:ch.rideHeightF)*1000;
-    const st=bottomGStep({rh:null,rRef:null,dormant:false},{wantsG:true,live:true,rRef,rh_mm,
-      hzNow:rsToHz(fe.rideStiffness??DEF_FE.rideStiffness),target:fe.rideBottomG,rs:fe.rideStiffness,restoring:false});
-    if(st.patch)fe={...fe,...st.patch};
-  }
+  fe=feAtBottomG(ch,fe);
   const{physics,tune}=solveTune(ch,resolveFeEffective(ch,fe,build,null),fe.gameMode??DEF_FE.gameMode,build,null);
   const r=landingRef(physics.rideRef,physics.frontHz,tune.rHzTarget??tune.rHz,ch);
   const wn=2*Math.PI*r.hz,tNew=landingTravel(r.hz,r.rh),tOld=r.rh*(1-BUMP_STOP_ZONE)-LANDING_G/(wn*wn);
@@ -4786,12 +4834,64 @@ const legacyLandingPct=(ch,fe,dr)=>{
   return clampLandingPct(tOld>0?pct*(tNew/tOld)**2
     :100*(tNew*wn/peakCompressionFactor(LANDING_ZETA_MAX))**2/(2*LANDING_G)/r.rh*(1+1e-6));
 };
-// fe as is when current; otherwise its targets converted and the version written. Pure; idempotent.
+// An old AUTO tune (bars from legacyAutoShare, the 7 %/° curve) as the AUTO offset that prints the same,
+// on (ch, fe, dr): the offset o at which the natural-roll share equals the old share at the springs the
+// tune solves to, a root of h(o) = autoArbShare(rsSp(o), o) − legacyAutoShare(rsSp(o)). Budgets are
+// AUTO's own, before any Balance Target growth, which computeTune then applies to the new budget just as
+// it did to the old. Springs that don't depend on the share settle in one fixed-point pass. Where they do
+// (Rear Hz MECH, CO-SOLVE) the fixed point can cycle, so it bisects between the two evaluated offsets
+// that bracket the root closest in h. Some of those solves jump between spring solutions as their input
+// moves (NEUTRAL CANCEL on Rear Hz MECH most), so there may be no exact root: the offset with the
+// smallest |h| wins, and the tune moves (KNOWN_ISSUES.md). Clamped to the slider's range; 6 decimals, the
+// codec's. null outside AUTO: nothing to keep.
+const legacyAutoOffset=(ch,fe,dr)=>{
+  if((fe?.arbMode??DEF_FE.arbMode)!=='auto')return null;
+  fe=feAtBottomG(ch,fe);
+  const build=dr?.buildType??DEF_DR.buildType,gm=fe.gameMode??DEF_FE.gameMode,rm=rollMomentOf(ch);
+  const seen=[];
+  const at=o=>{
+    const{tune}=solveTune(ch,resolveFeEffective(ch,{...fe,arbAutoOffset:o},build,null),gm,build,null);
+    const rsSp=tune.rsSpF+tune.rsSpR;
+    const s=rsSp>0?legacyAutoShare(rm/rsSp*180/Math.PI):0;
+    const p={o,h:autoArbShare(ch,rsSp,o)-s,next:rsSp>0?clampAutoOffset(autoOffsetFor(ch,rsSp,rsSp*s/(1-s))):0};
+    seen.push(p);
+    return p;
+  };
+  const fin=o=>Math.round(o*1e6)/1e6;
+  let p=at(0);
+  for(let i=0;i<8;i++){
+    if(Math.abs(p.next-p.o)<1e-7)return fin(p.next);
+    p=at(p.next);
+  }
+  // h falls as o rises (more offset, less share) wherever the springs hold still.
+  const lo=seen.filter(q=>q.h>0).sort((a,b)=>a.h-b.h)[0],hi=seen.filter(q=>q.h<0).sort((a,b)=>b.h-a.h)[0];
+  if(lo&&hi){
+    let a=lo.o,b=hi.o;
+    for(let i=0;i<24&&Math.abs(b-a)>1e-7;i++){
+      const m=at((a+b)/2);
+      if(m.h===0)break;
+      if(m.h>0)a=m.o;else b=m.o;
+    }
+  }
+  return fin(seen.reduce((x,q)=>Math.abs(q.h)<Math.abs(x.h)?q:x).o);
+};
+// fe as is when current; otherwise each step for a version below it, and the version written: the
+// BOTTOM G's and LANDING targets (below 2), then old AUTO's offset (below 3), on the converted
+// targets. Pure; idempotent.
 const migrateFeTargets=(fe,ch,dr)=>{
   if(!fe||typeof fe!=='object'||fe.schemaV>=FE_SCHEMA)return fe;
-  const bg=typeof fe.rideBottomG==='number'?{rideBottomG:fe.rideBottomG+1}:{};
-  const lp=legacyLandingPct(ch,{...fe,...bg},dr);
-  return{...fe,schemaV:FE_SCHEMA,...bg,...(lp!=null?{landingPct:lp}:{})};
+  const v=fe.schemaV??0;
+  let out=fe;
+  if(v<2){
+    const bg=typeof fe.rideBottomG==='number'?{rideBottomG:fe.rideBottomG+1}:{};
+    const lp=legacyLandingPct(ch,{...fe,...bg},dr);
+    out={...out,...bg,...(lp!=null?{landingPct:lp}:{})};
+  }
+  if(v<3){
+    const ao=legacyAutoOffset(ch,out,dr);
+    if(ao!=null)out={...out,arbAutoOffset:ao};
+  }
+  return{...out,schemaV:FE_SCHEMA};
 };
 const BRAKE_BIAS_SCALE=0.20;
 
@@ -4809,7 +4909,7 @@ const SECTION_VIS=[
   {key:'build',     label:'BUILD',          tiers:['intermediate','pro'], fields:['dr',['buildType']]},
   {key:'balance',   label:'BALANCE',        tiers:['pro'],                fields:['fe',['arbBalTarget','arbBalTargetMode','arbBalDelta','arbBalAbs','phaseExitG']]},
   {key:'alignment', label:'ALIGNMENT',      tiers:['intermediate','pro'], fields:['dr',['alignManual','alignManCamberF','alignManCamberR','alignManToeF','alignManToeR','alignManCaster','alignOfsCamberF','alignOfsCamberR','alignOfsToeF','alignOfsToeR','alignOfsCaster']]},
-  {key:'arb',       label:'ANTI-ROLL BARS', tiers:['intermediate','pro'], fields:['fe',['arbBias','arbMode','arbBalMode','springShare','arbTargetRollMan','arbShareMan','arbBasicMan','arbSplitOpposite','arbNeutralEqual']]},
+  {key:'arb',       label:'ANTI-ROLL BARS', tiers:['intermediate','pro'], fields:['fe',['arbBias','arbMode','arbBalMode','springShare','arbTargetRollMan','arbShareMan','arbBasicMan','arbAutoOffset','arbSplitOpposite','arbNeutralEqual']]},
   {key:'ride',      label:'RIDE',           tiers:['intermediate','pro'], fields:['fe',['rideStiffness','targetSpeed','rearHzMode','rearHzMan','rearHzMult','rideRef','rideStiffMode','rideBottomG']]},
   {key:'dampers',   label:'DAMPERS',        tiers:['intermediate','pro'], fields:['fe',['dampingMode','dampingBias','reboundZeta','bumpRatio','bumpZeta','landingPct','dampCharMode','dampBalMode','bumpBalMode','bumpDampingBias','settleTarget']]},
   {key:'brakes',    label:'BRAKES',         tiers:['intermediate','pro'], fields:['dr',['brakeStock','brakeBiasShift','brakeCentre','brakeDecel','brakeEntryTarget']]},
@@ -4889,6 +4989,7 @@ const HIDE_ITEMS=[
   {id:'arb.mode',                sec:'arb', label:'Stiffness Mode', fields:['fe',['arbMode']]},
   {id:'arb.basic',               sec:'arb', label:'ARB Stiffness (BASIC)', games:GAMES_FORZA, fields:['fe',['arbBasicMan']],      live:st=>st.fe.arbMode==='basic'},
   {id:'arb.roll',                sec:'arb', label:'Target Roll Angle (ROLL °)', fields:['fe',['arbTargetRollMan']], live:st=>st.fe.arbMode==='roll'},
+  {id:'arb.auto',                sec:'arb', label:'AUTO Offset', fields:['fe',['arbAutoOffset']],      live:st=>st.fe.arbMode==='auto'},
   {id:'arb.share',               sec:'arb', label:'ARB Share (SHARE %)', fields:['fe',['arbShareMan']],      live:st=>st.fe.arbMode==='share'},
   {id:'arb.manF',                sec:'arb', label:'Front ARB (MAN)', fields:['fe',['arbManF']],          live:st=>st.fe.arbMode==='man'},
   {id:'arb.manR',                sec:'arb', label:'Rear ARB (MAN)', fields:['fe',['arbManR']],          live:st=>st.fe.arbMode==='man'},
@@ -5110,7 +5211,7 @@ const MODE_INTENT={
     entry:'Tuned for turn-in balance: set how loose trail braking should feel against mid-corner, and the bias is solved.',
   },
   'arb.mode':{
-    auto:'The default: bar stiffness sized from how far the car would roll on its springs alone.',
+    auto:'The default: bars aimed at the chassis\'s natural roll, met halfway by your springs, so stiffer springs get softer bars.',
     basic:'One overall level to dial by feel, when you have no roll or share figure in mind.',
     roll:'For a body-roll target: the bars are sized to hold the car at the angle you set.',
     share:'For a fixed split of the work: the bars carry a set share of total roll stiffness.',
@@ -5265,7 +5366,7 @@ const HOLD_DEPS={
   'balance.offset':['balance.targetMode'],'balance.exitLoad':['balance.targetMode'],
   ...Object.fromEntries(['ofsCamberF','ofsCamberR','ofsToeF','ofsToeR','ofsCaster','camberF','camberR','toeF','toeR','caster']
     .map(k=>['align.'+k,['align.mode']])),
-  ...Object.fromEntries(['basic','roll','share','manF','manR'].map(k=>['arb.'+k,['arb.mode']])),
+  ...Object.fromEntries(['auto','basic','roll','share','manF','manR'].map(k=>['arb.'+k,['arb.mode']])),
   ...Object.fromEntries(['splitDir','neutralMethod','springShare','bias'].map(k=>['arb.'+k,['arb.balMode']])),
   'ride.stiffness':['ride.stiffMode','ride.ref'],
   'ride.targetSpeed':['ride.hzMode'],'ride.hzMult':['ride.hzMode'],'ride.hzMan':['ride.hzMode'],
@@ -9447,7 +9548,7 @@ const BUILD_DEC=['street','track','drift','rally','offroad','drag'];
 // 64/84 (retired: CODEC_LEGACY_FE) hold old-model values, and an absent 84 its old 75%;
 // decodeTune converts them (migrateFeTargets). An older app rejects v3 as outdated, rather than
 // read LANDING at 75% and drop the BOTTOM G's target. decodeTune accepts 1, 2 and 3. CODEC.md.
-const CODEC_VERSION=3;
+const CODEC_VERSION=4;
 // ── complexity tier, as saved metadata ──
 // uiMode lives in its own localStorage key, not in ch/fe/dr — it's a property of the
 // SESSION, not the tune. But which tier a tune was authored in tells you how much of it
@@ -9549,6 +9650,7 @@ const CODEC_FIELDS=[
   // caught within the travel left at rest (landingTravel). A target like rideBottomG (id 123): bump ζ
   // re-solves from it against whatever chassis it lands on. 84 is retired: CODEC_LEGACY_FE.
   {id:124,group:'fe',key:'landingPct'},
+  {id:125,group:'fe',key:'arbAutoOffset'},
   {id:55,group:'fe',key:'springShareAuto',bool:true},
   {id:56,group:'fe',key:'arbSplitOpposite',bool:true},
   // 58/59: motion ratios. group:'ch' because they describe the car's suspension geometry,
@@ -9708,7 +9810,7 @@ const decodeTune=(code)=>{
   catch{throw codecError('Invalid code — make sure you pasted the full string.');}
   let parts=text.split('|');
   const version=parseInt(parts[0],10);
-  if(version!==1&&version!==2&&version!==CODEC_VERSION)throw codecError('Outdated or invalid tune code — ask for a new one.');
+  if(version!==1&&version!==2&&version!==3&&version!==CODEC_VERSION)throw codecError('Outdated or invalid tune code — ask for a new one.');
   if(parts[1]?.startsWith('~')){
     if(codecSum(parts.slice(2).join('|'))!==parts[1].slice(1))
       throw codecError('This code is damaged or cut short — copy it again from the sender.');
@@ -9758,6 +9860,14 @@ const decodeTune=(code)=>{
     const s=sanitizeTune({ch,fe:pre,dr}),lp=legacyLandingPct(s.ch,s.fe,s.dr);
     Object.assign(fe,{schemaV:FE_SCHEMA,rideBottomG:s.fe.rideBottomG,landingPct:lp??s.fe.landingPct});
   }else fe.schemaV=FE_SCHEMA;
+  // ARB AUTO: a v1–v3 code's AUTO bars came from the old 7 %/° curve. Converted to the AUTO offset that
+  // prints the same, on the code's own chassis, like the targets above. Only when the code carries its
+  // fe (a helper chassis code doesn't, and stays a pure decode).
+  if(version<4&&(carriesOf(meta.carries)&CARRY_BIT.fe)){
+    const s=sanitizeTune({ch,fe,dr});
+    const ao=s.fe.arbMode==='auto'?legacyAutoOffset(s.ch,s.fe,s.dr):null;
+    if(ao!=null)fe.arbAutoOffset=ao;
+  }
   // meta rides alongside ch/fe/dr rather than inside them: sanitizeTune takes {ch,fe,dr}
   // and every caller destructures those three, so an extra key is inert for anyone not
   // asking for it.
@@ -9809,7 +9919,7 @@ const SHARE_PARTS=[
    keys:['dampingMode','dampCharMode','dampBalMode','dampingBias','bumpBalMode','bumpDampingBias',
          'reboundZeta','bumpRatio','bumpZeta','landingPct','settleTarget','settleBias','settleMode']},
   {id:'arb',group:'fe',label:'ARB',sub:'Bar stiffness · balance · spring/bar share',
-   keys:['arbBias','arbMode','arbTargetRollMan','arbShareMan','arbBasicMan',
+   keys:['arbBias','arbMode','arbTargetRollMan','arbShareMan','arbBasicMan','arbAutoOffset',
          'arbBalMode','arbBalTarget','arbBalTargetMode','arbBalDelta','arbBalAbs','phaseExitG',
          'arbManF','arbManR','arbSplitOpposite','arbNeutralEqual','springShare','springShareAuto']},
   {id:'dr',group:'dr',label:'DRIVETRAIN',sub:'Build type · diff · brakes',
@@ -9888,7 +9998,7 @@ const partDiffers=(current,incoming,partId)=>{
 const repairFe=(fe,raw)=>{
   const g=GAME_MODE_DEC.includes(fe?.gameMode)?fe:{...fe,gameMode:DEF_FE.gameMode};
   if(!raw||typeof raw!=='object'||raw.schemaV>=FE_SCHEMA)return g;
-  return migrateFeTargets({...g,schemaV:undefined},storedCh(),{...DEF_DR,...storedJson('suspos_dr_v8')});
+  return migrateFeTargets({...g,schemaV:raw.schemaV},storedCh(),{...DEF_DR,...storedJson('suspos_dr_v8')});
 };
 // Persisted chassis: migrates the record as STORED (raw), not as merged with DEF_CH, whose schemaV
 // would mark it current. Its modes are the stored fe's, read here because usePersist repairs each
@@ -10036,6 +10146,7 @@ const sanitizeTune=({ch,fe,dr})=>{
       arbTargetRollMan: cl(fe?.arbTargetRollMan,  0.3,  5.0, DEF_FE.arbTargetRollMan),
       arbShareMan:      cl(fe?.arbShareMan,        0,   80,  DEF_FE.arbShareMan),
       arbBasicMan:      cl(fe?.arbBasicMan,        0,  100,  DEF_FE.arbBasicMan),
+      arbAutoOffset:    cl(fe?.arbAutoOffset,  AUTO_OFFSET_MIN, AUTO_OFFSET_MAX, DEF_FE.arbAutoOffset),
       rearHzMode:       REAR_HZ_MODE_DEC.includes(fe?.rearHzMode)?fe.rearHzMode:DEF_FE.rearHzMode,
       rearHzMan:        cl(fe?.rearHzMan,          HZ_MIN, HZ_MAX, DEF_FE.rearHzMan),
       rearHzMult:       cl(fe?.rearHzMult,         0.5,  3.0, DEF_FE.rearHzMult),
@@ -10344,7 +10455,7 @@ const TUTORIALS={
      bng:'CHASSIS holds Layout, Weight and Front Weight Bias for this configuration, tyre sizes and CG Height Source (RIDE HEIGHT or MANUAL). BUILD\'s Build Type (STREET / TRACK / DRIFT / RALLY / OFFROAD / DRAG) sets the car\'s intended use: it steers the diff\'s automatic locks, brake balance and alignment.',
      glossary:['cg-source','build-type']},
     {title:'ARB Stiffness & Balance Mode',
-     focus:['arb'],spot:['arb.mode','arb.basic','arb.roll','arb.share','arb.manF','arb.manR','arb.balMode','arb.neutralMethod'],
+     focus:['arb'],spot:['arb.mode','arb.auto','arb.basic','arb.roll','arb.share','arb.manF','arb.manR','arb.balMode','arb.neutralMethod'],
      body:'Stiffness Mode sets the total bar stiffness: AUTO, BASIC, ROLL °, SHARE % or MAN (front and rear typed directly, which hides Balance Mode and ARB Bias). Balance Mode splits it front to rear: WEIGHT follows the weight split; NEUTRAL works from the springs, by CANCEL or EQUAL ROLL.',
      glossary:['stiffness-mode','balance-mode','bal-neutral']},
     {title:'ARB Bias',
@@ -10712,9 +10823,10 @@ const GLOSSARY=[
     {id:'natural-balance',term:'Natural Balance (Natural Mech Balance)',tier:'beginner',short:'Natural balance',def:"The Mech Balance a car shows on equal front/rear ride frequency with the ARBs backed off: the chassis's own lean, and the baseline for everything else. Unmeasured, the app predicts it at 2.2 Hz springs from track widths, corner masses and tyres. A MEASURE NAT BAL reading, taken at your chosen Hz, replaces that.\n\nTo measure, open STEP 1 · NAT BAL SETUP in Tune Check's MEASURE tab. Set the listed springs for Measure Hz (1.0–3.5, default 2.20; softer pins it more precisely), with ARBs at 1. Then type the Mech Balance shown (0.30–0.90). It saves with its Hz, and CLEAR returns to the prediction. It turns RE-MEASURE once chassis edits move the prediction by 0.01 or more. A reading shifts the Handling Balance bar's CHAS contributor.\n\n[INT] VISUALS marks it as the NAT tick.\n\n[PRO] It is the Balance Guide's NATURAL row and anchors NATURAL target mode and CHASSIS balance mode; GRIP BIAS is read there. A reading hides the track widths; wheelbase stays.",see:['mech-balance','balance-slider','arb-scale','bal-chassis','balance-guide']},
   ]},
   {group:'ARB Modes',terms:[
-    {id:'stiffness-mode',term:'Stiffness Mode',tier:'intermediate',def:"Stiffness Mode sets how much total anti-roll bar stiffness the solver hands out, before Balance Mode splits it front to rear. AUTO sizes the bars from how far the car would roll on its springs alone at 1g: about 7% ARB share per degree, kept between 5% and 50% of total roll stiffness, so a taller CG, a narrower track or softer springs get more bar. Weight alone does not change it, since spring rates already scale with corner mass. BASIC sets an overall level, SHARE % a fixed fraction of roll stiffness, ROLL ° a target body roll. Switching modes starts the new control from the car as it stands, so the bars do not jump.\n\nMAN takes front and rear values directly and bypasses the budget and the split, which is why Balance Mode and ARB Bias are hidden while it is on. It takes clicks up to the game mode's limit (65 in Horizon, 40 in Motorsport); in BeamNG it takes the anti-roll spring rate in N/m with no ceiling, stored as roll stiffness, so a track-width or ARB Motion Ratio change moves the number shown.",see:['balance-mode','arb-share','target-roll','arb-basic','arb-motion-ratio']},
+    {id:'stiffness-mode',term:'Stiffness Mode',tier:'intermediate',def:"Stiffness Mode sets how much total anti-roll bar stiffness the solver hands out, before Balance Mode splits it front to rear. AUTO aims the bars at a roll target taken from the chassis: its natural roll, the roll it would have on equal 2.5 Hz springs and no bars, blended half-and-half with the roll your springs alone give. Stiffer springs get softer bars, softer springs stiffer ones, up to half the total roll stiffness. The bars' share depends on how stiff your springs are against that 2.5 Hz natural, not on the car's weight, CG height or track widths, which move the natural roll and the springs' roll together: a taller CG or a narrower track rolls more rather than getting more bar. AUTO Offset moves the target. A Mech Balance Target can still raise the bars past it. BASIC sets an overall level, SHARE % a fixed fraction of roll stiffness, ROLL ° a target body roll. Switching modes starts the new control from the car as it stands, so the bars do not jump.\n\nMAN takes front and rear values directly and bypasses the budget and the split, which is why Balance Mode and ARB Bias are hidden while it is on. It takes clicks up to the game mode's limit (65 in Horizon, 40 in Motorsport); in BeamNG it takes the anti-roll spring rate in N/m with no ceiling, stored as roll stiffness, so a track-width or ARB Motion Ratio change moves the number shown.",see:['balance-mode','auto-offset','arb-share','target-roll','arb-basic','arb-motion-ratio']},
     {id:'arb-basic',term:'ARB Stiffness (BASIC)',tier:'intermediate',short:'ARB Stiffness',def:"ARB Stiffness is the overall anti-roll bar level set directly in Stiffness Mode BASIC: roughly 1 click at 0% up to the game mode's click limit at 100%, per axle at an even front/rear split. It defaults to 50%; switching into BASIC starts it near the level of the bars already on the car. Unlike SHARE %, it does not scale with spring rate, so moving the springs leaves the level alone. Balance Mode still splits it, and unequal track widths keep the clicks per side off the exact percentage.\n\nBeamNG has no click ceiling to scale against, so BASIC is not offered there and a BASIC tune falls back to AUTO.\n\n[PRO] When MECH or CO-SOLVE cannot reach the Mech Balance Target under BASIC, raising ARB Stiffness gives the bars a larger budget to split.",see:['stiffness-mode','arb-share','arb']},
     {id:'arb-share',term:'ARB Share (SHARE %)',tier:'intermediate',short:'ARB Share',def:"ARB Share is the fraction of total roll stiffness the anti-roll bars supply, set directly in Stiffness Mode SHARE %. 0% leaves all roll resistance to the springs; 20–30% is typical for a sport setup. The slider runs 0–80% (default 15%), and switching into SHARE % starts it at the car's current share. Higher means stiffer bars relative to the springs and more abrupt load transfer. Because the bar budget is a share of the total, stiffening the springs stiffens the bars with them, unlike BASIC.\n\n[PRO] When MECH or CO-SOLVE cannot reach the Mech Balance Target under SHARE %, raising the share gives the bars a larger budget to split.",see:['stiffness-mode','roll-stiffness','arb-basic']},
+    {id:'auto-offset',term:'AUTO Offset',tier:'intermediate',def:"AUTO Offset moves the roll target Stiffness Mode AUTO aims the bars at. That target starts from the chassis's natural roll, the roll it would have on equal 2.5 Hz springs and no bars, and meets your springs halfway: the roll they alone would give pulls it half the way, and the bars make up the rest. So stiffer springs get softer bars and softer springs stiffer ones, while the bars carry up to half the roll stiffness. 0% (the default) is that blend as it stands; negative means less roll and more bar, positive more roll and less bar, from −75% to +50%. Springs at the natural (2.5 Hz) or stiffer leave AUTO no bar at 0%, so the bars rest on their floor until the offset goes negative. The line under the slider shows the target roll beside the natural. Switching into AUTO starts the offset at the bars already on the car. Neither the 2.5 Hz reference nor the 0% default has been checked in game yet.\n\n[PRO] Under MECH or CO-SOLVE a Mech Balance Target can need more bar than the offset gives. The bars then grow to reach it, and the line reads 'held by Balance Target': moving the offset toward less bar changes nothing until the target needs less.",see:['stiffness-mode','target-roll','arb-share']},
     {id:'target-roll',term:'Target Roll Angle (ROLL °)',tier:'intermediate',short:'Target Roll Angle',def:"Target Roll Angle is the body roll, in degrees at 1g of cornering, that Stiffness Mode ROLL ° solves the anti-roll bars to allow. Low values around 0.5–1° mean stiff bars and flat cornering; high values around 3–5° mean soft bars that let the suspension articulate over rough ground. It runs 0.3–5.0° in 0.01° steps, and switching into ROLL ° starts it at the car's current roll.\n\nThe bars only add to what the springs give. If the springs alone already roll less than the target, the bars cannot loosen it further; if the bars reach the game's click ceiling first, the car rolls more than asked. Either way the ANTI-ROLL BARS card reports the roll achieved and which way to move the springs.\n\n[PRO] When MECH or CO-SOLVE cannot reach the Mech Balance Target under ROLL °, a lower Target Roll Angle gives the bars a larger budget to split.",see:['stiffness-mode','roll-stiffness']},
     {id:'balance-mode',term:'Balance Mode',tier:'intermediate',def:"Balance Mode sets how the anti-roll bar stiffness from Stiffness Mode is split front to rear — the lever that moves handling balance most directly. WEIGHT follows the car's weight distribution. NEUTRAL works from the springs instead: CANCEL solves the bars to cancel the springs' effect on the balance bar, EQUAL ROLL splits them in the springs' own proportion. ARB Bias then nudges either split. Balance Mode is hidden while Stiffness Mode is MAN, since MAN sets both bars directly.\n\n[PRO] CHASSIS is WEIGHT anchored on the car's natural mech balance instead of raw weight %. MECH solves the bar split alone to hit the Mech Balance Target; CO-SOLVE moves rear spring Hz and the bar split together toward it and hides RIDE BALANCE, since it solves rear Hz itself. MECH and CO-SOLVE set the split themselves, so ARB Bias is not shown. A target the car cannot reach within the game's limits is flagged.",see:['bal-weight','bal-neutral','bal-chassis','bal-mech','bal-cosolve','arb-bias']},
     {id:'bal-weight',term:'WEIGHT (Balance Mode)',tier:'intermediate',def:"WEIGHT splits the anti-roll bars by the car's raw weight distribution. With the default SAME split direction the front bar's share matches the front weight %, so a front-heavy car gets a front-heavy split that reinforces its natural tendency; OPPOSITE mirrors it. ARB Bias moves the split up to 20 points either way at its ends, and the result stays between 20% and 80% front. It is the default, the mode Beginner always runs, and the right choice before you have entered real geometry or measured anything in-game.\n\nWEIGHT does not look at the springs, so a stiffer rear spring still shifts the balance on top of whatever the bars do. NEUTRAL is the mode that accounts for them.",see:['balance-mode','split-direction','arb-bias','bal-neutral']},
@@ -10865,6 +10977,7 @@ const GLOSSARY_SUM={
   'stiffness-mode':"How much total anti-roll bar stiffness the solver hands out, before Balance Mode splits it.",
   'arb-basic':"Stiffness Mode BASIC: one overall anti-roll bar level, 0–100%, set directly.",
   'arb-share':"Stiffness Mode SHARE %: the fraction of total roll stiffness the bars supply.",
+  'auto-offset':"Stiffness Mode AUTO: moves the roll target from the chassis's natural roll.",
   'target-roll':"Stiffness Mode ROLL °: the body roll at 1 g that the bars are solved to allow.",
   'balance-mode':"How the anti-roll bar stiffness is split front to rear, the most direct handling-balance lever.",
   'bal-weight':"Splits the bars by the car's weight distribution; ARB Bias moves it from there.",
@@ -12992,7 +13105,8 @@ function App(){
   const arbView=(()=>{
     const man=physics.arbMode==='man',bal=physics.arbBalMode;
     const target=feEffective.arbBalTarget,opp=physics.arbSplitOpposite?' OPP':'';
-    const stiff={auto:'AUTO',basic:`BASIC ${Math.round(physics.arbBasicMan)}%`,roll:`ROLL ${tune.rollTarget.toFixed(2)}°`,
+    const autoOfs=Math.round(physics.arbAutoOffset??0),autoTxt=autoOfs?` ${autoOfs>0?'+':''}${autoOfs}%`:'';
+    const stiff={auto:`AUTO${autoTxt}`,basic:`BASIC ${Math.round(physics.arbBasicMan)}%`,roll:`ROLL ${tune.rollTarget.toFixed(2)}°`,
       share:`SHARE ${Math.round(physics.arbShareMan)}%`,man:'MAN'}[physics.arbMode]??'AUTO';
     const balName=man?null:{weight:`WEIGHT${opp}`,chassis:`CHASSIS${opp}`,
       neutral:physics.arbNeutralEqual?'NEUTRAL EQUAL ROLL':'NEUTRAL CANCEL',
@@ -13000,7 +13114,7 @@ function App(){
     const header=[stiff,balName,`${tune.rollDeg.toFixed(2)}°`].filter(Boolean).join(' · ');
     // The Forza card's header, the same facts in words: BeamNG's suspension mode line keeps `header`.
     const oppTxt=physics.arbSplitOpposite?', reversed':'';
-    const head=[{auto:'AUTO stiffness',basic:`BASIC ${Math.round(physics.arbBasicMan)}% stiffness`,
+    const head=[{auto:`AUTO stiffness${autoTxt}`,basic:`BASIC ${Math.round(physics.arbBasicMan)}% stiffness`,
         roll:`ROLL target ${tune.rollTarget.toFixed(2)}°`,share:`bars ${Math.round(physics.arbShareMan)}% of roll stiffness`,
         man:'MANUAL bars'}[physics.arbMode]??'AUTO stiffness',
       man?null:{weight:`split by WEIGHT${oppTxt}`,chassis:`split by CHASSIS${oppTxt}`,
@@ -15582,12 +15696,12 @@ function App(){
               <Hint text={`Total ARB stiffness. AUTO: from the car's roll tendency.${physMode?'':' BASIC: a direct level.'} ROLL °: a target roll angle. SHARE %: a fraction of roll stiffness. MAN: ${physMode?'rates in N/m':'clicks'} entered directly, so Balance Mode hides.`} term="stiffness-mode"/></span>
               <OptionSeg label="Stiffness Mode">
                 <button data-opt="auto" className={`tog${arbMode==='auto'?' on':''}`}
-                  onClick={()=>pFe('arbMode')('auto')}>AUTO</button>
+                  onClick={()=>seedSwitch('arb.auto',arbMode==='auto')}>AUTO</button>
                 {/* BASIC maps 0–100% onto 1..lim.arb clicks, so it is meaningless without a
                     ceiling. Hidden rather than given an invented physical range — AUTO, ROLL °
                     and SHARE % all still work unchanged. Switching into a physical mode while
                     BASIC is selected falls back to AUTO below. */}
-                {/* BASIC, ROLL ° and SHARE % open on the bar budget the tune is solving on now
+                {/* AUTO, BASIC, ROLL ° and SHARE % open on the bar budget the tune is solving on now
                     (switchSeed), at the fewest decimals that keep every printed click. */}
                 {!physMode&&<button data-opt="basic" className={`tog${arbMode==='basic'?' on':''}`}
                   onClick={()=>seedSwitch('arb.basic',arbMode==='basic')}>BASIC</button>}
@@ -15603,6 +15717,19 @@ function App(){
                   }}>MAN</button>
               </OptionSeg>
             </div></Hide>
+            {arbMode==='auto'&&
+              <Hide id="arb.auto"><Field label="AUTO Offset" value={fe.arbAutoOffset??0} onChange={pFe('arbAutoOffset')}
+                min={AUTO_OFFSET_MIN} max={AUTO_OFFSET_MAX} step={1} unit="%"
+                hint="Moves AUTO's roll target, the chassis's natural roll (equal 2.5 Hz springs, no bars) blended half-and-half with your springs' own. Negative = less roll, more bar; positive = more roll, less bar. Stiffer springs get softer bars either way." hintTerm="auto-offset"/>
+                {(()=>{
+                  // AUTO's own target (its budget before any Balance Target growth) beside the chassis's natural.
+                  const rm=rollMomentOf(ch),deg=180/Math.PI,rsSp=tune.rsSpF+tune.rsSpR;
+                  const tgt=rsSp+(tune.arbAutoBudget??0)>0?rm/(rsSp+(tune.arbAutoBudget??0))*deg:0,nat=rm/autoNatRs(ch)*deg;
+                  return <div style={{fontSize:10,color:T_MUTED,marginTop:-6,marginBottom:10,fontFamily:VIS_MONO}}>
+                    target {tgt.toFixed(2)}°/g · natural {nat.toFixed(2)}°
+                    {tune.arbAutoHeld&&<span style={{color:C_WARN}}> · held by Balance Target</span>}
+                  </div>;
+                })()}</Hide>}
             {arbMode==='basic'&&!physMode&&
               <Hide id="arb.basic"><Field label="ARB Stiffness" value={fe.arbBasicMan??50} onChange={pFe('arbBasicMan')}
                 min={0} max={100} step={1} unit="%"

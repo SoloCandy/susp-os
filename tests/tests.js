@@ -1115,7 +1115,7 @@ console.log('\nmirror vs app (reads index.html)');
     slice('const KG_TO_LB=', 'const arbRowMeta=') +
     '\nreturn{DEF_CH,DEF_FE,DEF_DR,KG_TO_LB,LB_IN_TO_NM,MPH_TO_MS,DAMPING_CALIBRATION,GAME_LIMITS,' +
     'TIRE_LOAD_SENS,MECH_BAL_GAIN,WIDTH_GRIP_EXP,MECH_BALANCE_TARGET,DIFF_BIAS_SCALE,DIFF_TYPE_SCALE,' +
-    'HZ_MIN,HZ_MAX,rollCenterHeight,cornerMasses,mechBalanceLLT,balanceFromRsBal,' +
+    'HZ_MIN,HZ_MAX,rollCenterHeight,cornerMasses,mechBalanceLLT,balanceFromRsBal,rollMomentOf,autoNatRs,autoArbShare,autoOffsetFor,legacyAutoShare,clampAutoOffset,AUTO_OFFSET_MIN,AUTO_OFFSET_MAX,' +
     'TIRE_MECH_SCALE,TYRE_HZ,TYRE_REF_MASS,NAT_BAL_REF_HZ,NAT_BAL_PROBE_HZ,ARB_RS_SCALE,arbScaleOf,isPhysical,tireCorrOf,axleRollStiffness,' +
     'tyreRollStiffness,inSeries,displayRsBalance,natGeomOf,measuredNatBalOf,natOffsetOf,natRsOf,natDisplayModelOf,natDisplayOf,' +
     'resolveArbBalTarget,computeDiff,computeAlignment,rsToHz,hzToRs,flatRideRearHz,solveSpring,' +
@@ -1575,6 +1575,62 @@ console.log('\nmirror vs app (reads index.html)');
       assertEq('bump mode: a switch chain brings Bump Ratio back exactly' + (creep.length ? ` (${creep.length}: ${creep.slice(0, 4).join('; ')})` : ''), creep.length, 0);
       assertEq('bump mode: RATIO → INDEPENDENT → LANDING → RATIO … keeps every bump click' + (bad.length ? ` (${bad.length}: ${bad.slice(0, 4).join('; ')})` : ''), bad.length, 0);
     }
+    // ARB Stiffness AUTO: the bars' share from the chassis's natural roll (equal AUTO_ROLL_REF_HZ
+    // springs, no bars) and the springs, k = 0.5, offset by fe.arbAutoOffset. Spec:
+    // docs/superpowers/specs/2026-12-08-auto-arb-natural-roll-design.md.
+    {
+      const ch = A.DEF_CH, m = A.cornerMasses(ch);
+      const rsAt = hz => A.axleRollStiffness(hz, m.front, ch.trackF) + A.axleRollStiffness(hz, m.rear, ch.trackR);
+      const natDeg = A.rollMomentOf(ch) / A.autoNatRs(ch) * 180 / Math.PI;
+      assert('autoNatRs: DEF_CH natural roll is 1.39°/g', natDeg, 1.391, 0.005);
+      assertEq('autoArbShare: zero at the natural', A.autoArbShare(ch, A.autoNatRs(ch), 0), 0);
+      assert('autoArbShare: 30% at 1.75 Hz equal springs', A.autoArbShare(ch, rsAt(1.75), 0), 0.30, 0.005);
+      assert('autoArbShare: 20% at 2.5 Hz, offset −20', A.autoArbShare(ch, rsAt(2.5), -20), 0.20, 0.005);
+      assertEq('autoArbShare: floored at 0 (3.5 Hz, offset 0)', A.autoArbShare(ch, rsAt(3.5), 0), 0);
+      assertEq('autoArbShare: capped at 50% (1.0 Hz, offset −50)', A.autoArbShare(ch, rsAt(1.0), -50), 0.5);
+      {
+        const rising = [];
+        for (const o of [-50, -20, 0, 20]) {
+          let prev = null;
+          for (let hz = 1.2; hz <= 3.5 + 1e-9; hz += 0.05) {
+            const rs = rsAt(hz), s = A.autoArbShare(ch, rs, o), B = rs * s / (1 - s);
+            const inside = s > 0 && s < 0.5;
+            if (prev && prev.inside && inside && !(B < prev.B)) rising.push(`${o}% ${hz.toFixed(2)} Hz`);
+            prev = { B, inside };
+          }
+        }
+        assertEq('autoArbShare: stiffer springs, softer bars below 50%' + (rising.length ? ` (${rising.slice(0, 4).join('; ')})` : ''), rising.length, 0);
+      }
+      {
+        const off = [];
+        for (const s of [0.05, 0.2, 0.35, 0.5]) for (const hz of [1.5, 2.2, 3]) {
+          const rs = rsAt(hz), o = A.autoOffsetFor(ch, rs, rs * s / (1 - s));
+          if (Math.abs(o) > 50) continue; // beyond the slider: the clamp test covers it
+          const got = A.autoArbShare(ch, rs, o);
+          if (Math.abs(got - s) > 1e-9) off.push(`${s}@${hz}: ${got}`);
+        }
+        assertEq('autoOffsetFor inverts autoArbShare' + (off.length ? ` (${off.join('; ')})` : ''), off.length, 0);
+      }
+      assertEq('legacyAutoShare keeps the 7%/° curve',
+        [0.5, 1, 10].map(d => A.legacyAutoShare(d)).join(','), '0.05,0.07,0.5');
+      assertEq('clampAutoOffset: −75…+50, missing → 0',
+        [A.clampAutoOffset(80), A.clampAutoOffset(-80), A.clampAutoOffset(undefined), A.clampAutoOffset(NaN), A.clampAutoOffset(-12.5)].join(','), '50,-75,0,0,-12.5');
+    }
+    // AUTO in the solvers: computeTune's own budget (arbAutoBudget, before Balance Target growth)
+    // comes from autoArbShare and the offset, and growth is flagged (arbAutoHeld).
+    {
+      const ch = A.DEF_CH;
+      const tuneOf = feOver => A.solveTune(ch, A.resolveFeEffective(ch, { ...A.DEF_FE, gameMode: 'horizon', arbMode: 'auto',
+        rideStiffness: 1.75, rearHzMode: 'multiplier', rearHzMult: 1, ...feOver }), 'horizon').tune;
+      const shareOf = tn => tn.arbAutoBudget / (tn.rsSpF + tn.rsSpR + tn.arbAutoBudget);
+      assert('AUTO default car: 30% bars at 1.75 Hz', shareOf(tuneOf({})), 0.30, 0.01);
+      const b0 = tuneOf({}).arbAutoBudget;
+      assertEq('AUTO offset −20 gives more bar, +20 less',
+        [tuneOf({ arbAutoOffset: -20 }).arbAutoBudget > b0, tuneOf({ arbAutoOffset: 20 }).arbAutoBudget < b0].join(','), 'true,true');
+      const held = tuneOf({ arbBalMode: 'mech', arbBalTarget: 0.06, arbAutoOffset: 50 });
+      assertEq('AUTO held flag: a far MECH target grows the budget', [held.arbAutoHeld, held.arbBudget > held.arbAutoBudget].join(','), 'true,true');
+      assertEq('AUTO held flag: WEIGHT never grows it', tuneOf({ arbBalMode: 'weight' }).arbAutoHeld, false);
+    }
     // The other mode switches that seed a control (switchSeed): ARB Stiffness Mode BASIC / ROLL ° /
     // SHARE %, Rebound Mode CHARACTER / SETTLE TIME, Ride Balance INDEPENDENT. Each rounded its seed
     // to the slider's step and moved a printed click or lb/in: 120–132 of 144 tunes for the ARB
@@ -1587,7 +1643,7 @@ console.log('\nmirror vs app (reads index.html)');
     // INDEPENDENT under MECH on both.
     {
       const su = A.springUnit('lbin');
-      const RANGE = { 'arb.roll': [0.3, 5], 'arb.share': [0, 80], 'arb.basic': [0, 100], 'damp.settle': [0.1, 1.5], 'damp.zeta': [10, 200], 'hz.independent': [-Infinity, Infinity] };
+      const RANGE = { 'arb.auto': [A.AUTO_OFFSET_MIN, A.AUTO_OFFSET_MAX], 'arb.roll': [0.3, 5], 'arb.share': [0, 80], 'arb.basic': [0, 100], 'damp.settle': [0.1, 1.5], 'damp.zeta': [10, 200], 'hz.independent': [-Infinity, Infinity] };
       const bad = [], pinnedOnly = [], long = [];
       const ran = {}, dps = [];
       for (const game of ['horizon', 'motorsport', 'beamng'])
@@ -1608,7 +1664,7 @@ console.log('\nmirror vs app (reads index.html)');
                       const lim = A.GAME_LIMITS[game].arb;
                       const pinned = lim != null && [r.tune.arbF, r.tune.arbR].some(x => x <= 1 || x >= lim);
                       const to = [
-                        ...['arb.roll', 'arb.share', ...(game === 'beamng' ? [] : ['arb.basic'])].filter(k => k.slice(4) !== arbMode),
+                        ...['arb.auto', 'arb.roll', 'arb.share', ...(game === 'beamng' ? [] : ['arb.basic'])].filter(k => k.slice(4) !== arbMode),
                         dampCharMode === 'zeta' ? 'damp.settle' : 'damp.zeta',
                         ...(rideRef === 'shared' ? [] : ['hz.independent'])];
                       for (const k of to) {
@@ -1616,7 +1672,12 @@ console.log('\nmirror vs app (reads index.html)');
                         const v = Object.values(patch).find(x => typeof x === 'number');
                         if (v === RANGE[k][0] || v === RANGE[k][1]) continue;            // clamped at the slider's stop
                         if (k === 'damp.settle' && r.physics.baseZeta > 100) continue;   // settle time can't name ζ > 100%
+                        // AUTO caps the bars at half the roll stiffness (AUTO_SHARE_MAX): a budget past that has no offset.
+                        if (k === 'arb.auto' && r.tune.arbBudget / (r.tune.rsSpF + r.tune.rsSpR + r.tune.arbBudget) > 0.5 - 1e-9) continue;
                         const t = A.solveTune(ch, A.resolveFeEffective(ch, { ...fe, ...patch }), game).tune;
+                        // A Balance Target grows AUTO's budget and no other mode's: a switch into AUTO from a budget
+                        // short of the target lands on the grown one (tune.arbAutoHeld). KNOWN_ISSUES.md.
+                        if (k === 'arb.auto' && t.arbAutoHeld) continue;
                         const moved = A.printedTuneKey(ch, t, game, su) !== key;
                         const tag = `${game}/${arbBalMode}/${rearHzMode}/${rideRef}/${arbMode}/fb${frontBias}/${rideStiffness}Hz → ${k} ${v}: ${key} → ${A.printedTuneKey(ch, t, game, su)}`;
                         ran[k] = (ran[k] || 0) + 1;
@@ -1630,14 +1691,24 @@ console.log('\nmirror vs app (reads index.html)');
                     }
       const n = Object.values(ran).reduce((a, b) => a + b, 0);
       assertEq(`mode switches: the seeds cover every switch (${Object.entries(ran).map(([k, c]) => `${k} ${c}`).join(', ')})`,
-        Object.keys(ran).length === 6 && Math.min(...Object.values(ran)) >= 150, true);
-      assertEq('mode switches: BASIC / ROLL ° / SHARE % / CHARACTER / SETTLE TIME / INDEPENDENT keep every printed click and lb/in' +
+        Object.keys(ran).length === 7 && Math.min(...Object.values(ran)) >= 150, true);
+      assertEq('mode switches: AUTO / BASIC / ROLL ° / SHARE % / CHARACTER / SETTLE TIME / INDEPENDENT keep every printed click and lb/in' +
         (bad.length ? ` (${bad.length}: ${bad.slice(0, 3).join('; ')})` : ''), bad.length, 0);
       assertEq('mode switches: under MECH an ARB mode switch moves only with a bar pinned at its stop' +
         (pinnedOnly.length ? ` (${pinnedOnly.length}: ${pinnedOnly.slice(0, 3).join('; ')})` : ''), pinnedOnly.length, 0);
       // The seed is short where it can be: most hold at the slider's own step or one past it.
       const short = dps.filter(d => d <= 3).length;
       assertEq(`mode switches: most seeds read at 3 decimals or fewer (${short} of ${n}; ${long.length} needed 5+)`, short / n >= 0.8, true);
+    }
+    // Switching into AUTO seeds the offset that holds the bar budget the tune is on (autoOffsetFor).
+    {
+      const ch = A.DEF_CH, su = A.springUnit('lbin');
+      const fe = { ...A.DEF_FE, arbMode: 'share', arbShareMan: 22, rideStiffness: 2.0 };
+      const r = A.solveTune(ch, A.resolveFeEffective(ch, fe), 'horizon');
+      const patch = A.switchSeed('arb.auto', { ch, fe, buildType: undefined, phaseIn: null, su, physics: r.physics, tune: r.tune }) ?? {};
+      const t = A.solveTune(ch, A.resolveFeEffective(ch, { ...fe, ...patch }), 'horizon').tune;
+      assertEq('switch into AUTO: seeds arbMode and an offset that keeps the printed tune',
+        [patch.arbMode, typeof patch.arbAutoOffset, A.printedTuneKey(ch, t, 'horizon', su) === A.printedTuneKey(ch, r.tune, 'horizon', su)].join(','), 'auto,number,true');
     }
     // holdSeed itself: the fewest decimals from minDp that hold, the value itself past six, null
     // when nothing does (switchSeed then looks for the exact value's tune instead).

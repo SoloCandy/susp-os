@@ -78,7 +78,7 @@ below). A choice offered only in PRO, or only in Forza, has its line only where 
 
 **ANTI-ROLL BARS → Stiffness Mode** — AUTO, BASIC (Forza), ROLL °, SHARE %, MAN:
 
-> The default: bar stiffness sized from how far the car would roll on its springs alone.
+> The default: bars aimed at the chassis's natural roll, met halfway by your springs, so stiffer springs get softer bars.
 
 > One overall level to dial by feel, when you have no roll or share figure in mind.
 
@@ -505,6 +505,14 @@ rest; `{unit}` is "clicks" on Forza and, on BeamNG:
 **ARB Stiffness** (BASIC, Forza) — `{limit}` is the game mode's ARB click limit:
 
 > Overall ARB level: roughly 1 click at 0% to {limit} clicks (this game mode's limit) at 100%, per axle at an even split. Unlike SHARE %, it doesn't follow spring rate.
+
+**AUTO Offset** (AUTO):
+
+> Moves AUTO's roll target, the chassis's natural roll (equal 2.5 Hz springs, no bars) blended half-and-half with your springs' own. Negative = less roll, more bar; positive = more roll, less bar. Stiffer springs get softer bars either way.
+
+Under the slider, a mono line: `target N.NN°/g · natural N.NN°`, AUTO's own target (its budget before
+any Balance Target growth) and the chassis's natural roll, plus `· held by Balance Target` in the
+warning colour while a target holds the bars above it (`tune.arbAutoHeld`).
 
 **Target Roll Angle** (ROLL °):
 

@@ -239,10 +239,14 @@ A garage entry migrates against its own `fe` (`DEF_FE` for a chassis-only entry)
 The travel model reads ride height as the travel left at rest
 ([PHYSICS.md](PHYSICS.md#natural-sag-and-bottoming-risk-sag-vs-load)), so a BOTTOM G's target
 (`rideBottomG`) and a LANDING drop (`landingPct`) stored before that change mean something else
-now. An `fe` record carries `schemaV` (`FE_SCHEMA`, 2; local, no codec id, kept by
+now. An `fe` record carries `schemaV` (`FE_SCHEMA`, 3; local, no codec id, kept by
 `sanitizeTune`), and one without it converts once (`migrateFeTargets`): `rideBottomG + 1`
 exactly, and the LANDING drop to the one that gives the same bump ζ on that record's chassis
-(`legacyLandingPct`). Where it happens:
+(`legacyLandingPct`). Schema 3 adds ARB AUTO on the natural roll: a record below 3 on AUTO gets
+the `arbAutoOffset` that prints its old bars (`legacyAutoOffset`, on the converted targets).
+Each step runs only for the versions below it, so a record at 2 keeps its targets as they are:
+`repairFe` and `buildFeOnLoad` hand `migrateFeTargets` the version the record was stored with,
+never `DEF_FE`'s. Where it happens:
 
 - **Persisted state** (`suspos_fe_v8`): `repairFe(fe, raw)` checks the stored record (`raw`),
   not the one merged with `DEF_FE`, whose `schemaV` would mark it current, and converts against
@@ -257,7 +261,10 @@ exactly, and the LANDING drop to the one that gives the same bump ζ on that rec
   against the live chassis it lands on. That prints what it printed there before. Its COPY CODE
 and card summary convert the same way, on the live chassis (`entryCodeFe`), so a v3 code never
 carries an old-model target.
-- **Share codes**: codec v3 ([CODEC.md](CODEC.md#version)).
+- **Share codes**: codec v3 for the targets, v4 for AUTO ([CODEC.md](CODEC.md#version)).
+
+An entry or record that stored no `arbMode` was on AUTO (`DEF_FE`'s), so it converts and gains
+an `arbAutoOffset` key, the way a converted target is written.
 
 Outside LANDING, or without ride heights, there is no solve to keep: `landingPct` is left as it
 was and the record is still marked current (entering LANDING seeds a new drop anyway).

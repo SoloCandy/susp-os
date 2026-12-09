@@ -494,6 +494,11 @@ for (const [, k, v] of ofsRange[1].matchAll(/(\w+):([\d.]+)/g)) {
   CONSTS[`ALIGN_OFS_RANGE.${k}`] = String(Number(v));
   CONSTS[`-ALIGN_OFS_RANGE.${k}`] = String(-Number(v));
 }
+// AUTO_OFFSET_MIN/MAX bound AUTO Offset; read them from the source.
+const autoOfs = /AUTO_OFFSET_MIN=(-?[\d.]+),AUTO_OFFSET_MAX=(-?[\d.]+)/.exec(SRC);
+if (!autoOfs) throw new Error('cannot find AUTO_OFFSET_MIN/MAX in index.html');
+CONSTS.AUTO_OFFSET_MIN = String(Number(autoOfs[1]));
+CONSTS.AUTO_OFFSET_MAX = String(Number(autoOfs[2]));
 const clamps = new Map();
 for (const m of sanitize.matchAll(/(\w+):\s*cl\((ch|fe|dr)\?\.(\w+),\s*([^,]+?),\s*([^,]+?),/g)) {
   const resolve = v => (CONSTS[v.trim()] ?? v.trim());

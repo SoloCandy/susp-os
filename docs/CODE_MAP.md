@@ -1038,6 +1038,12 @@ Everything in this section **looks** dead to a search-based audit and is not.
 Each entry is load-bearing for users with existing saved state or shared
 codes. If you are cleaning up dead code, this is the list to check first.
 
+**`legacyAutoShare`, `legacyAutoOffset`** — ARB Stiffness AUTO's old 7 %/° curve and the search
+that turns it into the natural-roll AUTO's offset. No solver runs the old curve; `decodeTune`
+(codec v1–v3) and `migrateFeTargets` (fe schema below 3) call `legacyAutoOffset` so an old AUTO
+code, stored record or garage entry prints the bars it always did. Deleting them moves every one.
+`feAtBottomG` is shared with `legacyLandingPct`: both solve at the Hz App resolves BOTTOM G's to.
+
 **`suspos_hidden_v1`, `suspos_persist_v1`, `repairHidden`, `DEF_HIDDEN`** — the per-tier hidden
 lists and the single PERSIST switch from before layouts (PERSIST on becomes held lists,
 `repairHeld`). Nothing writes them, and only
