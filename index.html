@@ -475,6 +475,41 @@ const autoReachBudget=(K,rsSpF,rsSpR,budget)=>{
   const bReq=Math.max(rsSpR/K-rsSpF,K*rsSpF-rsSpR);
   return bReq>budget?Math.max(budget,Math.min(bReq*1.01,rsSpF+rsSpR)):budget;
 };
+// The ARB Balance Modes' front/rear split of a bar budget B: rF, the rear's fraction. One copy, read by
+// computeTune at its final budget and by the 1-WHEEL cap (arbCapBudget) at every budget it tries, so the
+// cap is judged on the split the bars will really get. s comes from computeTune's arbSplit:
+//   mech    MECH and CO-SOLVE: the split whose total roll stiffness lands on the target ratio
+//           K = Kr/Kf, clamped to [0,1]. mech:true tells computeTune the split followed the target.
+//   equal   NEUTRAL EQUAL ROLL: the springs' own proportion (rsAbF/rsSpF = rsAbR/rsSpR), ARB Bias on top.
+//   cancel  NEUTRAL CANCEL: the split whose bars cancel the springs' term in the balance bar
+//           (bAb = −bSp), which both share a denominator, so it is one linear equation; ARB Bias then
+//           moves off it. cancelOutOfReach: with Bias centred, the budget can't reach that split.
+//   fixed   WEIGHT, CHASSIS: rFixed whatever the budget.
+// No budget (B ≤ 0) splits at rFixed in every mode, as the inline version did.
+const arbSplitOf=(B,s)=>{
+  const{kind,rsSpF,rsSpR,rFixed}=s;
+  const none={rF:rFixed,cancelOutOfReach:false,mech:false};
+  if(kind==='mech'){
+    if(!(B>0))return none;
+    return{rF:Math.max(0,Math.min(1,(s.K*(rsSpF+B)-rsSpR)/(B*(1+s.K)))),cancelOutOfReach:false,mech:true};
+  }
+  if(kind==='equal'){
+    const rsSp=rsSpF+rsSpR;
+    if(!(B>0&&rsSp>0))return none;
+    return{rF:Math.max(0,Math.min(1,rsSpR/rsSp+s.bias*0.01)),cancelOutOfReach:false,mech:false};
+  }
+  if(kind==='cancel'){
+    if(!(B>0))return none;
+    const rsSp=rsSpF+rsSpR;
+    const rsAbF_target=s.nf0*(rsSp+B)-rsSpF;
+    const rF0u=1-(rsAbF_target/B);
+    // Only a failure with ARB Bias centred: off centre the user has steered away from exact cancel.
+    const cancelOutOfReach=s.bias===0&&(rF0u<-1e-9||rF0u>1+1e-9);
+    const rF0=Math.max(0,Math.min(1,rF0u));
+    return{rF:Math.max(0,Math.min(1,rF0+s.bias*0.01)),cancelOutOfReach,mech:false}; // ARB Bias shifts away from the solved centre — full range at the extremes
+  }
+  return none;
+};
 // Forza's displayed mech balance counts each tyre as a spring in series with its suspension: an
 // axle shows K·Kt/(K+Kt), so front/rear differences are compressed, more so the stiffer the
 // suspension. Fitted to 33 in-game readings on three cars (MX-5 Cup, Ultima Evo, Scirocco R;
@@ -2894,6 +2929,27 @@ const computeTune=(ch,phys,gameMode)=>{
   const shareTarget=arbMode==='share'
     ? arbShareMan/100
     : autoShareTarget;                 // auto uses natural-roll-derived share
+  // The bar split's inputs (arbSplitOf): fixed for this solve whatever the budget, so the split can be
+  // asked at any B, which the 1-WHEEL cap does. MECH and CO-SOLVE pre-compensate the target for the
+  // tyre-width and NAT-BAL calibration offsets and work in the Kr/Kf ratio K. CHASSIS is WEIGHT's
+  // shape anchored on the car's natural mech balance (natRsOf, roll-stiffness space; it leaves out
+  // the tyre-width term a measured reading carries, which is part of what Forza displays, not of the
+  // bars' job), mirrored by OPPOSITE, and does not depend on the budget. It is the PRO-only mode that
+  // honours a MEASURE NAT BAL reading; WEIGHT stays on raw frontBias so BEG/INT output is unaffected
+  // (docs/HISTORY.md). WEIGHT, and every mode with no budget to split, splits at arbBalance.
+  const arbSplit=(()=>{
+    const base={rsSpF,rsSpR,bias:arbBias,nf0:ch.frontBias/100,rFixed:arbBalance/100};
+    if(arbBalMode==='mech'||arbBalMode==='coSolve'){
+      const _mechTgt=Math.max(0.001,Math.min(0.999,arbBalTarget-tireCorr-natOffset));
+      return{...base,kind:'mech',K:_mechTgt/(1-_mechTgt)};
+    }
+    if(arbBalMode==='neutral')return{...base,kind:arbNeutralEqual?'equal':'cancel'};
+    if(arbBalMode==='chassis'){
+      const natPct=natRsOf(ch)*100;
+      return{...base,kind:'fixed',rFixed:Math.max(0,Math.min(1,Math.max(20,Math.min(80,(arbSplitOpposite?(100-natPct):natPct)+arbBias*0.4))/100))};
+    }
+    return{...base,kind:'fixed'};
+  })();
   let rsAbBudget=arbMode==='roll'
     ? rsTotalTarget-rsSpF-rsSpR        // roll mode: invert roll equation as before
     : arbMode==='basic'
@@ -2909,91 +2965,56 @@ const computeTune=(ch,phys,gameMode)=>{
   const arbAutoBudget=arbMode==='auto'?Math.max(0,rsAbBudget):null;
   if(!physUnits&&arbMode!=='man'&&rsAbBudget<=0&&rsSp>0) rsAbBudget=rsSp*1e-6;
   const autoBudgetPre=rsAbBudget;
-  let rF=arbBalance/100;
   let cancelOutOfReach=false; // NEUTRAL CANCEL: the budget can't reach the cancelling split (see neutralClamped)
   let _rsBalK=null;
   // AUTO enters with no budget too: on the natural roll it can hand the bars none (springs at or past
   // the natural, offset 0), which a physical mode keeps at 0 (Forza made it vanishing above). The
   // growth below must still run, or the Balance Target is silently dropped.
-  if((arbBalMode==='mech'||arbBalMode==='coSolve')&&(rsAbBudget>0||arbMode==='auto')){
-    const _mechTgt=Math.max(0.001,Math.min(0.999,arbBalTarget-tireCorr-natOffset)); // pre-compensate for tyre-width and NAT-BAL calibration offsets
-    const _K=_mechTgt/(1-_mechTgt); // convert rsBalance to Kr/Kf ratio
+  if((arbBalMode==='mech'||arbBalMode==='coSolve')&&arbMode==='auto'){
     // MECH and CO-SOLVE on AUTO: the natural-roll budget reaches only a narrow band around where
     // the springs alone put the balance, so a stiff-rear multiplier left a front-leaning target
     // unreachable with the rear bar on its floor. Same answer NEUTRAL gives AUTO: grow the budget
     // just past the point the split stops clamping (autoReachBudget). ROLL/SHARE/BASIC budgets are
-    // the user's own choice and stay untouched. CO-SOLVE grows it too: a Spring Share below what
-    // the springs alone would need left the bars the rest with a budget that could not carry it,
-    // and resolveCoSolveSpringShare's Auto Spring Share simulates this same grown budget.
-    if(arbMode==='auto') rsAbBudget=autoReachBudget(_K,rsSpF,rsSpR,rsAbBudget);
-    // A budget still 0 (the springs alone sit on the target) has nothing to split.
-    if(rsAbBudget>0){
-      _rsBalK=_K;
-      rF=Math.max(0,Math.min(1,(_rsBalK*(rsSpF+rsAbBudget)-rsSpR)/(rsAbBudget*(1+_rsBalK))));
-    }
-  } else if(arbBalMode==='neutral'&&arbNeutralEqual){
-    // EQUAL ROLL: split the bars in the springs' own F/R proportion, so each axle's ARB
-    // carries the same % of that axle's roll stiffness (rsAbF/rsSpF = rsAbR/rsSpR). The
-    // bars add stiffness without moving the springs' balance, rather than opposing it
-    // like CANCEL below. No budget expansion — any split is reachable within the budget.
-    if(rsAbBudget>0&&rsSp>0) rF=Math.max(0,Math.min(1,rsSpR/rsSp+arbBias*0.01));
-  } else if(arbBalMode==='neutral'){
-    // Solve the ARB F/R split so the ARBs' contribution to the balance bar exactly
-    // cancels the springs' contribution (bAb = -bSp). Both bSp and bAb share the same
-    // rsTotal denominator, so this collapses to one linear equation — see bSp/bAb below.
-    const nf0=ch.frontBias/100;
-    // Only expand the budget when ARB Bias is centred (0) — that's the only case where
+    // the user's own choice and stay untouched, and 1-WHEEL's is already the largest its cap allows.
+    // CO-SOLVE grows it too: a Spring Share below what the springs alone would need left the bars
+    // the rest with a budget that could not carry it, and resolveCoSolveSpringShare's Auto Spring
+    // Share simulates this same grown budget.
+    rsAbBudget=autoReachBudget(arbSplit.K,rsSpF,rsSpR,rsAbBudget);
+  } else if(arbBalMode==='neutral'&&!arbNeutralEqual&&arbMode==='auto'&&arbBias===0){
+    // NEUTRAL CANCEL only expands the budget when ARB Bias is centred (0) — that's the only case where
     // "achieve exact cancellation" is actually the goal. The moment ARB Bias is nonzero,
     // the user has already chosen to move the split away from that exact-cancel point, so
     // inflating the budget to reach it first (only to immediately shift off it) just leaves
     // both ends oversized — the classic "ARB Bias pushed to REAR HEAVY + high Rear Multiplier
     // makes both F and R read MAX" bug. Skip the expansion whenever bias is doing the steering.
-    if(arbMode==='auto'&&arbBias===0){
-      // AUTO's natural-roll ARB budget can be too small (or force too extreme a split) to
-      // fully cancel the springs' bias. Expand the budget just past the point where the
-      // exact cancelling split becomes achievable. ROLL/SHARE budgets are explicit user
-      // choices and are left untouched — neutral only solves the best split within them.
-      const target=B=>nf0*(rsSp+B)-rsSpF;
-      const cur=target(rsAbBudget);
-      let bReq=null;
-      if(cur<0&&nf0>0) bReq=rsSpF/nf0-rsSp;
-      else if(cur>rsAbBudget&&nf0<1) bReq=(nf0*rsSp-rsSpF)/(1-nf0);
-      // Cap the expansion at rsSp (ARBs ≤ 50% of total roll stiffness — the same ceiling
-      // autoShareTarget itself never exceeds). Without this, a lopsided spring split (e.g.
-      // from a high Rear Multiplier) can demand an arbitrarily large budget to fully cancel
-      // the springs' bias, making ARBs "undesirably strong" well past what AUTO should ever
-      // produce. Beyond this cap we accept a partial (clipped) cancellation instead.
-      if(bReq!=null&&bReq>rsAbBudget) rsAbBudget=Math.min(bReq*1.01,rsSp);
-    }
-    if(rsAbBudget>0){
-      const rsAbF_target=nf0*(rsSp+rsAbBudget)-rsSpF;
-      const rF0u=1-(rsAbF_target/rsAbBudget);
-      // Only a failure with ARB Bias centred: off centre the user has steered away from exact cancel.
-      cancelOutOfReach=arbBias===0&&(rF0u<-1e-9||rF0u>1+1e-9);
-      const rF0=Math.max(0,Math.min(1,rF0u));
-      rF=Math.max(0,Math.min(1,rF0+arbBias*0.01)); // ARB Bias shifts away from the solved centre — full range at the extremes
-    }
-  } else if(arbBalMode==='chassis'){
-    // Same shape as WEIGHT's split, but anchored to the car's actual natural mech balance
-    // (track-width-corrected geometry, or the MEASURE NAT BAL reading when set) instead of
-    // raw front weight %. WEIGHT intentionally stays on raw frontBias so BEG/INT output is
-    // unaffected — this is the PRO-only mode that actually honours a MEASURE NAT BAL reading
-    // (previously that calibration only reached the MECH/CO-SOLVE target, never WEIGHT/NEUTRAL's
-    // own split — see docs/HISTORY.md).
-    // SAME/OPPOSITE mirrors WEIGHT's own toggle — SAME tracks natural balance directly,
-    // OPPOSITE mirrors around 50% so the bars counteract the chassis's natural tendency.
-    // An ARB STIFFNESS split, so roll-stiffness space: natRsOf, which leaves out the tyre-width
-    // term a measured reading carries (it is part of what Forza displays, not of the bars' job).
-    const natPct=natRsOf(ch)*100;
-    rF=Math.max(0,Math.min(1,Math.max(20,Math.min(80,(arbSplitOpposite?(100-natPct):natPct)+arbBias*0.4))/100));
+    // AUTO's natural-roll ARB budget can be too small (or force too extreme a split) to
+    // fully cancel the springs' bias. Expand the budget just past the point where the
+    // exact cancelling split becomes achievable. ROLL/SHARE budgets are explicit user
+    // choices and are left untouched — neutral only solves the best split within them.
+    const nf0=arbSplit.nf0;
+    const target=B=>nf0*(rsSp+B)-rsSpF;
+    const cur=target(rsAbBudget);
+    let bReq=null;
+    if(cur<0&&nf0>0) bReq=rsSpF/nf0-rsSp;
+    else if(cur>rsAbBudget&&nf0<1) bReq=(nf0*rsSp-rsSpF)/(1-nf0);
+    // Cap the expansion at rsSp (ARBs ≤ 50% of total roll stiffness — the same ceiling
+    // autoShareTarget itself never exceeds). Without this, a lopsided spring split (e.g.
+    // from a high Rear Multiplier) can demand an arbitrarily large budget to fully cancel
+    // the springs' bias, making ARBs "undesirably strong" well past what AUTO should ever
+    // produce. Beyond this cap we accept a partial (clipped) cancellation instead.
+    if(bReq!=null&&bReq>rsAbBudget) rsAbBudget=Math.min(bReq*1.01,rsSp);
   }
+  // The split itself, at the budget as it now stands: one copy (arbSplitOf), which the 1-WHEEL cap
+  // above also asked at every budget it tried.
+  const _split=arbSplitOf(rsAbBudget,arbSplit);
+  let rF=_split.rF;
+  cancelOutOfReach=_split.cancelOutOfReach;
+  if(_split.mech)_rsBalK=arbSplit.K;
   //
   // In SHARE % mode the user explicitly controls the total ARB budget.
   // Skip the proportional floor raise — it can inflate the budget by 100–1000× when
   // the balance solver produces an extreme rF (near 0 or 1), silently overriding the
   // user's setting. Per-bar game minimum is still enforced by clk() below.
-  if(_rsBalK!==null)
-    rF=Math.max(0,Math.min(1,(_rsBalK*(rsSpF+rsAbBudget)-rsSpR)/(rsAbBudget*(1+_rsBalK))));
   // Forza: compress roll stiffness into 1..lim.arb clicks at 0.1 resolution.
   // Physical modes: the roll stiffness IS the output (N·m/rad), so no conversion happens —
   // only a floor at zero, since a negative budget would be nonsense either way.
