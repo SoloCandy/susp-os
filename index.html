@@ -43,15 +43,14 @@
 html{height:100%;height:-webkit-fill-available;height:100dvh;}
 body{background:#020617;color:#cbd5e1;font-family:var(--font-mono);overflow:hidden;
      -webkit-text-size-adjust:100%;height:100%;height:-webkit-fill-available;height:100dvh;}
+/* Phone rules that override a base rule (.tog, .tbtn, .num…) go in the phone block at the END of
+   this sheet: placed before the base rule, a same-specificity override loses on source order. Three
+   did here, silently: .tog's and .tbtn's phone padding and a 62px .num width (only the min-heights,
+   which nothing below overrides, ever applied). */
 @media(max-width:768px){
   body{overflow:auto}
-  .tog{padding:9px 4px;min-height:40px}
-  .tbtn{padding:11px 14px;min-height:40px}
-}
-@media(max-width:480px){
-  /* Fluid number inputs so a label + two fields don't overflow a ~375px row.
-     Keep font-size:16px (set on .num) — lowering it makes iOS zoom on focus. */
-  .num{width:62px;min-width:0}
+  .tog{min-height:40px}
+  .tbtn{min-height:40px}
 }
 /* BeamNG output layout: fixed 2 columns (front/rear), collapsing to 1 below ~580px of the
    OUTPUT PANEL'S OWN width — a container query rather than a viewport media query, since the
@@ -90,8 +89,7 @@ body{background:#020617;color:#cbd5e1;font-family:var(--font-mono);overflow:hidd
 input[type=number]{-moz-appearance:textfield}
 input[type=number]::-webkit-outer-spin-button,
 input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none}
-/* MEASURE's reading tables: three boxes a row plus a row label must fit a phone. Scoped and more
-   specific because the phone .num rule above loses to .num below it on source order. */
+/* MEASURE's reading tables: three boxes a row plus a row label must fit a phone. */
 .ck-reads .num{width:64px}
 .ck-reads .num+span{display:none}  /* NumBox's unit slot: no box in these tables has a unit */
 .num{width:80px;background:transparent;border:1px solid #1e293b;border-radius:2px;
@@ -99,10 +97,12 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none}
      outline:none;text-align:right;transition:border-color .12s,background .12s}
 .num:hover{border-color:#334155}
 .num::placeholder{color:#72829a}
-.num:focus{border-color:#e2e8f033;background:#0a0f1a}
 .sli{-webkit-appearance:none;appearance:none;width:100%;height:3px;border-radius:1.5px;
      outline:none;margin-top:6px;cursor:pointer;display:block;border:none;padding:10px 0;
      box-sizing:content-box;background-clip:content-box}
+/* --thumb: the thumb's width, which SliderTrack's ticks and labels (sliderPosOf) are placed by.
+   The phone block at the end of the sheet raises it and the thumb together. */
+:root{--thumb:14px}
 .sli::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;background:#e2e8f0;
   border-radius:50%;cursor:pointer;margin-top:-5.5px;transition:transform .15s;
   box-shadow:0 0 0 2px #02061799}
@@ -159,6 +159,11 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none}
       -webkit-tap-highlight-color:transparent}
 .stog:hover{color:#9ca3af;background:#0a0f1a88}
 .stog-open{color:#9ca3af}
+.stog-btn{display:flex;align-items:center;gap:8px;flex:1;min-width:0;align-self:stretch;background:none;border:none;
+          padding:0;margin:0;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;text-align:left;cursor:pointer;
+          -webkit-tap-highlight-color:transparent}
+.stog-btn:disabled{cursor:default;color:inherit}
+.stog-btn:focus-visible{outline:1px solid #e2e8f055;outline-offset:2px}
 /* Phone tab bar (phoneTabs), sidebar jump bar, header menus (MenuButton). */
 .tabbtn{flex:1;min-height:50px;background:none;border:none;border-top:2px solid transparent;color:#7c8aa0;
   font-family:var(--font-mono);font-size:11px;letter-spacing:1.5px;cursor:pointer;-webkit-tap-highlight-color:transparent;
@@ -235,6 +240,33 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none}
 .sr{display:flex;justify-content:space-between;align-items:baseline;padding:3px 0;
     border-bottom:1px solid #0f172a;font-size:11px}
 .sl{color:#9ca3af}.sv{color:#9ca3af;font-size:12px}.su{font-size:10px;color:#7c8aa0;margin-left:3px}
+.tyre-in{width:100%;box-sizing:border-box;background:#020617;border:1px solid #1e293b;border-radius:2px;
+  color:#e2e8f0;font-family:var(--font-mono);font-size:12px;padding:4px 6px;outline:none}
+.tyre-in.bad{border-color:#7f1d1d}
+/* Keyboard focus: where Enter or Tab has put you, in the same indigo as the app's other focus
+   marks. A box shows it whenever it has focus (clicked or keyed); a slider only for the keyboard
+   (:focus-visible), on its thumb, since the track has outline:none. */
+.num:focus,.tyre-in:focus{border-color:#818cf8;background:#0a0f1a}
+.sli:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 2px #020617,0 0 0 4px #818cf8}
+.sli:focus-visible::-moz-range-thumb{box-shadow:0 0 0 2px #020617,0 0 0 4px #818cf8}
+/* Phone: touch sizes, last in the sheet so they win over the base rules above. Small marks keep
+   their look and get a larger hit area from an invisible ::after instead (ⓘ, = F, a slider's
+   reference labels), so no row moves. */
+@media(max-width:768px){
+  :root{--thumb:22px}
+  .sli::-webkit-slider-thumb{width:22px;height:22px;margin-top:-9.5px}
+  .sli::-moz-range-thumb{width:22px;height:22px}
+  .jumpchip{min-height:32px;min-width:32px}
+  .tyre-in{font-size:16px}  /* under 16px iOS zooms the page on focus */
+  .hint-i::after,.copy-front::after,.sli-ref::after{content:'';position:absolute}
+  .hint-i::after{inset:-5px -6px}
+  .copy-front::after{inset:-4px -2px}
+  .sli-ref::after{inset:-2px -4px -10px}  /* downward only: above it is the slider */
+  /* A thin scrollbar: the gutter stays reserved (no reflow when a section opens), 4px not 12. */
+  .sidebar-scroll::-webkit-scrollbar{width:4px}
+  .sidebar-scroll::-webkit-scrollbar-track{border-left:none}
+  .sidebar-scroll::-webkit-scrollbar-thumb{border:none}
+}
 </style>
 </head>
 <body>
@@ -5783,8 +5815,8 @@ const Hint=({text,term=null,pad=false,above=false})=>{
   const stop=e=>e.stopPropagation();
 
   return(
-    <span ref={ref} role="button" tabIndex={0} aria-label="Help"
-          style={{display:'inline-block',cursor:'help',WebkitTapHighlightColor:'transparent',marginLeft:pad?4:undefined}}
+    <span ref={ref} role="button" tabIndex={0} aria-label="Help" className="hint-i"
+          style={{display:'inline-block',position:'relative',cursor:'help',WebkitTapHighlightColor:'transparent',marginLeft:pad?4:undefined}}
           onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave} onPointerDown={onPointerDown}
           onFocus={onFocus} onBlur={onBlur}
           onKeyDown={onKeyDown}
@@ -5856,14 +5888,14 @@ const withUnit=(txt,unit)=>`${txt}${!unit||/^[%°×÷]/.test(unit)?'':' '}${unit
 // exactly what front holds. Field's pairs show it as "= F", matching their "… F / … R" labels:
 // "= FRONT" beside "Ride Height R" overflows a half-width sidebar column and truncates the label.
 const CopyFrontBtn=({onClick,title,text='= FRONT'})=>(
-  <button type="button" onClick={onClick} title={title}
-    style={{fontSize:10,letterSpacing:text==='= FRONT'?0.5:0,color:T_MUTED,background:'transparent',
+  <button type="button" className="copy-front" onClick={onClick} title={title}
+    style={{position:'relative',fontSize:10,letterSpacing:text==='= FRONT'?0.5:0,color:T_MUTED,background:'transparent',
             border:'1px solid #1e293b',borderRadius:2,padding:text==='= FRONT'?'1px 4px':'1px 3px',flexShrink:0,
             cursor:'pointer',fontFamily:'var(--font-mono)',lineHeight:1.2}}>{text}</button>
 );
 
 // The box is NumBox, as on every FeelSlider: an unedited box commits nothing on blur, Escape
-// cancels, and a typed value is clamped and trimmed to 6 dp. (Field once had its own input,
+// puts the value back, and a typed value is clamped and trimmed to 6 dp. (Field once had its own input,
 // which committed on every blur and ignored Escape.) `bands` / `refs` are SliderTrack's markers.
 const Field=({label,value,onChange,min,max,step=0.01,unit='',hint=null,logScale=false,logMid=null,noSlider=false,stacked=false,hintTerm=null,onCopyFront=null,copyTitle=null,bands=null,refs=null,allowBlank=false,placeholder})=>{
   const mid=logMid??Math.sqrt(min*max);
@@ -5878,13 +5910,14 @@ const Field=({label,value,onChange,min,max,step=0.01,unit='',hint=null,logScale=
   useLayoutEffect(()=>{valRef.current=value;},[value]);
   // Wheel over the focused box or slider steps the value. The log-scale step grows past 6000 —
   // the lb midpoint, kept as it was in kg too (where it never applies).
-  const stepBy=dir=>{
-    const base=valRef.current;
+  // The box's ↑/↓ step by the same rule (NumBox's `stepper`), dir ±10 with Shift.
+  const stepFrom=(base,dir)=>{
     const dynStep=logScale?(base<6000?1:Math.max(1,Math.round((base-6000)/600))):step;
     const next=clamp(base+dir*dynStep);
     const snapped=logScale?Math.round(next):Math.round(next/step)*step;
-    onChangeRef.current(parseFloat(snapped.toFixed(6)));
+    return parseFloat(snapped.toFixed(6));
   };
+  const stepBy=dir=>onChangeRef.current(stepFrom(valRef.current,dir));
   useEffect(()=>{
     const onWheel=e=>{
       if(!wrapRef.current?.contains(document.activeElement))return;
@@ -5897,7 +5930,7 @@ const Field=({label,value,onChange,min,max,step=0.01,unit='',hint=null,logScale=
     return()=>{w&&w.removeEventListener('wheel',onWheel);};
   },[min,max,step,logScale]);
   const dp=logScale?0:Math.min(6,(String(step).split('.')[1]||'').length);
-  const strLabel=typeof label==='string'&&label?label:undefined;
+  const strLabel=labelText(label);
   return(
     <div ref={wrapRef} style={{marginBottom:10,minWidth:0}}>
       {/* `stacked` puts the box under its label, for paired F/R fields sharing a row. */}
@@ -5906,14 +5939,15 @@ const Field=({label,value,onChange,min,max,step=0.01,unit='',hint=null,logScale=
         {/* Stacked rows get a fixed-height label line so a rear field's = FRONT button
             doesn't sit its box lower than the front field beside it. */}
         <div style={stacked?{display:'flex',alignItems:'center',gap:2,width:'100%',height:18,minWidth:0}:{display:'contents'}}>
-          <span style={{fontSize:12,color:'#9ca3af',minWidth:0,maxWidth:'100%',overflow:'hidden',
-                        textOverflow:'ellipsis',whiteSpace:'nowrap',marginRight:onCopyFront?0:6}}>
-            {label}{hint&&<Hint pad text={hint} term={hintTerm}/>}
+          {/* The ellipsis is on the text alone, so a long label truncates before its ⓘ, never the ⓘ. */}
+          <span style={{fontSize:12,color:'#9ca3af',minWidth:0,maxWidth:'100%',display:'flex',alignItems:'center',
+                        whiteSpace:'nowrap',marginRight:onCopyFront?0:6}}>
+            <span style={{minWidth:0,overflow:'hidden',textOverflow:'ellipsis'}}>{label}</span>{hint&&<Hint pad text={hint} term={hintTerm}/>}
           </span>
           {onCopyFront&&<span style={{marginLeft:'auto',display:'flex'}}><CopyFrontBtn onClick={onCopyFront} title={copyTitle} text="= F"/></span>}
         </div>
         <span style={{flexShrink:0}}>
-          <NumBox value={value} onCommit={onChange} min={min} max={max} dp={dp} unit={unit} label={strLabel} allowBlank={allowBlank} placeholder={placeholder}/>
+          <NumBox value={value} onCommit={onChange} min={min} max={max} dp={dp} unit={unit} label={strLabel} allowBlank={allowBlank} placeholder={placeholder} stepper={stepFrom}/>
         </span>
       </div>
       {!noSlider&&<SliderTrack value={value} min={min} max={max} step={step} onChange={onChange} scale={scale}
@@ -5924,9 +5958,35 @@ const Field=({label,value,onChange,min,max,step=0.01,unit='',hint=null,logScale=
 };
 
 
+// Enter in a sidebar box (every NumBox, and the tyre sizes) commits and moves on to the next box,
+// Shift+Enter back, in page order through the sections that are open. Sliders, ⓘ and buttons are
+// skipped; Tab still visits everything. Looked up again a frame later because the commit can
+// re-render the section (MANUAL ride height adds boxes, a layout change removes some). A box
+// outside the sidebar just commits, unless it has its own onEnter (MEASURE's readings).
+// enterHintOf gives the phone keyboard's Enter key its label for the same walk: Next, or Done on
+// the last box.
+const BOX_SEL='input.num:not(:disabled),input.tyre-in:not(:disabled)';
+const boxesAround=el=>{
+  const sc=el.closest('.sidebar-scroll');
+  return sc?[...sc.querySelectorAll(BOX_SEL)].filter(b=>b.getClientRects().length):[];
+};
+const focusNextBox=(el,dir)=>{
+  const was=boxesAround(el),i=was.indexOf(el);
+  if(i<0)return;
+  requestAnimationFrame(()=>{
+    const now=el.isConnected?boxesAround(el):was;
+    const t=now[(el.isConnected?now.indexOf(el):i)+dir];
+    if(t&&t.isConnected)t.focus();
+  });
+};
+const enterHintOf=el=>{
+  const all=boxesAround(el),i=all.indexOf(el);
+  if(i>=0)el.setAttribute('enterkeyhint',i<all.length-1?'next':'done');
+};
+
 // Field's always-visible number box on its own — the one every FeelSlider shows (see its `box`
 // prop). Same behaviour as Field's input: it shows the value, typing edits a draft, Enter or
-// blur commits clamped to min/max, Escape cancels. A draft left unedited never commits, so
+// blur commits clamped to min/max, Escape puts the value back (keys below). A draft left unedited never commits, so
 // focusing and leaving can't nudge a value. While it's focused and unedited it follows the value,
 // so the slider's own wheel stepping stays visible in the box.
 // seed: for an entry that is not set yet (value NaN) but has an expected value — MEASURE's
@@ -5947,7 +6007,14 @@ const Field=({label,value,onChange,min,max,step=0.01,unit='',hint=null,logScale=
 // game shows. Typing over it commits as usual; Escape takes the auto-entered value back out
 // (onCommit(null)), so a box opened by mistake goes back to NOT SET.
 // allowBlank: emptying the box commits null (a value that can be not set, e.g. Ride Height).
-const NumBox=({value,onCommit,min,max,dp=0,unit,label,disabled=false,placeholder,seed,commitOnEdit=false,onEnter,wheel=null,seedOnFocus=false,allowBlank=false})=>{
+// Keys: Enter commits and moves on (focusNextBox, or onEnter). ↑/↓ step the value and commit it,
+// as a wheel notch does, by `stepper(v, dir)` (Field and FeelSlider pass their own wheel step), else
+// by `wheel`, else by one unit of the last shown decimal; Shift steps ×10. Without this the
+// browser stepped only the box's text, by 0.01 on a two-decimal box. A typed number is stepped
+// from, not the stored value. Escape puts back the value the box had when it took focus, typed or
+// stepped, and stays in the box; Escape again, with nothing to put back, leaves it. The first
+// Escape is consumed, so it doesn't also close the layout edit view or a modal.
+const NumBox=({value,onCommit,min,max,dp=0,unit,label,disabled=false,placeholder,seed,commitOnEdit=false,onEnter,wheel=null,stepper=null,seedOnFocus=false,allowBlank=false})=>{
   const fmt=v=>{
     if(!Number.isFinite(v))return'';
     const raw=String(parseFloat(v.toFixed(6)));
@@ -5968,6 +6035,7 @@ const NumBox=({value,onCommit,min,max,dp=0,unit,label,disabled=false,placeholder
   // is kept, and commits on the first real blur after coming back.
   const awayRef=useRef(false);
   const autoRef=useRef(false); // this focus auto-entered the seed (seedOnFocus); Escape undoes it
+  const startRef=useRef(NaN);  // the value when the box took focus, which Escape puts back
   useEffect(()=>{
     const el=inputRef.current;
     if(!wheel||!el)return;
@@ -6031,6 +6099,7 @@ const NumBox=({value,onCommit,min,max,dp=0,unit,label,disabled=false,placeholder
         // every frame for good, and no box could be typed in or wheeled until a reload.
         // Back from another window: the draft and its selection are as they were left.
         onFocus={e=>{if(awayRef.current){awayRef.current=false;return;}
+          enterHintOf(e.target);startRef.current=value;
           const t=fmt(seeded?seed:value);openedRef.current=t;editedRef.current=false;setDraft(t);
           autoRef.current=seeded&&seedOnFocus;
           if(autoRef.current)commitRef.current(parseFloat(Math.max(min,Math.min(max,seed)).toFixed(6)));
@@ -6042,11 +6111,34 @@ const NumBox=({value,onCommit,min,max,dp=0,unit,label,disabled=false,placeholder
         onChange={e=>setDraft(e.target.value)}
         onBlur={onBlur}
         onKeyDown={e=>{
-          if(e.key==='Enter'){e.target.blur();onEnter?.(e.target);}
+          const el=e.target;
+          if(e.key==='Enter'){el.blur();if(onEnter)onEnter(el);else focusNextBox(el,e.shiftKey?-1:1);}
+          else if((e.key==='ArrowUp'||e.key==='ArrowDown')&&!e.altKey&&!e.ctrlKey&&!e.metaKey){
+            e.preventDefault();
+            const typed=parseFloat(draftRef.current),cur=valRef.current;
+            const base=editedRef.current&&!isNaN(typed)?typed:Number.isFinite(cur)?cur:Number.isFinite(seed)?seed:min;
+            const dir=(e.key==='ArrowUp'?1:-1)*(e.shiftKey?10:1);
+            const next=stepper?stepper(base,dir):wheelStepOf(base,dir,wheel??Number((1/10**dp).toFixed(dp)),min,max);
+            if(!Number.isFinite(next))return;
+            // As a wheel notch: the box shows the new value as unedited, so blur commits nothing more.
+            const t=fmt(next);openedRef.current=t;editedRef.current=false;autoRef.current=false;setDraft(t);
+            valRef.current=next;
+            commitRef.current(next);
+          }
           else if(e.key==='Escape'){
-            cancelRef.current=true;
-            if(autoRef.current){autoRef.current=false;commitRef.current(null);}
-            e.target.blur();
+            if(autoRef.current){
+              cancelRef.current=true;autoRef.current=false;commitRef.current(null);el.blur();return;
+            }
+            const start=startRef.current,cur=valRef.current;
+            const moved=Number.isFinite(start)?cur!==start:Number.isFinite(cur);
+            const typed=editedRef.current&&draftRef.current!==openedRef.current;
+            if(!moved&&!typed){cancelRef.current=true;el.blur();return;}
+            e.preventDefault();e.stopPropagation();
+            if(moved&&(Number.isFinite(start)||allowBlank||Number.isFinite(seed)))
+              commitRef.current(Number.isFinite(start)?start:null);
+            const t=fmt(Number.isFinite(start)?start:seed);
+            openedRef.current=t;editedRef.current=false;setDraft(t);valRef.current=start;
+            requestAnimationFrame(()=>{if(document.activeElement===el)el.select();});
           }
         }}/>
       <span style={NUM_UNIT_STYLE}>{unit}</span>
@@ -6054,9 +6146,10 @@ const NumBox=({value,onCommit,min,max,dp=0,unit,label,disabled=false,placeholder
   );
 };
 
-// A position along a .sli track, as a CSS left: the thumb's centre runs from 7px in at one end
-// to 7px in at the other (its 14px width), so a tick or label at value v lines up with the thumb.
-const sliderPosOf=pct=>`calc(${pct*100}% + ${(0.5-pct)*14}px)`;
+// A position along a .sli track, as a CSS left: the thumb's centre runs from half a thumb in at
+// one end to half a thumb in at the other (--thumb: 14px, 22px on a phone), so a tick or label at
+// value v lines up with the thumb.
+const sliderPosOf=pct=>`calc(${pct*100}% + ${(0.5-pct).toFixed(4)} * var(--thumb))`;
 // The words or numbers under a slider's two ends. Every slider has them: words where the slider
 // moves between two named extremes (UNDERSTEER / OVERSTEER), the range with its unit where it
 // sets a quantity (Field passes those).
@@ -6144,7 +6237,7 @@ const SliderTrack=({value,min,max,step,onChange,scale=null,locked=false,bands=nu
       {/* Region underline, then edge and ref ticks. Labels sit in the row below, clear of the
           thumb's path: on the track they hid under the thumb exactly where it rests. */}
       {zs.length>1&&zs[act]&&<div aria-hidden="true" style={{position:'absolute',pointerEvents:'none',top:'calc(50% + 4px)',height:2,borderRadius:1,
-          left:sliderPosOf(toT(zs[act].lo)),width:`calc(${(toT(zs[act].hi)-toT(zs[act].lo))*100}% - ${(toT(zs[act].hi)-toT(zs[act].lo))*14}px)`,
+          left:sliderPosOf(toT(zs[act].lo)),width:`calc(${(toT(zs[act].hi)-toT(zs[act].lo))*100}% - ${(toT(zs[act].hi)-toT(zs[act].lo)).toFixed(4)} * var(--thumb))`,
           background:SLI_EDGE,opacity:0.55}}/>}
       {zs.slice(1).map((z,i)=>(
         <div key={`e${i}`} aria-hidden="true" style={{position:'absolute',left:sliderPosOf(toT(z.lo)),top:'50%',
@@ -6160,7 +6253,7 @@ const SliderTrack=({value,min,max,step,onChange,scale=null,locked=false,bands=nu
         const st={position:'absolute',left:sliderPosOf(l.t),top:0,transform:'translateX(-50%)',
           fontSize:10,lineHeight:'12px',letterSpacing:0.5,whiteSpace:'nowrap',transition:'color .15s'};
         return l.ref
-          ?<button key={l.key} type="button" data-prio={l.prio} tabIndex={-1} disabled={locked}
+          ?<button key={l.key} type="button" className="sli-ref" data-prio={l.prio} tabIndex={-1} disabled={locked}
               title={`Set to ${l.text}`} onClick={()=>onChange(l.ref.value)}
               style={{...st,padding:0,border:'none',background:'none',fontFamily:'inherit',
                       color:l.on?SLI_LBL_ON:SLI_EDGE,cursor:locked?'default':'pointer'}}>{l.text}</button>
@@ -6170,6 +6263,15 @@ const SliderTrack=({value,min,max,step,onChange,scale=null,locked=false,bands=nu
     </div>}
     <SliderEnds left={leftLabel} right={rightLabel}/>
   </>);
+};
+
+// A label's text, for the box's and slider's accessible name: a label is often a fragment with a
+// DNA dot in front of the words (dnaDot), which is aria-hidden and left out here. Before this,
+// those sliders and their boxes had no name at all (Rebound ζ, Damping Bias, Exit, Entry, …).
+const labelText=node=>{
+  const walk=n=>n==null||typeof n==='boolean'?'':typeof n==='string'||typeof n==='number'?String(n)
+    :Array.isArray(n)?n.map(walk).join(''):n.props&&!n.props['aria-hidden']?walk(n.props.children):'';
+  return walk(node).trim()||undefined;
 };
 
 // Every FeelSlider carries Field's number box (NumBox) beside its label, as CHASSIS does, so any
@@ -6197,20 +6299,25 @@ const FeelSlider=({label,value,onChange,min,max,step=1,leftLabel,rightLabel,read
     return()=>{w&&w.removeEventListener('wheel',onWheel);};
   },[min,max,step]);
   const shown=box.value??value;
-  const strLabel=typeof label==='string'&&label?label:undefined;
+  const strLabel=labelText(label);
   return(
     <div ref={wrapRef} style={{marginBottom:10,opacity:locked?0.38:1,transition:'opacity .15s'}}>
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:3}}>
-        <span style={{fontSize:12,color:'#9ca3af',minWidth:0,overflow:'hidden',
-                      textOverflow:'ellipsis',whiteSpace:'nowrap',marginRight:6}}>{label}{hint&&<Hint pad text={hint} term={hintTerm}/>}</span>
+        <span style={{fontSize:12,color:'#9ca3af',minWidth:0,display:'flex',alignItems:'center',
+                      whiteSpace:'nowrap',marginRight:6}}>
+          <span style={{minWidth:0,overflow:'hidden',textOverflow:'ellipsis'}}>{label}</span>{hint&&<Hint pad text={hint} term={hintTerm}/>}
+        </span>
         <div style={{display:'flex',alignItems:'center',gap:6,flexShrink:0}}>
           {locked&&<span style={{fontSize:10,color:'#94a3b8',letterSpacing:1}}>MANUAL</span>}
           {readout&&(typeof readout==='string'
             ?<span style={{fontSize:11,color:'#9ca3af',fontFamily:'var(--font-mono)',whiteSpace:'nowrap'}}>{readout}</span>
             :readout)}
+          {/* ↑/↓ in the box step as the wheel does, unless the box shows another quantity than the
+              slider (box.value), where it steps one unit of its own last decimal. */}
           <NumBox value={shown} onCommit={box.onCommit??onChange}
             min={box.min??min} max={box.max??max} dp={box.dp??dp} unit={box.unit}
-            disabled={locked} label={strLabel}/>
+            disabled={locked} label={strLabel}
+            stepper={box.value==null&&!box.onCommit?(v,d)=>wheelStepOf(v,d,step,min,max):null}/>
         </div>
       </div>
       {!noSlider&&<SliderTrack value={value} min={min} max={max} step={step} onChange={onChange}
@@ -6541,8 +6648,11 @@ const VisSuspTracks=({tune,physics,natBal,target,arbLimit,physical,dispF,dispR,h
 // the longest label fits its column; otherwise the fewest rows that do, balanced (six → 3 + 3,
 // five → 3 + 2), never a 5 + 1 wrap or a label squeezed under its neighbour. The width comes
 // from a ResizeObserver, so it follows the sidebar's own width rather than the viewport's.
-// SEG_CH is one character of .tog's 11px mono plus its 1px tracking; SEG_PAD its padding and border.
-const SEG_CH=7.6,SEG_PAD=12,SEG_GAP=3;
+// SEG_CH is one character of .tog's 11px mono plus its 1px tracking, rounded up: the font's 6.6px
+// advance renders as 7 wherever glyphs snap to whole pixels (Linux, some Windows), and at 7.6 a
+// 7-letter label in a 375px phone's five columns ("SHARE %") overflowed by 1px into an ellipsis.
+// SEG_PAD is its padding and border.
+const SEG_CH=8,SEG_PAD=12,SEG_GAP=3;
 const segText=c=>typeof c==='string'||typeof c==='number'?String(c)
   :Array.isArray(c)?c.map(segText).join(''):c&&c.props?segText(c.props.children):'';
 // The Hide id a part sits in, for OptionSeg's hidden choices (HIDE_OPTS). Hide provides it.
@@ -6610,12 +6720,15 @@ const OptionSeg=({children,label=null,style=null})=>{
   // The picked choice's intent line (MODE_INTENT), when this selector's Hide id has one and the
   // layout's MODE NOTES is on. It takes over the grid's bottom margin, so the space below the
   // control is what it was without it.
-  const picked=items.find(c=>/(^|\s)on(\s|$)/.test(c?.props?.className??''))?.props?.['data-opt'];
+  const isOn=c=>/(^|\s)on(\s|$)/.test(c?.props?.className??'');
+  const picked=items.find(isOn)?.props?.['data-opt'];
+  // Which choice is selected, for a screen reader: the .on class alone says it only visually.
+  const shown=items.map(c=>React.isValidElement(c)&&c.type==='button'?React.cloneElement(c,{'aria-pressed':isOn(c)}):c);
   const note=L.modeNotes!==false&&hid?MODE_INTENT[hid]?.[picked]:null;
   const grid=(
     <div ref={ref} className="seg" role="group" aria-label={label||undefined}
          style={{gridTemplateColumns:`repeat(${cols},minmax(0,1fr))`,...style,...(note?{marginBottom:0}:{})}}>
-      {items}
+      {shown}
     </div>
   );
   if(!note)return grid;
@@ -7232,25 +7345,25 @@ const Sec=({title,open,onToggle,onReset,hid=null,vis='show',onShow,hiddenChanged
     const toggleOpen=()=>{if(!off)onToggle();};
     return(
       <div style={{borderBottom:'1px solid #0f172a',marginBottom:8}} data-hid={hid}>
-        <div className={`stog${isOpen?' stog-open':''}`} role="button" tabIndex={0} aria-expanded={isOpen}
+        <div className={`stog${isOpen?' stog-open':''}`}
              onClick={toggleOpen}
-             onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggleOpen();}}}
              style={off?{cursor:'default',outline:'1px dashed #475569',outlineOffset:-1}:{}}>
-          <div style={{display:'flex',alignItems:'center',gap:8,opacity:off?0.35:1}}>
-            <div style={{width:2,height:10,borderRadius:1,flexShrink:0,
+          <button type="button" className="stog-btn" aria-expanded={isOpen} disabled={off}
+                  style={{opacity:off?0.35:1}}>
+            <span aria-hidden="true" style={{width:2,height:10,borderRadius:1,flexShrink:0,
                          background:isOpen?'#e2e8f0':'#1e293b',transition:'background .12s'}}/>
             <span>{title}</span>
-          </div>
+          </button>
           <div style={{display:'flex',alignItems:'center',gap:6}}>
             <button type="button" className="sec-hide" aria-pressed={off}
               title={off?'Hidden: show this section again':'Hide this whole section'}
-              onClick={e=>{e.stopPropagation();L.toggle(hid);}} onKeyDown={e=>e.stopPropagation()}
+              onClick={e=>{e.stopPropagation();L.toggle(hid);}}
               style={{fontSize:10,letterSpacing:1,padding:'0 8px',minWidth:64,minHeight:26,borderRadius:2,background:'none',fontFamily:'inherit',lineHeight:1.4,
                       cursor:'pointer',userSelect:'none',color:off?'#e2e8f0':'#818cf8',
                       border:`1px solid ${off?'#475569':'#818cf855'}`}}>{off?'SHOW':'HIDE'}</button>
             {holdable(hid)&&<button type="button" aria-pressed={held}
               title={held?'Held: click to release the section':'Hold the whole section: loads keep its values'}
-              onClick={e=>{e.stopPropagation();L.toggleHold(hid);}} onKeyDown={e=>e.stopPropagation()}
+              onClick={e=>{e.stopPropagation();L.toggleHold(hid);}}
               style={{fontSize:10,letterSpacing:1,padding:'0 8px',minHeight:26,borderRadius:2,fontFamily:'inherit',lineHeight:1.4,
                       cursor:'pointer',userSelect:'none',background:held?'#312e81':'none',color:held?'#e0e7ff':'#7c8aa0',
                       border:`1px solid ${held?'#818cf8':'#818cf855'}`}}>HOLD</button>}
@@ -7272,22 +7385,21 @@ const Sec=({title,open,onToggle,onReset,hid=null,vis='show',onShow,hiddenChanged
   const holdTag=held?'HELD':heldN?`${heldN} HELD`:null;
   if(vis==='stub')return <><HiddenStub title={title} onShow={onShow}
     text={`hidden · changed settings still apply${holdTag?' · held':''}`}/>{mountedBody}</>;
-  // The header is a div (not a <button>) because RESET needs to be a real,
-  // independently focusable <button> nested inside it — buttons can't nest
-  // inside buttons in valid HTML. role="button"+tabIndex+onKeyDown restores
-  // the same Enter/Space keyboard activation a native button gets for free.
+  // The whole header row toggles on a click, but the control is the title's own <button>
+  // (.stog-btn, aria-expanded), with RESET a separate button beside it rather than inside it: a
+  // button can't hold another. The title button needs no handler: its click bubbles to the row.
+  // The row used to be a role="button" div with an Enter/Space handler, which swallowed Enter on
+  // RESET (it collapsed the section instead) and gave the header no name in the accessibility tree.
   return(
     <div style={{borderBottom:'1px solid #0f172a',marginBottom:8}}>
-      <div className={`stog${open?' stog-open':''}`} role="button" tabIndex={0}
-           onClick={onToggle}
-           onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onToggle();}}}>
-        <div style={{display:'flex',alignItems:'center',gap:8}}>
-          <div style={{width:2,height:10,borderRadius:1,flexShrink:0,
+      <div className={`stog${open?' stog-open':''}`} onClick={onToggle}>
+        <button type="button" className="stog-btn" aria-expanded={!!open}>
+          <span aria-hidden="true" style={{width:2,height:10,borderRadius:1,flexShrink:0,
                        background:open?'#e2e8f0':'#1e293b',transition:'background .12s'}}/>
           <span>{title}</span>
           {holdTag&&<span title={held?HELD_SEC_TIP:HELD_CTRL_TIP}
             style={{fontSize:9,letterSpacing:1,color:'#a5b4fc',border:'1px solid #818cf855',borderRadius:2,padding:'0 4px',lineHeight:1.5}}>{holdTag}</span>}
-        </div>
+        </button>
         <div style={{display:'flex',alignItems:'center',gap:6}}>
           {/* RESET asks once: the second click within 5s resets. A target of at least 64×26
               (it was 42×18), and the confirm state is filled amber, so it can't be missed. */}
@@ -10552,7 +10664,7 @@ const GLOSSARY=[
   {group:'Geometry & Weight',terms:[
     {id:'layout',term:'Layout (FWD / RWD / AWD)',tier:'beginner',def:"Which wheels the engine drives: FWD the fronts, RWD the rears, AWD all four. The recommendations follow each layout's needs: FWD protects front grip, RWD rear traction, and AWD sits between. Layout sets how the differential is calculated and shifts the alignment targets. FWD and RWD have one differential, shown as Accel Lock and Decel Lock. AWD has front, rear and centre differentials, so the DIFFERENTIAL card lists both axles and a Centre Split.\n\nThe BEG panel warns when Front Weight Bias is unusual for the layout. Typical is 55–70% on FWD, 38–55% on RWD and 45–58% on AWD.\n\n[INT] AWD unlocks FRONT AXLE EXIT and CENTER POWER SPLIT in DRIVETRAIN. On FWD, more front accel lock means more push, so the EXIT slider works in reverse there: right means more rotation on every layout.\n\n[PRO] Layout also picks the Balance Guide's RANGE band and, in the phase readout, which axle carries the drive on EXIT.",see:['build-type','front-weight-bias','accel-lock','power-split']},
     {id:'build-type',term:'Build Type',tier:'beginner',def:"The car's intended use: STREET (the default), TRACK, DRIFT, RALLY, OFFROAD or DRAG. It shifts the alignment targets, the differential's automatic locks on every layout, the AWD centre split, and the brake balance recommendation. For brakes it adds front bias: TRACK +3, DRIFT −5, OFFROAD −3, DRAG −8, and 0 points for STREET and RALLY. It also picks which FACTORY preset gets the ★ FOR YOUR BUILD mark.\n\n[INT] The DIFFERENTIAL card's RECOMMENDED diff type comes from it: Street suggests Sport, Track and Drag suggest Race, and the others suggest the type of the same name. On AWD it is also the starting point for the recommended CENTRE SPLIT.\n\n[PRO] It picks the Balance Guide's recommended RANGE band, which RANGE target mode aims at.",see:['layout','diff-type','brake-balance','target-range']},
-    {id:'weight',term:'Weight',tier:'beginner',def:"Total vehicle weight. Take it from the car's stat page or car selection screen, not the tuning menu. The box takes 100–18000 lb (45–8165 kg); the default is 3200 lb. Weight sets each corner's mass, so it directly scales spring rates, damper forces and ARB stiffness. Ride frequency in Hz stays put, because spring rate scales with corner mass times Hz squared.\n\nThe BEG panel warns outside the typical Forza range of 1600–6500 lb (725–2950 kg). Treat that as a prompt to recheck the stat screen, not as a limit.\n\nIn BEG and INT, changing Weight also rescales wheelbase and track widths from the default car. CG Height is rescaled too, unless it is estimated from ride height.\n\n[PRO] PRO keeps the wheelbase, track widths and CG you enter. Dropping to INT or BEG rescales them from Weight again.",see:['front-weight-bias','corner-mass','spring-rate','cg-height']},
+    {id:'weight',term:'Weight',tier:'beginner',def:"Total vehicle weight. Take it from the car's stat page or car selection screen, not the tuning menu. The box takes 100–18000 lb (45–8165 kg); the default is 3200 lb. Weight sets each corner's mass, so it directly scales spring rates, damper forces and ARB stiffness. Ride frequency in Hz stays put, because spring rate scales with corner mass times Hz squared.\n\nThe BEG panel warns outside 1600–6500 lb (725–2950 kg), the typical Forza range, in every game. Treat that as a prompt to recheck the stat screen, not as a limit.\n\nIn BEG and INT, changing Weight also rescales wheelbase and track widths from the default car. CG Height is not rescaled: it is typed (MANUAL) or estimated from ride height.\n\n[PRO] PRO keeps the wheelbase, track widths and CG you enter. Dropping to INT or BEG rescales them from Weight again.",see:['front-weight-bias','corner-mass','spring-rate','cg-height']},
     {id:'front-weight-bias',term:'Front Weight Bias',tier:'beginner',def:"The share of total weight on the front axle, 30–70% in 1% steps; the default is 52%. Take it from the car selection screen, not the tuning menu. 50% is an even split, and most front-engined cars sit at 52–58%. The BEG panel flags a value outside the usual range for the layout: 55–70% on FWD, 38–55% on RWD and 45–58% on AWD.\n\nIt splits the weight into front and rear corner masses. Those set each axle's spring and damper rates and the car's natural balance. It is the base of the brake balance recommendation and, in BEG, of the ARB split. More rear weight also raises the automatic decel lock.\n\n[INT] WEIGHT balance mode splits the ARBs from it. On AWD the recommended CENTRE SPLIT moves about 3% rearward for every 10% of extra rear weight.",see:['weight','corner-mass','layout','bal-weight']},
     {id:'cg-source',term:'CG Height Source',tier:'intermediate',def:"Chooses where CG height comes from. RIDE HEIGHT, the default, estimates it from the front and rear ride heights, plus tyre radius. MANUAL takes a CG Height you type in, or one the BeamNG helper measured. It chooses only CG: ride heights count either way.\n\nRIDE HEIGHT needs both ride heights entered, and is greyed until they are. Entering them turns the estimate on only while CG Height is untouched; a CG you typed or loaded from a code stays, and the source shows MANUAL.\n\nThe estimate is the average tyre radius plus the two ride heights weighted by Front Weight Bias. It is held inside 200–1500 mm. It is a rough heuristic, because real CG also depends on engine position, body height and mass distribution, which the app has no inputs for. It still beats a guess. It needs valid tyre sizes, entered just above it.\n\n[PRO] The FIT? badge flags CG when the raw estimate falls outside 200–1500 mm. Past that point, ride-height edits stop moving CG.",see:['cg-height','ride-height','tyre-size','sag-vs-load']},
     {id:'ride-height',term:'Ride Height',tier:'intermediate',def:"Front and rear ride height as the game shows it, at rest, on the car's stat or tuning screen. It is entered in inches (0.5–48) or centimetres (1.3–122), in every CG Height Source: it is the travel left at rest, and with tyre radius it also gives the CG height estimate.\n\nIt can be not set: a new tune starts that way, and emptying a box clears it. Until both are entered, everything that measures travel is greyed (STIFFNESS BOTTOM G's, RIDE BALANCE SHARED, BUMP MODE → LANDING, BUMP BALANCE → EQUAL CATCH, the DAMPERS Catch row and WILL IT BOTTOM OUT?'s charts) and a build stored in one of those modes runs on its plain control until they are. Nothing uses a made-up ride height.",see:['cg-source','sag','bottoming','sag-vs-load']},
@@ -11892,8 +12004,10 @@ function App(){
     return()=>window.removeEventListener('hashchange',readLink);
   },[]); // eslint-disable-line
 
-  const[sidebarOpen,setSidebarOpen]=useState(false);
-  const[isMobile,setIsMobile]=useState(false);
+  // Both start from the launch width, as the effect below sets them, so a phone's first paint is
+  // already the phone layout (they started false, and a phone drew one frame of the desktop).
+  const[sidebarOpen,setSidebarOpen]=useState(()=>window.innerWidth>=768);
+  const[isMobile,setIsMobile]=useState(()=>window.innerWidth<768);
   const[isPhone,setIsPhone]=useState(()=>window.innerWidth<480);
   // Phone footer collapses to a one-line summary by default; tap to reveal the full bars.
   // Initialised once from the launch width so resizes/address-bar jiggle don't reset it.
@@ -11995,8 +12109,7 @@ function App(){
   const sidebarWidth=isMobile?windowWidth:Math.min(440,Math.max(340,Math.floor(windowWidth*0.25)));
 
   // Where the units / game-mode / tier controls live is decided by isMobile alone now: the desktop
-  // header (≥768) holds them in its game · level menu, phones in header row 2 and the top of the
-  // sidebar. The old headerCompact width flag (and its three gate sites) went with the redesign;
+  // header (≥768) and the phone's one-row header both hold them in the game · level menu. The old headerCompact width flag (and its three gate sites) went with the redesign;
   // see docs/CODE_MAP.md, "Header layout".
 
   const pCh=k=>v=>setCh(p=>({...p,[k]:v}));
@@ -12375,7 +12488,7 @@ function App(){
   // screen is not. The measurement itself is unaffected: measureDNA always reads tune.fHz.
   const dnaDot=(k,aside)=>{
     const r=dnaLink?.by[k];if(!r)return null;
-    return <span title={'DNA '+dnaLink.name+': target '+dnaFmt(k,r.target)
+    return <span aria-hidden="true" title={'DNA '+dnaLink.name+': target '+dnaFmt(k,r.target)
         +(aside?' — this slider is not showing that axis under the current ride reference':'')
         +(r.drift&&!aside?', drifted':'')}
       style={{color:aside?T_MUTED:r.drift?C_WARN:'#818cf8',marginRight:4,fontSize:10}}>●</span>;
@@ -14654,7 +14767,7 @@ function App(){
                   return <div style={{fontSize:10,color:C_WARN,letterSpacing:0.3,
                     padding:'4px 8px',background:'#0a0f1a',
                     border:'1px solid #f5a62333',borderRadius:2,margin:'4px 0 6px',lineHeight:1.7}}>
-                    {!weightOk&&<span>{mMass?Math.round(ch.weight/KG_TO_LB)+'kg':ch.weight+'lb'} is outside the typical Forza range ({mMass?'725–2950 kg':'1600–6500 lb'}). Double-check the car stat screen.</span>}
+                    {!weightOk&&<span>{mMass?Math.round(ch.weight/KG_TO_LB)+'kg':ch.weight+'lb'} is outside the typical {physMode?'':'Forza '}range ({mMass?'725–2950 kg':'1600–6500 lb'}). Double-check {physMode?"the car's weight":'the car stat screen'}.</span>}
                     {!weightOk&&!biasOk&&' '}
                     {!biasOk&&<span>{ch.frontBias}% front bias is unusual for {ch.layout??'RWD'} — typical is {bLo}–{bHi}%.</span>}
                   </div>;
@@ -14767,20 +14880,21 @@ function App(){
               <button className="tbtn" style={{fontSize:10,padding:'1px 6px'}} onClick={loadAllHeld}
                 title="Apply the load's values to the held settings too, this once (one ↩ undoes it)">LOAD ALL</button>
               <button onClick={()=>setHoldNote(null)} aria-label="Dismiss"
-                style={{background:'none',border:'none',color:T_MUTED,cursor:'pointer',fontSize:12,lineHeight:1,padding:0}}>✕</button>
+                style={{background:'none',border:'none',color:T_MUTED,cursor:'pointer',fontSize:12,lineHeight:1,padding:6,margin:-6}}>✕</button>
             </div>
             {holdNote.warns.map(w=><div key={w.id+w.dep} style={{color:C_WARN,marginTop:3,lineHeight:1.5}}>
               ⚠ {HIDE_BY_ID[w.id].label} held · {HIDE_BY_ID[w.dep].label} changed{w.from&&w.to?` ${w.from} → ${w.to}`:''}, so it now means something else</div>)}
           </div>}
           {dnaLink&&<div style={{display:'flex',alignItems:'center',gap:6,margin:'0 10px 6px',padding:'4px 8px',
                                  background:'#0f0e2a',border:'1px solid #312e81',borderRadius:2,fontSize:10}}>
-            <span style={{color:'#818cf8',letterSpacing:1,cursor:'pointer'}} title="Open the DNA editor"
-              onClick={()=>setShowDnaModal(true)}>DNA: {dnaLink.name}</span>
+            <button type="button" style={{color:'#818cf8',letterSpacing:1,cursor:'pointer',background:'none',border:'none',
+                padding:0,font:'inherit',textAlign:'left',minWidth:0}} title="Open the DNA editor"
+              onClick={()=>setShowDnaModal(true)}>DNA: {dnaLink.name}</button>
             <span style={{color:dnaLink.drifted?C_WARN:T_MUTED}}>
               {dnaLink.drifted?`· ${dnaLink.drifted} drifted`:'· as applied'}</span>
             <span style={{flex:1}}/>
             <button onClick={()=>commit('remove DNA link',dnaUnlink)} aria-label="Remove DNA link" title="Remove the DNA link (the tune stays as it is)"
-              style={{background:'none',border:'none',color:T_MUTED,cursor:'pointer',fontSize:12,lineHeight:1,padding:0}}>✕</button>
+              style={{background:'none',border:'none',color:T_MUTED,cursor:'pointer',fontSize:12,lineHeight:1,padding:6,margin:-6}}>✕</button>
           </div>}
           {/* The sections, drawn in the active layout's order (sidebarOrder; the default order while a
               guide runs). Each block below is its section exactly as written in place, wrapped in a
@@ -14826,13 +14940,23 @@ function App(){
                       <div style={{fontSize:10,color:'#94a3b8',letterSpacing:1}}>{label}</div>
                       {onCopyFront&&<CopyFrontBtn onClick={onCopyFront} title="Copy front tyre size to rear"/>}
                     </div>
-                    <input type="text" value={val}
+                    {/* The keys work as in a NumBox: Enter moves on (focusNextBox), Escape puts back
+                        the size it had on focus and stays, Escape again leaves. This box commits
+                        as you type, so the size on focus is kept on the element. */}
+                    <input type="text" className={`tyre-in${isBlank||parsed?'':' bad'}`} value={val} aria-label={`Tyre size ${label.toLowerCase()}`}
                       onChange={e=>pCh(key)(e.target.value)}
-                      placeholder="265/30R19"
-                      style={{width:'100%',boxSizing:'border-box',background:'#020617',
-                              border:`1px solid ${isBlank||parsed?'#1e293b':'#7f1d1d'}`,borderRadius:2,
-                              color:'#e2e8f0',fontFamily:'var(--font-mono)',fontSize:12,
-                              padding:'4px 6px',outline:'none'}}/>
+                      onFocus={e=>{enterHintOf(e.target);e.target._start=val;}}
+                      onKeyDown={e=>{
+                        const el=e.target;
+                        if(e.key==='Enter'){el.blur();focusNextBox(el,e.shiftKey?-1:1);}
+                        else if(e.key==='Escape'){
+                          if(el._start==null||el.value===el._start){el.blur();return;}
+                          e.preventDefault();e.stopPropagation();
+                          pCh(key)(el._start);
+                          requestAnimationFrame(()=>{if(document.activeElement===el)el.select();});
+                        }
+                      }}
+                      placeholder="265/30R19"/>
                     <div style={{marginTop:4,fontFamily:'var(--font-mono)'}}>
                       {isBlank
                         ?<span style={{fontSize:10,color:T_MUTED}}>blank — uses default width (265mm)</span>
@@ -14919,7 +15043,7 @@ function App(){
                   <span style={{marginLeft:'auto',fontFamily:'var(--font-mono)',fontSize:13,color:'#60a5fa'}}>{Math.round(ch.cgHeight*1000)} mm</span>
                 </div></Hide>
                 {!tyresOk&&<div style={{fontSize:10,color:C_WARN,padding:'2px 0 8px'}}>Enter valid tyre sizes above to compute CG height from ride height.</div>}</>}
-                {hasRideHeights(ch)&&<div style={{fontSize:10,color:T_MUTED,padding:'0 0 4px'}}>SAG vs LOAD is in VISUALS (the header's VIS button)</div>}
+                {hasRideHeights(ch)&&<div style={{fontSize:10,color:T_MUTED,padding:'0 0 4px'}}>SAG vs LOAD is in VISUALS ({isMobile?'the VISUALS tab':"the header's VISUALS button"})</div>}
               </>);
             })()}
             {!cgEstWrites(ch)&&(uiMode==='pro'

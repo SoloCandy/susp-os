@@ -11,6 +11,45 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — sidebar keys: Enter moves on, ↑/↓ step like the wheel, Escape puts back
+
+- **Enter** in a sidebar box committed and left focus nowhere. It now moves to the next box in
+  the open sections (Shift+Enter back), skipping sliders, ⓘ and buttons, which Tab still visits;
+  a phone keyboard's Enter key reads Next, then Done on the last box. MEASURE's readings already
+  did this inside TUNE CHECK and are unchanged.
+- **↑/↓** in a box used the browser's stepping: it changed only the text, by the input's `step`
+  (0.01 on a two-decimal box), and nothing moved until blur. They now step by the slider's wheel
+  step and commit each press, ×10 with Shift.
+- **Escape** cancelled a typed draft and left. It now puts back the value the box had when it took
+  focus, typed or stepped, and stays; a second Escape leaves. One that puts a value back doesn't
+  also close the layout panel, as every Escape in a box did.
+- **Focus** on a box was a 20%-white border, and on a slider nothing. Both are indigo now.
+
+## Fixed — sidebar review: RESET by keyboard, cut-off choices, phone touch sizes
+
+A review of the sidebar at desktop and phone widths found:
+
+- **Enter on a section's RESET collapsed the section.** The header was a `role="button"` div whose
+  Enter / Space handler called `preventDefault` and toggled, and RESET's keydown bubbled into it, so
+  the click never fired. The header is now a row holding a real title button (`.stog-btn`,
+  `aria-expanded`) and RESET beside it, and the row's click alone toggles.
+- **Option buttons cut off on a 375 px phone** (`SHARE %` read `SHARE …`, `OFFROAD` too, by 1 px).
+  `OptionSeg`'s `SEG_CH` assumed 7.6 px a character; where glyphs snap to whole pixels the 11 px
+  mono renders at 8. It is 8 now.
+- **Phone CSS that never applied.** `.tog`'s and `.tbtn`'s phone padding and a 62 px `.num` width sat
+  before the base rules they overrode and lost on source order. They are gone (nothing changed on
+  screen: only the min-heights ever applied), and phone overrides live in one block at the end of
+  the sheet.
+- **Touch and accessibility.** A 22 px slider thumb, 32 px jump chips and larger hit areas for the
+  ⓘ, `= F` and slider reference labels on a phone; 16 px tyre-size boxes, which zoomed iOS at
+  12 px; `aria-pressed` on every option button; a focusable DNA chip name; a 24 px hit area on the
+  HOLD note's and DNA chip's ✕; a phone's first paint no longer the desktop layout; a name for
+  the boxes and sliders whose label carries a DNA dot (Rebound ζ, Damping Bias, Exit, Entry and
+  others had none, since only a plain-string label was passed on).
+- **Wording.** The Weight glossary entry said changing Weight rescales CG Height, which it stopped
+  doing; the SAG vs LOAD pointer named a VIS button that no longer exists; BEG's weight warning
+  named Forza and its stat screen in BeamNG too.
+
 ## Changed — travel is measured from rest: static sag no longer counted twice
 
 Ride height is the car at rest, with static sag already spent, but the model took sag off it again.
