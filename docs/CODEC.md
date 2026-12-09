@@ -17,11 +17,12 @@ future version might not carry.
 
 ## Version
 
-A code starts with its codec version (`CODEC_VERSION`, now **3**). `decodeTune`
-accepts versions 1, 2 and 3 and refuses anything else as "Outdated or invalid tune
+A code starts with its codec version (`CODEC_VERSION`, now **4**). `decodeTune`
+accepts versions 1, 2, 3 and 4 and refuses anything else as "Outdated or invalid tune
 code". An older app refuses a newer code the same way, which is the honest answer:
-before version 2 it would read absent ride heights as 130/120 mm, and before
-version 3 it would read a LANDING drop at the default 75% and lose a BOTTOM G's target.
+before version 2 it would read absent ride heights as 130/120 mm, before
+version 3 it would read a LANDING drop at the default 75% and lose a BOTTOM G's target,
+and before version 4 it would solve AUTO's bars on the old 7 %/° curve.
 
 - **v1 → v2 (ride height can be not set).** `DEF_CH.rideHeightF/R` became `null`,
   so ids 65/66 are absent when ride height is not set. A v1 code omitted them at
@@ -45,6 +46,17 @@ version 3 it would read a LANDING drop at the default 75% and lose a BOTTOM G's 
   car keeps the sender's bump, not the bump the old % would have given on the
   reader's car ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)). EQUAL CATCH keeps the RIDE REF.
   axle's bump only; see "Retired" for the one case where that moves too.
+- **v3 → v4 (ARB AUTO on the natural roll).** ARB Stiffness AUTO became a roll target
+  anchored to the chassis's natural roll, offset by id 125 `arbAutoOffset`
+  ([PHYSICS.md](PHYSICS.md#arb-auto-natural-roll)). A v1–v3 code on AUTO solved its bars on
+  the old 7 %/° curve, so `decodeTune` converts it, on the code's own chassis, after the
+  conversions above: `legacyAutoOffset` finds the offset at which the new share equals the
+  old one at the springs the tune solves to, and the code prints the tune it always did.
+  Only when the code carries its `fe` (a chassis-only code stays a pure decode), and only on
+  AUTO (`arbMode` after `sanitizeTune`). Three limits, in [KNOWN_ISSUES.md](KNOWN_ISSUES.md):
+  where the springs depend on the share (Rear Hz MECH, CO-SOLVE) the tune can move by one
+  display step; NEUTRAL CANCEL on Rear Hz MECH can move further; an offset past ±50 clamps.
+  Loading only the ARB part onto a different car keeps the sender's offset.
 
 Bump the version only when a field's absence changes meaning; a new id or enum
 value needs no bump (see "Extending an enum").
@@ -172,8 +184,9 @@ value needs no bump (see "Extending an enum").
 | 122 | ch | measuredArbTyreHz | raw number — the tyre Hz a measured ARB scale was fitted on; absent/null = `TYRE_HZ`; see note |
 | 123 | fe | rideBottomG | raw number — BOTTOM G's target, bottom-out g from rest (`1 + rh/sag`); replaces retired 64, see Version |
 | 124 | fe | landingPct | raw number — BUMP MODE → LANDING's drop height, % of the RIDE REF. axle's ride height, caught within the travel left at rest; a target that re-solves bump ζ, see note. Whole percent from the slider, up to 5 decimals when seeded by switching into LANDING. Replaces retired 84, see Version |
+| 125 | fe | arbAutoOffset | raw number — ARB Stiffness AUTO's offset, % of the natural-roll target (−50…+50, step 1 from the slider). Up to 6 decimals when seeded by a mode switch or converted from an old AUTO code (v1–v3, see Version) |
 
-**Next available id: 125.**
+**Next available id: 126.**
 
 Ids 116–121 are MEASURE NAT BAL's optional **SPRING SPLITS**: up to two readings at bars 1/1
 with the springs split front/rear, each stored as its front Hz, rear Hz and the mech balance
@@ -401,7 +414,7 @@ choice, decided after the code is read.
 | `ch` (CHASSIS) | `ch` | weight, frontBias, wheelbase, cgHeight, trackF, trackR, layout, tyreF, tyreR, rideHeightF, rideHeightR, motionRatioF, motionRatioR, arbMotionRatioF, arbMotionRatioR, damperMotionRatioF, damperMotionRatioR, jbScaleSpringF, jbOffsetSpringF, jbScaleSpringR, jbOffsetSpringR, jbScaleArbF, jbOffsetArbF, jbScaleArbR, jbOffsetArbR, jbScaleBumpF, jbOffsetBumpF, jbScaleBumpR, jbOffsetBumpR, jbScaleRebF, jbOffsetRebF, jbScaleRebR, jbOffsetRebR, useMeasuredNatBal, measuredNatBal, measuredNatBalHz, measuredNatBalRef, measuredTyreHzF1, measuredTyreHzR1, measuredTyreBal1, measuredTyreHzF2, measuredTyreHzR2, measuredTyreBal2, useMeasuredArbClick, measuredArbClick, measuredArbClickR, measuredArbNat, measuredArbNatHz, measuredArbTyreHz |
 | `ride` (SPRINGS) | `fe` | rideStiffness, rideStiffMode, rideBottomG, rideRef, rearHzMode, rearHzMan, rearHzMult, gameMode, targetSpeed |
 | `damp` (DAMPERS) | `fe` | dampingMode, dampCharMode, dampBalMode, dampingBias, bumpBalMode, bumpDampingBias, reboundZeta, bumpRatio, bumpZeta, landingPct, settleTarget, settleBias, settleMode |
-| `arb` (ARB) | `fe` | arbBias, arbMode, arbTargetRollMan, arbShareMan, arbBasicMan, arbBalMode, arbBalTarget, arbBalTargetMode, arbBalDelta, arbBalAbs, phaseExitG, arbManF, arbManR, arbSplitOpposite, arbNeutralEqual, springShare, springShareAuto |
+| `arb` (ARB) | `fe` | arbBias, arbMode, arbTargetRollMan, arbShareMan, arbBasicMan, arbAutoOffset, arbBalMode, arbBalTarget, arbBalTargetMode, arbBalDelta, arbBalAbs, phaseExitG, arbManF, arbManR, arbSplitOpposite, arbNeutralEqual, springShare, springShareAuto |
 | `dr` (DRIVETRAIN) | `dr` | buildType, diffType, diffManual, diffSplitMode, diffExitTarget, diffBiasEntry, diffBiasExit, diffFrontExitBias, diffAccel, diffDecel, diffFrontAccel, diffFrontDecel, diffRearAccel, diffRearDecel, diffCenter, brakeStock, brakeBiasShift, brakeCentre, brakeDecel, brakeEntryTarget |
 | `align` (ALIGNMENT) | `dr` | alignOfsCamberF, alignOfsCamberR, alignOfsToeF, alignOfsToeR, alignOfsCaster — applying it also sets the reader's `alignManual` to false |
 | `tier` (TIER) | `meta` | tier — **`applies:false`**: listed so the reader sees what the code records, never merged |

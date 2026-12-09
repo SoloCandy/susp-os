@@ -47,7 +47,7 @@ const M = new Function(
   'computeAlignment,alignOut,alignOfsFrom,alignDrOut,ALIGN_KEYS,ALIGN_GAME,ALIGN_OFS_RANGE,' +
   'migrateLegacyAl,alignBeyondReach,alignFieldsOf,alignReachText,alignInGame,migrateToeSign,' +
   'alignBalanceOf,ALIGN_BAL_TOE,ALIGN_BAL_CAMBER,balWord,PHASE_NEUTRAL,PHASE_STRONG,PTS_NEUTRAL,PTS_STRONG,migrateRideHeights,RH_SCHEMA,CODEC_VERSION,repairCh,' +
-  'legacyLandingPct,migrateFeTargets,FE_SCHEMA,repairFe,storedCh,solveTune,resolveFeEffective,printedTuneKey,springUnit,bottomGStep,rsToHz,feelToPhysics,landingRef,landingBumpZeta};'
+  'legacyLandingPct,legacyAutoOffset,migrateFeTargets,FE_SCHEMA,repairFe,storedCh,solveTune,resolveFeEffective,printedTuneKey,springUnit,bottomGStep,rsToHz,feelToPhysics,landingRef,landingBumpZeta};'
 )();
 
 let pass = 0, fail = 0;
@@ -769,11 +769,11 @@ section('codec v2: ride height absent means not set; v1 codes keep theirs');
   // A v1 code as the old app wrote it: ride heights at their old default were omitted.
   const v1 = (ch = {}, fe = {}) => withVersion(M.encodeTune({ ...M.DEF_CH, ...ch }, { ...M.DEF_FE, ...fe }, M.DEF_DR), 1);
   const dec = c => M.sanitizeTune(M.decodeTune(c));
-  t('CODEC_VERSION is 3; decode accepts 1, 2 and 3 only', () => {
-    assert(M.CODEC_VERSION === 3 && atob(M.encodeTune(M.DEF_CH, M.DEF_FE, M.DEF_DR)).startsWith('3|'), 'not 3');
+  t('CODEC_VERSION is 4; decode accepts 1, 2, 3 and 4 only', () => {
+    assert(M.CODEC_VERSION === 4 && atob(M.encodeTune(M.DEF_CH, M.DEF_FE, M.DEF_DR)).startsWith('4|'), 'not 4');
     const c = M.encodeTune(M.DEF_CH, M.DEF_FE, M.DEF_DR);
-    assert([1, 2, 3, 4, 0].map(v => decodesOk(withVersion(c, v))).join() === 'true,true,true,false,false', 'wrong versions accepted');
-    let msg = ''; try { M.decodeTune(withVersion(c, 4)); } catch (e) { msg = e.message; }
+    assert([1, 2, 3, 4, 5, 0].map(v => decodesOk(withVersion(c, v))).join() === 'true,true,true,true,false,false', 'wrong versions accepted');
+    let msg = ''; try { M.decodeTune(withVersion(c, 5)); } catch (e) { msg = e.message; }
     assert(/Outdated or invalid/.test(msg), msg);
   });
   t('v1 code without 65/66, no travel mode → not set', () => assert(dec(v1()).ch.rideHeightF === null && dec(v1()).ch.rideHeightR === null, 'set'));
@@ -886,6 +886,97 @@ const goldenCheck = (kind, keyOf) => {
   return { bad, clamped };
 };
 
+section('ARB AUTO: old codes and stored records print as before');
+{
+  // tests/fixtures/auto-golden.json: the tunes old AUTO (7 %/° of spring roll) printed, made from the
+  // app before the redesign (tests/fixtures/make-auto-golden.js). Each converts to the AUTO offset
+  // that prints the same (legacyAutoOffset); only one sitting on the slider's ±50 stop may move.
+  const AUTO_GOLDEN = require('./fixtures/auto-golden.json');
+  const keyOfFe = (ch0, fe0, dr0) => {
+    const ch = { ...M.DEF_CH, ...ch0 }, dr = { ...M.DEF_DR, ...dr0 }, fe = { ...M.DEF_FE, ...fe0 };
+    const tune = M.solveTune(ch, M.resolveFeEffective(ch, fe, dr.buildType, null), fe.gameMode, dr.buildType, null).tune;
+    return M.printedTuneKey(ch, tune, fe.gameMode, fe.gameMode === 'beamng' ? null : M.springUnit('lbin'));
+  };
+  const onStop = fe => Math.abs(fe.arbAutoOffset) === 50;
+  // Where the springs depend on the share (Rear Hz MECH, CO-SOLVE) the solver reads it at two spring
+  // pairs (the rear solve's and the final one), and the two curves can only agree at one: the tune
+  // may move by one display step. NEUTRAL CANCEL on Rear Hz MECH is excluded: that solve jumps between
+  // spring solutions as its inputs move, before this change too (1.755 → 1.76 Hz moved the old rear
+  // spring 218 → 50 lb/in), so it has no offset to land on. KNOWN_ISSUES.md.
+  const springsFollow = note => /rear MECH|CO-SOLVE/.test(note);
+  const unstable = note => /NEUTRAL CANCEL/.test(note) && /rear MECH/.test(note);
+  const STEP = { forza: [3, 3, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1], beamng: [1000, 1000, 1000, 1000, 100, 100, 100, 100] };
+  const withinStep = (got, row) => {
+    const tol = STEP[row.game === 'beamng' ? 'beamng' : 'forza'], a = got.split('|').map(Number), b = row.key.split('|').map(Number);
+    return a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= tol[i] + 1e-9);
+  };
+  const autoSame = (got, row, fe) => got === row.key || onStop(fe) || unstable(row.note) || (springsFollow(row.note) && withinStep(got, row));
+  const all = sel => Object.fromEntries(M.SHARE_PART_IDS.map(id => [id, sel]));
+  t('every old AUTO code prints as it did', () => {
+    const bad = [];
+    for (const row of AUTO_GOLDEN.filter(r => r.kind === 'code')) {
+      const d = M.decodeTune(row.code);
+      const m = M.mergeTune({ ch: M.DEF_CH, fe: M.DEF_FE, dr: M.DEF_DR }, M.sanitizeTune(d), M.carriedSel(all(true), d.meta.carries));
+      const got = keyOfFe(m.ch, m.fe, m.dr);
+      if (!autoSame(got, row, m.fe)) bad.push(`${row.note}: ${row.key} → ${got} (offset ${m.fe.arbAutoOffset})`);
+    }
+    assert(bad.length === 0, `${bad.length} moved:\n       ` + bad.slice(0, 12).join('\n       '));
+  });
+  t('every old AUTO stored record prints as it did', () => {
+    const store = {};
+    globalThis.localStorage = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
+    const bad = [];
+    for (const row of AUTO_GOLDEN.filter(r => r.kind === 'persisted')) {
+      store.suspos_ch_v8 = JSON.stringify(row.ch); store.suspos_fe_v8 = JSON.stringify(row.fe); delete store.suspos_dr_v8;
+      const ch = M.repairCh({ ...M.DEF_CH, ...row.ch }, row.ch, { ...M.DEF_FE, ...row.fe });
+      const fe = M.repairFe({ ...M.DEF_FE, ...row.fe }, row.fe);
+      const got = keyOfFe(ch, fe, M.DEF_DR);
+      if (!autoSame(got, row, fe)) bad.push(`${row.note}: ${row.key} → ${got}`);
+      if (fe.schemaV !== M.FE_SCHEMA) bad.push(`${row.note}: schemaV ${fe.schemaV}`);
+    }
+    assert(bad.length === 0, `${bad.length} moved:\n       ` + bad.slice(0, 12).join('\n       '));
+  });
+  t('old AUTO codes off Rear Hz MECH and CO-SOLVE print exactly as they did', () => {
+    const bad = [];
+    for (const row of AUTO_GOLDEN.filter(r => r.kind === 'code' && !springsFollow(r.note))) {
+      const d = M.decodeTune(row.code);
+      const m = M.mergeTune({ ch: M.DEF_CH, fe: M.DEF_FE, dr: M.DEF_DR }, M.sanitizeTune(d), M.carriedSel(all(true), d.meta.carries));
+      const got = keyOfFe(m.ch, m.fe, m.dr);
+      if (got !== row.key && !onStop(m.fe)) bad.push(`${row.note}: ${row.key} → ${got}`);
+    }
+    assert(bad.length === 0, `${bad.length} moved: ` + bad.slice(0, 8).join(' / '));
+  });
+  t('codec v4 round-trips arbAutoOffset', () => {
+    assert(M.CODEC_VERSION === 4, `CODEC_VERSION ${M.CODEC_VERSION}`);
+    const code = M.encodeTune(M.DEF_CH, { ...M.DEF_FE, arbAutoOffset: -12.345678 }, M.DEF_DR, 'pro');
+    const d = M.decodeTune(code);
+    assert(d.fe.arbAutoOffset === -12.345678, String(d.fe.arbAutoOffset));
+    assert(M.SHARE_PARTS.find(p => p.id === 'arb').keys.includes('arbAutoOffset'), 'arbAutoOffset is not in the arb part');
+  });
+  t('only AUTO converts: a v3 SHARE % code gets no offset', () => {
+    const v3 = btoa(atob(M.encodeTune(M.DEF_CH, { ...M.DEF_FE, arbMode: 'share', arbShareMan: 22 }, M.DEF_DR, 'pro')).replace(/^\d+\|/, '3|'));
+    const d = M.decodeTune(v3);
+    assert(d.fe.arbMode === 'share' && d.fe.arbAutoOffset === 0, JSON.stringify([d.fe.arbMode, d.fe.arbAutoOffset]));
+  });
+  t('a ride-only load of an old AUTO code keeps the reader\'s offset', () => {
+    const row = AUTO_GOLDEN.find(r => r.kind === 'code');
+    const d = M.decodeTune(row.code);
+    const sel = { ...all(false), ride: true };
+    const m = M.mergeTune({ ch: M.DEF_CH, fe: { ...M.DEF_FE, arbAutoOffset: -30 }, dr: M.DEF_DR }, M.sanitizeTune(d), M.carriedSel(sel, d.meta.carries));
+    assert(m.fe.arbAutoOffset === -30, String(m.fe.arbAutoOffset));
+  });
+  t('repairFe: a schema-2 record converts AUTO once and keeps its BOTTOM G\'s', () => {
+    const store = {};
+    globalThis.localStorage = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
+    const raw = { gameMode: 'horizon', rideStiffMode: 'bottomG', rideBottomG: 2.4, arbMode: 'auto', schemaV: 2 };
+    store.suspos_ch_v8 = JSON.stringify({ ...M.DEF_CH, rideHeightF: 0.13, rideHeightR: 0.12, schemaV: M.RH_SCHEMA });
+    store.suspos_fe_v8 = JSON.stringify(raw);
+    const r = M.repairFe({ ...M.DEF_FE, ...raw }, raw);
+    assert(r.rideBottomG === 2.4 && r.schemaV === 3 && typeof r.arbAutoOffset === 'number', JSON.stringify([r.rideBottomG, r.schemaV, r.arbAutoOffset]));
+    assert(M.repairFe(r, JSON.parse(JSON.stringify(r))) === r, 'converted twice');
+  });
+}
+
 section('ARB AUTO offset: sanitizeTune');
 t('sanitizeTune clamps arbAutoOffset to ±50, missing → 0', () => {
   const at = v => M.sanitizeTune({ ch: M.DEF_CH, fe: { ...M.DEF_FE, arbAutoOffset: v }, dr: M.DEF_DR }).fe.arbAutoOffset;
@@ -967,7 +1058,7 @@ t('migrateFeTargets is idempotent', () => {
   assert(once.schemaV === M.FE_SCHEMA && once.rideBottomG === 2.6 && once.landingPct !== 40, JSON.stringify(once));
   assert(twice === once, 'second pass changed it');
   const cur = { ...M.DEF_FE };
-  assert(M.migrateFeTargets(cur, ch, dr) === cur && M.DEF_FE.schemaV === M.FE_SCHEMA && M.FE_SCHEMA === 2, 'a current fe moved');
+  assert(M.migrateFeTargets(cur, ch, dr) === cur && M.DEF_FE.schemaV === M.FE_SCHEMA && M.FE_SCHEMA === 3, 'a current fe moved');
 });
 t('legacyLandingPct: null outside LANDING or without ride heights', () => {
   assert(M.legacyLandingPct({ ...M.DEF_CH, ...RH }, M.DEF_FE, M.DEF_DR) === null, 'ratio mode');

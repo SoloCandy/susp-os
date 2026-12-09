@@ -4427,8 +4427,9 @@ const migrateEntry=e=>{
 // the targets and schemaV change, nothing else is added. As is when current.
 const buildFeOnLoad=(fe,ch,dr)=>{
   if(!fe||typeof fe!=='object'||fe.schemaV>=FE_SCHEMA)return fe;
-  const full={...DEF_FE,...fe,schemaV:undefined},m=migrateFeTargets(full,ch,dr);
-  return{...fe,schemaV:FE_SCHEMA,...['rideBottomG','landingPct'].reduce((o,k)=>m[k]!==full[k]?{...o,[k]:m[k]}:o,{})};
+  // The stored version, not DEF_FE's (current): it says which steps this record still needs.
+  const full={...DEF_FE,...fe,schemaV:fe.schemaV},m=migrateFeTargets(full,ch,dr);
+  return{...fe,schemaV:FE_SCHEMA,...['rideBottomG','landingPct','arbAutoOffset'].reduce((o,k)=>m[k]!==full[k]?{...o,[k]:m[k]}:o,{})};
 };
 // The fe a garage entry's COPY CODE sends: a build-only entry's targets convert on the live chassis,
 // exactly as its LOAD BUILD would (an entry with a ch converted on read, in migrateEntry), so a v3
@@ -4684,7 +4685,7 @@ const DEF_FE={rideStiffness:1.75,arbBias:0,dampingBias:0,dampBalMode:'standard',
               rearHzMode:'multiplier',rearHzMan:1.5,rearHzMult:1.20,rideRef:'front',
               rideStiffMode:'hz',rideBottomG:null,
               // schemaV: migrateFeTargets' record version (FE_SCHEMA). Local, like ch.schemaV.
-              schemaV:2};
+              schemaV:3};
 // buildType:'street' pairs with diffType:'sport' — recommendedDiffType maps
 // street→sport, track→race (index.html, search recommendedDiffType), so these two
 // must move together or a fresh INT/PRO install shows a spurious RECOMMENDED
@@ -4791,9 +4792,23 @@ const migrateStoredCh=(ch,fe)=>!ch||typeof ch!=='object'||ch.schemaV>=RH_SCHEMA?
 // model, which counted static sag twice, and converts once so the tune prints as it did:
 // - rideBottomG: the old g was rh/sag₁g, the new 1 + rh/sag₁g, so + 1 exactly (any chassis, any Hz).
 // - landingPct (legacyLandingPct): the drop that keeps the solved bump ζ, on this chassis.
+// 3: ARB Stiffness AUTO is the natural-roll target (autoArbShare). An fe below 3 on AUTO solved its bars
+// with the old 7 %/° curve, and converts once to the AUTO offset that prints the same (legacyAutoOffset).
+// Each step runs only for the versions below it, so a record at 2 keeps its converted targets.
 // Separate from ch.schemaV because persisted ch is written back migrated before fe is read.
 // docs/PERSISTENCE.md, docs/CODEC.md.
-const FE_SCHEMA=2;
+const FE_SCHEMA=3;
+// fe with BOTTOM G's resolved to the Hz App resolves its (converted) target to on load, which is the Hz
+// the old target resolved to: that conversion is exact, so a code's own rideStiffness is that Hz
+// already. As is outside BOTTOM G's. The conversions below solve on it, as App will.
+const feAtBottomG=(ch,fe)=>{
+  if(fe.rideStiffMode!=='bottomG'||typeof fe.rideBottomG!=='number'||!hasRideHeights(ch))return fe;
+  const rRef=feelToPhysics(ch,fe).rideRef??'front';
+  const rh_mm=(rRef==='rear'?ch.rideHeightR:rRef==='shared'?(ch.rideHeightF+ch.rideHeightR)/2:ch.rideHeightF)*1000;
+  const st=bottomGStep({rh:null,rRef:null,dormant:false},{wantsG:true,live:true,rRef,rh_mm,
+    hzNow:rsToHz(fe.rideStiffness??DEF_FE.rideStiffness),target:fe.rideBottomG,rs:fe.rideStiffness,restoring:false});
+  return st.patch?{...fe,...st.patch}:fe;
+};
 // An old-model LANDING drop (% of the RIDE REF. ride height) converted to the static model: the drop
 // whose bump ζ is the one the old solve gave, on (ch, fe, dr), at the Hz computeTune's LANDING
 // re-solve reads (landingSeedPct's). The solve depends on the drop only through travel·ωn/V, so
@@ -4804,15 +4819,7 @@ const FE_SCHEMA=2;
 const legacyLandingPct=(ch,fe,dr)=>{
   if((fe?.dampingMode??DEF_FE.dampingMode)!=='landing'||!hasRideHeights(ch))return null;
   const build=dr?.buildType??DEF_DR.buildType;
-  // BOTTOM G's: the Hz App resolves the (converted) target to on load, which is the Hz the old target
-  // resolved to: the conversion is exact, so a code's own rideStiffness is that Hz already.
-  if(fe.rideStiffMode==='bottomG'&&typeof fe.rideBottomG==='number'){
-    const rRef=feelToPhysics(ch,fe).rideRef??'front';
-    const rh_mm=(rRef==='rear'?ch.rideHeightR:rRef==='shared'?(ch.rideHeightF+ch.rideHeightR)/2:ch.rideHeightF)*1000;
-    const st=bottomGStep({rh:null,rRef:null,dormant:false},{wantsG:true,live:true,rRef,rh_mm,
-      hzNow:rsToHz(fe.rideStiffness??DEF_FE.rideStiffness),target:fe.rideBottomG,rs:fe.rideStiffness,restoring:false});
-    if(st.patch)fe={...fe,...st.patch};
-  }
+  fe=feAtBottomG(ch,fe);
   const{physics,tune}=solveTune(ch,resolveFeEffective(ch,fe,build,null),fe.gameMode??DEF_FE.gameMode,build,null);
   const r=landingRef(physics.rideRef,physics.frontHz,tune.rHzTarget??tune.rHz,ch);
   const wn=2*Math.PI*r.hz,tNew=landingTravel(r.hz,r.rh),tOld=r.rh*(1-BUMP_STOP_ZONE)-LANDING_G/(wn*wn);
@@ -4820,12 +4827,64 @@ const legacyLandingPct=(ch,fe,dr)=>{
   return clampLandingPct(tOld>0?pct*(tNew/tOld)**2
     :100*(tNew*wn/peakCompressionFactor(LANDING_ZETA_MAX))**2/(2*LANDING_G)/r.rh*(1+1e-6));
 };
-// fe as is when current; otherwise its targets converted and the version written. Pure; idempotent.
+// An old AUTO tune (bars from legacyAutoShare, the 7 %/° curve) as the AUTO offset that prints the same,
+// on (ch, fe, dr): the offset o at which the natural-roll share equals the old share at the springs the
+// tune solves to, a root of h(o) = autoArbShare(rsSp(o), o) − legacyAutoShare(rsSp(o)). Budgets are
+// AUTO's own, before any Balance Target growth, which computeTune then applies to the new budget just as
+// it did to the old. Springs that don't depend on the share settle in one fixed-point pass. Where they do
+// (Rear Hz MECH, CO-SOLVE) the fixed point can cycle, so it bisects between the two evaluated offsets
+// that bracket the root closest in h. Some of those solves jump between spring solutions as their input
+// moves (NEUTRAL CANCEL on Rear Hz MECH most), so there may be no exact root: the offset with the
+// smallest |h| wins, and the tune moves (KNOWN_ISSUES.md). Clamped to the slider's ±50; 6 decimals, the
+// codec's. null outside AUTO: nothing to keep.
+const legacyAutoOffset=(ch,fe,dr)=>{
+  if((fe?.arbMode??DEF_FE.arbMode)!=='auto')return null;
+  fe=feAtBottomG(ch,fe);
+  const build=dr?.buildType??DEF_DR.buildType,gm=fe.gameMode??DEF_FE.gameMode,rm=rollMomentOf(ch);
+  const seen=[];
+  const at=o=>{
+    const{tune}=solveTune(ch,resolveFeEffective(ch,{...fe,arbAutoOffset:o},build,null),gm,build,null);
+    const rsSp=tune.rsSpF+tune.rsSpR;
+    const s=rsSp>0?legacyAutoShare(rm/rsSp*180/Math.PI):0;
+    const p={o,h:autoArbShare(ch,rsSp,o)-s,next:rsSp>0?clampAutoOffset(autoOffsetFor(ch,rsSp,rsSp*s/(1-s))):0};
+    seen.push(p);
+    return p;
+  };
+  const fin=o=>Math.round(o*1e6)/1e6;
+  let p=at(0);
+  for(let i=0;i<8;i++){
+    if(Math.abs(p.next-p.o)<1e-7)return fin(p.next);
+    p=at(p.next);
+  }
+  // h falls as o rises (more offset, less share) wherever the springs hold still.
+  const lo=seen.filter(q=>q.h>0).sort((a,b)=>a.h-b.h)[0],hi=seen.filter(q=>q.h<0).sort((a,b)=>b.h-a.h)[0];
+  if(lo&&hi){
+    let a=lo.o,b=hi.o;
+    for(let i=0;i<24&&Math.abs(b-a)>1e-7;i++){
+      const m=at((a+b)/2);
+      if(m.h===0)break;
+      if(m.h>0)a=m.o;else b=m.o;
+    }
+  }
+  return fin(seen.reduce((x,q)=>Math.abs(q.h)<Math.abs(x.h)?q:x).o);
+};
+// fe as is when current; otherwise each step for a version below it, and the version written: the
+// BOTTOM G's and LANDING targets (below 2), then old AUTO's offset (below 3), on the converted
+// targets. Pure; idempotent.
 const migrateFeTargets=(fe,ch,dr)=>{
   if(!fe||typeof fe!=='object'||fe.schemaV>=FE_SCHEMA)return fe;
-  const bg=typeof fe.rideBottomG==='number'?{rideBottomG:fe.rideBottomG+1}:{};
-  const lp=legacyLandingPct(ch,{...fe,...bg},dr);
-  return{...fe,schemaV:FE_SCHEMA,...bg,...(lp!=null?{landingPct:lp}:{})};
+  const v=fe.schemaV??0;
+  let out=fe;
+  if(v<2){
+    const bg=typeof fe.rideBottomG==='number'?{rideBottomG:fe.rideBottomG+1}:{};
+    const lp=legacyLandingPct(ch,{...fe,...bg},dr);
+    out={...out,...bg,...(lp!=null?{landingPct:lp}:{})};
+  }
+  if(v<3){
+    const ao=legacyAutoOffset(ch,out,dr);
+    if(ao!=null)out={...out,arbAutoOffset:ao};
+  }
+  return{...out,schemaV:FE_SCHEMA};
 };
 const BRAKE_BIAS_SCALE=0.20;
 
@@ -4843,7 +4902,7 @@ const SECTION_VIS=[
   {key:'build',     label:'BUILD',          tiers:['intermediate','pro'], fields:['dr',['buildType']]},
   {key:'balance',   label:'BALANCE',        tiers:['pro'],                fields:['fe',['arbBalTarget','arbBalTargetMode','arbBalDelta','arbBalAbs','phaseExitG']]},
   {key:'alignment', label:'ALIGNMENT',      tiers:['intermediate','pro'], fields:['dr',['alignManual','alignManCamberF','alignManCamberR','alignManToeF','alignManToeR','alignManCaster','alignOfsCamberF','alignOfsCamberR','alignOfsToeF','alignOfsToeR','alignOfsCaster']]},
-  {key:'arb',       label:'ANTI-ROLL BARS', tiers:['intermediate','pro'], fields:['fe',['arbBias','arbMode','arbBalMode','springShare','arbTargetRollMan','arbShareMan','arbBasicMan','arbSplitOpposite','arbNeutralEqual']]},
+  {key:'arb',       label:'ANTI-ROLL BARS', tiers:['intermediate','pro'], fields:['fe',['arbBias','arbMode','arbBalMode','springShare','arbTargetRollMan','arbShareMan','arbBasicMan','arbAutoOffset','arbSplitOpposite','arbNeutralEqual']]},
   {key:'ride',      label:'RIDE',           tiers:['intermediate','pro'], fields:['fe',['rideStiffness','targetSpeed','rearHzMode','rearHzMan','rearHzMult','rideRef','rideStiffMode','rideBottomG']]},
   {key:'dampers',   label:'DAMPERS',        tiers:['intermediate','pro'], fields:['fe',['dampingMode','dampingBias','reboundZeta','bumpRatio','bumpZeta','landingPct','dampCharMode','dampBalMode','bumpBalMode','bumpDampingBias','settleTarget']]},
   {key:'brakes',    label:'BRAKES',         tiers:['intermediate','pro'], fields:['dr',['brakeStock','brakeBiasShift','brakeCentre','brakeDecel','brakeEntryTarget']]},
@@ -9481,7 +9540,7 @@ const BUILD_DEC=['street','track','drift','rally','offroad','drag'];
 // 64/84 (retired: CODEC_LEGACY_FE) hold old-model values, and an absent 84 its old 75%;
 // decodeTune converts them (migrateFeTargets). An older app rejects v3 as outdated, rather than
 // read LANDING at 75% and drop the BOTTOM G's target. decodeTune accepts 1, 2 and 3. CODEC.md.
-const CODEC_VERSION=3;
+const CODEC_VERSION=4;
 // ── complexity tier, as saved metadata ──
 // uiMode lives in its own localStorage key, not in ch/fe/dr — it's a property of the
 // SESSION, not the tune. But which tier a tune was authored in tells you how much of it
@@ -9583,6 +9642,7 @@ const CODEC_FIELDS=[
   // caught within the travel left at rest (landingTravel). A target like rideBottomG (id 123): bump ζ
   // re-solves from it against whatever chassis it lands on. 84 is retired: CODEC_LEGACY_FE.
   {id:124,group:'fe',key:'landingPct'},
+  {id:125,group:'fe',key:'arbAutoOffset'},
   {id:55,group:'fe',key:'springShareAuto',bool:true},
   {id:56,group:'fe',key:'arbSplitOpposite',bool:true},
   // 58/59: motion ratios. group:'ch' because they describe the car's suspension geometry,
@@ -9742,7 +9802,7 @@ const decodeTune=(code)=>{
   catch{throw codecError('Invalid code — make sure you pasted the full string.');}
   let parts=text.split('|');
   const version=parseInt(parts[0],10);
-  if(version!==1&&version!==2&&version!==CODEC_VERSION)throw codecError('Outdated or invalid tune code — ask for a new one.');
+  if(version!==1&&version!==2&&version!==3&&version!==CODEC_VERSION)throw codecError('Outdated or invalid tune code — ask for a new one.');
   if(parts[1]?.startsWith('~')){
     if(codecSum(parts.slice(2).join('|'))!==parts[1].slice(1))
       throw codecError('This code is damaged or cut short — copy it again from the sender.');
@@ -9792,6 +9852,14 @@ const decodeTune=(code)=>{
     const s=sanitizeTune({ch,fe:pre,dr}),lp=legacyLandingPct(s.ch,s.fe,s.dr);
     Object.assign(fe,{schemaV:FE_SCHEMA,rideBottomG:s.fe.rideBottomG,landingPct:lp??s.fe.landingPct});
   }else fe.schemaV=FE_SCHEMA;
+  // ARB AUTO: a v1–v3 code's AUTO bars came from the old 7 %/° curve. Converted to the AUTO offset that
+  // prints the same, on the code's own chassis, like the targets above. Only when the code carries its
+  // fe (a helper chassis code doesn't, and stays a pure decode).
+  if(version<4&&(carriesOf(meta.carries)&CARRY_BIT.fe)){
+    const s=sanitizeTune({ch,fe,dr});
+    const ao=s.fe.arbMode==='auto'?legacyAutoOffset(s.ch,s.fe,s.dr):null;
+    if(ao!=null)fe.arbAutoOffset=ao;
+  }
   // meta rides alongside ch/fe/dr rather than inside them: sanitizeTune takes {ch,fe,dr}
   // and every caller destructures those three, so an extra key is inert for anyone not
   // asking for it.
@@ -9843,7 +9911,7 @@ const SHARE_PARTS=[
    keys:['dampingMode','dampCharMode','dampBalMode','dampingBias','bumpBalMode','bumpDampingBias',
          'reboundZeta','bumpRatio','bumpZeta','landingPct','settleTarget','settleBias','settleMode']},
   {id:'arb',group:'fe',label:'ARB',sub:'Bar stiffness · balance · spring/bar share',
-   keys:['arbBias','arbMode','arbTargetRollMan','arbShareMan','arbBasicMan',
+   keys:['arbBias','arbMode','arbTargetRollMan','arbShareMan','arbBasicMan','arbAutoOffset',
          'arbBalMode','arbBalTarget','arbBalTargetMode','arbBalDelta','arbBalAbs','phaseExitG',
          'arbManF','arbManR','arbSplitOpposite','arbNeutralEqual','springShare','springShareAuto']},
   {id:'dr',group:'dr',label:'DRIVETRAIN',sub:'Build type · diff · brakes',
@@ -9922,7 +9990,7 @@ const partDiffers=(current,incoming,partId)=>{
 const repairFe=(fe,raw)=>{
   const g=GAME_MODE_DEC.includes(fe?.gameMode)?fe:{...fe,gameMode:DEF_FE.gameMode};
   if(!raw||typeof raw!=='object'||raw.schemaV>=FE_SCHEMA)return g;
-  return migrateFeTargets({...g,schemaV:undefined},storedCh(),{...DEF_DR,...storedJson('suspos_dr_v8')});
+  return migrateFeTargets({...g,schemaV:raw.schemaV},storedCh(),{...DEF_DR,...storedJson('suspos_dr_v8')});
 };
 // Persisted chassis: migrates the record as STORED (raw), not as merged with DEF_CH, whose schemaV
 // would mark it current. Its modes are the stored fe's, read here because usePersist repairs each

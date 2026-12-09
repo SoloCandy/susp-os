@@ -211,7 +211,7 @@ t('a saved DNA alone (kind dna) gets no DNA chip', () => {
     const e = G.migrateEntry({ id: 1, name: 'b', fe: { rideStiffMode: 'bottomG', rideBottomG: 1.6 } });
     const live = { ...G.DEF_CH, rideHeightF: 0.13, rideHeightR: 0.12 };
     const fe = G.entryCodeFe(e, live, G.DEF_DR);
-    assert(Math.abs(fe.rideBottomG - 2.6) < 1e-9 && fe.schemaV === 2, JSON.stringify(fe));
+    assert(Math.abs(fe.rideBottomG - 2.6) < 1e-9 && fe.schemaV === G.FE_SCHEMA, JSON.stringify(fe));
     const row = GOLDEN.find(r => r.kind === 'build' && r.fe.dampingMode === 'landing');
     const b = G.migrateEntry(entryOf(row)), lv = { ...G.DEF_CH, ...row.ch };
     assert(G.entryCodeFe(b, lv, G.DEF_DR).landingPct === G.buildFeOnLoad(b.fe, lv, G.DEF_DR).landingPct);
@@ -233,9 +233,32 @@ t('a saved DNA alone (kind dna) gets no DNA chip', () => {
     assert(JSON.stringify(n.fe) === JSON.stringify(m.fe), 'import and read disagree');
     assert(JSON.stringify(G.normalizeEntry(n).fe) === JSON.stringify(n.fe), 'twice is not once');
   });
+  // ARB AUTO: entries convert old AUTO to the offset that prints the same (tests/fixtures/auto-golden.json).
+  const AUTO_GOLDEN = require('./fixtures/auto-golden.json');
+  t('every old AUTO garage entry prints as it did', () => {
+    const bad = [];
+    for (const row of AUTO_GOLDEN.filter(r => r.kind === 'entry')) {
+      const e = G.migrateEntry({ id: 1700000000000, name: row.note, ch: row.ch, fe: row.fe, dr: row.dr });
+      const got = keyOf(e.ch, e.fe, e.dr);
+      const tol = row.game === 'beamng' ? [1000, 1000, 1000, 1000, 100, 100, 100, 100] : [3, 3, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1];
+      const step = /rear MECH|CO-SOLVE/.test(row.note) && got.split('|').every((v, i) => Math.abs(+v - +row.key.split('|')[i]) <= tol[i] + 1e-9);
+      const unstable = /NEUTRAL CANCEL/.test(row.note) && /rear MECH/.test(row.note); // see tests-share.js
+      if (got !== row.key && Math.abs(e.fe.arbAutoOffset) !== 50 && !step && !unstable) bad.push(`${row.note}: ${row.key} → ${got}`);
+      if (e.fe.schemaV !== G.FE_SCHEMA) bad.push(`${row.note}: schemaV ${e.fe.schemaV}`);
+    }
+    assert(bad.length === 0, `${bad.length} moved: ` + bad.slice(0, 8).join(' / '));
+  });
+  t('a schema-2 entry migrates once: BOTTOM G\'s untouched, AUTO converted', () => {
+    const e = G.migrateEntry({ id: 1, name: 's2', ch: { ...G.DEF_CH, rideHeightF: 0.13, rideHeightR: 0.12, schemaV: G.RH_SCHEMA },
+      fe: { rideStiffMode: 'bottomG', rideBottomG: 2.4, arbMode: 'auto', schemaV: 2 } });
+    assert(e.fe.rideBottomG === 2.4 && e.fe.schemaV === 3 && typeof e.fe.arbAutoOffset === 'number', JSON.stringify(e.fe));
+    assert(G.migrateEntry(e) === e, 'migrated twice');
+  });
   t('an entry keeps only the keys it stored (no DEF_FE spread in)', () => {
     const e = G.migrateEntry({ id: 1, name: 'x', ch: { ...G.DEF_CH, rideHeightF: 0.13, rideHeightR: 0.12 }, fe: { rideStiffMode: 'bottomG', rideBottomG: 2 } });
-    assert(JSON.stringify(Object.keys(e.fe).sort()) === JSON.stringify(['rideBottomG', 'rideStiffMode', 'schemaV']), JSON.stringify(e.fe));
+    // arbAutoOffset is a converted key, like rideBottomG: no arbMode stored means AUTO (DEF_FE's), so
+    // the old AUTO bars convert.
+    assert(JSON.stringify(Object.keys(e.fe).sort()) === JSON.stringify(['arbAutoOffset', 'rideBottomG', 'rideStiffMode', 'schemaV']), JSON.stringify(e.fe));
   });
 }
 

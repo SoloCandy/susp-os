@@ -208,6 +208,23 @@ condition — see [HISTORY.md](HISTORY.md).
 
 ---
 
+## Limitation — old AUTO codes on Rear Hz MECH or CO-SOLVE can move a step; NEUTRAL CANCEL on Rear Hz MECH more
+
+An AUTO code, stored record or garage entry from before codec v4 / fe schema 3 converts to the
+offset that prints its old bars (`legacyAutoOffset`, [CODEC.md](CODEC.md#version)). Where the
+springs do not depend on the bar share it prints exactly as before. Where they do (Rear Hz MECH,
+CO-SOLVE) the solver reads the share at two spring pairs, the rear solve's and the final one, and
+one offset can make the new curve meet the old at only one of them: of the 600 codes in
+`tests/fixtures/auto-golden.json`, about a fifth move, by at most one display step (0.1 click,
+3 lb/in; in BeamNG one bar and two spring snaps). NEUTRAL CANCEL on Rear Hz MECH can move much
+further, because that solve jumps between spring solutions as its inputs change, before this
+change too: on the default car the old app's rear spring went 218 → 50 lb/in between 1.755 and
+1.76 Hz. There is no offset to land on there; the conversion takes the one whose share is closest.
+An offset past the slider's ±50 clamps, and the bars move.
+
+Loading only the ARB part of an old AUTO code onto a different car keeps the sender's offset, not
+the bars old AUTO would have given on the reader's car, the same limit the LANDING conversion has.
+
 ## Open — ARB AUTO's natural-roll reference and its 0 % default are not calibrated
 
 AUTO aims at the chassis's natural roll, the roll of equal 2.5 Hz springs and no bars
