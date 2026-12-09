@@ -427,15 +427,40 @@ const ARB_READ_HALF_STEP=0.005;
 // people learn to ignore.
 const ARB_FIT_MISFIT=0.0075;
 const rollCenterHeight=ch=>ch.cgHeight*0.20; // scales with CG height; ~0.09m for typical sports cars
-// ARB Stiffness Mode AUTO: the bars' fraction (0.05–0.50) of total roll stiffness, from the
-// roll angle the springs alone would give — 7% per degree. One definition for every solver
-// (feelToPhysics, resolveCoSolveSpringShare, computeTune) so the share each one assumes agrees.
 // One axle's spring roll stiffness (N·m/rad) from its ride frequency: wheel rate (2πf)²·m
 // across the track, k·t²/2. Not hzToRs, which is the legacy Ride Stiffness slider mapping.
 const axleRollStiffness=(hz,mass,track)=>Math.pow(hz*2*Math.PI,2)*mass*track*track/2;
 // Body roll moment at 1 g lateral (N·m): mass × sprung-CG height above the roll centre.
 const rollMomentOf=ch=>(ch.weight/KG_TO_LB)*9.81*(ch.cgHeight-rollCenterHeight(ch));
-const autoArbShare=springRollDeg=>Math.max(5,Math.min(50,springRollDeg*7))/100;
+// ARB Stiffness Mode AUTO before its natural-roll redesign: the bars' fraction (0.05–0.50) of total
+// roll stiffness, 7% per degree of the roll the springs alone would give. Uncalibrated round numbers.
+// No solver runs it any more: only legacyAutoOffset reads it, to convert an old code or saved tune to
+// the AUTO offset that prints the same. Intentionally retained (docs/CODE_MAP.md).
+const legacyAutoShare=springRollDeg=>Math.max(5,Math.min(50,springRollDeg*7))/100;
+// ARB Stiffness Mode AUTO: a roll target anchored to the chassis's natural roll. rsNat is the roll
+// stiffness of equal AUTO_ROLL_REF_HZ springs and no bars (mass cancels out of the roll it gives);
+// AUTO's total roll stiffness is rsNat^(1−k)·rsSp^k/(1+o), k = AUTO_FOLLOW, so half of a spring
+// change still reaches the roll and the bars take up the other half: stiffer springs, softer bars.
+// That holds while the bars carry under 1−k of the total, so the share is capped there
+// (AUTO_SHARE_MAX), the ceiling autoReachBudget also uses; at or below 0 the bars get no budget.
+// o is fe.arbAutoOffset in percent: negative = less roll than the target = more bar. One definition
+// for every solver (feelToPhysics, resolveCoSolveSpringShare, computeTune) so the share each one
+// assumes agrees. docs/PHYSICS.md "ARB AUTO: natural roll".
+const AUTO_ROLL_REF_HZ=2.5,AUTO_FOLLOW=0.5,AUTO_SHARE_MAX=0.5,AUTO_OFFSET_MIN=-50,AUTO_OFFSET_MAX=50;
+const clampAutoOffset=v=>Number.isFinite(v)?Math.max(AUTO_OFFSET_MIN,Math.min(AUTO_OFFSET_MAX,v)):0;
+const autoNatRs=ch=>{
+  const m=cornerMasses(ch);
+  return axleRollStiffness(AUTO_ROLL_REF_HZ,m.front,ch.trackF)+axleRollStiffness(AUTO_ROLL_REF_HZ,m.rear,ch.trackR);
+};
+const autoArbShare=(ch,rsSp,offsetPct)=>{
+  if(!(rsSp>0))return 0;
+  const s=1-(1+clampAutoOffset(offsetPct)/100)*Math.pow(rsSp/autoNatRs(ch),1-AUTO_FOLLOW);
+  return Math.max(0,Math.min(AUTO_SHARE_MAX,s));
+};
+// The offset (percent, unclamped) at which AUTO's total roll stiffness is rsSp + B: the inverse of
+// autoArbShare, for a mode-switch seed and for converting old AUTO (legacyAutoOffset).
+const autoOffsetFor=(ch,rsSp,B)=>rsSp+B>0&&rsSp>0
+  ?100*(Math.pow(autoNatRs(ch),1-AUTO_FOLLOW)*Math.pow(rsSp,AUTO_FOLLOW)/(rsSp+B)-1):0;
 // AUTO under a Balance Target split (MECH, CO-SOLVE): the natural-roll budget only reaches a narrow
 // band around where the springs alone put the balance, so grow it just past the smallest budget B
 // whose split reaches the target, capped at the springs' own roll stiffness (bars at most half the
@@ -2123,7 +2148,7 @@ const mechSpringSplit=(ch,fe,arbBalModeEarly,hzPairFor)=>{
   const shareOf=hz=>{
     const rsSp=axleRollStiffness(hz[0],m_m.front,ch.trackF)+axleRollStiffness(hz[1],m_m.rear,ch.trackR);
     if(arbMode==='share')return Math.max(0,Math.min(80,fe.arbShareMan??15))/100;
-    if(arbMode==='auto')return autoArbShare(rsSp>0?(rm/rsSp)*(180/Math.PI):5);
+    if(arbMode==='auto')return legacyAutoShare(rsSp>0?(rm/rsSp)*(180/Math.PI):5);
     const B=arbMode==='roll'?Math.max(0,rm/(Math.max(0.3,Math.min(5.0,fe.arbTargetRollMan??1.8))*(Math.PI/180))-rsSp)
       :arbMode==='basic'?(arbClickRsOf(ch,'F')+arbClickRsOf(ch,'R'))
         *(1+((limitsOf(fe.gameMode).arb??ARB_UTIL_REF)-1)*Math.max(0,Math.min(100,fe.arbBasicMan??50))/100)
@@ -2671,7 +2696,7 @@ const resolveCoSolveSpringShare=(ch,fHz,opts,gameMode)=>{
       const spUtil=Math.min(1,Math.abs(rsSpRs-rsSpR_base)/(kClkR*utilRef));
       const rsSp_s=rsSpF_cs+rsSpRs;
       const nRoll=rsSp_s>0?(_rm/rsSp_s)*(180/Math.PI):5;
-      const autoSh=autoArbShare(nRoll);
+      const autoSh=legacyAutoShare(nRoll);
       const sh=arbMode==='share'?arbShareMan/100:autoSh;
       const budget0_s=arbMode==='roll'?Math.max(0,_rsTotTgt-rsSp_s)
         :arbMode==='basic'?_basicBudget
@@ -2864,7 +2889,7 @@ const computeTune=(ch,phys,gameMode)=>{
   const rollMoment=rollMomentOf(ch);                            // N·m at 1g
   const rsTotalTarget=rollMoment/(arbTargetRoll*(Math.PI/180)); // N·m/rad (used in roll mode)
   const naturalRollDeg=(rsSp>0)?((rollMoment/rsSp)*(180/Math.PI)):5;
-  const autoShareTarget=autoArbShare(naturalRollDeg);
+  const autoShareTarget=legacyAutoShare(naturalRollDeg);
   const shareTarget=arbMode==='share'
     ? arbShareMan/100
     : autoShareTarget;                 // auto uses natural-roll-derived share

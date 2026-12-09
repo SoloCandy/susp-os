@@ -6,7 +6,7 @@ Date: 2026-12-08. Status: draft, awaiting owner approval. Default offset decided
 
 ARB Stiffness Mode AUTO sizes the bar budget from the springs' own roll at an uncalibrated
 7 % of roll stiffness per degree (5–50 %), and has no way to offset it. On the default car it
-lands at 5–10 % bars and barely moves with the springs. The owner wants AUTO to be a roll
+lands at 7–20 % bars. The owner wants AUTO to be a roll
 target that comes from the chassis and adapts to the springs, **stiffer springs get softer
 bars and vice versa**, with a slider to offset it. This replaces AUTO; it is not a new mode.
 
@@ -39,7 +39,7 @@ frequency, no bars.
 rsNat = axleRollStiffness(AUTO_ROLL_REF_HZ, m.front, trackF)
       + axleRollStiffness(AUTO_ROLL_REF_HZ, m.rear,  trackR)        AUTO_ROLL_REF_HZ = 2.5
 φnat  = rollMomentOf(ch) / rsNat                                      // natural roll per g
-      = 2g·(h − rc) / (ω0²·(wF·tF² + wR·tR²))                         // mass cancels; 0.70°/g on DEF_CH
+      = 2g·(h − rc) / (ω0²·(wF·tF² + wR·tR²))                         // 1.39°/g on DEF_CH (corner masses, as computeTune uses them)
 ```
 
 AUTO's total roll stiffness is a weighted geometric mean of the chassis natural and the
@@ -100,11 +100,11 @@ Default car (`DEF_CH`), equal springs, bars' share of roll stiffness:
 
 | Springs | Old AUTO | New AUTO, o = 0 | New AUTO, o = −20 % |
 |---|---|---|---|
-| 1.75 Hz (app default) | 10 % | 30 % | 44 % |
-| 2.0 Hz | 8 % | 20 % | 36 % |
-| 2.2 Hz (STREET) | 6 % | 12 % | 30 % |
-| 2.5 Hz | 5 % | 0 % (floor) | 20 % |
-| 3.0 Hz | 5 % | 0 % (floor) | 4 % |
+| 1.75 Hz (app default) | 20 % | 30 % | 44 % |
+| 2.0 Hz | 15 % | 20 % | 36 % |
+| 2.2 Hz (STREET) | 13 % | 12 % | 30 % |
+| 2.5 Hz | 10 % | 0 % (floor) | 20 % |
+| 3.0 Hz | 7 % | 0 % (floor) | 4 % |
 
 ## Controls
 
@@ -113,7 +113,7 @@ Default car (`DEF_CH`), equal springs, bars' share of roll stiffness:
   Negative = less roll than the target = more bar.
 - Default: **0 %** (owner's decision): the chassis's natural roll, as the Balance Target
   defaults to natural. Uncalibrated until checked in game.
-- Readout beside it: the resulting target roll and the natural, e.g. `target 0.84°/g · natural 0.70°`.
+- Readout beside it: the resulting target roll and the natural, e.g. `target 1.67°/g · natural 1.39°`.
 - **Switching into AUTO** seeds the offset that holds the current budget B (`switchSeed`,
   `holdSeed`, as ROLL ° and SHARE % do):
   `o = √(rsNat·rsSp) / (rsSp + B) − 1`, clamped to the range. One helper,

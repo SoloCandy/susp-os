@@ -32,6 +32,9 @@ Key empirical constants calibrated from real Forza data:
 | `MECH_BAL_GAIN` | 1.8 | Axle grip-capacity delta → balance offset (calibrated to the 0.5-neutral scale). Scales only the 0–1 figures; PRO's grip-margin percent leaves it out |
 | `WIDTH_GRIP_EXP` | 0.4 | Tyre width → grip capacity, sub-linear exponent. Uncalibrated, and since the CHASSIS contributor it sets how large a tyre stagger reads on the Handling Balance bar — see [KNOWN_ISSUES.md](KNOWN_ISSUES.md) |
 | `MECH_BALANCE_TARGET` | 0.60 | MANUAL Balance Target's raw default (`DEF_FE.arbBalAbs`), and the solvers' fallback for an unresolved `fe`. No longer what an untouched target aims at: `resolveArbBalTarget` resolves `null` to natural (a 0 offset). Not a physics constant — a default *goal*. Set from the Forza community's published road/circuit window of 0.55–0.65, whose neutral baseline is ~0.60 (0.62–0.65 is a rotation-biased touge setting). Was 0.65 until it was checked against that window — see [HISTORY.md](HISTORY.md). Measured in-game, 0.60 was neutral on none of the three RWD cars tested (loose on a 240SX and a Mustang Cobra R, short on a 911 Turbo), while natural understeered mildly on all four cars, which is why the untouched default moved to natural — see [KNOWN_ISSUES.md](KNOWN_ISSUES.md) |
+| `AUTO_ROLL_REF_HZ` | 2.5 Hz | ARB Stiffness AUTO's reference: the chassis's natural roll is the roll of equal springs at this frequency with no bars (`autoNatRs`). Its own constant, not `NAT_BAL_REF_HZ`, which is frozen for MEASURE NAT BAL. Not calibrated — see [ARB AUTO: natural roll](#arb-auto-natural-roll) |
+| `AUTO_FOLLOW` | 0.5 | AUTO's `k`: the share of a spring change that still reaches the roll. 0 would hold the roll fixed (ROLL °), 1 follow the springs |
+| `AUTO_SHARE_MAX` | 0.5 | AUTO's ceiling on the bars' share of roll stiffness, `1 − AUTO_FOLLOW`: past it, softer springs would mean softer bars |
 | `DIFF_BIAS_SCALE` | 0.14 | Diff lock % → handling bias contribution |
 | `DIFF_TYPE_SCALE` | race 1.00 / sport 0.88 / rally 0.76 / offroad 0.52 / drift 1.10 | Effective lock per lock %, per diff type: the model says the same slider % produces less effective lock on Rally/Offroad than Race, more on Drift. **Unverified.** The code calls the values community-estimated, but no source or in-game measurement is on record, and the published guides checked describe the types as differing only in which sliders they unlock — see [KNOWN_ISSUES.md](KNOWN_ISSUES.md). AUTO divides its wanted (Race-equivalent) lock by it, so gentler types get more %; the balance multiplies the % by it — see [FORMULAS.md](FORMULAS.md). Sport is accel-only (no decel slider in-game) |
 | `BRAKE_BIAS_SCALE` | 0.20 | Brake balance deviation → handling bias contribution |
@@ -1300,6 +1303,49 @@ for both methods. A bar at a limit whose partner held the balance doesn't count.
 `neutralClampEnd` names the limit for the chip: `'ceiling'` (ARB MAXED) when either
 bar sits at `lim.arb`, otherwise `'floor'` (ARB AT FLOOR). A floored bar is how a
 budget too small to cancel shows, SHARE 0% included.
+
+## ARB AUTO: natural roll
+
+ARB Stiffness Mode AUTO sizes the bar budget from a roll target anchored to the chassis, and the
+slider `fe.arbAutoOffset` (−50…+50 %, default 0) moves it. The chassis's **natural roll stiffness**
+is the roll stiffness of equal `AUTO_ROLL_REF_HZ` springs and no bars, the way natural balance is
+defined:
+
+```
+rsNat = axleRollStiffness(2.5, m.front, trackF) + axleRollStiffness(2.5, m.rear, trackR)   // autoNatRs
+φnat  = rollMomentOf(ch) / rsNat          // 1.39°/g on DEF_CH; corner mass cancels against the roll moment
+```
+
+AUTO's total roll stiffness is a weighted geometric mean of that natural and the springs' own
+`rsSp`, scaled by the offset `o` (a fraction here; the slider shows percent):
+
+```
+rsTotal = rsNat^(1−k) · rsSp^k / (1 + o)      k = AUTO_FOLLOW = 0.5
+share   = 1 − (1 + o)·(rsSp/rsNat)^(1−k)       // autoArbShare, clamped to 0 … AUTO_SHARE_MAX
+B       = rsSp · share / (1 − share)           // the bar budget, as SHARE % uses it
+```
+
+In roll terms `φtarget = φnat·(1 + o)·(φs/φnat)^k`: half of a spring change still reaches the
+roll, and the bars take up the other half. `dB/d rsSp < 0` exactly when `share < 1 − k`, so
+stiffer springs get softer bars only while the bars carry under half the roll stiffness; the
+share is capped there, the ceiling `autoReachBudget` already uses. At or below 0 the bars get no
+budget, the vanishing-budget path every Stiffness Mode takes. `autoOffsetFor(ch, rsSp, B)` is
+the inverse: the offset at which AUTO's budget is B.
+
+Default car, equal springs, the bars' share of roll stiffness:
+
+| Springs | Before (7 %/°) | Offset 0 | Offset −20 % |
+|---|---|---|---|
+| 1.75 Hz | 20 % | 30 % | 44 % |
+| 2.0 Hz | 15 % | 20 % | 36 % |
+| 2.2 Hz | 13 % | 12 % | 30 % |
+| 2.5 Hz | 10 % | 0 % (no budget) | 20 % |
+| 3.0 Hz | 7 % | 0 % (no budget) | 4 % |
+
+AUTO before this was `clamp(5, 50, 7 × spring-only roll°) / 100`, uncalibrated round numbers,
+with no offset. It survives as `legacyAutoShare`, which no solver runs: only the conversion of
+old codes and saved tunes reads it ([CODEC.md](CODEC.md)). The new default is not calibrated
+either; [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 ## RESPONSE / transient character (`responseFactors`)
 

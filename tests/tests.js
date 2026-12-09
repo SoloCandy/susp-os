@@ -1115,7 +1115,7 @@ console.log('\nmirror vs app (reads index.html)');
     slice('const KG_TO_LB=', 'const arbRowMeta=') +
     '\nreturn{DEF_CH,DEF_FE,DEF_DR,KG_TO_LB,LB_IN_TO_NM,MPH_TO_MS,DAMPING_CALIBRATION,GAME_LIMITS,' +
     'TIRE_LOAD_SENS,MECH_BAL_GAIN,WIDTH_GRIP_EXP,MECH_BALANCE_TARGET,DIFF_BIAS_SCALE,DIFF_TYPE_SCALE,' +
-    'HZ_MIN,HZ_MAX,rollCenterHeight,cornerMasses,mechBalanceLLT,balanceFromRsBal,' +
+    'HZ_MIN,HZ_MAX,rollCenterHeight,cornerMasses,mechBalanceLLT,balanceFromRsBal,rollMomentOf,autoNatRs,autoArbShare,autoOffsetFor,legacyAutoShare,clampAutoOffset,' +
     'TIRE_MECH_SCALE,TYRE_HZ,TYRE_REF_MASS,NAT_BAL_REF_HZ,NAT_BAL_PROBE_HZ,ARB_RS_SCALE,arbScaleOf,isPhysical,tireCorrOf,axleRollStiffness,' +
     'tyreRollStiffness,inSeries,displayRsBalance,natGeomOf,measuredNatBalOf,natOffsetOf,natRsOf,natDisplayModelOf,natDisplayOf,' +
     'resolveArbBalTarget,computeDiff,computeAlignment,rsToHz,hzToRs,flatRideRearHz,solveSpring,' +
@@ -1574,6 +1574,47 @@ console.log('\nmirror vs app (reads index.html)');
       assertEq(`bump mode: switch chains cover most cases (${ran} ran, ${noLanding} of them without LANDING at its 10% floor; ${skipped} past Bump ζ's range, ${capped} at SYNC's 100% cap)`, ran >= 700, true);
       assertEq('bump mode: a switch chain brings Bump Ratio back exactly' + (creep.length ? ` (${creep.length}: ${creep.slice(0, 4).join('; ')})` : ''), creep.length, 0);
       assertEq('bump mode: RATIO → INDEPENDENT → LANDING → RATIO … keeps every bump click' + (bad.length ? ` (${bad.length}: ${bad.slice(0, 4).join('; ')})` : ''), bad.length, 0);
+    }
+    // ARB Stiffness AUTO: the bars' share from the chassis's natural roll (equal AUTO_ROLL_REF_HZ
+    // springs, no bars) and the springs, k = 0.5, offset by fe.arbAutoOffset. Spec:
+    // docs/superpowers/specs/2026-12-08-auto-arb-natural-roll-design.md.
+    {
+      const ch = A.DEF_CH, m = A.cornerMasses(ch);
+      const rsAt = hz => A.axleRollStiffness(hz, m.front, ch.trackF) + A.axleRollStiffness(hz, m.rear, ch.trackR);
+      const natDeg = A.rollMomentOf(ch) / A.autoNatRs(ch) * 180 / Math.PI;
+      assert('autoNatRs: DEF_CH natural roll is 1.39°/g', natDeg, 1.391, 0.005);
+      assertEq('autoArbShare: zero at the natural', A.autoArbShare(ch, A.autoNatRs(ch), 0), 0);
+      assert('autoArbShare: 30% at 1.75 Hz equal springs', A.autoArbShare(ch, rsAt(1.75), 0), 0.30, 0.005);
+      assert('autoArbShare: 20% at 2.5 Hz, offset −20', A.autoArbShare(ch, rsAt(2.5), -20), 0.20, 0.005);
+      assertEq('autoArbShare: floored at 0 (3.5 Hz, offset 0)', A.autoArbShare(ch, rsAt(3.5), 0), 0);
+      assertEq('autoArbShare: capped at 50% (1.0 Hz, offset −50)', A.autoArbShare(ch, rsAt(1.0), -50), 0.5);
+      {
+        const rising = [];
+        for (const o of [-50, -20, 0, 20]) {
+          let prev = null;
+          for (let hz = 1.2; hz <= 3.5 + 1e-9; hz += 0.05) {
+            const rs = rsAt(hz), s = A.autoArbShare(ch, rs, o), B = rs * s / (1 - s);
+            const inside = s > 0 && s < 0.5;
+            if (prev && prev.inside && inside && !(B < prev.B)) rising.push(`${o}% ${hz.toFixed(2)} Hz`);
+            prev = { B, inside };
+          }
+        }
+        assertEq('autoArbShare: stiffer springs, softer bars below 50%' + (rising.length ? ` (${rising.slice(0, 4).join('; ')})` : ''), rising.length, 0);
+      }
+      {
+        const off = [];
+        for (const s of [0.05, 0.2, 0.35, 0.5]) for (const hz of [1.5, 2.2, 3]) {
+          const rs = rsAt(hz), o = A.autoOffsetFor(ch, rs, rs * s / (1 - s));
+          if (Math.abs(o) > 50) continue; // beyond the slider: the clamp test covers it
+          const got = A.autoArbShare(ch, rs, o);
+          if (Math.abs(got - s) > 1e-9) off.push(`${s}@${hz}: ${got}`);
+        }
+        assertEq('autoOffsetFor inverts autoArbShare' + (off.length ? ` (${off.join('; ')})` : ''), off.length, 0);
+      }
+      assertEq('legacyAutoShare keeps the 7%/° curve',
+        [0.5, 1, 10].map(d => A.legacyAutoShare(d)).join(','), '0.05,0.07,0.5');
+      assertEq('clampAutoOffset: ±50, missing → 0',
+        [A.clampAutoOffset(80), A.clampAutoOffset(-80), A.clampAutoOffset(undefined), A.clampAutoOffset(NaN), A.clampAutoOffset(-12.5)].join(','), '50,-50,0,0,-12.5');
     }
     // The other mode switches that seed a control (switchSeed): ARB Stiffness Mode BASIC / ROLL ° /
     // SHARE %, Rebound Mode CHARACTER / SETTLE TIME, Ride Balance INDEPENDENT. Each rounded its seed
