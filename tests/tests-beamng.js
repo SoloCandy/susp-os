@@ -436,8 +436,11 @@ t('solveArbScale rejects a reading on the wrong side of natural', () => {
   if (M.solveArbScale(ARB_CAL, 2.5, 1, 46, 0.30) !== null) throw new Error('expected null');
 });
 t('a measured scale changes AUTO clicks inversely and leaves roll stiffness alone', () => {
-  const r1 = solve(ARB_CAL, { rideStiffness: 2.5 }, 'horizon').tune;
-  const r2 = solve({ ...ARB_CAL, useMeasuredArbClick: true, measuredArbClick: 2 * M.ARB_RS_SCALE }, { rideStiffness: 2.5 }, 'horizon').tune;
+  // Offset −30: at 2.5 Hz AUTO at its default sits near the natural roll, where the bars have no
+  // budget and both rest on the 1-click floor, which no scale moves.
+  const fe = { rideStiffness: 2.5, arbAutoOffset: -30 };
+  const r1 = solve(ARB_CAL, fe, 'horizon').tune;
+  const r2 = solve({ ...ARB_CAL, useMeasuredArbClick: true, measuredArbClick: 2 * M.ARB_RS_SCALE }, fe, 'horizon').tune;
   near(r2.arbR, r1.arbR / 2, 0.05, 'rear clicks halve');
   near(r2.rsAbR, r1.rsAbR, 0.02, 'rear roll stiffness');
 });
@@ -636,7 +639,9 @@ t('an unreachable target is reported against the target asked for, not the inter
   if (!tune.mechBalClamped) throw new Error(`not flagged at ${tune.mechBalance}`);
 });
 t('physical modes and non-target modes pass straight through', () => {
-  for (const [mode, fe] of [['beamng', { arbBalMode: 'mech', arbBalTarget: 0.6 }], ['horizon', {}]]) {
+  // Offset −30 keeps AUTO's own budget past what the target needs: a budget grown to just reach it
+  // splits so lopsidedly that BeamNG's bar snap moves the balance, and the loop then has work to do.
+  for (const [mode, fe] of [['beamng', { arbBalMode: 'mech', arbBalTarget: 0.6, arbAutoOffset: -30 }], ['horizon', {}]]) {
     const f = { ...M.DEF_FE, ...fe };
     const a = JSON.stringify(M.solveTune({ ...M.DEF_CH }, f, mode).tune), b = JSON.stringify(solve({}, fe, mode).tune);
     if (a !== b) throw new Error(`${mode} changed`);
@@ -1277,6 +1282,36 @@ t('fitArbScalesStable: the scale the car is on now never changes the answer', ()
     if (got !== want) throw new Error(`on ${F}/${Rr}: ${got}, from scratch ${want}`);
   }
 });
+
+// ARB AUTO on the natural roll can hand the bars no budget at all (springs at or past the chassis's
+// natural, offset 0). Forza turns that into a vanishing budget before MECH/CO-SOLVE; a physical mode
+// kept it at 0, which skipped the Balance Target's budget growth. Spec 2026-12-08, "Balance targets
+// that need more bar".
+console.log('\n── AUTO at zero share under a Balance Target (beamng) ──');
+{
+  const solveB = feOver => {
+    const ch = M.DEF_CH, fe = { ...M.DEF_FE, gameMode: 'beamng', arbMode: 'auto', arbAutoOffset: 0,
+      rideStiffness: 3.0, rearHzMode: 'multiplier', rearHzMult: 1, ...feOver };
+    return M.solveTune(ch, M.resolveFeEffective(ch, fe), 'beamng').tune;
+  };
+  t('MECH on AUTO at zero share still reaches the target', () => {
+    const tune = solveB({ arbBalMode: 'mech', arbBalTarget: 0.06 });
+    if (tune.arbAutoBudget !== 0) throw new Error(`AUTO's own budget ${tune.arbAutoBudget}, expected 0`);
+    if (tune.arbAutoHeld !== true) throw new Error('budget not marked held by the target');
+    if (!(tune.arbF + tune.arbR > 0)) throw new Error(`bars ${tune.arbF}/${tune.arbR}`);
+    if (tune.mechBalClamped) throw new Error('target reported unreachable');
+    near(tune.mechBalance, M.natDisplayOf(M.DEF_CH, 'beamng') + 0.06, 0.01, 'mechBalance');
+  });
+  t('MECH/CO-SOLVE on AUTO at zero share: bars stay finite near the springs\' own balance', () => {
+    const bad = [];
+    for (const arbBalMode of ['mech', 'coSolve']) for (let d = -0.1; d <= 0.1 + 1e-9; d += 0.005) {
+      const tune = solveB({ arbBalMode, arbBalTarget: Math.round(d * 1000) / 1000 });
+      if (!Number.isFinite(tune.arbF) || !Number.isFinite(tune.arbR) || tune.arbF < 0 || tune.arbR < 0)
+        bad.push(`${arbBalMode} ${d.toFixed(3)}: ${tune.arbF}/${tune.arbR}`);
+    }
+    if (bad.length) throw new Error(bad.slice(0, 4).join('; '));
+  });
+}
 
 console.log(`\n${pass + fail} tests: ${pass} passed, ${fail} failed\n`);
 process.exit(fail ? 1 : 0);

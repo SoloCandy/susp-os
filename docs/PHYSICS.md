@@ -1332,6 +1332,17 @@ share is capped there, the ceiling `autoReachBudget` already uses. At or below 0
 budget, the vanishing-budget path every Stiffness Mode takes. `autoOffsetFor(ch, rsSp, B)` is
 the inverse: the offset at which AUTO's budget is B.
 
+**Balance targets that need more bar.** The offset sets AUTO's own budget; a Balance Target can
+still raise it. Under MECH and CO-SOLVE `autoReachBudget` grows an AUTO budget to just past the
+smallest one whose split reaches the target (×1.01), capped at `rsSp`; NEUTRAL CANCEL grows it the
+same way. All of it is keyed on `arbMode === 'auto'`, and CO-SOLVE's Auto Spring Share simulates the
+same grown budget. AUTO can hand the bars no budget at all, which a physical mode keeps at exactly 0
+(Forza turns it into a vanishing one), so `computeTune` lets AUTO into the MECH/CO-SOLVE branch with
+a zero budget: the growth runs, and a budget still 0 after it (the springs alone sit on the target)
+skips the split. `computeTune` returns AUTO's own budget as `arbAutoBudget` and `arbAutoHeld` when a
+target grew it; the grown one stays `arbBudget`. While the target holds the budget up, moving the
+offset toward less bar changes nothing, which the offset's readout says.
+
 Default car, equal springs, the bars' share of roll stiffness:
 
 | Springs | Before (7 %/°) | Offset 0 | Offset −20 % |

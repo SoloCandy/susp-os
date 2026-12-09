@@ -208,6 +208,15 @@ condition — see [HISTORY.md](HISTORY.md).
 
 ---
 
+## Open — ARB AUTO's natural-roll reference and its 0 % default are not calibrated
+
+AUTO aims at the chassis's natural roll, the roll of equal 2.5 Hz springs and no bars
+(`AUTO_ROLL_REF_HZ`), offset by `fe.arbAutoOffset`, default 0 ([PHYSICS.md](PHYSICS.md#arb-auto-natural-roll)).
+Neither number was fitted to in-game behaviour; they replaced the old 7 %/° curve, which was not
+either. At the default, springs at 2.5 Hz and stiffer leave AUTO no bar budget of its own: the bars
+rest on their floor unless a Balance Target grows the budget, or the offset goes negative. To settle
+it: in-game handling runs at a few spring rates, against the offset that feels neutral.
+
 ## Open — GRIP TARGET misses the game's grip-neutral, by a different amount on each car
 
 GRIP TARGET (`gripNeutralOf`) is the mech balance at which the grip model reads

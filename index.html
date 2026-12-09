@@ -2148,7 +2148,7 @@ const mechSpringSplit=(ch,fe,arbBalModeEarly,hzPairFor)=>{
   const shareOf=hz=>{
     const rsSp=axleRollStiffness(hz[0],m_m.front,ch.trackF)+axleRollStiffness(hz[1],m_m.rear,ch.trackR);
     if(arbMode==='share')return Math.max(0,Math.min(80,fe.arbShareMan??15))/100;
-    if(arbMode==='auto')return legacyAutoShare(rsSp>0?(rm/rsSp)*(180/Math.PI):5);
+    if(arbMode==='auto')return autoArbShare(ch,rsSp,fe.arbAutoOffset);
     const B=arbMode==='roll'?Math.max(0,rm/(Math.max(0.3,Math.min(5.0,fe.arbTargetRollMan??1.8))*(Math.PI/180))-rsSp)
       :arbMode==='basic'?(arbClickRsOf(ch,'F')+arbClickRsOf(ch,'R'))
         *(1+((limitsOf(fe.gameMode).arb??ARB_UTIL_REF)-1)*Math.max(0,Math.min(100,fe.arbBasicMan??50))/100)
@@ -2241,7 +2241,7 @@ const feelToPhysics=(ch,fe)=>{
     const csArbMode=fe.arbMode??'auto';
     const csOpts={arbBalTarget:clampBalTarget(fe.arbBalTarget??MECH_BALANCE_TARGET),arbMode:csArbMode,
       arbShareMan:Math.max(0,Math.min(80,fe.arbShareMan??15)),
-      arbBasicMan:Math.max(0,Math.min(100,fe.arbBasicMan??50)),
+      arbBasicMan:Math.max(0,Math.min(100,fe.arbBasicMan??50)),arbAutoOffset:clampAutoOffset(fe.arbAutoOffset),
       arbTargetRoll:csArbMode==='roll'?Math.max(0.3,Math.min(5.0,fe.arbTargetRollMan)):0,
       springShareAuto:fe.springShareAuto!==false,springShareManual:Math.max(0,Math.min(100,fe.springShare??50))};
     const want=frontHz;
@@ -2488,7 +2488,7 @@ const feelToPhysics=(ch,fe)=>{
   // set rearHzClamped spuriously. mechBalClamped covers coSolve limits instead.
   if(arbBalModeEarly==='coSolve') rearHzClamped=false;
   return{frontHz,rearHz,rearHzClamped,rearHzMode,rideRef:uiRideRef,reboundZeta,baseZeta,bumpZeta,zetaF,zetaR,bumpZetaF,bumpZetaR,dampingMode,
-    landingPct,landingDrop,dampBalMode,dampCharMode,dampingBias:fe.dampingBias??0,bumpBalMode,bumpDampingBias:fe.bumpDampingBias??0,bumpRatioVal,arbBalance,arbBias:fe.arbBias??0,arbTargetRoll,arbMode,arbShareMan,arbBasicMan,arbBalTarget,arbBalMode,arbSplitOpposite,arbNeutralEqual:!!fe.arbNeutralEqual,springShare,springShareAuto:fe.springShareAuto!==false,arbManF:fe.arbManF,arbManR:fe.arbManR};
+    landingPct,landingDrop,dampBalMode,dampCharMode,dampingBias:fe.dampingBias??0,bumpBalMode,bumpDampingBias:fe.bumpDampingBias??0,bumpRatioVal,arbBalance,arbBias:fe.arbBias??0,arbTargetRoll,arbMode,arbShareMan,arbBasicMan,arbAutoOffset:clampAutoOffset(fe.arbAutoOffset),arbBalTarget,arbBalMode,arbSplitOpposite,arbNeutralEqual:!!fe.arbNeutralEqual,springShare,springShareAuto:fe.springShareAuto!==false,arbManF:fe.arbManF,arbManR:fe.arbManR};
 };
 
 // RIDE REF. switch: the fe that puts the slider on axle `to` without moving the car. Hands the
@@ -2657,7 +2657,7 @@ const bottomGStep=(prev,{wantsG,live,rRef,rh_mm,hzNow,target,rs,restoring})=>{
 // form (it's a search), so feelToPhysics can't approximate it independently without the two
 // diverging — see docs/HISTORY.md.
 const resolveCoSolveSpringShare=(ch,fHz,opts,gameMode)=>{
-  const{arbBalTarget,arbMode,arbShareMan,arbBasicMan,arbTargetRoll,springShareAuto,springShareManual}=opts;
+  const{arbBalTarget,arbMode,arbShareMan,arbBasicMan,arbAutoOffset,arbTargetRoll,springShareAuto,springShareManual}=opts;
   const lim=GAME_LIMITS[gameMode],utilRef=lim?.arb??ARB_UTIL_REF;
   const m=cornerMasses(ch);
   const tireCorr=tireCorrOf(ch);
@@ -2695,8 +2695,7 @@ const resolveCoSolveSpringShare=(ch,fHz,opts,gameMode)=>{
       // what springs deliver and the search would hand them correction they can't make.
       const spUtil=Math.min(1,Math.abs(rsSpRs-rsSpR_base)/(kClkR*utilRef));
       const rsSp_s=rsSpF_cs+rsSpRs;
-      const nRoll=rsSp_s>0?(_rm/rsSp_s)*(180/Math.PI):5;
-      const autoSh=legacyAutoShare(nRoll);
+      const autoSh=autoArbShare(ch,rsSp_s,arbAutoOffset);
       const sh=arbMode==='share'?arbShareMan/100:autoSh;
       const budget0_s=arbMode==='roll'?Math.max(0,_rsTotTgt-rsSp_s)
         :arbMode==='basic'?_basicBudget
@@ -2758,7 +2757,7 @@ const computeTune=(ch,phys,gameMode)=>{
   // `dampCalib` of 1 and `physUnits` below are the only two switches here.
   const physUnits=isPhysical(gameMode);
   const dampCalib=physUnits?1:DAMPING_CALIBRATION;
-  const{frontHz:fHz0,rearHz:rHz,reboundZeta,bumpZeta,zetaF:zetaF0,zetaR:zetaR0,bumpZetaF:bumpZetaF0,bumpZetaR:bumpZetaR0,arbBalance,arbBias,arbTargetRoll,arbMode,arbShareMan,arbBasicMan,arbBalTarget,arbBalMode,arbSplitOpposite,arbNeutralEqual,arbManF,arbManR}=phys;
+  const{frontHz:fHz0,rearHz:rHz,reboundZeta,bumpZeta,zetaF:zetaF0,zetaR:zetaR0,bumpZetaF:bumpZetaF0,bumpZetaR:bumpZetaR0,arbBalance,arbBias,arbTargetRoll,arbMode,arbShareMan,arbBasicMan,arbAutoOffset,arbBalTarget,arbBalMode,arbSplitOpposite,arbNeutralEqual,arbManF,arbManR}=phys;
   let zetaF=zetaF0,zetaR=zetaR0,bumpZetaF=bumpZetaF0,bumpZetaR=bumpZetaR0;
   // Reassigned below in physical-unit modes, once the snapped spring rate says what the
   // front axle will really run. Everything above this point — CO-SOLVE's rear-Hz solve and
@@ -2777,7 +2776,7 @@ const computeTune=(ch,phys,gameMode)=>{
   let coSolveAutoS=null;      // resolved Spring Share (0-100) when AUTO mode is active
   if(arbBalMode==='coSolve'){
     const{S,R_baseline,rawHz}=coSolveRearOf(ch,fHz,
-      {arbBalTarget,arbMode,arbShareMan,arbBasicMan,arbTargetRoll,springShareAuto:phys.springShareAuto,springShareManual:phys.springShare??50},
+      {arbBalTarget,arbMode,arbShareMan,arbBasicMan,arbAutoOffset,arbTargetRoll,springShareAuto:phys.springShareAuto,springShareManual:phys.springShare??50},
       gameMode);
     coSolveR_baseline=R_baseline;
     coSolveAutoS=Math.round(S*100);
@@ -2888,8 +2887,7 @@ const computeTune=(ch,phys,gameMode)=>{
   const rsSp=rsSpF+rsSpR;
   const rollMoment=rollMomentOf(ch);                            // N·m at 1g
   const rsTotalTarget=rollMoment/(arbTargetRoll*(Math.PI/180)); // N·m/rad (used in roll mode)
-  const naturalRollDeg=(rsSp>0)?((rollMoment/rsSp)*(180/Math.PI)):5;
-  const autoShareTarget=legacyAutoShare(naturalRollDeg);
+  const autoShareTarget=autoArbShare(ch,rsSp,arbAutoOffset); // AUTO: natural-roll share (docs/PHYSICS.md "ARB AUTO: natural roll")
   const shareTarget=arbMode==='share'
     ? arbShareMan/100
     : autoShareTarget;                 // auto uses natural-roll-derived share
@@ -2904,13 +2902,19 @@ const computeTune=(ch,phys,gameMode)=>{
   // on holding the springs' own balance — so solve against a vanishing budget rather than none,
   // and the floor pin re-solves the other bar exactly as it does for a small positive budget.
   // No discontinuity at zero. Physical modes floor at 0, where two zero bars already hold it.
+  // AUTO's own budget, before a Balance Target grows it (the offset readout's 'held by' line).
+  const arbAutoBudget=arbMode==='auto'?Math.max(0,rsAbBudget):null;
   if(!physUnits&&arbMode!=='man'&&rsAbBudget<=0&&rsSp>0) rsAbBudget=rsSp*1e-6;
+  const autoBudgetPre=rsAbBudget;
   let rF=arbBalance/100;
   let cancelOutOfReach=false; // NEUTRAL CANCEL: the budget can't reach the cancelling split (see neutralClamped)
   let _rsBalK=null;
-  if((arbBalMode==='mech'||arbBalMode==='coSolve')&&rsAbBudget>0){
+  // AUTO enters with no budget too: on the natural roll it can hand the bars none (springs at or past
+  // the natural, offset 0), which a physical mode keeps at 0 (Forza made it vanishing above). The
+  // growth below must still run, or the Balance Target is silently dropped.
+  if((arbBalMode==='mech'||arbBalMode==='coSolve')&&(rsAbBudget>0||arbMode==='auto')){
     const _mechTgt=Math.max(0.001,Math.min(0.999,arbBalTarget-tireCorr-natOffset)); // pre-compensate for tyre-width and NAT-BAL calibration offsets
-    _rsBalK=_mechTgt/(1-_mechTgt); // convert rsBalance to Kr/Kf ratio
+    const _K=_mechTgt/(1-_mechTgt); // convert rsBalance to Kr/Kf ratio
     // MECH and CO-SOLVE on AUTO: the natural-roll budget reaches only a narrow band around where
     // the springs alone put the balance, so a stiff-rear multiplier left a front-leaning target
     // unreachable with the rear bar on its floor. Same answer NEUTRAL gives AUTO: grow the budget
@@ -2918,8 +2922,12 @@ const computeTune=(ch,phys,gameMode)=>{
     // the user's own choice and stay untouched. CO-SOLVE grows it too: a Spring Share below what
     // the springs alone would need left the bars the rest with a budget that could not carry it,
     // and resolveCoSolveSpringShare's Auto Spring Share simulates this same grown budget.
-    if(arbMode==='auto') rsAbBudget=autoReachBudget(_rsBalK,rsSpF,rsSpR,rsAbBudget);
-    rF=Math.max(0,Math.min(1,(_rsBalK*(rsSpF+rsAbBudget)-rsSpR)/(rsAbBudget*(1+_rsBalK))));
+    if(arbMode==='auto') rsAbBudget=autoReachBudget(_K,rsSpF,rsSpR,rsAbBudget);
+    // A budget still 0 (the springs alone sit on the target) has nothing to split.
+    if(rsAbBudget>0){
+      _rsBalK=_K;
+      rF=Math.max(0,Math.min(1,(_rsBalK*(rsSpF+rsAbBudget)-rsSpR)/(rsAbBudget*(1+_rsBalK))));
+    }
   } else if(arbBalMode==='neutral'&&arbNeutralEqual){
     // EQUAL ROLL: split the bars in the springs' own F/R proportion, so each axle's ARB
     // carries the same % of that axle's roll stiffness (rsAbF/rsSpF = rsAbR/rsSpR). The
@@ -3142,6 +3150,7 @@ const computeTune=(ch,phys,gameMode)=>{
          bSp,bAb,bTot,bChassis,mechBalance,gripBalance,
          rsSpF,rsSpR,rsAbF,rsAbR,
          arbBudget:rsAbBudget, // the bar budget the split solved against, before click rounding and pinning (switchSeed)
+         arbAutoBudget,arbAutoHeld:arbMode==='auto'&&rsAbBudget>autoBudgetPre, // AUTO's own budget, and whether a Balance Target grew it
          balArbSplit:(arbBalMode==='mech'||arbBalMode==='coSolve'||arbBalMode==='neutral'||arbBalMode==='chassis')?Math.round(rF*100):null,
          zetaF,zetaR,bumpZetaF,bumpZetaR,
          coSolveAutoS,coSolveSpCorr,coSolveAbCorr,coSolveLiftRisk};
@@ -4654,7 +4663,7 @@ const DEF_CH={weight:3200,frontBias:52,wheelbase:2.7,cgHeight:0.45,
               jbScaleRebF:1,jbOffsetRebF:0,jbScaleRebR:1,jbOffsetRebR:0};
 const DEF_FE={rideStiffness:1.75,arbBias:0,dampingBias:0,dampBalMode:'standard',bumpBalMode:'same',bumpDampingBias:0,targetSpeed:70,gameMode:'horizon',
               dampingMode:'ratio',reboundZeta:70,bumpRatio:56,bumpZeta:39,landingPct:75,dampCharMode:'zeta',settleTarget:0.80,
-              arbMode:'auto',arbTargetRollMan:1.8,arbShareMan:15,arbBasicMan:50,
+              arbMode:'auto',arbTargetRollMan:1.8,arbShareMan:15,arbBasicMan:50,arbAutoOffset:0,
               // Must match sanitizeTune's cl(...,20) fallback — codecFieldDefault (ids 46/47)
               // reads these off DEF_GROUPS.fe, and an absent key there resolves to undefined,
               // which can never equal a real value, so encodeTune could never omit these at default.
@@ -10061,6 +10070,7 @@ const sanitizeTune=({ch,fe,dr})=>{
       arbTargetRollMan: cl(fe?.arbTargetRollMan,  0.3,  5.0, DEF_FE.arbTargetRollMan),
       arbShareMan:      cl(fe?.arbShareMan,        0,   80,  DEF_FE.arbShareMan),
       arbBasicMan:      cl(fe?.arbBasicMan,        0,  100,  DEF_FE.arbBasicMan),
+      arbAutoOffset:    cl(fe?.arbAutoOffset,  AUTO_OFFSET_MIN, AUTO_OFFSET_MAX, DEF_FE.arbAutoOffset),
       rearHzMode:       REAR_HZ_MODE_DEC.includes(fe?.rearHzMode)?fe.rearHzMode:DEF_FE.rearHzMode,
       rearHzMan:        cl(fe?.rearHzMan,          HZ_MIN, HZ_MAX, DEF_FE.rearHzMan),
       rearHzMult:       cl(fe?.rearHzMult,         0.5,  3.0, DEF_FE.rearHzMult),

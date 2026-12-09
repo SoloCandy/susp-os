@@ -1616,6 +1616,21 @@ console.log('\nmirror vs app (reads index.html)');
       assertEq('clampAutoOffset: ±50, missing → 0',
         [A.clampAutoOffset(80), A.clampAutoOffset(-80), A.clampAutoOffset(undefined), A.clampAutoOffset(NaN), A.clampAutoOffset(-12.5)].join(','), '50,-50,0,0,-12.5');
     }
+    // AUTO in the solvers: computeTune's own budget (arbAutoBudget, before Balance Target growth)
+    // comes from autoArbShare and the offset, and growth is flagged (arbAutoHeld).
+    {
+      const ch = A.DEF_CH;
+      const tuneOf = feOver => A.solveTune(ch, A.resolveFeEffective(ch, { ...A.DEF_FE, gameMode: 'horizon', arbMode: 'auto',
+        rideStiffness: 1.75, rearHzMode: 'multiplier', rearHzMult: 1, ...feOver }), 'horizon').tune;
+      const shareOf = tn => tn.arbAutoBudget / (tn.rsSpF + tn.rsSpR + tn.arbAutoBudget);
+      assert('AUTO default car: 30% bars at 1.75 Hz', shareOf(tuneOf({})), 0.30, 0.01);
+      const b0 = tuneOf({}).arbAutoBudget;
+      assertEq('AUTO offset −20 gives more bar, +20 less',
+        [tuneOf({ arbAutoOffset: -20 }).arbAutoBudget > b0, tuneOf({ arbAutoOffset: 20 }).arbAutoBudget < b0].join(','), 'true,true');
+      const held = tuneOf({ arbBalMode: 'mech', arbBalTarget: 0.06, arbAutoOffset: 50 });
+      assertEq('AUTO held flag: a far MECH target grows the budget', [held.arbAutoHeld, held.arbBudget > held.arbAutoBudget].join(','), 'true,true');
+      assertEq('AUTO held flag: WEIGHT never grows it', tuneOf({ arbBalMode: 'weight' }).arbAutoHeld, false);
+    }
     // The other mode switches that seed a control (switchSeed): ARB Stiffness Mode BASIC / ROLL ° /
     // SHARE %, Rebound Mode CHARACTER / SETTLE TIME, Ride Balance INDEPENDENT. Each rounded its seed
     // to the slider's step and moved a printed click or lb/in: 120–132 of 144 tunes for the ARB

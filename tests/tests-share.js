@@ -886,6 +886,13 @@ const goldenCheck = (kind, keyOf) => {
   return { bad, clamped };
 };
 
+section('ARB AUTO offset: sanitizeTune');
+t('sanitizeTune clamps arbAutoOffset to ±50, missing → 0', () => {
+  const at = v => M.sanitizeTune({ ch: M.DEF_CH, fe: { ...M.DEF_FE, arbAutoOffset: v }, dr: M.DEF_DR }).fe.arbAutoOffset;
+  const got = [at(80), at(-80), at(undefined), at(-12.5)].join(',');
+  assert(got === '50,-50,0,-12.5', got);
+});
+
 section('static travel model: old codes print as before');
 t('every golden code prints as under PR 1', () => {
   const { bad, clamped } = goldenCheck('code', row => { const m = loadCode(row.code); return goldenKeyOf(m.ch, m.fe, m.dr); });
