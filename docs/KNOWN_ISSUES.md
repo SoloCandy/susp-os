@@ -233,6 +233,21 @@ either. At the default, springs at 2.5 Hz and stiffer leave AUTO no bar budget o
 rest on their floor unless a Balance Target grows the budget, or the offset goes negative. To settle
 it: in-game handling runs at a few spring rates, against the offset that feels neutral.
 
+## Documented — ARB 1-WHEEL %'s one-wheel Hz is an index, and r a budget
+
+1-WHEEL % prices a bar by `r = rsAb/(2·rsSp)`, what it adds to a wheel moving alone against its
+springs, and reports `Hz·√(1+r)` ([PHYSICS.md](PHYSICS.md#arb-1-wheel-one-wheel-coupling)). That holds
+the body still, keeps the other wheel on the ground and ignores the tyre, as the ride Hz does, so it is
+not a frequency the car will ring at. Nor does it model surface grip: r is how much compliance the bars
+are allowed to take away, not a prediction of how gravel or a broken road will feel. Its 10% default and
+the 5–10% gravel / 30% tarmac orientation come from the design discussion, not from in-game runs. In
+Horizon and Motorsport the 1-click floor can sit above a small cap on a light or soft car; the readout
+and a warning say FLOOR, and the bar stays at 1 click.
+
+The largest budget under the cap is found by a 64-step scan of `[0, 2r·rsSp]` and a bisection
+(`arbCapBudget`). Under NEUTRAL CANCEL with ARB Bias a stretch over the cap narrower than one scan step
+(1/64 of that range) could be stepped across; the overshoot would be under a step's worth of bar.
+
 ## Open — GRIP TARGET misses the game's grip-neutral, by a different amount on each car
 
 GRIP TARGET (`gripNeutralOf`) is the mech balance at which the grip model reads
@@ -650,10 +665,10 @@ model is the point of INDEPENDENT, so it stays.
 
 A mode button seeds its control at the value the car is on, and `switchSeed` keeps the fewest
 decimals that leave every printed click and lb/in where it was (`tests.js` runs ARB AUTO / BASIC /
-ROLL ° / SHARE %, Rebound Mode and Ride Balance MULTIPLIER / INDEPENDENT across games, balance
+ROLL ° / SHARE %, `tests-wheel.js` 1-WHEEL %, Rebound Mode and Ride Balance MULTIPLIER / INDEPENDENT across games, balance
 modes and ride references). These cases move anyway, by construction:
 
-- **A seed past its slider's range.** ROLL ° 0.3–5.0°, SHARE % 0–80%, BASIC 0–100% (bars at their
+- **A seed past its slider's range.** ROLL ° 0.3–5.0°, SHARE % 0–80%, 1-WHEEL % 0–50%, BASIC 0–100% (bars at their
   1-click floor sit below BASIC's 0%), AUTO Offset −75…+50%, Settle Target 0.10–1.50s: the seed clamps,
   and the solve follows the clamped value. AUTO also caps the bars at half the roll stiffness, so
   a switch into AUTO from bars carrying more than that has no offset to hold them.
@@ -664,7 +679,17 @@ modes and ride references). These cases move anyway, by construction:
 - **SETTLE TIME from a rebound ζ above 100%.** A settle time names two ζ roots and the back-solve
   takes the underdamped one, clamped at 100%; see the Settle Target row in
   [SLIDERS.md](SLIDERS.md).
-- **An ARB mode from MAN.** MAN's two bars are typed; BASIC, ROLL ° and SHARE % size a budget and
+- **Into 1-WHEEL % under Balance Mode MECH or CO-SOLVE.** The cap's budget follows the split, and
+  MECH's split follows the target, so the budget moves with the target `solveTune`'s secant iterates;
+  every other mode's budget doesn't. The secant then takes another path to the same balance and stops
+  inside its 0.0005 tolerance somewhere else: a bar a click step away (rarely two), a BeamNG grid step,
+  or CO-SOLVE's rear spring 1 lb/in. The balance stays within MECH's 0.01, and a target the old mode
+  reached is still reached (`tests-wheel.js`). A wider search for a seed that holds found one for
+  about 60% of these and was left out.
+- **Into 1-WHEEL % under NEUTRAL CANCEL with ARB Bias off centre.** There one bar can shrink as the
+  budget grows, so the largest budget whose every smaller one obeys the cap can stop short of the one
+  the seed was read at.
+- **An ARB mode from MAN.** MAN's two bars are typed; BASIC, ROLL °, SHARE % and 1-WHEEL % size a budget and
   let Balance Mode split it. The seed carries MAN's total, so the split moves to wherever Balance
   Mode puts it.
 - **An ARB mode switch under Ride Balance MECH or CO-SOLVE.** Both solve the springs around the
