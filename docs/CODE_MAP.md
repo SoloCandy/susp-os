@@ -196,7 +196,7 @@ Mode MECH even under MAN ARB), `mechSpringSplit` (RIDE BALANCE MECH outside CO-S
 conversion, WEIGHT/CHASSIS bar dilution and the bisected spring Hz ratio both Ride Reference paths of
 `feelToPhysics` share; MAN ARB's closed-form solves stay per path, and read the bars through
 `manArbRsOf`), `neutralCancelOf` (NEUTRAL CANCEL as the bars run it, MAN excluded; App hides RIDE BALANCE MECH under it and its `dropHzMech` carries a stored MECH to MULTIPLIER), `autoReachBudget` (AUTO's bar budget grown to reach a MECH/CO-SOLVE target; `computeTune` and
-`resolveCoSolveSpringShare` both call it, so Auto Spring Share judges the budget the tune gets),
+`resolveCoSolveSpringShare` both call it, so Auto Spring Share judges the budget the tune gets), `arbSplitOf` (every Balance Mode's front/rear split of a bar budget, from `computeTune`'s `arbSplit` context: the one copy, which `computeTune` reads at its final budget and `arbCapBudget` at each budget it tries), `arbCapBudget` (ARB Stiffness 1-WHEEL %'s budget: the largest first-crossing B whose split keeps each axle's bar at or under 2r × its springs' roll stiffness, and the binding axle; `computeTune`, CO-SOLVE's `simUtil` and `feelToPhysics`'s `shareOf` all call it) and `wheelCouplingOf` (one axle's r = rsAb/(2·rsSp), read into `tune.arbWheel` in every mode),
 `manArbIn` / `manArbRsOf` (MAN's typed bars clamped as `computeTune` reads them,
 and as roll stiffness), `crossArbUnits` (carries MAN bars across a click/physical game-mode
 change; the game-mode selector and `mergeTune`'s SPRINGS-without-ARB case call it), `tyreWidths` / `tireCorrOf` (section widths with the 265 mm
@@ -275,7 +275,7 @@ Reference, so the slider and the solve answer to one function), `rideRefSwitch`
 and rehomes the Ride Balance mode when re-anchoring alone would move the car; `holdHzMult`
 is the 0.0001 ratio grid it and `holdHzRatio` seed, rounded outward per `hzStopDir` when the
 derived axle sits on a band stop), `switchSeed` (what a mode button writes: ARB BASIC / ROLL ° /
-SHARE %, Rebound Mode, Ride Balance MULTIPLIER / INDEPENDENT, each from the value the car is on —
+SHARE % / 1-WHEEL %, Rebound Mode, Ride Balance MULTIPLIER / INDEPENDENT, each from the value the car is on —
 the ARB modes from `computeTune`'s `arbBudget` — through `holdSeed`, the fewest decimals for
 which `printSeeded`'s trial solve prints, by `printedTuneKey`, the tune on screen, or failing
 that what the exact value prints; App's `seedSwitch` calls it, and `hzRatioRef` holds a function

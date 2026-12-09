@@ -76,7 +76,7 @@ below). A choice offered only in PRO, or only in Forza, has its line only where 
 
 > Tuned for turn-in balance: set how loose trail braking should feel against mid-corner, and the bias is solved.
 
-**ANTI-ROLL BARS → Stiffness Mode** — AUTO, BASIC (Forza), ROLL °, SHARE %, MAN:
+**ANTI-ROLL BARS → Stiffness Mode** — AUTO, BASIC (Forza), ROLL °, SHARE %, 1-WHEEL %, MAN:
 
 > The default: bars aimed at the chassis's natural roll, met halfway by your springs, so stiffer springs get softer bars.
 
@@ -85,6 +85,8 @@ below). A choice offered only in PRO, or only in Forza, has its line only where 
 > For a body-roll target: the bars are sized to hold the car at the angle you set.
 
 > For a fixed split of the work: the bars carry a set share of total roll stiffness.
+
+> For rough or loose surfaces: the bars are capped by how much they stiffen a one-wheel bump, and you see the roll that costs.
 
 > For bars you already know: type front and rear yourself; nothing sizes or splits them.
 
@@ -500,7 +502,7 @@ rest; `{unit}` is "clicks" on Forza and, on BeamNG:
 
 > BASIC: a direct level.
 
-> ROLL °: a target roll angle. SHARE %: a fraction of roll stiffness. MAN: {unit} entered directly, so Balance Mode hides.
+> ROLL °: a target roll angle. SHARE %: a fraction of roll stiffness. 1-WHEEL %: capped in one-wheel bump. MAN: {unit} entered directly, so Balance Mode hides.
 
 **ARB Stiffness** (BASIC, Forza) — `{limit}` is the game mode's ARB click limit:
 
@@ -521,6 +523,16 @@ warning colour while a target holds the bars above it (`tune.arbAutoHeld`).
 **ARB Share** (SHARE %):
 
 > ARBs' share of total roll stiffness. 0% = springs only; 20–30% is typical sport. Higher = stiffer bars relative to springs, more abrupt load transfer.
+
+**One-Wheel Coupling** (1-WHEEL %):
+
+> Caps the bars by what they add to a one-wheel bump: on each axle, bar ÷ (2 × springs) in roll stiffness. Gravel ≈ 5–10%, tarmac up to ≈ 30%. Balance Mode still splits the bars; this sets how much there is to split.
+
+Under the slider, two mono lines: `roll share N.N% · binds FRONT` (REAR, BOTH, or `no bars` at 0%),
+the roll the cap leaves and the axle that reaches it first (`tune.arbWheel.bind`), then
+`1-wheel Hz F N.NN (+N.N%) · R N.NN (+N.N%)`, each axle's spring Hz × √(1 + r) from the bars as
+printed. In Horizon and Motorsport a third line, in the warning colour, says `FLOOR: 1 click is F N.N%`
+when an axle's 1-click bar is already past the cap (`tune.arbWheel.floor`).
 
 **ARB F / ARB R** (MAN) — `{side}` is Front or Rear; BeamNG, then Forza:
 

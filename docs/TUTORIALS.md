@@ -398,7 +398,7 @@ Welcome card and live in the glossary.
 |---|---|---|---|---|---|
 | 1 | Welcome — Intermediate Mode | — | | | Sections, the jump bar's chips, RESET on a header (twice), collapse / expand all under ⋯; TERMS chips for Hz, ζ and roll stiffness. |
 | 2 | Chassis & Build | `chassis`, `build` | `chassis.layout` / `.weight` / `.frontBias` / `.tyres` / `.cgSource`, `build.type` | | Layout / weight / bias in CHASSIS; CG height source; what Build Type steers. `bng` drops Forza's screen and the diff type. |
-| 3 | ARB Stiffness & Balance Mode | `arb` | `arb.mode` / `.auto` / `.basic` / `.roll` / `.share` / `.manF` / `.manR` / `.balMode` / `.neutralMethod` | | Stiffness modes AUTO (its Offset) / BASIC / ROLL ° / SHARE % / MAN; WEIGHT / NEUTRAL split. |
+| 3 | ARB Stiffness & Balance Mode | `arb` | `arb.mode` / `.auto` / `.basic` / `.roll` / `.share` / `.wheel` / `.manF` / `.manR` / `.balMode` / `.neutralMethod` | | Stiffness modes AUTO (its Offset) / BASIC / ROLL ° / SHARE % / MAN; WEIGHT / NEUTRAL split. |
 | 4 | ARB Bias | `arb` | `arb.bias` | | ARB Bias; WHICH WAY WILL IT LEAN? in VISUALS shows where it leaves the balance. |
 | 5 | Ride Ref & Rear Hz | `feel` | `ride.ref` / `.hzMode` / `.targetSpeed` / `.hzMult` / `.hzMan` | | RIDE REF.; RIDE BALANCE MULTIPLIER / FLAT RIDE / INDEPENDENT / SHARED. |
 | 6 | Dampers | `damping` | `dampers.reboundZeta` / `.bumpRatio` / `.bias` | | Rebound ζ, Bump Ratio, Damping Bias and DAMP in the ENTRY lane. |
@@ -583,7 +583,7 @@ In BeamNG (`bng`):
 
 #### 3. ARB Stiffness & Balance Mode
 
-> Stiffness Mode sets the total bar stiffness: AUTO, BASIC, ROLL °, SHARE % or MAN (front and rear typed directly, which hides Balance Mode and ARB Bias). Balance Mode splits it front to rear: WEIGHT follows the weight split; NEUTRAL works from the springs, by CANCEL or EQUAL ROLL.
+> Stiffness Mode sets the total bar stiffness: AUTO, BASIC, ROLL °, SHARE %, 1-WHEEL % (capped by what the bars add to a one-wheel bump) or MAN (front and rear typed directly, which hides Balance Mode and ARB Bias). Balance Mode splits it front to rear: WEIGHT follows the weight split; NEUTRAL works from the springs, by CANCEL or EQUAL ROLL.
 
 #### 4. ARB Bias
 

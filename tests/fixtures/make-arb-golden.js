@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Golden ARB solves of the four roll-priced Stiffness Modes (and MAN) under every Balance Mode,
-// made on the commit before ARB Stiffness 1-WHEEL % (docs/superpowers/specs/2026-12-09-arb-one-wheel-mode.md).
+// made on the commit before ARB Stiffness 1-WHEEL % (docs/superpowers/plans/2026-12-09-arb-one-wheel-mode.md).
 //
 // That change pulled the bar split out of computeTune into arbSplitOf, so the 1-WHEEL cap could ask
 // for the split at any budget. The existing modes must not move by a bit: tests-wheel.js re-solves

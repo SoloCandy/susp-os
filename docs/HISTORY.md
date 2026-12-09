@@ -11,6 +11,22 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — ARB Stiffness Mode 1-WHEEL %, and one copy of the bar split
+
+A fifth sizing mode, **1-WHEEL %**, prices the bars in single-wheel bump rather than roll: a cap r on
+each axle's bar against its springs (`rsAb ≤ 2r·rsSp`), with the budget the largest whose Balance Mode
+split stays under it. Rally users had been buying wheel independence with negative AUTO offsets, in roll
+units and with no readout of the exchange rate; the new line under the slider shows the roll share the
+cap leaves beside each axle's one-wheel Hz ([PHYSICS.md](PHYSICS.md#arb-1-wheel-one-wheel-coupling)).
+Codec: enum index 6 in id 15 and new id 126 `arbWheelMan`, the BASIC precedent, so `CODEC_VERSION`
+stays 4.
+
+To judge a budget the cap needs the split at any budget, so `computeTune`'s inline split moved into
+`arbSplitOf`. Nothing else moved: `tests/fixtures/arb-golden.json` pins 2100 solves of the other
+modes from the commit before, by printed tune and whole-tune hash. A hard sizing that forced the bars
+into the springs' split was considered and rejected: it would fight every Balance Mode but EQUAL ROLL,
+which gets exactly that split when chosen.
+
 ## Changed — ARB Stiffness AUTO aims at the chassis's natural roll, with an offset
 
 AUTO used to give the bars 7% of the roll stiffness per degree the springs alone would roll at 1 g,
