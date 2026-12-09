@@ -510,6 +510,31 @@ const arbSplitOf=(B,s)=>{
   }
   return none;
 };
+// ARB Stiffness 1-WHEEL %: the bar budget priced in single-wheel bump rather than roll. One wheel
+// moving z twists an axle's bar through half the roll differential, adding rsAb/t² to that wheel's
+// rate against the springs' 2·rsSp/t² (axleRollStiffness), so r = rsAb/(2·rsSp) per axle and a
+// one-wheel hit sees Hz·√(1+r). The budget is a CAP: the largest B whose split under the active
+// Balance Mode (arbSplitOf) keeps rsAbF ≤ 2r·rsSpF and rsAbR ≤ 2r·rsSpR, so the Balance Mode still
+// decides the split and the cap only decides how much there is to split. "Largest" is the first
+// crossing (every budget below it obeys the cap too): under NEUTRAL CANCEL with ARB Bias one bar can
+// shrink as B grows, so the budgets that obey the cap need not be one interval. A scan over
+// [0, 2r·rsSp] (the bars' sum can't pass the caps' sum) finds the first failing step, and a bisection
+// closes it. bind names the axle(s) on their cap: 'F', 'R', 'both' (EQUAL ROLL with Bias centred,
+// whose split is the springs' own), or null with no budget. docs/PHYSICS.md "ARB 1-WHEEL: one-wheel coupling".
+const ARB_CAP_SCAN=64;
+const arbCapBudget=(r,s)=>{
+  const{rsSpF,rsSpR}=s;
+  if(!(r>0)||!(rsSpF>0)||!(rsSpR>0))return{B:0,bind:null};
+  const cF=2*r*rsSpF,cR=2*r*rsSpR,hi=cF+cR;
+  const over=B=>{const rF=arbSplitOf(B,s).rF;return B*(1-rF)>cF*(1+1e-12)||B*rF>cR*(1+1e-12);};
+  let lo=0,up=null;
+  for(let i=1;i<=ARB_CAP_SCAN;i++){const B=hi*i/ARB_CAP_SCAN;if(over(B)){up=B;break;}lo=B;}
+  if(up!=null)for(let k=0;k<100&&up-lo>hi*1e-15;k++){const mid=(lo+up)/2;if(over(mid))up=mid;else lo=mid;}
+  const rF=arbSplitOf(lo,s).rF,tF=lo*(1-rF)>=cF*(1-1e-9),tR=lo*rF>=cR*(1-1e-9);
+  return{B:lo,bind:tF&&tR?'both':tF?'F':tR?'R':null};
+};
+// One axle's one-wheel coupling r from its bar and spring roll stiffness (0 with no springs).
+const wheelCouplingOf=(rsAb,rsSp)=>rsSp>0?Math.max(0,rsAb)/(2*rsSp):0;
 // Forza's displayed mech balance counts each tyre as a spring in series with its suspension: an
 // axle shows K·Kt/(K+Kt), so front/rear differences are compressed, more so the stiffer the
 // suspension. Fitted to 33 in-game readings on three cars (MX-5 Cup, Ultima Evo, Scirocco R;
