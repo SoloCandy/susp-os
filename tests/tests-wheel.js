@@ -59,7 +59,9 @@ const W = new Function('localStorage',
   slice('const DEF_CH=', 'const BRAKE_BIAS_SCALE=') + '\n' +
   slice('const GAME_MODE_ENC=', 'const CODEC_FIELDS=') + '\n' +
   slice('const CODEC_FIELDS=', 'const useTwoTap=') +
-  '\nreturn{arbSplitOf,arbCapBudget};')({ getItem: () => null });
+  slice('const mechReachNote=', 'const HandlingVerdict=') +
+  '\nreturn{arbSplitOf,arbCapBudget,wheelCouplingOf,DEF_CH,DEF_FE,DEF_DR,solveTune,resolveFeEffective,printedTuneKey,springUnit,' +
+  'switchSeed,encodeTune,decodeTune,sanitizeTune,mergeTune,carriedSel,SHARE_PART_IDS,CODEC_FIELDS,ARB_MODE_DEC,arbClickRsOf,GAME_LIMITS,mechReachNote};')({ getItem: () => null });
 
 // A split context as computeTune's arbSplit builds it, for the pure tests.
 const SPLITS = [];
@@ -134,6 +136,183 @@ t('r = 0 (or no springs on an axle) gives no budget', () => {
     ok(z.B === 0 && z.bind === null, `${label(s)}: r 0 gives ${JSON.stringify(z)}`);
     ok(W.arbCapBudget(0.1, { ...s, rsSpF: 0 }).B === 0, `${label(s)}: no front springs`);
   }
+});
+
+// ── the mode in the solver ──
+const GAMES = ['horizon', 'motorsport', 'beamng'];
+const CARS = [
+  ['default', {}],
+  ['tall narrow', { cgHeight: 0.62, trackF: 1.42, trackR: 1.40, frontBias: 58 }],
+  ['light', { weight: 2100, frontBias: 52 }],
+];
+const BALS = [
+  ['WEIGHT', { arbBalMode: 'weight' }],
+  ['WEIGHT bias 30', { arbBalMode: 'weight', arbBias: 30 }],
+  ['CHASSIS', { arbBalMode: 'chassis' }],
+  ['NEUTRAL CANCEL', { arbBalMode: 'neutral' }],
+  ['NEUTRAL CANCEL bias -30', { arbBalMode: 'neutral', arbBias: -30 }],
+  ['NEUTRAL EQUAL', { arbBalMode: 'neutral', arbNeutralEqual: true }],
+  ['NEUTRAL EQUAL bias 20', { arbBalMode: 'neutral', arbNeutralEqual: true, arbBias: 20 }],
+  ['MECH', { arbBalMode: 'mech', arbBalTarget: 0 }],
+  ['MECH +0.06', { arbBalMode: 'mech', arbBalTarget: 0.06 }],
+  ['CO-SOLVE', { arbBalMode: 'coSolve', arbBalTarget: 0 }],
+];
+const RIDES = [['1.5 Hz', { rideStiffness: 1.5 }], ['2.8 Hz ×1.15', { rideStiffness: 2.8, rearHzMode: 'multiplier', rearHzMult: 1.15 }]];
+const suOf = g => g === 'beamng' ? null : W.springUnit('lbin');
+const solve = (chO, feO) => {
+  const ch = { ...W.DEF_CH, ...chO }, fe = { ...W.DEF_FE, ...feO };
+  const r = W.solveTune(ch, W.resolveFeEffective(ch, fe, W.DEF_DR.buildType, null), fe.gameMode, W.DEF_DR.buildType, null);
+  return { ch, fe, ...r, key: W.printedTuneKey(ch, r.tune, fe.gameMode, suOf(fe.gameMode)) };
+};
+const each = fn => { for (const game of GAMES) for (const [cn, co] of CARS) for (const [bn, bo] of BALS) for (const [rn, ro] of RIDES) fn(game, co, { gameMode: game, ...bo, ...ro }, `${game} ${cn} ${bn} ${rn}`); };
+
+console.log('\n2. r per axle from solved values, and the derivation\'s calibration');
+t('the tune reports r = rsAb/(2·rsSp) per axle and one-wheel Hz = Hz·√(1+r), in every Stiffness Mode', () => {
+  each((game, co, fo, note) => {
+    for (const arbMode of ['auto', 'share', 'wheel']) {
+      const { tune } = solve(co, { ...fo, arbMode, arbShareMan: 25, arbWheelMan: 12 });
+      const w = tune.arbWheel;
+      ok(w, `${note} ${arbMode}: no tune.arbWheel`);
+      ok(w.rF === tune.rsAbF / (2 * tune.rsSpF) && w.rR === tune.rsAbR / (2 * tune.rsSpR), `${note} ${arbMode}: r ${w.rF}/${w.rR}`);
+      ok(Math.abs(w.hzF - tune.fHz * Math.sqrt(1 + w.rF)) < 1e-12 && Math.abs(w.hzR - tune.rHz * Math.sqrt(1 + w.rR)) < 1e-12, `${note} ${arbMode}: one-wheel Hz`);
+    }
+  });
+});
+t('calibration: bars 15% / 40% of roll stiffness split as the springs are gives r = 0.0882 / 0.3333 (pre-click)', () => {
+  for (const game of GAMES) for (const [cn, co] of CARS) for (const [share, want] of [[15, 0.15 / 0.85 / 2], [40, 0.4 / 0.6 / 2]]) {
+    const { tune } = solve(co, { gameMode: game, arbMode: 'share', arbShareMan: share, arbBalMode: 'neutral', arbNeutralEqual: true });
+    const pre = tune.arbBudget / (2 * (tune.rsSpF + tune.rsSpR));   // EQUAL ROLL: both axles carry B·rsSp_ax/rsSp
+    ok(Math.abs(pre - want) < 1e-9, `${game} ${cn} SHARE ${share}: pre-click r ${pre} vs ${want}`);
+    ok(Math.abs(tune.arbWheel.rF - want) < 0.03 && Math.abs(tune.arbWheel.rR - want) < 0.03, `${game} ${cn} SHARE ${share}: printed r ${tune.arbWheel.rF.toFixed(4)}/${tune.arbWheel.rR.toFixed(4)}`);
+  }
+  ok(Math.abs(0.15 / 0.85 / 2 - 0.0882) < 1e-4 && Math.abs(0.4 / 0.6 / 2 - 0.3333) < 1e-4, 'the brief\'s figures');
+});
+
+console.log('\n3b. The cap in the solver');
+t('the budget is the cap of the solved springs, and never passes 2r·rsSp', () => {
+  const binds = new Set();
+  each((game, co, fo, note) => {
+    for (const pct of [5, 10, 30, 50]) {
+      const { tune } = solve(co, { ...fo, arbMode: 'wheel', arbWheelMan: pct });
+      const r = pct / 100, w = tune.arbWheel;
+      ok(w.r === r, `${note} ${pct}%: arbWheel.r ${w.r}`);
+      ok(['F', 'R', 'both'].includes(w.bind), `${note} ${pct}%: bind ${w.bind}`);
+      binds.add(w.bind);
+      ok(tune.arbBudget <= 2 * r * (tune.rsSpF + tune.rsSpR) * (1 + 1e-9), `${note} ${pct}%: budget ${tune.arbBudget} past the caps' sum`);
+      // What the game can be given: past the cap only by a bar the floor or a click/grid step holds there.
+      if (!w.clamped) ok(w.rF <= r + w.tolF + 1e-12 && w.rR <= r + w.tolR + 1e-12, `${note} ${pct}%: r ${w.rF}/${w.rR} past ${r} unflagged`);
+    }
+  });
+  for (const b of ['F', 'R', 'both']) ok(binds.has(b), `no solve binds ${b}`);
+});
+t('BeamNG has no floor: the printed bars stay within a grid step of the cap', () => {
+  each((game, co, fo, note) => {
+    if (game !== 'beamng') return;
+    for (const pct of [5, 10, 30]) {
+      const w = solve(co, { ...fo, arbMode: 'wheel', arbWheelMan: pct }).tune.arbWheel;
+      ok(!w.clamped && w.floor.length === 0, `${note} ${pct}%: clamped ${w.clamped} floor ${w.floor}`);
+    }
+  });
+});
+
+console.log('\n4. r = 0 lands on the vanishing-budget path, unchanged');
+t('1-WHEEL 0% solves exactly as SHARE 0% under every Balance Mode and game', () => {
+  each((game, co, fo, note) => {
+    const a = solve(co, { ...fo, arbMode: 'wheel', arbWheelMan: 0 }).tune, b = solve(co, { ...fo, arbMode: 'share', arbShareMan: 0 }).tune;
+    for (const k of ['arbF', 'arbR', 'arbBudget', 'rsAbF', 'rsAbR', 'mechBalance', 'rollDeg', 'rHz', 'springR', 'mechBalClamped', 'neutralClamped', 'balArbSplit'])
+      ok(Object.is(a[k], b[k]), `${note}: ${k} ${a[k]} vs SHARE 0% ${b[k]}`);
+  });
+});
+
+console.log('\n5. Balance Target: the cap is a ceiling growth cannot cross');
+t('MECH reaches the target iff r ≥ the reported reach; the budget stays under the cap; the note names it', () => {
+  let missed = 0, reached = 0;
+  for (const game of GAMES) for (const [cn, co] of CARS) for (const d of [-0.15, -0.08, 0.08, 0.15]) for (const [rn, ro] of RIDES) {
+    const fo = { gameMode: game, arbBalMode: 'mech', arbBalTarget: d, ...ro };
+    const lo = solve(co, { ...fo, arbMode: 'wheel', arbWheelMan: 2 });
+    const tune = lo.tune, w = tune.arbWheel, note = `${game} ${cn} ${d} ${rn}`;
+    ok(tune.arbBudget <= 2 * 0.02 * (tune.rsSpF + tune.rsSpR) * (1 + 1e-9), `${note}: grew past the cap`);
+    if (!tune.mechBalClamped) continue;
+    const lim = game === 'beamng' ? null : W.GAME_LIMITS[game].arb;
+    const atCeil = lim != null && Math.max(tune.arbF, tune.arbR) >= lim - 0.05;
+    if (atCeil) continue;
+    missed++;
+    ok(w.reachR > 0.02, `${note}: reach ${w.reachR} not above r`);
+    const txt = W.mechReachNote({ tune, target: lo.physics.arbBalTarget ?? 0.5, arbMode: 'wheel', arbBalMode: 'mech', springShareAuto: true, arbLim: lim });
+    ok(/one-wheel cap/i.test(txt) && (w.reachR > 0.5 ? /beyond/.test(txt) : txt.includes(`${(Math.ceil(w.reachR * 200) / 2).toFixed(1).replace(/\.0$/, '')}%`)),
+      `${note}: note "${txt}" (reach ${w.reachR})`);
+    if (w.reachR <= 0.5) {
+      const hi = solve(co, { ...fo, arbMode: 'wheel', arbWheelMan: Math.ceil(w.reachR * 200) / 2 }).tune;
+      const pinned = lim != null && [hi.arbF, hi.arbR].some(x => x <= 1 || x >= lim);
+      if (!pinned) { ok(!hi.mechBalClamped, `${note}: still short at the reported ${Math.ceil(w.reachR * 200) / 2}%`); reached++; }
+    }
+  }
+  ok(missed > 10 && reached > 5, `exercised ${missed} misses, ${reached} reached`);
+});
+
+console.log('\n6. Mode switching and the codec');
+t('switching AUTO / SHARE % / ROLL ° / BASIC → 1-WHEEL % keeps the printed tune', () => {
+  const bad = [], ran = { n: 0, target: 0 };
+  for (const game of GAMES) for (const [cn, co] of CARS) for (const [bn, bo] of BALS) for (const [rn, ro] of RIDES)
+    for (const arbMode of ['auto', 'share', 'roll', 'basic']) {
+      if (game === 'beamng' && arbMode === 'basic') continue;
+      const s0 = solve(co, { gameMode: game, ...bo, ...ro, arbMode, arbShareMan: 22, arbTargetRollMan: 1.6, arbBasicMan: 35 });
+      const patch = W.switchSeed('arb.wheel', { ch: s0.ch, fe: s0.fe, buildType: undefined, phaseIn: null, su: suOf(game), physics: s0.physics, tune: s0.tune });
+      ok(patch.arbMode === 'wheel' && typeof patch.arbWheelMan === 'number', `${game} ${cn} ${bn} ${arbMode}: patch ${JSON.stringify(patch)}`);
+      if (patch.arbWheelMan >= 50) continue;                                      // the slider's stop
+      if ((bo.arbBias ?? 0) !== 0 && bo.arbBalMode === 'neutral' && !bo.arbNeutralEqual) continue; // CANCEL + Bias: KNOWN_ISSUES.md
+      const s1 = solve(co, { ...s0.fe, ...patch });
+      ran.n++;
+      if (s1.key === s0.key) continue;
+      const lim = game === 'beamng' ? null : W.GAME_LIMITS[game].arb;
+      const pinned = lim != null && [s0.tune.arbF, s0.tune.arbR].some(x => x <= 1 || x >= lim);
+      if (/mech|coSolve/.test(bo.arbBalMode) && pinned) continue;              // as every ARB switch under MECH
+      // MECH / CO-SOLVE: the cap's budget moves with the target solveTune's secant iterates, so the secant
+      // takes another path to the same balance and stops inside its 0.0005 tolerance a bar step away
+      // (KNOWN_ISSUES.md). The switch must still reach the target whenever the old mode did (mechBalClamped,
+      // 0.01), and the balance stays within that tolerance of where it was.
+      if (/mech|coSolve/.test(bo.arbBalMode)) {
+        ok((!s1.tune.mechBalClamped || s0.tune.mechBalClamped) && Math.abs(s1.tune.mechBalance - s0.tune.mechBalance) < 0.01,
+          `${game} ${cn} ${bn} ${rn} ${arbMode}: balance ${s0.tune.mechBalance} → ${s1.tune.mechBalance}, clamped ${s0.tune.mechBalClamped} → ${s1.tune.mechBalClamped}`);
+        ran.target++; continue;
+      }
+      bad.push(`${game} ${cn} ${bn} ${rn} ${arbMode} → ${patch.arbWheelMan}: ${s0.key} → ${s1.key}`);
+    }
+  ok(ran.n > 300, `only ${ran.n} switches ran`);
+  ok(ran.target < 0.25 * ran.n, `${ran.target} of ${ran.n} moved within a Balance Target's tolerance`);
+  ok(!bad.length, `${bad.length} moved: ${bad.slice(0, 3).join(' | ')}`);
+});
+t('the seed is the larger axle\'s r (the binding one under the cap)', () => {
+  const s0 = solve({}, { arbMode: 'share', arbShareMan: 22, arbBalMode: 'weight', arbBias: 30 });
+  const patch = W.switchSeed('arb.wheel', { ch: s0.ch, fe: s0.fe, buildType: undefined, phaseIn: null, su: suOf('horizon'), physics: s0.physics, tune: s0.tune });
+  const B = s0.tune.arbBudget, rF = s0.tune.arbSplitRF;
+  const want = 100 * Math.max(B * (1 - rF) / (2 * s0.tune.rsSpF), B * rF / (2 * s0.tune.rsSpR));
+  ok(Math.abs(patch.arbWheelMan - want) < 0.01, `seed ${patch.arbWheelMan} vs max-axle ${want}`);
+});
+t('codec: the mode (arbMode index 6) and id 126 arbWheelMan round-trip; an old code repairs to 10%', () => {
+  const f = W.CODEC_FIELDS.find(x => x.id === 126);
+  ok(f && f.key === 'arbWheelMan' && f.group === 'fe', `id 126 is ${JSON.stringify(f)}`);
+  ok(W.ARB_MODE_DEC[6] === 'wheel', `ARB_MODE_DEC[6] ${W.ARB_MODE_DEC[6]}`);
+  for (const game of GAMES) {
+    const fe = { ...W.DEF_FE, gameMode: game, arbMode: 'wheel', arbWheelMan: 17.5 };
+    const dec = W.sanitizeTune(W.decodeTune(W.encodeTune(W.DEF_CH, fe, W.DEF_DR, 'pro')));
+    ok(dec.fe.arbMode === 'wheel' && dec.fe.arbWheelMan === 17.5, `${game}: ${dec.fe.arbMode} ${dec.fe.arbWheelMan}`);
+  }
+  const old = W.sanitizeTune(W.decodeTune(W.encodeTune(W.DEF_CH, { ...W.DEF_FE, arbMode: 'share' }, W.DEF_DR, 'pro')));
+  ok(old.fe.arbWheelMan === 10, `absent field repairs to ${old.fe.arbWheelMan}`);
+  ok(W.sanitizeTune({ fe: { arbWheelMan: 80 } }).fe.arbWheelMan === 50 && W.sanitizeTune({ fe: { arbWheelMan: -3 } }).fe.arbWheelMan === 0, 'clamped to 0–50');
+});
+
+console.log('\n7. Forza: the 1-click floor against the cap');
+t('FLOOR lists exactly the axles whose 1-click bar is stiffer than the cap', () => {
+  let fired = 0;
+  for (const game of ['horizon', 'motorsport']) for (const [cn, co] of CARS) for (const [bn, bo] of BALS) for (const pct of [0.5, 2, 5, 10]) {
+    const { ch, tune } = solve(co, { gameMode: game, ...bo, arbMode: 'wheel', arbWheelMan: pct });
+    const want = ['F', 'R'].filter(ax => W.arbClickRsOf(ch, ax) > 2 * (pct / 100) * (ax === 'F' ? tune.rsSpF : tune.rsSpR));
+    ok(JSON.stringify(tune.arbWheel.floor) === JSON.stringify(want), `${game} ${cn} ${bn} ${pct}%: floor ${tune.arbWheel.floor} vs ${want}`);
+    if (want.length) { fired++; ok(tune.arbWheel.clamped, `${game} ${cn} ${bn} ${pct}%: floor without the clamped flag`); }
+  }
+  ok(fired > 0, 'the floor never beat the cap in the grid');
 });
 
 console.log(`\n${fail === 0 ? 'PASS' : 'FAIL'} — ${pass} passed, ${fail} failed\n`);

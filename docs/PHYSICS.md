@@ -1360,6 +1360,65 @@ with no offset. It survives as `legacyAutoShare`, which no solver runs: only the
 old codes and saved tunes reads it ([CODEC.md](CODEC.md)). The new default is not calibrated
 either; [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
+## ARB 1-WHEEL: one-wheel coupling
+
+AUTO, SHARE %, ROLL ° and BASIC price the bar in roll. A bar also couples the two wheels of its
+axle: it does nothing in two-wheel heave, but it adds rate when one wheel moves alone. On loose or
+broken surfaces that coupling, not roll, is often what limits bar stiffness. ARB Stiffness Mode
+**1-WHEEL %** (`arbMode: 'wheel'`, slider `fe.arbWheelMan`, 0…50 %, step 0.5, default 10) prices the bar
+in that currency instead.
+
+**The model.** `axleRollStiffness` is `k·t²/2` for a wheel rate `k` across track `t`, so an axle's
+springs have wheel rate `2·rsSp/t²`, and its bar `2·rsAb/t²` in roll (the linear rate BeamNG's
+Anti-Roll Spring Rate prints). One wheel moving `z` with the other on the ground twists the bar through
+half the roll differential, so the bar adds `rsAb/t²` to that wheel, half its roll rate. The track
+cancels in the ratio:
+
+```
+r      = rsAb / (2·rsSp)          per axle                        // wheelCouplingOf
+Hz₁    = Hz · √(1 + r)            the corner's frequency against a one-wheel hit
+```
+
+Bars at 15 % of total roll stiffness, split as the springs are, give `r = s/(2(1−s)) = 0.088` (one-wheel
+Hz +4.3 %); at 40 %, `r = 0.333` (+15.5 %). Gravel wants roughly 0.05–0.10, tarmac up to about 0.30.
+`r = 0.5` is a bar as stiff as the springs on the binding axle, the same "bars at most half the roll
+stiffness" line `AUTO_SHARE_MAX` and `autoReachBudget` hold, which is why the slider stops there.
+
+**A cap, not a sizing.** The budget is the largest `B` whose split under the active Balance Mode
+keeps both axles at `rsAb ≤ 2r·rsSp` (`arbCapBudget`). The Balance Mode still decides the split, and the
+cap only decides how much there is to split; a sizing that forced the bars into the springs' split
+would fight every Balance Mode but EQUAL ROLL. The split comes from `arbSplitOf`, the one copy
+`computeTune` also uses. "Largest" means the first crossing: every smaller budget obeys the cap too.
+Under NEUTRAL CANCEL with ARB Bias one bar can shrink as `B` grows, so the budgets that obey the cap
+need not be one interval. The bars' sum can't pass the caps' sum, so `arbCapBudget` scans
+`[0, 2r·rsSp]` in `ARB_CAP_SCAN` (64) steps for the first one past a cap and bisects that step. A split
+fixed whatever the budget (WEIGHT, CHASSIS) has the closed form `B = 2r·min(rsSpF/(1−rF), rsSpR/rF)`.
+The readout names the binding axle: FRONT, REAR, or BOTH under EQUAL ROLL with ARB Bias centred, where
+the split is the springs' own and `B = 2r·rsSp` exactly.
+
+**What the tune reports** (`tune.arbWheel`, in every mode): `rF`/`rR` and `hzF`/`hzR` from the bars as
+printed, after click rounding, pinning and BeamNG's grid. Under 1-WHEEL also `r`, `bind`, `floor`: the
+Forza axles whose 1-click bar, `arbClickRsOf`, is already stiffer than `2r·rsSp` (that bar can't come down
+to the cap at any budget). And `clamped` when a printed bar is past the cap by more than half a bar
+step (`halfArbStep`: 0.05 click, or half BeamNG's grid step), whether a floor, a ceiling pin's re-solve or
+rounding put it there. The cap holds the budget before any of that.
+
+**r = 0** gives no budget, so Forza takes the vanishing-budget path and a physical mode keeps 0,
+exactly as SHARE 0% does.
+
+**Balance Targets.** Under MECH and CO-SOLVE the cap is a ceiling no target grows past:
+`autoReachBudget` stays keyed on AUTO, and 1-WHEEL's budget is already the largest its cap allows.
+MECH reaches the target iff `B ≥ bReq = max(rsSpR/K − rsSpF, K·rsSpF − rsSpR)`. When the cap stops it,
+`tune.arbWheel.reachR` is the binding axle's r at `1.01·bReq`, and the reach note says to raise
+1-WHEEL % to it (rounded up to the slider's step), or that it is past 50 %. CO-SOLVE's Auto Spring Share
+simulates the capped budget at each candidate rear spring (the rear cap moves with them), under the
+same split `computeTune` caps with.
+
+**The limit.** The model prices coupling as a rate ratio against the springs. It holds the body still,
+leaves the other wheel on the ground and ignores tyre compliance, as SUSP.OS's ride Hz does, so
+`Hz·√(1+r)` is an index, not a mode of the car. Nor does it model surface grip: r is a budget for
+compliance, not a prediction of how a surface will behave.
+
 ## RESPONSE / transient character (`responseFactors`)
 
 A feel score, not a physical output — nothing downstream consumes it, and it
@@ -1823,7 +1882,7 @@ below). What still cannot hold is in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 ### Mode-switch seeds
 
-A mode button that has a control on the other side (ARB BASIC / ROLL ° / SHARE %,
+A mode button that has a control on the other side (ARB BASIC / ROLL ° / SHARE % / 1-WHEEL %,
 Rebound Mode CHARACTER / SETTLE TIME, Ride Balance MULTIPLIER / INDEPENDENT) seeds
 it with the value the car is on, through `switchSeed(to, ctx)`:
 
@@ -1832,6 +1891,7 @@ it with the value the car is on, through `switchSeed(to, ctx)`:
 | ARB BASIC | `100·(B/C − 1)/(lim.arb − 1)`, `C = arbClickRsOf F + R` | `B = tune.arbBudget`; under MAN, `rsAbF + rsAbR` |
 | ARB ROLL ° | `rollMoment/(rsSp + B)` in degrees | the same `B` |
 | ARB SHARE % | `100·B/(rsSp + B)` | the same `B` |
+| ARB 1-WHEEL % | `100·max(rsAbF/(2·rsSpF), rsAbR/(2·rsSpR))`, the larger axle's r | the same `B` at its pre-click split (`tune.arbSplitRF`); under MAN, the bars |
 | SETTLE TIME | `settleTimeFromZeta(baseZeta, settleRefHz(…))` | pre-CO-SOLVE physics Hz, as the back-solve |
 | CHARACTER | `baseZeta` | the ζ in force |
 | INDEPENDENT | the derived axle's Hz | physics Hz |

@@ -186,8 +186,9 @@ value needs no bump (see "Extending an enum").
 | 123 | fe | rideBottomG | raw number — BOTTOM G's target, bottom-out g from rest (`1 + rh/sag`); replaces retired 64, see Version |
 | 124 | fe | landingPct | raw number — BUMP MODE → LANDING's drop height, % of the RIDE REF. axle's ride height, caught within the travel left at rest; a target that re-solves bump ζ, see note. Whole percent from the slider, up to 5 decimals when seeded by switching into LANDING. Replaces retired 84, see Version |
 | 125 | fe | arbAutoOffset | raw number — ARB Stiffness AUTO's offset, % of the natural-roll target (−75…+50, step 1 from the slider). Up to 6 decimals when seeded by a mode switch or converted from an old AUTO code (v1–v3, see Version) |
+| 126 | fe | arbWheelMan | raw number — ARB Stiffness 1-WHEEL %'s one-wheel coupling r, in % (0…50, step 0.5 from the slider): the cap rsAb ≤ 2r·rsSp on each axle. Up to 6 decimals when seeded by a mode switch. Absent from older codes, so it repairs to 10 |
 
-**Next available id: 126.**
+**Next available id: 127.**
 
 Ids 116–121 are MEASURE NAT BAL's optional **SPRING SPLITS**: up to two readings at bars 1/1
 with the springs split front/rear, each stored as its front Hz, rear Hz and the mech balance
@@ -415,7 +416,7 @@ choice, decided after the code is read.
 | `ch` (CHASSIS) | `ch` | weight, frontBias, wheelbase, cgHeight, trackF, trackR, layout, tyreF, tyreR, rideHeightF, rideHeightR, motionRatioF, motionRatioR, arbMotionRatioF, arbMotionRatioR, damperMotionRatioF, damperMotionRatioR, jbScaleSpringF, jbOffsetSpringF, jbScaleSpringR, jbOffsetSpringR, jbScaleArbF, jbOffsetArbF, jbScaleArbR, jbOffsetArbR, jbScaleBumpF, jbOffsetBumpF, jbScaleBumpR, jbOffsetBumpR, jbScaleRebF, jbOffsetRebF, jbScaleRebR, jbOffsetRebR, useMeasuredNatBal, measuredNatBal, measuredNatBalHz, measuredNatBalRef, measuredTyreHzF1, measuredTyreHzR1, measuredTyreBal1, measuredTyreHzF2, measuredTyreHzR2, measuredTyreBal2, useMeasuredArbClick, measuredArbClick, measuredArbClickR, measuredArbNat, measuredArbNatHz, measuredArbTyreHz |
 | `ride` (SPRINGS) | `fe` | rideStiffness, rideStiffMode, rideBottomG, rideRef, rearHzMode, rearHzMan, rearHzMult, gameMode, targetSpeed |
 | `damp` (DAMPERS) | `fe` | dampingMode, dampCharMode, dampBalMode, dampingBias, bumpBalMode, bumpDampingBias, reboundZeta, bumpRatio, bumpZeta, landingPct, settleTarget, settleBias, settleMode |
-| `arb` (ARB) | `fe` | arbBias, arbMode, arbTargetRollMan, arbShareMan, arbBasicMan, arbAutoOffset, arbBalMode, arbBalTarget, arbBalTargetMode, arbBalDelta, arbBalAbs, phaseExitG, arbManF, arbManR, arbSplitOpposite, arbNeutralEqual, springShare, springShareAuto |
+| `arb` (ARB) | `fe` | arbBias, arbMode, arbTargetRollMan, arbShareMan, arbBasicMan, arbAutoOffset, arbWheelMan, arbBalMode, arbBalTarget, arbBalTargetMode, arbBalDelta, arbBalAbs, phaseExitG, arbManF, arbManR, arbSplitOpposite, arbNeutralEqual, springShare, springShareAuto |
 | `dr` (DRIVETRAIN) | `dr` | buildType, diffType, diffManual, diffSplitMode, diffExitTarget, diffBiasEntry, diffBiasExit, diffFrontExitBias, diffAccel, diffDecel, diffFrontAccel, diffFrontDecel, diffRearAccel, diffRearDecel, diffCenter, brakeStock, brakeBiasShift, brakeCentre, brakeDecel, brakeEntryTarget |
 | `align` (ALIGNMENT) | `dr` | alignOfsCamberF, alignOfsCamberR, alignOfsToeF, alignOfsToeR, alignOfsCaster — applying it also sets the reader's `alignManual` to false |
 | `tier` (TIER) | `meta` | tier — **`applies:false`**: listed so the reader sees what the code records, never merged |
@@ -591,7 +592,7 @@ undocumented.
 | `GAME_MODE_DEC` | 0 `horizon` · 1 `motorsport` · 2 `beamng` |
 | `DAMPING_MODE_DEC` | 0 `ratio` · 1 `independent` · 2 `landing` |
 | `REAR_HZ_MODE_DEC` | 0 `flatRide` · 1 `independent` · 2 `multiplier` · 3 `mech` · 4 `shared` |
-| `ARB_MODE_DEC` | 0 `auto` · 1 `roll` · 2 `share` · 3 `auto` · 4 `man` · 5 `basic` |
+| `ARB_MODE_DEC` | 0 `auto` · 1 `roll` · 2 `share` · 3 `auto` · 4 `man` · 5 `basic` · 6 `wheel` (UI: 1-WHEEL %) |
 | `ARB_BAL_MODE_DEC` | 0 `weight` · 1 `mech` · 2 `coSolve` · 3 `man` · 4 `neutral` · 5 `chassis` · 6 `manual` |
 | `RIDE_REF_DEC` | 0 `front` · 1 `rear` · 2 `shared` |
 | `DAMP_BAL_MODE_DEC` | 0 `standard` · 1 `sync` · 2 `neutral` · 3 `hybrid` (UI: four peer buttons — STANDARD, TIME SYNC (`sync`), HYBRID, EQUAL FORCE (`neutral`)) |
@@ -689,6 +690,13 @@ reinterprets old codes under new rules. Two examples so far:
   a fraction of the *current* spring roll stiffness. Old codes are
   unaffected: `'basic'` is a brand-new enum index, not a reinterpretation of
   an existing one.
+- **id 15 (`arbMode`) `'wheel'`** (1-WHEEL %) — new mode (index 6), added alongside new id 126
+  (`arbWheelMan`), on the BASIC precedent: a new enum index and a new field, so nothing converts
+  and `CODEC_VERSION` stays 4. It caps the bar budget at the largest one whose split keeps each
+  axle's bar under 2r times its springs' roll stiffness ([PHYSICS.md](PHYSICS.md#arb-1-wheel-one-wheel-coupling)).
+  Old codes carry neither id, so `arbWheelMan` repairs to its default of 10. The one gap runs the
+  other way: a build of the app from before this change, still open in a tab, decodes index 6 as
+  no mode, and `sanitizeTune` falls back to AUTO without a warning.
 - **ids 60/61 (`useMeasuredNatBal`/`measuredNatBal`) added** — previously
   excluded entirely (see the removed section this replaced, below). id 40's
   delta-from-natural semantics (above) turned out to depend on the baseline

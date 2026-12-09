@@ -55,9 +55,10 @@ const load = src => {
     `\nreturn{${NAMES.join(',')}};`)({ getItem: () => null });
 };
 
-// Only the fields the 1-WHEEL change adds to the tune are left out of the hash, so a new readout
-// doesn't read as drift; every value that existed before is in it.
-const NEW_FIELDS = ['arbWheel'];
+// Only the fields the 1-WHEEL change adds to the tune (its readout, and the pre-click split its seed
+// reads) are left out of the hash, so a new readout doesn't read as drift; every value that existed
+// before is in it.
+const NEW_FIELDS = ['arbWheel', 'arbSplitRF'];
 const solveCase = (M, c) => {
   const ch = { ...M.DEF_CH, ...c.ch }, fe = { ...M.DEF_FE, ...c.fe }, dr = M.DEF_DR;
   const tune = M.solveTune(ch, M.resolveFeEffective(ch, fe, dr.buildType, null), fe.gameMode, dr.buildType, null).tune;
