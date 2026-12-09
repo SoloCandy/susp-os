@@ -5960,9 +5960,12 @@ const Field=({label,value,onChange,min,max,step=0.01,unit='',hint=null,logScale=
 
 // Enter in a sidebar box (every NumBox, and the tyre sizes) commits and moves on to the next box,
 // Shift+Enter back, in page order through the sections that are open. Sliders, ⓘ and buttons are
-// skipped; Tab still visits everything. Looked up again a frame later because the commit can
-// re-render the section (MANUAL ride height adds boxes, a layout change removes some). A box
-// outside the sidebar just commits, unless it has its own onEnter (MEASURE's readings).
+// skipped; Tab still visits everything. The next box is focused at once, inside the key event:
+// that blurs this one (its commit runs) and keeps a phone's keyboard up. Blurring first and
+// focusing a frame later dropped it (iOS raises the keyboard only for a focus inside a user
+// gesture) and let the phone tab bar flash back between the two (kbOpen). Only if the commit's
+// re-render took the next box away is it looked up again, a frame later. Returns false when there
+// is no next box, and the caller just blurs: the last box, or one outside the sidebar.
 // enterHintOf gives the phone keyboard's Enter key its label for the same walk: Next, or Done on
 // the last box.
 const BOX_SEL='input.num:not(:disabled),input.tyre-in:not(:disabled)';
@@ -5971,13 +5974,16 @@ const boxesAround=el=>{
   return sc?[...sc.querySelectorAll(BOX_SEL)].filter(b=>b.getClientRects().length):[];
 };
 const focusNextBox=(el,dir)=>{
-  const was=boxesAround(el),i=was.indexOf(el);
-  if(i<0)return;
+  const was=boxesAround(el),i=was.indexOf(el),t=i<0?null:was[i+dir];
+  if(!t)return false;
+  t.focus();
   requestAnimationFrame(()=>{
+    if(t.isConnected)return;
     const now=el.isConnected?boxesAround(el):was;
-    const t=now[(el.isConnected?now.indexOf(el):i)+dir];
-    if(t&&t.isConnected)t.focus();
+    const u=now[(el.isConnected?now.indexOf(el):i)+dir];
+    if(u&&u.isConnected&&document.activeElement===document.body)u.focus();
   });
+  return true;
 };
 const enterHintOf=el=>{
   const all=boxesAround(el),i=all.indexOf(el);
@@ -6009,9 +6015,9 @@ const enterHintOf=el=>{
 // allowBlank: emptying the box commits null (a value that can be not set, e.g. Ride Height).
 // Keys: Enter commits and moves on (focusNextBox, or onEnter). ↑/↓ step the value and commit it,
 // as a wheel notch does, by `stepper(v, dir)` (Field and FeelSlider pass their own wheel step), else
-// by `wheel`, else by one unit of the last shown decimal; Shift steps ×10. Without this the
-// browser stepped only the box's text, by 0.01 on a two-decimal box. A typed number is stepped
-// from, not the stored value. Escape puts back the value the box had when it took focus, typed or
+// by `wheel`, else by one unit of the last shown decimal; Shift steps ×10. An unset box with no
+// seed takes `min` on the first press. Without this the browser stepped only the box's text, by
+// 0.01 on a two-decimal box. A typed number is stepped from, not the stored value. Escape puts back the value the box had when it took focus, typed or
 // stepped, and stays in the box; Escape again, with nothing to put back, leaves it. The first
 // Escape is consumed, so it doesn't also close the layout edit view or a modal.
 const NumBox=({value,onCommit,min,max,dp=0,unit,label,disabled=false,placeholder,seed,commitOnEdit=false,onEnter,wheel=null,stepper=null,seedOnFocus=false,allowBlank=false})=>{
@@ -6112,13 +6118,17 @@ const NumBox=({value,onCommit,min,max,dp=0,unit,label,disabled=false,placeholder
         onBlur={onBlur}
         onKeyDown={e=>{
           const el=e.target;
-          if(e.key==='Enter'){el.blur();if(onEnter)onEnter(el);else focusNextBox(el,e.shiftKey?-1:1);}
+          if(e.key==='Enter'){if(onEnter){el.blur();onEnter(el);}else if(!focusNextBox(el,e.shiftKey?-1:1))el.blur();}
           else if((e.key==='ArrowUp'||e.key==='ArrowDown')&&!e.altKey&&!e.ctrlKey&&!e.metaKey){
             e.preventDefault();
             const typed=parseFloat(draftRef.current),cur=valRef.current;
-            const base=editedRef.current&&!isNaN(typed)?typed:Number.isFinite(cur)?cur:Number.isFinite(seed)?seed:min;
+            const hasTyped=editedRef.current&&!isNaN(typed);
+            const base=hasTyped?typed:Number.isFinite(cur)?cur:Number.isFinite(seed)?seed:null;
             const dir=(e.key==='ArrowUp'?1:-1)*(e.shiftKey?10:1);
-            const next=stepper?stepper(base,dir):wheelStepOf(base,dir,wheel??Number((1/10**dp).toFixed(dp)),min,max);
+            // An unset box with nothing to step from (Ride Height's NOT SET) takes min on the first
+            // press, as the browser's stepping did, rather than min plus a step.
+            const next=base==null?min
+              :stepper?stepper(base,dir):wheelStepOf(base,dir,wheel??Number((1/10**dp).toFixed(dp)),min,max);
             if(!Number.isFinite(next))return;
             // As a wheel notch: the box shows the new value as unedited, so blur commits nothing more.
             const t=fmt(next);openedRef.current=t;editedRef.current=false;autoRef.current=false;setDraft(t);
@@ -14942,13 +14952,22 @@ function App(){
                     </div>
                     {/* The keys work as in a NumBox: Enter moves on (focusNextBox), Escape puts back
                         the size it had on focus and stays, Escape again leaves. This box commits
-                        as you type, so the size on focus is kept on the element. */}
+                        as you type, so the size on focus is kept on the element (_start). A blur
+                        from switching windows (as NumBox's awayRef) keeps it, so the focus the
+                        browser gives back on return doesn't overwrite it with what was typed. */}
                     <input type="text" className={`tyre-in${isBlank||parsed?'':' bad'}`} value={val} aria-label={`Tyre size ${label.toLowerCase()}`}
                       onChange={e=>pCh(key)(e.target.value)}
-                      onFocus={e=>{enterHintOf(e.target);e.target._start=val;}}
+                      onFocus={e=>{const el=e.target;enterHintOf(el);
+                        if(el._away)el._away=false;else el._start=val;}}
+                      onBlur={e=>{const el=e.target;
+                        el._away=!document.hasFocus()&&document.activeElement===el;
+                        if(!el._away)return;
+                        // Focus landing somewhere else on return ends the visit, as a real blur.
+                        const onBack=ev=>{document.removeEventListener('focusin',onBack,true);if(ev.target!==el)el._away=false;};
+                        document.addEventListener('focusin',onBack,true);}}
                       onKeyDown={e=>{
                         const el=e.target;
-                        if(e.key==='Enter'){el.blur();focusNextBox(el,e.shiftKey?-1:1);}
+                        if(e.key==='Enter'){if(!focusNextBox(el,e.shiftKey?-1:1))el.blur();}
                         else if(e.key==='Escape'){
                           if(el._start==null||el.value===el._start){el.blur();return;}
                           e.preventDefault();e.stopPropagation();
