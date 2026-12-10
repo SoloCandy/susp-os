@@ -39,7 +39,7 @@ Most of the drift lives in `docs/`, not the README.
 
 | Changed | Update |
 |---|---|
-| Slider range / mechanism / tier gating | `docs/SLIDERS.md` |
+| Slider range / mechanism / tier gating | `docs/SLIDERS.md`; a tier change also goes in TUTORIALS.md's "What each tier adds" |
 | Hz / spring / damper solve math, calibration constants | `docs/PHYSICS.md` |
 | Balance contributor formulas or signs | `docs/FORMULAS.md` |
 | Camber / toe / caster | `docs/ALIGNMENT.md` |

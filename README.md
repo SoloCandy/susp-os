@@ -23,14 +23,14 @@ it in a browser. No install, no server, no build step. After the first load it w
 4. **Type the values into the game.** Each card says how its values were reached, and warns
    when a target is out of reach.
 
-The in-app guides (**?** → GUIDE) and glossary walk through every control.
+Each tier has an in-app guide to what it adds (**?** → GUIDE), and **?** → GLOSSARY explains the terms.
 
 ## Tiers
 
 | Tier | What it adds |
 |---|---|
 | **BEG** | Three feel sliders, factory presets, automatic ARB balance |
-| **INT** | Per-axle ride and damping, ARB modes, alignment, brakes, diff type, tyre sizes, custom layouts |
+| **INT** | Per-axle ride and damping, ARB modes, alignment, brakes, diff type (Horizon), tyre sizes, custom layouts |
 | **PRO** | Balance guide and mech-balance target, full chassis geometry, calibration, Vehicle DNA |
 
 INT unlocks once you've opened the BEG guide, PRO once you've opened INT's. The full list is in
@@ -67,7 +67,7 @@ For maintainers:
 Edit `index.html`, reload the browser. Run every test suite with:
 
 ```bash
-for t in tests/*.js; do node "$t"; done
+f=0; for t in tests/*.js; do node "$t" || { echo "FAILED: $t"; f=1; }; done; [ $f = 0 ]
 ```
 
 CI runs them, plus a browser smoke test, on every pull request. See [AGENTS.md](AGENTS.md) for
@@ -75,8 +75,10 @@ the working rules.
 
 ## Compatibility
 
-Chrome/Edge 105+, Firefox 121+, Safari 15.4+ (desktop, iOS and Android). Older browsers run the
-app with minor guide limitations; see [KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
+- **Desktop:** Chrome/Edge 105+, Firefox 121+, Safari 15.4+
+- **Mobile:** iOS Safari 15.4+, Android Chrome 105+
+- Older browsers back to Chrome/Edge 87 and Safari 14.1 run the app, but the in-app guides
+  can't fade the parts of the page they aren't pointing at (that needs CSS `:has()`)
 
 ## Feedback
 
@@ -88,9 +90,10 @@ or email [soloc4ndy@gmail.com](mailto:soloc4ndy@gmail.com).
 
 Most of the code, tests and docs were written by [Claude](https://www.anthropic.com/claude)
 through Claude Code; direction, review and in-game testing are the maintainer's. The physics
-follows NumberlessMath's published calculator, and the calibration constants come from in-game
-measurement. Tests check code against docs, not tunes against the game, so if a number looks
-wrong, please [report it](https://github.com/SoloCandy/susp-os/issues/new/choose).
+follows NumberlessMath's published calculator, and the key calibration constants come from
+in-game measurement; the ones not calibrated yet are marked in [PHYSICS.md](docs/PHYSICS.md).
+Tests check code against docs, not tunes against the game, so if a number looks wrong, please
+[report it](https://github.com/SoloCandy/susp-os/issues/new/choose).
 
 ## Credits and license
 
