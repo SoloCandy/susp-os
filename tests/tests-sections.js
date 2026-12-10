@@ -69,14 +69,14 @@ const M = new Function(
   '\nreturn{SECTION_VIS,HIDE_ITEMS,sectionKeysOf,sectionDefaults,sectionChanged,hiddenChangedIn,repairHidden,DEF_CH,DEF_FE,DEF_DR,' +
   'SEC_ZONE,SPOT_MARKS,spotZone,spotCss,TUTORIALS,DEF_TUT_PROGRESS,repairTutProgress,TUT_V1_TITLES,tutProgressFromV1,tutResumeStep,heldFields,holdWarnings,HOLD_DEPS,holdable,HIDE_BY_ID,' +
   'LAYOUT_GAMES,LAYOUT_MAX,LAYOUT_NAME_MAX,LAYOUT_FILE_KIND,LAYOUT_SECS,repairLayouts,legacyLayouts,importLayouts,hideIdApplies,' +
-  'HIDE_OPTS,optOf,hideIdValid,OUT_ORDER_DEF,outFamily,OUT_FIGS,outFigShown,outFigApplies,outFigAutoFrom,repairFigs,MODE_GUIDE,SLIDER_PHASE,PHASE_TAGS,MARKS_DEF,repairMarks,' +
+  'HIDE_OPTS,optOf,hideIdValid,OUT_ORDER_DEF,outFamily,OUT_FIGS,outFigShown,outFigApplies,outFigAutoFrom,repairFigs,MODE_GUIDE,SLIDER_PHASE,PHASE_TAGS,SLIDER_GUIDE,MARKS_DEF,repairMarks,' +
   'VIS_KEYS,VIS_HIDE_MIGRATE,VIS_PIN_MIGRATE,migrateVisHidden,repairVisUI,VIS_UI_DEF,mergeDefaults,visGuideShown,stepOver};'
 )();
 const { SECTION_VIS, HIDE_ITEMS, sectionKeysOf, sectionDefaults, sectionChanged, hiddenChangedIn, repairHidden,
         DEF_CH, DEF_FE, DEF_DR, SEC_ZONE, SPOT_MARKS, spotZone, spotCss, TUTORIALS,
         DEF_TUT_PROGRESS, repairTutProgress, TUT_V1_TITLES, tutProgressFromV1, tutResumeStep, heldFields, holdWarnings, HOLD_DEPS, holdable, HIDE_BY_ID,
         LAYOUT_GAMES, LAYOUT_MAX, LAYOUT_NAME_MAX, LAYOUT_FILE_KIND, LAYOUT_SECS, repairLayouts, legacyLayouts, importLayouts, hideIdApplies,
-        HIDE_OPTS, optOf, hideIdValid, OUT_ORDER_DEF, outFamily, OUT_FIGS, outFigShown, outFigApplies, outFigAutoFrom, repairFigs, MODE_GUIDE, SLIDER_PHASE, PHASE_TAGS, MARKS_DEF, repairMarks,
+        HIDE_OPTS, optOf, hideIdValid, OUT_ORDER_DEF, outFamily, OUT_FIGS, outFigShown, outFigApplies, outFigAutoFrom, repairFigs, MODE_GUIDE, SLIDER_PHASE, PHASE_TAGS, SLIDER_GUIDE, MARKS_DEF, repairMarks,
         VIS_KEYS, VIS_HIDE_MIGRATE, VIS_PIN_MIGRATE, migrateVisHidden, repairVisUI, VIS_UI_DEF, mergeDefaults,
         visGuideShown, stepOver } = M;
 
@@ -675,7 +675,31 @@ t('SLIDER_PHASE: tagged ids are HIDE_ITEMS rows drawing a slider; every tag has 
     const blk = src.slice(at, src.indexOf('</Hide>', at));
     ok(/<FeelSlider\b|<Field\b/.test(blk), `${id}: its Hide draws no slider`);
   }
-  ok(/<FeelSlider label="Balance" phase="MID"/.test(src) && /<FeelSlider label="Throttle" phase="EXIT"/.test(src), "BEG's Balance and Throttle carry their tags");
+  ok(src.includes('label="Balance" phase="MID"') && src.includes('label="Throttle" phase="EXIT"'), "BEG's Balance and Throttle carry their tags");
+});
+// Slider guides (EACH END ▸): every entry is drawn, by its Hide's one slider or by a BEG slider's
+// `guide`, has all four parts, and names the slider's own end labels where those are words.
+t('SLIDER_GUIDE: every entry is drawn, has every part, and its ends are the slider\'s', () => {
+  ok(Object.keys(SLIDER_GUIDE).length >= 15, 'SLIDER_GUIDE lists fewer sliders than expected');
+  for (const [id, g] of Object.entries(SLIDER_GUIDE)) {
+    ok(Array.isArray(g.ends) && g.ends.length === 2 && g.ends.every(e => typeof e === 'string' && e.trim()), `${id}: ends`);
+    for (const f of ['left', 'right', 'use', 'past']) ok(typeof g[f] === 'string' && g[f].trim().length > 30, `${id}: ${f} missing or thin`);
+    let blk;
+    if (id.startsWith('beg.')) {
+      const g0 = src.indexOf(` guide="${id}"`), at = src.lastIndexOf('<FeelSlider ', g0);
+      ok(g0 >= 0 && at >= 0 && !src.slice(at, g0).includes('/>'), `${id}: no BEG slider passes it`);
+      blk = src.slice(at, src.indexOf('/>', src.indexOf('hint', at)));
+    } else {
+      ok(HIDE_BY_ID[id], `${id} is not a HIDE_ITEMS row`);
+      const at = src.indexOf(`<Hide id="${id}"`);
+      ok(at >= 0, `${id}: no Hide in the render`);
+      blk = src.slice(at, src.indexOf('</Hide>', at));
+      eq((blk.match(/<FeelSlider\b|<Field\b/g) || []).length, 1, `${id}: its Hide should draw exactly one slider`);
+    }
+    const L = /leftLabel="([A-Z][A-Z ]*)"/.exec(blk), R = /rightLabel="([A-Z][A-Z ]*)"/.exec(blk);
+    if (L && R) eq(g.ends, [L[1], R[1]], `${id}: ends vs the slider's end labels`);
+  }
+  ok(/<SliderGuide guide=\{guide\}\/>/.test(src) && /\{!noSlider&&<SliderGuide\/>\}/.test(src), 'FeelSlider and Field draw SliderGuide');
 });
 t('layout marks: defaults for old layouts, junk repaired, times clamped, null hold kept; import keeps them', () => {
   const r = repairLayouts({ layouts: [{ id: 'a', name: 'A' },
