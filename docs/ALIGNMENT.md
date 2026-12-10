@@ -226,10 +226,14 @@ following the chassis, springs and build type, with the preference on top.
 | Rear stability | rear toe | FREE ↔ PLANTED (toe-in) | ±0.3° |
 | Steering feel | caster | LIGHT ↔ WEIGHTED | ±1.5° |
 
-The table lists each slider's ends by offset sign. The two toe sliders are drawn mirrored
-(`flip` in `ALIGN_INTENT_ROWS`): their + end, toe-in, is on the left, so the looser end (toe-out)
-is on the right, as on every balance slider. On screen they read STABLE ↔ SHARP and PLANTED ↔ FREE.
-Only the drawing flips; the stored offset, the box and share codes are unchanged.
+The table lists each slider's ends by offset sign. Camber F and the two toe sliders are drawn
+mirrored (`flip` in `ALIGN_INTENT_ROWS`), so the looser end is on the right, as on every balance
+slider ([SLIDERS.md](SLIDERS.md)'s direction rule). Camber F's + end, less negative camber, is on
+the left, because more front camber is more front grip; on screen it reads LESS ↔ MORE. Camber R
+is not flipped: more rear camber is more rear grip, the understeer side, so MORE stays on the left.
+The toe sliders' + end, toe-in, is on the left, so toe-out is on the right; on screen they read
+STABLE ↔ SHARP and PLANTED ↔ FREE. Only the drawing flips; the stored offset, the box and share
+codes are unchanged.
 
 ```js
 value = clamp(ALIGN_GAME[k], round0.1(autoRec[k] + offset[k]))   // alignOut

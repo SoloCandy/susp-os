@@ -3325,12 +3325,13 @@ const alignRecKey=k=>'rec'+alignKeyCap(k);
 // How far each intent slider moves its value off AUTO, ± degrees. The value itself may then
 // reach anywhere in ALIGN_GAME — past ALIGN_REC, which bounds only AUTO's own recommendation.
 const ALIGN_OFS_RANGE={camberF:2.0,camberR:2.0,toeF:0.3,toeR:0.3,caster:1.5};
-// The ALIGNMENT section's intent sliders (AUTO). Left is the negative offset, except on a `flip` row
-// (the two toe rows, + = toe-in), drawn mirrored so that, as on every balance slider, the looser end
-// (toe-out) is on the right.
+// The ALIGNMENT section's intent sliders (AUTO). Left is the negative offset, except on a `flip` row,
+// drawn mirrored so that, as on every balance slider, the looser end is on the right: the two toe
+// rows (+ = toe-in, so toe-out is right) and Camber F (more negative front camber is more front
+// grip, so MORE is right). Camber R is not flipped: more rear camber is the understeer side.
 const ALIGN_INTENT_ROWS=[
-  {k:'camberF',hid:'align.ofsCamberF',label:'Camber F',left:'MORE',right:'LESS',
-   hint:'Front camber off the AUTO value. Left adds negative camber (more mid-corner grip on the outside tyre), right takes it away.'},
+  {k:'camberF',hid:'align.ofsCamberF',label:'Camber F',left:'LESS',right:'MORE',flip:true,
+   hint:'Front camber off the AUTO value. Right adds negative camber (more mid-corner grip on the outside tyre, so more turn), left takes it away.'},
   {k:'camberR',hid:'align.ofsCamberR',label:'Camber R',left:'MORE',right:'LESS',
    hint:'Rear camber off the AUTO value. Left adds negative camber (more rear grip mid-corner), right takes it away (freer rotation).'},
   {k:'toeF',hid:'align.ofsToeF',label:'Turn-in',left:'STABLE',right:'SHARP',flip:true,
@@ -6097,7 +6098,9 @@ const CopyFrontBtn=({onClick,title,text='= FRONT'})=>(
 // The box is NumBox, as on every FeelSlider: an unedited box commits nothing on blur, Escape
 // puts the value back, and a typed value is clamped and trimmed to 6 dp. (Field once had its own input,
 // which committed on every blur and ignored Escape.) `bands` / `refs` are SliderTrack's markers.
-const Field=({label,value,onChange,min,max,step=0.01,unit='',hint=null,logScale=false,logMid=null,noSlider=false,stacked=false,hintTerm=null,onCopyFront=null,copyTitle=null,bands=null,refs=null,allowBlank=false,placeholder})=>{
+// flip: the slider is drawn mirrored (SliderTrack), max on the left; the box keeps the stored value
+// and its units, and the wheel steps the way the thumb moves (up = right), as on Target Speed.
+const Field=({label,value,onChange,min,max,step=0.01,unit='',hint=null,logScale=false,logMid=null,noSlider=false,stacked=false,hintTerm=null,onCopyFront=null,copyTitle=null,bands=null,refs=null,allowBlank=false,placeholder,flip=false})=>{
   const mid=logMid??Math.sqrt(min*max);
   const clamp=v=>Math.max(min,Math.min(max,v));
   const scale=logScale?{
@@ -6123,12 +6126,12 @@ const Field=({label,value,onChange,min,max,step=0.01,unit='',hint=null,logScale=
       if(!wrapRef.current?.contains(document.activeElement))return;
       e.preventDefault();
       e.stopPropagation();
-      stepBy(e.deltaY<0?1:-1);
+      stepBy((e.deltaY<0?1:-1)*(flip?-1:1));
     };
     const w=wrapRef.current;
     w&&w.addEventListener('wheel',onWheel,{passive:false});
     return()=>{w&&w.removeEventListener('wheel',onWheel);};
-  },[min,max,step,logScale]);
+  },[min,max,step,logScale,flip]);
   const dp=logScale?0:Math.min(6,(String(step).split('.')[1]||'').length);
   const strLabel=labelText(label);
   return(
@@ -6150,8 +6153,8 @@ const Field=({label,value,onChange,min,max,step=0.01,unit='',hint=null,logScale=
           <NumBox value={value} onCommit={onChange} min={min} max={max} dp={dp} unit={unit} label={strLabel} allowBlank={allowBlank} placeholder={placeholder} stepper={stepFrom}/>
         </span>
       </div>
-      {!noSlider&&<SliderTrack value={value} min={min} max={max} step={step} onChange={onChange} scale={scale}
-        bands={bands} refs={refs} leftLabel={fieldEnd(min,step,unit)} rightLabel={fieldEnd(max,step,unit)}
+      {!noSlider&&<SliderTrack value={value} min={min} max={max} step={step} onChange={onChange} scale={scale} flip={flip}
+        bands={bands} refs={refs} leftLabel={fieldEnd(flip?max:min,step,unit)} rightLabel={fieldEnd(flip?min:max,step,unit)}
         label={strLabel} valueText={Number.isFinite(value)?fieldEnd(value,logScale?1:step,unit):undefined}/>}
     </div>
   );
@@ -6390,10 +6393,18 @@ const SliderEnds=({left,right})=>(left==null&&right==null)?null:(
 // (`prio`, default 1; NAT on Mech Balance Target passes 3, below the RANGE band its value is
 // printed beside), the other regions (2).
 // `valueText` is the value as words for aria-valuetext; the active region's label is added.
+// `flip` draws the track mirrored, max on the left, for a slider whose stored value runs against
+// the direction rule (docs/SLIDERS.md: left = understeer / softer): Settle Target and Decel. Only
+// the drawing turns round. `value`, `onChange`, `bands` and `refs` stay in the stored units, and
+// the region the value is in is found on the stored value, so a zone edge reads as it does unflipped.
 const SLI_EDGE='#94a3b8',SLI_REF='#e2e8f0',SLI_LBL_ON='#e2e8f0',SLI_LBL_OFF=T_FAINT;
 const SliderTrack=({value,min,max,step,onChange,scale=null,locked=false,bands=null,refs=null,
-                    leftLabel,rightLabel,label,valueText})=>{
-  const toT=v=>Math.max(0,Math.min(1,scale?scale.toT(v):(v-min)/(max-min)));
+                    leftLabel,rightLabel,label,valueText,flip=false})=>{
+  const toT0=v=>Math.max(0,Math.min(1,scale?scale.toT(v):(v-min)/(max-min)));
+  const toT=flip?v=>1-toT0(v):toT0;
+  // The range input's own value, and back: mirrored about the middle of min..max under flip. A
+  // scaled track's input runs 0..1 on t, which toT already mirrors, so onChange un-mirrors it.
+  const mir=v=>flip?parseFloat((min+max-v).toFixed(6)):v;
   const t=toT(value);
   const bg=`linear-gradient(to right,${SLI_FILL} ${t*100}%,#1e293b ${t*100}%)`;
   const zs=(bands||[]).map(([lo,hi,,lbl])=>({lo:Math.max(lo,min),hi:Math.min(hi,max),label:lbl}))
@@ -6441,14 +6452,17 @@ const SliderTrack=({value,min,max,step,onChange,scale=null,locked=false,bands=nu
   return(<>
     <div style={{position:'relative'}}>
       <input type="range" className="sli" min={scaled?0:min} max={scaled?1:max} step={scaled?0.0001:step}
-        value={scaled?t:value} aria-label={label} aria-valuetext={words||undefined} disabled={locked}
+        value={scaled?t:mir(value)} aria-label={label} aria-valuetext={words||undefined} disabled={locked}
         style={{background:bg,cursor:locked?'not-allowed':'pointer',pointerEvents:locked?'none':'auto'}}
-        onChange={e=>{if(locked)return;const v=parseFloat(e.target.value);onChange(scaled?scale.fromT(v):v);}}/>
+        onChange={e=>{if(locked)return;const v=parseFloat(e.target.value);onChange(scaled?scale.fromT(flip?1-v:v):mir(v));}}/>
       {/* Region underline, then edge and ref ticks. Labels sit in the row below, clear of the
           thumb's path: on the track they hid under the thumb exactly where it rests. */}
-      {zs.length>1&&zs[act]&&<div aria-hidden="true" style={{position:'absolute',pointerEvents:'none',top:'calc(50% + 4px)',height:2,borderRadius:1,
-          left:sliderPosOf(toT(zs[act].lo)),width:`calc(${(toT(zs[act].hi)-toT(zs[act].lo))*100}% - ${(toT(zs[act].hi)-toT(zs[act].lo)).toFixed(4)} * var(--thumb))`,
-          background:SLI_EDGE,opacity:0.55}}/>}
+      {zs.length>1&&zs[act]&&(()=>{
+        const a=Math.min(toT(zs[act].lo),toT(zs[act].hi)),w=Math.abs(toT(zs[act].hi)-toT(zs[act].lo));
+        return <div aria-hidden="true" style={{position:'absolute',pointerEvents:'none',top:'calc(50% + 4px)',height:2,borderRadius:1,
+          left:sliderPosOf(a),width:`calc(${w*100}% - ${w.toFixed(4)} * var(--thumb))`,
+          background:SLI_EDGE,opacity:0.55}}/>;
+      })()}
       {zs.slice(1).map((z,i)=>(
         <div key={`e${i}`} aria-hidden="true" style={{position:'absolute',left:sliderPosOf(toT(z.lo)),top:'50%',
             transform:'translate(-50%,-50%)',pointerEvents:'none',width:1,height:8,background:SLI_EDGE}}/>
@@ -6489,7 +6503,10 @@ const labelText=node=>{
 // overrides where the stored field isn't the slider's (Target Speed, displayed inverted and in mph
 // or km/h; POWER SPLIT, centred on 50). `readout` is secondary text to the left of the box.
 // `bands` / `refs` are SliderTrack's markers, in the slider's own space.
-const FeelSlider=({label,value,onChange,min,max,step=1,leftLabel,rightLabel,readout=null,locked=false,hint=null,bands=null,refs=null,box={},noSlider=false,hintTerm=null})=>{
+// `flip` draws the track mirrored (SliderTrack's flip): value, bands, refs and the box stay in the
+// stored units, the wheel steps the way the thumb moves (up = right), and the caller passes the end
+// labels as drawn (Settle Target: 1.50s left, 0.10s right).
+const FeelSlider=({label,value,onChange,min,max,step=1,leftLabel,rightLabel,readout=null,locked=false,hint=null,bands=null,refs=null,box={},noSlider=false,hintTerm=null,flip=false})=>{
   const wrapRef=useRef(null);
   const valRef=useRef(value);
   useLayoutEffect(()=>{valRef.current=value;},[value]);
@@ -6502,12 +6519,12 @@ const FeelSlider=({label,value,onChange,min,max,step=1,leftLabel,rightLabel,read
       e.preventDefault();
       e.stopPropagation();
       if(lockRef.current)return;
-      onChangeRef.current(wheelStepOf(valRef.current,e.deltaY<0?1:-1,step,min,max));
+      onChangeRef.current(wheelStepOf(valRef.current,(e.deltaY<0?1:-1)*(flip?-1:1),step,min,max));
     };
     const w=wrapRef.current;
     w&&w.addEventListener('wheel',onWheel,{passive:false});
     return()=>{w&&w.removeEventListener('wheel',onWheel);};
-  },[min,max,step]);
+  },[min,max,step,flip]);
   const shown=box.value??value;
   const strLabel=labelText(label);
   return(
@@ -6530,7 +6547,7 @@ const FeelSlider=({label,value,onChange,min,max,step=1,leftLabel,rightLabel,read
             stepper={box.value==null&&!box.onCommit?(v,d)=>wheelStepOf(v,d,step,min,max):null}/>
         </div>
       </div>
-      {!noSlider&&<SliderTrack value={value} min={min} max={max} step={step} onChange={onChange}
+      {!noSlider&&<SliderTrack value={value} min={min} max={max} step={step} onChange={onChange} flip={flip}
         locked={locked} bands={bands} refs={refs} leftLabel={leftLabel} rightLabel={rightLabel}
         label={strLabel} valueText={Number.isFinite(shown)?withUnit(shown.toFixed(box.dp??dp),box.unit):undefined}/>}
     </div>
@@ -10969,7 +10986,7 @@ const GLOSSARY=[
     {id:'toe',term:'Toe',tier:'beginner',def:"Toe is the angle the wheels point relative to straight ahead, seen from above. Every toe number in SUSP.OS is the game's own: in Forza positive is toe-out and negative toe-in (checked on the car); in BeamNG positive is toe-in. The IN or OUT tag beside each toe on the ALIGNMENT card says which, in either game. Toe-in adds stability; toe-out sharpens turn-in at some cost to straight-line stability.\n\nThe recommendation starts from a build and layout table that leans to front toe-out on RWD and AWD TRACK and DRIFT builds, slight front toe-in on OFFROAD and on FWD STREET and TRACK, and rear toe-in on every build except DRAG. Front toe then moves toward toe-in with stiffer front springs; rear toe-in grows with rear weight share and shrinks when the rear springs are stiffer than the front. Toe rounds to 0.1°, the precision the game accepts. Front toe also feeds the RESPONSE bar, where toe-out reads reactive.\n\nThe recommendation stays within 0.2° of zero either way at the front, and between zero and 0.3° of toe-in at the rear.\n\n[INT] Turn-in moves front toe and Rear stability moves rear toe, each up to 0.3° off the AUTO value; MANUAL takes toe directly. Both reach the game's full −5.0° to +5.0°.",see:['camber','caster','align-mode','align-intent','response']},
     {id:'caster',term:'Caster',tier:'beginner',def:"Caster is the steering axis's fore-aft tilt. More caster adds self-centring and camber gain while steering (the outside tyre gains negative camber as you turn in), at the cost of heavier steering.\n\nThe recommendation starts from a build base (TRACK and RALLY 5.8°, STREET 5.2°, DRIFT 4.8°, OFFROAD 4.5°, DRAG 4.0°), rises with stiffer front springs and more front weight bias, drops 0.5° on FWD, and stays within 4.0–7.0°. The Forza output's steer tag is the camber caster adds to the outside wheel at 10° of steering (caster × sin 10°, geometry only). Lower caster reads reactive on the RESPONSE bar.\n\n[INT] Steering feel moves caster up to 1.5° off the AUTO value, and MANUAL takes it directly, both within the game's 1.0–7.0°.",see:['camber','toe','align-mode','align-intent','response']},
     {id:'align-mode',term:'Alignment Mode',tier:'beginner',def:"Alignment Mode decides where the ALIGNMENT card's camber, toe and caster come from. By default (AUTO) the app recommends them from build type, layout, front weight bias, front and rear ride Hz and body roll: general chassis-setup starting points, not values calibrated against the game, so fine-tune by feel.\n\nThe card's hint names your build's dynamic camber target and the layout's toe pattern: FWD gets reduced front camber for traction and leans to toe-in; RWD and AWD TRACK and DRIFT builds get front toe-out for turn-in; rear toe-in adds stability on every build but DRAG.\n\n[INT] The ALIGNMENT section offers AUTO or MANUAL. Under AUTO, five sliders move the values off the recommendation by feel (see Alignment Intent). MANUAL takes exact values, such as an alignment already in the game. Switching carries the numbers across: MANUAL starts from what AUTO shows, and AUTO takes the slider settings that land closest to the MANUAL values. A share code carries the sliders, never MANUAL, so a MANUAL alignment travels as its closest AUTO setting. Garage saves keep MANUAL as it is. In Beginner the card shows plain AUTO; the settings are kept for when you come back.",see:['camber','toe','caster','align-intent']},
-    {id:'align-intent',term:'Alignment Intent',tier:'intermediate',def:"The five ALIGNMENT sliders under AUTO. Each moves one value off the AUTO recommendation, so the alignment keeps following the chassis, springs and build type while holding your preference on top. Camber F and Camber R (MORE ↔ LESS negative camber, up to 2.0° each way), Turn-in (front toe, STABLE toward toe-in ↔ SHARP toward toe-out, up to 0.3°), Rear stability (rear toe, PLANTED toe-in ↔ FREE, up to 0.3°) and Steering feel (caster, LIGHT ↔ WEIGHTED, up to 1.5°). The two toe sliders put the looser end on the right, as every balance slider does.\n\nThe box beside each slider shows the resulting value, the number to type into the game, and typing a value there sets the slider to match. The tick marks AUTO. A slider can carry its value past the recommended range to the game's own limit; LIMIT on the card marks a value held at either. Share codes and garage saves carry these settings.",see:['align-mode','camber','toe','caster']},
+    {id:'align-intent',term:'Alignment Intent',tier:'intermediate',def:"The five ALIGNMENT sliders under AUTO. Each moves one value off the AUTO recommendation, so the alignment keeps following the chassis, springs and build type while holding your preference on top. Camber F (LESS ↔ MORE negative camber) and Camber R (MORE ↔ LESS), up to 2.0° each way, Turn-in (front toe, STABLE toward toe-in ↔ SHARP toward toe-out, up to 0.3°), Rear stability (rear toe, PLANTED toe-in ↔ FREE, up to 0.3°) and Steering feel (caster, LIGHT ↔ WEIGHTED, up to 1.5°). Every one puts the looser end on the right, as every balance slider does: more front camber is more front grip, more rear camber more rear grip, so the two camber sliders run opposite ways.\n\nThe box beside each slider shows the resulting value, the number to type into the game, and typing a value there sets the slider to match. The tick marks AUTO. A slider can carry its value past the recommended range to the game's own limit; LIMIT on the card marks a value held at either. Share codes and garage saves carry these settings.",see:['align-mode','camber','toe','caster']},
   ]},
   {group:'Roll & Anti-Roll Bars',terms:[
     {id:'roll-stiffness',term:'Roll Stiffness',tier:'beginner',def:"Total resistance to body lean in a corner, from springs and ARBs together. The front/rear split, not the total, sets understeer or oversteer tendency. The axle with the larger share takes more of the cornering load transfer, and because tyre grip falls off with load, that axle lets go first. The total sets how far the body leans. The ANTI-ROLL BARS card header gives body roll at 1 g.\n\nAn axle's spring roll stiffness grows with ride frequency squared, corner mass and track width squared. ARBs add to it without stiffening the ride. What it resists is the roll moment: body mass times CG height above the roll centre. Heavier or taller cars need more.\n\n[INT] In the ANTI-ROLL BARS section, ROLL ° solves the bars for a target roll angle and SHARE % sets the ARB fraction of the total. VISUALS draws the front/rear split.",see:['arb','mech-balance','load-transfer','stiffness-mode']},
@@ -10983,7 +11000,7 @@ const GLOSSARY=[
     {id:'stiffness-mode',term:'Stiffness Mode',tier:'intermediate',def:"Stiffness Mode sets how much total anti-roll bar stiffness the solver hands out, before Balance Mode splits it front to rear. AUTO aims the bars at a roll target taken from the chassis: its natural roll, the roll it would have on equal 2.5 Hz springs and no bars, blended half-and-half with the roll your springs alone give. Stiffer springs get softer bars, softer springs stiffer ones, up to half the total roll stiffness. The bars' share depends on how stiff your springs are against that 2.5 Hz natural, not on the car's weight, CG height or track widths, which move the natural roll and the springs' roll together: a taller CG or a narrower track rolls more rather than getting more bar. AUTO Offset moves the target. A Mech Balance Target can still raise the bars past it. BASIC sets an overall level, SHARE % a fixed fraction of roll stiffness, ROLL ° a target body roll. 1-WHEEL % prices the bars in a one-wheel bump instead of roll: it caps them by how much they stiffen one wheel against its springs, for rough or loose surfaces. Switching modes starts the new control from the car as it stands, so the bars do not jump.\n\nMAN takes front and rear values directly and bypasses the budget and the split, which is why Balance Mode and ARB Bias are hidden while it is on. It takes clicks up to the game mode's limit (65 in Horizon, 40 in Motorsport); in BeamNG it takes the anti-roll spring rate in N/m with no ceiling, stored as roll stiffness, so a track-width or ARB Motion Ratio change moves the number shown.",see:['balance-mode','auto-offset','arb-share','target-roll','arb-basic','one-wheel-coupling','arb-motion-ratio']},
     {id:'arb-basic',term:'ARB Stiffness (BASIC)',tier:'intermediate',short:'ARB Stiffness',def:"ARB Stiffness is the overall anti-roll bar level set directly in Stiffness Mode BASIC: roughly 1 click at 0% up to the game mode's click limit at 100%, per axle at an even front/rear split. It defaults to 50%; switching into BASIC starts it near the level of the bars already on the car. Unlike SHARE %, it does not scale with spring rate, so moving the springs leaves the level alone. Balance Mode still splits it, and unequal track widths keep the clicks per side off the exact percentage.\n\nBeamNG has no click ceiling to scale against, so BASIC is not offered there and a BASIC tune falls back to AUTO.\n\n[PRO] When MECH or CO-SOLVE cannot reach the Mech Balance Target under BASIC, raising ARB Stiffness gives the bars a larger budget to split.",see:['stiffness-mode','arb-share','arb']},
     {id:'arb-share',term:'ARB Share (SHARE %)',tier:'intermediate',short:'ARB Share',def:"ARB Share is the fraction of total roll stiffness the anti-roll bars supply, set directly in Stiffness Mode SHARE %. 0% leaves all roll resistance to the springs; 20–30% is typical for a sport setup. The slider runs 0–80% (default 15%), and switching into SHARE % starts it at the car's current share. Higher means stiffer bars relative to the springs and more abrupt load transfer. Because the bar budget is a share of the total, stiffening the springs stiffens the bars with them, unlike BASIC.\n\n[PRO] When MECH or CO-SOLVE cannot reach the Mech Balance Target under SHARE %, raising the share gives the bars a larger budget to split.",see:['stiffness-mode','roll-stiffness','arb-basic']},
-    {id:'auto-offset',term:'AUTO Offset',tier:'intermediate',def:"AUTO Offset moves the roll target Stiffness Mode AUTO aims the bars at. That target starts from the chassis's natural roll, the roll it would have on equal 2.5 Hz springs and no bars, and meets your springs halfway: the roll they alone would give pulls it half the way, and the bars make up the rest. So stiffer springs get softer bars and softer springs stiffer ones, while the bars carry up to half the roll stiffness. 0% (the default) is that blend as it stands; negative means less roll and more bar, positive more roll and less bar, from −75% to +50%. Springs at the natural (2.5 Hz) or stiffer leave AUTO no bar at 0%, so the bars rest on their floor until the offset goes negative. The line under the slider shows the target roll beside the natural. Switching into AUTO starts the offset at the bars already on the car. Neither the 2.5 Hz reference nor the 0% default has been checked in game yet.\n\n[PRO] Under MECH or CO-SOLVE a Mech Balance Target can need more bar than the offset gives. The bars then grow to reach it, and the line reads 'held by Balance Target': moving the offset toward less bar changes nothing until the target needs less.",see:['stiffness-mode','target-roll','arb-share']},
+    {id:'auto-offset',term:'AUTO Offset',tier:'intermediate',def:"AUTO Offset moves the roll target Stiffness Mode AUTO aims the bars at. That target starts from the chassis's natural roll, the roll it would have on equal 2.5 Hz springs and no bars, and meets your springs halfway: the roll they alone would give pulls it half the way, and the bars make up the rest. So stiffer springs get softer bars and softer springs stiffer ones, while the bars carry up to half the roll stiffness. 0% (the default) is that blend as it stands. The slider reads + for less roll and more bar, so the stiffer end is on the right, from −50% to +75%; inside the tune and in share codes the number is stored the other way round, − for more bar (−75% to +50%). Springs at the natural (2.5 Hz) or stiffer leave AUTO no bar at 0%, so the bars rest on their floor until the slider moves right of 0. The line under the slider shows the target roll beside the natural. Switching into AUTO starts the offset at the bars already on the car. Neither the 2.5 Hz reference nor the 0% default has been checked in game yet.\n\n[PRO] Under MECH or CO-SOLVE a Mech Balance Target can need more bar than the offset gives. The bars then grow to reach it, and the line reads 'held by Balance Target': moving the offset toward less bar changes nothing until the target needs less.",see:['stiffness-mode','target-roll','arb-share']},
     {id:'target-roll',term:'Target Roll Angle (ROLL °)',tier:'intermediate',short:'Target Roll Angle',def:"Target Roll Angle is the body roll, in degrees at 1g of cornering, that Stiffness Mode ROLL ° solves the anti-roll bars to allow. Low values around 0.5–1° mean stiff bars and flat cornering; high values around 3–5° mean soft bars that let the suspension articulate over rough ground. It runs 0.3–5.0° in 0.01° steps, and switching into ROLL ° starts it at the car's current roll.\n\nThe bars only add to what the springs give. If the springs alone already roll less than the target, the bars cannot loosen it further; if the bars reach the game's click ceiling first, the car rolls more than asked. Either way the ANTI-ROLL BARS card reports the roll achieved and which way to move the springs.\n\n[PRO] When MECH or CO-SOLVE cannot reach the Mech Balance Target under ROLL °, a lower Target Roll Angle gives the bars a larger budget to split.",see:['stiffness-mode','roll-stiffness']},
     {id:'one-wheel-coupling',term:'One-Wheel Coupling (1-WHEEL %)',tier:'intermediate',short:'One-Wheel Coupling',def:"One-Wheel Coupling is what Stiffness Mode 1-WHEEL % sets: how much an anti-roll bar stiffens one wheel hitting a bump on its own. A bar does nothing when both wheels rise together, but when one rises alone it twists and pushes back. On each axle that extra stiffness, as a fraction of the springs', is r = bar ÷ (2 × springs), both in roll stiffness. The wheel then rides a bump at its spring frequency × √(1 + r): r = 10% makes a one-wheel hit about 5% stiffer than the springs alone.\n\nThe slider is a cap, 0–50% (default 10%). The bar budget is the largest whose Balance Mode split keeps both axles at or under it, and the line under the slider says which axle reaches it first (BOTH under NEUTRAL EQUAL ROLL), the roll share that leaves, and each axle's one-wheel Hz. Gravel wants roughly 5–10%, tarmac up to about 30%; a street tune with bars at 15% of roll stiffness sits near 9%. 0% takes the bars to their floor, like SHARE % at 0. Switching into 1-WHEEL % starts at the larger axle's r, so the bars do not move.\n\nIt is a rate ratio, not a model of the surface: it holds the body still, leaves the other wheel on the ground and ignores the tyre, as the ride Hz does, and says nothing about grip. Read r as a budget for compliance, not a prediction of how a road will feel. In Horizon and Motorsport a 1-click bar can already be stiffer than a small cap; the line and a warning then say FLOOR.\n\n[PRO] Under MECH or CO-SOLVE the cap is a ceiling: a Mech Balance Target does not grow the bars past it, as it grows AUTO's. When the cap stops the target, the warning names the 1-WHEEL % that would reach it.",see:['stiffness-mode','arb','arb-share','balance-mode']},
     {id:'balance-mode',term:'Balance Mode',tier:'intermediate',def:"Balance Mode sets how the anti-roll bar stiffness from Stiffness Mode is split front to rear — the lever that moves handling balance most directly. WEIGHT follows the car's weight distribution. NEUTRAL works from the springs instead: CANCEL solves the bars to cancel the springs' effect on the balance bar, EQUAL ROLL splits them in the springs' own proportion. ARB Bias then nudges either split. Balance Mode is hidden while Stiffness Mode is MAN, since MAN sets both bars directly.\n\n[PRO] CHASSIS is WEIGHT anchored on the car's natural mech balance instead of raw weight %. MECH solves the bar split alone to hit the Mech Balance Target; CO-SOLVE moves rear spring Hz and the bar split together toward it and hides RIDE BALANCE, since it solves rear Hz itself. MECH and CO-SOLVE set the split themselves, so ARB Bias is not shown. A target the car cannot reach within the game's limits is flagged.",see:['bal-weight','bal-neutral','bal-chassis','bal-mech','bal-cosolve','arb-bias']},
@@ -13264,7 +13281,8 @@ function App(){
   const arbView=(()=>{
     const man=physics.arbMode==='man',bal=physics.arbBalMode;
     const target=feEffective.arbBalTarget,opp=physics.arbSplitOpposite?' OPP':'';
-    const autoOfs=Math.round(physics.arbAutoOffset??0),autoTxt=autoOfs?` ${autoOfs>0?'+':''}${autoOfs}%`:'';
+    // The offset as the AUTO Offset slider shows it: negated, + = more bar.
+    const autoOfs=-Math.round(physics.arbAutoOffset??0)||0,autoTxt=autoOfs?` ${autoOfs>0?'+':''}${autoOfs}%`:'';
     const stiff={auto:`AUTO${autoTxt}`,basic:`BASIC ${Math.round(physics.arbBasicMan)}%`,roll:`ROLL ${tune.rollTarget.toFixed(2)}°`,
       share:`SHARE ${Math.round(physics.arbShareMan)}%`,wheel:`1-WHEEL ${+physics.arbWheelMan.toFixed(1)}%`,man:'MAN'}[physics.arbMode]??'AUTO';
     const balName=man?null:{weight:`WEIGHT${opp}`,chassis:`CHASSIS${opp}`,
@@ -15830,8 +15848,8 @@ function App(){
               const setOfs=v=>setDr(p=>({...p,[alignOfsKey(k)]:Math.max(-r,Math.min(r,alignRound(v)))}));
               const lo=Math.max(ALIGN_GAME[k][0],Math.min(g(base-r),g(base+r))),hi=Math.min(ALIGN_GAME[k][1],Math.max(g(base-r),g(base+r)));
               return(<Hide key={k} id={hid}><div style={{marginBottom:8}}>
-                {/* flip (the toe rows): drawn mirrored, so the looser end is on the right as on every
-                    balance slider. Only the drawing flips; the stored offset (+ = toe-in), the box
+                {/* flip (Camber F and the toe rows): drawn mirrored, so the looser end is on the right
+                    as on every balance slider. Only the drawing flips; the stored offset, the box
                     and its typed value are as before. */}
                 <FeelSlider label={label} value={flip?-ofs:ofs} onChange={v=>setOfs(flip?-v:v)} min={-r} max={r} step={0.1}
                   leftLabel={left} rightLabel={right}
@@ -15892,10 +15910,12 @@ function App(){
                   }}>MAN</button>
               </OptionSeg>
             </div></Hide>
+            {/* AUTO Offset is shown negated, as Damping Bias is: stored negative is less roll and more
+                bar, so the slider and its box read + = more bar, the stiffer end on the right. */}
             {arbMode==='auto'&&
-              <Hide id="arb.auto"><Field label="AUTO Offset" value={fe.arbAutoOffset??0} onChange={pFe('arbAutoOffset')}
-                min={AUTO_OFFSET_MIN} max={AUTO_OFFSET_MAX} step={1} unit="%"
-                hint="Moves AUTO's roll target, the chassis's natural roll (equal 2.5 Hz springs, no bars) blended half-and-half with your springs' own. Negative = less roll, more bar; positive = more roll, less bar. Stiffer springs get softer bars either way." hintTerm="auto-offset"/>
+              <Hide id="arb.auto"><Field label="AUTO Offset" value={-(fe.arbAutoOffset??0)||0} onChange={v=>pFe('arbAutoOffset')(-v||0)}
+                min={-AUTO_OFFSET_MAX} max={-AUTO_OFFSET_MIN} step={1} unit="%"
+                hint="Moves AUTO's roll target, the chassis's natural roll (equal 2.5 Hz springs, no bars) blended half-and-half with your springs' own. Right (+) = less roll, more bar; left (−) = more roll, less bar. Stiffer springs get softer bars either way." hintTerm="auto-offset"/>
                 {(()=>{
                   // AUTO's own target (its budget before any Balance Target growth) beside the chassis's natural.
                   const rm=rollMomentOf(ch),deg=180/Math.PI,rsSp=tune.rsSpF+tune.rsSpR;
@@ -16432,9 +16452,11 @@ function App(){
             </>}
             {dampCharMode==='settle'
               ? <Hide id="dampers.settle"><FeelSlider label="Settle Target" value={fe.settleTarget??0.80}
-                  onChange={pFe('settleTarget')} min={0.10} max={1.50} step={0.01}
-                  leftLabel="0.10s" rightLabel="1.50s"
-                  hint="Target settle time after a bump; the app back-solves the rebound ζ that hits it. Lower = tighter, more controlled. Higher = softer, more comfortable. Damping Bias skews the F/R timing."
+                  // Drawn mirrored (flip): a shorter settle is more damping, so the firm end is on
+                  // the right, as on every stiffness slider. The box keeps the time in seconds.
+                  onChange={pFe('settleTarget')} min={0.10} max={1.50} step={0.01} flip
+                  leftLabel="1.50s" rightLabel="0.10s"
+                  hint="Target settle time after a bump; the app back-solves the rebound ζ that hits it. Right = shorter, tighter and more controlled. Left = longer, softer and more comfortable. Damping Bias skews the F/R timing."
                   bands={SETTLE_ZONES}
                   box={{unit:'s'}}
                   readout={`→ F ${Math.round(tune.zetaF??physics.zetaF)}% R ${Math.round(tune.zetaR??physics.zetaR)}%`} hintTerm="settle-time"/></Hide>
@@ -16774,9 +16796,11 @@ function App(){
               {entrySolve?.clamped&&<div style={{fontSize:11,color:C_WARN,lineHeight:1.5,marginBottom:6}}>
                 {`Out of reach: brake bias stops at ${entrySolve.clamped==='rear'?BRAKE_BIAS_MIN:BRAKE_BIAS_MAX}%. Move Entry vs MID toward ${entrySolve.clamped==='rear'?'0 or below':'0 or above'}, or use the off-throttle diff for the rest.`}
               </div>}
+              {/* Drawn mirrored (flip): more decel moves GRIP forward, a steadier entry, so the
+                  understeer end is on the left as on every balance slider. The box keeps g. */}
               {brakeGrip&&<Hide id="brakes.decel"><Field label="Decel" value={dr.brakeDecel??DEF_DR.brakeDecel} onChange={pDr('brakeDecel')}
-                min={0.3} max={1.5} step={0.05} unit="g" refs={[{value:1.0,label:'THRESHOLD'}]}
-                hint="How hard GRIP assumes you brake. More decel moves more load forward, so GRIP moves forward: about 1.0 g for threshold braking, less for a lighter trail-brake." hintTerm="brake-balance"/></Hide>}
+                min={0.3} max={1.5} step={0.05} unit="g" refs={[{value:1.0,label:'THRESHOLD'}]} flip
+                hint="How hard GRIP assumes you brake. More decel moves more load forward, so GRIP moves forward: about 1.0 g for threshold braking, less for a lighter trail-brake. Left = more decel, a steadier entry; right = less, a looser one." hintTerm="brake-balance"/></Hide>}
               <Hide id="brakes.refLine"><div style={{fontSize:11,color:T_MUTED,marginBottom:6}}>
                 REC {recBrakeBias}% · GRIP {gripBrakeBias}% at {(dr.brakeDecel??DEF_DR.brakeDecel).toFixed(2)} g
               </div></Hide>
