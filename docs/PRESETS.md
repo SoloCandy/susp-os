@@ -34,12 +34,12 @@ would ride along in every export and multiply on every restore.
 
 **The same tune in every tier.** Every preset uses ARB AUTO with an AUTO Offset, WEIGHT bar
 balance (`arbBalMode:'weight'`), MULTIPLIER rear Hz, CHARACTER damping (`dampCharMode:'zeta'`) and
-STANDARD damping balance. Those are the modes **Beginner's `loadPreset`** forces — Beginner doesn't
+STANDARD damping balance. Those are the modes **Beginner locks** (`BEG_LOCK`) — Beginner doesn't
 expose the mode toggles, its Balance slider's mechanism assumes WEIGHT (see the Balance row in
-[SLIDERS.md](SLIDERS.md)), and its Character slider only understands the rebound-ζ / bump-ratio
-model — so loading a preset in Beginner changes nothing except **Damping Bias**, which Beginner
-still sets to 0 (and `bumpBalMode:'same'`, `bumpDampingBias:0`, which no preset changes). Whether
-Beginner should keep zeroing Damping Bias is the Beginner revamp's call. Until the rebuild,
+[SLIDERS.md](SLIDERS.md)), and its Damping slider writes rebound ζ under CHARACTER — so loading a
+preset in Beginner changes nothing except **Damping Bias**, which the lock still sets to 0 (and
+`bumpBalMode:'same'`, `bumpDampingBias:0`, which no preset changes). Beginner's USE ALL loads the
+build's preset (`BUILD_PRESET_MAP`), and the ★ on each FEEL slider is that preset's value. Until the rebuild,
 four of the six presets used another ARB mode (ROLL or SHARE) and lost it in Beginner.
 
 The AUTO Offset matters for the stiff builds. AUTO sizes the bars from the springs' natural roll

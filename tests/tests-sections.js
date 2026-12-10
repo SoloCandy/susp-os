@@ -403,7 +403,7 @@ t('step titles are unique within each guide', () => {
 // The guide revamp merged or retired these _v1 steps (PRO's Alignment Mode had moved to INT before).
 t('the _v1 titles no longer in their guide are the retired ones', () => {
   eq(Object.entries(TUT_V1_TITLES).flatMap(([m, ts]) => ts.filter(x => !TUTORIALS[m].some(s => s.title === x))
-    .map(x => `${m}: ${x}`)), ['beginner: Output Toolbar', 'intermediate: Chassis', 'intermediate: Build Type',
+    .map(x => `${m}: ${x}`)), ['beginner: Ride Stiffness', 'beginner: Character', 'beginner: Output Toolbar', 'intermediate: Chassis', 'intermediate: Build Type',
     'intermediate: Diff Type', 'intermediate: Corner Exit & Entry', 'intermediate: VISUALS Card',
     'intermediate: Reading the Results', 'intermediate: Output Toolbar', 'intermediate: Garage',
     'intermediate: Organizing & Searching', 'intermediate: Sharing & Backup', 'pro: Calibrating Natural Balance',

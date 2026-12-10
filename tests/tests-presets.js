@@ -53,7 +53,7 @@ const constLine = name => {
 const M = new Function(
   sliceFrom('const DEF_CH=', 'const BRAKE_BIAS_SCALE=') + '\n' +
   sliceFrom('const PRESET_SAVES=', '// Vehicle DNA factory archetypes') +
-  'return {DEF_FE,DEF_DR,PRESET_SAVES,LEGACY_PRESET_SAVES_V9,PRESET_DESC,BUILD_PRESET_MAP,presetExitOf};')();
+  'return {DEF_FE,DEF_DR,PRESET_SAVES,LEGACY_PRESET_SAVES_V9,PRESET_DESC,BUILD_PRESET_MAP,presetExitOf,BEG_LOCK};')();
 const T = new Function(
   sliceFrom('const BUILD_TYPICAL={', '// ── Vehicle DNA') +
   'return {BUILD_TYPICAL,typicalOf};')();
@@ -70,11 +70,13 @@ const exitLines = ['const exitV=', 'const presetDr='].map(k => {
   return m[0];
 });
 const presetDrOf = new Function('s', 'ch', 'presetExitOf', `${exitLines.join('\n')}\nreturn presetDr;`);
+// The INT/PRO EXIT slider: the typicalBand('diffExit') call whose slider writes the value inline.
 const exitSliderExpr = (() => {
-  const at = SRC.indexOf("typicalBand('diffExit')");
-  const m = /value=\{(ch\.layout==='FWD'\?[^\n]*?)\}\s/.exec(SRC.slice(SRC.lastIndexOf('<FeelSlider', at), at));
-  if (!m) throw new Error('cannot find the EXIT slider value');
-  return new Function('ch', 'dr', `return (${m[1]});`);
+  for (const m0 of SRC.matchAll(/typicalBand\('diffExit'\)/g)) {
+    const m = /value=\{(ch\.layout==='FWD'\?[^\n]*?)\}\s/.exec(SRC.slice(SRC.lastIndexOf('<FeelSlider', m0.index), m0.index));
+    if (m) return new Function('ch', 'dr', `return (${m[1]});`);
+  }
+  throw new Error('cannot find the EXIT slider value');
 })();
 
 // Each TYPICAL row a preset sets, read as its slider draws it (bands are in drawn units, except
@@ -94,9 +96,9 @@ const READ = {
   diffEntry:     (p) => -(p.dr.diffBiasEntry ?? 0),
   diffFrontExit: (p, layout) => layout === 'AWD' ? -(p.dr.diffFrontExitBias ?? 0) : null,
 };
-// The modes Beginner's loadPreset forces (except dampingBias, which it zeroes).
-const BEG_FORCED = { arbBalMode: 'weight', rearHzMode: 'multiplier', dampCharMode: 'zeta',
-  dampBalMode: 'standard', bumpBalMode: 'same', bumpDampingBias: 0, arbMode: 'auto' };
+// The modes Beginner's loadPreset forces: its lock (BEG_LOCK) and ARB AUTO, all but dampingBias,
+// which it zeroes. tests-beginner.js checks loadPreset spreads exactly this.
+const BEG_FORCED = (({ dampingBias, ...rest }) => ({ ...rest, arbMode: 'auto' }))(M.BEG_LOCK);
 // Fields only a mode no preset uses reads; a preset leaves them at the default.
 const OFF_MODE_FE = ['arbTargetRollMan', 'arbShareMan', 'arbBasicMan', 'arbWheelMan', 'arbManF',
   'arbManR', 'settleTarget', 'bumpZeta', 'landingPct', 'rearHzMan'];
@@ -168,15 +170,6 @@ check('every preset already uses the modes Beginner\'s loadPreset forces', () =>
   for (const i of SLOTS) for (const [k, v] of Object.entries(BEG_FORCED))
     if (M.PRESET_SAVES[i].fe[k] !== v) bad.push(`${M.PRESET_SAVES[i].name}.${k}=${M.PRESET_SAVES[i].fe[k]}`);
   return bad.length === 0 || bad.join(', ');
-});
-
-check('BEG_FORCED matches what loadPreset\'s Beginner branch writes', () => {
-  const beg = loadBody.slice(loadBody.indexOf("if(uiMode==='beginner'){"), loadBody.indexOf('const exitV='));
-  const wrote = Object.fromEntries([...beg.matchAll(/adjustedFe\.(\w+)=([^;]+);/g)]
-    .map(m => [m[1], new Function(`return ${m[2]}`)()]));
-  delete wrote.dampingBias; // the one field Beginner still changes (docs/PRESETS.md)
-  const a = JSON.stringify(Object.entries(wrote).sort()), e = JSON.stringify(Object.entries(BEG_FORCED).sort());
-  return a === e || `loadPreset writes ${a}`;
 });
 
 // ── no inert values ──────────────────────────────────────────────────────────

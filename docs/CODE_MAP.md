@@ -99,7 +99,9 @@ The source runs top to bottom in this order:
 2. **Pure physics** — no React, no state, safe to lift out (see below). It ends
    with the Vehicle DNA core under its own `── Vehicle DNA ──` banner.
 3. **Defaults and presets** — `DEF_CH`, `DEF_FE`, `DEF_DR` (alignment included), `migrateLegacyAl`,
-   `PRESET_SAVES`, `LEGACY_PRESET_SAVES_V9`, `PRESET_DESC`, `presetExitOf`, `BUILD_PRESET_MAP`, `DNA_ARCHETYPES`.
+   `PRESET_SAVES`, `LEGACY_PRESET_SAVES_V9`, `PRESET_DESC`, `presetExitOf`, `BUILD_PRESET_MAP`, then the
+   Beginner panel's mappings (`buildPresetOf`, `begDampV`/`begDampZ`, `begBalMult`, `BEG_LOCK`,
+   `begLockChanges`), then `DNA_ARCHETYPES`.
 4. **Persistence primitives** — `mergeDefaults`, `usePersist`, then `GITHUB_MARK`, `LIVE_URL`,
    `DOWNLOAD_URL`, `appSourceOf` and `useDeployCheck` under a `── Deploy check ──`
    banner, then the undo / redo core
@@ -428,7 +430,7 @@ untagged paragraphs must hold for the entry's own tier, and anything higher goes
 ## Sidebar zones and tier gating
 
 Every spotlightable region carries an `id="zone-…"`, used by the tutorial
-system for focus/dimming. There are 22 in the source; which exist in the DOM
+system for focus/dimming. There are 23 in the source; which exist in the DOM
 depends on the tier.
 
 - **All tiers**: `zone-garage` — the right-side GARAGE drawer (on a phone, the GARAGE view). It is *not* part
@@ -439,9 +441,18 @@ depends on the tier.
   ↩ ↪ ⋯, with SHARE inside ⋯ too. Exactly one of the two renders (`isMobile`), so the id and the
   `tb.*` spot ids serve both, and every guide step that focuses `toolbar` works at either width.
   `actMenuForced` opens ⋯ for a step that spotlights something inside it.
-- **BEG** renders its own flat panel: `zone-layout-build`, `zone-build-type`,
-  `zone-weight`, `zone-ride-stiffness`, `zone-balance`, `zone-character`, plus
-  `zone-output` and `zone-balance-bar`. No `Sec` sections at all, and no VISUALS.
+- **BEG** renders its own panel in three headed groups (1 · YOUR CAR, 2 · WHAT IT'S FOR,
+  3 · FEEL): `zone-layout-build` (Layout only, despite the name), `zone-weight`,
+  `zone-build-type` (Build and USE ALL), `zone-ride-stiffness` (Stiffness), `zone-balance`
+  (Balance and its Balance Mode), `zone-character` (the Damping slider, which replaced
+  Character; the id stayed so tutorials and layouts keep finding it), `zone-throttle`, plus
+  `zone-output` and `zone-balance-bar`. No `Sec` sections at all, and no VISUALS. The panel's
+  sliders are thin mappings onto stored fields (Balance through `begBalMult`, Damping through
+  `begDampZ`, Throttle the EXIT field with EXIT's FWD flip), so Beginner stores nothing of its own
+  and a tune moves between tiers unchanged. Its modes are one table, `BEG_LOCK`, spread by the tier
+  effect, by `loadPreset`'s Beginner branch and by `switchTier`, which writes it inside an undo step
+  when entering Beginner changes anything (`begNote` says what). Throttle's MANUAL lock and its
+  "Diff set by hand in Pro." line are a guard: the tier effect clears `diffManual` below PRO.
 - **INT** switches to the sectioned sidebar: `zone-mine` (MY CONTROLS, only while the layout pins
   something; never during a guide), `zone-chassis`, `zone-build`,
   `zone-brakes`, `zone-alignment`, `zone-drivetrain`, `zone-arb`, `zone-feel`, `zone-damping`,
@@ -1333,6 +1344,13 @@ locks, off-mode ARB or Settle numbers, or RWD DRIFT EXIT; the EXIT slider readin
 EXIT after `loadPreset`'s conversion on every layout; and the `suspos_saves_v9` migration comparing
 with a fingerprinted `LEGACY_PRESET_SAVES_V9`. What a loaded preset feels like still needs the game.
 
+**`tests-beginner.js` reads `index.html` the same way** and covers the Beginner panel's mappings:
+Balance's spring ratio (`begBalMult`) the same at a position by any path and restored at centre;
+Damping's reach holding every Rebound ζ band and preset, with each ★ landing on its own ζ; Throttle
+reading and writing EXIT as the EXIT slider does on every layout; `BEG_LOCK` used by the tier
+effect, `loadPreset` and the switch into Beginner; and the panel's zone ids. It reads the JSX as
+text for the last three, so it proves the wiring, not what the panel looks like.
+
 **`tests-dna.js` reads `index.html` the same way**, for the same reason: the DNA
 compiler drives the real solver, so only the real solver can test it. Where it can, it
 checks DNA against the app's own flags (`shareClamped`, `mechBalClamped`,
@@ -1384,3 +1402,5 @@ non-trivial edit:
    range, its `value` expression, its mode), `typicalBand`, or `SliderTrack`'s `typical`.
 16. `node tests/tests-presets.js` after touching `PRESET_SAVES`, `loadPreset`, `BUILD_TYPICAL`, or
    `BUILD_PRESET_MAP`. Never change `LEGACY_PRESET_SAVES_V9`.
+17. `node tests/tests-beginner.js` after touching the Beginner panel, its mappings (`begBalMult`,
+   `begDampV`/`begDampZ`), `BEG_LOCK`, `switchTier`, or the EXIT slider.
