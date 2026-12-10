@@ -45,15 +45,16 @@ math before.
 
 ## Mode guide (BEG / INT / PRO)
 
-The selectors `MODE_GUIDE` covers carry, instead of a mode intent line, the picked option's line
-(same place and style), and a `COMPARE ▸` toggle under it that opens inline and stays open until
-closed. It holds WHAT THIS DECIDES, PICK THIS FIRST (why the mode comes before the slider under
-it), a side-by-side table, and one block per option: Pick this if, Feels like, Typical use, Don't
-use when, and Watch out where there is one. It lists only the options the selector offers in this
-tier and game; the selected one reads `· selected`, the default `(default)`, a PRO-only one
-`(PRO)`. In INT, Balance Mode's ends with the line naming what PRO adds. The layout's MODE NOTES
-switch hides line and toggle alike. Written a section at a time: so far Build Type and the
-ANTI-ROLL BARS selectors; the others keep their [intent line](#mode-intent-lines-int--pro).
+Under every mode selector, one muted line for the choice picked says what that mode is *for* (the
+ⓘ beside the label keeps how it works), and a `COMPARE ▸` toggle under it opens inline and stays
+open until closed. It holds WHAT THIS DECIDES, PICK THIS FIRST (why the mode comes before the slider
+under it), a side-by-side table, and one block per option: Pick this if, Feels like, Typical use,
+Don't use when, and Watch out where there is one. It lists only the options the selector offers in
+this tier and game; the selected one reads `· selected`, the default `(default)`, a PRO-only one
+`(PRO)`. In INT, a selector with a PRO-only choice ends with a line naming what PRO adds. `OptionSeg`
+draws line and toggle (`GuideLine`) from `MODE_GUIDE`, keyed by the control's layout id; the
+layout's MODE NOTES switch hides them all (see the Layout panel below). Chassis Layout (FWD / RWD /
+AWD) is the one selector without them.
 
 Balance Mode's line follows the Split Direction or Neutral Method under it: WEIGHT · SAME or
 WEIGHT · OPPOSITE, NEUTRAL · CANCEL or NEUTRAL · EQUAL ROLL. The tables are plain markdown tables, not quotes (a quote must match
@@ -709,122 +710,1516 @@ Don't use when:
 
 > you don't like the springs' balance (this keeps it exactly), or you want the bars to change the handling.
 
-## Mode intent lines (INT / PRO)
+### CHASSIS → CG Height Source
 
-Under each of these selectors, one muted line for the choice picked says what that mode is *for*;
-the ⓘ beside the label keeps how it works. `OptionSeg` draws it from `MODE_INTENT`, keyed by the
-control's layout id, and a layout's MODE NOTES switch turns them all off (see the Layout panel
-below). A choice offered only in PRO, or only in Forza, has its line only where it is offered.
+`chassis.cgSource`. The line under the selector, for the option picked:
 
-**CHASSIS → CG Height Source** — RIDE HEIGHT, MANUAL:
+RIDE HEIGHT (default):
 
 > The default: CG height estimated from your ride heights and tyre size.
 
+MANUAL:
+
 > For a measured CG height (the BeamNG helper's, or your own): type it in. Ride heights still count.
 
-**ALIGNMENT → Alignment Mode** — AUTO, MANUAL:
+COMPARE ▸ opens, under WHAT THIS DECIDES:
 
-> The usual choice: an alignment recommended for your build, then the sliders below shift it by feel.
+> Where the centre-of-gravity height comes from. CG height sets how much weight moves under braking, power and cornering, so it feeds the brake recommendation, the body roll and the bars sized from it.
 
-> For an alignment you already have, such as one in the game: type the exact values.
+Under PICK THIS FIRST:
 
-**BRAKES → Brakes** — RACE, STOCK (the toggle shows in every game, so the STOCK line is game-neutral):
+> The estimate follows the ride heights, so lowering the car lowers the CG and everything that reads it. A typed CG stays put. Pick the source you trust more; the ride heights count either way.
 
-> The usual choice: brake balance is adjustable, so it's set here and counts in the handling balance.
+The table (rows for the options the selector offers):
 
-> When the car has no brake balance to set (in Forza, no race brakes): the brakes are left out.
+| Source | CG height | Lower the car and | Best when |
+|---|---|---|---|
+| RIDE HEIGHT | estimated from ride heights and tyres | the CG drops with it | there is no measured figure |
+| MANUAL | typed, or the BeamNG helper's | the CG stays | you have a measured CG |
 
-**BRAKES → Centre** (PRO) — REC, GRIP, ENTRY:
+**RIDE HEIGHT** in COMPARE:
 
-> The safe default: the recommended bias for your build, then Brake Bias shifts it by feel.
+Pick this if:
 
-> The most stopping power in a straight line: both axles reach their limit together at your Decel.
+> you have no measured CG and both ride heights are entered.
 
-> Tuned for turn-in balance: set how loose trail braking should feel against mid-corner, and the bias is solved.
+Feels like:
 
-**ANTI-ROLL BARS → Stiffness Mode, Balance Mode, Split Direction, Neutral Method**: covered by the
-[mode guide](#mode-guide-beg--int--pro) above, whose line replaces the intent line.
+> the CG moves with the car. Lower it and weight transfer falls: the recommended brake bias moves back and the car rolls less, so the bars sized from the roll follow. It is a rough estimate, since engine position and body height aren't inputs, but it beats a guess.
 
-**ANTI-ROLL BARS → Spring Share** (PRO, CO-SOLVE) — AUTO on, AUTO off. Not an `OptionSeg` (an AUTO
-button over a slider), so the line is drawn by hand under the slider, from `SPRING_SHARE_INTENT`; it
-stays at full strength while AUTO dims the slider, and follows the same MODE NOTES switch:
+Typical use:
 
-> The usual choice: the share is picked so springs and bars end equally close to their limits.
+> every Forza car, and BeamNG cars without a measurement.
 
-> To lean on one side: more of the correction from the springs (right) or the bars (left).
+Don't use when:
 
-**RIDE → Stiffness** — HZ, BOTTOM G's:
+> you have a measured CG (MANUAL), or no ride heights entered (it is greyed until they are).
 
-> The usual choice: set how stiff the springs are, as ride frequency.
+**MANUAL** in COMPARE:
 
-> For cars that hit the ground: set how hard a landing the springs take before bottoming.
+Pick this if:
 
-**RIDE → Ride Balance** — MULTIPLIER, MECH (PRO), FLAT RIDE, INDEPENDENT, SHARED:
+> you have a measured CG height, from the BeamNG helper or your own.
 
-> The default: the other axle keeps a fixed ratio to this one.
+Feels like:
+
+> the CG you type stays put while the ride heights change, so lowering the car no longer moves the brakes or the bars through the CG. The ride heights still set the travel BOTTOM G's and LANDING read.
+
+Typical use:
+
+> BeamNG cars measured with the helper; race cars with a published CG figure.
+
+Don't use when:
+
+> you would be guessing the figure: the estimate from ride heights is better than a guess.
+
+### RIDE → Ride Ref.
+
+`ride.ref`. The line under the selector, for the option picked:
+
+FRONT (default):
+
+> The usual choice: the slider sets the front, and RIDE BALANCE derives the rear from it.
+
+SHARED:
+
+> To set overall stiffness and the front/rear split as two dials: the slider sets the average of both.
+
+REAR:
+
+> When the rear matters most: the slider sets the rear, and RIDE BALANCE derives the front from it.
+
+COMPARE ▸ opens, under WHAT THIS DECIDES:
+
+> Which axle the stiffness slider sets; RIDE BALANCE derives the other. Switching never moves the springs: both axles stay where they are and only the axle the slider follows changes. It also picks the axle the damping is anchored on.
+
+Under PICK THIS FIRST:
+
+> Pick the end whose feel you are tuning. When the slider moves, the reference axle goes exactly where you put it and the other follows by rule. If you keep re-setting RIDE BALANCE to hold one axle in place while the other moves, that axle should be the reference.
+
+The table (rows for the options the selector offers):
+
+| Ref. | The slider sets | Damping anchored on | Best when |
+|---|---|---|---|
+| FRONT | front Hz | the front | the front sets the feel: most cars |
+| SHARED | the average of both | both, balanced about it | overall stiffness and split as two dials |
+| REAR | rear Hz | the rear | the rear is the end that matters |
+
+**FRONT** in COMPARE:
+
+Pick this if:
+
+> you tune by how the front feels: turn-in, steering weight, how the nose rides bumps.
+
+Feels like:
+
+> the slider changes front stiffness exactly and the rear follows at the ratio RIDE BALANCE holds, so the whole car firms up or softens without the balance moving. The front is what you feel through the steering, which makes it the easiest end to judge from the seat.
+
+Typical use:
+
+> most builds: road and circuit cars, front-engined cars, a first tune.
+
+Don't use when:
+
+> the rear is what you are fitting the car around, such as a drag car's squat on launch or a rear-engined car whose rear spring sets the ride (REAR).
+
+**SHARED** in COMPARE:
+
+Pick this if:
+
+> you want one dial for how stiff the whole car is and another for how that stiffness is split.
+
+Feels like:
+
+> the slider firms or softens both ends together about their average, and RIDE BALANCE's ratio moves stiffness from one end to the other without changing the average. Neither end stays put when the slider moves, so the steering feel changes with it. Damping balances about both axles instead of anchoring on one.
+
+Typical use:
+
+> comparing setups at the same overall stiffness; BOTTOM G's tunes where both axles should bottom out together (it unlocks RIDE BALANCE SHARED).
+
+Don't use when:
+
+> you want one end held exactly while you tune the other, or RIDE BALANCE INDEPENDENT, which SHARED doesn't offer.
+
+**REAR** in COMPARE:
+
+Pick this if:
+
+> the rear axle is what you are fitting the car around.
+
+Feels like:
+
+> the rear spring goes exactly where you put it and the front follows. A front multiplier of ÷1.20 keeps the front at 83% of the rear however stiff the rear gets. Damping anchors on the rear too, so SETTLE TIME holds the rear's settle time.
+
+Typical use:
+
+> DRAG builds, where the rear's squat on launch is the tune; rear-engined cars whose rear spring sets the ride.
+
+Don't use when:
+
+> you judge the car through the steering, or it is a first tune (FRONT is easier to read).
+
+### RIDE → Stiffness
+
+`ride.stiffMode`. The line under the selector, for the option picked:
+
+HZ (default):
+
+> The usual choice: set how stiff the springs are, as ride frequency. The bands read SOFT to RACE.
+
+BOTTOMG:
+
+> For cars that hit the ground: set how hard a hit the springs take before bottoming, and the Hz is solved.
+
+COMPARE ▸ opens, under WHAT THIS DECIDES:
+
+> What the stiffness slider is measured in. HZ sets the springs as a ride frequency. BOTTOM G's sets the load, in g, at which the reference axle runs out of travel, and works the Hz out from its ride height.
+
+Under PICK THIS FIRST:
+
+> On any one car the two give the same springs; they part when the ride height changes. Under HZ, lowering the car keeps the springs and it bottoms out sooner. Under BOTTOM G's, lowering the car stiffens the springs so it still bottoms at the same load. Pick what you want held, then set the slider.
+
+The table (rows for the options the selector offers):
+
+| Mode | You set | Lower the car and | Best when |
+|---|---|---|---|
+| HZ | spring frequency, in Hz | the springs stay; it bottoms sooner | smooth roads and circuits |
+| BOTTOMG | the load that bottoms the reference axle | the springs stiffen to hold that load | jumps, rough ground, cars that scrape |
+
+**HZ** in COMPARE:
+
+Pick this if:
+
+> the car rarely runs out of travel, or no ride heights are entered.
+
+Feels like:
+
+> the springs keep their rate whatever else changes. Higher Hz answers the steering sooner and pitches less under braking, and rides bumps harder; lower is softer over bumps and slower to settle into a corner. Lowering the car on the same Hz leaves less travel, so a big hit can reach the bump stops.
+
+Typical use:
+
+> STREET, TRACK and RACE builds; every tune before ride heights are entered.
+
+Don't use when:
+
+> the car bottoms out on landings or bumps and you keep adding Hz to stop it: BOTTOM G's sizes the springs for that directly.
+
+**BOTTOMG** in COMPARE:
+
+Pick this if:
+
+> the car lands jumps, crosses rough ground or runs low enough to scrape, and ride heights are entered in CHASSIS.
+
+Feels like:
+
+> the springs are sized for travel rather than feel. A higher g stiffens them, so the car takes a harder hit before the bump stops; a lower g softens them and lets the car use all its travel. Change the ride height and the springs re-solve to bottom at the same load. The slider keeps the SOFT to RACE bands, carried into g.
+
+Typical use:
+
+> RALLY and OFFROAD builds, trucks and buggies, lowered cars that scrape.
+
+Don't use when:
+
+> no ride heights entered (it is greyed until they are), or a smooth circuit, where how the springs feel matters more than the travel they leave.
+
+### RIDE → Ride Balance
+
+`ride.hzMode`. MECH is PRO-only and hidden under NEUTRAL CANCEL; INDEPENDENT is not offered under RIDE REF. SHARED; SHARED only with RIDE REF. SHARED and STIFFNESS BOTTOM G's. The line under the selector, for the option picked:
+
+MULTIPLIER (default):
+
+> The usual choice: the other axle keeps a fixed ratio to this one, so the balance holds as you change stiffness.
+
+MECH (PRO):
 
 > To hit the Mech Balance Target with the springs: the other axle's Hz is solved for it.
 
+FLAT RIDE:
+
 > For bumpy roads at speed: the rear runs a little stiffer so the car stays level instead of rocking.
+
+INDEPENDENT:
 
 > For a pair of frequencies you already know: set the other axle by hand.
 
+SHARED:
+
 > For rough ground: both axles solved to bottom out at the same g.
 
-**DAMPERS → Rebound Mode** — CHARACTER, SETTLE TIME:
+COMPARE ▸ opens, under WHAT THIS DECIDES:
 
-> The usual choice: set the damping feel directly.
+> How the other axle's spring frequency follows the one the stiffness slider sets. The front-to-rear spring ratio is one of the big balance levers: a stiffer rear rotates the car, a stiffer front steadies it.
+
+Under PICK THIS FIRST:
+
+> Each mode holds something different when the stiffness slider moves: MULTIPLIER a ratio, FLAT RIDE a level ride over bumps at speed, INDEPENDENT the other axle itself, SHARED the same bottom-out load at both ends. Pick what you want held; the slider under it is for the last few points. If you re-set the ratio every time you change stiffness, another mode holds what you want by itself.
+
+The table (rows for the options the selector offers):
+
+| Mode | The other axle | Balance | Best when |
+|---|---|---|---|
+| MULTIPLIER | a fixed ratio of the reference | set by the ratio | a first tune; balance by springs |
+| MECH | solved for the Mech Balance Target | the target, carried by the springs | a number to hit, bars capped |
+| FLAT RIDE | a little stiffer, timed to the wheelbase | a little toward oversteer | bumpy roads at speed |
+| INDEPENDENT | typed, free of the reference | whatever the pair gives | a known pair of frequencies |
+| SHARED | solved to bottom out at the same g | follows the ride heights | jumps and rough ground |
+
+**MULTIPLIER** in COMPARE:
+
+Pick this if:
+
+> you want the front-to-rear spring balance held while you change overall stiffness.
+
+Feels like:
+
+> above ×1.00 the rear is stiffer: the car turns in more eagerly and rotates more on a lift, and too much lets the rear step out over a mid-corner bump. Below ×1.00 the front is stiffer: steadier, with more push past the apex. ×1.20 is the default; MATCH (×1.00) is equal frequency.
+
+Typical use:
+
+> every build to start. Beginner always runs it, with Balance moving the ratio.
+
+Don't use when:
+
+> the springs are set for a level ride over bumps at speed (FLAT RIDE), or you are copying both frequencies from another tune (INDEPENDENT).
+
+**MECH** in COMPARE:
+
+Pick this if:
+
+> you have a Mech Balance number and want the springs, not the bars, to reach it.
+
+Feels like:
+
+> the balance lands on the target and the ride changes with it: a target looser than the car's natural balance stiffens the rear, which rides bumps harder and can lift the inside rear in tight corners. The bars stay where their own mode puts them.
+
+Typical use:
+
+> cars whose bars are capped (1-WHEEL %) or near their floor; calibrated TRACK and RACE cars.
+
+Don't use when:
+
+> the springs are tuned for ride; the target is far from natural (the other axle reaches the 0.8–5.5 Hz limit and reads CLAMPED); NEUTRAL CANCEL, which hides it.
+
+**FLAT RIDE** in COMPARE:
+
+Pick this if:
+
+> the car pitches nose to tail over bumps and dips at speed.
+
+Feels like:
+
+> the rear meets each bump a moment after the front; a slightly stiffer rear catches up, so both ends come back together and the body stays level instead of see-sawing. The stiffer rear rotates the car a little too. It does nothing for dive under braking or squat on power.
+
+Typical use:
+
+> STREET and RALLY on fast, bumpy roads; long-wheelbase cars. With TIME SYNC damping it gives the least pitch in the app.
+
+Don't use when:
+
+> smooth circuits, where balance matters more than ride; stiff or slow builds where the ratio passes ×1.25 (the app warns): raise Target Speed or lower stiffness rather than drop flat ride.
+
+**INDEPENDENT** in COMPARE:
+
+Pick this if:
+
+> you know both front and rear Hz, from another tune or a measurement.
+
+Feels like:
+
+> the other axle stays exactly where you type it. Move the stiffness slider and only the reference axle changes, so the balance shifts with every move: a stiffer front alone adds push, a stiffer rear alone adds rotation.
+
+Typical use:
+
+> copying a known tune's springs; testing one axle on its own.
+
+Don't use when:
+
+> you'll change overall stiffness again (each change moves the balance; MULTIPLIER holds it), or RIDE REF. SHARED, which doesn't offer it.
+
+**SHARED** in COMPARE:
+
+Pick this if:
+
+> both ends should take the same hit before bottoming, with RIDE REF. SHARED and STIFFNESS BOTTOM G's.
+
+Feels like:
+
+> each end is sized to its own ride height, so the end with more travel gets the softer spring and the car lands level: neither end reaches its stops before the other. The ratio follows the ride heights, not the balance, so the handling moves when they change.
+
+Typical use:
+
+> OFFROAD and RALLY trucks and buggies; any car that lands jumps.
+
+Don't use when:
+
+> tarmac, where the ratio should be set for balance, or no ride heights entered (it is greyed).
+
+In INT, where the PRO-only choices are missing, a last line:
+
+> PRO adds MECH: the other axle's Hz solved so the springs carry the Mech Balance Target.
+
+### DAMPERS → Rebound Mode
+
+`dampers.reboundMode`. The line under the selector, for the option picked:
+
+CHARACTER (default):
+
+> The usual choice: set the damping feel directly, as ζ. The bands on the slider name the feel.
+
+SETTLE TIME:
 
 > When timing matters: say how fast the car should settle after a bump, and the ζ is solved.
 
-**DAMPERS → Damping Balance Mode** — STANDARD, TIME SYNC, HYBRID, EQUAL FORCE (`DAMP_BAL_INTENT`,
-which Bump Balance shares for the same four):
+COMPARE ▸ opens, under WHAT THIS DECIDES:
+
+> How the rebound damping on the reference axle is set: as a damping ratio, ζ (CHARACTER), or as the time the car takes to settle after a bump (SETTLE TIME), with the ζ solved from it. Damping Balance Mode then splits it front to rear.
+
+Under PICK THIS FIRST:
+
+> On any one car the two give the same damping; they part when the springs change. CHARACTER holds the ζ, so stiffer springs settle faster. SETTLE TIME holds the time, so stiffer springs get less ζ. Pick what you want held, then set the slider.
+
+The table (rows for the options the selector offers):
+
+| Mode | You set | Stiffer springs and | Best when |
+|---|---|---|---|
+| CHARACTER | rebound ζ, in % | the car settles faster | tuning by feel; most builds |
+| SETTLE TIME | seconds to settle | the ζ drops to hold the time | one settle time kept across retunes |
+
+**CHARACTER** in COMPARE:
+
+Pick this if:
+
+> you tune by feel, or have a ζ from another tune or a preset.
+
+Feels like:
+
+> higher ζ holds the body tighter: the car settles sooner after a bump and takes its set at turn-in sooner, but rides harsher and can skip over rough patches. Lower ζ is softer: the body keeps moving after a bump and leans into a corner more slowly.
+
+Typical use:
+
+> every build to start; the ★ presets are set in ζ.
+
+Don't use when:
+
+> you want the car to settle in a set time whatever the springs do (SETTLE TIME).
+
+**SETTLE TIME** in COMPARE:
+
+Pick this if:
+
+> you think of damping as how soon the car is still again after a bump or a direction change.
+
+Feels like:
+
+> the reference axle settles in the time you set. Short, around 0.3 s, is planted: still again almost at once, on a firmer ride. Long, 1 s and more, is supple over rough surfaces but can leave the car still moving mid-corner. Change the springs and the ζ re-solves to keep the time.
+
+Typical use:
+
+> holding one settle time across cars or spring changes; with TIME SYNC, both axles settle together in the time you set.
+
+Don't use when:
+
+> you want past critical damping (the solve stops at 100% ζ); under STANDARD, HYBRID or EQUAL FORCE only the reference axle keeps the time.
+
+### DAMPERS → Damping Balance Mode
+
+`dampers.balMode`. The line under the selector, for the option picked:
+
+STANDARD (default):
 
 > The simple choice: the other axle swings a set percentage off the anchor with Damping Bias.
 
+TIME SYNC:
+
 > For an even settle: both axles finish settling at the same time, from their own Hz.
 
-> A middle ground between equal settle time and equal damping force.
+HYBRID:
+
+> A middle ground: each axle halfway between equal settle time and equal damping force.
+
+EQUAL FORCE:
 
 > When one end feels harsher: both axles push the same damping force, counting corner mass.
 
-**DAMPERS → Bump Mode** — BUMP RATIO, INDEPENDENT, LANDING:
+COMPARE ▸ opens, under WHAT THIS DECIDES:
+
+> How the rebound damping is split front to rear, from the ζ on the reference axle. The end that settles first takes its load sooner, so the split decides how the car takes turn-in and quick direction changes. It barely moves the mid-corner balance.
+
+Under PICK THIS FIRST:
+
+> Each mode makes something different equal between the axles: STANDARD the ζ, TIME SYNC the settle time, EQUAL FORCE the damping force, HYBRID halfway between the last two. When the springs or weights differ front to rear they land far apart, so pick what you want even first; Damping Bias is for the last few clicks.
+
+The table (rows for the options the selector offers):
+
+| Mode | Equal at 0 bias | Counts | Best when |
+|---|---|---|---|
+| STANDARD | rebound ζ | nothing else | a first tune; springs near equal |
+| TIME SYNC | settle time | spring frequency | even settling; with FLAT RIDE |
+| HYBRID | halfway between time and force | frequency and corner mass | neither extreme feels right |
+| EQUAL FORCE | damping force | frequency and corner mass | one end feels harsher |
+
+**STANDARD** in COMPARE:
+
+Pick this if:
+
+> the springs are close front to rear, or you want Damping Bias to read as a plain percentage.
+
+Feels like:
+
+> at 0 bias both axles run the same ζ. With a stiffer rear spring the rear then settles first, so it takes its load sooner at turn-in and the car rotates a little more readily; with a stiffer front, the reverse. Damping Bias raises or lowers the other axle by a set percentage.
+
+Typical use:
+
+> every build to start; the presets; Beginner, which always runs it.
+
+Don't use when:
+
+> the front and rear springs differ a lot and you want the ends to settle together (TIME SYNC).
+
+**TIME SYNC** in COMPARE:
+
+Pick this if:
+
+> you want both ends still again at the same moment after a bump or a direction change.
+
+Feels like:
+
+> the car comes back level as one piece: neither end finishes first, so a mid-corner bump doesn't start a rocking that shifts the balance. The stiffer axle gets less ζ. Corner mass is ignored, so a heavy end can still feel softer. Damping Bias makes one end settle faster, up to 2× at ±50.
+
+Typical use:
+
+> STREET and RALLY on bumpy roads; with FLAT RIDE, the least pitch in the app; SETTLE TIME, where it carries the time to both axles.
+
+Don't use when:
+
+> one end still feels harsher than the other (EQUAL FORCE), or the springs are near equal (it lands close to STANDARD).
+
+**HYBRID** in COMPARE:
+
+Pick this if:
+
+> TIME SYNC leaves one end harsh and EQUAL FORCE leaves the ends settling out of step.
+
+Feels like:
+
+> close to equal settle time and close to equal force, without exactly either. On a car with even weight and springs it barely differs from the other two; it matters when one end is both heavier and stiffer.
+
+Typical use:
+
+> front-engined cars with a stiffer rear spring; a step past TIME SYNC when it doesn't feel right.
+
+Don't use when:
+
+> you know whether time or force should be even (use that mode), or it is a first tune (STANDARD is easier to read).
+
+**EQUAL FORCE** in COMPARE:
+
+Pick this if:
+
+> one end crashes or skips over bumps while the other rides them.
+
+Feels like:
+
+> the damper force is matched end to end, counting the weight on each corner, so neither end thumps over a bump the other rides. The heavier end gets less ζ and settles a little later than the lighter one. Damping Bias shifts force toward one end, up to 2× at ±50.
+
+Typical use:
+
+> front- or rear-heavy cars; cars whose ends sit on very different springs.
+
+Don't use when:
+
+> the car is near 50/50 on near-equal springs (it lands close to STANDARD), or you want the ends to settle together (TIME SYNC).
+
+### DAMPERS → Bump Mode
+
+`dampers.bumpMode`. The line under the selector, for the option picked:
+
+BUMP RATIO (default):
 
 > The everyday choice: bump stays a set share of rebound, so retuning rebound carries bump along.
 
+INDEPENDENT:
+
 > For a bump the ratio cannot give, such as soft bump under firm rebound: set bump ζ yourself.
+
+LANDING:
 
 > For cars that leave the ground: bump sized to catch a fall you set. The ζ it needs is also a check on your springs.
 
-**DAMPERS → Bump Balance** — SAME, then the four above, then EQUAL CATCH (LANDING only):
+COMPARE ▸ opens, under WHAT THIS DECIDES:
+
+> How the bump (compression) damping is set: as a share of rebound, as its own ζ, or from a drop the car should catch without bottoming. Bump decides how the car takes kerbs, bumps and landings; rebound how it settles after.
+
+Under PICK THIS FIRST:
+
+> Each mode holds something different when the rest of the tune moves: BUMP RATIO keeps bump in step with rebound, INDEPENDENT keeps the bump you typed, LANDING keeps the drop the car catches. Pick what you want held first; the slider under it sets the level.
+
+The table (rows for the options the selector offers):
+
+| Mode | You set | Retune rebound and | Best when |
+|---|---|---|---|
+| BUMP RATIO | bump as a % of rebound | bump follows | most builds |
+| INDEPENDENT | bump ζ | bump stays | soft bump under firm rebound |
+| LANDING | a drop to catch, as % of ride height | bump stays; the springs move it | jumps and big hits |
+
+**BUMP RATIO** in COMPARE:
+
+Pick this if:
+
+> you tune rebound by feel and want bump to come with it.
+
+Feels like:
+
+> a higher ratio is firmer over kerbs and sharp bumps and takes its set sooner at turn-in, on a harsher ride; a lower one lets the wheels follow the road and soaks bumps up, but the body moves more first. Bump stays below rebound, as on most cars.
+
+Typical use:
+
+> every build to start; the presets.
+
+Don't use when:
+
+> you want soft bump under firm rebound, or bump above rebound (INDEPENDENT), or the job is catching landings (LANDING).
+
+**INDEPENDENT** in COMPARE:
+
+Pick this if:
+
+> you want bump and rebound set apart: soft bump under firm rebound, or the bump from another tune.
+
+Feels like:
+
+> bump stays where you put it while rebound moves. Soft bump under firm rebound lets the wheel rise over a bump easily and holds the body down as it returns: supple, but still tied down. Bump above rebound is a crossed tune, firm over kerbs and quick to spring back.
+
+Typical use:
+
+> rough roads and broken tarmac; copying a tune.
+
+Don't use when:
+
+> you'll keep changing rebound and want bump to follow (BUMP RATIO).
+
+**LANDING** in COMPARE:
+
+Pick this if:
+
+> the car lands jumps or takes big hits, and both ride heights are entered in CHASSIS.
+
+Feels like:
+
+> bump is the softest that catches the drop without bottoming, so the car is no firmer over small bumps than landings need. A bigger drop firms bump everywhere. Damping only goes so far: when even the most can't catch the drop the readout says ⚠ MAX, and the fix is stiffer springs or more ride height.
+
+Typical use:
+
+> RALLY, baja and trophy-truck builds; OFFROAD; any car that jumps.
+
+Don't use when:
+
+> tarmac, where bump is about kerbs and turn-in, not landings; no ride heights entered (it is greyed).
+
+### DAMPERS → Bump Balance
+
+`dampers.bumpBalMode`. EQUAL CATCH is offered only under BUMP MODE LANDING. The line under the selector, for the option picked:
+
+SAME (default):
 
 > The usual choice: bump splits the same way as rebound, with the same bias.
 
+STANDARD:
+
+> The simple choice for bump: the other axle's bump swings a set percentage off the anchor with Bump Bias.
+
+TIME SYNC:
+
+> For an even bump: both axles' bump settles in the same time, from their own Hz.
+
+HYBRID:
+
+> A middle ground for bump: each axle halfway between equal timing and equal force.
+
+EQUAL FORCE:
+
+> When one end kicks: both axles' bump pushes the same force, counting corner mass.
+
+EQUAL CATCH:
+
 > For jumps: each axle's bump is solved so both catch the same drop.
 
-**BALANCE → Balance Target** (PRO) — NATURAL, RANGE, GRIP, PHASE, MANUAL:
+COMPARE ▸ opens, under WHAT THIS DECIDES:
 
-> The simplest: a set offset from where this car naturally sits.
+> How the bump damping is split front to rear, apart from rebound. SAME splits it like rebound; the others give bump a mode and a Bump Bias of its own. The split decides which end soaks up a kerb or a landing and which end kicks.
 
-> The recommended start: the middle of the band for your layout and build.
+Under PICK THIS FIRST:
 
-> For a car neutral at the limit mid-corner: cancels the chassis's own lean.
+> Most cars want bump split like rebound, so SAME covers both strokes with one choice. Leave it only when bump has a different job, such as landing level after a jump, and use Bump Bias for the last few clicks.
 
-> For balance through the whole corner: entry, mid and exit spread evenly about neutral.
+The table (rows for the options the selector offers):
 
-> For a value you already have, such as from another tune: a raw Mech Balance figure.
+| Mode | Equal at 0 Bump Bias | Best when |
+|---|---|---|
+| SAME | whatever rebound's mode makes equal | one choice for both strokes |
+| STANDARD | bump ζ | a plain percentage for bump |
+| TIME SYNC | bump settle time | both ends rising over a bump together |
+| HYBRID | halfway between time and force | neither extreme feels right |
+| EQUAL FORCE | bump force | one end kicks over kerbs |
+| EQUAL CATCH | the drop each axle catches | landing level after jumps |
 
-**DRIVETRAIN → Differential Mode** (PRO) — AUTO, MANUAL:
+**SAME** in COMPARE:
+
+Pick this if:
+
+> you have no reason for bump and rebound to split differently.
+
+Feels like:
+
+> one choice covers both strokes: the end that settles first after a bump also takes the bump firmer. Damping Bias moves both together.
+
+Typical use:
+
+> every build to start.
+
+Don't use when:
+
+> a car that jumps and should land level (EQUAL CATCH, under LANDING), or one end kicks over kerbs while rebound feels right (EQUAL FORCE for bump).
+
+**STANDARD** in COMPARE:
+
+Pick this if:
+
+> you want bump split as a plain percentage, apart from rebound.
+
+Feels like:
+
+> at 0 Bump Bias both axles run the same bump ζ. Firming the front's bump makes the nose take kerbs harder and sharpens turn-in; firming the rear's makes the rear react sooner to a bump and can make it hop.
+
+Typical use:
+
+> rebound on TIME SYNC or EQUAL FORCE with bump split by hand.
+
+Don't use when:
+
+> you have no reason to split bump differently from rebound (SAME).
+
+**TIME SYNC** in COMPARE:
+
+Pick this if:
+
+> you want both ends to rise over a bump and settle together.
+
+Feels like:
+
+> front and rear take a bump in step, so a crest or a dip doesn't pitch the car. Corner mass is ignored, as in rebound's TIME SYNC.
+
+Typical use:
+
+> rebound on EQUAL FORCE with bump kept in step; bumpy roads at speed.
+
+Don't use when:
+
+> one end kicks over kerbs (EQUAL FORCE), or rebound already runs TIME SYNC (SAME does the same job).
+
+**HYBRID** in COMPARE:
+
+Pick this if:
+
+> neither TIME SYNC nor EQUAL FORCE feels right for bump.
+
+Feels like:
+
+> close to equal bump timing and close to equal force at once; it differs from both only when one end is heavier and stiffer.
+
+Typical use:
+
+> front-engined cars with a stiffer rear spring on bumpy roads.
+
+Don't use when:
+
+> you know whether time or force should be even for bump, or it is a first tune (SAME).
+
+**EQUAL FORCE** in COMPARE:
+
+Pick this if:
+
+> one end crashes over kerbs or bumps while the other rides them.
+
+Feels like:
+
+> both ends resist a bump with the same force, so the light end doesn't kick while the heavy end soaks it up.
+
+Typical use:
+
+> front- or rear-heavy cars over kerbs; rebound on TIME SYNC with bump on force.
+
+Don't use when:
+
+> a car near 50/50 on near-equal springs (it lands close to STANDARD).
+
+**EQUAL CATCH** in COMPARE:
+
+Pick this if:
+
+> the car jumps and should land level, under BUMP MODE LANDING.
+
+Feels like:
+
+> each axle solves its own bump from its own springs and ride height, so neither end bottoms first and the car comes down flat. Bump Bias lets one end catch a bigger drop than the other, up to 2× at ±50.
+
+Typical use:
+
+> RALLY, OFFROAD, trucks and buggies that jump.
+
+Don't use when:
+
+> one axle has far less travel than the other: its bump climbs to catch the same drop and it rides hard everywhere.
+
+### ALIGNMENT → Alignment Mode
+
+`align.mode`. The line under the selector, for the option picked:
+
+AUTO (default):
+
+> The usual choice: an alignment recommended for your build, then the sliders below shift it by feel.
+
+MANUAL:
+
+> For an alignment you already have, such as one in the game: type the exact values.
+
+COMPARE ▸ opens, under WHAT THIS DECIDES:
+
+> Where camber, toe and caster come from: recommended from your build, layout, springs and roll (AUTO), or typed in (MANUAL).
+
+Under PICK THIS FIRST:
+
+> AUTO keeps the alignment matched to the car: change the build, the springs or the weight and the camber follows. The sliders under it move it by feel for the last few clicks. MANUAL holds exact values and follows nothing, so it is for copying, not tuning.
+
+The table (rows for the options the selector offers):
+
+| Mode | You set | Change the build or springs and | Best when |
+|---|---|---|---|
+| AUTO | feel offsets from a recommendation | it follows | every tune |
+| MANUAL | exact camber, toe and caster | it stays | copying the game's alignment |
+
+**AUTO** in COMPARE:
+
+Pick this if:
+
+> you want the alignment recommended and kept matched to the car.
+
+Feels like:
+
+> the build sets the start: most camber for RACE and DRIFT, least for DRAG and OFFROAD, toe and caster by layout and springs. More body roll gets more camber. The sliders move it: more camber for mid-corner bite, front toe-out for a sharper turn-in, rear toe-in for a calmer rear.
+
+Typical use:
+
+> every build; share codes, which always carry AUTO.
+
+Don't use when:
+
+> you need an exact alignment the sliders can't land on (MANUAL).
+
+**MANUAL** in COMPARE:
+
+Pick this if:
+
+> you have an alignment you want exactly, from the game or another tune.
+
+Feels like:
+
+> exactly what you type, and nothing follows: change the springs or the build and the camber stays put. A share code carries the nearest AUTO setting instead, so the values can shift a little when someone loads it.
+
+Typical use:
+
+> copying the game's own alignment; holding a tested alignment while you tune the rest.
+
+Don't use when:
+
+> the springs or the build are still changing, or you want to share the alignment exactly (codes carry AUTO).
+
+### BRAKES → Brakes
+
+`brakes.stock`. The line under the selector, for the option picked:
+
+RACE (default):
+
+> The usual choice: brake balance is adjustable, so it's set here and counts in the handling balance.
+
+STOCK:
+
+> When the car has no brake balance to set (in Forza, no race brakes): the brakes are left out.
+
+COMPARE ▸ opens, under WHAT THIS DECIDES:
+
+> Whether the car has a brake balance to set. RACE: Brake Bias is set here and counts in the handling balance. STOCK: the brakes are left out of the tune and the balance.
+
+Under PICK THIS FIRST:
+
+> Pick what the car really has. In Forza the balance is adjustable only with race brakes fitted; tuning a bias the car can't use moves the balance readouts for nothing.
+
+The table (rows for the options the selector offers):
+
+| Brakes | Brake Bias | In the handling balance | Best when |
+|---|---|---|---|
+| RACE | set here | counts at entry | race brakes fitted |
+| STOCK | not set | left out | no balance to set |
+
+**RACE** in COMPARE:
+
+Pick this if:
+
+> the car can adjust its brake balance (in Forza, race brakes are fitted).
+
+Feels like:
+
+> the bias decides how the car turns in on the brakes: more front steadies entry and pushes, more rear lets the car rotate as you trail the brakes, and too far rear spins it. The recommendation starts near the car's weight plus braking transfer.
+
+Typical use:
+
+> any car with adjustable brakes, and BeamNG cars.
+
+Don't use when:
+
+> the car has no brake balance to set (STOCK).
+
+**STOCK** in COMPARE:
+
+Pick this if:
+
+> the car can't adjust its brake balance: in Forza, it has no race brakes.
+
+Feels like:
+
+> nothing in the car changes; the app stops counting a bias the car doesn't have, so the balance readouts show only what you can tune.
+
+Typical use:
+
+> stock-brake Forza builds.
+
+Don't use when:
+
+> the car has race brakes or an adjustable balance: you give up a lever for corner entry.
+
+### BRAKES → Centre (PRO)
+
+`brakes.centre`. The line under the selector, for the option picked:
+
+REC (default):
+
+> The safe default: the recommended bias for your build, then Brake Bias shifts it by feel.
+
+GRIP:
+
+> The most stopping power in a straight line: both axles reach their limit together at your Decel.
+
+ENTRY:
+
+> Tuned for turn-in balance: set how loose trail braking should feel against mid-corner, and the bias is solved.
+
+COMPARE ▸ opens, under WHAT THIS DECIDES:
+
+> What Brake Bias shifts from. REC is the recommendation for your build; GRIP is the bias at which both axles reach their limit together in a straight stop; ENTRY solves the bias for how the car turns in on the brakes.
+
+Under PICK THIS FIRST:
+
+> The centres sit several points apart on most cars, and each follows something different: REC the chassis and build, GRIP the braking load you set, ENTRY the turn-in balance you ask for. Pick the one that names what you want from the brakes; Brake Bias is for the last few points.
+
+The table (rows for the options the selector offers):
+
+| Centre | Brake Bias starts from | Follows | Best when |
+|---|---|---|---|
+| REC | the recommendation | weight, CG, build | a first tune |
+| GRIP | both axles at their limit together | your Decel | the shortest straight-line stop |
+| ENTRY | the bias that puts ENTRY BRK where you ask | Entry vs MID | turn-in under trail braking |
+
+**REC** in COMPARE:
+
+Pick this if:
+
+> you want a sensible bias that follows the car and the build.
+
+Feels like:
+
+> the bias sits near the car's weight plus braking transfer, moved by the build: forward for TRACK and RACE, back for DRIFT and DRAG. Most cars stop straight and turn in a little tight; Brake Bias moves it toward LOOSE or STABLE.
+
+Typical use:
+
+> every build to start.
+
+Don't use when:
+
+> you want the shortest stop (GRIP) or a set turn-in feel under trail braking (ENTRY).
+
+**GRIP** in COMPARE:
+
+Pick this if:
+
+> stopping distance matters most: long straights into hard stops.
+
+Feels like:
+
+> both axles reach their limit together braking in a straight line, so neither locks first and the car stops shortest. A taller CG, a shorter wheelbase or a harder Decel moves it forward. It leaves out the build's offset, so a DRIFT car loses its rearward bias.
+
+Typical use:
+
+> TRACK and RACE builds with heavy braking zones.
+
+Don't use when:
+
+> you want the brakes to help rotate the car on entry (ENTRY, or REC's DRIFT offset).
+
+**ENTRY** in COMPARE:
+
+Pick this if:
+
+> you tune how the car turns in on the brakes against how it holds mid-corner.
+
+Feels like:
+
+> you ask for an entry looser (+) or tighter (−) than mid-corner and the bias is solved for it. Looser lets the rear come round as you trail the brakes; tighter keeps the nose pushing until you release. Each point of bias is worth about half a percent, so the 40–68% span stops it near +7% and −5%.
+
+Typical use:
+
+> TRACK and RACE once mid-corner balance is set; with PHASE Balance Target.
+
+Don't use when:
+
+> mid-corner is still wrong (fix that first, since ENTRY is measured against it), or you brake in a straight line and turn after (GRIP).
+
+### DRIVETRAIN → Diff Type (Forza Horizon)
+
+`drive.diffType`. The line under the selector, for the option picked:
+
+RACE:
+
+> For grip on tarmac: a strong lock on and off throttle. The TRACK, RACE and DRAG fit.
+
+SPORT (default):
+
+> The forgiving fit: lock on power only, none off it, and no centre split. The STREET fit.
+
+RALLY:
+
+> For loose surfaces: a gentler lock, so a wheel can spin on a loose patch without pulling the car off line.
+
+OFFROAD:
+
+> For rough ground: the gentlest lock, so each wheel finds grip on its own over ruts and rocks.
+
+DRIFT:
+
+> For sustained slides: the strongest lock, holding both rear wheels together on and off throttle.
+
+COMPARE ▸ opens, under WHAT THIS DECIDES:
+
+> Which differential the car has fitted, in Forza Horizon. Each type has its own lock curve, so the same lock % does more or less, and SPORT has no decel lock or centre split at all. The RECOMMENDED box names the type for your build.
+
+Under PICK THIS FIRST:
+
+> The type changes how every lock behaves; EXIT and ENTRY only move the locks within it. If you find yourself pushing EXIT or ENTRY to its end, check the type first.
+
+The table (rows for the options the selector offers):
+
+| Type | Lock | Off throttle | Recommended for |
+|---|---|---|---|
+| RACE | strong | decel lock | TRACK, RACE, DRAG |
+| SPORT | moderate, on power only | no lock | STREET |
+| RALLY | gentle | decel lock | RALLY |
+| OFFROAD | gentlest | decel lock | OFFROAD |
+| DRIFT | strongest | decel lock | DRIFT |
+
+**RACE** in COMPARE:
+
+Pick this if:
+
+> the car races on tarmac and you want to tune the lock on and off throttle.
+
+Feels like:
+
+> the driven wheels lock together hard on power, so the car drives out of a corner with both wheels pushing; too much and it pushes wide on exit (FWD) or steps out (RWD). The decel lock steadies the car when you lift or brake into a corner.
+
+Typical use:
+
+> TRACK, RACE and DRAG builds; any circuit car.
+
+Don't use when:
+
+> loose surfaces (RALLY, OFFROAD), or a road car you want forgiving (SPORT).
+
+**SPORT** in COMPARE:
+
+Pick this if:
+
+> a road car you want easy to drive, on and off throttle.
+
+Feels like:
+
+> on power the wheels lock gently, so the tail steps out slowly; off power there is no lock, so lifting mid-corner lets the car rotate freely. An AWD car's centre split can't be tuned.
+
+Typical use:
+
+> STREET builds; the default.
+
+Don't use when:
+
+> the car rotates too much when you lift (with no decel lock nothing resists it: fit RACE and move ENTRY toward STABLE), or an AWD car whose centre split you want to tune.
+
+**RALLY** in COMPARE:
+
+Pick this if:
+
+> the car runs on gravel, dirt or snow.
+
+Feels like:
+
+> the lock builds gently, so a wheel that hits a loose patch spins up instead of yanking the car off line, and the car stays steerable on power through a slide.
+
+Typical use:
+
+> RALLY builds; mixed-surface events.
+
+Don't use when:
+
+> pure tarmac, where the gentle lock costs drive out of slow corners (RACE).
+
+**OFFROAD** in COMPARE:
+
+Pick this if:
+
+> the car crosses rough ground, rocks and ruts.
+
+Feels like:
+
+> each wheel turns at its own speed over uneven ground, so the car climbs over ruts without hopping and doesn't push wide when one wheel is in the air.
+
+Typical use:
+
+> OFFROAD builds: trucks, buggies, cross-country.
+
+Don't use when:
+
+> racing on a road, where it gives up drive on exit (RALLY or RACE).
+
+**DRIFT** in COMPARE:
+
+Pick this if:
+
+> the car is built to slide.
+
+Feels like:
+
+> both rear wheels turn together whatever the throttle does, so the tail breaks loose on power and holds its angle, and lifting doesn't snap the car straight.
+
+Typical use:
+
+> DRIFT builds on RWD and AWD.
+
+Don't use when:
+
+> racing for time (the lock costs traction on exit), and FWD cars.
+
+### DRIVETRAIN → Differential Mode (PRO)
+
+`drive.diffMode`. The line under the selector, for the option picked:
+
+AUTO (default):
 
 > The usual choice: every lock is worked out from your car and the sliders below.
 
+MANUAL:
+
 > For locks you already know: set each one by hand.
 
-**DRIVETRAIN → Split Mode** (PRO, AWD) — SET, SOLVE EXIT:
+COMPARE ▸ opens, under WHAT THIS DECIDES:
+
+> Whether the differential's locks are worked out for you (AUTO) or typed in (MANUAL).
+
+Under PICK THIS FIRST:
+
+> AUTO keeps the locks matched to the car: change the build, the diff type or the weight and they follow, with EXIT, ENTRY and POWER SPLIT for the last few clicks. MANUAL holds exact values and follows nothing, so it is for copying, not tuning.
+
+The table (rows for the options the selector offers):
+
+| Mode | You set | Change the build or diff and | Best when |
+|---|---|---|---|
+| AUTO | EXIT, ENTRY, POWER SPLIT, by feel | the locks follow | every tune |
+| MANUAL | each lock % | the locks stay | copying known locks |
+
+**AUTO** in COMPARE:
+
+Pick this if:
+
+> you want the locks worked out and kept matched to the car.
+
+Feels like:
+
+> the locks start where the build and diff type put them. EXIT moves the lock on power, ENTRY the lock off it, and on AWD POWER SPLIT moves drive front to rear. Switching to MANUAL copies the locks across, so nothing jumps.
+
+Typical use:
+
+> every build; the only mode below PRO.
+
+Don't use when:
+
+> you're copying exact locks from another tune or the game (MANUAL).
+
+**MANUAL** in COMPARE:
+
+Pick this if:
+
+> you have exact lock values to copy, from another tune or the game.
+
+Feels like:
+
+> exactly what you type: accel and decel lock, front and rear with a centre split on AWD. Nothing follows, and the diff type's typical range sits under each field. Leaving PRO puts the diff back on AUTO.
+
+Typical use:
+
+> copying a known tune's locks; testing one lock value.
+
+Don't use when:
+
+> the build or diff type may still change, or you want to tune by feel with EXIT and ENTRY (AUTO).
+
+### DRIVETRAIN → Split Mode (PRO, AWD)
+
+`drive.splitMode`. The line under the selector, for the option picked:
+
+SET (default):
 
 > The usual choice: set the split yourself with POWER SPLIT.
 
+SOLVE EXIT:
+
 > To place corner exit: say how loose exit should be against mid-corner, and the split is solved.
+
+COMPARE ▸ opens, under WHAT THIS DECIDES:
+
+> How an AWD car's centre split is chosen in AUTO: set by hand with POWER SPLIT, or solved so corner exit sits where you ask against mid-corner.
+
+Under PICK THIS FIRST:
+
+> SET holds a split; SOLVE EXIT holds an exit balance and moves the split when the springs or bars change to keep it. Pick what you want held, then set the slider.
+
+The table (rows for the options the selector offers):
+
+| Mode | You set | Change the springs or bars and | Best when |
+|---|---|---|---|
+| SET | the rear share of drive | the split stays; exit moves | a split you know |
+| SOLVE EXIT | exit against mid-corner | the split moves; exit stays | tuning exit balance |
+
+**SET** in COMPARE:
+
+Pick this if:
+
+> you know the split you want, or tune it by feel.
+
+Feels like:
+
+> more drive to the rear rotates the car on power out of a corner, and too much steps it out; more to the front pulls it straight and pushes wide. The split stays where you put it whatever else changes.
+
+Typical use:
+
+> every AWD build to start.
+
+Don't use when:
+
+> you want exit balance held while you change the springs and bars (SOLVE EXIT).
+
+**SOLVE EXIT** in COMPARE:
+
+Pick this if:
+
+> you think of the split as how loose exit should be against mid-corner.
+
+Feels like:
+
+> you set Exit vs MID: + is a looser exit, the car rotating as you add power; − a tighter one that holds the line. The split is solved inside 45–90% rear and reads LIMIT when that isn't enough. Change the springs or bars and the split moves to keep the exit.
+
+Typical use:
+
+> AWD TRACK and RACE cars once mid-corner balance is set.
+
+Don't use when:
+
+> the Balance Target is PHASE, which balances exit itself (SOLVE EXIT idles), or a SPORT diff, which has no centre lock.
+
+### BALANCE → Balance Target (PRO)
+
+`balance.targetMode`. The line under the selector, for the option picked:
+
+NATURAL (default):
+
+> The simplest: a set offset from where this car naturally sits.
+
+RANGE:
+
+> The recommended start: the middle of the band for your layout and build.
+
+GRIP:
+
+> For a car neutral at the limit mid-corner: cancels the chassis's own lean.
+
+PHASE:
+
+> For balance through the whole corner: entry, mid and exit spread evenly about neutral.
+
+MANUAL:
+
+> For a value you already have, such as from another tune: a raw Mech Balance figure.
+
+COMPARE ▸ opens, under WHAT THIS DECIDES:
+
+> What the Mech Balance Target is measured from, for MECH, CO-SOLVE and RIDE BALANCE MECH. Each mode is an anchor; Balance Offset moves the target off it.
+
+Under PICK THIS FIRST:
+
+> The anchors sit far apart on most cars and follow different things when the car changes: NATURAL the chassis, RANGE the build, GRIP grip-neutral mid-corner, PHASE the whole corner. Pick the anchor that names what you want; Balance Offset is for the last few thousandths.
+
+The table (rows for the options the selector offers):
+
+| Mode | The target is | Follows | Best when |
+|---|---|---|---|
+| NATURAL | the car's natural balance, plus offset | the chassis | a first tune; a safe start |
+| RANGE | the middle of the build's band | the build and layout | the balance the build wants |
+| GRIP | grip-neutral mid-corner | the chassis's grip | neutral at the limit |
+| PHASE | entry, mid and exit spread about neutral | brake bias and drive split too | balance through the whole corner |
+| MANUAL | a raw Mech Balance figure | nothing | a value from another tune |
+
+**NATURAL** in COMPARE:
+
+Pick this if:
+
+> you want the car's own balance, or a small step off it.
+
+Feels like:
+
+> at 0 offset the car keeps the balance its chassis gives it; in-game tests on four cars found a little understeer at the limit there, a safe start. The offset steps it looser or tighter, and the target follows when the chassis changes.
+
+Typical use:
+
+> a fresh build; any car you like as it is.
+
+Don't use when:
+
+> the car's natural balance is the problem (GRIP cancels it; RANGE aims for the build).
+
+**RANGE** in COMPARE:
+
+Pick this if:
+
+> you want the balance the build is meant to have, whatever the car's own lean.
+
+Feels like:
+
+> the target sits mid-band for your layout and build: a little understeer at the limit for STREET, nearer neutral for TRACK, a little loose for DRIFT. RALLY and OFFROAD aim further toward understeer, so the car lands straight.
+
+Typical use:
+
+> any build; tunes that move between cars.
+
+Don't use when:
+
+> you want the car neutral at the limit (GRIP), or balanced across entry and exit too (PHASE).
+
+**GRIP** in COMPARE:
+
+Pick this if:
+
+> you want the car neutral at the limit in the middle of the corner.
+
+Feels like:
+
+> the springs and bars cancel the chassis's own lean, so neither end lets go first mid-corner. Entry and exit keep the brakes' and drive's lean: an RWD car can still be loose on power.
+
+Typical use:
+
+> TRACK and RACE cars; tuning entry and exit separately from a neutral middle.
+
+Don't use when:
+
+> you want a margin of understeer (NATURAL or RANGE), or exit is the problem (PHASE counts it).
+
+**PHASE** in COMPARE:
+
+Pick this if:
+
+> you want the worst of entry, mid and exit as small as the bars and springs can make it.
+
+Feels like:
+
+> mid-corner is set off neutral by half the brakes' and drive's own lean. An RWD car, loose on power, gets a mid-corner a little tight so exit lands near neutral; FWD the reverse. Move the brake bias or power split and the bars move with them.
+
+Typical use:
+
+> TRACK and RACE cars where every phase matters; RWD cars loose on exit.
+
+Don't use when:
+
+> you're still changing the brakes or the split (the target moves each time), or the diff lock is your exit tool (PHASE doesn't count it).
+
+**MANUAL** in COMPARE:
+
+Pick this if:
+
+> you have a Mech Balance figure from another tune or the game and want it held exactly.
+
+Feels like:
+
+> the target stays where you type it whatever the car does, so a change of chassis or build can leave it far from where the car wants to be.
+
+Typical use:
+
+> matching a known tune's Mech Balance.
+
+Don't use when:
+
+> the car or build may change (NATURAL and RANGE follow it).
+
+### ANTI-ROLL BARS → Spring Share (PRO, CO-SOLVE)
+
+`arb.springShare`. Not an `OptionSeg` (an AUTO button over a slider), so `GuideLine` is drawn by hand under the slider; the line stays at full strength while AUTO dims the slider. The line under the selector, for the option picked:
+
+AUTO (default):
+
+> The usual choice: the share is picked so springs and bars end equally close to their limits.
+
+AUTO OFF:
+
+> To lean on one side: more of the correction from the springs (right) or the bars (left).
+
+COMPARE ▸ opens, under WHAT THIS DECIDES:
+
+> Under CO-SOLVE, how the balance correction is shared between the rear springs and the bar split.
+
+Under PICK THIS FIRST:
+
+> AUTO keeps the springs and the bars equally far from their limits as the target moves, so neither runs out first. Turn it off only to lean on one side on purpose; the slider then sets the share.
+
+The table (rows for the options the selector offers):
+
+| Spring Share | The share | Best when |
+|---|---|---|
+| AUTO | springs and bars equally close to their limits | most builds |
+| AUTO OFF | set by the slider | leaning on springs or bars on purpose |
+
+**AUTO** in COMPARE:
+
+Pick this if:
+
+> you want the target reached without either side running out first.
+
+Feels like:
+
+> neither the rear springs nor the bars are pushed hard: the bars stay clear of their floor and ceiling and the rear springs move only as far as they need. Turning AUTO off starts the slider where AUTO was, so nothing jumps.
+
+Typical use:
+
+> every CO-SOLVE tune to start.
+
+Don't use when:
+
+> the rear springs are set for ride and should move as little as possible (AUTO off, toward ARB ONLY).
+
+**AUTO OFF** in COMPARE:
+
+Pick this if:
+
+> you want more of the correction from one side on purpose.
+
+Feels like:
+
+> toward SPRING ONLY the rear spring rate carries the change: the bars stay nearer even and the rear rides firmer or softer. Toward ARB ONLY the springs stay as set and the bars split harder, so one end gets stiff over one-wheel bumps.
+
+Typical use:
+
+> a target out of reach (raise the share); rear springs tuned for ride (lower it).
+
+Don't use when:
+
+> you have no reason to prefer one side (AUTO).
+
+### BEG → Balance Mode
+
+`beg.balMode`. Under the Balance slider, drawn by `OptionSeg` from its `guide` key. While automatic bars sit at their minimum the buttons grey out and a second line says so (see the BEG panel). The line under the selector, for the option picked:
+
+KEEP MY CAR (default):
+
+> The bars follow the weight split, so the car keeps its own character.
+
+COUNTER MY CAR:
+
+> The bars lean against the heavy end, so the car turns more like a balanced one.
+
+COMPARE ▸ opens, under WHAT THIS DECIDES:
+
+> Which way the bars split at Balance's centre: with the car's weight (KEEP MY CAR) or against it (COUNTER MY CAR). The Balance slider moves from there.
+
+Under PICK THIS FIRST:
+
+> This is the bigger move: on a nose-heavy car the two are about as far apart as Balance moves the bars either way. Pick the one that matches what you want from the car, then use Balance for the last few clicks.
+
+The table (rows for the options the selector offers):
+
+| Mode | A nose-heavy car | Best when |
+|---|---|---|
+| KEEP MY CAR | keeps its gentle push | you like how the car drives |
+| COUNTER MY CAR | turns more like a balanced car | the car's weight is the problem |
+
+**KEEP MY CAR** in COMPARE:
+
+Pick this if:
+
+> you like how the car drives and want it flatter, not different.
+
+Feels like:
+
+> a nose-heavy car still runs a little wide past the apex; a tail-heavy one stays quick to rotate when you lift. Only the lean changes.
+
+Typical use:
+
+> the first stop on any car.
+
+Don't use when:
+
+> a front-heavy car that won't turn, or a rear-heavy one that steps out when you lift (COUNTER MY CAR).
+
+**COUNTER MY CAR** in COMPARE:
+
+Pick this if:
+
+> the car's weight is what you're fighting.
+
+Feels like:
+
+> a front-heavy car holds its line through long corners and tucks its nose in when you lift; a rear-heavy car bites a touch later at turn-in, but its tail stays put.
+
+Typical use:
+
+> FWD hatches, front-engined cars that push, nervous mid-engined cars.
+
+Don't use when:
+
+> the car is close to 50/50 (little changes), or it is a DRIFT car with a heavy rear.
+
+---
+
+## Phase tags (BEG / INT / PRO)
+
+A small tag beside a balance slider's label names the part of the corner it acts in, so the bias
+sliders read as different tools (`PhaseTag`, from `SLIDER_PHASE` by the slider's layout id; BEG's
+Balance and Throttle pass theirs). MID: ARB Bias, the Rear/Front Multiplier (F/R Ratio), BEG's
+Balance. ENTRY: Damping Bias, Brake Bias, Entry vs MID. EXIT: POWER SPLIT, Exit vs MID, BEG's
+Throttle. BUMPS: Bump Bias. The diff's Exit and Entry (and AWD's front Exit) carry `SLIDER_PHASE`
+entries too, but their labels already name the phase, so no tag is drawn. Sliders that act
+throughout (stiffness, damping, alignment) have none. Hovering the tag gives its `title`:
+
+> Acts at turn-in: braking, lifting off and quick direction changes.
+
+> Acts through the middle of the corner, loaded and turning.
+
+> Acts on throttle, out of the corner.
+
+> Acts over kerbs, bumps and landings.
+
+The glossary's "Which Phase Each Slider Acts In" (`balance-phases`) is the long form.
 
 ---
 
@@ -843,7 +2238,7 @@ with, when no value of the new mode's bias keeps every printed value:
 **USE** switches the mode and sets the new mode's bias to the value that keeps the printed tune,
 in one undo step. **✕** hides the line until the bias moves by the setting's `near` (10 on the ±50
 sliders) or its mode changes, for this session only. A layout's MODE NOTES switch hides it, as it
-hides the intent lines. The mode buttons themselves are unchanged.
+hides the mode guide's lines. The mode buttons themselves are unchanged.
 
 It shows only when all three hold:
 
@@ -939,15 +2334,12 @@ Under it, beside **USE ALL**, which loads the build's preset (its title says so:
 
 > Moves the handling from where your car sits on its own (centre, YOUR CAR). Right turns in and rotates more; left is steadier. It moves the bar split and the rear spring ratio together. ★ is the {build} preset's.
 
-Its Balance Mode (KEEP MY CAR / COUNTER MY CAR) has a line under it, one of:
-
-> The bars follow the weight split, so the car keeps its own character.
-
-> The bars lean against the heavy end, so the car turns more like a balanced one.
+Its Balance Mode (KEEP MY CAR / COUNTER MY CAR) has the picked option's line and a COMPARE
+section under it, from the [mode guide](#beg--balance-mode). A second line,
 
 > Bars at minimum: springs carry Balance.
 
-The last shows, with the choice greyed, when automatic bars carry under 2.5% of the roll
+shows, with the choice greyed, when automatic bars carry under 2.5% of the roll
 stiffness: stiff springs leave them at their minimum, and moving the split changes nothing.
 
 **Damping** (the box shows rebound ζ; centre point FASTEST SETTLE):
@@ -1307,13 +2699,13 @@ when an axle's 1-click bar is already past the cap (`tune.arbWheel.floor`).
 
 **ARB Bias** — NEUTRAL with EQUAL ROLL, NEUTRAL with CANCEL, CHASSIS, then WEIGHT:
 
-> Moves the ARB split off the springs' own proportion; centre leaves their balance untouched. FRONT HEAVY = stiffer front bar (more understeer). REAR HEAVY = stiffer rear bar (more oversteer).
+> Moves the ARB split off the springs' own proportion; centre leaves their balance untouched. UNDERSTEER = stiffer front bar. OVERSTEER = stiffer rear bar.
 
-> Moves the ARB split off the point that cancels the springs; centre cancels their bias. FRONT HEAVY = stiffer front bar (more understeer). REAR HEAVY = stiffer rear bar (more oversteer).
+> Moves the ARB split off the point that cancels the springs; centre cancels their bias. UNDERSTEER = stiffer front bar. OVERSTEER = stiffer rear bar.
 
-> Moves the ARB split off the car's calibrated natural balance, which centre matches. FRONT HEAVY = stiffer front bar (more understeer). REAR HEAVY = stiffer rear bar (more oversteer).
+> Moves the ARB split off the car's calibrated natural balance, which centre matches. UNDERSTEER = stiffer front bar. OVERSTEER = stiffer rear bar.
 
-> Moves the ARB split off the car's weight balance, which centre matches. FRONT HEAVY = stiffer front bar (more understeer). REAR HEAVY = stiffer rear bar (more oversteer).
+> Moves the ARB split off the car's weight balance, which centre matches. UNDERSTEER = stiffer front bar. OVERSTEER = stiffer rear bar.
 
 ---
 
@@ -1418,7 +2810,7 @@ Settle Target" under SETTLE TIME and "Rebound ζ" under CHARACTER:
 
 > BUMP RATIO: set bump damping as a percentage of rebound ζ, so the two strokes stay linked.
 
-BUMP MODE's intent line is under [Mode intent lines](#mode-intent-lines-int--pro).
+BUMP MODE's line and COMPARE section are under the [mode guide](#mode-guide-beg--int--pro).
 
 **Bump Ratio:**
 
@@ -1884,9 +3276,9 @@ SPRINGS — BEG (two lines), then INT:
 
 > The front springs are stiff for the weight they carry. {BEG balance}
 
-> Rear springs are stiff for their load. Lower the rear Hz relative to the front (RIDE multiplier), or move ARB Bias toward FRONT HEAVY.
+> Rear springs are stiff for their load. Lower the rear Hz relative to the front (RIDE multiplier), or move ARB Bias toward UNDERSTEER.
 
-> Front springs are stiff for their load. Raise the rear Hz relative to the front (RIDE multiplier), or move ARB Bias toward REAR HEAVY.
+> Front springs are stiff for their load. Raise the rear Hz relative to the front (RIDE multiplier), or move ARB Bias toward OVERSTEER.
 
 ARB — BEG, then INT:
 
@@ -1894,9 +3286,9 @@ ARB — BEG, then INT:
 
 > The front bar carries more than its share. {BEG balance}
 
-> Move ARB Bias toward FRONT HEAVY (in MAN, raise ARB F relative to ARB R).
+> Move ARB Bias toward UNDERSTEER (in MAN, raise ARB F relative to ARB R).
 
-> Move ARB Bias toward REAR HEAVY (in MAN, raise ARB R relative to ARB F).
+> Move ARB Bias toward OVERSTEER (in MAN, raise ARB R relative to ARB F).
 
 DIFF rows in BEG, which has no diff sliders:
 
@@ -2330,8 +3722,7 @@ The SIDEBAR tab adds, beside RESET ORDER:
 > Drag ⠿ or use ↑ ↓ to reorder the sidebar.
 
 and under it the layout's MODE NOTES switch (ON / OFF, on by default), for the
-[mode intent lines](#mode-intent-lines-int--pro) and the [mode guide](#mode-guide-beg--int--pro)'s
-lines and COMPARE toggles:
+[mode guide](#mode-guide-beg--int--pro)'s lines and COMPARE toggles:
 
 > **MODE NOTES** · A line under each mode selector saying what the picked mode is for, and its COMPARE ▸ section.
 
