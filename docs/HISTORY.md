@@ -41,6 +41,10 @@ Why each piece changed:
   state unchanged when the pointer was released, dropped the step as a no-op, and ↩ then said
   "Nothing to undo".
 - **The INT tutorial's Build Type step** listed six builds after RACE was added. It lists seven.
+- **The balance bar's diff tip.** In Beginner a dominant DIFF EXIT, DIFF F or DIFF R row said "the diff
+  lock is set by Build and Layout, not tuned directly", which stopped being true with Throttle. Those
+  rows now point at Throttle (GRIP to calm rotation on power, LOOSE to add it). DIFF ENTRY keeps the
+  old answer, narrowed to the off-throttle lock, which Beginner still has no slider for.
 
 ## Changed — one factory preset per build, built from the TYPICAL bands
 

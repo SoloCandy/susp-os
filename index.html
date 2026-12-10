@@ -8634,13 +8634,15 @@ const HandlingVerdict=({total,bChassis,bSp,bAb,bDiffAccel,bDiffDecel,bDiffFront,
   const watchBig=Math.abs(watch.val)>2;
   // Actionable tip per dominant contributor. Only BEG and INT reach this panel (PRO renders
   // PhaseVerdict), so every tip names a control those tiers can see: BEG has one Balance slider
-  // for all of the springs/bars/damping split and no diff sliders, INT has ARB Bias, the RIDE
+  // for all of the springs/bars/damping split and Throttle for the on-power diff lock (every
+  // layout: on AWD it moves the front and rear exit locks together), INT has ARB Bias, the RIDE
   // multiplier, Damping Bias and the diff EXIT/ENTRY sliders. Directions follow each slider's own
   // end labels, which are laid out so right always leans oversteer.
   const beg=uiMode==='beginner';
   const os=total>0;
   const begBal=os?'Move Balance toward UNDERSTEER to counter it.':'Move Balance toward OVERSTEER to counter it.';
-  const begDiff='At BEG the diff lock is set by Build and Layout, not tuned directly.';
+  const begThr=os?'Move Throttle toward GRIP to calm rotation on power.':'Move Throttle toward LOOSE to add rotation on power.';
+  const begDiff='At BEG the off-throttle diff lock is set by Build and Layout; Throttle moves only the on-power lock.';
   const domTips={
     chassis:   os?'The car itself leans toward oversteer before any tuning. Move the balance toward the front to counter it.'
                  :'The car itself leans toward understeer before any tuning. Move the balance toward the rear to counter it.',
@@ -8650,10 +8652,10 @@ const HandlingVerdict=({total,bChassis,bSp,bAb,bDiffAccel,bDiffDecel,bDiffFront,
     ARB:       beg?(os?'The rear bar carries more than its share. ':'The front bar carries more than its share. ')+begBal
                   :(os?'Move ARB Bias toward FRONT HEAVY (in MAN, raise ARB F relative to ARB R).'
                       :'Move ARB Bias toward REAR HEAVY (in MAN, raise ARB R relative to ARB F).'),
-    'diff exit':  beg?begDiff:(os?'Move EXIT toward GRIP — less lock on throttle calms exit rotation.':'Move EXIT toward LOOSE to add rotation under power.'),
+    'diff exit':  beg?begThr:(os?'Move EXIT toward GRIP — less lock on throttle calms exit rotation.':'Move EXIT toward LOOSE to add rotation under power.'),
     'diff entry': beg?begDiff:(os?'Move ENTRY toward STABLE — more decel lock resists lift-off rotation.':'Move ENTRY toward LOOSE to allow freer rotation on entry.'),
-    'diff front': beg?begDiff:(os?'Move the FRONT AXLE EXIT toward PUSH — more front lock pulls the nose out of the corner.':'Move the FRONT AXLE EXIT toward NEUTRAL to free the front on throttle.'),
-    'diff rear':  beg?begDiff:(os?'Move the REAR AXLE EXIT toward GRIP, or ENTRY toward STABLE.':'Move the REAR AXLE EXIT toward LOOSE to add rotation under power.'),
+    'diff front': beg?begThr:(os?'Move the FRONT AXLE EXIT toward PUSH — more front lock pulls the nose out of the corner.':'Move the FRONT AXLE EXIT toward NEUTRAL to free the front on throttle.'),
+    'diff rear':  beg?begThr:(os?'Move the REAR AXLE EXIT toward GRIP, or ENTRY toward STABLE.':'Move the REAR AXLE EXIT toward LOOSE to add rotation under power.'),
     brakes:    beg?((bBrakeEntry??0)>0?'The BRAKES card\'s brake bias sits below 50% front, which this bar reads as oversteer. It is computed for this car, not a setting to chase.'
                  :'The BRAKES card\'s brake bias sits above 50% front, which this bar reads as understeer. It is computed for this car, not a setting to chase.')
                  :((bBrakeEntry??0)>0?'Brake bias sits below 50% front, which this bar reads as oversteer. Brake Bias toward STABLE steadies entry; set it by feel, not to zero this row.'
