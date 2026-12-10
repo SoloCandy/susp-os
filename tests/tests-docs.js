@@ -1272,7 +1272,7 @@ const HINT_SRC = (() => {
   // Inline guidance that doesn't carry "hint" in its name. A new piece of always-visible help
   // text is not discovered on its own: add its anchor here when you write it into HINTS.md.
   const ANCHORS = [
-    ['const domTips=', ';'], ['const begBal=', ';'], ['const begDiff=', ';'],   // BEG/INT balance tip
+    ['const domTips=', ';'], ['const begBal=', ';'], ['const begThr=', ';'], ['const begDiff=', ';'],   // BEG/INT balance tip
     ['const tip=', ';'],                                                        // BEG/INT and RESPONSE tip
     ['tips.push(', 'close'], ['{tips.length?', 'close'],                        // PRO phase tips
     ['const tips=uiMode', ';'],                                                 // RESPONSE tips
