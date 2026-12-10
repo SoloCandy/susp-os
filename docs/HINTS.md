@@ -2257,9 +2257,11 @@ SAME → OPPOSITE (BEG: COUNTER MY CAR):
 
 > leans against the weight on its own, on any car
 
-OPPOSITE → SAME (BEG: KEEP MY CAR):
+OPPOSITE → SAME, and in BEG COUNTER MY CAR → KEEP MY CAR:
 
 > the bias is undoing what OPPOSITE adds
+
+> the bias is undoing what COUNTER MY CAR adds
 
 WEIGHT → NEUTRAL · CANCEL, INT and PRO only, and only when the rear/front spring ratio is ×1.25 or
 more (or ×0.8 or less) and the bias pushes against the springs. At an ordinary ratio SAME −50
@@ -3290,9 +3292,15 @@ ARB — BEG, then INT:
 
 > Move ARB Bias toward OVERSTEER (in MAN, raise ARB R relative to ARB F).
 
-DIFF rows in BEG, which has no diff sliders:
+DIFF EXIT, DIFF F and DIFF R in BEG point at the Throttle slider (on AWD it moves the front and rear exit locks together):
 
-> At BEG the diff lock is set by Build and Layout, not tuned directly.
+> Move Throttle toward GRIP to calm rotation on power.
+
+> Move Throttle toward LOOSE to add rotation on power.
+
+DIFF ENTRY in BEG, which has no slider for the off-throttle lock:
+
+> At BEG the off-throttle diff lock is set by Build and Layout; Throttle moves only the on-power lock.
 
 DIFF EXIT, DIFF ENTRY, DIFF F, DIFF R (INT):
 

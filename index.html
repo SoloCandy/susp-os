@@ -4339,6 +4339,7 @@ const SUGGEST_LIM={arb:{min:20,near:10},damp:{min:20,near:10},brake:{min:4,near:
 const SUGGEST_WHY={
   opposite:'leans against the weight on its own, on any car',
   same:'the bias is undoing what OPPOSITE adds',
+  sameBeg:'the bias is undoing what COUNTER MY CAR adds',   // the same line under Beginner's names
   cancel:'undoes the springs on its own, and keeps up when they change',
   sync:'follows the spring ratio',
   neutral:'follows weight and springs',
@@ -4389,7 +4390,7 @@ const arbSuggestion=(ctx,tier)=>{
   const opp=!!fe.arbSplitOpposite,beg=tier==='beginner',r=ph.frontHz>0?ph.rearHz/ph.frontHz:1;
   const cands=[
     {key:opp?'same':'opposite',label:opp?(beg?'KEEP MY CAR':'SAME'):(beg?'COUNTER MY CAR':'OPPOSITE'),
-     why:SUGGEST_WHY[opp?'same':'opposite'],
+     why:SUGGEST_WHY[opp?(beg?'sameBeg':'same'):'opposite'],
      base:{arbSplitOpposite:!opp}},
     // CANCEL only for a bias working against springs well off ×1: SAME −50 lands near CANCEL's
     // centre on most cars at an ordinary ratio, a coincidence with no reason to switch.
@@ -4407,18 +4408,19 @@ const arbSuggestion=(ctx,tier)=>{
   return null;
 };
 // Damping Bias (stroke 'reb') and Bump Bias ('bump'), from STANDARD only. The output is the
-// rear/front ζ ratio splitDampZetas gives, closed-form, on the Hz and corner masses the solve uses;
+// rear/front ζ ratio splitDampZetas gives, closed-form, on the Hz and corner masses the solve uses —
+// the solved rear Hz (tune.rHzTarget), which CO-SOLVE moves after feelToPhysics, not physics.rearHz;
 // every mode holds the same anchor axle, so a matched ratio is the same pair of dampers. The bias is
 // in its stored sign (+ = FRONT); `at` is negated to read as the slider does.
 const DAMP_SUGGEST=[['sync','TIME SYNC'],['neutral','EQUAL FORCE']];
 const dampSuggestion=(ctx,stroke)=>{
-  const{ch,fe,physics:ph}=ctx,lim=SUGGEST_LIM.damp,bump=stroke==='bump';
+  const{ch,fe,physics:ph,tune}=ctx,lim=SUGGEST_LIM.damp,bump=stroke==='bump',rHz=tune?.rHzTarget??tune?.rHz??ph.rearHz;
   const mode=bump?ownBumpBalMode(fe.bumpBalMode,fe.dampingMode,hasRideHeights(ch))
     :(['standard','sync','hybrid','neutral'].includes(fe.dampBalMode)?fe.dampBalMode:'standard');
   const u=(bump?fe.bumpDampingBias:fe.dampingBias)??0;
   if(mode!=='standard'||Math.abs(u)<lim.min)return null;
   const mc=cornerMasses(ch),ratio=(k,b)=>{
-    const z=splitDampZetas(k,ph.rideRef,mc.front,ph.frontHz,mc.rear,ph.rearHz,ph.baseZeta,b);
+    const z=splitDampZetas(k,ph.rideRef,mc.front,ph.frontHz,mc.rear,rHz,ph.baseZeta,b);
     return z.zF>0?z.zR/z.zF:1;
   };
   const y=ratio('standard',u),mk=k=>bump?v=>({bumpBalMode:k,bumpDampingBias:v}):v=>({dampBalMode:k,dampingBias:v});
@@ -7473,7 +7475,8 @@ const SliderTrack=({value,min,max,step,onChange,scale=null,locked=false,bands=nu
                     leftLabel,rightLabel,label,valueText,flip=false,typical=null,dim=null})=>{
   const toT0=v=>Math.max(0,Math.min(1,scale?scale.toT(v):(v-min)/(max-min)));
   const toT=flip?v=>1-toT0(v):toT0;
-  // The range input's own value, and back: mirrored about the middle of min..max under flip.
+  // The range input's own value, and back: mirrored about the middle of min..max under flip. A
+  // scaled track's input runs 0..1 on t, which toT already mirrors, so onChange un-mirrors it.
   const mir=v=>flip?parseFloat((min+max-v).toFixed(6)):v;
   const t=toT(value);
   const bg=`linear-gradient(to right,${SLI_FILL} ${t*100}%,#1e293b ${t*100}%)`;
@@ -7526,7 +7529,7 @@ const SliderTrack=({value,min,max,step,onChange,scale=null,locked=false,bands=nu
       <input type="range" className="sli" min={scaled?0:min} max={scaled?1:max} step={scaled?0.0001:step}
         value={scaled?t:mir(value)} aria-label={label} aria-valuetext={words||undefined} disabled={locked}
         style={{background:bg,cursor:locked?'not-allowed':'pointer',pointerEvents:locked?'none':'auto'}}
-        onChange={e=>{if(locked)return;const v=parseFloat(e.target.value);onChange(scaled?scale.fromT(v):mir(v));}}/>
+        onChange={e=>{if(locked)return;const v=parseFloat(e.target.value);onChange(scaled?scale.fromT(flip?1-v:v):mir(v));}}/>
       {/* Region underline, then edge and ref ticks. Labels sit in the row below, clear of the
           thumb's path: on the track they hid under the thumb exactly where it rests. */}
       {zs.length>1&&zs[act]&&(()=>{
@@ -9329,13 +9332,15 @@ const HandlingVerdict=({total,bChassis,bSp,bAb,bDiffAccel,bDiffDecel,bDiffFront,
   const watchBig=Math.abs(watch.val)>2;
   // Actionable tip per dominant contributor. Only BEG and INT reach this panel (PRO renders
   // PhaseVerdict), so every tip names a control those tiers can see: BEG has one Balance slider
-  // for all of the springs/bars/damping split and no diff sliders, INT has ARB Bias, the RIDE
+  // for all of the springs/bars/damping split and Throttle for the on-power diff lock (every
+  // layout: on AWD it moves the front and rear exit locks together), INT has ARB Bias, the RIDE
   // multiplier, Damping Bias and the diff EXIT/ENTRY sliders. Directions follow each slider's own
   // end labels, which are laid out so right always leans oversteer.
   const beg=uiMode==='beginner';
   const os=total>0;
   const begBal=os?'Move Balance toward UNDERSTEER to counter it.':'Move Balance toward OVERSTEER to counter it.';
-  const begDiff='At BEG the diff lock is set by Build and Layout, not tuned directly.';
+  const begThr=os?'Move Throttle toward GRIP to calm rotation on power.':'Move Throttle toward LOOSE to add rotation on power.';
+  const begDiff='At BEG the off-throttle diff lock is set by Build and Layout; Throttle moves only the on-power lock.';
   const domTips={
     chassis:   os?'The car itself leans toward oversteer before any tuning. Move the balance toward the front to counter it.'
                  :'The car itself leans toward understeer before any tuning. Move the balance toward the rear to counter it.',
@@ -9345,10 +9350,10 @@ const HandlingVerdict=({total,bChassis,bSp,bAb,bDiffAccel,bDiffDecel,bDiffFront,
     ARB:       beg?(os?'The rear bar carries more than its share. ':'The front bar carries more than its share. ')+begBal
                   :(os?'Move ARB Bias toward UNDERSTEER (in MAN, raise ARB F relative to ARB R).'
                       :'Move ARB Bias toward OVERSTEER (in MAN, raise ARB R relative to ARB F).'),
-    'diff exit':  beg?begDiff:(os?'Move EXIT toward GRIP — less lock on throttle calms exit rotation.':'Move EXIT toward LOOSE to add rotation under power.'),
+    'diff exit':  beg?begThr:(os?'Move EXIT toward GRIP — less lock on throttle calms exit rotation.':'Move EXIT toward LOOSE to add rotation under power.'),
     'diff entry': beg?begDiff:(os?'Move ENTRY toward STABLE — more decel lock resists lift-off rotation.':'Move ENTRY toward LOOSE to allow freer rotation on entry.'),
-    'diff front': beg?begDiff:(os?'Move the FRONT AXLE EXIT toward PUSH — more front lock pulls the nose out of the corner.':'Move the FRONT AXLE EXIT toward NEUTRAL to free the front on throttle.'),
-    'diff rear':  beg?begDiff:(os?'Move the REAR AXLE EXIT toward GRIP, or ENTRY toward STABLE.':'Move the REAR AXLE EXIT toward LOOSE to add rotation under power.'),
+    'diff front': beg?begThr:(os?'Move the FRONT AXLE EXIT toward PUSH — more front lock pulls the nose out of the corner.':'Move the FRONT AXLE EXIT toward NEUTRAL to free the front on throttle.'),
+    'diff rear':  beg?begThr:(os?'Move the REAR AXLE EXIT toward GRIP, or ENTRY toward STABLE.':'Move the REAR AXLE EXIT toward LOOSE to add rotation under power.'),
     brakes:    beg?((bBrakeEntry??0)>0?'The BRAKES card\'s brake bias sits below 50% front, which this bar reads as oversteer. It is computed for this car, not a setting to chase.'
                  :'The BRAKES card\'s brake bias sits above 50% front, which this bar reads as understeer. It is computed for this car, not a setting to chase.')
                  :((bBrakeEntry??0)>0?'Brake bias sits below 50% front, which this bar reads as oversteer. Brake Bias toward STABLE steadies entry; set it by feel, not to zero this row.'
@@ -11836,7 +11841,7 @@ const TUTORIALS={
      glossary:['ride-ref','hz-mode','flat-ride']},
     {title:'Dampers',
      focus:['damping'],spot:['dampers.reboundZeta','dampers.bumpRatio','dampers.bias'],
-     body:'Rebound ζ starts at 70% (Butterworth); Bump Ratio sets bump as a share of rebound, 40–65% typical. Damping Bias toward FRONT leaves the front relatively firmer (planted entry), toward REAR the rear (easier direction changes); DAMP in the Handling Balance ENTRY lane shows it.',
+     body:'Rebound ζ starts at 70% (Butterworth); Bump Ratio sets bump as a share of rebound; its TYPICAL bracket shows the build\'s range. Damping Bias toward FRONT leaves the front relatively firmer (planted entry), toward REAR the rear (easier direction changes); DAMP in the Handling Balance ENTRY lane shows it.',
      glossary:['zeta','bump-ratio','damping-bias']},
     {title:'Audit with LANDING',
      focus:['damping'],spot:['dampers.bumpMode','dampers.landing','dampers.table'],
@@ -12231,8 +12236,8 @@ const GLOSSARY=[
     {id:'butterworth',term:'Butterworth (≈70% ζ)',tier:'intermediate',def:"Butterworth damping is the ratio of about 0.707, rounded to 70% here, that gives the flattest response with no resonant peak, borrowed from Butterworth filter design. That is a frequency-domain property: in the idealised model no road frequency is amplified more than the rest, which keeps a rough surface from setting the body rocking. It is not a settling-time claim: a single bump at 70% overshoots about 4%, and the quickest ±10% settle sits nearer 59%. Butterworth gives up only a few hundredths of a second against that, which is why Rebound ζ defaults to 70%: firm enough to control the car, soft enough not to feel harsh over bumps. The Rebound ζ slider marks it as a BUTTERWORTH point at 70%, and the text beside the Rebound box names only 68–72% BUTTERWORTH, since it is a point, not a region. It is a whole-system figure, so the Bump ζ slider does not mark it; bump has its own bands (see Bump ζ).\n\nRebound ζ also marks FASTEST SETTLE at 60%. Just above 59%, the first overshoot after a bump stays inside the ±10% settle band, so the car is settled the first time it returns; just below, it escapes the band and settle time nearly doubles. That makes about 60% the quickest true settle, faster than critical damping, as the DYNAMICS chart shows. The Settle row's own figure is a simpler estimate that keeps falling all the way to 100%, so it does not show this; hover it for MEAS, which does.",see:['zeta','settle-time','bump-zeta']},
     {id:'rebound',term:'Rebound',tier:'beginner',def:"Rebound is damping resistance as the suspension extends — the wheel dropping back after being compressed. It controls how fast the wheel returns after a bump or during weight transfer, and settle time is calculated from it. Bump damping is usually set as a share of it.\n\nThe DAMPERS card lists rebound and bump per axle with each value's ζ, plus the rebound settle time. Values above 88% of the game's limit turn amber; if either end of a stroke would leave the click range, that stroke's pair is scaled together so its front/rear ratio holds. The header names the Damping Balance Mode and where bump comes from; each row's figures are the ones those leave to the solver (see Output Cards). Rebound ζ also feeds the RESPONSE bar; bump does not.",see:['bump','zeta','bump-ratio','response','cycle-residual']},
     {id:'bump',term:'Bump (Compression)',tier:'beginner',def:"Bump is damping resistance as the suspension compresses — the wheel moving up into a bump or under load transfer. It is usually softer than rebound: soft bump absorbs sharp hits while rebound controls how fast the wheel extends back. Bump Ratio expresses it as a percentage of rebound.\n\n[INT] BUMP MODE INDEPENDENT sets a Bump ζ directly (10–115%, default 39%) for combinations the ratio cannot express, such as soft bump with firm rebound. It is an anchor, not a per-axle value: Damping Balance Mode splits it front/rear the same way it splits rebound, and the readout shows both axles when they differ. Keep it below rebound for normal handling; ⚠ CROSSED means an axle's bump ζ is above that axle's rebound ζ.",see:['rebound','bump-ratio','bump-mode','bump-zeta']},
-    {id:'bump-ratio',term:'Bump Ratio',tier:'beginner',def:"Bump Ratio sets bump damping as a percentage of rebound ζ, so the two strokes stay linked as rebound changes. Lower is softer over sharp hits and more compliant on rough roads; higher gives a more consistent feel between the two strokes. 40–65% is the typical range and 56% the default. The DAMPERS card header shows it.\n\n[INT] The slider runs 10–100%, with a TYPICAL bracket under it for the build picked; the text beside it is the resulting bump ζ, which never exceeds rebound. Switching from INDEPENDENT seeds the ratio from the bump damping in force, clamped to 10–100%, so a crossed tune (bump above rebound) does change.",see:['bump','rebound','bump-mode','character','bump-zeta']},
-    {id:'bump-zeta',term:'Bump ζ (Bump Damping Ratio)',tier:'beginner',short:'Bump ζ',def:"Bump ζ is how firmly the dampers resist compression, as a percentage of critical damping for that corner's spring and mass. SUSP.OS models the damping as linear, so one figure covers slow body motion and sharp hits alike. As a rule of thumb: 10–20% is comfort, compression nearly free and the bump stops left to take the big hits; 20–30% the common road compromise between ride and keeping the tyre loaded; 30–40% sport, a firmer platform that still absorbs. Above about 40%, bump starts pushing the body up over a bump instead of using the travel, so the wheel skips off what it should swallow. None of these is a limit: bump sized to catch landings often runs higher.\n\nBump sits below rebound. The default Bump Ratio, 56%, puts rebound ζ at about 1.8× bump ζ (the classic rule is about twice), and the typical 40–65% spans about 1.5–2.5×. The body is controlled by both strokes together: every cycle runs through one of each, and what a cycle leaves is their two effects multiplied, not averaged. So 25% bump under 70% rebound is not a bouncy car, and how the damping is split between the strokes matters, not just their total.\n\n[INT] The Bump ζ slider (BUMP MODE INDEPENDENT) shades these bands as COMFORT, ROAD, SPORT and FIRM, and the text beside Bump ζ and Bump Ratio names the band the result lands in. LANDING solves the softest bump ζ that catches its drop, which can be in any band. VISUALS' BUMP ζ track uses the same bands, with each axle's rebound as a ring beside it.",see:['bump','bump-ratio','bump-mode','landing','zeta','cycle-residual']},
+    {id:'bump-ratio',term:'Bump Ratio',tier:'beginner',def:"Bump Ratio sets bump damping as a percentage of rebound ζ, so the two strokes stay linked as rebound changes. Lower is softer over sharp hits and more compliant on rough roads; higher gives a more consistent feel between the two strokes. 56% is the default; the TYPICAL bracket under the slider shows the build's range, about 30–45% for OFFROAD up to 50–65% for TRACK. The DAMPERS card header shows it.\n\n[INT] The slider runs 10–100%, with a TYPICAL bracket under it for the build picked; the text beside it is the resulting bump ζ, which never exceeds rebound. Switching from INDEPENDENT seeds the ratio from the bump damping in force, clamped to 10–100%, so a crossed tune (bump above rebound) does change.",see:['bump','rebound','bump-mode','character','bump-zeta']},
+    {id:'bump-zeta',term:'Bump ζ (Bump Damping Ratio)',tier:'beginner',short:'Bump ζ',def:"Bump ζ is how firmly the dampers resist compression, as a percentage of critical damping for that corner's spring and mass. SUSP.OS models the damping as linear, so one figure covers slow body motion and sharp hits alike. As a rule of thumb: 10–20% is comfort, compression nearly free and the bump stops left to take the big hits; 20–30% the common road compromise between ride and keeping the tyre loaded; 30–40% sport, a firmer platform that still absorbs. Above about 40%, bump starts pushing the body up over a bump instead of using the travel, so the wheel skips off what it should swallow. None of these is a limit: bump sized to catch landings often runs higher.\n\nBump sits below rebound. The default Bump Ratio, 56%, puts rebound ζ at about 1.8× bump ζ (the classic rule is about twice), and the builds' TYPICAL bands, about 30–65%, span about 1.5–3.3×. The body is controlled by both strokes together: every cycle runs through one of each, and what a cycle leaves is their two effects multiplied, not averaged. So 25% bump under 70% rebound is not a bouncy car, and how the damping is split between the strokes matters, not just their total.\n\n[INT] The Bump ζ slider (BUMP MODE INDEPENDENT) shades these bands as COMFORT, ROAD, SPORT and FIRM, and the text beside Bump ζ and Bump Ratio names the band the result lands in. LANDING solves the softest bump ζ that catches its drop, which can be in any band. VISUALS' BUMP ζ track uses the same bands, with each axle's rebound as a ring beside it.",see:['bump','bump-ratio','bump-mode','landing','zeta','cycle-residual']},
     {id:'settle-time',term:'Settle Time',tier:'beginner',def:"Settle time is the seconds until the suspension is back inside ±10% of the initial bump and stays there — the standard settling-time definition. Short feels planted and controlled; long is more compliant over rough surfaces but can leave the car still moving mid-corner. The DAMPERS card shows it per axle, from rebound ζ and ride frequency.\n\n[INT] Two figures carry the name: the DAMPERS rows and the damper table's Settle row give a quick estimate from rebound ζ and Hz alone, while the DYNAMICS chart and the table's MEAS figure measure the drawn curve, which also sees bump damping, so they can differ. The table grades the slower axle PLANTED (under 0.35 s), RACE (0.60), SPORT (0.90), ROAD (1.30) or SOFT.\n\n[INT] Settle Target, under REBOUND MODE SETTLE TIME, runs 0.10–1.50 s (default 0.80) and back-solves rebound ζ on the reference axle against the quick estimate, so bump damping does not move it. The solve stops at 100% ζ, since past critical damping more damping settles slower. Damping Bias skews the front/rear timing.",see:['zeta','rebound-mode','dynamics-chart','damper-table']},
     {id:'character',term:'Damping (Beginner)',tier:'beginner',short:'Damping',def:"Beginner's Damping slider sets rebound damping, as rebound ζ, shown in its box: 25% at SOFT to 95% at FIRM, 60% at the centre, where the app's dampers settle fastest. SOFT is lighter and livelier, quicker to change direction (agile); FIRM settles bumps and weight shifts quicker and is more planted (stable). Bump damping follows rebound, as a set ratio of it. ★ marks the build's factory preset; the TYPICAL bracket is where the build usually sits.\n\n[INT] It is the Rebound ζ slider; Bump Ratio keeps its value. Beginner always runs CHARACTER rebound mode, STANDARD damping balance and zero Damping Bias.",see:['zeta','bump-ratio','rebound','settle-time']},
     {id:'throttle',term:'Throttle (Beginner)',tier:'beginner',short:'Throttle',def:"Beginner's Throttle slider sets how the car behaves on power out of a corner, through the differential's accel lock. Left (GRIP) puts the power down more cleanly; right (LOOSE) lets the car rotate more. Centre is the build's own lock, so the readout says MORE TRACTION, AS BUILT or MORE ROTATION. ★ marks the build's factory preset. On FWD the lock is on the front wheels and works the other way round, so the slider flips it: right is still LOOSE.\n\nOn a RWD DRIFT build the rear is already fully locked, so the right half is shaded and reads MAX LOCK.\n\nThe diff's entry (lift-off) lock has no Beginner control; a note under Throttle shows it when a preset or Intermediate has set one.\n\n[INT] It is the diff's EXIT slider.",see:['accel-lock','decel-lock','build-type']},
