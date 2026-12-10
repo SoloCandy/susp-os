@@ -23,7 +23,7 @@ Key empirical constants calibrated from real Forza data:
 | `TYRE_HZ_PRIOR_SD` | 0.25 (log) | The tyre fit's prior: log-normal around `TYRE_HZ`, 1σ 3.07–5.06 Hz. Picks inside the band one split leaves, and sets an untaken row's range. See [Per-car tyre stiffness](#per-car-tyre-stiffness-spring-splits) |
 | `TYRE_FIT_SLACK` | 0.002 | 1σ of game/model disagreement beyond the 2dp rounding, softening the edges of each reading's ±0.005 in the tyre fit |
 | `TYRE_BAND_Z` | 1.96 | The tyre fit's reported range (2.5–97.5%), and the range an untaken split row shows |
-| `TYRE_SPLIT_DEF` | 2.5/4.5 and 4.5/2.5 Hz | SPRING SPLITS' starting front/rear Hz for its two rows, a mirrored pair. Editable per car on the card |
+| `TYRE_SPLIT_DEF` | 2.5/4.5 and 4.5/2.5 Hz | SPRING SPLITS' starting front/rear Hz for its two rows, a mirrored pair. Editable per car on the card, as spring rates in the UNITS spring unit; each default starts at the rate the card prints (to its 0.1 lb/in, or the metric unit's one decimal), and the rows are stored and fitted as Hz |
 | `MEASURE_BAR_CLICKS` | 1 | The bar clicks every MEASURE reading is taken with (Forza's floor), counted in the anchor (`natAnchorRsOf`), the step-2 probes and the split fit. See [Tyres in series](#tyres-in-series-with-the-suspension-displayrsbalance) |
 | `TYRE_HZ_STALE_TOL` | 0.05 Hz | How far the car's tyre may move from the one a measured ARB scale was fitted on (`measuredArbTyreHz`) before the scale reads RE-MEASURE |
 | `DAMPING_CALIBRATION` | 0.00135 | Maps damper click → critical damping coefficient. Empirically validated via SimHub telemetry: Forza uses lbf/ft/s internally, not N/mm/s — the ×1.35 correction factor confirmed by comparing suspension settling behaviour under baseline vs corrected damper values |
@@ -270,7 +270,7 @@ fit's range.
 - **CHECK on a read row** that falls outside that range by more than the rounding. The range
   leaves the row out, since a reading measured against a fit that includes it always looks close.
   With two splits that disagree, both read CHECK: NAT BAL alone can't say which is off.
-- **How tightly the rows' Hz would pin the tyre** (`tyreSplitSdOf`), live as the Hz boxes move: the
+- **How tightly the rows' Hz would pin the tyre** (`tyreSplitSdOf`), live as the rows' spring boxes move: the
   Fisher information of 2dp readings (rounding σ = 0.005/√3) on `T` and `a`, at the tyre in use.
   It is the table above, for the car on screen. On the 315/360 car it gives 0.15, 0.086 and
   0.072 Hz for the three rows. A stiffer stiff side tightens it, and a softer soft side barely

@@ -11,6 +11,25 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — SPRING SPLITS take spring rates, not Hz
+
+MEASURE NAT BAL's SPRING SPLITS rows asked for each axle's springs as Hz and printed the rate under
+the box, so every row meant converting in your head or reading the small print before typing a
+number into the game's menu. The boxes now take the rate itself, in the UNITS spring unit (lb/in,
+or Forza's N/mm or kgf/mm), with the Hz under it. Readings are still stored, fitted and shared as Hz
+(share-code ids 116–121 are unchanged), so saved cars and codes read the same. The boxes print the
+rate to the same decimals as the NAT BAL row's rates (0.1 lb/in), and the default rows start at
+that printed rate rather than at exactly 2.5/4.5 Hz, so a reading typed on the defaults is stored at
+the springs the game was really set to. The NAT BAL row keeps its Measure Hz box: one Hz across both
+axles is two different rates.
+
+Holding Hz behind a rate box needed three more things. RETAKE compares the printed rates, not
+raw Hz: a row stored from the old Hz boxes, or in another unit, doesn't round-trip through a printed
+rate to the same Hz, so stepping a box away and back to the rate it opened on read RETAKE. The card
+holds the rate, not the Hz, so a weight edit in DECODE leaves a typed rate as typed (a read row
+follows its stored Hz instead). A wheel or arrow step is clamped again after its rounding, which
+could otherwise land half a step past `HZ_MIN`/`HZ_MAX`.
+
 ## Changed — ARB Stiffness Mode 1-WHEEL %, and one copy of the bar split
 
 A fifth sizing mode, **1-WHEEL %**, prices the bars in single-wheel bump rather than roll: a cap r on
