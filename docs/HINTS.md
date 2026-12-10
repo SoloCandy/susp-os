@@ -43,6 +43,673 @@ math before.
 
 ---
 
+## Mode guide (BEG / INT / PRO)
+
+The selectors `MODE_GUIDE` covers carry, instead of a mode intent line, the picked option's line
+(same place and style), and a `COMPARE ▸` toggle under it that opens inline and stays open until
+closed. It holds WHAT THIS DECIDES, PICK THIS FIRST (why the mode comes before the slider under
+it), a side-by-side table, and one block per option: Pick this if, Feels like, Typical use, Don't
+use when, and Watch out where there is one. It lists only the options the selector offers in this
+tier and game; the selected one reads `· selected`, the default `(default)`, a PRO-only one
+`(PRO)`. In INT, Balance Mode's ends with the line naming what PRO adds. The layout's MODE NOTES
+switch hides line and toggle alike. Written a section at a time: so far Build Type and the
+ANTI-ROLL BARS selectors; the others keep their [intent line](#mode-intent-lines-int--pro).
+
+Balance Mode's line follows the Split Direction or Neutral Method under it: WEIGHT · SAME or
+WEIGHT · OPPOSITE, NEUTRAL · CANCEL or NEUTRAL · EQUAL ROLL. RACE's entry is written but not shown
+until RACE is a build type. The tables are plain markdown tables, not quotes (a quote must match
+the source as one run of text); `tests/tests-docs.js` checks them, and every quote below, against
+`MODE_GUIDE` directly.
+
+### BUILD → Build Type (and BEG's Build)
+
+`build.type`. The line under the selector, for the option picked:
+
+STREET (default):
+
+> Road and mixed use. Forgiving diff and brakes, mild camber. Pair with ★ STREET for springs and dampers.
+
+TRACK:
+
+> Road cars on a circuit. More camber and caster than STREET, more lock on power, brakes a little forward.
+
+RACE (not offered yet):
+
+> Race cars on slicks and aero. The most camber of the grip builds; diff and brakes as TRACK.
+
+DRIFT:
+
+> Sustained slides. Rear diff near full lock on and off throttle, the most camber, brakes moved back.
+
+RALLY:
+
+> Loose and mixed surfaces. Softer diff, moderate camber, a calmer balance band.
+
+OFFROAD:
+
+> Rough ground and jumps. The softest diff, little camber, the most stable balance band.
+
+DRAG:
+
+> Straight-line launches. Hard lock on power, none off it, near-zero camber, the most rear brake.
+
+COMPARE ▸ opens, under WHAT THIS DECIDES:
+
+> What the car is for. The build sets the starting points the app recommends for alignment, the differential's locks and the brake balance, and in PRO the Balance Guide's RANGE band. It does not touch springs, dampers or bars: those come from the ★ preset for the build, under FACTORY in the garage.
+
+Under PICK THIS FIRST:
+
+> Pick the build first. It puts camber, toe, caster, diff and brakes near where the car wants them, and keeps them there when you change the car. The ALIGNMENT sliders, EXIT, ENTRY and Brake Bias are for the last few clicks. If you find yourself pushing one of them to its end, the build is probably wrong for how you drive the car.
+
+The table (rows for the options the selector offers):
+
+| Build | Camber | RWD lock on / off | Brakes | Diff fitted |
+|---|---|---|---|---|
+| STREET | −1.0° | 28 / 15% | no offset | SPORT |
+| TRACK | −1.5° | 35 / 12% | 3 pts forward | RACE |
+| RACE | −2.0° | 35 / 12% | 3 pts forward | RACE |
+| DRIFT | −2.5° | 100 / 90% | 5 pts back | DRIFT |
+| RALLY | −0.8° | 25 / 8% | no offset | RALLY |
+| OFFROAD | −0.3° | 18 / 5% | 3 pts back | OFFROAD |
+| DRAG | −0.2° | 65 / 0% | 8 pts back | RACE |
+
+Under the table:
+
+> Camber is the base before roll is added; locks are before EXIT and ENTRY move them.
+
+**STREET** in COMPARE:
+
+Pick this if:
+
+> the car is driven on the road, in mixed events, or you don't know yet.
+
+Feels like:
+
+> the forgiving one. The diff lets the inside wheel spin a little before it locks, so the tail steps out slowly on power and lifting mid-corner tucks the nose in gently rather than swinging the rear. The mild camber gives a little less mid-corner grip than TRACK but stops straighter under heavy braking.
+
+Typical use:
+
+> road cars in Horizon's road races and open-world driving; touge; a first tune on any car.
+
+Don't use when:
+
+> the car lives on a circuit (TRACK), it is meant to slide (DRIFT), or the road is gravel or dirt (RALLY).
+
+**TRACK** in COMPARE:
+
+Pick this if:
+
+> a road car on a circuit: sticky road tyres, kerbs, fast corners.
+
+Feels like:
+
+> sharper than STREET. The extra camber keeps the outside front tyre flatter, so the car bites harder in the middle of a long corner; more caster makes the steering heavier and quicker to self-centre. More lock on power drives the car out of the corner harder, but too much throttle too early steps the tail out. Brakes 3 points forward make trail-braking steadier.
+
+Typical use:
+
+> Forza Motorsport and Horizon circuit races in road-car classes; BeamNG track days.
+
+Don't use when:
+
+> the road is bumpy or loose (the camber and lock cost grip there), or you want the car to slide (DRIFT).
+
+**RACE** in COMPARE:
+
+Pick this if:
+
+> a race car: slicks, aero, a motorsport chassis.
+
+Feels like:
+
+> TRACK with more camber. The outside tyres stay flat at the high cornering loads slicks and downforce reach, so the car carries more speed through the middle of the corner; the price is a little more distance in a straight-line stop and less grip on a bumpy braking zone.
+
+Typical use:
+
+> GT, touring car and prototype classes; Forza Motorsport's race-car classes.
+
+Don't use when:
+
+> the car is on road tyres (TRACK), or it is driven on the street.
+
+**DRIFT** in COMPARE:
+
+Pick this if:
+
+> you want the car to slide on purpose and hold the angle.
+
+Feels like:
+
+> the rear wheels are locked together on and off throttle, so the tail breaks loose on power and stays out, and lifting doesn't snap it straight. The most camber keeps the front biting at big steering angles, and brakes 5 points back let a dab of brake swing the rear. It is hard work in a straight race: every exit wants to slide.
+
+Typical use:
+
+> drift zones and events, tandem runs, sideways fun on RWD and AWD cars.
+
+Don't use when:
+
+> racing for time (the locked rear costs traction on exit), and FWD cars, which have no driven rear to lock.
+
+**RALLY** in COMPARE:
+
+Pick this if:
+
+> the car runs on gravel, dirt or snow, with some tarmac.
+
+Feels like:
+
+> the diff locks less, so one wheel can spin over a loose patch without pulling the car sideways. Moderate camber keeps the whole tread on a surface that moves under it. In PRO the Balance Guide aims a little toward understeer, so the car stays calm over crests and on landing.
+
+Typical use:
+
+> rally stages, Horizon's dirt and cross-country races with roads, mixed-surface events.
+
+Don't use when:
+
+> pure tarmac (STREET or TRACK grip more), and big jumps and rough ground (OFFROAD).
+
+**OFFROAD** in COMPARE:
+
+Pick this if:
+
+> rough ground, rocks and jumps: trucks, buggies, crawlers.
+
+Feels like:
+
+> the softest diff lets each wheel find grip on its own over ruts and rocks. Little camber, because long suspension travel moves the camber a long way anyway. Brakes sit 3 points back, and in PRO the Balance Guide aims furthest toward understeer, so the car lands straight and stays put on off-camber ground.
+
+Typical use:
+
+> Horizon cross-country, trucks and buggies, BeamNG trails and crawling.
+
+Don't use when:
+
+> corners taken at grip on a road (RALLY or STREET), and smooth tarmac.
+
+**DRAG** in COMPARE:
+
+Pick this if:
+
+> straight-line launches and quarter-mile runs.
+
+Feels like:
+
+> hard lock on power puts both driven wheels down together off the line; no lock off throttle, so the car doesn't twitch when you lift at the end. Near-zero camber puts the whole tread flat for the launch. It turns lazily, and the most rear brake can make it nervous if you brake into a corner.
+
+Typical use:
+
+> drag races and top-speed runs.
+
+Don't use when:
+
+> any race with corners.
+
+### ANTI-ROLL BARS → Stiffness Mode
+
+`arb.mode`. The line under the selector, for the option picked:
+
+AUTO (default):
+
+> Pick this if you're starting out: the bars follow the chassis and the springs, so they stay sensible as you change things.
+
+BASIC:
+
+> Pick this if you tune the bars by feel in clicks and want them to stay where you put them.
+
+ROLL °:
+
+> Pick this if you know how far the body should lean: the bars are sized to hold that angle.
+
+SHARE %:
+
+> Pick this if the bars should carry a set share of the roll stiffness, scaling with the springs.
+
+1-WHEEL %:
+
+> Pick this if bumps are the problem: the bars are capped by how much they stiffen a one-wheel hit.
+
+MAN:
+
+> Pick this if you already know the bars you want: type front and rear, and nothing sizes or splits them.
+
+COMPARE ▸ opens, under WHAT THIS DECIDES:
+
+> How much bar the car has in total, and what that total follows when the rest of the tune changes. Balance Mode, below, splits the total front to rear; Stiffness Mode never moves the balance.
+
+Under PICK THIS FIRST:
+
+> Pick the mode for what you want kept. Each holds something different as you change the springs or the car: AUTO a roll that follows the chassis, BASIC a click level, ROLL ° a lean angle, SHARE % a share of the roll stiffness, 1-WHEEL % a bump feel. The slider under the mode only sets its level. If you keep re-setting that slider every time the springs change, another mode holds what you want by itself.
+
+The table (rows for the options the selector offers):
+
+| Mode | You set | When the springs get stiffer | Best when |
+|---|---|---|---|
+| AUTO | an offset from the chassis's natural roll | the bars get softer | a first tune; springs still changing |
+| BASIC | one level, by clicks | the bars stay put | tuning by feel in Forza |
+| ROLL ° | a lean angle at 1 g | the bars get softer, holding the angle | you know the lean you want |
+| SHARE % | the bars' share of roll stiffness | the bars get stiffer with them | circuit tunes that scale together |
+| 1-WHEEL % | a cap on one-wheel bump stiffness | the bars may grow, within the cap | rough roads, gravel, off-road |
+| MAN | front and rear bars, typed | nothing follows | copying a known tune |
+
+**AUTO** in COMPARE:
+
+Pick this if:
+
+> you have no roll or share figure in mind, or the springs are still changing.
+
+Feels like:
+
+> the car leans about as much as its chassis naturally would, met halfway by your springs. Soft springs get help from the bars, so a soft car doesn't wallow; stiff springs get softer bars, so each wheel still rides a bump on its own. At 2.5 Hz or stiffer, AUTO gives almost no bar until AUTO Offset asks for more.
+
+Typical use:
+
+> the first stop on every build; STREET, RALLY and OFFROAD tunes, where softer bars on stiffer springs is what you want.
+
+Don't use when:
+
+> a stiff circuit car that needs its bars for crisp turn-in: AUTO leaves them near the floor. Move AUTO Offset toward more bar, or use SHARE %.
+
+**BASIC** in COMPARE:
+
+Pick this if:
+
+> you want one dial for overall bar stiffness, in Forza, without a target behind it.
+
+Feels like:
+
+> the bars hold their clicks whatever the springs do. Raise the level and the car leans less and turns in quicker, at the cost of a harsher ride over one-wheel bumps and kerbs; lower it and the car leans more and soaks bumps up. 0% is about 1 click, 100% the game's limit.
+
+Typical use:
+
+> Forza tunes set by feel; matching a click level you already know works.
+
+Don't use when:
+
+> the springs are still changing (stiffer springs with the same bars feel softer in roll), and BeamNG, which has no click range (BASIC is hidden there).
+
+**ROLL °** in COMPARE:
+
+Pick this if:
+
+> you have a body-roll target, or want two cars to lean the same.
+
+Feels like:
+
+> the lean you set is the lean you get at 1 g. Around 0.5–1° the car is flat and quick to change direction, like a race car; 3–5° it rolls and lets the suspension work over rough ground. Change the springs and the bars change to keep the angle.
+
+Typical use:
+
+> TRACK and RACE cars flattened to a figure; RALLY and OFFROAD set to a looser lean; comparing setups at equal roll.
+
+Don't use when:
+
+> a target softer than the springs alone already give: the bars drop to their floor and ARB Bias has nothing to move. A very low target on soft springs drives the bars to their limit.
+
+**SHARE %** in COMPARE:
+
+Pick this if:
+
+> you want bars and springs to keep the same proportion as you retune.
+
+Feels like:
+
+> stiffer springs get stiffer bars. A higher share moves load across the car faster: crisper turn-in and a flatter car, but more skittish over one-wheel bumps and kerbs, where the bar ties the wheels together. A lower share lets the springs do the work: softer over bumps, slower to settle into a corner.
+
+Typical use:
+
+> TRACK and RACE tunes where bars and springs rise together; DNA builds, which compile to it. Presets run 5–15%.
+
+Don't use when:
+
+> rough surfaces (1-WHEEL % caps what matters there), and when you don't have a share in mind (AUTO picks one).
+
+**1-WHEEL %** in COMPARE:
+
+Pick this if:
+
+> the car runs over rough ground and you want each wheel to follow it.
+
+Feels like:
+
+> each wheel rides a rut or a rock without dragging the other side with it, and the line under the slider shows the roll that leaves. A low cap is a supple car that leans more; a high one a flatter car that kicks over one-wheel bumps. Under MECH and CO-SOLVE the cap holds even when the target wants more bar.
+
+Typical use:
+
+> RALLY and OFFROAD (5–10%), bumpy STREET roads; tarmac up to about 30%.
+
+Don't use when:
+
+> smooth circuits, where roll control matters more than bumps (ROLL ° or SHARE %).
+
+**MAN** in COMPARE:
+
+Pick this if:
+
+> you're copying a tune or the game's own setup, bar for bar.
+
+Feels like:
+
+> exactly what you type. Nothing follows: change the springs, the weight or the car and the bars stay where they are, and Balance Mode and ARB Bias disappear because there is nothing left for them to split.
+
+Typical use:
+
+> copying a known tune; checking what a particular pair of bars does.
+
+Don't use when:
+
+> you'll keep changing the springs or the car, or you want the app to balance the bars for you.
+
+### ANTI-ROLL BARS → Balance Mode
+
+`arb.balMode`. The line under the selector, for the option picked:
+
+WEIGHT · SAME (default):
+
+> Pick this if you've only entered weight and front bias, or you want the car's own character kept, just sharper.
+
+WEIGHT · OPPOSITE:
+
+> Pick this if the car's weight is the problem: a nose-heavy car that won't turn, or a tail-heavy one that steps out.
+
+NEUTRAL · CANCEL:
+
+> Pick this if you set the springs for ride and want the bars to undo the push or pull the springs add.
+
+NEUTRAL · EQUAL ROLL:
+
+> Pick this if you like the balance your springs give and only want the car flatter.
+
+CHASSIS (PRO):
+
+> Pick this if you've entered real wheelbase and track widths, or taken a MEASURE NAT BAL reading.
+
+MECH (PRO):
+
+> Pick this if you have a specific Mech Balance number and want the bars alone to hit it.
+
+CO-SOLVE (PRO):
+
+> Pick this if MECH runs out of bar to reach your target, or you'd rather share the change with the rear springs.
+
+COMPARE ▸ opens, under WHAT THIS DECIDES:
+
+> Your bars resist body roll. How their stiffness is split front to rear decides which end of the car gives up first in the middle of a corner. Balance Mode picks where that split starts; ARB Bias only trims from there.
+
+Under PICK THIS FIRST:
+
+> The right mode puts the car near the balance you want before you touch a slider, and keeps the tune behaving the same when you load it on another car. ARB Bias is for the last few clicks. If you find yourself dragging it past halfway, the mode is probably wrong for this car, and the slider can't fix that: under WEIGHT it only reaches 20 points of split either way.
+
+The table (rows for the options the selector offers):
+
+| Mode | The split starts from | It knows about | Best when |
+|---|---|---|---|
+| WEIGHT · SAME | the weight split | weight only | nothing measured yet; you like the car as it is |
+| WEIGHT · OPPOSITE | the weight split, mirrored | weight only | the car's weight is what you're fighting |
+| NEUTRAL · CANCEL | the point where bars undo the springs | your springs | springs chosen for ride, bars for balance |
+| NEUTRAL · EQUAL ROLL | the springs' own split | your springs | the springs' balance is already right |
+| CHASSIS | the car's natural balance | geometry, or your NAT BAL reading | the car is measured |
+| MECH | your Mech Balance Target | the target | you have a number to hit, springs stay put |
+| CO-SOLVE | your Mech Balance Target | the target, and moves rear springs | the target is too far for bars alone |
+
+**WEIGHT · SAME** in COMPARE:
+
+Pick this if:
+
+> you've only entered weight and front bias, or the car already feels right and you want it rolling less, not behaving differently.
+
+Feels like:
+
+> the car keeps the balance it was born with, just with less lean. A nose-heavy car still runs wide in long corners: past the apex you're adding steering lock while the car drifts to the outside. A mid- or rear-engined car stays eager to rotate: lifting mid-corner tightens the line quickly. WEIGHT ignores the springs, so a stiffer rear spring (Rear/Front Multiplier above 1) adds its own looseness on top.
+
+Typical use:
+
+> the first stop on any build. STREET and RALLY front-engined cars, where a mild push is a useful safety margin. Any car you already enjoy.
+
+Don't use when:
+
+> the car's natural lean is the complaint, such as a FWD hatch that pushes in every corner, or a mid-engined car that snaps when you lift. SAME keeps that lean. Use OPPOSITE instead of pulling ARB Bias to its end.
+
+**WEIGHT · OPPOSITE** in COMPARE:
+
+Pick this if:
+
+> the car's weight distribution is what you're fighting.
+
+Feels like:
+
+> the bars lean against the heavy end. On a front-heavy car (FWD hatch, front-engined GT) the rear bar becomes the stiffer one: through a long corner the front holds its line instead of washing wide, and lifting off tucks the nose toward the apex. On exit the inside rear wheel may lift off the ground; on FWD that's harmless and is the classic hatchback setup. On a rear-heavy car the front bar becomes the stiffer one: turn-in is a touch slower to bite, but the tail no longer steps out when you lift or crest a rise mid-corner.
+
+Typical use:
+
+> FWD hatches and front-engined GT cars on STREET, TRACK and RACE; mid- and rear-engined cars that feel nervous.
+
+Don't use when:
+
+> the car is close to 50/50 (a 55%-front car only goes from 52% to 48% front bar); DRIFT on a rear-heavy car (it fights the rotation you want); a powerful front-engined RWD car, where the stiff rear bar unloads the inside rear on exit so it spins up and steps out on throttle. There, keep OPPOSITE and pull ARB Bias a little left, or add GRIP on the diff's EXIT.
+
+**NEUTRAL · CANCEL** in COMPARE:
+
+Pick this if:
+
+> you chose the springs for how the car rides (a stiffer rear for a level ride over bumps, say) and want the bars to undo the effect that has on balance.
+
+Feels like:
+
+> the springs set how the car rides bumps and pitches under braking, while the bars take the springs' push or pull back out; the Handling Balance bar's springs-and-bars reading lands at zero. It does not correct the car's own weight lean: a nose-heavy car still pushes. To cancel a stiffer rear spring the bars usually end up strongly front-heavy, often 75–85% front, so the front feels stiff over kerbs and one-wheel bumps and the inside front can feel light in tight corners.
+
+Typical use:
+
+> FLAT RIDE or a high Rear/Front Multiplier on STREET comfort tunes; any tune where Ride Balance was set for ride feel rather than handling.
+
+Don't use when:
+
+> the springs are near equal (little to cancel); you want to fix weight lean (use OPPOSITE); RALLY and OFFROAD, where a very stiff front bar makes the front skip over ruts (use the 1-WHEEL stiffness mode to cap the bars).
+
+Watch out:
+
+> ARB Bias reaches 50 points here, from front-only to rear-only bars, so move it a little at a time.
+
+**NEUTRAL · EQUAL ROLL** in COMPARE:
+
+Pick this if:
+
+> the springs already give the balance you like, and you want the car flatter and quicker to respond without changing it.
+
+Feels like:
+
+> less body lean and a crisper response to the first bit of steering, but the same end gives up first as with springs alone. Each axle's bar carries the same share of that axle's roll stiffness, so a one-wheel bump feels alike at both ends.
+
+Typical use:
+
+> TRACK and RACE, once the balance is set with the Rear/Front Multiplier and you only need more roll stiffness.
+
+Don't use when:
+
+> you don't like the springs' balance (this keeps it exactly); a soft STREET tune where you want the bars to change the handling (they won't).
+
+**CHASSIS** in COMPARE:
+
+Pick this if:
+
+> you've entered the real wheelbase and track widths, or taken a MEASURE NAT BAL reading, and want WEIGHT's behaviour from the car's true balance.
+
+Feels like:
+
+> the same as WEIGHT on an ordinary car. It differs where geometry and weight disagree: a wide rear track or wider rear tyres put the centre less loose than WEIGHT would; a narrow rear puts it looser. SAME keeps the car's real character; OPPOSITE counters it.
+
+Typical use:
+
+> any build once the car is measured; cars on staggered tyres or with track-width upgrades.
+
+Don't use when:
+
+> you haven't measured or entered geometry. CHASSIS then guesses from defaults and is no better than WEIGHT, only less honest about it.
+
+**MECH** in COMPARE:
+
+Pick this if:
+
+> you have a specific Mech Balance number, from the Balance Guide, a target mode or another tune, and want the bars alone to hit it while the springs stay as set.
+
+Feels like:
+
+> the balance lands exactly on the target, as Forza's Mech Balance display reads it. The price is bar stiffness: a target far from the car's natural balance can drive one bar to its limit (1 or 65 clicks in Horizon), and that end then crashes over kerbs and one-wheel bumps. There's no ARB Bias: the target is the dial.
+
+Typical use:
+
+> calibrated TRACK and RACE cars; matching a known tune.
+
+Don't use when:
+
+> the car isn't calibrated (the target number means little); the target is far from natural (the bars max out; use CO-SOLVE); loose surfaces, where a maxed bar makes that end skip.
+
+**CO-SOLVE** in COMPARE:
+
+Pick this if:
+
+> MECH can't reach your target with the bars alone, or you'd rather spread the change between the bars and the rear springs.
+
+Feels like:
+
+> the bars move less than under MECH, but the rear spring rate moves too, so the ride changes with it. A stiffer rear is busier over bumps, squats less on throttle, and the inside rear can lift in tight corners (the SPRINGS card warns past ×1.20 rear/front). Spring Share sets how much each side carries.
+
+Typical use:
+
+> RACE cars with targets far from the car's natural balance; any car where MECH reports a bar at its limit.
+
+Don't use when:
+
+> you tuned the rear springs for ride (CO-SOLVE will move them); the car isn't calibrated; RALLY and OFFROAD, where rear spring rate is part of what keeps the car settled on rough ground.
+
+In INT, where the PRO-only choices are missing, a last line:
+
+> PRO adds CHASSIS (WEIGHT from the car's measured balance), MECH and CO-SOLVE (the bars solved to a Mech Balance Target).
+
+### ANTI-ROLL BARS → Split Direction (WEIGHT / CHASSIS)
+
+`arb.splitDir`. The line under the selector, for the option picked:
+
+SAME (default):
+
+> The usual choice: the heavier end gets the stiffer bar, so the car keeps its own balance with less lean.
+
+OPPOSITE:
+
+> To counter a heavy end: the lighter end gets the stiffer bar, leaning against the car's balance.
+
+COMPARE ▸ opens, under WHAT THIS DECIDES:
+
+> Under WEIGHT and CHASSIS, which way the bar split leans from the car's balance: with it (SAME) or against it (OPPOSITE). WEIGHT reads that balance from the weight split, CHASSIS from the car's measured natural balance.
+
+Under PICK THIS FIRST:
+
+> This is the bigger of the two moves under WEIGHT and CHASSIS. On a 60%-front car SAME and OPPOSITE are 20 points of bar split apart, as far as ARB Bias reaches either way, and the gap grows the further the car is from 50/50. Pick the direction first; ARB Bias trims from it.
+
+The table (rows for the options the selector offers):
+
+| Direction | A front-heavy car gets | A rear-heavy car gets | Best when |
+|---|---|---|---|
+| SAME | the stiffer bar at the front | the stiffer bar at the rear | the car's own balance is what you want |
+| OPPOSITE | the stiffer bar at the rear | the stiffer bar at the front | the car's weight is the problem |
+
+**SAME** in COMPARE:
+
+Pick this if:
+
+> the car's balance is fine and you want it flatter, not different.
+
+Feels like:
+
+> nothing about the car's character changes, only how much it leans. A nose-heavy car keeps its gentle push past the apex; a tail-heavy car stays quick to rotate when you lift. The further the car is from 50/50, the more lopsided the bars.
+
+Typical use:
+
+> the first stop on every build; front-engined STREET and RALLY cars, where a little push is a margin.
+
+Don't use when:
+
+> the car's own lean is the complaint, a FWD hatch that pushes everywhere or a mid-engined car that snaps on a lift. Use OPPOSITE rather than dragging ARB Bias to its end.
+
+**OPPOSITE** in COMPARE:
+
+Pick this if:
+
+> the weight distribution is what you're fighting.
+
+Feels like:
+
+> on a front-heavy car the rear bar is stiffer: the front holds its line through long corners and a lift tucks the nose in, though the inside rear can lift on exit. On a rear-heavy car the front bar is stiffer: turn-in bites a touch later, but the tail stays put over a crest or a lift.
+
+Typical use:
+
+> FWD hatches and front-engined GT cars on STREET, TRACK and RACE; nervous mid- and rear-engined cars.
+
+Don't use when:
+
+> the car is near 50/50 (there is little to mirror); DRIFT on a rear-heavy car; a powerful front-engined RWD car, where the stiff rear bar lets the inside rear spin up on exit.
+
+### ANTI-ROLL BARS → Neutral Method (NEUTRAL)
+
+`arb.neutralMethod`. The line under the selector, for the option picked:
+
+CANCEL (default):
+
+> The usual choice: the bars take the springs' push or pull back out, so the springs can be set for ride alone.
+
+EQUAL ROLL:
+
+> To add roll stiffness without moving the balance: each axle's bar carries the same share of its roll stiffness.
+
+COMPARE ▸ opens, under WHAT THIS DECIDES:
+
+> Under NEUTRAL, what the bars are split against: the push or pull the springs add to the balance (CANCEL), or the springs' own front-to-rear proportion (EQUAL ROLL).
+
+Under PICK THIS FIRST:
+
+> The two land far apart whenever the springs are unequal: to cancel a stiffer rear spring, CANCEL often puts 75–85% of the bar at the front, where EQUAL ROLL stays at the springs' own split. Pick the method for what the springs are there for; ARB Bias trims from it.
+
+The table (rows for the options the selector offers):
+
+| Method | The bars | The balance | Best when |
+|---|---|---|---|
+| CANCEL | split against the springs | springs and bars together read zero | springs chosen for ride |
+| EQUAL ROLL | split like the springs | the springs' own, kept | the springs' balance is already right |
+
+**CANCEL** in COMPARE:
+
+Pick this if:
+
+> the springs are set for ride (FLAT RIDE, a stiffer rear for a level ride) and the handling is to be set elsewhere.
+
+Feels like:
+
+> the springs decide how the car rides bumps and pitches under braking; the bars undo their effect on balance. The car's own weight lean stays: a nose-heavy car still pushes. With a stiffer rear spring the front bar ends up much the stiffer, so the front feels firm over kerbs and the inside front light in tight corners.
+
+Typical use:
+
+> STREET comfort tunes on FLAT RIDE or a high Rear/Front Multiplier.
+
+Don't use when:
+
+> the springs are near equal (little to cancel); RALLY and OFFROAD, where a very stiff front bar skips over ruts. ARB Bias reaches 50 points here, front-only to rear-only bars, so move it a little at a time.
+
+**EQUAL ROLL** in COMPARE:
+
+Pick this if:
+
+> the springs give the balance you like and you only want the car flatter.
+
+Feels like:
+
+> less lean and a crisper first bit of steering, with the same end giving up first as on springs alone. A one-wheel bump feels alike at both ends.
+
+Typical use:
+
+> TRACK and RACE, once the balance is set with the Rear/Front Multiplier.
+
+Don't use when:
+
+> you don't like the springs' balance (this keeps it exactly), or you want the bars to change the handling.
+
 ## Mode intent lines (INT / PRO)
 
 Under each of these selectors, one muted line for the choice picked says what that mode is *for*;
@@ -76,43 +743,8 @@ below). A choice offered only in PRO, or only in Forza, has its line only where 
 
 > Tuned for turn-in balance: set how loose trail braking should feel against mid-corner, and the bias is solved.
 
-**ANTI-ROLL BARS → Stiffness Mode** — AUTO, BASIC (Forza), ROLL °, SHARE %, 1-WHEEL %, MAN:
-
-> The default: bars aimed at the chassis's natural roll, met halfway by your springs, so stiffer springs get softer bars.
-
-> One overall level to dial by feel, when you have no roll or share figure in mind.
-
-> For a body-roll target: the bars are sized to hold the car at the angle you set.
-
-> For a fixed split of the work: the bars carry a set share of total roll stiffness.
-
-> For rough or loose surfaces: the bars are capped by how much they stiffen a one-wheel bump, and you see the roll that costs.
-
-> For bars you already know: type front and rear yourself; nothing sizes or splits them.
-
-**ANTI-ROLL BARS → Balance Mode** — WEIGHT, CHASSIS (PRO), NEUTRAL, MECH (PRO), CO-SOLVE (PRO):
-
-> The safe start: bars split by weight, before you've entered real geometry or measured anything.
-
-> Once geometry or a NAT BAL reading is in: WEIGHT, anchored on the car's natural balance.
-
-> When the springs should lead: bars split from the springs' own split, by the method below.
-
-> To hit the Mech Balance Target with the bars alone, leaving the springs as set.
-
-> To hit the Mech Balance Target with bars and rear springs sharing the move (Spring Share).
-
-**ANTI-ROLL BARS → Split Direction** (WEIGHT / CHASSIS) — SAME, OPPOSITE:
-
-> The usual choice: the bars follow the car's own balance, so a front-heavy car gets a front-heavy split.
-
-> To counter a heavy end: the bars mirror that balance and lean against it.
-
-**ANTI-ROLL BARS → Neutral Method** (NEUTRAL) — CANCEL, EQUAL ROLL:
-
-> The usual choice: the bars cancel the springs' pull on the balance, so it lands back at neutral.
-
-> To add roll stiffness without moving the balance the springs already give.
+**ANTI-ROLL BARS → Stiffness Mode, Balance Mode, Split Direction, Neutral Method**: covered by the
+[mode guide](#mode-guide-beg--int--pro) above, whose line replaces the intent line.
 
 **ANTI-ROLL BARS → Spring Share** (PRO, CO-SOLVE) — AUTO on, AUTO off. Not an `OptionSeg` (an AUTO
 button over a slider), so the line is drawn by hand under the slider, from `SPRING_SHARE_INTENT`; it
@@ -1583,9 +2215,10 @@ The SIDEBAR tab adds, beside RESET ORDER:
 > Drag ⠿ or use ↑ ↓ to reorder the sidebar.
 
 and under it the layout's MODE NOTES switch (ON / OFF, on by default), for the
-[mode intent lines](#mode-intent-lines-int--pro):
+[mode intent lines](#mode-intent-lines-int--pro) and the [mode guide](#mode-guide-beg--int--pro)'s
+lines and COMPARE toggles:
 
-> **MODE NOTES** · A line under each mode selector saying what the picked mode is for.
+> **MODE NOTES** · A line under each mode selector saying what the picked mode is for, and its COMPARE ▸ section.
 
 and under each section ↑ ↓ and two ticks, START OPEN (opened on every load) and JUMP CHIP (a chip
 on the jump bar). Every input section's and setting control's row has HOLD (lit when held; a control in a held section reads HELD, faint, and can't be released on its own), every sidebar control's row ends in ☆ (★ when pinned to MY CONTROLS), and a selector's row is
