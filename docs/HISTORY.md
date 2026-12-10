@@ -11,6 +11,17 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — a RACE build type, and TRACK now means a road car on a circuit
+
+TRACK covered both a road car on a circuit and a race car on slicks and aero, which is why its
+presets spread from 2.5 to 3.2 Hz and its TYPICAL bands were too wide to guide anything. RACE is a
+seventh build: share-code id 19 gains `race:6`, appended, so every saved and shared TRACK tune reads
+as before, and an app that predates it reads a RACE code as STREET (`sanitizeTune`'s fallback). RACE
+copies TRACK in every table keyed by build except camber (−2.0° against −1.5°), so no existing tune
+moves; only TRACK's drawn bands get narrower, with RACE's own column beside them. It is on the BEG
+and INT build buttons, in the glossary, and in Build Type's COMPARE (its entry, written with the
+mode guide, now shows). It has no factory preset yet (see KNOWN_ISSUES.md).
+
 ## Changed — a TYPICAL bracket per build on the input sliders
 
 The input sliders gave a typical range in a few places only, and each one the same for every

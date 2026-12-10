@@ -151,9 +151,9 @@ bDiffDecel = bFD + bRD;
   ratio to TRACK and the RWD table's rear-accel and decel ratios, DRAG's rear capped at AUTO's 70.
   DRIFT is the exception on RWD and on the AWD rear: `DRIFT_LOCK`, 100 accel and 90 decel
   effective, near full lock both ways as published drift tunes run, with both ceilings raised to
-  `DRIFT_LOCK_MAX` (100). FWD's DRIFT row is unchanged.
+  `DRIFT_LOCK_MAX` (100). FWD's DRIFT row is unchanged. RACE copies TRACK's row in every table.
 - **Recommended type** (`recommendedDiffType`, Horizon only) comes from Build Type alone: STREET
-  Sport, TRACK and DRAG Race, DRIFT / RALLY / OFFROAD their own type.
+  Sport, TRACK, RACE and DRAG Race, DRIFT / RALLY / OFFROAD their own type.
 - **SPORT on AWD** has no centre lock, so `C` is `SPORT_AWD_CENTER` (65% rear) whatever split is
   stored, a placeholder; see [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 - **Diff type by game.** `diffTypeOf(dr, gameMode)` is the type that applies: the stored one in
@@ -175,7 +175,7 @@ bDiffDecel = bFD + bRD;
 - **AWD centre split.** The recommendation (`recommendedCenterOf`) is
   `100 × (1 − idealDriveFOf(ch, EXIT_G)) + AWD_SPLIT_BIAS[build]`, clamped to 45–90: the
   traction-neutral split, `front share = nf − g × h/L` at 0.2 g of drive, plus the build's
-  rotation bias (STREET 13, TRACK 18, DRIFT 28, RALLY 8, OFFROAD 3, DRAG 23). On the default
+  rotation bias (STREET 13, TRACK and RACE 18, DRIFT 28, RALLY 8, OFFROAD 3, DRAG 23). On the default
   chassis the neutral split is about 51%, so TRACK recommends 69%. PRO's **SOLVE EXIT**
   (`exitSplitOf`) instead takes the whole split in 45–90 whose `phaseTermsAt` DRIVE is nearest
   `dr.diffExitTarget`, so EXIT = MID + target in grip %; `limit` flags a target past either end.

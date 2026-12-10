@@ -159,35 +159,35 @@ carries it, and the solve never reads it.
   the ALIGNMENT intent sliders (AUTO already varies by build); MANUAL diff locks (banded per diff
   type already); Target Speed, Independent Hz, Front Weight Bias, Spring Share and EXIT Load.
 
-The table, `—` for no band (RACE's column comes with the RACE build). Which numbers are estimates
+The table, `—` for no band. Which numbers are estimates
 is in [KNOWN_ISSUES.md](KNOWN_ISSUES.md#open--most-typical-bands-per-build-are-estimates-to-check-in-game);
 `tests-typical.js` checks this table against the code, every build covered, `lo < hi`, and every
 band inside its slider's range.
 
-| Row | Slider | STREET | TRACK | DRIFT | RALLY | OFFROAD | DRAG |
-|---|---|---|---|---|---|---|---|
-| `hz` | Ride / Rear / Avg Stiffness, BEG Ride Stiffness (Hz) | 1.6..2.3 | 2.2..2.8 | 1.8..2.6 | 1.3..1.9 | 0.8..1.3 | 1.4..2.2 |
-| `hzMult` | Rear / Front Multiplier, F/R Ratio (×) | 1.05..1.2 | 0.98..1.12 | 1.15..1.35 | 0.98..1.1 | 0.95..1.08 | 0.85..1 |
-| `arbBias` | ARB Bias (WEIGHT, CHASSIS), BEG Balance | −20..0 | −10..10 | 10..40 | −25..−5 | −30..−10 | — |
-| `arbShare` | ARB Share (%) | 10..20 | 10..25 | 10..25 | 5..12 | 0..8 | — |
-| `arbRoll` | Target Roll Angle (°, in its hint) | 1.5..2.5 | 1.2..2 | 1..2 | 2..3.5 | 3..5 | — |
-| `autoOffset` | AUTO Offset (%, stored sign) | −10..10 | −20..0 | −20..10 | 0..30 | 20..50 | — |
-| `arbBasic` | ARB Stiffness, BASIC (%) | 30..55 | 40..65 | 40..70 | 15..40 | 5..25 | — |
-| `arbWheel` | One-Wheel Coupling (%) | 8..15 | 12..25 | 10..25 | 5..10 | 2..8 | — |
-| `reboundZeta` | Rebound ζ (%) | 30..60 | 40..60 | 50..70 | 45..65 | 30..50 | 30..60 |
-| `settleTarget` | Settle Target (s) | 0.5..0.9 | 0.35..0.6 | 0.35..0.6 | 0.5..0.8 | 0.8..1.3 | 0.4..0.8 |
-| `bumpRatio` | Bump Ratio (%) | 45..60 | 50..65 | 38..50 | 35..48 | 30..45 | 40..60 |
-| `bumpZeta` | Bump ζ, INDEPENDENT (%) | 15..30 | 20..38 | 20..35 | 16..30 | 10..22 | 15..30 |
-| `dampBias` | Damping Bias, Bump Bias (+ = REAR) | −10..5 | −10..5 | −20..10 | 0..10 | −10..5 | 10..30 |
-| `landingPct` | Drop, LANDING (%) | — | — | — | 60..150 | 120..400 | — |
-| `bottomG` | Front / Rear / Avg Bottom-Out (g) | 2.3..3 | 2.8..3.6 | 2.5..3.5 | 2.3..3.2 | 1.8..2.8 | — |
-| `brakeShift` | Brake Bias shift | −3..2 | −2..3 | 0..5 | −2..4 | −3..2 | — |
-| `brakeDecel` | Decel, GRIP (g) | 0.9..1.2 | 0.9..1.2 | 0.6..1 | 0.5..0.8 | 0.4..0.7 | — |
-| `brakeEntry` | Entry vs MID, ENTRY (%) | −2..0 | −1..1 | 1..4 | 0..2 | −2..0 | — |
-| `diffExit` | EXIT | −15..0 | 0..10 | FWD/AWD 10..30; RWD — | −10..5 | −10..5 | −20..0 |
-| `diffEntry` | ENTRY | −15..0 | −5..5 | 10..25 | 5..20 | −5..10 | — |
-| `diffFrontExit` | EXIT — FRONT AXLE (AWD) | −10..0 | −5..5 | 0..15 | −5..10 | −10..0 | — |
-| `diffExitTarget` | Exit vs MID, SOLVE EXIT (%) | −2..0 | −1..1 | 2..6 | 0..3 | −2..1 | — |
+| Row | Slider | STREET | TRACK | RACE | DRIFT | RALLY | OFFROAD | DRAG |
+|---|---|---|---|---|---|---|---|---|
+| `hz` | Ride / Rear / Avg Stiffness, BEG Ride Stiffness (Hz) | 1.6..2.3 | 2.2..2.8 | 2.8..3.8 | 1.8..2.6 | 1.3..1.9 | 0.8..1.3 | 1.4..2.2 |
+| `hzMult` | Rear / Front Multiplier, F/R Ratio (×) | 1.05..1.2 | 0.98..1.12 | 0.9..1.05 | 1.15..1.35 | 0.98..1.1 | 0.95..1.08 | 0.85..1 |
+| `arbBias` | ARB Bias (WEIGHT, CHASSIS), BEG Balance | −20..0 | −10..10 | −10..10 | 10..40 | −25..−5 | −30..−10 | — |
+| `arbShare` | ARB Share (%) | 10..20 | 10..25 | 5..20 | 10..25 | 5..12 | 0..8 | — |
+| `arbRoll` | Target Roll Angle (°, in its hint) | 1.5..2.5 | 1.2..2 | 0.6..1.2 | 1..2 | 2..3.5 | 3..5 | — |
+| `autoOffset` | AUTO Offset (%, stored sign) | −10..10 | −20..0 | −40..−15 | −20..10 | 0..30 | 20..50 | — |
+| `arbBasic` | ARB Stiffness, BASIC (%) | 30..55 | 40..65 | 55..85 | 40..70 | 15..40 | 5..25 | — |
+| `arbWheel` | One-Wheel Coupling (%) | 8..15 | 12..25 | 20..35 | 10..25 | 5..10 | 2..8 | — |
+| `reboundZeta` | Rebound ζ (%) | 30..60 | 40..60 | 55..75 | 50..70 | 45..65 | 30..50 | 30..60 |
+| `settleTarget` | Settle Target (s) | 0.5..0.9 | 0.35..0.6 | 0.2..0.4 | 0.35..0.6 | 0.5..0.8 | 0.8..1.3 | 0.4..0.8 |
+| `bumpRatio` | Bump Ratio (%) | 45..60 | 50..65 | 55..70 | 38..50 | 35..48 | 30..45 | 40..60 |
+| `bumpZeta` | Bump ζ, INDEPENDENT (%) | 15..30 | 20..38 | 30..50 | 20..35 | 16..30 | 10..22 | 15..30 |
+| `dampBias` | Damping Bias, Bump Bias (+ = REAR) | −10..5 | −10..5 | −15..0 | −20..10 | 0..10 | −10..5 | 10..30 |
+| `landingPct` | Drop, LANDING (%) | — | — | — | — | 60..150 | 120..400 | — |
+| `bottomG` | Front / Rear / Avg Bottom-Out (g) | 2.3..3 | 2.8..3.6 | 3.2..4.5 | 2.5..3.5 | 2.3..3.2 | 1.8..2.8 | — |
+| `brakeShift` | Brake Bias shift | −3..2 | −2..3 | −2..3 | 0..5 | −2..4 | −3..2 | — |
+| `brakeDecel` | Decel, GRIP (g) | 0.9..1.2 | 0.9..1.2 | 1.1..1.5 | 0.6..1 | 0.5..0.8 | 0.4..0.7 | — |
+| `brakeEntry` | Entry vs MID, ENTRY (%) | −2..0 | −1..1 | −1..1 | 1..4 | 0..2 | −2..0 | — |
+| `diffExit` | EXIT | −15..0 | 0..10 | 0..15 | FWD/AWD 10..30; RWD — | −10..5 | −10..5 | −20..0 |
+| `diffEntry` | ENTRY | −15..0 | −5..5 | −5..10 | 10..25 | 5..20 | −5..10 | — |
+| `diffFrontExit` | EXIT — FRONT AXLE (AWD) | −10..0 | −5..5 | −5..5 | 0..15 | −5..10 | −10..0 | — |
+| `diffExitTarget` | Exit vs MID, SOLVE EXIT (%) | −2..0 | −1..1 | −1..1 | 2..6 | 0..3 | −2..1 | — |
 
 
 > Keep this in sync with `index.html` whenever a slider's range, mechanism,
@@ -207,7 +207,7 @@ band inside its slider's range.
 | Layout | FWD/RWD/AWD | Drivetrain type; reshapes diff behavior and natural balance | Indirect — redefines "neutral" |
 | Weight | 100–18,000 lb | Scales spring rates, damper forces, ARB stiffness | None directly |
 | Front Weight Bias | 30–70% | Front axle weight fraction. A TYPICAL zone marks the layout's usual range (FWD 55–70%, RWD 38–55%, AWD 45–58%) and a point marks 50/50 (Forza layouts; BeamNG's Front Bias has neither) | Higher front % → naturally more understeer-prone |
-| Build Type | Street/Track/Drift/Rally/Offroad/Drag | Shifts alignment, diff AUTO behavior (AWD through `AWD_LOCK_BASE`), the AWD centre split (moved with its recommendation), brake balance, recommended targets | Indirect (changes recommendations) |
+| Build Type | Street/Track/Race/Drift/Rally/Offroad/Drag | Shifts alignment, diff AUTO behavior (AWD through `AWD_LOCK_BASE`), the AWD centre split (moved with its recommendation), brake balance, recommended targets | Indirect (changes recommendations) |
 
 ## Intermediate (INT) — adds these
 

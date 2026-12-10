@@ -56,8 +56,7 @@ switch hides line and toggle alike. Written a section at a time: so far Build Ty
 ANTI-ROLL BARS selectors; the others keep their [intent line](#mode-intent-lines-int--pro).
 
 Balance Mode's line follows the Split Direction or Neutral Method under it: WEIGHT · SAME or
-WEIGHT · OPPOSITE, NEUTRAL · CANCEL or NEUTRAL · EQUAL ROLL. RACE's entry is written but not shown
-until RACE is a build type. The tables are plain markdown tables, not quotes (a quote must match
+WEIGHT · OPPOSITE, NEUTRAL · CANCEL or NEUTRAL · EQUAL ROLL. The tables are plain markdown tables, not quotes (a quote must match
 the source as one run of text); `tests/tests-docs.js` checks them, and every quote below, against
 `MODE_GUIDE` directly.
 
@@ -73,7 +72,7 @@ TRACK:
 
 > Road cars on a circuit. More camber and caster than STREET, more lock on power, brakes a little forward.
 
-RACE (not offered yet):
+RACE:
 
 > Race cars on slicks and aero. The most camber of the grip builds; diff and brakes as TRACK.
 
@@ -133,7 +132,7 @@ Typical use:
 
 Don't use when:
 
-> the car lives on a circuit (TRACK), it is meant to slide (DRIFT), or the road is gravel or dirt (RALLY).
+> the car lives on a circuit (TRACK, or RACE on slicks), it is meant to slide (DRIFT), or the road is gravel or dirt (RALLY).
 
 **TRACK** in COMPARE:
 
@@ -151,7 +150,7 @@ Typical use:
 
 Don't use when:
 
-> the road is bumpy or loose (the camber and lock cost grip there), or you want the car to slide (DRIFT).
+> the car is a race car on slicks (RACE), the road is bumpy or loose (the camber and lock cost grip there), or you want the car to slide (DRIFT).
 
 **RACE** in COMPARE:
 

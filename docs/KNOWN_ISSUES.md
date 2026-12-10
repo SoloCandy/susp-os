@@ -43,10 +43,24 @@ estimates in whole or part (E), or derived with low confidence (D), and are the 
 | `diffExitTarget` | Exit vs MID (SOLVE EXIT) | Every number |
 
 `tests-typical.js` fails if a row whose `src` marks it E, or low confidence, is missing from this
-table. Two consequences of the bands as set, left until the steps that address them: the TRACK
-preset's Rebound ζ (36.6%) sits below TRACK's 40–60%, and MOTORSPT, a TRACK build until RACE exists,
-sits outside TRACK's Ride Stiffness and Multiplier bands. The 70% Rebound ζ default sits
-above STREET's 30–60%; that is left alone. Until RACE is a build, its column is not in the table.
+table. Two consequences of the bands as set, left until the presets are rebuilt one per build: the
+TRACK preset's Rebound ζ (36.6%) sits below TRACK's 40–60%, and MOTORSPT, the race-car preset, still
+stores a TRACK build, so it sits outside TRACK's Ride Stiffness and Multiplier bands and below RACE's
+Rebound ζ band. The 70% Rebound ζ default sits above STREET's 30–60%; that is left alone.
+
+## Open — RACE is TRACK with more camber, and has no factory preset yet
+
+RACE (a race car on slicks and aero) copies TRACK in every table keyed by build — toe, caster, the
+FWD, RWD and AWD diff bases, `AWD_SPLIT_BIAS`, the brake offset, `BALANCE_BAND_MARGINS`, the
+recommended diff type — except the camber target, −2.0° against TRACK's −1.5°. That −2.0° is an
+estimate (slicks run more camber), not checked in game. Only RACE's TYPICAL bands, drawn on the
+sliders, differ more from TRACK's; they are in the table above.
+
+RACE has no ★ FOR YOUR BUILD preset: MOTORSPT is the race-car preset, but it stores `buildType:
+'track'`, so loading it from a RACE build would switch the build back to TRACK. Changing the stored
+preset is not a one-line fix: the one-time MY BUILDS migration compares old preset slots against
+`PRESET_SAVES`, and a changed preset would make an untouched old slot look customised. It waits for
+the preset rebuild, which keeps a frozen copy of today's presets for that comparison.
 
 ## Open — the slider track paints as a 23 px bar, not the 3 px line its CSS describes
 

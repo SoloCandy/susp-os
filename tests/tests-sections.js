@@ -635,8 +635,8 @@ t('MODE_INTENT: listed controls are HIDE_OPTS controls, with a line for every ch
 // Every choice the control offers must have a block with all five parts, so a choice added later
 // fails here until it is written up, and a control is in MODE_GUIDE or MODE_INTENT, never both.
 // An option key may carry a variant after a dot ('weight.same'); its base is the choice.
-// GUIDE_PENDING: written ahead of the choice itself (RACE lands with the RACE build type).
-const GUIDE_PENDING = { 'build.type': ['race'] };
+// GUIDE_PENDING: an entry written ahead of the choice itself, as RACE's was before the RACE build.
+const GUIDE_PENDING = {};
 const GUIDE_PARTS = ['line', 'pick', 'feel', 'use', 'avoid'];
 t('MODE_GUIDE: covered controls are HIDE_OPTS controls, every choice has every part, tables line up', () => {
   ok(Object.keys(MODE_GUIDE).length >= 5, 'MODE_GUIDE lists fewer controls than expected');

@@ -2154,9 +2154,9 @@ const balanceEnvelope=(ch,tune,gameMode)=>{
 // cars further from neutral, either way, now get the same at-limit balance instead of a share of
 // their own lean. docs/PHYSICS.md "Balance Guide RANGE".
 const BALANCE_BAND_MARGINS={
-  FWD:{offroad:[-3.2,-2.4],rally:[-2.6,-1.7],street:[-2.4,-1.3],drag:[-2.1,-0.8],track:[-1.7,-0.2],drift:[-0.4,2.1]},
-  RWD:{offroad:[-3.2,-2.4],rally:[-2.6,-1.7],street:[-2.4,-1.3],drag:[-1.5,0.2],track:[-1.7,-0.2],drift:[-0.4,2.1]},
-  AWD:{offroad:[-3.3,-2.7],rally:[-2.8,-2.1],street:[-2.6,-1.7],drag:[-2.4,-1.3],track:[-2.1,-0.8],drift:[-0.9,1.1]},
+  FWD:{offroad:[-3.2,-2.4],rally:[-2.6,-1.7],street:[-2.4,-1.3],drag:[-2.1,-0.8],track:[-1.7,-0.2],race:[-1.7,-0.2],drift:[-0.4,2.1]},
+  RWD:{offroad:[-3.2,-2.4],rally:[-2.6,-1.7],street:[-2.4,-1.3],drag:[-1.5,0.2],track:[-1.7,-0.2],race:[-1.7,-0.2],drift:[-0.4,2.1]},
+  AWD:{offroad:[-3.3,-2.7],rally:[-2.8,-2.1],street:[-2.6,-1.7],drag:[-2.4,-1.3],track:[-2.1,-0.8],race:[-2.1,-0.8],drift:[-0.9,1.1]},
 };
 const balanceBandMargins=(layout,build)=>((BALANCE_BAND_MARGINS[layout]??BALANCE_BAND_MARGINS.RWD)[build])
   ??BALANCE_BAND_MARGINS.RWD.street;
@@ -3421,14 +3421,17 @@ const computeAlignment=(ch,tune,layout,buildType)=>{
   const isRally=build==='rally';
   const isOffroad=build==='offroad';
   const isDrag=build==='drag';
+  const isRace=build==='race';
 
   const{camberGain,rearGainMult}=camberGainOf(ch,layout);
   const fwdReduction=layout==='FWD'?0.3:0.0;
 
   // Drift wants more static camber than Track for sustained high-slip-angle grip; Drag wants
   // near-zero for a flat straight-line contact patch. Both now scale with actual roll/CG like
-  // every other build instead of being frozen constants (see docs/HISTORY.md).
-  const optimalCamber=isDrift?-2.5:isDrag?-0.2:isOffroad?-0.3:isRally?-0.8:isStreet?-1.0:-1.5;
+  // every other build instead of being frozen constants (see docs/HISTORY.md). RACE is TRACK on
+  // slicks, which run more camber (an estimate, docs/KNOWN_ISSUES.md); every other RACE table
+  // copies TRACK's.
+  const optimalCamber=isDrift?-2.5:isDrag?-0.2:isOffroad?-0.3:isRally?-0.8:isStreet?-1.0:isRace?-2.0:-1.5;
   const BUILD=build.toUpperCase();
   // Each value as the terms that build it, [label, degrees]: summed for the value, and listed
   // by the ALIGNMENT card's hint so a tuner can see which input moves it.
@@ -3438,6 +3441,7 @@ const computeAlignment=(ch,tune,layout,buildType)=>{
   const toeFByBuild={
     street:  layout==='FWD'?0.05:0.0,
     track:   layout==='FWD'?0.05:-0.05,
+    race:    layout==='FWD'?0.05:-0.05,
     drift:   layout==='FWD'?0.0:-0.10,
     rally:   0.0,
     offroad: 0.05,
@@ -3448,6 +3452,7 @@ const computeAlignment=(ch,tune,layout,buildType)=>{
   const toeRByBuild={
     street:  {RWD:0.15,AWD:0.08,FWD:0.05},
     track:   {RWD:0.10,AWD:0.08,FWD:0.05},
+    race:    {RWD:0.10,AWD:0.08,FWD:0.05},
     drift:   {RWD:0.05,AWD:0.05,FWD:0.05},
     rally:   {RWD:0.10,AWD:0.08,FWD:0.05},
     offroad: {RWD:0.15,AWD:0.15,FWD:0.10},
@@ -3456,7 +3461,7 @@ const computeAlignment=(ch,tune,layout,buildType)=>{
   const toeRBase=toeRByBuild[layout]??toeRByBuild.RWD;
   why.toeR=[[BUILD,toeRBase],['weight',((1-ch.frontBias/100)-0.5)*0.20],['stiff rear',Math.max(0,rHz-fHz)*-0.03]];
 
-  const casterBase=isDrift?4.8:isDrag?4.0:isOffroad?4.5:isStreet?5.2:5.8;
+  const casterBase=isDrift?4.8:isDrag?4.0:isOffroad?4.5:isStreet?5.2:5.8; // TRACK, RACE and RALLY 5.8
   why.caster=[[BUILD,casterBase],['front Hz',(fHz-1.8)*0.4],['weight',(ch.frontBias-50)*0.04]].concat(layout==='FWD'?[['FWD',-0.5]]:[]);
 
   const raw={};for(const k in why)raw[k]=why[k].reduce((a,[,v])=>a+v,0);
@@ -3513,7 +3518,7 @@ const awdCenterOf=(dr,gm)=>diffTypeOf(dr,gm)==='sport'?SPORT_AWD_CENTER
 // the build wants for rotation. On the default chassis (traction-neutral ≈51%) the biases land
 // each build where the old fixed bases did (STREET 64 … DRIFT 79). Returns the parts for the
 // DIFFERENTIAL card's PRO breakdown. Build Type carries the split with it (App's setBuildType).
-const AWD_SPLIT_BIAS={street:13,track:18,drift:28,rally:8,offroad:3,drag:23};
+const AWD_SPLIT_BIAS={street:13,track:18,race:18,drift:28,rally:8,offroad:3,drag:23};
 const recommendedCenterOf=(ch,build)=>{
   const neutral=100*(1-idealDriveFOf(ch,EXIT_G)),bias=AWD_SPLIT_BIAS[build??'track']??AWD_SPLIT_BIAS.track;
   return{center:Math.max(AWD_CENTER_MIN,Math.min(AWD_CENTER_MAX,Math.round(neutral+bias))),neutral:Math.round(neutral),bias};
@@ -3529,7 +3534,7 @@ const recommendedCenterOf=(ch,build)=>{
 // so it can get there. It once ran 48 / 3 on RWD for rotation, the opposite of practice. FWD keeps
 // its row: a front-drive car does not drift on the diff.
 const DRIFT_LOCK={accel:100,decel:90}, DRIFT_LOCK_MAX=100;
-const AWD_LOCK_BASE={street:{fa:21,ra:38,rd:10},track:{fa:28,ra:48,rd:8},drift:{fa:17,ra:DRIFT_LOCK.accel,rd:DRIFT_LOCK.decel},
+const AWD_LOCK_BASE={street:{fa:21,ra:38,rd:10},track:{fa:28,ra:48,rd:8},race:{fa:28,ra:48,rd:8},drift:{fa:17,ra:DRIFT_LOCK.accel,rd:DRIFT_LOCK.decel},
                      rally:{fa:17,ra:34,rd:5},offroad:{fa:14,ra:25,rd:3},drag:{fa:28,ra:70,rd:0}};
 const DIFF_TYPE_RANGES={
   race:   {accel:[25,60],frontAccel:[18,32],rearAccel:[25,60],decel:[8,25]},
@@ -3576,11 +3581,11 @@ const computeDiff=(ch,fe,dr)=>{
   } else {
     const isRWD=ch.layout==='RWD';
     const accelBase=isRWD
-      ?{street:28,track:35,drift:DRIFT_LOCK.accel,rally:25,offroad:18,drag:65}[build]??35
-      :{street:15,track:20,drift:12,rally:12,offroad:10,drag:20}[build]??20;
+      ?{street:28,track:35,race:35,drift:DRIFT_LOCK.accel,rally:25,offroad:18,drag:65}[build]??35
+      :{street:15,track:20,race:20,drift:12,rally:12,offroad:10,drag:20}[build]??20;
     const decelBase=isRWD
-      ?{street:15,track:12,drift:DRIFT_LOCK.decel,rally:8,offroad:5,drag:0}[build]??12
-      :{street:8, track:5, drift:2,rally:4,offroad:2,drag:0}[build]??5;
+      ?{street:15,track:12,race:12,drift:DRIFT_LOCK.decel,rally:8,offroad:5,drag:0}[build]??12
+      :{street:8, track:5, race:5, drift:2,rally:4,offroad:2,drag:0}[build]??5;
     // FWD's +biasExit*0.15 is intentionally the SAME sign as RWD's — do not flip it.
     // FWD's EXIT slider UI already inverts the stored value (the EXIT FeelSlider's value/onChange) so
     // "more biasExit" means the same thing (more lock) on every layout; the UI flip is
@@ -3701,68 +3706,68 @@ const typicalMarks=(r,unit='%')=>!r?{}:r[0]===r[1]
 // estimate to check in game (each listed in docs/KNOWN_ISSUES.md), R from published damper
 // research. The design, with its sources, is
 // docs/superpowers/specs/2026-12-09-tune-input-guidance-design.md; docs/SLIDERS.md has the
-// per-slider gating. RACE's column comes with the RACE build. tests-typical.js checks every
+// per-slider gating. tests-typical.js checks every
 // build is covered, lo < hi, and every band inside its slider's range.
 const BUILD_TYPICAL={
   // Ride / Rear / Avg Stiffness (and BEG's Ride Stiffness), Hz. Hidden in BeamNG (TYPICAL_HZ_KEYS).
-  hz:          {src:'C presets 2.20 / 2.50 / 1.80 / 1.55 / 0.90, widths E; DRAG E',
-                street:[1.6,2.3],track:[2.2,2.8],drift:[1.8,2.6],rally:[1.3,1.9],offroad:[0.8,1.3],drag:[1.4,2.2]},
+  hz:          {src:'C presets 2.20 / 2.50 / 3.20 / 1.80 / 1.55 / 0.90, DNA GT3 3.30, widths E; DRAG E',
+                street:[1.6,2.3],track:[2.2,2.8],race:[2.8,3.8],drift:[1.8,2.6],rally:[1.3,1.9],offroad:[0.8,1.3],drag:[1.4,2.2]},
   // Rear / Front Multiplier, F/R Ratio: rear Hz over front Hz.
-  hzMult:      {src:'C presets 1.15 / 1.05 / 1.30 / 1.05 / 1.00, DNA 0.96–1.225; DRAG E',
-                street:[1.05,1.20],track:[0.98,1.12],drift:[1.15,1.35],rally:[0.98,1.10],offroad:[0.95,1.08],drag:[0.85,1.00]},
+  hzMult:      {src:'C presets 1.15 / 1.05 / 0.92 / 1.30 / 1.05 / 1.00, DNA 0.96–1.225; DRAG E',
+                street:[1.05,1.20],track:[0.98,1.12],race:[0.90,1.05],drift:[1.15,1.35],rally:[0.98,1.10],offroad:[0.95,1.08],drag:[0.85,1.00]},
   // ARB Bias under WEIGHT and CHASSIS only, and BEG's Balance (which is WEIGHT's ARB Bias).
-  arbBias:     {src:'D order from BALANCE_BAND_MARGINS (OFFROAD < RALLY < STREET < TRACK < DRIFT), numbers E',
-                street:[-20,0],track:[-10,10],drift:[10,40],rally:[-25,-5],offroad:[-30,-10],drag:null},
+  arbBias:     {src:'D order from BALANCE_BAND_MARGINS (OFFROAD < RALLY < STREET < TRACK = RACE < DRIFT), numbers E',
+                street:[-20,0],track:[-10,10],race:[-10,10],drift:[10,40],rally:[-25,-5],offroad:[-30,-10],drag:null},
   arbShare:    {src:'C default 15, RALLY 8, X COUNTRY 5, DNA 4.5–12.5; E',
-                street:[10,20],track:[10,25],drift:[10,25],rally:[5,12],offroad:[0,8],drag:null},
+                street:[10,20],track:[10,25],race:[5,20],drift:[10,25],rally:[5,12],offroad:[0,8],drag:null},
   // Target Roll Angle has no slider: its band goes in its hint.
   arbRoll:     {src:'C default 1.8, TRACK 1.5, MOTORSPT 0.8; E',
-                street:[1.5,2.5],track:[1.2,2.0],drift:[1.0,2.0],rally:[2.0,3.5],offroad:[3.0,5.0],drag:null},
+                street:[1.5,2.5],track:[1.2,2.0],race:[0.6,1.2],drift:[1.0,2.0],rally:[2.0,3.5],offroad:[3.0,5.0],drag:null},
   autoOffset:  {src:'E (default 0); stored sign',
-                street:[-10,10],track:[-20,0],drift:[-20,10],rally:[0,30],offroad:[20,50],drag:null},
+                street:[-10,10],track:[-20,0],race:[-40,-15],drift:[-20,10],rally:[0,30],offroad:[20,50],drag:null},
   arbBasic:    {src:'E (default 50)',
-                street:[30,55],track:[40,65],drift:[40,70],rally:[15,40],offroad:[5,25],drag:null},
+                street:[30,55],track:[40,65],race:[55,85],drift:[40,70],rally:[15,40],offroad:[5,25],drag:null},
   arbWheel:    {src:'C docs/SLIDERS.md: default 10, gravel 5–10, tarmac up to 30; E',
-                street:[8,15],track:[12,25],drift:[10,25],rally:[5,10],offroad:[2,8],drag:null},
-  reboundZeta: {src:'R; C presets 30.3 / 36.6 / 60 / 58 / 40.7, DNA 39–57.5',
-                street:[30,60],track:[40,60],drift:[50,70],rally:[45,65],offroad:[30,50],drag:[30,60]},
-  settleTarget:{src:'C authored targets 0.55 / 0.40 / 1.00; E',
-                street:[0.50,0.90],track:[0.35,0.60],drift:[0.35,0.60],rally:[0.50,0.80],offroad:[0.80,1.30],drag:[0.40,0.80]},
-  bumpRatio:   {src:'C presets 52 / 58 / 40 / 38 / 38, DNA 39–63; DRAG E',
-                street:[45,60],track:[50,65],drift:[38,50],rally:[35,48],offroad:[30,45],drag:[40,60]},
+                street:[8,15],track:[12,25],race:[20,35],drift:[10,25],rally:[5,10],offroad:[2,8],drag:null},
+  reboundZeta: {src:'R; C presets 30.3 / 36.6 / 45.8 / 60 / 58 / 40.7, DNA 39–57.5',
+                street:[30,60],track:[40,60],race:[55,75],drift:[50,70],rally:[45,65],offroad:[30,50],drag:[30,60]},
+  settleTarget:{src:'C authored targets 0.55 / 0.40 / 0.25 / 1.00; E',
+                street:[0.50,0.90],track:[0.35,0.60],race:[0.20,0.40],drift:[0.35,0.60],rally:[0.50,0.80],offroad:[0.80,1.30],drag:[0.40,0.80]},
+  bumpRatio:   {src:'C presets 52 / 58 / 64 / 40 / 38 / 38, DNA 39–63; DRAG E',
+                street:[45,60],track:[50,65],race:[55,70],drift:[38,50],rally:[35,48],offroad:[30,45],drag:[40,60]},
   // Bump ζ under INDEPENDENT.
   bumpZeta:    {src:'D rebound band × bump ratio band, rounded inward',
-                street:[15,30],track:[20,38],drift:[20,35],rally:[16,30],offroad:[10,22],drag:[15,30]},
+                street:[15,30],track:[20,38],race:[30,50],drift:[20,35],rally:[16,30],offroad:[10,22],drag:[15,30]},
   // Damping Bias as drawn (+ = REAR); Bump Bias takes the same band.
-  dampBias:    {src:'C presets 0 / −5 / −18 / +5 / −5, DNA −10..+10; DRAG R',
-                street:[-10,5],track:[-10,5],drift:[-20,10],rally:[0,10],offroad:[-10,5],drag:[10,30]},
+  dampBias:    {src:'C presets 0 / −5 / −10 / −18 / +5 / −5, DNA −10..+10; DRAG R',
+                street:[-10,5],track:[-10,5],race:[-15,0],drift:[-20,10],rally:[0,10],offroad:[-10,5],drag:[10,30]},
   // Drop under LANDING.
   landingPct:  {src:'E (default 75)',
-                street:null,track:null,drift:null,rally:[60,150],offroad:[120,400],drag:null},
+                street:null,track:null,race:null,drift:null,rally:[60,150],offroad:[120,400],drag:null},
   // Front / Rear / Avg Bottom-Out g. Hidden in BeamNG (TYPICAL_HZ_KEYS).
   bottomG:     {src:'D preset Hz with assumed ride heights, low confidence',
-                street:[2.3,3.0],track:[2.8,3.6],drift:[2.5,3.5],rally:[2.3,3.2],offroad:[1.8,2.8],drag:null},
+                street:[2.3,3.0],track:[2.8,3.6],race:[3.2,4.5],drift:[2.5,3.5],rally:[2.3,3.2],offroad:[1.8,2.8],drag:null},
   // Brake Bias shift: the centre (REC or GRIP) already includes the build's offset.
   brakeShift:  {src:'E',
-                street:[-3,2],track:[-2,3],drift:[0,5],rally:[-2,4],offroad:[-3,2],drag:null},
+                street:[-3,2],track:[-2,3],race:[-2,3],drift:[0,5],rally:[-2,4],offroad:[-3,2],drag:null},
   // Decel, under the GRIP Centre.
   brakeDecel:  {src:'E (default 1.0)',
-                street:[0.9,1.2],track:[0.9,1.2],drift:[0.6,1.0],rally:[0.5,0.8],offroad:[0.4,0.7],drag:null},
+                street:[0.9,1.2],track:[0.9,1.2],race:[1.1,1.5],drift:[0.6,1.0],rally:[0.5,0.8],offroad:[0.4,0.7],drag:null},
   // Entry vs MID, under the ENTRY Centre.
   brakeEntry:  {src:'E',
-                street:[-2,0],track:[-1,1],drift:[1,4],rally:[0,2],offroad:[-2,0],drag:null},
+                street:[-2,0],track:[-1,1],race:[-1,1],drift:[1,4],rally:[0,2],offroad:[-2,0],drag:null},
   // The diff EXIT slider as drawn (right = LOOSE on every layout).
-  diffExit:    {src:'C presets −10 / +5 / +22 / −5 / 0, DNA −5..+20; E',
-                street:[-15,0],track:[0,10],drift:{FWD:[10,30],AWD:[10,30],RWD:null},rally:[-10,5],offroad:[-10,5],drag:[-20,0]},
+  diffExit:    {src:'C presets −10 / +5 / +10 / +22 / −5 / 0, DNA −5..+20; E',
+                street:[-15,0],track:[0,10],race:[0,15],drift:{FWD:[10,30],AWD:[10,30],RWD:null},rally:[-10,5],offroad:[-10,5],drag:[-20,0]},
   // The diff ENTRY slider as drawn (right = LOOSE).
-  diffEntry:   {src:'C presets −10 / 0 / +18 / +15 / 0, DNA −5..+15',
-                street:[-15,0],track:[-5,5],drift:[10,25],rally:[5,20],offroad:[-5,10],drag:null},
+  diffEntry:   {src:'C presets −10 / 0 / +5 / +18 / +15 / 0, DNA −5..+15',
+                street:[-15,0],track:[-5,5],race:[-5,10],drift:[10,25],rally:[5,20],offroad:[-5,10],drag:null},
   // AWD's FRONT AXLE Exit as drawn (right = NEUTRAL).
   diffFrontExit:{src:'E',
-                street:[-10,0],track:[-5,5],drift:[0,15],rally:[-5,10],offroad:[-10,0],drag:null},
+                street:[-10,0],track:[-5,5],race:[-5,5],drift:[0,15],rally:[-5,10],offroad:[-10,0],drag:null},
   // Exit vs MID, under SOLVE EXIT.
   diffExitTarget:{src:'E',
-                street:[-2,0],track:[-1,1],drift:[2,6],rally:[0,3],offroad:[-2,1],drag:null},
+                street:[-2,0],track:[-1,1],race:[-1,1],drift:[2,6],rally:[0,3],offroad:[-2,1],drag:null},
 };
 // The bands built on spring frequency. BeamNG's springs are real rates, not Forza's Hz
 // calibration, so these stay hidden there until there is BeamNG data to set them from.
@@ -5339,7 +5344,7 @@ const repairVisUI=v=>{
 const HIDE_OPTS={
   'chassis.layout':     [['FWD','FWD'],['RWD','RWD'],['AWD','AWD']],
   'chassis.cgSource':   [['rideHeight','RIDE HEIGHT'],['manual','MANUAL']],
-  'build.type':         [['street','STREET'],['track','TRACK'],['drift','DRIFT'],['rally','RALLY'],['offroad','OFFROAD'],['drag','DRAG']],
+  'build.type':         [['street','STREET'],['track','TRACK'],['race','RACE'],['drift','DRIFT'],['rally','RALLY'],['offroad','OFFROAD'],['drag','DRAG']],
   'balance.targetMode': [['natural','NATURAL'],['range','RANGE'],['grip','GRIP'],['phase','PHASE'],['abs','MANUAL']],
   'align.mode':         [['auto','AUTO'],['manual','MANUAL']],
   'arb.mode':           [['auto','AUTO'],['basic','BASIC',{games:GAMES_FORZA}],['roll','ROLL °'],['share','SHARE %'],['wheel','1-WHEEL %'],['man','MAN']],
@@ -5451,8 +5456,8 @@ const SPRING_SHARE_INTENT={
 // tests-sections.js checks every choice is covered with all five parts; a layout's MODE NOTES
 // switch hides line and toggle alike. Quoted in docs/HINTS.md (tests-docs.js ANCHORS).
 // Written a section at a time (docs/superpowers/specs/2026-12-09-tune-input-guidance-design.md):
-// Build Type and ANTI-ROLL BARS so far; the other selectors keep their MODE_INTENT line. RACE's
-// entry waits for the RACE build type: COMPARE shows only the buttons the selector has.
+// Build Type and ANTI-ROLL BARS so far; the other selectors keep their MODE_INTENT line.
+// COMPARE shows only the buttons the selector has.
 const MODE_GUIDE={
   'build.type':{
     def:'street',
@@ -5475,14 +5480,14 @@ const MODE_GUIDE={
         pick:'the car is driven on the road, in mixed events, or you don\'t know yet.',
         feel:'the forgiving one. The diff lets the inside wheel spin a little before it locks, so the tail steps out slowly on power and lifting mid-corner tucks the nose in gently rather than swinging the rear. The mild camber gives a little less mid-corner grip than TRACK but stops straighter under heavy braking.',
         use:'road cars in Horizon\'s road races and open-world driving; touge; a first tune on any car.',
-        avoid:'the car lives on a circuit (TRACK), it is meant to slide (DRIFT), or the road is gravel or dirt (RALLY).',
+        avoid:'the car lives on a circuit (TRACK, or RACE on slicks), it is meant to slide (DRIFT), or the road is gravel or dirt (RALLY).',
       },
       track:{
         line:'Road cars on a circuit. More camber and caster than STREET, more lock on power, brakes a little forward.',
         pick:'a road car on a circuit: sticky road tyres, kerbs, fast corners.',
         feel:'sharper than STREET. The extra camber keeps the outside front tyre flatter, so the car bites harder in the middle of a long corner; more caster makes the steering heavier and quicker to self-centre. More lock on power drives the car out of the corner harder, but too much throttle too early steps the tail out. Brakes 3 points forward make trail-braking steadier.',
         use:'Forza Motorsport and Horizon circuit races in road-car classes; BeamNG track days.',
-        avoid:'the road is bumpy or loose (the camber and lock cost grip there), or you want the car to slide (DRIFT).',
+        avoid:'the car is a race car on slicks (RACE), the road is bumpy or loose (the camber and lock cost grip there), or you want the car to slide (DRIFT).',
       },
       race:{
         line:'Race cars on slicks and aero. The most camber of the grip builds; diff and brakes as TRACK.',
@@ -6137,7 +6142,10 @@ const PRESET_DESC={
   5:{tag:'Max grip',sub:'Very stiff · track-tuned'},
   6:{tag:'Max travel',sub:'Very soft · float feel'},
 };
-const BUILD_PRESET_MAP={street:[1],track:[2,5],drift:[4],rally:[3],offroad:[6],drag:[2]};
+// RACE has no ★ yet: MOTORSPT is the race-car preset but stores buildType 'track', so loading it
+// from a RACE build would switch the build back to TRACK. It gets one when the presets are rebuilt
+// one per build (docs/KNOWN_ISSUES.md).
+const BUILD_PRESET_MAP={street:[1],track:[2,5],race:[],drift:[4],rally:[3],offroad:[6],drag:[2]};
 // Vehicle DNA factory archetypes — seeds in docs/DNA.md. These are hypotheses to tune in-game, not
 // calibration. Retuning one later never moves a DNA someone has saved, because a saved DNA is a copy
 // of axis values. arbShare seeds are chosen to be reachable on every synthetic chassis in
@@ -8312,7 +8320,7 @@ const DIFF_REC_REASON={
 };
 // A Build Type's name as the output cards print it. An unknown or missing type reads STREET,
 // the default build.
-const BUILD_LABEL={track:'TRACK',street:'STREET',drift:'DRIFT',rally:'RALLY',offroad:'OFFROAD',drag:'DRAG'};
+const BUILD_LABEL={track:'TRACK',race:'RACE',street:'STREET',drift:'DRIFT',rally:'RALLY',offroad:'OFFROAD',drag:'DRAG'};
 const buildLabelOf=b=>BUILD_LABEL[b??'street']??'STREET';
 const DiffTypeRec=({cur,rec,buildType,onUse,style})=>{
   const match=cur===rec;
@@ -8344,7 +8352,7 @@ const DiffTypeRec=({cur,rec,buildType,onUse,style})=>{
 // Horizon's DIFFERENTIAL card shows it only while the split differs (a matched split shrinks to a
 // ✓ line there) and titles it CENTRE SPLIT; BeamNG's CENTRE SPLIT card always shows it, as
 // RECOMMENDED. It used to be written out in both places.
-const CENTER_REASON={street:'mild rear bias — comfortable AWD character',track:'rear-weighted for rotation and exit drive',drift:'very rear-heavy — maximises rotation and wheelspin',rally:'more neutral — front traction on mixed surfaces',offroad:'slight front bias — stability on loose and uneven ground',drag:'rear-heavy for straight-line launch traction'};
+const CENTER_REASON={street:'mild rear bias — comfortable AWD character',track:'rear-weighted for rotation and exit drive',race:'rear-weighted for rotation and exit drive',drift:'very rear-heavy — maximises rotation and wheelspin',rally:'more neutral — front traction on mixed surfaces',offroad:'slight front bias — stability on loose and uneven ground',drag:'rear-heavy for straight-line launch traction'};
 const CenterSplitRec=({title,cur,rec,buildType,neutral,bias,pro,onUse,style})=>{
   const match=cur===rec;
   const buildLabel=buildLabelOf(buildType);
@@ -10102,8 +10110,8 @@ const migrateDampBalMode=fe=>{
 };
 const LAYOUT_ENC={'FWD':0,'RWD':1,'AWD':2};
 const LAYOUT_DEC=['FWD','RWD','AWD'];
-const BUILD_ENC={'street':0,'track':1,'drift':2,'rally':3,'offroad':4,'drag':5};
-const BUILD_DEC=['street','track','drift','rally','offroad','drag'];
+const BUILD_ENC={'street':0,'track':1,'drift':2,'rally':3,'offroad':4,'drag':5,'race':6};
+const BUILD_DEC=['street','track','drift','rally','offroad','drag','race'];
 
 // ── Share codec ──────────────────────────────────────────────────────────
 // Single source of truth: each live field is one entry below (stable id,
@@ -10982,7 +10990,7 @@ const TUTORIALS={
      glossary:['undo-reset','share-code']},
     {title:'Layout & Build Type',
      focus:['layout-build','build-type'],
-     body:'Layout (FWD / RWD / AWD) is which wheels get power. Build type (Street / Track / Drift / Rally / Offroad / Drag) is the car\'s intended use, and shifts the alignment, brake balance and diff toward it.',
+     body:'Layout (FWD / RWD / AWD) is which wheels get power. Build type (Street / Track / Race / Drift / Rally / Offroad / Drag) is the car\'s intended use, and shifts the alignment, brake balance and diff toward it.',
      glossary:['layout','build-type']},
     {title:'Weight & Front Bias',
      focus:['weight'],
@@ -11357,7 +11365,7 @@ const tutResumeStep=(mode,p)=>{
 const GLOSSARY=[
   {group:'Geometry & Weight',terms:[
     {id:'layout',term:'Layout (FWD / RWD / AWD)',tier:'beginner',def:"Which wheels the engine drives: FWD the fronts, RWD the rears, AWD all four. The recommendations follow each layout's needs: FWD protects front grip, RWD rear traction, and AWD sits between. Layout sets how the differential is calculated and shifts the alignment targets. FWD and RWD have one differential, shown as Accel Lock and Decel Lock. AWD has front, rear and centre differentials, so the DIFFERENTIAL card lists both axles and a Centre Split.\n\nThe BEG panel warns when Front Weight Bias is unusual for the layout. Typical is 55–70% on FWD, 38–55% on RWD and 45–58% on AWD.\n\n[INT] AWD unlocks FRONT AXLE EXIT and CENTER POWER SPLIT in DRIVETRAIN. On FWD, more front accel lock means more push, so the EXIT slider works in reverse there: right means more rotation on every layout.\n\n[PRO] Layout also picks the Balance Guide's RANGE band and, in the phase readout, which axle carries the drive on EXIT.",see:['build-type','front-weight-bias','accel-lock','power-split']},
-    {id:'build-type',term:'Build Type',tier:'beginner',def:"The car's intended use: STREET (the default), TRACK, DRIFT, RALLY, OFFROAD or DRAG. It shifts the alignment targets, the differential's automatic locks on every layout, the AWD centre split, and the brake balance recommendation. For brakes it adds front bias: TRACK +3, DRIFT −5, OFFROAD −3, DRAG −8, and 0 points for STREET and RALLY. It also picks which FACTORY preset gets the ★ FOR YOUR BUILD mark.\n\n[INT] The DIFFERENTIAL card's RECOMMENDED diff type comes from it: Street suggests Sport, Track and Drag suggest Race, and the others suggest the type of the same name. On AWD it is also the starting point for the recommended CENTRE SPLIT.\n\n[PRO] It picks the Balance Guide's recommended RANGE band, which RANGE target mode aims at.",see:['layout','diff-type','brake-balance','target-range']},
+    {id:'build-type',term:'Build Type',tier:'beginner',def:"The car's intended use: STREET (the default), TRACK (a road car on a circuit), RACE (a race car on slicks and aero), DRIFT, RALLY, OFFROAD or DRAG. It shifts the alignment targets, the differential's automatic locks on every layout, the AWD centre split, and the brake balance recommendation. For brakes it adds front bias: TRACK and RACE +3, DRIFT −5, OFFROAD −3, DRAG −8, and 0 points for STREET and RALLY. It also picks which FACTORY preset gets the ★ FOR YOUR BUILD mark.\n\n[INT] The DIFFERENTIAL card's RECOMMENDED diff type comes from it: Street suggests Sport, Track, Race and Drag suggest Race, and the others suggest the type of the same name. On AWD it is also the starting point for the recommended CENTRE SPLIT.\n\n[PRO] It picks the Balance Guide's recommended RANGE band, which RANGE target mode aims at.",see:['layout','diff-type','brake-balance','target-range']},
     {id:'weight',term:'Weight',tier:'beginner',def:"Total vehicle weight. Take it from the car's stat page or car selection screen, not the tuning menu. The box takes 100–18000 lb (45–8165 kg); the default is 3200 lb. Weight sets each corner's mass, so it directly scales spring rates, damper forces and ARB stiffness. Ride frequency in Hz stays put, because spring rate scales with corner mass times Hz squared.\n\nThe BEG panel warns outside 1600–6500 lb (725–2950 kg), the typical Forza range, in every game. Treat that as a prompt to recheck the stat screen, not as a limit.\n\nIn BEG and INT, changing Weight also rescales wheelbase and track widths from the default car. CG Height is not rescaled: it is typed (MANUAL) or estimated from ride height.\n\n[PRO] PRO keeps the wheelbase, track widths and CG you enter. Dropping to INT or BEG rescales them from Weight again.",see:['front-weight-bias','corner-mass','spring-rate','cg-height']},
     {id:'front-weight-bias',term:'Front Weight Bias',tier:'beginner',def:"The share of total weight on the front axle, 30–70% in 1% steps; the default is 52%. Take it from the car selection screen, not the tuning menu. 50% is an even split, and most front-engined cars sit at 52–58%. The BEG panel flags a value outside the usual range for the layout: 55–70% on FWD, 38–55% on RWD and 45–58% on AWD.\n\nIt splits the weight into front and rear corner masses. Those set each axle's spring and damper rates and the car's natural balance. It is the base of the brake balance recommendation and, in BEG, of the ARB split. More rear weight also raises the automatic decel lock.\n\n[INT] WEIGHT balance mode splits the ARBs from it. On AWD the recommended CENTRE SPLIT moves about 3% rearward for every 10% of extra rear weight.",see:['weight','corner-mass','layout','bal-weight']},
     {id:'cg-source',term:'CG Height Source',tier:'intermediate',def:"Chooses where CG height comes from. RIDE HEIGHT, the default, estimates it from the front and rear ride heights, plus tyre radius. MANUAL takes a CG Height you type in, or one the BeamNG helper measured. It chooses only CG: ride heights count either way.\n\nRIDE HEIGHT needs both ride heights entered, and is greyed until they are. Entering them turns the estimate on only while CG Height is untouched; a CG you typed or loaded from a code stays, and the source shows MANUAL.\n\nThe estimate is the average tyre radius plus the two ride heights weighted by Front Weight Bias. It is held inside 200–1500 mm. It is a rough heuristic, because real CG also depends on engine position, body height and mass distribution, which the app has no inputs for. It still beats a guess. It needs valid tyre sizes, entered just above it.\n\n[PRO] The FIT? badge flags CG when the raw estimate falls outside 200–1500 mm. Past that point, ride-height edits stop moving CG.",see:['cg-height','ride-height','tyre-size','sag-vs-load']},
@@ -11381,9 +11389,9 @@ const GLOSSARY=[
     {id:'grip-gap',term:'GRIP GAP / GEOMETRY GAP',tier:'pro',short:'Geometry gap',def:"A panel under the Balance Guide. In GRIP target mode it is GRIP GAP. It appears when the GRIP target, GRIP TARGET plus Balance Offset, sits more than 0.005 outside the RANGE band. It gives the Balance Offset that puts the target in the middle of the band, which RANGE mode does by itself. Tyre width cannot close this gap, because the band moves with GRIP TARGET.\n\nIn the other modes it is GEOMETRY GAP. It appears when the target is more than 0.015 from natural balance; when nothing solves toward a target, the middle of the RANGE band stands in. It suggests track changes within ±65 mm, in 5 mm steps. A wider rear track or narrower front raises rear roll stiffness, and the reverse raises the front's. Beyond that, use ARBs or tyre widths.",see:['target-grip','track-width','tyre-size','balance-offset']},
   ]},
   {group:'Alignment',terms:[
-    {id:'camber',term:'Camber',tier:'beginner',def:"Camber is the wheel's tilt seen from the front; negative camber leans the top of the tyre inward. It keeps more of the contact patch flat on the road once the body rolls in a corner.\n\nThe ALIGNMENT card gives a static camber chosen so the tyre reaches a dynamic target for your build at the tune's body roll: STREET −1.0°, TRACK −1.5°, DRIFT −2.5°, RALLY −0.8°, OFFROAD −0.3°, DRAG −0.2°. More roll means more static negative camber, and a low-CG car gets more correction per degree of roll. The rear takes only part of the front's roll correction (FWD 0.50, AWD 0.70, RWD 0.75), and FWD front camber is reduced by 0.3° to protect traction. The recommendation stays within −4.0° to 0° front and −3.5° to 0° rear, and rounds to 0.1°, the precision the game accepts.\n\n[INT] The Camber F and Camber R sliders move each axle up to 2.0° off the AUTO value, and MANUAL takes camber directly, both across the game's full −5.0° to +5.0°.",see:['toe','caster','align-mode','align-intent']},
+    {id:'camber',term:'Camber',tier:'beginner',def:"Camber is the wheel's tilt seen from the front; negative camber leans the top of the tyre inward. It keeps more of the contact patch flat on the road once the body rolls in a corner.\n\nThe ALIGNMENT card gives a static camber chosen so the tyre reaches a dynamic target for your build at the tune's body roll: STREET −1.0°, TRACK −1.5°, RACE −2.0°, DRIFT −2.5°, RALLY −0.8°, OFFROAD −0.3°, DRAG −0.2°. More roll means more static negative camber, and a low-CG car gets more correction per degree of roll. The rear takes only part of the front's roll correction (FWD 0.50, AWD 0.70, RWD 0.75), and FWD front camber is reduced by 0.3° to protect traction. The recommendation stays within −4.0° to 0° front and −3.5° to 0° rear, and rounds to 0.1°, the precision the game accepts.\n\n[INT] The Camber F and Camber R sliders move each axle up to 2.0° off the AUTO value, and MANUAL takes camber directly, both across the game's full −5.0° to +5.0°.",see:['toe','caster','align-mode','align-intent']},
     {id:'toe',term:'Toe',tier:'beginner',def:"Toe is the angle the wheels point relative to straight ahead, seen from above. Every toe number in SUSP.OS is the game's own: in Forza positive is toe-out and negative toe-in (checked on the car); in BeamNG positive is toe-in. The IN or OUT tag beside each toe on the ALIGNMENT card says which, in either game. Toe-in adds stability; toe-out sharpens turn-in at some cost to straight-line stability.\n\nThe recommendation starts from a build and layout table that leans to front toe-out on RWD and AWD TRACK and DRIFT builds, slight front toe-in on OFFROAD and on FWD STREET and TRACK, and rear toe-in on every build except DRAG. Front toe then moves toward toe-in with stiffer front springs; rear toe-in grows with rear weight share and shrinks when the rear springs are stiffer than the front. Toe rounds to 0.1°, the precision the game accepts. Front toe also feeds the RESPONSE bar, where toe-out reads reactive.\n\nThe recommendation stays within 0.2° of zero either way at the front, and between zero and 0.3° of toe-in at the rear.\n\n[INT] Turn-in moves front toe and Rear stability moves rear toe, each up to 0.3° off the AUTO value; MANUAL takes toe directly. Both reach the game's full −5.0° to +5.0°.",see:['camber','caster','align-mode','align-intent','response']},
-    {id:'caster',term:'Caster',tier:'beginner',def:"Caster is the steering axis's fore-aft tilt. More caster adds self-centring and camber gain while steering (the outside tyre gains negative camber as you turn in), at the cost of heavier steering.\n\nThe recommendation starts from a build base (TRACK and RALLY 5.8°, STREET 5.2°, DRIFT 4.8°, OFFROAD 4.5°, DRAG 4.0°), rises with stiffer front springs and more front weight bias, drops 0.5° on FWD, and stays within 4.0–7.0°. The Forza output's steer tag is the camber caster adds to the outside wheel at 10° of steering (caster × sin 10°, geometry only). Lower caster reads reactive on the RESPONSE bar.\n\n[INT] Steering feel moves caster up to 1.5° off the AUTO value, and MANUAL takes it directly, both within the game's 1.0–7.0°.",see:['camber','toe','align-mode','align-intent','response']},
+    {id:'caster',term:'Caster',tier:'beginner',def:"Caster is the steering axis's fore-aft tilt. More caster adds self-centring and camber gain while steering (the outside tyre gains negative camber as you turn in), at the cost of heavier steering.\n\nThe recommendation starts from a build base (TRACK, RACE and RALLY 5.8°, STREET 5.2°, DRIFT 4.8°, OFFROAD 4.5°, DRAG 4.0°), rises with stiffer front springs and more front weight bias, drops 0.5° on FWD, and stays within 4.0–7.0°. The Forza output's steer tag is the camber caster adds to the outside wheel at 10° of steering (caster × sin 10°, geometry only). Lower caster reads reactive on the RESPONSE bar.\n\n[INT] Steering feel moves caster up to 1.5° off the AUTO value, and MANUAL takes it directly, both within the game's 1.0–7.0°.",see:['camber','toe','align-mode','align-intent','response']},
     {id:'align-mode',term:'Alignment Mode',tier:'beginner',def:"Alignment Mode decides where the ALIGNMENT card's camber, toe and caster come from. By default (AUTO) the app recommends them from build type, layout, front weight bias, front and rear ride Hz and body roll: general chassis-setup starting points, not values calibrated against the game, so fine-tune by feel.\n\nThe card's hint names your build's dynamic camber target and the layout's toe pattern: FWD gets reduced front camber for traction and leans to toe-in; RWD and AWD TRACK and DRIFT builds get front toe-out for turn-in; rear toe-in adds stability on every build but DRAG.\n\n[INT] The ALIGNMENT section offers AUTO or MANUAL. Under AUTO, five sliders move the values off the recommendation by feel (see Alignment Intent). MANUAL takes exact values, such as an alignment already in the game. Switching carries the numbers across: MANUAL starts from what AUTO shows, and AUTO takes the slider settings that land closest to the MANUAL values. A share code carries the sliders, never MANUAL, so a MANUAL alignment travels as its closest AUTO setting. Garage saves keep MANUAL as it is. In Beginner the card shows plain AUTO; the settings are kept for when you come back.",see:['camber','toe','caster','align-intent']},
     {id:'align-intent',term:'Alignment Intent',tier:'intermediate',def:"The five ALIGNMENT sliders under AUTO. Each moves one value off the AUTO recommendation, so the alignment keeps following the chassis, springs and build type while holding your preference on top. Camber F (LESS ↔ MORE negative camber) and Camber R (MORE ↔ LESS), up to 2.0° each way, Turn-in (front toe, STABLE toward toe-in ↔ SHARP toward toe-out, up to 0.3°), Rear stability (rear toe, PLANTED toe-in ↔ FREE, up to 0.3°) and Steering feel (caster, LIGHT ↔ WEIGHTED, up to 1.5°). Every one puts the looser end on the right, as every balance slider does: more front camber is more front grip, more rear camber more rear grip, so the two camber sliders run opposite ways.\n\nThe box beside each slider shows the resulting value, the number to type into the game, and typing a value there sets the slider to match. The tick marks AUTO. A slider can carry its value past the recommended range to the game's own limit; LIMIT on the card marks a value held at either. Share codes and garage saves carry these settings.",see:['align-mode','camber','toe','caster']},
   ]},
@@ -13016,7 +13024,7 @@ function App(){
   const dispMass=kg=>massText(kg,mMass);
   const natGripBalance=balanceFromRsBal(ch,natRsOf(ch)); // grip model: roll-stiffness space
   const _brakeWtMod=ch.wheelbase>0?Math.round((ch.cgHeight/ch.wheelbase)*50):8;
-  const _brakeBuildMod={street:0,track:3,drift:-5,rally:0,offroad:-3,drag:-8}[dr.buildType??'street']??0;
+  const _brakeBuildMod={street:0,track:3,race:3,drift:-5,rally:0,offroad:-3,drag:-8}[dr.buildType??'street']??0;
   const _brakeGripAdj=uiMode==='pro'?Math.round((natGripBalance-0.5)*15):0;
   // Floor is BRAKE_BIAS_MIN (40; 45 before the ±10 shift), not 50. The weight-transfer term above is what front-biases the typical
   // recommendation, and it does that on its own — the floor exists only to stop absurd outputs.
@@ -13285,7 +13293,7 @@ function App(){
     // The build alone decides. A RACE → SPORT switch for strongly oversteery cars used to sit here;
     // SPORT drops the decel lock, the one diff term that resists oversteer, so it made the car it
     // was meant to calm read looser still (docs/HISTORY.md). Oversteer is ENTRY's job (toward STABLE).
-    return{track:'race',street:'sport',drift:'drift',rally:'rally',offroad:'offroad',drag:'race'}[build]??'race';
+    return{track:'race',race:'race',street:'sport',drift:'drift',rally:'rally',offroad:'offroad',drag:'race'}[build]??'race';
   })();
   // limitsOf, not GAME_LIMITS[...], for the same reason computeTune uses it: everything below
   // and the whole output column dereference this without a guard. See docs/HISTORY.md.
@@ -15467,7 +15475,7 @@ function App(){
                 </div>
                 <div id="zone-build-type" style={dim('build-type')}>
                 <Toggle label="Build" value={dr.buildType??'street'} onChange={setBuildType} guide="build.type"
-                  options={[{value:'street',label:'STREET'},{value:'track',label:'TRACK'},{value:'drift',label:'DRIFT'},{value:'rally',label:'RALLY'},{value:'offroad',label:'OFFROAD'},{value:'drag',label:'DRAG'}]}
+                  options={[{value:'street',label:'STREET'},{value:'track',label:'TRACK'},{value:'race',label:'RACE'},{value:'drift',label:'DRIFT'},{value:'rally',label:'RALLY'},{value:'offroad',label:'OFFROAD'},{value:'drag',label:'DRAG'}]}
                   hint={HINT_BUILD_TYPE} hintTerm="build-type"/>
                 </div>
                 <div id="zone-weight" style={dim('weight')}>
@@ -15888,7 +15896,7 @@ function App(){
           build:<>
           <div id="zone-build" style={dim('build')}><Sec title="BUILD" open={open.build} onToggle={tog('build')} {...secProps('build')}>
             <Hide id="build.type"><Toggle label="Build Type" value={dr.buildType??'street'} onChange={setBuildType}
-              options={[{value:'street',label:'STREET'},{value:'track',label:'TRACK'},{value:'drift',label:'DRIFT'},{value:'rally',label:'RALLY'},{value:'offroad',label:'OFFROAD'},{value:'drag',label:'DRAG'}]}
+              options={[{value:'street',label:'STREET'},{value:'track',label:'TRACK'},{value:'race',label:'RACE'},{value:'drift',label:'DRIFT'},{value:'rally',label:'RALLY'},{value:'offroad',label:'OFFROAD'},{value:'drag',label:'DRAG'}]}
               hint={HINT_BUILD_TYPE} hintTerm="build-type"/></Hide>
           </Sec></div>
           </>,
@@ -17542,7 +17550,7 @@ function App(){
           {/* 1 — ALIGNMENT */}
           <Card hid="out.card.align" title="ALIGNMENT" headerRight={alignView.head}
             hint={(()=>{
-              const _camberStr={street:'-1.0°',track:'-1.5°',drift:'-2.5°',rally:'-0.8°',offroad:'-0.3°',drag:'-0.2°'}[dr.buildType??'street']??'-1.0°';
+              const _camberStr={street:'-1.0°',track:'-1.5°',race:'-2.0°',drift:'-2.5°',rally:'-0.8°',offroad:'-0.3°',drag:'-0.2°'}[dr.buildType??'street']??'-1.0°';
               const _prefix=alignMode==='manual'?'Manual values.':'Recommended starting point.';
               const _base=ch.layout==='FWD'
                 ?`${_prefix} Camber targets ${_camberStr} dynamic. FWD front camber reduced for traction. Leans to toe-in for stability. dyn = camber at the car's roll.`
@@ -17758,7 +17766,7 @@ function App(){
             // Spring Height changes afterward (ride height affects the camber curve). Live
             // tuning-screen readout confirmed real-time as of BeamNG 0.39.
             const alignPrefix=(()=>{
-              const _camberStr={street:'-1.0°',track:'-1.5°',drift:'-2.5°',rally:'-0.8°',offroad:'-0.3°',drag:'-0.2°'}[dr.buildType??'street']??'-1.0°';
+              const _camberStr={street:'-1.0°',track:'-1.5°',race:'-2.0°',drift:'-2.5°',rally:'-0.8°',offroad:'-0.3°',drag:'-0.2°'}[dr.buildType??'street']??'-1.0°';
               const _prefix=alignMode==='manual'?'Manual values.':'Recommended starting point.';
               return ch.layout==='FWD'
                 ?`${_prefix} Camber targets ${_camberStr} dynamic. FWD front camber reduced for traction. Leans to toe-in for stability. dyn = camber at the car's roll.`
