@@ -11,6 +11,14 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — EACH END ▸ and COMPARE ▸ look like buttons
+
+Both toggles were bare 10 px text in the hint colour, and on a phone the owner didn't notice EACH
+END at first: under a slider's end labels it read as one more label. They are now bordered chips
+(`.guide-tog`, 11 px, filled while open, 34 px tall on a phone for the thumb), and the sections they
+open went from 11 px to 12 px, the COMPARE table and option headings from 10 px to 11 px, so the
+text you opened to read is a size up from the hints around it.
+
 ## Changed — EACH END ▸ under the balance sliders
 
 The last part of step 1 of the guidance design: the sliders get the shape the selectors have. Under
