@@ -11,6 +11,16 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — EACH END ▸ under the balance sliders
+
+The last part of step 1 of the guidance design: the sliders get the shape the selectors have. Under
+each balance slider (ARB Bias, the Rear / Front Multiplier, Damping Bias, Bump Bias, Brake Bias,
+Entry vs MID, the diff's Exit, Entry and Front Exit, POWER SPLIT, Exit vs MID) and Beginner's four,
+an `EACH END ▸` toggle opens what each end does to the car, where the slider is used, and when to
+stop and change a mode or another control instead. The ⓘ keeps its one-line hint. In INT and PRO,
+sliders that are not balance controls (stiffness, damping levels, alignment, the PRO targets) have
+no section yet.
+
 ## Changed — the mode guide reaches every selector; phase tags; ARB Bias reads UNDERSTEER / OVERSTEER
 
 The rest of step 1 of the guidance design. Every mode selector now carries the mode guide's line

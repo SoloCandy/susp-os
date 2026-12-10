@@ -87,6 +87,14 @@ a side-by-side table, and per option Pick this if / Feels like / Typical use / D
 Share, an AUTO button over a slider, where it is drawn by hand under the slider for AUTO on or off.
 A layout's MODE NOTES switch hides all of them. Quoted in [HINTS.md](HINTS.md#mode-guide-beg--int--pro).
 
+**Balance sliders carry a phase tag and an EACH END section.** A small tag beside the label names
+the part of the corner the slider acts in (ENTRY, MID, EXIT, BUMPS; `SLIDER_PHASE`), and an
+`EACH END ▸` toggle under it opens what each end does to the car, where the slider is used, and the
+point past which another mode or control is the better tool (`SLIDER_GUIDE`): ARB Bias, the Rear /
+Front Multiplier, Damping Bias, Bump Bias, Brake Bias, Entry vs MID, the diff's Exit, Entry and
+Front Exit, POWER SPLIT, Exit vs MID, and Beginner's Stiffness, Balance, Damping and Throttle.
+MODE NOTES hides the sections. Quoted in [HINTS.md](HINTS.md#phase-tags-beg--int--pro).
+
 **Sliders carry two kinds of marker, zones and reference points** (`SliderTrack`, see [CODE_MAP.md](CODE_MAP.md)), with
 their labels in a row of their own under the track, so the thumb never sits on one:
 

@@ -1280,6 +1280,7 @@ const HINT_SRC = (() => {
     ['detail:', ','],                                                           // FIT? badge details
     ['const SUGGEST_WHY=', ';'],                                                // mode suggestions (ModeSuggest)
     ['const PHASE_TAGS=', ';'],                                                 // phase tags (PhaseTag)
+    ['const SLIDER_GUIDE=', ';'],                                               // slider sections (SliderGuide)
   ];
   for (const [a, stop] of ANCHORS) {
     let n = 0;

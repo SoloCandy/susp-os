@@ -2223,6 +2223,294 @@ The glossary's "Which Phase Each Slider Acts In" (`balance-phases`) is the long 
 
 ---
 
+## Slider sections: EACH END ▸ (BEG / INT / PRO)
+
+Under each balance slider, and Beginner's four, an `EACH END ▸` toggle opens a short section
+inline, open until closed (`SliderGuide`, from `SLIDER_GUIDE` by the slider's layout id, or a BEG
+slider's `guide` key): what each end does to the car, under the slider's own end labels, where it
+is used, and the point past which another mode or control is the better tool. The ⓘ keeps the
+one-line hint. The layout's MODE NOTES switch hides it with the mode guide.
+
+**ARB Bias** (`arb.bias`), ends UNDERSTEER / OVERSTEER:
+
+◂ UNDERSTEER:
+
+> a stiffer front bar. The front takes more of the load in a corner, so the car runs a little wider past the apex and stays calm when you lift or crest a rise mid-corner.
+
+OVERSTEER ▸:
+
+> a stiffer rear bar. The car turns in more eagerly and rotates when you lift; too far and the tail steps out mid-corner, and the inside rear can lift and spin on exit.
+
+Typical use:
+
+> the last few points of mid-corner balance, after Balance Mode has put the split close. The TYPICAL bracket shows where the build usually sits.
+
+When to stop:
+
+> past about halfway under WEIGHT or CHASSIS, the mode is doing the wrong job: switch Split Direction first (the ≈ line under the slider says when that lands the same). Under NEUTRAL the reach is 50 points, so small moves go a long way.
+
+**Rear / Front Multiplier, F/R Ratio** (`ride.hzMult`). The slider's own ends print numbers (×0.50, ×3.00), so the section names them:
+
+> FRONT STIFFER
+
+> REAR STIFFER
+
+◂ FRONT STIFFER:
+
+> the front springs carry more of the roll: the car is steadier mid-corner and over a crest, with more push past the apex. Below ×1.00 the front also rides bumps harder than the rear.
+
+REAR STIFFER ▸:
+
+> the rear springs carry more: the car turns in sharper and rotates more readily, and the rear rides bumps firmer. The higher it goes, the more the rear skips over mid-corner bumps.
+
+Typical use:
+
+> balance by springs. The TYPICAL bracket shows the build's range: about ×1.05–1.20 for STREET, near ×1.00 for TRACK and RACE, ×1.15–1.35 for DRIFT.
+
+When to stop:
+
+> if you re-set it every time the stiffness changes, or set it for ride over bumps, Ride Balance FLAT RIDE or INDEPENDENT holds that for you; if you are using it for a balance the bars could give, ARB Bias costs the ride less.
+
+**Damping Bias** (`dampers.bias`), ends FRONT / REAR:
+
+◂ FRONT:
+
+> the front is relatively firmer: it takes its set first at turn-in, so entry feels planted and leans toward understeer, and quick direction changes rotate more slowly.
+
+REAR ▸:
+
+> the rear is relatively firmer: it takes its set first, so the car rotates more readily on turn-in and changes direction faster; too far and it feels nervous in quick transitions.
+
+Typical use:
+
+> turn-in and quick direction changes, once the mid-corner balance is right; it barely moves the mid-corner balance.
+
+When to stop:
+
+> pushed past about halfway to even out settling or force between the ends, Damping Balance Mode TIME SYNC or EQUAL FORCE does that by rule (the ≈ line says when).
+
+**Bump Bias** (`dampers.bumpBias`), ends FRONT / REAR:
+
+◂ FRONT:
+
+> the front bump is firmer: the nose takes kerbs and sharp bumps harder and dives into them less, while the rear soaks them up.
+
+REAR ▸:
+
+> the rear bump is firmer: the rear reacts sooner to a bump and can hop over kerbs on exit, while the front soaks them up.
+
+Typical use:
+
+> which end soaks up a kerb, a crest or a landing. Under EQUAL CATCH it decides which end catches the bigger drop, up to 2× at ±50.
+
+When to stop:
+
+> pushed past about halfway to even out bump between the ends, Bump Balance TIME SYNC or EQUAL FORCE does that by rule (the ≈ line says when).
+
+**Brake Bias** (`brakes.bias`), ends STABLE / LOOSE:
+
+◂ STABLE:
+
+> brakes moved forward: the car stops straight and turns in tight under braking, and the fronts lock first if you brake too hard.
+
+LOOSE ▸:
+
+> brakes moved back: the rear helps rotate the car as you trail the brakes into a corner; too far and the rears lock first and the car spins under heavy braking.
+
+Typical use:
+
+> a few points either side of the centre; it reaches only 10 points each way.
+
+When to stop:
+
+> pinned at an end, the centre is wrong for how you brake: in PRO, Centre GRIP gives the shortest straight stop, and ENTRY solves the bias for the turn-in feel you ask for.
+
+**Entry vs MID (PRO, Centre ENTRY)** (`brakes.entryTarget`). A `Field`, whose ends print numbers, so the section names them:
+
+> TIGHTER (−)
+
+> LOOSER (+)
+
+◂ TIGHTER (−):
+
+> entry tighter than mid-corner: the nose keeps pushing while you trail the brakes, and the car rotates only once you release them.
+
+LOOSER (+) ▸:
+
+> entry looser than mid-corner: the rear comes round as you trail the brakes, pointing the car at the apex; too much and it snaps on a hard stop into a tight corner.
+
+Typical use:
+
+> set mid-corner balance first, since ENTRY is measured against it. Brake Bias shows the bias the solve picked.
+
+When to stop:
+
+> when the bias stops at its end and says so, the brakes alone can't reach the target: tune entry with the diff's Entry or the mid-corner balance instead.
+
+**Exit (diff)** (`drive.exit`), ends GRIP / LOOSE:
+
+◂ GRIP:
+
+> cleaner traction on power. On RWD and AWD, less rear lock, so the inside wheel can spin a little rather than the tail stepping out; on FWD, more front lock, which pulls the car out of the corner but adds push.
+
+LOOSE ▸:
+
+> more rotation on power. On RWD and AWD, more rear lock, so the tail steps out as you add throttle; on FWD, less front lock: a freer pivot with less understeer and more inside-wheel spin.
+
+Typical use:
+
+> the line on throttle out of the corner, once mid-corner is right. The readout shows the lock it gives.
+
+When to stop:
+
+> pinned at an end, check Diff Type first, since each type scales the lock. On a RWD DRIFT build the right half does nothing: the rear is already fully locked.
+
+**Entry (diff)** (`drive.entry`), ends STABLE / LOOSE:
+
+◂ STABLE:
+
+> more decel lock. On RWD and AWD the rear stays in line when you lift or trail the brakes; on FWD it adds understeer on entry.
+
+LOOSE ▸:
+
+> less decel lock: the car rotates more freely into the corner as you lift; too far on RWD and a lift mid-corner swings the tail.
+
+Typical use:
+
+> how the car rotates on a lift or under trail braking. A SPORT diff has no decel lock, so the slider is hidden there.
+
+When to stop:
+
+> if the car still swings on a lift at full STABLE, the problem is mid-corner balance or the brakes, not the diff: look at ARB Bias or Brake Bias.
+
+**Front Exit (AWD)** (`drive.frontExit`), ends PUSH / NEUTRAL:
+
+◂ PUSH:
+
+> more front lock on power: the front pulls harder out of the corner, adding understeer on exit.
+
+NEUTRAL ▸:
+
+> less front lock: the front lets the rear do the work, so exit is freer.
+
+Typical use:
+
+> AWD cars with strong rear rotation that want the front to help pull them straight.
+
+When to stop:
+
+> if you are pushing it to PUSH to stop the tail stepping out on power, move POWER SPLIT toward FRONT or the rear Exit toward GRIP first.
+
+**Power Split (AWD)** (`drive.powerSplit`), ends FRONT / REAR:
+
+◂ FRONT:
+
+> more drive to the front: the car pulls straight out of corners and pushes wide when you add power early.
+
+REAR ▸:
+
+> more drive to the rear: the car rotates on power and feels more like RWD; too far and the tail steps out on exit.
+
+Typical use:
+
+> AWD exit balance. The recommended split already leans rear for the build, and the CENTRE SPLIT box offers it.
+
+When to stop:
+
+> if you move it every time the springs or bars change, to hold the same exit, PRO's Split Mode SOLVE EXIT holds the exit for you.
+
+**Exit vs MID (PRO, SOLVE EXIT)** (`drive.splitMode`), ends PUSH / LOOSE:
+
+◂ PUSH:
+
+> exit tighter than mid-corner: the car holds its line as you add power, and runs a little wide if you push it.
+
+LOOSE ▸:
+
+> exit looser than mid-corner: the car rotates as you add power, tightening the line; too far and it steps out.
+
+Typical use:
+
+> set once mid-corner is right. 0 is traction-neutral, each axle driven in proportion to its load.
+
+When to stop:
+
+> when the split reads LIMIT, the target needs more than 45–90% rear can give: move the rear Exit lock or the mid-corner balance instead.
+
+**BEG Balance** (`beg.balance`), ends UNDERSTEER / OVERSTEER:
+
+◂ UNDERSTEER:
+
+> a stiffer front: the car runs a little wider past the apex and stays calm when you lift mid-corner.
+
+OVERSTEER ▸:
+
+> a stiffer rear: the car turns in sooner and rotates when you lift; too far and the tail steps out mid-corner.
+
+Typical use:
+
+> the last few clicks of mid-corner balance. ★ is the build preset's; TYPICAL is where builds like it usually sit.
+
+When to stop:
+
+> past halfway, the Balance Mode under it is probably the wrong one: try the other (the ≈ line says when that lands the same).
+
+**BEG Throttle** (`beg.throttle`), ends GRIP / LOOSE:
+
+◂ GRIP:
+
+> the power goes down more cleanly: less wheelspin, and a tail that stays in line on exit.
+
+LOOSE ▸:
+
+> the car rotates more on power, tightening the line as you add throttle; too far and the tail steps out.
+
+Typical use:
+
+> how the car leaves a corner. Centre is the build's own lock.
+
+When to stop:
+
+> if the car is still loose on exit at full GRIP, the mid-corner balance is the problem: move Balance left. On a RWD DRIFT build the right half does nothing.
+
+**BEG Stiffness** (`beg.stiffness`), ends SOFT / STIFF:
+
+◂ SOFT:
+
+> softer springs: the car soaks up bumps and kerbs, leans and pitches more, and answers the steering more slowly.
+
+STIFF ▸:
+
+> stiffer springs: the car leans less and answers the steering sooner, but rides bumps harder and skips over rough surfaces.
+
+Typical use:
+
+> matched to the surface: soft for rough roads and off-road, stiff for smooth circuits. TYPICAL shows where the build usually sits.
+
+When to stop:
+
+> if the car feels wrong at either edge of TYPICAL, check the Build: each build's ★ preset sits where that kind of car works.
+
+**BEG Damping** (`beg.damping`), ends SOFT / FIRM:
+
+◂ SOFT:
+
+> softer damping: the body keeps moving after a bump and the car floats over rough ground, slower to settle into a corner.
+
+FIRM ▸:
+
+> firmer damping: the car settles sooner after a bump and takes its set quicker at turn-in, but rides harsher and can skip.
+
+Typical use:
+
+> how the car settles after a bump. FASTEST SETTLE, at centre, is the quickest return to rest.
+
+When to stop:
+
+> far right on a rough road, or far left on a smooth circuit, usually means the Build or Stiffness is wrong, not the damping.
+
+---
+
 ## Mode suggestions (BEG / INT / PRO)
 
 When a bias is doing by hand what another mode does by itself, one faint line in the hint colour
