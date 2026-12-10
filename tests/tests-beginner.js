@@ -7,7 +7,8 @@
 //     arrow keys, a slow drag and one jump land on the same multiplier, and centre restores it;
 //   - Damping (begDampV / begDampZ) reaches ζ 25–95%, is centred on 60%, holds every Rebound ζ
 //     band and every factory preset, and a build point clicked lands exactly on itself;
-//   - Throttle draws and writes EXIT exactly as the INT/PRO EXIT slider does (negated on FWD);
+//   - Throttle draws and writes EXIT exactly as the INT/PRO EXIT slider does (negated on FWD), and
+//     locks under a MANUAL diff, which a load can bring in at BEG;
 //   - the Beginner lock is one table (BEG_LOCK), used by the tier effect, loadPreset and the switch
 //     into Beginner, which writes it inside its undo step so ↩ in INT or PRO can return to it;
 //   - the panel keeps the zone ids the tutorial and layouts target, and adds zone-throttle.
@@ -168,6 +169,13 @@ check('on RWD DRIFT the right half is shaded and reads MAX LOCK', () => {
   const t = tagOf('Throttle');
   return (/const capped=ch\.layout==='RWD'&&build==='drift';/.test(PANEL) && /dim=\{capped\?\[0,50\]:null\}/.test(t)
     && /capped&&exitVal>0\?'MAX LOCK'/.test(t)) || 'the RWD DRIFT cap is not drawn or read out';
+});
+
+check('a MANUAL diff locks Throttle (a load can bring one in at BEG)', () => {
+  const t = tagOf('Throttle');
+  return (/locked=\{!!dr\.diffManual\}/.test(t) && /lockedText="SET IN PRO"/.test(t)
+    && /\{dr\.diffManual&&<div style=\{noteSt\}>Diff set by hand in Pro\.<\/div>\}/.test(PANEL))
+    || 'Throttle no longer locks under a MANUAL diff';
 });
 
 // ── the Beginner lock ────────────────────────────────────────────────────────

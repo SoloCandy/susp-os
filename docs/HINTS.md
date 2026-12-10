@@ -2644,8 +2644,8 @@ stiffness: stiff springs leave them at their minimum, and moving the split chang
 
 > On RWD DRIFT the rear is already fully locked: the right half does nothing.
 
-Notes under Throttle: with a MANUAL diff (only reachable if one survived from Pro; the tier
-switch clears it) the slider is locked, reading SET IN PRO, over *Diff set by hand in Pro.*; and
+Notes under Throttle: with a MANUAL diff (the tier switch clears it, but a share code or garage
+load can bring one in at BEG) the slider is locked, reading SET IN PRO, over *Diff set by hand in Pro.*; and
 when the diff's entry lock is not 0 on a diff that has one:
 
 > Entry lock {±n} {STABLE|LOOSE}, set in Intermediate or by a preset.

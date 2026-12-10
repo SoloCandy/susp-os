@@ -16560,6 +16560,8 @@ function App(){
                   dim={capped?[0,50]:null}
                   readout={capped&&exitVal>0?'MAX LOCK':exitVal<0?'MORE TRACTION':exitVal>0?'MORE ROTATION':'AS BUILT'}
                   hint={`How the car behaves on power out of a corner, through the diff's lock. GRIP puts the power down more cleanly; LOOSE lets the car rotate more.${capped?' On RWD DRIFT the rear is already fully locked: the right half does nothing.':''} ★ is the ${bpName} preset's.`} hintTerm="throttle"/>
+                {/* Live, not dead: the tier switch clears diffManual, but a LOAD CODE or garage load
+                    can bring a MANUAL diff in at BEG, whose typed locks then apply and EXIT doesn't. */}
                 {dr.diffManual&&<div style={noteSt}>Diff set by hand in Pro.</div>}
                 {!sportDiff&&entryVal!==0&&<div data-beg-entry style={noteSt}>
                   Entry lock {entryVal>0?'+':'−'}{Math.abs(entryVal)} {entryVal<0?'STABLE':'LOOSE'}, set in Intermediate or by a preset.</div>}
