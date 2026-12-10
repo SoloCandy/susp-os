@@ -11,6 +11,21 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — the mode guide: Pick this if…, and COMPARE, for Build Type and the ANTI-ROLL BARS
+
+Nothing helped a user pick between modes before reaching for the bias slider under them: the intent
+line said what a mode was for, one option at a time. `MODE_GUIDE` replaces it, a section at a time,
+starting with Build Type (which had no line at all, in BEG or INT) and the four ANTI-ROLL BARS
+selectors (Stiffness Mode, Balance Mode, Split Direction, Neutral Method). Under each, the picked
+option's line now reads as "Pick this if…", and `COMPARE ▸` opens, inline, what the setting
+decides, why the mode comes before the slider, a side-by-side table, and per option Pick this if /
+Feels like / Typical use / Don't use when. Balance Mode's line follows the Split Direction or
+Neutral Method under it (WEIGHT · SAME, NEUTRAL · EQUAL ROLL…). COMPARE lists only the options the
+selector offers in that tier and game, so INT's Balance Mode describes WEIGHT and NEUTRAL and names
+what PRO adds in one line, and BeamNG's Stiffness Mode leaves out BASIC. The four ARB entries left
+`MODE_INTENT`; the other selectors keep their intent lines until their guide is written. Design:
+`docs/superpowers/specs/2026-12-09-tune-input-guidance-design.md`, step 1.
+
 ## Changed — SPRING SPLITS take spring rates, not Hz
 
 MEASURE NAT BAL's SPRING SPLITS rows asked for each axle's springs as Hz and printed the rate under

@@ -49,12 +49,18 @@ it LOOSE, the Handling Balance headline's word: Brake Bias STABLE ↔ LOOSE, EXI
 ENTRY STABLE ↔ LOOSE, Exit vs MID PUSH ↔ LOOSE. The two toe sliders keep their own words but are
 drawn mirrored for the same reason (Turn-in STABLE ↔ SHARP, Rear stability PLANTED ↔ FREE).
 
-**Mode selectors carry an intent line.** Under CG Height Source, Alignment Mode, BRAKES' RACE /
-STOCK and Centre, both ARB modes with Split Direction and Neutral Method, RIDE's Stiffness and Ride
-Balance, all four DAMPERS modes, PRO's Balance Target, Differential Mode and Split Mode, the picked
-choice's line says what that mode is for (`MODE_INTENT`, drawn by `OptionSeg`); the ⓘ keeps the
-mechanism. CO-SOLVE's Spring Share, an AUTO button over a slider, has one too, for AUTO on or off
-(`SPRING_SHARE_INTENT`, drawn under the slider). A layout's MODE NOTES switch hides them. Quoted in [HINTS.md](HINTS.md#mode-intent-lines-int--pro).
+**Mode selectors carry an intent line, or the mode guide.** Under CG Height Source, Alignment
+Mode, BRAKES' RACE / STOCK and Centre, RIDE's Stiffness and Ride Balance, all four DAMPERS modes,
+PRO's Balance Target, Differential Mode and Split Mode, the picked choice's line says what that
+mode is for (`MODE_INTENT`, drawn by `OptionSeg`); the ⓘ keeps the mechanism. Build Type (BEG's
+Build included) and the four ANTI-ROLL BARS selectors (Stiffness Mode, Balance Mode, Split
+Direction, Neutral Method) carry the mode guide instead (`MODE_GUIDE`): the picked option's line in
+the same place, read as "Pick this if…", and a `COMPARE ▸` toggle that opens, inline, what the
+setting decides, why to pick the mode before touching the slider under it, a side-by-side table,
+and per option Pick this if / Feels like / Typical use / Don't use when. The rest of the selectors
+move to the guide a section at a time. CO-SOLVE's Spring Share, an AUTO button over a slider, has
+an intent line too, for AUTO on or off (`SPRING_SHARE_INTENT`, drawn under the slider). A layout's
+MODE NOTES switch hides all of them. Quoted in [HINTS.md](HINTS.md#mode-guide-beg--int--pro).
 
 **Sliders carry two kinds of marker, zones and reference points** (`SliderTrack`, see [CODE_MAP.md](CODE_MAP.md)), with
 their labels in a row of their own under the track, so the thumb never sits on one:
