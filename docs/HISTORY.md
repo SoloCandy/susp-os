@@ -11,6 +11,41 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — Beginner's panel: three groups, four FEEL sliders, ★ marks and USE ALL
+
+Beginner is now three numbered groups: 1 · YOUR CAR (Layout, Weight, Front Weight Bias), 2 · WHAT
+IT'S FOR (Build, with USE ALL) and 3 · FEEL. Ride Stiffness is renamed Stiffness. Character is
+replaced by **Damping** (SOFT ↔ FIRM, rebound ζ 25–95%, centred on 60%). **Throttle** is new: the
+EXIT slider under a Beginner name. Each FEEL slider has a ★ at the build's preset and that build's
+TYPICAL band. USE ALL loads the preset. Picking a build still moves nothing by itself.
+
+Why each piece changed:
+
+- **Character couldn't show two presets.** It mapped to ζ 45–95% only, so STREET (30.3%) and
+  OFFROAD (40.7%) loaded pinned at +50 AGILE, and the first nudge jumped STREET's rebound damping
+  about 1.5×. It also ran against the direction rule, its stiffer end on the left. Damping's
+  `60 + 0.7·v` holds every band and preset, and leaves Bump Ratio alone; Character's `56 + v·0.22`
+  rewrote it as well.
+- **Balance's spring half drifted.** It multiplied the stored ratio by the step's change and rounded
+  to 0.0001 each time, so arrow keys from 0 to +50 gave ×1.1188 against ×1.1200 for one jump, and
+  never came back exactly. `begBalMult` recovers the centre ratio from the current one, so a
+  position always gives the same ratio. Its reach went from ±4% to ±12%, since ±4% of the spring
+  ratio barely moved the car once the bars ran out. Balance's centre is now YOUR CAR, with a relative
+  readout and a choice of KEEP MY CAR / COUNTER MY CAR (Split Direction under Beginner names).
+- **The lock is one table.** The tier effect, `loadPreset`'s Beginner branch and the new switch
+  into Beginner all spread `BEG_LOCK`. They had been three lists that could drift apart.
+- **↩ after a tier switch.** Switching into Beginner rewrote the modes through `setFeRaw`, which
+  records no history, so a Damping Bias of +5 set in INT was lost for good on a trip through
+  Beginner. The switch now writes the lock inside its own undo step, and Beginner says what it
+  changed. A first attempt made the step and left the writing to the tier effect: `close` saw the
+  state unchanged when the pointer was released, dropped the step as a no-op, and ↩ then said
+  "Nothing to undo".
+- **The INT tutorial's Build Type step** listed six builds after RACE was added. It lists seven.
+- **The balance bar's diff tip.** In Beginner a dominant DIFF EXIT, DIFF F or DIFF R row said "the diff
+  lock is set by Build and Layout, not tuned directly", which stopped being true with Throttle. Those
+  rows now point at Throttle (GRIP to calm rotation on power, LOOSE to add it). DIFF ENTRY keeps the
+  old answer, narrowed to the off-throttle lock, which Beginner still has no slider for.
+
 ## Changed — one factory preset per build, built from the TYPICAL bands
 
 The six presets had drifted from the builds: DRAG had none (its ★ pointed at TRACK), TRACK had two

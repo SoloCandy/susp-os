@@ -93,7 +93,7 @@ const prop = (text, name) => {
 //   stiffness  left = softer, right = stiffer
 //   both       a balance and a stiffness slider at once; the two agree
 //   exception  written down in SLIDERS.md's rule (MANUAL diff locks and Centre Split: the game's
-//              own 0 → 100; Character: replaced by a Damping slider in a later step)
+//              own 0 → 100)
 //   outside    not a tuning direction: a measured value, or a control that changes how, not what
 // anchor: a string only that slider's element contains (count: how many elements share it).
 // left / right: the end labels as passed (Field prints min / max, swapped under flip).
@@ -101,9 +101,11 @@ const prop = (text, name) => {
 // flip: whether it is drawn mirrored.
 const SLIDERS = [
   // BEG
-  { name: 'Ride Stiffness (BEG)', anchor: 'label="Ride Stiffness"', rule: 'stiffness', left: 'SOFT', right: 'STIFF', flip: false },
+  { name: 'Stiffness (BEG)', anchor: 'label="Stiffness"', rule: 'stiffness', left: 'SOFT', right: 'STIFF', flip: false },
   { name: 'Balance (BEG)', anchor: 'label="Balance"', rule: 'balance', left: 'UNDERSTEER', right: 'OVERSTEER', flip: false },
-  { name: 'Character (BEG)', anchor: 'label="Character"', rule: 'exception', left: 'STABLE', right: 'AGILE', flip: false },
+  { name: 'Damping (BEG)', anchor: 'label="Damping"', rule: 'stiffness', left: 'SOFT', right: 'FIRM', value: 'dampVal', flip: false },
+  // Throttle's exitVal is EXIT's own drawn value (negated on FWD), worked out above the slider.
+  { name: 'Throttle (BEG)', anchor: 'label="Throttle"', rule: 'balance', left: 'GRIP', right: 'LOOSE', value: 'exitVal', flip: false },
   { name: 'Front Weight Bias', anchor: "value={ch.frontBias} onChange={pCh('frontBias')}", count: 2, rule: 'outside', flip: false, min: '30', max: '70' },
   { name: 'Front Bias (MEASURE)', anchor: 'label="Front Bias"', rule: 'outside', flip: false, min: '30', max: '70' },
   // BALANCE (PRO)

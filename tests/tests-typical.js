@@ -61,6 +61,8 @@ const CONSTS = ['HZ_MIN', 'AUTO_OFFSET_MIN', 'LANDING_PCT_MIN', 'DIFF_EXIT_TARGE
   .map(constLine).join(';');
 const evalExpr = expr => new Function(`${CONSTS};return (${expr});`)();
 
+// The unit maps a call may pass ({ map: name }): Beginner's Damping runs over rebound ζ.
+const MAPS = { begDampV: new Function(`${constLine('BEG_DAMP_MID')};${constLine('begDampV')};return begDampV;`)() };
 // Rows whose bands are in the slider's drawn units, where the slider shows its stored field
 // negated: Damping Bias and Bump Bias (+ = REAR), the diff ENTRY and FRONT AXLE Exit, and EXIT
 // (negated on FWD only). Any other negated slider must pass { neg: true }.
@@ -142,8 +144,11 @@ check('every band sits inside the range of each slider that draws it', () => {
     if (!mn || !mx) { bad.push(`${c.key}: cannot read min/max at its slider`); continue; }
     const lo = evalExpr(mn[1]), hi = evalExpr(mx[1]);
     const neg = /neg:\s*true/.test(c.opts);
+    const mapName = /map:\s*(\w+)/.exec(c.opts);
+    const f = mapName ? MAPS[mapName[1]] : (v => v);
+    if (!f) { bad.push(`${c.key}: unknown map ${mapName[1]}`); continue; }
     for (const [b, r] of bandsOf(T.BUILD_TYPICAL[c.key])) {
-      const [a, z] = neg ? [-r[1], -r[0]] : r;
+      const [a, z] = (neg ? [-r[1], -r[0]] : r).map(f);
       if (a < lo - 1e-9 || z > hi + 1e-9) bad.push(`${c.key}.${b} ${a}..${z} outside ${lo}..${hi}`);
     }
   }

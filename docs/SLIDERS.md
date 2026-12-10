@@ -27,15 +27,12 @@ One rule for every input slider, pinned slider by slider in `tests/tests-directi
   direction depends on layout), Spring Share (it changes how, not what), and the measured values
   that keep a slider, Front Weight Bias (and MEASURE's Front Bias): a fact about the car, read in
   the game's own % front, not a setting.
-- **Not yet:** Beginner's Character runs STABLE ↔ AGILE, its stiffer end on the left. It is
-  replaced by a Damping slider (SOFT ↔ FIRM) in a later step of the guidance pass
-  (`docs/superpowers/specs/2026-12-09-tune-input-guidance-design.md`, step 5), not flipped.
 
 Where the stored value runs the other way, only the drawing turns round; the stored value, the
 share code and the physics are unchanged. Two ways are used:
 
 - **Shown negated** (the slider and its box both read the negated number): Damping Bias, Bump
-  Bias, ENTRY, AUTO Offset, the AWD front EXIT, and EXIT on FWD.
+  Bias, ENTRY, AUTO Offset, the AWD front EXIT, and EXIT (and Beginner's Throttle) on FWD.
 - **Drawn mirrored** (`flip` on `SliderTrack`, `Field` and `FeelSlider`; the box keeps the stored
   value in its real unit): Settle Target (1.50 s left, 0.10 s right), Decel (1.50 g left, 0.30 g
   right). Target Speed does the same with its own inverted value (`240 − speed`). The ALIGNMENT
@@ -121,8 +118,9 @@ their labels in a row of their own under the track, so the thumb never sits on o
     following its Centre.
   - AUTO on the ALIGNMENT intents and the diff EXIT / ENTRY sliders (0 = AUTO's own value).
   - BUTTERWORTH and FASTEST SETTLE (60%) on Rebound ζ; NAT on Mech Balance Target; REC on Centre
-    Split and Power Split (the DIFFERENTIAL card's recommended split); NEUTRAL on BEG's
-    Balance and Character; MATCH, 50/50, `= MID` on Entry vs MID, THRESHOLD (1.0 g) on Decel.
+    Split and Power Split (the DIFFERENTIAL card's recommended split); YOUR CAR on BEG's
+    Balance and FASTEST SETTLE on BEG's Damping; ★ on each BEG FEEL slider, the build's factory
+    preset (`BUILD_PRESET_MAP`), which USE ALL loads; MATCH, 50/50, `= MID` on Entry vs MID, THRESHOLD (1.0 g) on Decel.
 
   Always drawn, never lit or dimmed; NAT and REC move with the car. A point the value sits
   exactly on has its label bright. Clicking a labelled one sets the slider to it.
@@ -166,7 +164,7 @@ band inside its slider's range.
 
 | Row | Slider | STREET | TRACK | RACE | DRIFT | RALLY | OFFROAD | DRAG |
 |---|---|---|---|---|---|---|---|---|
-| `hz` | Ride / Rear / Avg Stiffness, BEG Ride Stiffness (Hz) | 1.6..2.3 | 2.2..2.8 | 2.8..3.8 | 1.8..2.6 | 1.3..1.9 | 0.8..1.3 | 1.4..2.2 |
+| `hz` | Ride / Rear / Avg Stiffness, BEG Stiffness (Hz) | 1.6..2.3 | 2.2..2.8 | 2.8..3.8 | 1.8..2.6 | 1.3..1.9 | 0.8..1.3 | 1.4..2.2 |
 | `hzMult` | Rear / Front Multiplier, F/R Ratio (×) | 1.05..1.2 | 0.98..1.12 | 0.9..1.05 | 1.15..1.35 | 0.98..1.1 | 0.95..1.08 | 0.85..1 |
 | `arbBias` | ARB Bias (WEIGHT, CHASSIS), BEG Balance | −20..0 | −10..10 | −10..10 | 10..40 | −25..−5 | −30..−10 | — |
 | `arbShare` | ARB Share (%) | 10..20 | 10..25 | 5..20 | 10..25 | 5..12 | 0..8 | — |
@@ -174,7 +172,7 @@ band inside its slider's range.
 | `autoOffset` | AUTO Offset (%, stored sign) | −10..10 | −20..0 | −40..−15 | −20..10 | 0..30 | 20..50 | — |
 | `arbBasic` | ARB Stiffness, BASIC (%) | 30..55 | 40..65 | 55..85 | 40..70 | 15..40 | 5..25 | — |
 | `arbWheel` | One-Wheel Coupling (%) | 8..15 | 12..25 | 20..35 | 10..25 | 5..10 | 2..8 | — |
-| `reboundZeta` | Rebound ζ (%) | 30..60 | 40..60 | 55..75 | 50..70 | 45..65 | 30..50 | 30..60 |
+| `reboundZeta` | Rebound ζ (%), BEG Damping (through `begDampV`) | 30..60 | 40..60 | 55..75 | 50..70 | 45..65 | 30..50 | 30..60 |
 | `settleTarget` | Settle Target (s) | 0.5..0.9 | 0.35..0.6 | 0.2..0.4 | 0.35..0.6 | 0.5..0.8 | 0.8..1.3 | 0.4..0.8 |
 | `bumpRatio` | Bump Ratio (%) | 45..60 | 50..65 | 55..70 | 38..50 | 35..48 | 30..45 | 40..60 |
 | `bumpZeta` | Bump ζ, INDEPENDENT (%) | 15..30 | 20..38 | 30..50 | 20..35 | 16..30 | 10..22 | 15..30 |
@@ -184,7 +182,7 @@ band inside its slider's range.
 | `brakeShift` | Brake Bias shift | −3..2 | −2..3 | −2..3 | 0..5 | −2..4 | −3..2 | — |
 | `brakeDecel` | Decel, GRIP (g) | 0.9..1.2 | 0.9..1.2 | 1.1..1.5 | 0.6..1 | 0.5..0.8 | 0.4..0.7 | — |
 | `brakeEntry` | Entry vs MID, ENTRY (%) | −2..0 | −1..1 | −1..1 | 1..4 | 0..2 | −2..0 | — |
-| `diffExit` | EXIT | −15..0 | 0..10 | 0..15 | FWD/AWD 10..30; RWD — | −10..5 | −10..5 | −20..0 |
+| `diffExit` | EXIT, BEG Throttle | −15..0 | 0..10 | 0..15 | FWD/AWD 10..30; RWD — | −10..5 | −10..5 | −20..0 |
 | `diffEntry` | ENTRY | −15..0 | −5..5 | −5..10 | 10..25 | 5..20 | −5..10 | — |
 | `diffFrontExit` | EXIT — FRONT AXLE (AWD) | −10..0 | −5..5 | −5..5 | 0..15 | −5..10 | −10..0 | — |
 | `diffExitTarget` | Exit vs MID, SOLVE EXIT (%) | −2..0 | −1..1 | −1..1 | 2..6 | 0..3 | −2..1 | — |
@@ -200,10 +198,11 @@ band inside its slider's range.
 
 | Slider | Range | Effect | Balance Direction |
 |---|---|---|---|
-| Ride Stiffness | 0.8–5.5 Hz, slider step 0.01, stored on a 0.001 Hz grid | Sets the spring frequency of whichever axle RIDE REF. anchors; the other derives via the active Ride Balance mode. BEG has no RIDE REF. toggle, but the stored value persists from any prior INT/PRO session, so this is not always the front axle — the slider's own label follows it (`Ride Stiffness` / `Avg Stiffness` / `Rear Stiffness`). TYPICAL bracket: `hz` (see [Typical bands per build](#typical-bands-per-build)) | None directly — magnitude only |
+| Stiffness | 0.8–5.5 Hz, slider step 0.01, stored on a 0.001 Hz grid | Sets the spring frequency of whichever axle RIDE REF. anchors; the other derives via the active Ride Balance mode. BEG has no RIDE REF. toggle, but the stored value persists from any prior INT/PRO session, so this is not always the front axle. The label is `Stiffness` whichever axle it is. ★ is the build's preset (`BUILD_PRESET_MAP`). TYPICAL bracket: `hz` (see [Typical bands per build](#typical-bands-per-build)) | None directly — magnitude only |
 | Ride Stiffness — STIFFNESS mode (INT/PRO RIDE panel; BOTTOM G's greyed until both ride heights are entered) | HZ / BOTTOM G's | Selector under RIDE REF. that swaps what the slider sets. HZ is the slider above. BOTTOM G's re-scales the same slider to the vertical-g load factor at which the active RIDE REF. axle bottoms out (`bottomGOf`: `1 + rideHeight/sag₁g`, from rest; inverted by `hzOfBottomG` to solve Hz from a target g) — the same travel model as the SAG vs LOAD chart. Range is that formula evaluated at HZ_MIN/HZ_MAX for the active axle's ride height, so bounds vary per axle/chassis. Switching between the two modes carries the current value across — HZ→BOTTOM G's seeds `rideBottomG` from the g the car is already at, and BOTTOM G's writes `rideStiffness` as it goes, so neither direction moves the car. Its track carries the Ride Stiffness SOFT / ROAD / FIRM / RACE zones (`HZ_ZONES`), converted to g at the active axle's ride height, so both forms name the same spring rates. Both `fe.rideStiffMode` and the target `fe.rideBottomG` are real persisted fields (codec ids 63/123, `DEF_FE`) — the target actively re-solves Hz whenever the chassis it applies to changes (ride-height edits, or a build/share-code landing a different target on the current chassis), not just a display convenience. It does so only while this slider is reachable: in BEG, or without both ride heights, a stored BOTTOM G's lies dormant so the Hz slider shown instead moves freely, and when it comes back the target is re-seeded from the springs as they stand rather than pulling them back to it. With RIDE REF. also set to SHARED, this unlocks a SHARED **Ride Balance mode** option (alongside MULTIPLIER/MECH/FLAT RIDE) that solves front and rear Hz to bottom out at the same g instead of holding a fixed Hz ratio — read-only display, no extra slider. Leaving BOTTOM G's (or leaving SHARED ride ref) rehomes that Ride Balance mode to MULTIPLIER pinned at the ratio the car is currently sitting at, rather than falling back to FLAT RIDE, so both axles' Hz survive the switch. The slider shows the stored target `rideBottomG` (clamped to this ride height's range), and its number box prints it to 0.001 (display only — the slider and the stored value keep full precision). The g slider steps by 0.01, and because `Hz ∝ √g` one step is worth as little as ~0.002 Hz at the stiff end — which is why `hzToRs` snaps to 0.001 Hz rather than the 0.01 the Hz slider itself steps by; see [PHYSICS.md](PHYSICS.md#the-0001-hz-grid). See [PHYSICS.md](PHYSICS.md#bottom-gs-stiffness-mode) for the resolve mechanism and the RIDE REF. invariant it preserves, and [PHYSICS.md](PHYSICS.md#rearsecondary-hz-modes) for the SHARED Ride Balance mode's formula. TYPICAL bracket: `bottomG` (see [Typical bands per build](#typical-bands-per-build)) | Same as Ride Stiffness — both modes drive the same underlying Hz value |
-| Balance | −50..+50 | Centre is WEIGHT's neutral — bars split by weight distribution, springs at the MULTIPLIER ratio already set. Off centre it nudges both: WEIGHT-mode ARB Bias (±20 points of bar split at the ends) and the rear/front Hz ratio (±4%), applied incrementally on top of whatever ratio is already set (e.g. a loaded preset's), not a reset. TYPICAL bracket: `arbBias` (see [Typical bands per build](#typical-bands-per-build)) | Right = OVERSTEER, Left = UNDERSTEER |
-| Character | −50..+50 | Sets rebound ζ (`70 − v·0.5`, so it reaches only ζ 45–95%) and bump ratio (`56 + v·0.22`). A tune below ζ 45% — including two factory presets, STREET and OFFROAD — reads pinned at AGILE; see [KNOWN_ISSUES.md](KNOWN_ISSUES.md). Runs against the direction rule (STABLE, the more damped end, is on the left); written down above as not yet fixed | None — damping feel (STABLE↔AGILE) |
+| Balance | −50..+50 | Centre is YOUR CAR: where the car sits on its own, under the bar mode Beginner locks (WEIGHT) and whatever spring ratio is already set. Off centre it moves both: WEIGHT's ARB Bias (`arbBias` = the slider position, ±20 points of bar split at the ends) and the rear/front Hz ratio by ±12% at the ends, through `begBalMult`: `new = old × (1 + 0.0024·c) / (1 + 0.0024·prevC)`, the base recovered from the old ratio and rounded to 0.0001 first, so the same position always gives the same ratio by any path and centre restores the base (a loaded preset's ratio, not a reset). Clamped to 0.50–3.00; a ratio the clamp has touched can't make the round trip exactly. Readout MORE UNDERSTEER / AS THE CAR / MORE OVERSTEER (±5). Under it, **Balance Mode**: KEEP MY CAR (Split Direction SAME, the default) or COUNTER MY CAR (OPPOSITE), the INT Split Direction toggle under Beginner names; greyed with "Bars at minimum: springs carry Balance." when ARB AUTO has no bar budget left (`arbAutoBudget` under 2% of the springs' roll stiffness), where the split has nothing to split. TYPICAL bracket: `arbBias` (see [Typical bands per build](#typical-bands-per-build)) | Right = OVERSTEER, Left = UNDERSTEER |
+| Damping | −50..+50 (box: ζ 25–95%) | Sets rebound ζ only: `begDampZ` = `60 + 0.7·v`, rounded to 0.1, so ζ 25–95%, centred on 60% (FASTEST SETTLE); `begDampV` is the inverse the slider draws. Every build's Rebound ζ band and every factory preset fits, and a preset's ★ lands exactly on its ζ. Bump Ratio is left where it is, so bump firms up with rebound. The box shows and takes rebound ζ directly; the readout is the Rebound ζ zone word (BOUNCY / SOFT / FIRM, `ZETA_ZONES`). Replaced the Character slider (STABLE ↔ AGILE, ζ 45–95% only). TYPICAL bracket: `reboundZeta`, converted through `begDampV` | None — damping feel (SOFT ↔ FIRM) |
+| Throttle | −50..+50 | EXIT, read and written exactly as the INT/PRO EXIT slider (`dr.diffBiasExit`, negated on FWD): the same diff, under a Beginner name. Readout MORE TRACTION / AS BUILT (0 only) / MORE ROTATION. On RWD DRIFT the right half does nothing, since the lock is at its cap: that stretch is drawn dimmed (`dim`) and the readout says MAX LOCK. A note under it shows ENTRY when it isn't 0 and the diff has one (not SPORT): Beginner can't set it. A MANUAL diff would lock it ("Diff set by hand in Pro."), but the tier effect clears `diffManual` below PRO, so that is a guard. TYPICAL bracket: `diffExit` | Right = LOOSE (rotation), Left = GRIP |
 | Layout | FWD/RWD/AWD | Drivetrain type; reshapes diff behavior and natural balance | Indirect — redefines "neutral" |
 | Weight | 100–18,000 lb | Scales spring rates, damper forces, ARB stiffness | None directly |
 | Front Weight Bias | 30–70% | Front axle weight fraction. A TYPICAL zone marks the layout's usual range (FWD 55–70%, RWD 38–55%, AWD 45–58%) and a point marks 50/50 (Forza layouts; BeamNG's Front Bias has neither) | Higher front % → naturally more understeer-prone |

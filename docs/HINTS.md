@@ -830,9 +830,15 @@ which Bump Balance shares for the same four):
 
 ## BEG panel
 
-The BEG sidebar's flat panel. Layout and Build share their text with the INT/PRO
-controls through `HINT_LAYOUT` and `HINT_BUILD_TYPE`, so the two tiers can't drift
-apart.
+The BEG sidebar's panel, in three headed groups: **1 · YOUR CAR** (Layout, Weight, Front
+Weight Bias), **2 · WHAT IT'S FOR** (Build) and **3 · FEEL** (Stiffness, Balance, Damping,
+Throttle). Layout and Build share their text with the INT/PRO controls through `HINT_LAYOUT`
+and `HINT_BUILD_TYPE`, so the two tiers can't drift apart. In the quotes below `{build}` is the
+build picked (`BUILD_LABEL`).
+
+Each FEEL slider draws its build's TYPICAL bracket and a clickable build point, **★**: the
+value of that build's factory preset (`buildPresetOf`). The label is a bare ★ so it fits beside
+the centre's own label; each hint names the build.
 
 **Layout** (also CHASSIS, INT/PRO):
 
@@ -842,6 +848,11 @@ apart.
 
 > The car's intended use. It shifts the alignment, differential and brake recommendations.
 
+Under it, beside **USE ALL**, which loads the build's preset (its title says so: *Load the
+{preset} factory preset: every FEEL slider to its ★ mark, and its diff. One ↩ undoes it.*):
+
+> The ★ marks below are the {preset} preset. Picking a build moves nothing by itself.
+
 **Weight:**
 
 > Total vehicle weight. Find this on the car's stat page.
@@ -850,17 +861,47 @@ apart.
 
 > Share of weight on the front axle, from the car selection screen. 50% = an even split.
 
-**Ride Stiffness:**
+**Stiffness:**
 
-> How stiff the suspension feels: SOFT = comfortable, ROAD = balanced, FIRM = sporty, RACE = stiff competition setup.
+> How stiff the springs are. Softer soaks up bumps and leans more; stiffer leans less and reacts quicker, and wants a smooth surface. ★ is the {build} preset's; TYPICAL is where {build} builds usually sit.
 
-**Balance:**
+**Balance** (readout MORE UNDERSTEER / AS THE CAR / MORE OVERSTEER; centre point YOUR CAR):
 
-> Shifts handling balance. Right (OVERSTEER) = more rotation, freer rear end; left (UNDERSTEER) = more stability. Start at centre for most builds.
+> Moves the handling from where your car sits on its own (centre, YOUR CAR). Right turns in and rotates more; left is steadier. It moves the bar split and the rear spring ratio together. ★ is the {build} preset's.
 
-**Character:**
+Its Balance Mode (KEEP MY CAR / COUNTER MY CAR) has a line under it, one of:
 
-> Damping feel. STABLE (left) = more damping, settles quickly, predictable; AGILE (right) = lighter, livelier, quicker direction changes. Start at centre.
+> The bars follow the weight split, so the car keeps its own character.
+
+> The bars lean against the heavy end, so the car turns more like a balanced one.
+
+> Bars at minimum: springs carry Balance.
+
+The last shows, with the choice greyed, when automatic bars carry under 2.5% of the roll
+stiffness: stiff springs leave them at their minimum, and moving the split changes nothing.
+
+**Damping** (the box shows rebound ζ; centre point FASTEST SETTLE):
+
+> Rebound damping, as rebound ζ in the box. SOFT is lighter and livelier (agile); FIRM settles bumps and weight shifts quicker and is more planted (stable). Bump damping follows it. ★ is the {build} preset's.
+
+**Throttle** (readout MORE TRACTION / AS BUILT / MORE ROTATION, or MAX LOCK):
+
+> How the car behaves on power out of a corner, through the diff's lock. GRIP puts the power down more cleanly; LOOSE lets the car rotate more.{note} ★ is the {build} preset's.
+
+`{note}` is empty except on a RWD DRIFT build, where it is:
+
+> On RWD DRIFT the rear is already fully locked: the right half does nothing.
+
+Notes under Throttle: with a MANUAL diff (only reachable if one survived from Pro; the tier
+switch clears it) the slider is locked, reading SET IN PRO, over *Diff set by hand in Pro.*; and
+when the diff's entry lock is not 0 on a diff that has one:
+
+> Entry lock {±n} {STABLE|LOOSE}, set in Intermediate or by a preset.
+
+**Switching into Beginner**, when its simple modes (`BEG_LOCK`) changed anything, a dismissable
+note at the top names what (`BEG_LOCK_LABEL`):
+
+> Beginner uses simple damping and balance modes, so switching here reset {settings}. Back in INT or PRO, ↩ restores {them}.
 
 ---
 
@@ -1787,9 +1828,15 @@ ARB — BEG, then INT:
 
 > Move ARB Bias toward REAR HEAVY (in MAN, raise ARB R relative to ARB F).
 
-DIFF rows in BEG, which has no diff sliders:
+DIFF EXIT, DIFF F and DIFF R in BEG point at the Throttle slider (on AWD it moves the front and rear exit locks together):
 
-> At BEG the diff lock is set by Build and Layout, not tuned directly.
+> Move Throttle toward GRIP to calm rotation on power.
+
+> Move Throttle toward LOOSE to add rotation on power.
+
+DIFF ENTRY in BEG, which has no slider for the off-throttle lock:
+
+> At BEG the off-throttle diff lock is set by Build and Layout; Throttle moves only the on-power lock.
 
 DIFF EXIT, DIFF ENTRY, DIFF F, DIFF R (INT):
 
@@ -1991,21 +2038,21 @@ Factor tips, each as a toward-PLANTED / toward-REACTIVE pair. The first of each 
 shows when the car reads REACTIVE. BEG points at its own sliders — Hz F, DAMP F, Hz R,
 DAMP R:
 
-> Lower Ride Stiffness for a more planted entry feel.
+> Lower Stiffness for a more planted entry feel.
 
-> Raise Ride Stiffness to sharpen initial turn-in response.
+> Raise Stiffness to sharpen initial turn-in response.
 
-> Move Character toward STABLE to settle entry more firmly.
+> Move Damping toward FIRM to settle entry more firmly.
 
-> Move Character toward AGILE to free up initial roll response.
+> Move Damping toward SOFT to free up initial roll response.
 
-> Lower Ride Stiffness to reduce rotation tendency.
+> Lower Stiffness to reduce rotation tendency.
 
-> Raise Ride Stiffness for quicker rear body control.
+> Raise Stiffness for quicker rear body control.
 
-> Move Character toward STABLE to plant the rear more firmly.
+> Move Damping toward FIRM to plant the rear more firmly.
 
-> Move Character toward AGILE for more rotation freedom.
+> Move Damping toward SOFT for more rotation freedom.
 
 INT and PRO — Hz F, DAMP F, Hz R, DAMP R:
 

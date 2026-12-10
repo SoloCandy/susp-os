@@ -23,7 +23,7 @@ estimates in whole or part (E), or derived with low confidence (D), and are the 
 
 | Row | Slider | What is estimated |
 |---|---|---|
-| `hz` | Ride / Rear / Avg Stiffness, BEG Ride Stiffness | The centres follow the presets; every width, and all of DRAG, is E. The bands are front-reference figures (the presets are), drawn unchanged when Ride Ref. is REAR or SHARED |
+| `hz` | Ride / Rear / Avg Stiffness, BEG Stiffness | The centres follow the presets; every width, and all of DRAG, is E. The bands are front-reference figures (the presets are), drawn unchanged when Ride Ref. is REAR or SHARED |
 | `hzMult` | Rear / Front Multiplier, F/R Ratio | DRAG's band |
 | `arbBias` | ARB Bias (WEIGHT, CHASSIS), BEG Balance | Every number. Only the order (OFFROAD < RALLY < STREET < TRACK < DRIFT) comes from `BALANCE_BAND_MARGINS`. Under CHASSIS the band is WEIGHT's, drawn about a different centre |
 | `arbShare` | ARB Share | The widths around the code's defaults |
@@ -420,28 +420,6 @@ above it, so there the "large move toward the front" is the model's error, not w
 the car needs.
 
 ---
-
-## Open — Beginner's Character slider cannot show two factory presets' damping
-
-The Character slider maps its −50..+50 position to `reboundZeta = 70 − v·0.5`, so it
-can only express **ζ 45–95%**, and its readout (`stAgVal`) clamps anything outside
-that to the end stop. Two factory presets sit below the floor: STREET 30.3% and
-OFFROAD 40.7%, both inside their builds' TYPICAL bands (STREET's runs down to 30%).
-TRACK's 45% sits on it.
-
-Loading one of those in Beginner shows Character pinned at **+50 AGILE**. The tune
-itself is correct — it is exactly what INT/PRO produce — but the first drag on
-Character rewrites ζ from the slider position, so STREET jumps from 30.3% to at
-least 45%, roughly 1.5× the rebound damping, from a one-step nudge.
-
-This was reachable before, by switching to Beginner with any tune under ζ 45%. Converting the
-presets to ζ made it the normal path for three of them; the one-per-build rebuild moved TRACK to
-45%.
-
-**Not fixed here.** Widening the mapping does not move any stored tune — Character
-writes `reboundZeta` directly — but it re-slopes what every slider position means
-and what the readout shows for every Beginner user, and the new span (and whether
-bump ratio's `56 + v·0.22` follows it) is a feel decision rather than a bug fix.
 
 ## Documented — TUNE CHECK cannot reproduce every front/rear damper split
 
@@ -1432,6 +1410,24 @@ Related but separate: writing entries straight into `suspos_garage_v2` bypasses
 `parseBackup`'s `normalizeEntry` and crashes the garage cards. That one is
 expected — see [PERSISTENCE.md](PERSISTENCE.md) — and is a reason not to hand-edit
 the key, not a hole in rehydration.
+
+## Accepted — ↩ inside Beginner can't undo the switch into it
+
+Entering Beginner locks its simple modes (`BEG_LOCK`: WEIGHT bars with Spring Share 50,
+MULTIPLIER rear Hz, CHARACTER damping, STANDARD damping balance with Damping Bias 0, bump
+balance SAME with Bump Bias 0). When that changes anything, the switch is an undo step of its
+own and Beginner's note names what changed. Back in Intermediate or Pro, ↩ returns it. Inside
+Beginner, ↩ restores the old modes for an instant and the tier effect locks them again, so the
+step looks like it did nothing. Not lifting the lock for an undo is deliberate: Beginner's
+sliders assume those modes (Balance writes WEIGHT's ARB Bias, Damping writes rebound ζ).
+
+## Accepted — Beginner's Balance can't round-trip a spring ratio at its clamp
+
+Balance moves the rear/front Hz ratio by recovering the ratio at centre from the current one
+(`begBalMult`), so the same slider position always gives the same ratio. The ratio is clamped to
+0.50–3.00 as everywhere else. A ratio the clamp has cut can't give back what it lost: from 0.50
+at centre, moving to −50 holds 0.50, and returning to centre gives 0.57. It needs a car already
+within 12% of a limit, which no preset or typical band comes near.
 
 ## Accepted — the update notice watches `#app-source` only
 
