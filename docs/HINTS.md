@@ -1476,9 +1476,10 @@ Its ⓘ:
 
 > The tune read back as Hz and damping ratios. Rebound and bump each get their own front/rear split; a split wider than ±50 bias lands close rather than exact.
 
-**MEASURE → step 1's table.** NAT BAL and SPRING SPLITS share one table, with no ⓘ: the Hz each
-row is set at is a box in the row (the NAT BAL row's is Measure Hz, one box across both axles),
-with its spring rates under it and a status under each reading. Under the table (`{unit}` is the
+**MEASURE → step 1's table.** NAT BAL and SPRING SPLITS share one table, with no ⓘ: each row's
+springs are boxes in the row and a status sits under each reading. The NAT BAL row's box is Measure
+Hz, one box across both axles, with its spring rates under it; a split row has a spring-rate box per
+axle, in the UNITS spring unit (named in the SPRING SPLITS divider), with each rate's Hz under it. Under the table (`{unit}` is the
 spring unit, corner masses in the Weight field's unit):
 
 > Rates are {unit} on {f} front and {r} rear corners. Greyed boxes are the app's predictions; a reading far from one is worth a second look at the springs and bars. Enter moves to the next box.
@@ -1499,13 +1500,13 @@ or, once it is:
 
 That range is the untaken row's status (`0.61–0.72`, or `≈0.32` when both ends round alike; see
 [PHYSICS.md](PHYSICS.md#per-car-tyre-stiffness-spring-splits)). The last line inside the table,
-under the split rows, updates as their Hz boxes move (`{sd}` is `tyreSplitSdOf`):
+under the split rows, updates as their spring boxes move (`{sd}` is `tyreSplitSdOf`):
 
-> At these Hz the two splits pin the tyre to about ±{sd} Hz.
+> At these springs the two splits pin the tyre to about ±{sd} Hz.
 
 or, when the rows' springs can't separate the tyre from the natural:
 
-> At these Hz the splits can't tell the tyre from the natural: split the springs further apart.
+> At these springs the splits can't tell the tyre from the natural: split them further apart.
 
 **MEASURE → when a split reads CHECK** (outside the range NAT BAL and the other split allow), one
 of, then the closing sentence:
@@ -1519,7 +1520,7 @@ of, then the closing sentence:
 **MEASURE → when a row's Hz has moved since its reading** (that row's status reads RETAKE). In
 place of `{…}`, when it is the NAT BAL row's Hz that moved:
 
-> RETAKE: that row's Hz has moved since its reading, which stays in use {…} until you set the springs shown and type a new one.
+> RETAKE: that row's springs have moved since its reading, which stays in use {…} until you set the springs shown and type a new one.
 
 > (NAT BAL was taken at {hz} Hz, and step 2 keeps those springs)
 
