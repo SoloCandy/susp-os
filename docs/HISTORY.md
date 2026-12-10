@@ -61,6 +61,12 @@ The trap: SAME −50 lands near NEUTRAL · CANCEL's centre on most cars at an or
 The numbers match, but there is no reason behind it, so CANCEL is offered only when the springs are
 well off ×1 (×1.25 or more, or ×0.8 or less) and the bias works against them.
 
+Two fixes found in review before it landed. TIME SYNC and EQUAL FORCE were matched on the
+pre-solve rear Hz, but CO-SOLVE moves the rear Hz after that and both modes re-split on the solved
+one, so under CO-SOLVE USE moved the rear/front ζ ratio by about 15%; the finder now uses the solved
+rear Hz (`tune.rHzTarget`). In Beginner, COUNTER MY CAR → KEEP MY CAR read "undoing what OPPOSITE
+adds", a name Beginner never shows; it says COUNTER MY CAR.
+
 ## Changed — Beginner's panel: three groups, four FEEL sliders, ★ marks and USE ALL
 
 Beginner is now three numbered groups: 1 · YOUR CAR (Layout, Weight, Front Weight Bias), 2 · WHAT
@@ -91,6 +97,10 @@ Why each piece changed:
   state unchanged when the pointer was released, dropped the step as a no-op, and ↩ then said
   "Nothing to undo".
 - **The INT tutorial's Build Type step** listed six builds after RACE was added. It lists seven.
+- **The balance bar's diff tip.** In Beginner a dominant DIFF EXIT, DIFF F or DIFF R row said "the diff
+  lock is set by Build and Layout, not tuned directly", which stopped being true with Throttle. Those
+  rows now point at Throttle (GRIP to calm rotation on power, LOOSE to add it). DIFF ENTRY keeps the
+  old answer, narrowed to the off-throttle lock, which Beginner still has no slider for.
 
 ## Changed — one factory preset per build, built from the TYPICAL bands
 
