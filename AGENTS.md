@@ -47,12 +47,12 @@ Most of the drift lives in `docs/`, not the README.
 | localStorage keys, persisted shapes, backup format | `docs/PERSISTENCE.md` |
 | Factory presets, `PRESET_DESC`, `BUILD_PRESET_MAP` | `docs/PRESETS.md` |
 | `zone-*` ids, components, file structure, anything that *looks* dead but isn't | `docs/CODE_MAP.md` |
-| Tutorial steps or their text, triggers, gating, `TutorialPanel` | `docs/TUTORIALS.md` |
+| Tutorial steps or their text, triggers, gating, `TutorialPanel`, what each tier adds | `docs/TUTORIALS.md` |
 | ⓘ hint text, correction tips, other inline guidance | `docs/HINTS.md` |
 | VISUALS groups, scales, bands, markers, colours | `docs/VISUALS.md` |
 | A limitation found, or a design deliberately rejected | `docs/KNOWN_ISSUES.md` — only what is still true |
 | A bug fixed, or a behaviour deliberately changed | `docs/HISTORY.md` |
-| Tier feature lists, game limits, architecture summary | `README.md` |
+| Forza click ceilings, the one-line tier summary, the docs list | `README.md` — keep it brief; detail goes in `docs/` |
 
 `tests/tests-docs.js` reads `index.html` and `docs/` and fails when a stated fact no
 longer matches the code. Run it after any docs change, and after touching the codec,
