@@ -1278,8 +1278,8 @@ const HINT_SRC = (() => {
     ['const tips=uiMode', ';'],                                                 // RESPONSE tips
     ['const arbCaveat=', ';'], ['const alignPrefix=', ';'],                     // BeamNG suspension/alignment
     ['detail:', ','],                                                           // FIT? badge details
-    ['const DAMP_BAL_INTENT=', ';'], ['const MODE_INTENT=', ';'], ['const SPRING_SHARE_INTENT=', ';'],               // mode intent lines (OptionSeg)
     ['const SUGGEST_WHY=', ';'],                                                // mode suggestions (ModeSuggest)
+    ['const PHASE_TAGS=', ';'],                                                 // phase tags (PhaseTag)
   ];
   for (const [a, stop] of ANCHORS) {
     let n = 0;

@@ -11,6 +11,26 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — the mode guide reaches every selector; phase tags; ARB Bias reads UNDERSTEER / OVERSTEER
+
+The rest of step 1 of the guidance design. Every mode selector now carries the mode guide's line
+and `COMPARE ▸` section, not just Build Type and the ANTI-ROLL BARS: CG Height Source, Ride Ref.,
+Stiffness, Ride Balance, Rebound Mode, Damping Balance Mode, Bump Mode, Bump Balance, Alignment
+Mode, Brakes, Centre, Diff Type, Differential Mode, Split Mode and Balance Target, plus CO-SOLVE's
+Spring Share AUTO button and Beginner's Balance Mode (KEEP MY CAR / COUNTER MY CAR), whose own
+line under the buttons became the guide's. Ride Ref. and Diff Type had no line before. With that,
+`MODE_INTENT`, `DAMP_BAL_INTENT` and `SPRING_SHARE_INTENT` are gone; the lines they held carried
+over, a few of them lengthened to say a little more (Ride Balance's MULTIPLIER, Rebound Mode's
+CHARACTER, BOTTOM G's, HYBRID). `GuideLine` draws line and toggle, from `OptionSeg` or, for Spring
+Share, by hand. Chassis Layout is the one selector without a guide.
+
+A small phase tag (ENTRY, MID, EXIT, BUMPS) now sits beside each balance slider's label, so ARB
+Bias, Damping Bias, Bump Bias, Brake Bias and the diff read as tools for different parts of the
+corner; the glossary's new "Which Phase Each Slider Acts In" is the long form. ARB Bias's ends read
+UNDERSTEER / OVERSTEER, like every other balance slider, where they read FRONT HEAVY / REAR HEAVY
+(direction unchanged); its hints, tips, tutorial step and glossary entry follow. The Rebound ζ
+glossary's "55–70% typical" now points at the TYPICAL bracket.
+
 ## Changed — mode suggestions under the bias sliders
 
 A bias pushed far one way is often doing by hand what another mode does by itself: SAME +50 on a

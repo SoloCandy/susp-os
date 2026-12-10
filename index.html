@@ -3023,7 +3023,7 @@ const computeTune=(ch,phys,gameMode)=>{
     // "achieve exact cancellation" is actually the goal. The moment ARB Bias is nonzero,
     // the user has already chosen to move the split away from that exact-cancel point, so
     // inflating the budget to reach it first (only to immediately shift off it) just leaves
-    // both ends oversized — the classic "ARB Bias pushed to REAR HEAVY + high Rear Multiplier
+    // both ends oversized — the classic "ARB Bias pushed to OVERSTEER (once labelled REAR HEAVY) + high Rear Multiplier
     // makes both F and R read MAX" bug. Skip the expansion whenever bias is doing the steering.
     // AUTO's natural-roll ARB budget can be too small (or force too extreme a split) to
     // fully cancel the springs' bias. Expand the budget just past the point where the
@@ -5505,100 +5505,22 @@ const HIDE_OPTS={
   'drive.diffMode':     [['auto','AUTO'],['manual','MANUAL']],
   'drive.splitMode':    [['set','SET'],['solve','SOLVE EXIT']],
 };
-// The intent line OptionSeg draws under a mode selector for the choice picked: what that mode is FOR
-// (the ⓘ beside the label keeps how it works). Keyed by HIDE_OPTS control id, then choice value, so
-// OptionSeg finds it from the Hide it sits in; tests-sections.js checks every listed control covers
-// all its HIDE_OPTS choices. A layout's MODE NOTES switch (modeNotes) turns them off. Quoted in
-// docs/HINTS.md (tests-docs.js ANCHORS).
-const DAMP_BAL_INTENT={
-  standard:'The simple choice: the other axle swings a set percentage off the anchor with Damping Bias.',
-  sync:'For an even settle: both axles finish settling at the same time, from their own Hz.',
-  hybrid:'A middle ground between equal settle time and equal damping force.',
-  neutral:'When one end feels harsher: both axles push the same damping force, counting corner mass.',
-  };
-const MODE_INTENT={
-  'chassis.cgSource':{
-    rideHeight:'The default: CG height estimated from your ride heights and tyre size.',
-    manual:'For a measured CG height (the BeamNG helper\'s, or your own): type it in. Ride heights still count.',
-  },
-  'align.mode':{
-    auto:'The usual choice: an alignment recommended for your build, then the sliders below shift it by feel.',
-    manual:'For an alignment you already have, such as one in the game: type the exact values.',
-  },
-  'brakes.stock':{
-    race:'The usual choice: brake balance is adjustable, so it\'s set here and counts in the handling balance.',
-    stock:'When the car has no brake balance to set (in Forza, no race brakes): the brakes are left out.',
-  },
-  'brakes.centre':{
-    rec:'The safe default: the recommended bias for your build, then Brake Bias shifts it by feel.',
-    grip:'The most stopping power in a straight line: both axles reach their limit together at your Decel.',
-    entry:'Tuned for turn-in balance: set how loose trail braking should feel against mid-corner, and the bias is solved.',
-  },
-  'ride.stiffMode':{
-    hz:'The usual choice: set how stiff the springs are, as ride frequency.',
-    bottomG:'For cars that hit the ground: set how hard a landing the springs take before bottoming.',
-  },
-  'ride.hzMode':{
-    multiplier:'The default: the other axle keeps a fixed ratio to this one.',
-    mech:'To hit the Mech Balance Target with the springs: the other axle\'s Hz is solved for it.',
-    flatRide:'For bumpy roads at speed: the rear runs a little stiffer so the car stays level instead of rocking.',
-    independent:'For a pair of frequencies you already know: set the other axle by hand.',
-    shared:'For rough ground: both axles solved to bottom out at the same g.',
-  },
-  'dampers.reboundMode':{
-    zeta:'The usual choice: set the damping feel directly.',
-    settle:'When timing matters: say how fast the car should settle after a bump, and the ζ is solved.',
-  },
-  'dampers.balMode':DAMP_BAL_INTENT,
-  'dampers.bumpMode':{
-    ratio:'The everyday choice: bump stays a set share of rebound, so retuning rebound carries bump along.',
-    independent:'For a bump the ratio cannot give, such as soft bump under firm rebound: set bump ζ yourself.',
-    landing:'For cars that leave the ground: bump sized to catch a fall you set. The ζ it needs is also a check on your springs.',
-  },
-  'dampers.bumpBalMode':{
-    same:'The usual choice: bump splits the same way as rebound, with the same bias.',
-    ...DAMP_BAL_INTENT,
-    catch:'For jumps: each axle\'s bump is solved so both catch the same drop.',
-  },
-  'balance.targetMode':{
-    natural:'The simplest: a set offset from where this car naturally sits.',
-    range:'The recommended start: the middle of the band for your layout and build.',
-    grip:'For a car neutral at the limit mid-corner: cancels the chassis\'s own lean.',
-    phase:'For balance through the whole corner: entry, mid and exit spread evenly about neutral.',
-    abs:'For a value you already have, such as from another tune: a raw Mech Balance figure.',
-  },
-  'drive.diffMode':{
-    auto:'The usual choice: every lock is worked out from your car and the sliders below.',
-    manual:'For locks you already know: set each one by hand.',
-  },
-  'drive.splitMode':{
-    set:'The usual choice: set the split yourself with POWER SPLIT.',
-    solve:'To place corner exit: say how loose exit should be against mid-corner, and the split is solved.',
-  },
-};
-// Spring Share (CO-SOLVE) is an AUTO button over a slider, not an OptionSeg, so its intent line is
-// drawn by hand under the slider from this, keyed by AUTO on or off; same style, same MODE NOTES
-// switch. Quoted in docs/HINTS.md (tests-docs.js ANCHORS).
-const SPRING_SHARE_INTENT={
-  auto:'The usual choice: the share is picked so springs and bars end equally close to their limits.',
-  man:'To lean on one side: more of the correction from the springs (right) or the bars (left).',
-};
-// The mode guide: for a selector it covers, it replaces MODE_INTENT. Keyed by HIDE_OPTS control id,
-// like MODE_INTENT. OptionSeg draws the picked option's `line` where the intent line was, and a
-// COMPARE ▸ toggle under it (ModeCompare) that opens the rest inline: what the setting decides
-// (`decides`), why the mode comes before the slider under it (`whyMode`), a side-by-side table
-// (`cols`, then `rows` keyed by option, the option's own label first; `note` under it), and one block
-// per option: Pick this if (`pick`) / Feels like (`feel`) / Typical use (`use`) / Don't use when
-// (`avoid`), plus Watch out (`watch`) where there is one. COMPARE lists only the options the selector
-// offers in this tier and game, read from its buttons; `proLine` names what PRO adds when a PRO-only
-// choice (HIDE_OPTS tiers) is missing. An option key can carry a variant after a dot
-// ('weight.same'): the base is the button's data-opt, and the render passes the full key
-// (OptionSeg's guidePick). `label` names an option HIDE_OPTS doesn't; `def` is the default.
-// tests-sections.js checks every choice is covered with all five parts; a layout's MODE NOTES
-// switch hides line and toggle alike. Quoted in docs/HINTS.md (tests-docs.js ANCHORS).
-// Written a section at a time (docs/superpowers/specs/2026-12-09-tune-input-guidance-design.md):
-// Build Type and ANTI-ROLL BARS so far; the other selectors keep their MODE_INTENT line.
-// COMPARE shows only the buttons the selector has.
+// The mode guide: under every mode selector, the picked option's `line` (what that choice is FOR; the
+// ⓘ beside the label keeps how it works), and a COMPARE ▸ toggle under it (ModeCompare) that opens
+// the rest inline: what the setting decides (`decides`), why the mode comes before the slider under
+// it (`whyMode`), a side-by-side table (`cols`, then `rows` keyed by option, the option's own label
+// first; `note` under it), and one block per option: Pick this if (`pick`) / Feels like (`feel`) /
+// Typical use (`use`) / Don't use when (`avoid`), plus Watch out (`watch`) where there is one.
+// Keyed by HIDE_OPTS control id, so OptionSeg finds an entry from the Hide it sits in; COMPARE lists
+// only the options the selector offers in this tier and game, read from its buttons, and `proLine`
+// names what PRO adds when a PRO-only choice (HIDE_OPTS tiers) is missing. An option key can carry a
+// variant after a dot ('weight.same'): the base is the button's data-opt, and the render passes the
+// full key (OptionSeg's guidePick). `label` names an option HIDE_OPTS doesn't; `def` is the default.
+// Two entries are not HIDE_OPTS controls and every option of theirs carries a `label`: BEG's Balance
+// Mode ('beg.balMode', OptionSeg's guide prop) and Spring Share's AUTO button ('arb.springShare',
+// drawn by hand under its slider with GuideLine). tests-sections.js checks every choice is covered
+// with all five parts; a layout's MODE NOTES switch hides line and toggle alike. docs/HINTS.md
+// quotes all of it (tests-docs.js reads MODE_GUIDE as data and checks it field by field).
 const MODE_GUIDE={
   'build.type':{
     def:'street',
@@ -5845,6 +5767,607 @@ const MODE_GUIDE={
       },
     },
   },
+  'chassis.cgSource':{
+    def:'rideHeight',
+    decides:'Where the centre-of-gravity height comes from. CG height sets how much weight moves under braking, power and cornering, so it feeds the brake recommendation, the body roll and the bars sized from it.',
+    whyMode:'The estimate follows the ride heights, so lowering the car lowers the CG and everything that reads it. A typed CG stays put. Pick the source you trust more; the ride heights count either way.',
+    cols:['Source','CG height','Lower the car and','Best when'],
+    rows:{
+      rideHeight:['estimated from ride heights and tyres','the CG drops with it','there is no measured figure'],
+      manual:['typed, or the BeamNG helper\'s','the CG stays','you have a measured CG'],
+    },
+    options:{
+      rideHeight:{
+        line:'The default: CG height estimated from your ride heights and tyre size.',
+        pick:'you have no measured CG and both ride heights are entered.',
+        feel:'the CG moves with the car. Lower it and weight transfer falls: the recommended brake bias moves back and the car rolls less, so the bars sized from the roll follow. It is a rough estimate, since engine position and body height aren\'t inputs, but it beats a guess.',
+        use:'every Forza car, and BeamNG cars without a measurement.',
+        avoid:'you have a measured CG (MANUAL), or no ride heights entered (it is greyed until they are).',
+      },
+      manual:{
+        line:'For a measured CG height (the BeamNG helper\'s, or your own): type it in. Ride heights still count.',
+        pick:'you have a measured CG height, from the BeamNG helper or your own.',
+        feel:'the CG you type stays put while the ride heights change, so lowering the car no longer moves the brakes or the bars through the CG. The ride heights still set the travel BOTTOM G\'s and LANDING read.',
+        use:'BeamNG cars measured with the helper; race cars with a published CG figure.',
+        avoid:'you would be guessing the figure: the estimate from ride heights is better than a guess.',
+      },
+    },
+  },
+  'ride.ref':{
+    def:'front',
+    decides:'Which axle the stiffness slider sets; RIDE BALANCE derives the other. Switching never moves the springs: both axles stay where they are and only the axle the slider follows changes. It also picks the axle the damping is anchored on.',
+    whyMode:'Pick the end whose feel you are tuning. When the slider moves, the reference axle goes exactly where you put it and the other follows by rule. If you keep re-setting RIDE BALANCE to hold one axle in place while the other moves, that axle should be the reference.',
+    cols:['Ref.','The slider sets','Damping anchored on','Best when'],
+    rows:{
+      front:['front Hz','the front','the front sets the feel: most cars'],
+      shared:['the average of both','both, balanced about it','overall stiffness and split as two dials'],
+      rear:['rear Hz','the rear','the rear is the end that matters'],
+    },
+    options:{
+      front:{
+        line:'The usual choice: the slider sets the front, and RIDE BALANCE derives the rear from it.',
+        pick:'you tune by how the front feels: turn-in, steering weight, how the nose rides bumps.',
+        feel:'the slider changes front stiffness exactly and the rear follows at the ratio RIDE BALANCE holds, so the whole car firms up or softens without the balance moving. The front is what you feel through the steering, which makes it the easiest end to judge from the seat.',
+        use:'most builds: road and circuit cars, front-engined cars, a first tune.',
+        avoid:'the rear is what you are fitting the car around, such as a drag car\'s squat on launch or a rear-engined car whose rear spring sets the ride (REAR).',
+      },
+      shared:{
+        line:'To set overall stiffness and the front/rear split as two dials: the slider sets the average of both.',
+        pick:'you want one dial for how stiff the whole car is and another for how that stiffness is split.',
+        feel:'the slider firms or softens both ends together about their average, and RIDE BALANCE\'s ratio moves stiffness from one end to the other without changing the average. Neither end stays put when the slider moves, so the steering feel changes with it. Damping balances about both axles instead of anchoring on one.',
+        use:'comparing setups at the same overall stiffness; BOTTOM G\'s tunes where both axles should bottom out together (it unlocks RIDE BALANCE SHARED).',
+        avoid:'you want one end held exactly while you tune the other, or RIDE BALANCE INDEPENDENT, which SHARED doesn\'t offer.',
+      },
+      rear:{
+        line:'When the rear matters most: the slider sets the rear, and RIDE BALANCE derives the front from it.',
+        pick:'the rear axle is what you are fitting the car around.',
+        feel:'the rear spring goes exactly where you put it and the front follows. A front multiplier of ÷1.20 keeps the front at 83% of the rear however stiff the rear gets. Damping anchors on the rear too, so SETTLE TIME holds the rear\'s settle time.',
+        use:'DRAG builds, where the rear\'s squat on launch is the tune; rear-engined cars whose rear spring sets the ride.',
+        avoid:'you judge the car through the steering, or it is a first tune (FRONT is easier to read).',
+      },
+    },
+  },
+  'ride.stiffMode':{
+    def:'hz',
+    decides:'What the stiffness slider is measured in. HZ sets the springs as a ride frequency. BOTTOM G\'s sets the load, in g, at which the reference axle runs out of travel, and works the Hz out from its ride height.',
+    whyMode:'On any one car the two give the same springs; they part when the ride height changes. Under HZ, lowering the car keeps the springs and it bottoms out sooner. Under BOTTOM G\'s, lowering the car stiffens the springs so it still bottoms at the same load. Pick what you want held, then set the slider.',
+    cols:['Mode','You set','Lower the car and','Best when'],
+    rows:{
+      hz:['spring frequency, in Hz','the springs stay; it bottoms sooner','smooth roads and circuits'],
+      bottomG:['the load that bottoms the reference axle','the springs stiffen to hold that load','jumps, rough ground, cars that scrape'],
+    },
+    options:{
+      hz:{
+        line:'The usual choice: set how stiff the springs are, as ride frequency. The bands read SOFT to RACE.',
+        pick:'the car rarely runs out of travel, or no ride heights are entered.',
+        feel:'the springs keep their rate whatever else changes. Higher Hz answers the steering sooner and pitches less under braking, and rides bumps harder; lower is softer over bumps and slower to settle into a corner. Lowering the car on the same Hz leaves less travel, so a big hit can reach the bump stops.',
+        use:'STREET, TRACK and RACE builds; every tune before ride heights are entered.',
+        avoid:'the car bottoms out on landings or bumps and you keep adding Hz to stop it: BOTTOM G\'s sizes the springs for that directly.',
+      },
+      bottomG:{
+        line:'For cars that hit the ground: set how hard a hit the springs take before bottoming, and the Hz is solved.',
+        pick:'the car lands jumps, crosses rough ground or runs low enough to scrape, and ride heights are entered in CHASSIS.',
+        feel:'the springs are sized for travel rather than feel. A higher g stiffens them, so the car takes a harder hit before the bump stops; a lower g softens them and lets the car use all its travel. Change the ride height and the springs re-solve to bottom at the same load. The slider keeps the SOFT to RACE bands, carried into g.',
+        use:'RALLY and OFFROAD builds, trucks and buggies, lowered cars that scrape.',
+        avoid:'no ride heights entered (it is greyed until they are), or a smooth circuit, where how the springs feel matters more than the travel they leave.',
+      },
+    },
+  },
+  'ride.hzMode':{
+    def:'multiplier',
+    decides:'How the other axle\'s spring frequency follows the one the stiffness slider sets. The front-to-rear spring ratio is one of the big balance levers: a stiffer rear rotates the car, a stiffer front steadies it.',
+    whyMode:'Each mode holds something different when the stiffness slider moves: MULTIPLIER a ratio, FLAT RIDE a level ride over bumps at speed, INDEPENDENT the other axle itself, SHARED the same bottom-out load at both ends. Pick what you want held; the slider under it is for the last few points. If you re-set the ratio every time you change stiffness, another mode holds what you want by itself.',
+    cols:['Mode','The other axle','Balance','Best when'],
+    rows:{
+      multiplier:['a fixed ratio of the reference','set by the ratio','a first tune; balance by springs'],
+      mech:['solved for the Mech Balance Target','the target, carried by the springs','a number to hit, bars capped'],
+      flatRide:['a little stiffer, timed to the wheelbase','a little toward oversteer','bumpy roads at speed'],
+      independent:['typed, free of the reference','whatever the pair gives','a known pair of frequencies'],
+      shared:['solved to bottom out at the same g','follows the ride heights','jumps and rough ground'],
+    },
+    proLine:'PRO adds MECH: the other axle\'s Hz solved so the springs carry the Mech Balance Target.',
+    options:{
+      multiplier:{
+        line:'The usual choice: the other axle keeps a fixed ratio to this one, so the balance holds as you change stiffness.',
+        pick:'you want the front-to-rear spring balance held while you change overall stiffness.',
+        feel:'above ×1.00 the rear is stiffer: the car turns in more eagerly and rotates more on a lift, and too much lets the rear step out over a mid-corner bump. Below ×1.00 the front is stiffer: steadier, with more push past the apex. ×1.20 is the default; MATCH (×1.00) is equal frequency.',
+        use:'every build to start. Beginner always runs it, with Balance moving the ratio.',
+        avoid:'the springs are set for a level ride over bumps at speed (FLAT RIDE), or you are copying both frequencies from another tune (INDEPENDENT).',
+      },
+      mech:{
+        line:'To hit the Mech Balance Target with the springs: the other axle\'s Hz is solved for it.',
+        pick:'you have a Mech Balance number and want the springs, not the bars, to reach it.',
+        feel:'the balance lands on the target and the ride changes with it: a target looser than the car\'s natural balance stiffens the rear, which rides bumps harder and can lift the inside rear in tight corners. The bars stay where their own mode puts them.',
+        use:'cars whose bars are capped (1-WHEEL %) or near their floor; calibrated TRACK and RACE cars.',
+        avoid:'the springs are tuned for ride; the target is far from natural (the other axle reaches the 0.8–5.5 Hz limit and reads CLAMPED); NEUTRAL CANCEL, which hides it.',
+      },
+      flatRide:{
+        line:'For bumpy roads at speed: the rear runs a little stiffer so the car stays level instead of rocking.',
+        pick:'the car pitches nose to tail over bumps and dips at speed.',
+        feel:'the rear meets each bump a moment after the front; a slightly stiffer rear catches up, so both ends come back together and the body stays level instead of see-sawing. The stiffer rear rotates the car a little too. It does nothing for dive under braking or squat on power.',
+        use:'STREET and RALLY on fast, bumpy roads; long-wheelbase cars. With TIME SYNC damping it gives the least pitch in the app.',
+        avoid:'smooth circuits, where balance matters more than ride; stiff or slow builds where the ratio passes ×1.25 (the app warns): raise Target Speed or lower stiffness rather than drop flat ride.',
+      },
+      independent:{
+        line:'For a pair of frequencies you already know: set the other axle by hand.',
+        pick:'you know both front and rear Hz, from another tune or a measurement.',
+        feel:'the other axle stays exactly where you type it. Move the stiffness slider and only the reference axle changes, so the balance shifts with every move: a stiffer front alone adds push, a stiffer rear alone adds rotation.',
+        use:'copying a known tune\'s springs; testing one axle on its own.',
+        avoid:'you\'ll change overall stiffness again (each change moves the balance; MULTIPLIER holds it), or RIDE REF. SHARED, which doesn\'t offer it.',
+      },
+      shared:{
+        line:'For rough ground: both axles solved to bottom out at the same g.',
+        pick:'both ends should take the same hit before bottoming, with RIDE REF. SHARED and STIFFNESS BOTTOM G\'s.',
+        feel:'each end is sized to its own ride height, so the end with more travel gets the softer spring and the car lands level: neither end reaches its stops before the other. The ratio follows the ride heights, not the balance, so the handling moves when they change.',
+        use:'OFFROAD and RALLY trucks and buggies; any car that lands jumps.',
+        avoid:'tarmac, where the ratio should be set for balance, or no ride heights entered (it is greyed).',
+      },
+    },
+  },
+  'dampers.reboundMode':{
+    def:'zeta',
+    decides:'How the rebound damping on the reference axle is set: as a damping ratio, ζ (CHARACTER), or as the time the car takes to settle after a bump (SETTLE TIME), with the ζ solved from it. Damping Balance Mode then splits it front to rear.',
+    whyMode:'On any one car the two give the same damping; they part when the springs change. CHARACTER holds the ζ, so stiffer springs settle faster. SETTLE TIME holds the time, so stiffer springs get less ζ. Pick what you want held, then set the slider.',
+    cols:['Mode','You set','Stiffer springs and','Best when'],
+    rows:{
+      zeta:['rebound ζ, in %','the car settles faster','tuning by feel; most builds'],
+      settle:['seconds to settle','the ζ drops to hold the time','one settle time kept across retunes'],
+    },
+    options:{
+      zeta:{
+        line:'The usual choice: set the damping feel directly, as ζ. The bands on the slider name the feel.',
+        pick:'you tune by feel, or have a ζ from another tune or a preset.',
+        feel:'higher ζ holds the body tighter: the car settles sooner after a bump and takes its set at turn-in sooner, but rides harsher and can skip over rough patches. Lower ζ is softer: the body keeps moving after a bump and leans into a corner more slowly.',
+        use:'every build to start; the ★ presets are set in ζ.',
+        avoid:'you want the car to settle in a set time whatever the springs do (SETTLE TIME).',
+      },
+      settle:{
+        line:'When timing matters: say how fast the car should settle after a bump, and the ζ is solved.',
+        pick:'you think of damping as how soon the car is still again after a bump or a direction change.',
+        feel:'the reference axle settles in the time you set. Short, around 0.3 s, is planted: still again almost at once, on a firmer ride. Long, 1 s and more, is supple over rough surfaces but can leave the car still moving mid-corner. Change the springs and the ζ re-solves to keep the time.',
+        use:'holding one settle time across cars or spring changes; with TIME SYNC, both axles settle together in the time you set.',
+        avoid:'you want past critical damping (the solve stops at 100% ζ); under STANDARD, HYBRID or EQUAL FORCE only the reference axle keeps the time.',
+      },
+    },
+  },
+  'dampers.balMode':{
+    def:'standard',
+    decides:'How the rebound damping is split front to rear, from the ζ on the reference axle. The end that settles first takes its load sooner, so the split decides how the car takes turn-in and quick direction changes. It barely moves the mid-corner balance.',
+    whyMode:'Each mode makes something different equal between the axles: STANDARD the ζ, TIME SYNC the settle time, EQUAL FORCE the damping force, HYBRID halfway between the last two. When the springs or weights differ front to rear they land far apart, so pick what you want even first; Damping Bias is for the last few clicks.',
+    cols:['Mode','Equal at 0 bias','Counts','Best when'],
+    rows:{
+      standard:['rebound ζ','nothing else','a first tune; springs near equal'],
+      sync:['settle time','spring frequency','even settling; with FLAT RIDE'],
+      hybrid:['halfway between time and force','frequency and corner mass','neither extreme feels right'],
+      neutral:['damping force','frequency and corner mass','one end feels harsher'],
+    },
+    options:{
+      standard:{
+        line:'The simple choice: the other axle swings a set percentage off the anchor with Damping Bias.',
+        pick:'the springs are close front to rear, or you want Damping Bias to read as a plain percentage.',
+        feel:'at 0 bias both axles run the same ζ. With a stiffer rear spring the rear then settles first, so it takes its load sooner at turn-in and the car rotates a little more readily; with a stiffer front, the reverse. Damping Bias raises or lowers the other axle by a set percentage.',
+        use:'every build to start; the presets; Beginner, which always runs it.',
+        avoid:'the front and rear springs differ a lot and you want the ends to settle together (TIME SYNC).',
+      },
+      sync:{
+        line:'For an even settle: both axles finish settling at the same time, from their own Hz.',
+        pick:'you want both ends still again at the same moment after a bump or a direction change.',
+        feel:'the car comes back level as one piece: neither end finishes first, so a mid-corner bump doesn\'t start a rocking that shifts the balance. The stiffer axle gets less ζ. Corner mass is ignored, so a heavy end can still feel softer. Damping Bias makes one end settle faster, up to 2× at ±50.',
+        use:'STREET and RALLY on bumpy roads; with FLAT RIDE, the least pitch in the app; SETTLE TIME, where it carries the time to both axles.',
+        avoid:'one end still feels harsher than the other (EQUAL FORCE), or the springs are near equal (it lands close to STANDARD).',
+      },
+      hybrid:{
+        line:'A middle ground: each axle halfway between equal settle time and equal damping force.',
+        pick:'TIME SYNC leaves one end harsh and EQUAL FORCE leaves the ends settling out of step.',
+        feel:'close to equal settle time and close to equal force, without exactly either. On a car with even weight and springs it barely differs from the other two; it matters when one end is both heavier and stiffer.',
+        use:'front-engined cars with a stiffer rear spring; a step past TIME SYNC when it doesn\'t feel right.',
+        avoid:'you know whether time or force should be even (use that mode), or it is a first tune (STANDARD is easier to read).',
+      },
+      neutral:{
+        line:'When one end feels harsher: both axles push the same damping force, counting corner mass.',
+        pick:'one end crashes or skips over bumps while the other rides them.',
+        feel:'the damper force is matched end to end, counting the weight on each corner, so neither end thumps over a bump the other rides. The heavier end gets less ζ and settles a little later than the lighter one. Damping Bias shifts force toward one end, up to 2× at ±50.',
+        use:'front- or rear-heavy cars; cars whose ends sit on very different springs.',
+        avoid:'the car is near 50/50 on near-equal springs (it lands close to STANDARD), or you want the ends to settle together (TIME SYNC).',
+      },
+    },
+  },
+  'dampers.bumpMode':{
+    def:'ratio',
+    decides:'How the bump (compression) damping is set: as a share of rebound, as its own ζ, or from a drop the car should catch without bottoming. Bump decides how the car takes kerbs, bumps and landings; rebound how it settles after.',
+    whyMode:'Each mode holds something different when the rest of the tune moves: BUMP RATIO keeps bump in step with rebound, INDEPENDENT keeps the bump you typed, LANDING keeps the drop the car catches. Pick what you want held first; the slider under it sets the level.',
+    cols:['Mode','You set','Retune rebound and','Best when'],
+    rows:{
+      ratio:['bump as a % of rebound','bump follows','most builds'],
+      independent:['bump ζ','bump stays','soft bump under firm rebound'],
+      landing:['a drop to catch, as % of ride height','bump stays; the springs move it','jumps and big hits'],
+    },
+    options:{
+      ratio:{
+        line:'The everyday choice: bump stays a set share of rebound, so retuning rebound carries bump along.',
+        pick:'you tune rebound by feel and want bump to come with it.',
+        feel:'a higher ratio is firmer over kerbs and sharp bumps and takes its set sooner at turn-in, on a harsher ride; a lower one lets the wheels follow the road and soaks bumps up, but the body moves more first. Bump stays below rebound, as on most cars.',
+        use:'every build to start; the presets.',
+        avoid:'you want soft bump under firm rebound, or bump above rebound (INDEPENDENT), or the job is catching landings (LANDING).',
+      },
+      independent:{
+        line:'For a bump the ratio cannot give, such as soft bump under firm rebound: set bump ζ yourself.',
+        pick:'you want bump and rebound set apart: soft bump under firm rebound, or the bump from another tune.',
+        feel:'bump stays where you put it while rebound moves. Soft bump under firm rebound lets the wheel rise over a bump easily and holds the body down as it returns: supple, but still tied down. Bump above rebound is a crossed tune, firm over kerbs and quick to spring back.',
+        use:'rough roads and broken tarmac; copying a tune.',
+        avoid:'you\'ll keep changing rebound and want bump to follow (BUMP RATIO).',
+      },
+      landing:{
+        line:'For cars that leave the ground: bump sized to catch a fall you set. The ζ it needs is also a check on your springs.',
+        pick:'the car lands jumps or takes big hits, and both ride heights are entered in CHASSIS.',
+        feel:'bump is the softest that catches the drop without bottoming, so the car is no firmer over small bumps than landings need. A bigger drop firms bump everywhere. Damping only goes so far: when even the most can\'t catch the drop the readout says ⚠ MAX, and the fix is stiffer springs or more ride height.',
+        use:'RALLY, baja and trophy-truck builds; OFFROAD; any car that jumps.',
+        avoid:'tarmac, where bump is about kerbs and turn-in, not landings; no ride heights entered (it is greyed).',
+      },
+    },
+  },
+  'dampers.bumpBalMode':{
+    def:'same',
+    decides:'How the bump damping is split front to rear, apart from rebound. SAME splits it like rebound; the others give bump a mode and a Bump Bias of its own. The split decides which end soaks up a kerb or a landing and which end kicks.',
+    whyMode:'Most cars want bump split like rebound, so SAME covers both strokes with one choice. Leave it only when bump has a different job, such as landing level after a jump, and use Bump Bias for the last few clicks.',
+    cols:['Mode','Equal at 0 Bump Bias','Best when'],
+    rows:{
+      same:['whatever rebound\'s mode makes equal','one choice for both strokes'],
+      standard:['bump ζ','a plain percentage for bump'],
+      sync:['bump settle time','both ends rising over a bump together'],
+      hybrid:['halfway between time and force','neither extreme feels right'],
+      neutral:['bump force','one end kicks over kerbs'],
+      catch:['the drop each axle catches','landing level after jumps'],
+    },
+    options:{
+      same:{
+        line:'The usual choice: bump splits the same way as rebound, with the same bias.',
+        pick:'you have no reason for bump and rebound to split differently.',
+        feel:'one choice covers both strokes: the end that settles first after a bump also takes the bump firmer. Damping Bias moves both together.',
+        use:'every build to start.',
+        avoid:'a car that jumps and should land level (EQUAL CATCH, under LANDING), or one end kicks over kerbs while rebound feels right (EQUAL FORCE for bump).',
+      },
+      standard:{
+        line:'The simple choice for bump: the other axle\'s bump swings a set percentage off the anchor with Bump Bias.',
+        pick:'you want bump split as a plain percentage, apart from rebound.',
+        feel:'at 0 Bump Bias both axles run the same bump ζ. Firming the front\'s bump makes the nose take kerbs harder and sharpens turn-in; firming the rear\'s makes the rear react sooner to a bump and can make it hop.',
+        use:'rebound on TIME SYNC or EQUAL FORCE with bump split by hand.',
+        avoid:'you have no reason to split bump differently from rebound (SAME).',
+      },
+      sync:{
+        line:'For an even bump: both axles\' bump settles in the same time, from their own Hz.',
+        pick:'you want both ends to rise over a bump and settle together.',
+        feel:'front and rear take a bump in step, so a crest or a dip doesn\'t pitch the car. Corner mass is ignored, as in rebound\'s TIME SYNC.',
+        use:'rebound on EQUAL FORCE with bump kept in step; bumpy roads at speed.',
+        avoid:'one end kicks over kerbs (EQUAL FORCE), or rebound already runs TIME SYNC (SAME does the same job).',
+      },
+      hybrid:{
+        line:'A middle ground for bump: each axle halfway between equal timing and equal force.',
+        pick:'neither TIME SYNC nor EQUAL FORCE feels right for bump.',
+        feel:'close to equal bump timing and close to equal force at once; it differs from both only when one end is heavier and stiffer.',
+        use:'front-engined cars with a stiffer rear spring on bumpy roads.',
+        avoid:'you know whether time or force should be even for bump, or it is a first tune (SAME).',
+      },
+      neutral:{
+        line:'When one end kicks: both axles\' bump pushes the same force, counting corner mass.',
+        pick:'one end crashes over kerbs or bumps while the other rides them.',
+        feel:'both ends resist a bump with the same force, so the light end doesn\'t kick while the heavy end soaks it up.',
+        use:'front- or rear-heavy cars over kerbs; rebound on TIME SYNC with bump on force.',
+        avoid:'a car near 50/50 on near-equal springs (it lands close to STANDARD).',
+      },
+      catch:{
+        line:'For jumps: each axle\'s bump is solved so both catch the same drop.',
+        pick:'the car jumps and should land level, under BUMP MODE LANDING.',
+        feel:'each axle solves its own bump from its own springs and ride height, so neither end bottoms first and the car comes down flat. Bump Bias lets one end catch a bigger drop than the other, up to 2× at ±50.',
+        use:'RALLY, OFFROAD, trucks and buggies that jump.',
+        avoid:'one axle has far less travel than the other: its bump climbs to catch the same drop and it rides hard everywhere.',
+      },
+    },
+  },
+  'align.mode':{
+    def:'auto',
+    decides:'Where camber, toe and caster come from: recommended from your build, layout, springs and roll (AUTO), or typed in (MANUAL).',
+    whyMode:'AUTO keeps the alignment matched to the car: change the build, the springs or the weight and the camber follows. The sliders under it move it by feel for the last few clicks. MANUAL holds exact values and follows nothing, so it is for copying, not tuning.',
+    cols:['Mode','You set','Change the build or springs and','Best when'],
+    rows:{
+      auto:['feel offsets from a recommendation','it follows','every tune'],
+      manual:['exact camber, toe and caster','it stays','copying the game\'s alignment'],
+    },
+    options:{
+      auto:{
+        line:'The usual choice: an alignment recommended for your build, then the sliders below shift it by feel.',
+        pick:'you want the alignment recommended and kept matched to the car.',
+        feel:'the build sets the start: most camber for RACE and DRIFT, least for DRAG and OFFROAD, toe and caster by layout and springs. More body roll gets more camber. The sliders move it: more camber for mid-corner bite, front toe-out for a sharper turn-in, rear toe-in for a calmer rear.',
+        use:'every build; share codes, which always carry AUTO.',
+        avoid:'you need an exact alignment the sliders can\'t land on (MANUAL).',
+      },
+      manual:{
+        line:'For an alignment you already have, such as one in the game: type the exact values.',
+        pick:'you have an alignment you want exactly, from the game or another tune.',
+        feel:'exactly what you type, and nothing follows: change the springs or the build and the camber stays put. A share code carries the nearest AUTO setting instead, so the values can shift a little when someone loads it.',
+        use:'copying the game\'s own alignment; holding a tested alignment while you tune the rest.',
+        avoid:'the springs or the build are still changing, or you want to share the alignment exactly (codes carry AUTO).',
+      },
+    },
+  },
+  'brakes.stock':{
+    def:'race',
+    decides:'Whether the car has a brake balance to set. RACE: Brake Bias is set here and counts in the handling balance. STOCK: the brakes are left out of the tune and the balance.',
+    whyMode:'Pick what the car really has. In Forza the balance is adjustable only with race brakes fitted; tuning a bias the car can\'t use moves the balance readouts for nothing.',
+    cols:['Brakes','Brake Bias','In the handling balance','Best when'],
+    rows:{
+      race:['set here','counts at entry','race brakes fitted'],
+      stock:['not set','left out','no balance to set'],
+    },
+    options:{
+      race:{
+        line:'The usual choice: brake balance is adjustable, so it\'s set here and counts in the handling balance.',
+        pick:'the car can adjust its brake balance (in Forza, race brakes are fitted).',
+        feel:'the bias decides how the car turns in on the brakes: more front steadies entry and pushes, more rear lets the car rotate as you trail the brakes, and too far rear spins it. The recommendation starts near the car\'s weight plus braking transfer.',
+        use:'any car with adjustable brakes, and BeamNG cars.',
+        avoid:'the car has no brake balance to set (STOCK).',
+      },
+      stock:{
+        line:'When the car has no brake balance to set (in Forza, no race brakes): the brakes are left out.',
+        pick:'the car can\'t adjust its brake balance: in Forza, it has no race brakes.',
+        feel:'nothing in the car changes; the app stops counting a bias the car doesn\'t have, so the balance readouts show only what you can tune.',
+        use:'stock-brake Forza builds.',
+        avoid:'the car has race brakes or an adjustable balance: you give up a lever for corner entry.',
+      },
+    },
+  },
+  'brakes.centre':{
+    def:'rec',
+    decides:'What Brake Bias shifts from. REC is the recommendation for your build; GRIP is the bias at which both axles reach their limit together in a straight stop; ENTRY solves the bias for how the car turns in on the brakes.',
+    whyMode:'The centres sit several points apart on most cars, and each follows something different: REC the chassis and build, GRIP the braking load you set, ENTRY the turn-in balance you ask for. Pick the one that names what you want from the brakes; Brake Bias is for the last few points.',
+    cols:['Centre','Brake Bias starts from','Follows','Best when'],
+    rows:{
+      rec:['the recommendation','weight, CG, build','a first tune'],
+      grip:['both axles at their limit together','your Decel','the shortest straight-line stop'],
+      entry:['the bias that puts ENTRY BRK where you ask','Entry vs MID','turn-in under trail braking'],
+    },
+    options:{
+      rec:{
+        line:'The safe default: the recommended bias for your build, then Brake Bias shifts it by feel.',
+        pick:'you want a sensible bias that follows the car and the build.',
+        feel:'the bias sits near the car\'s weight plus braking transfer, moved by the build: forward for TRACK and RACE, back for DRIFT and DRAG. Most cars stop straight and turn in a little tight; Brake Bias moves it toward LOOSE or STABLE.',
+        use:'every build to start.',
+        avoid:'you want the shortest stop (GRIP) or a set turn-in feel under trail braking (ENTRY).',
+      },
+      grip:{
+        line:'The most stopping power in a straight line: both axles reach their limit together at your Decel.',
+        pick:'stopping distance matters most: long straights into hard stops.',
+        feel:'both axles reach their limit together braking in a straight line, so neither locks first and the car stops shortest. A taller CG, a shorter wheelbase or a harder Decel moves it forward. It leaves out the build\'s offset, so a DRIFT car loses its rearward bias.',
+        use:'TRACK and RACE builds with heavy braking zones.',
+        avoid:'you want the brakes to help rotate the car on entry (ENTRY, or REC\'s DRIFT offset).',
+      },
+      entry:{
+        line:'Tuned for turn-in balance: set how loose trail braking should feel against mid-corner, and the bias is solved.',
+        pick:'you tune how the car turns in on the brakes against how it holds mid-corner.',
+        feel:'you ask for an entry looser (+) or tighter (−) than mid-corner and the bias is solved for it. Looser lets the rear come round as you trail the brakes; tighter keeps the nose pushing until you release. Each point of bias is worth about half a percent, so the 40–68% span stops it near +7% and −5%.',
+        use:'TRACK and RACE once mid-corner balance is set; with PHASE Balance Target.',
+        avoid:'mid-corner is still wrong (fix that first, since ENTRY is measured against it), or you brake in a straight line and turn after (GRIP).',
+      },
+    },
+  },
+  'drive.diffType':{
+    def:'sport',
+    decides:'Which differential the car has fitted, in Forza Horizon. Each type has its own lock curve, so the same lock % does more or less, and SPORT has no decel lock or centre split at all. The RECOMMENDED box names the type for your build.',
+    whyMode:'The type changes how every lock behaves; EXIT and ENTRY only move the locks within it. If you find yourself pushing EXIT or ENTRY to its end, check the type first.',
+    cols:['Type','Lock','Off throttle','Recommended for'],
+    rows:{
+      race:['strong','decel lock','TRACK, RACE, DRAG'],
+      sport:['moderate, on power only','no lock','STREET'],
+      rally:['gentle','decel lock','RALLY'],
+      offroad:['gentlest','decel lock','OFFROAD'],
+      drift:['strongest','decel lock','DRIFT'],
+    },
+    options:{
+      race:{
+        line:'For grip on tarmac: a strong lock on and off throttle. The TRACK, RACE and DRAG fit.',
+        pick:'the car races on tarmac and you want to tune the lock on and off throttle.',
+        feel:'the driven wheels lock together hard on power, so the car drives out of a corner with both wheels pushing; too much and it pushes wide on exit (FWD) or steps out (RWD). The decel lock steadies the car when you lift or brake into a corner.',
+        use:'TRACK, RACE and DRAG builds; any circuit car.',
+        avoid:'loose surfaces (RALLY, OFFROAD), or a road car you want forgiving (SPORT).',
+      },
+      sport:{
+        line:'The forgiving fit: lock on power only, none off it, and no centre split. The STREET fit.',
+        pick:'a road car you want easy to drive, on and off throttle.',
+        feel:'on power the wheels lock gently, so the tail steps out slowly; off power there is no lock, so lifting mid-corner lets the car rotate freely. An AWD car\'s centre split can\'t be tuned.',
+        use:'STREET builds; the default.',
+        avoid:'the car rotates too much when you lift (with no decel lock nothing resists it: fit RACE and move ENTRY toward STABLE), or an AWD car whose centre split you want to tune.',
+      },
+      rally:{
+        line:'For loose surfaces: a gentler lock, so a wheel can spin on a loose patch without pulling the car off line.',
+        pick:'the car runs on gravel, dirt or snow.',
+        feel:'the lock builds gently, so a wheel that hits a loose patch spins up instead of yanking the car off line, and the car stays steerable on power through a slide.',
+        use:'RALLY builds; mixed-surface events.',
+        avoid:'pure tarmac, where the gentle lock costs drive out of slow corners (RACE).',
+      },
+      offroad:{
+        line:'For rough ground: the gentlest lock, so each wheel finds grip on its own over ruts and rocks.',
+        pick:'the car crosses rough ground, rocks and ruts.',
+        feel:'each wheel turns at its own speed over uneven ground, so the car climbs over ruts without hopping and doesn\'t push wide when one wheel is in the air.',
+        use:'OFFROAD builds: trucks, buggies, cross-country.',
+        avoid:'racing on a road, where it gives up drive on exit (RALLY or RACE).',
+      },
+      drift:{
+        line:'For sustained slides: the strongest lock, holding both rear wheels together on and off throttle.',
+        pick:'the car is built to slide.',
+        feel:'both rear wheels turn together whatever the throttle does, so the tail breaks loose on power and holds its angle, and lifting doesn\'t snap the car straight.',
+        use:'DRIFT builds on RWD and AWD.',
+        avoid:'racing for time (the lock costs traction on exit), and FWD cars.',
+      },
+    },
+  },
+  'drive.diffMode':{
+    def:'auto',
+    decides:'Whether the differential\'s locks are worked out for you (AUTO) or typed in (MANUAL).',
+    whyMode:'AUTO keeps the locks matched to the car: change the build, the diff type or the weight and they follow, with EXIT, ENTRY and POWER SPLIT for the last few clicks. MANUAL holds exact values and follows nothing, so it is for copying, not tuning.',
+    cols:['Mode','You set','Change the build or diff and','Best when'],
+    rows:{
+      auto:['EXIT, ENTRY, POWER SPLIT, by feel','the locks follow','every tune'],
+      manual:['each lock %','the locks stay','copying known locks'],
+    },
+    options:{
+      auto:{
+        line:'The usual choice: every lock is worked out from your car and the sliders below.',
+        pick:'you want the locks worked out and kept matched to the car.',
+        feel:'the locks start where the build and diff type put them. EXIT moves the lock on power, ENTRY the lock off it, and on AWD POWER SPLIT moves drive front to rear. Switching to MANUAL copies the locks across, so nothing jumps.',
+        use:'every build; the only mode below PRO.',
+        avoid:'you\'re copying exact locks from another tune or the game (MANUAL).',
+      },
+      manual:{
+        line:'For locks you already know: set each one by hand.',
+        pick:'you have exact lock values to copy, from another tune or the game.',
+        feel:'exactly what you type: accel and decel lock, front and rear with a centre split on AWD. Nothing follows, and the diff type\'s typical range sits under each field. Leaving PRO puts the diff back on AUTO.',
+        use:'copying a known tune\'s locks; testing one lock value.',
+        avoid:'the build or diff type may still change, or you want to tune by feel with EXIT and ENTRY (AUTO).',
+      },
+    },
+  },
+  'drive.splitMode':{
+    def:'set',
+    decides:'How an AWD car\'s centre split is chosen in AUTO: set by hand with POWER SPLIT, or solved so corner exit sits where you ask against mid-corner.',
+    whyMode:'SET holds a split; SOLVE EXIT holds an exit balance and moves the split when the springs or bars change to keep it. Pick what you want held, then set the slider.',
+    cols:['Mode','You set','Change the springs or bars and','Best when'],
+    rows:{
+      set:['the rear share of drive','the split stays; exit moves','a split you know'],
+      solve:['exit against mid-corner','the split moves; exit stays','tuning exit balance'],
+    },
+    options:{
+      set:{
+        line:'The usual choice: set the split yourself with POWER SPLIT.',
+        pick:'you know the split you want, or tune it by feel.',
+        feel:'more drive to the rear rotates the car on power out of a corner, and too much steps it out; more to the front pulls it straight and pushes wide. The split stays where you put it whatever else changes.',
+        use:'every AWD build to start.',
+        avoid:'you want exit balance held while you change the springs and bars (SOLVE EXIT).',
+      },
+      solve:{
+        line:'To place corner exit: say how loose exit should be against mid-corner, and the split is solved.',
+        pick:'you think of the split as how loose exit should be against mid-corner.',
+        feel:'you set Exit vs MID: + is a looser exit, the car rotating as you add power; − a tighter one that holds the line. The split is solved inside 45–90% rear and reads LIMIT when that isn\'t enough. Change the springs or bars and the split moves to keep the exit.',
+        use:'AWD TRACK and RACE cars once mid-corner balance is set.',
+        avoid:'the Balance Target is PHASE, which balances exit itself (SOLVE EXIT idles), or a SPORT diff, which has no centre lock.',
+      },
+    },
+  },
+  'balance.targetMode':{
+    def:'natural',
+    decides:'What the Mech Balance Target is measured from, for MECH, CO-SOLVE and RIDE BALANCE MECH. Each mode is an anchor; Balance Offset moves the target off it.',
+    whyMode:'The anchors sit far apart on most cars and follow different things when the car changes: NATURAL the chassis, RANGE the build, GRIP grip-neutral mid-corner, PHASE the whole corner. Pick the anchor that names what you want; Balance Offset is for the last few thousandths.',
+    cols:['Mode','The target is','Follows','Best when'],
+    rows:{
+      natural:['the car\'s natural balance, plus offset','the chassis','a first tune; a safe start'],
+      range:['the middle of the build\'s band','the build and layout','the balance the build wants'],
+      grip:['grip-neutral mid-corner','the chassis\'s grip','neutral at the limit'],
+      phase:['entry, mid and exit spread about neutral','brake bias and drive split too','balance through the whole corner'],
+      abs:['a raw Mech Balance figure','nothing','a value from another tune'],
+    },
+    options:{
+      natural:{
+        line:'The simplest: a set offset from where this car naturally sits.',
+        pick:'you want the car\'s own balance, or a small step off it.',
+        feel:'at 0 offset the car keeps the balance its chassis gives it; in-game tests on four cars found a little understeer at the limit there, a safe start. The offset steps it looser or tighter, and the target follows when the chassis changes.',
+        use:'a fresh build; any car you like as it is.',
+        avoid:'the car\'s natural balance is the problem (GRIP cancels it; RANGE aims for the build).',
+      },
+      range:{
+        line:'The recommended start: the middle of the band for your layout and build.',
+        pick:'you want the balance the build is meant to have, whatever the car\'s own lean.',
+        feel:'the target sits mid-band for your layout and build: a little understeer at the limit for STREET, nearer neutral for TRACK, a little loose for DRIFT. RALLY and OFFROAD aim further toward understeer, so the car lands straight.',
+        use:'any build; tunes that move between cars.',
+        avoid:'you want the car neutral at the limit (GRIP), or balanced across entry and exit too (PHASE).',
+      },
+      grip:{
+        line:'For a car neutral at the limit mid-corner: cancels the chassis\'s own lean.',
+        pick:'you want the car neutral at the limit in the middle of the corner.',
+        feel:'the springs and bars cancel the chassis\'s own lean, so neither end lets go first mid-corner. Entry and exit keep the brakes\' and drive\'s lean: an RWD car can still be loose on power.',
+        use:'TRACK and RACE cars; tuning entry and exit separately from a neutral middle.',
+        avoid:'you want a margin of understeer (NATURAL or RANGE), or exit is the problem (PHASE counts it).',
+      },
+      phase:{
+        line:'For balance through the whole corner: entry, mid and exit spread evenly about neutral.',
+        pick:'you want the worst of entry, mid and exit as small as the bars and springs can make it.',
+        feel:'mid-corner is set off neutral by half the brakes\' and drive\'s own lean. An RWD car, loose on power, gets a mid-corner a little tight so exit lands near neutral; FWD the reverse. Move the brake bias or power split and the bars move with them.',
+        use:'TRACK and RACE cars where every phase matters; RWD cars loose on exit.',
+        avoid:'you\'re still changing the brakes or the split (the target moves each time), or the diff lock is your exit tool (PHASE doesn\'t count it).',
+      },
+      abs:{
+        line:'For a value you already have, such as from another tune: a raw Mech Balance figure.',
+        pick:'you have a Mech Balance figure from another tune or the game and want it held exactly.',
+        feel:'the target stays where you type it whatever the car does, so a change of chassis or build can leave it far from where the car wants to be.',
+        use:'matching a known tune\'s Mech Balance.',
+        avoid:'the car or build may change (NATURAL and RANGE follow it).',
+      },
+    },
+  },
+  'arb.springShare':{
+    def:'auto',
+    decides:'Under CO-SOLVE, how the balance correction is shared between the rear springs and the bar split.',
+    whyMode:'AUTO keeps the springs and the bars equally far from their limits as the target moves, so neither runs out first. Turn it off only to lean on one side on purpose; the slider then sets the share.',
+    cols:['Spring Share','The share','Best when'],
+    rows:{
+      auto:['springs and bars equally close to their limits','most builds'],
+      man:['set by the slider','leaning on springs or bars on purpose'],
+    },
+    options:{
+      auto:{label:'AUTO',
+        line:'The usual choice: the share is picked so springs and bars end equally close to their limits.',
+        pick:'you want the target reached without either side running out first.',
+        feel:'neither the rear springs nor the bars are pushed hard: the bars stay clear of their floor and ceiling and the rear springs move only as far as they need. Turning AUTO off starts the slider where AUTO was, so nothing jumps.',
+        use:'every CO-SOLVE tune to start.',
+        avoid:'the rear springs are set for ride and should move as little as possible (AUTO off, toward ARB ONLY).',
+      },
+      man:{label:'AUTO OFF',
+        line:'To lean on one side: more of the correction from the springs (right) or the bars (left).',
+        pick:'you want more of the correction from one side on purpose.',
+        feel:'toward SPRING ONLY the rear spring rate carries the change: the bars stay nearer even and the rear rides firmer or softer. Toward ARB ONLY the springs stay as set and the bars split harder, so one end gets stiff over one-wheel bumps.',
+        use:'a target out of reach (raise the share); rear springs tuned for ride (lower it).',
+        avoid:'you have no reason to prefer one side (AUTO).',
+      },
+    },
+  },
+  'beg.balMode':{
+    def:'keep',
+    decides:'Which way the bars split at Balance\'s centre: with the car\'s weight (KEEP MY CAR) or against it (COUNTER MY CAR). The Balance slider moves from there.',
+    whyMode:'This is the bigger move: on a nose-heavy car the two are about as far apart as Balance moves the bars either way. Pick the one that matches what you want from the car, then use Balance for the last few clicks.',
+    cols:['Mode','A nose-heavy car','Best when'],
+    rows:{
+      keep:['keeps its gentle push','you like how the car drives'],
+      counter:['turns more like a balanced car','the car\'s weight is the problem'],
+    },
+    options:{
+      keep:{label:'KEEP MY CAR',
+        line:'The bars follow the weight split, so the car keeps its own character.',
+        pick:'you like how the car drives and want it flatter, not different.',
+        feel:'a nose-heavy car still runs a little wide past the apex; a tail-heavy one stays quick to rotate when you lift. Only the lean changes.',
+        use:'the first stop on any car.',
+        avoid:'a front-heavy car that won\'t turn, or a rear-heavy one that steps out when you lift (COUNTER MY CAR).',
+      },
+      counter:{label:'COUNTER MY CAR',
+        line:'The bars lean against the heavy end, so the car turns more like a balanced one.',
+        pick:'the car\'s weight is what you\'re fighting.',
+        feel:'a front-heavy car holds its line through long corners and tucks its nose in when you lift; a rear-heavy car bites a touch later at turn-in, but its tail stays put.',
+        use:'FWD hatches, front-engined cars that push, nervous mid-engined cars.',
+        avoid:'the car is close to 50/50 (little changes), or it is a DRIFT car with a heavy rear.',
+      },
+    },
+  },
+};
+// Which part of the corner each balance slider acts in, drawn as a small tag beside its label
+// (PhaseTag), so the bias sliders read as different tools rather than one dial in several places.
+// Keyed by the slider's Hide id; BEG's Balance and Throttle, outside a Hide, pass `phase` directly.
+// A slider with no tag acts throughout (stiffness, damping, alignment). The glossary's
+// 'balance-phases' entry is the long form. Quoted in docs/HINTS.md (tests-docs.js ANCHORS).
+const SLIDER_PHASE={'arb.bias':'MID','ride.hzMult':'MID','dampers.bias':'ENTRY','dampers.bumpBias':'BUMPS',
+  'brakes.bias':'ENTRY','brakes.entryTarget':'ENTRY','drive.entry':'ENTRY',
+  'drive.exit':'EXIT','drive.frontExit':'EXIT','drive.powerSplit':'EXIT','drive.splitMode':'EXIT'};
+const PHASE_TAGS={
+  ENTRY:'Acts at turn-in: braking, lifting off and quick direction changes.',
+  MID:'Acts through the middle of the corner, loaded and turning.',
+  EXIT:'Acts on throttle, out of the corner.',
+  BUMPS:'Acts over kerbs, bumps and landings.',
 };
 const optOf=k=>{
   const i=typeof k==='string'?k.lastIndexOf(':'):-1;
@@ -6129,7 +6652,7 @@ const repairLayout=(l,i)=>({
   order:repairSecOrder(l?.order),startOpen:secSubset(l?.startOpen),noChip:secSubset(l?.noChip),
   pins:Array.isArray(l?.pins)?[...new Set(l.pins.filter(k=>typeof k==='string'&&pinnable(k)))]:[],
   outOrder:repairOutOrder(l?.outOrder),figs:repairFigs(l?.figs),
-  // MODE NOTES (the intent line under each mode selector): on unless stored false, so a layout or
+  // MODE NOTES (the mode guide's line and COMPARE under each mode selector): on unless stored false, so a layout or
   // file from before the switch starts on.
   modeNotes:l?.modeNotes!==false,
   // CHANGE MARKS: a layout or file from before them gets MARKS_DEF.
@@ -6691,7 +7214,7 @@ const Field=({label,value,onChange,min,max,step=0.01,unit='',hint=null,logScale=
           {/* The ellipsis is on the text alone, so a long label truncates before its ⓘ, never the ⓘ. */}
           <span style={{fontSize:12,color:'#9ca3af',minWidth:0,maxWidth:'100%',display:'flex',alignItems:'center',
                         whiteSpace:'nowrap',marginRight:onCopyFront?0:6}}>
-            <span style={{minWidth:0,overflow:'hidden',textOverflow:'ellipsis'}}>{label}</span>{hint&&<Hint pad text={hint} term={hintTerm}/>}
+            <span style={{minWidth:0,overflow:'hidden',textOverflow:'ellipsis'}}>{label}</span><PhaseTag label={strLabel}/>{hint&&<Hint pad text={hint} term={hintTerm}/>}
           </span>
           {onCopyFront&&<span style={{marginLeft:'auto',display:'flex'}}><CopyFrontBtn onClick={onCopyFront} title={copyTitle} text="= F"/></span>}
         </div>
@@ -7080,7 +7603,16 @@ const labelText=node=>{
 // `flip` draws the track mirrored (SliderTrack's flip): value, bands, refs and the box stay in the
 // stored units, the wheel steps the way the thumb moves (up = right), and the caller passes the end
 // labels as drawn (Settle Target: 1.50s left, 0.10s right).
-const FeelSlider=({label,value,onChange,min,max,step=1,leftLabel,rightLabel,readout=null,locked=false,hint=null,bands=null,refs=null,box={},noSlider=false,hintTerm=null,flip=false,typical=null,dim=null,lockedText='MANUAL'})=>{
+// The phase tag beside a balance slider's label (SLIDER_PHASE): `phase` given, or read from the Hide.
+// None where the label already is the phase (the diff's Exit and Entry).
+const PhaseTag=({phase=null,label=''})=>{
+  const hid=React.useContext(HideIdCtx);
+  const ph=phase??SLIDER_PHASE[hid];
+  if(!ph||String(label).trim().toUpperCase()===ph)return null;
+  return <span data-phase={ph} title={PHASE_TAGS[ph]} style={{fontSize:9,letterSpacing:1,color:T_MUTED,border:'1px solid #1e293b',
+    borderRadius:2,padding:'0 3px',marginLeft:5,flexShrink:0,lineHeight:1.4}}>{ph}</span>;
+};
+const FeelSlider=({label,value,onChange,min,max,step=1,leftLabel,rightLabel,readout=null,locked=false,hint=null,bands=null,refs=null,box={},noSlider=false,hintTerm=null,flip=false,typical=null,dim=null,lockedText='MANUAL',phase=null})=>{
   const wrapRef=useRef(null);
   const valRef=useRef(value);
   useLayoutEffect(()=>{valRef.current=value;},[value]);
@@ -7106,7 +7638,7 @@ const FeelSlider=({label,value,onChange,min,max,step=1,leftLabel,rightLabel,read
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:3}}>
         <span style={{fontSize:12,color:'#9ca3af',minWidth:0,display:'flex',alignItems:'center',
                       whiteSpace:'nowrap',marginRight:6}}>
-          <span style={{minWidth:0,overflow:'hidden',textOverflow:'ellipsis'}}>{label}</span>{hint&&<Hint pad text={hint} term={hintTerm}/>}
+          <span style={{minWidth:0,overflow:'hidden',textOverflow:'ellipsis'}}>{label}</span><PhaseTag phase={phase} label={strLabel}/>{hint&&<Hint pad text={hint} term={hintTerm}/>}
         </span>
         <div style={{display:'flex',alignItems:'center',gap:6,flexShrink:0}}>
           {locked&&lockedText&&<span style={{fontSize:10,color:'#94a3b8',letterSpacing:1}}>{lockedText}</span>}
@@ -7544,8 +8076,20 @@ const ModeCompare=({gKey,offered,picked,mb=0})=>{
     </div>}
   </div>);
 };
-// guide: the MODE_GUIDE key, for a selector outside a Hide (BEG's Build); otherwise the Hide id is
-// used. guidePick: the picked choice's guide key where it carries a variant ('weight.same').
+// The picked option's line and the COMPARE toggle under a selector MODE_GUIDE covers. OptionSeg draws
+// it; Spring Share's AUTO button, which is not an OptionSeg, draws it by hand. MODE NOTES off hides it.
+const GuideLine=({gKey,offered,picked,mb=0})=>{
+  const L=React.useContext(LayoutCtx);
+  const g=MODE_GUIDE[gKey];
+  if(!g||L.modeNotes===false)return null;
+  const line=g.options[picked]?.line;
+  return(<>
+    {line&&<div data-mode-note={gKey} style={{fontSize:10,color:T_MUTED,lineHeight:1.5,marginTop:4}}>{line}</div>}
+    <ModeCompare gKey={gKey} offered={offered} picked={picked} mb={mb}/>
+  </>);
+};
+// guide: the MODE_GUIDE key, for a selector outside a Hide (BEG's Build and Balance Mode); otherwise
+// the Hide id is used. guidePick: the picked choice's guide key where it carries a variant ('weight.same').
 const OptionSeg=({children,label=null,style=null,guide=null,guidePick=null})=>{
   // Choices the layout hides go (before the columns are worked out, so the rest close up), except
   // the selected one, kept and marked. The edit view keeps them all, faded.
@@ -7573,36 +8117,32 @@ const OptionSeg=({children,label=null,style=null,guide=null,guidePick=null})=>{
   },[]);
   const fit=w>0?Math.max(1,Math.floor((w+SEG_GAP)/(longest*SEG_CH+SEG_PAD+SEG_GAP))):n;
   const cols=Math.ceil(n/Math.ceil(n/Math.min(n,fit)));
-  // The picked choice's intent line (MODE_INTENT), when this selector's Hide id has one and the
-  // layout's MODE NOTES is on. It takes over the grid's bottom margin, so the space below the
-  // control is what it was without it.
+  // The picked choice's line and the COMPARE toggle (GuideLine), when MODE_GUIDE covers this
+  // selector's Hide id (or its guide key) and the layout's MODE NOTES is on. They take over the
+  // grid's bottom margin, so the space below the control is what it was without them.
   const isOn=c=>/(^|\s)on(\s|$)/.test(c?.props?.className??'');
   const picked=items.find(isOn)?.props?.['data-opt'];
   // Which choice is selected, for a screen reader: the .on class alone says it only visually.
   const shown=items.map(c=>React.isValidElement(c)&&c.type==='button'?React.cloneElement(c,{'aria-pressed':isOn(c)}):c);
-  // A selector MODE_GUIDE covers draws its picked option's line instead, and the COMPARE toggle.
-  const gKey=guide??hid,notes=L.modeNotes!==false;
-  const G=notes&&gKey&&MODE_GUIDE[gKey]?gKey:null;
-  const gPick=G?(guidePick??picked):null;
-  const note=G?MODE_GUIDE[G].options[gPick]?.line??null:notes&&hid?MODE_INTENT[hid]?.[picked]:null;
+  const gKey=guide??hid;
+  const G=L.modeNotes!==false&&gKey&&MODE_GUIDE[gKey]?gKey:null;
   const offered=G?React.Children.toArray(children).map(c=>c?.props?.['data-opt']).filter(v=>v!=null):[];
   const grid=(
     <div ref={ref} className="seg" role="group" aria-label={label||undefined}
-         style={{gridTemplateColumns:`repeat(${cols},minmax(0,1fr))`,...style,...(note||G?{marginBottom:0}:{})}}>
+         style={{gridTemplateColumns:`repeat(${cols},minmax(0,1fr))`,...style,...(G?{marginBottom:0}:{})}}>
       {shown}
     </div>
   );
-  if(!note&&!G)return grid;
+  if(!G)return grid;
   return(<>
     {grid}
-    {note&&<div data-mode-note={gKey} style={{fontSize:10,color:T_MUTED,lineHeight:1.5,marginTop:4,marginBottom:G?0:style?.marginBottom??0}}>{note}</div>}
-    {G&&<ModeCompare gKey={G} offered={offered} picked={gPick} mb={style?.marginBottom??0}/>}
+    <GuideLine gKey={G} offered={offered} picked={guidePick??picked} mb={style?.marginBottom??0}/>
   </>);
 };
 // A mode suggestion under a bias slider (App's suggestLine; the finders sit beside switchSeed): one
 // faint line in the hint colour, no icon, no amber. USE switches the mode at the bias that keeps
 // the printed tune (one ↩ undoes it); `moves` says how many printed values change when no bias
-// keeps it. MODE NOTES hides it, as it hides the intent lines.
+// keeps it. MODE NOTES hides it, as it hides the mode guide's lines.
 const ModeSuggest=({s,onUse,onHide})=>{
   const L=React.useContext(LayoutCtx);
   if(!s||L.modeNotes===false)return null;
@@ -7888,7 +8428,7 @@ const LayoutPanel=({store,setStore,tier,game,active,hidden,toggle,showAll,change
             <button type="button" style={mini} disabled={defaultOrder}
               onClick={()=>editLayout(l=>({...l,order:[...LAYOUT_SECS]}))}>RESET ORDER</button>
           </div>
-          {/* MODE NOTES: the intent line OptionSeg draws under each mode selector (MODE_INTENT). */}
+          {/* MODE NOTES: the line and COMPARE toggle under each mode selector (MODE_GUIDE). */}
           <div data-lp-modenotes style={{display:'flex',alignItems:'center',gap:8,padding:'2px 8px 6px'}}>
             <span style={{fontSize:10,color:T_MUTED,lineHeight:1.5,flex:1}}>
               <span style={{color:'#cbd5e1',letterSpacing:1}}>MODE NOTES</span> · A line under each mode selector saying what the picked mode is for, and its COMPARE ▸ section.</span>
@@ -8805,11 +9345,11 @@ const HandlingVerdict=({total,bChassis,bSp,bAb,bDiffAccel,bDiffDecel,bDiffFront,
     chassis:   os?'The car itself leans toward oversteer before any tuning. Move the balance toward the front to counter it.'
                  :'The car itself leans toward understeer before any tuning. Move the balance toward the rear to counter it.',
     springs:   beg?(os?'The rear springs are stiff for the weight they carry. ':'The front springs are stiff for the weight they carry. ')+begBal
-                  :(os?'Rear springs are stiff for their load. Lower the rear Hz relative to the front (RIDE multiplier), or move ARB Bias toward FRONT HEAVY.'
-                      :'Front springs are stiff for their load. Raise the rear Hz relative to the front (RIDE multiplier), or move ARB Bias toward REAR HEAVY.'),
+                  :(os?'Rear springs are stiff for their load. Lower the rear Hz relative to the front (RIDE multiplier), or move ARB Bias toward UNDERSTEER.'
+                      :'Front springs are stiff for their load. Raise the rear Hz relative to the front (RIDE multiplier), or move ARB Bias toward OVERSTEER.'),
     ARB:       beg?(os?'The rear bar carries more than its share. ':'The front bar carries more than its share. ')+begBal
-                  :(os?'Move ARB Bias toward FRONT HEAVY (in MAN, raise ARB F relative to ARB R).'
-                      :'Move ARB Bias toward REAR HEAVY (in MAN, raise ARB R relative to ARB F).'),
+                  :(os?'Move ARB Bias toward UNDERSTEER (in MAN, raise ARB F relative to ARB R).'
+                      :'Move ARB Bias toward OVERSTEER (in MAN, raise ARB R relative to ARB F).'),
     'diff exit':  beg?begThr:(os?'Move EXIT toward GRIP — less lock on throttle calms exit rotation.':'Move EXIT toward LOOSE to add rotation under power.'),
     'diff entry': beg?begDiff:(os?'Move ENTRY toward STABLE — more decel lock resists lift-off rotation.':'Move ENTRY toward LOOSE to allow freer rotation on entry.'),
     'diff front': beg?begThr:(os?'Move the FRONT AXLE EXIT toward PUSH — more front lock pulls the nose out of the corner.':'Move the FRONT AXLE EXIT toward NEUTRAL to free the front on throttle.'),
@@ -11293,7 +11833,7 @@ const TUTORIALS={
      glossary:['stiffness-mode','balance-mode','bal-neutral']},
     {title:'ARB Bias',
      focus:['arb'],spot:['arb.bias'],
-     body:'ARB Bias nudges that split: toward FRONT HEAVY for more understeer and stability, toward REAR HEAVY for more rotation. VISUALS\' WHICH WAY WILL IT LEAN? shows where the split leaves the balance.',
+     body:'ARB Bias nudges that split: toward UNDERSTEER (a stiffer front bar) for a steadier car, toward OVERSTEER (a stiffer rear bar) for more rotation. VISUALS\' WHICH WAY WILL IT LEAN? shows where the split leaves the balance.',
      glossary:['arb-bias']},
     {title:'Ride Ref & Rear Hz',
      focus:['feel'],spot:['ride.ref','ride.hzMode','ride.targetSpeed','ride.hzMult','ride.hzMan'],
@@ -11670,7 +12210,7 @@ const GLOSSARY=[
     {id:'bal-mech',term:'MECH (Balance Mode)',tier:'pro',def:"MECH solves the anti-roll bar split alone to hit your Mech Balance Target exactly as Forza displays it, leaving spring rates untouched; the solved split shows as ARB SPLIT F / R. It is the most direct way to reach a specific target, at the cost of whatever bar stiffness that demands.\n\nUnder AUTO stiffness it may enlarge the bar budget, up to the springs' own roll stiffness, when the natural budget cannot reach the target; ROLL °, SHARE % and BASIC budgets stay as you set them, and 1-WHEEL %'s is a ceiling it does not cross (the card then names the 1-WHEEL % that would reach). If the target is still out of reach, the ANTI-ROLL BARS card names the bar at its floor or ceiling and the fix: change the rear/front spring ratio, set RIDE BALANCE to MECH so the springs aim at the target too, or give the bars more budget (a lower Target Roll Angle, a higher ARB Share or a higher ARB Stiffness).",see:['mech-balance-target','bal-cosolve','hz-mode','mech-balance']},
     {id:'bal-cosolve',term:'CO-SOLVE (Balance Mode)',tier:'pro',def:"CO-SOLVE moves rear spring Hz and the anti-roll bar split together to reach the Mech Balance Target as Forza displays it, so neither has to travel as far alone. Spring Share sets how much of the correction each carries. Readouts show ARB SPLIT, SOLVED REAR Hz, and the spring and bar corrections, SPR CORR and ARB CORR.\n\nBecause it solves rear Hz itself, RIDE BALANCE is hidden; RIDE REF. still works, with the stiffness slider inverted so it keeps controlling the axle you chose. If the solve leaves the rear springs well stiffer than the front, the SPRINGS card warns of inside-rear wheel lift. A target still out of reach is flagged on the ANTI-ROLL BARS card, which suggests raising Spring Share, turning AUTO off first if it is on, to move more of the correction into the springs.",see:['spring-share','bal-mech','mech-balance-target','ride-ref']},
     {id:'spring-share',term:'Spring Share',tier:'pro',def:"Spring Share, in CO-SOLVE, is how much of the balance correction comes from rear spring stiffness rather than the anti-roll bar split, from ARB ONLY (0%) to SPRING ONLY (100%); the readout gives the bars' part. Higher puts more of the work on the springs, leaving the bar split less to correct; lower does the reverse.\n\nAUTO, the default and the right choice for most builds, searches for the share at which the springs and the bars are equally close to their limits, counting a bar that would need less than the game's 1-click minimum as strained too. Turning AUTO off starts the manual slider at the share AUTO had found, so nothing jumps.",see:['bal-cosolve','mech-balance-target']},
-    {id:'arb-bias',term:'ARB Bias',tier:'intermediate',def:"ARB Bias nudges the front/rear anti-roll bar split away from the point Balance Mode picks. FRONT HEAVY (left) adds front bar stiffness for more understeer; REAR HEAVY (right) adds rear bar stiffness for more oversteer and rotation. Centre leaves the mode's own split: the weight balance under WEIGHT, the springs-cancelling point under NEUTRAL CANCEL, the springs' own proportion under NEUTRAL EQUAL ROLL. The readout shows the resulting F / R split.\n\nIts reach depends on the mode: up to 20 points at the ends under WEIGHT, but up to 50 under NEUTRAL, where the extremes can reach a front-only or rear-only split. It is hidden while Stiffness Mode is MAN. In Beginner the Balance slider drives it.\n\n[PRO] Under CHASSIS, centre matches the calibrated natural mech balance (geometry, or your MEASURE NAT BAL reading) and the reach is 20 points, as in WEIGHT. MECH and CO-SOLVE set the split themselves and do not show it.",see:['balance-mode','balance-slider','understeer','oversteer']},
+    {id:'arb-bias',term:'ARB Bias',tier:'intermediate',def:"ARB Bias nudges the front/rear anti-roll bar split away from the point Balance Mode picks. Left, toward UNDERSTEER, adds front bar stiffness; right, toward OVERSTEER, adds rear bar stiffness for more rotation. Centre leaves the mode's own split: the weight balance under WEIGHT, the springs-cancelling point under NEUTRAL CANCEL, the springs' own proportion under NEUTRAL EQUAL ROLL. The readout shows the resulting F / R split.\n\nIts reach depends on the mode: up to 20 points at the ends under WEIGHT, but up to 50 under NEUTRAL, where the extremes can reach a front-only or rear-only split. It is hidden while Stiffness Mode is MAN. In Beginner the Balance slider drives it.\n\n[PRO] Under CHASSIS, centre matches the calibrated natural mech balance (geometry, or your MEASURE NAT BAL reading) and the reach is 20 points, as in WEIGHT. MECH and CO-SOLVE set the split themselves and do not show it.",see:['balance-mode','balance-slider','understeer','oversteer']},
     {id:'balance-slider',term:'Balance Slider',tier:'beginner',def:"The Balance slider moves Beginner's handling balance from where the car sits on its own. Centre, YOUR CAR, is the car as its weight makes it, so the readout is relative: MORE UNDERSTEER, AS THE CAR (within 5 of centre) or MORE OVERSTEER. Right stiffens the rear for more rotation; left stiffens the front for stability on corner entry. ★ marks the build's factory preset.\n\nIt moves two things together: the front/rear anti-roll bar split, by up to 20 points at its ends, and the rear-to-front spring frequency ratio, by up to 12%, from whatever ratio is already set, such as a loaded preset's. The same position always gives the same ratio, and centre puts it back.\n\nBalance Mode under it picks how the bars split at centre: KEEP MY CAR with the weight (the car keeps its character), COUNTER MY CAR against it (a nose-heavy car turns more like a balanced one). On stiff springs automatic bars shrink to their minimum, so the choice greys out and the springs carry Balance.\n\n[INT] Beginner always runs ARB Balance Mode WEIGHT and RIDE BALANCE MULTIPLIER; this slider is WEIGHT's ARB Bias plus the MULTIPLIER ratio, and Balance Mode is Split Direction (SAME / OPPOSITE).",see:['mech-balance','natural-balance','understeer','oversteer','arb-bias','bal-weight']},
   ]},
   {group:'Ride & Springs',terms:[
@@ -11685,12 +12225,13 @@ const GLOSSARY=[
     {id:'ride-ref',term:'Ride Reference (RIDE REF.)',tier:'intermediate',short:'RIDE REF.',def:"RIDE REF. chooses which axle the stiffness slider controls. FRONT: the slider sets front Hz and RIDE BALANCE derives the rear. REAR: the slider sets rear Hz and the front is derived. SHARED: the slider sets the average of both, and RIDE BALANCE sets the front/rear split around it. Switching never changes the actual front or rear frequencies, only which one the slider follows; a RIDE BALANCE mode the new reference cannot offer (INDEPENDENT under SHARED, SHARED outside it) becomes MULTIPLIER at the ratio the car already runs.\n\nThe reference axle also anchors damping: TIME SYNC, HYBRID and EQUAL FORCE hold it at your ζ and derive the other axle (under SHARED they balance both around it), SETTLE TIME back-solves on it, and STANDARD Damping Bias swings the other axle, or both half as far under SHARED.\n\n[PRO] It works in CO-SOLVE too: the slider is inverted through the solved rear/front ratio.",see:['ride-stiffness','hz-mode','damping-bias','bottom-g']},
     {id:'bottom-g',term:'STIFFNESS (HZ / BOTTOM G\'s)',tier:'intermediate',short:'BOTTOM G\'s',def:"STIFFNESS picks what the stiffness slider sets. HZ sets spring frequency directly. BOTTOM G's sets the vertical load, in g, at which the RIDE REF. axle bottoms out, measured from rest: 1 + ride height ÷ static sag (the SAG vs LOAD chart's model), and back-solves the Hz that produces it; the slider's range is whatever 0.8–5.5 Hz gives on that axle's ride height. It needs ride heights entered in CHASSIS; without them it is greyed and a stored target lies dormant under the Hz slider.\n\nThe g target is saved with the build and share code and keeps re-solving Hz: change the ride height, or apply the build to a different chassis, and the Hz moves to hold the same g. Switching between HZ and BOTTOM G's carries the current value across, so the car does not jump. With RIDE REF. SHARED it also unlocks RIDE BALANCE SHARED, which solves each axle to bottom out at the same g; leaving BOTTOM G's swaps that mode for MULTIPLIER at the current ratio.",see:['bottoming','sag','ride-ref','hz-mode']},
     {id:'hz-mode',term:'Ride Balance',tier:'intermediate',def:"RIDE BALANCE (formerly Hz MODE) sets how the second axle's ride frequency is derived from the one the stiffness slider sets. MULTIPLIER, the default, holds a fixed ratio. FLAT RIDE picks the ratio that reduces pitch bounce over bumps at your Target Speed. INDEPENDENT lets you set the other axle's Hz by hand, free of the first; it is not offered with RIDE REF. SHARED. SHARED appears only with RIDE REF. SHARED and STIFFNESS BOTTOM G's, and solves both axles to bottom out at the same g from their own ride heights. Switching to MULTIPLIER or INDEPENDENT starts from the Hz the car already has.\n\nThe FRONT / REAR strip below shows both frequencies and their ratio in every mode; a derived axle held at the 0.8–5.5 Hz limit turns amber, and the SHARED readout adds CLAMPED.\n\n[PRO] A fifth mode, MECH, derives the second axle from the Mech Balance Target so the springs carry the balance, under any ARB Balance Mode except CO-SOLVE, and shows the solved Hz (CLAMPED if it hits the limit). RIDE BALANCE is hidden in CO-SOLVE, which solves rear Hz itself. MECH is hidden under NEUTRAL CANCEL, whose bars cancel whatever balance the springs set; picking CANCEL with MECH on switches it to MULTIPLIER at the current ratio.",see:['hz-multiplier','flat-ride','ride-ref','bal-cosolve']},
+    {id:'balance-phases',term:'Which Phase Each Slider Acts In',tier:'beginner',short:'Slider phases',def:"A corner has three parts, and each balance slider works in one of them, so they are different tools, not one dial in several places. A small tag beside the slider's label names its phase: ENTRY, MID, EXIT or BUMPS. Pick the slider for the part of the corner where the car does what you don't want. A slider without a tag, such as stiffness or damping, acts throughout.\n\nMID, through the middle of the corner, loaded and turning: Balance. It sets which end gives up first.\n\nEXIT, on throttle out of the corner: Throttle. It sets the line on power, from wheelspin and running wide to the car tightening.\n\n[INT] MID: ARB Bias and the Rear/Front Multiplier (F/R Ratio under SHARED), which hold the balance through the corner.\n\n[INT] ENTRY, turn-in under braking or a lift and quick direction changes: Damping Bias decides which end settles first, and barely moves the mid-corner balance; Brake Bias, the diff's ENTRY and PRO's Entry vs MID decide how the car rotates while you trail the brakes or lift.\n\n[INT] EXIT: the diff's EXIT and Front Exit, POWER SPLIT, and PRO's Exit vs MID under SOLVE EXIT.\n\n[INT] BUMPS, over kerbs, bumps and landings: Bump Bias decides which end soaks up the hit.",see:['balance-slider','throttle','arb-bias','damping-bias','brake-balance','exit-bias','entry-bias','power-split']},
     {id:'hz-multiplier',term:'MULTIPLIER (Ride Balance)',tier:'intermediate',short:'Multiplier',def:"MULTIPLIER derives the second axle's Hz as a fixed ratio of the first. With a FRONT reference it is the Rear Multiplier: rear Hz = front × ratio. With REAR it is the Front Multiplier, applied as a divisor: ÷1.20 makes front Hz 83% of rear, useful when you want the front consistently softer. With SHARED it is the F/R Ratio, rear to front, which shifts stiffness between axles while Avg Stiffness holds the average. It runs ×0.50–×3.00; MATCH (×1.00) is equal Hz, and ×1.20 is the default and a typical starting point. A higher ratio stiffens the rear relative to the front and leans toward oversteer; lower leans toward understeer.\n\nIt is the default Ride Balance mode and the one Beginner always runs, where the Balance slider nudges it.",see:['hz-mode','ride-ref','balance-slider']},
     {id:'flat-ride',term:'Flat Ride',tier:'intermediate',def:"Flat Ride is a RIDE BALANCE option that reduces pitch bounce over bumps at a chosen Target Speed. The rear wheels meet a bump one wheelbase's travel time after the front, so the rear gets a slightly higher Hz whose shorter period lets it catch up: the axles come back into phase and the body stays level instead of rocking nose to tail. This is Olley's flat-ride rule. It concerns ride over bumps, not dive under braking or squat under power, which come from load transfer.\n\nThe resulting rear/front ratio grows as Ride Stiffness rises or Target Speed falls. Published practice keeps it within about 10–20%; above ×1.25 the app warns, and the fix is a higher Target Speed (toward OFF) or a lower Ride Stiffness, not abandoning flat ride. With RIDE REF. REAR the front is solved softer instead, and with SHARED the average is held and split. Paired with TIME SYNC damping it gives the lowest pitch in the app's model.",see:['target-speed','hz-mode','flat-ride-time-sync']},
     {id:'target-speed',term:'Target Speed',tier:'intermediate',def:"Target Speed is the road speed at which FLAT RIDE times front and rear to hit bumps in phase. It runs 60–200 mph (km/h if you use metric speed) and defaults to 70 mph. The slider is reversed: right (CITY) is a lower speed and a bigger front/rear Hz gap; full left (OFF, 200 mph) disables the correction, so both axles run equal Hz and their spring rates differ only by corner mass — useful for very high-speed circuits. The box shows and takes the speed itself.\n\nWith a FRONT reference a lower speed stiffens the rear; with REAR it softens the front; with SHARED it changes how the average is split. Stiffer setups need a higher Target Speed to keep the ratio in range. ⚠ in the readout means the derived axle hit the Hz limit.",see:['flat-ride','hz-mode','ride-ref']},
   ]},
   {group:'Damping',terms:[
-    {id:'zeta',term:'ζ (Zeta / Damping Ratio)',tier:'beginner',short:'ζ damping ratio',def:"ζ (zeta), the damping ratio, is how quickly a bounce dies out, as a percentage of critical damping. 100% is critically damped: back to rest in one smooth motion with no overshoot. SUSP.OS defaults rebound to 70% (Butterworth): one small overshoot of about 4%, then done, without feeling harsh. Below about 40% feels bouncy and underdamped; above 100% feels sluggish and overdamped, and the DAMPERS card flags rebound below 40% and any value above 100%. No single ζ is best at everything: about 59% gives the quickest settle after one bump, about 70% the flattest response to a continuous rough surface, and 100% the quickest with no overshoot at all.\n\n[INT] The Rebound ζ slider runs 10–200%, with 55–70% typical. The text beside it reads BUTTERWORTH at 68–72%, FIRM above 72% (planted but stiff) and ⚠ OVERDAMPED above 100%.",see:['critical-damping','butterworth','rebound','settle-time']},
+    {id:'zeta',term:'ζ (Zeta / Damping Ratio)',tier:'beginner',short:'ζ damping ratio',def:"ζ (zeta), the damping ratio, is how quickly a bounce dies out, as a percentage of critical damping. 100% is critically damped: back to rest in one smooth motion with no overshoot. SUSP.OS defaults rebound to 70% (Butterworth): one small overshoot of about 4%, then done, without feeling harsh. Below about 40% feels bouncy and underdamped; above 100% feels sluggish and overdamped, and the DAMPERS card flags rebound below 40% and any value above 100%. No single ζ is best at everything: about 59% gives the quickest settle after one bump, about 70% the flattest response to a continuous rough surface, and 100% the quickest with no overshoot at all.\n\n[INT] The Rebound ζ slider runs 10–200%; the TYPICAL bracket under it shows where the build picked usually sits. The text beside it reads BUTTERWORTH at 68–72%, FIRM above 72% (planted but stiff) and ⚠ OVERDAMPED above 100%.",see:['critical-damping','butterworth','rebound','settle-time']},
     {id:'critical-damping',term:'Critical Damping',tier:'beginner',def:"Critical damping is the exact amount of damping that stops a spring's oscillation as fast as possible without overshooting past rest. It is the reference ζ is measured against: ζ is always a percentage of this value for that corner's spring and mass, not an absolute number. Beyond it, above 100%, the suspension creeps back to rest more slowly rather than faster.\n\n[INT] That is why SETTLE TIME never back-solves above 100% ζ: past critical damping, more damping settles slower.",see:['zeta','settle-time']},
     {id:'butterworth',term:'Butterworth (≈70% ζ)',tier:'intermediate',def:"Butterworth damping is the ratio of about 0.707, rounded to 70% here, that gives the flattest response with no resonant peak, borrowed from Butterworth filter design. That is a frequency-domain property: in the idealised model no road frequency is amplified more than the rest, which keeps a rough surface from setting the body rocking. It is not a settling-time claim: a single bump at 70% overshoots about 4%, and the quickest ±10% settle sits nearer 59%. Butterworth gives up only a few hundredths of a second against that, which is why Rebound ζ defaults to 70%: firm enough to control the car, soft enough not to feel harsh over bumps. The Rebound ζ slider marks it as a BUTTERWORTH point at 70%, and the text beside the Rebound box names only 68–72% BUTTERWORTH, since it is a point, not a region. It is a whole-system figure, so the Bump ζ slider does not mark it; bump has its own bands (see Bump ζ).\n\nRebound ζ also marks FASTEST SETTLE at 60%. Just above 59%, the first overshoot after a bump stays inside the ±10% settle band, so the car is settled the first time it returns; just below, it escapes the band and settle time nearly doubles. That makes about 60% the quickest true settle, faster than critical damping, as the DYNAMICS chart shows. The Settle row's own figure is a simpler estimate that keeps falling all the way to 100%, so it does not show this; hover it for MEAS, which does.",see:['zeta','settle-time','bump-zeta']},
     {id:'rebound',term:'Rebound',tier:'beginner',def:"Rebound is damping resistance as the suspension extends — the wheel dropping back after being compressed. It controls how fast the wheel returns after a bump or during weight transfer, and settle time is calculated from it. Bump damping is usually set as a share of it.\n\nThe DAMPERS card lists rebound and bump per axle with each value's ζ, plus the rebound settle time. Values above 88% of the game's limit turn amber; if either end of a stroke would leave the click range, that stroke's pair is scaled together so its front/rear ratio holds. The header names the Damping Balance Mode and where bump comes from; each row's figures are the ones those leave to the solver (see Output Cards). Rebound ζ also feeds the RESPONSE bar; bump does not.",see:['bump','zeta','bump-ratio','response','cycle-residual']},
@@ -11737,7 +12278,7 @@ const GLOSSARY=[
   {group:'Readouts & Visuals',terms:[
     {id:'balance-bar',term:'Handling Balance Bar',tier:'beginner',def:"The Handling Balance bar, pinned under the results, shows NET, the steady-state balance: the car's own lean plus springs and bars. + (red, OS) toward oversteer, − (blue, US) toward understeer, NEUTRAL within ±3 points. Zero means neither end should give up grip mid-corner.\n\nA grey tick, CAR in the legend, marks where the car itself sits before any tuning (its CHASSIS lean). SPR and ARB stack out from it as coloured segments to a white tick, NET, the headline. Pushes toward oversteer go right, toward understeer left; tiny segments are hidden. Brakes, diff and damping are not in NET: the expanded breakdown lists them. Shaded zones mark neutral, mild and aggressive, but the right number depends on the goal: rotation and drift builds typically run +15 to +35, track builds +5 to +20 for feel under power, street and GT builds mild understeer for stability. Read it for where balance comes from, not as a target to zero. Tap it (on phones, then CONTRIBUTIONS) for the breakdown and a tip.\n\n[INT] The headline reads each corner phase in words instead of NET: ENTRY, MID and EXIT, each NEUTRAL (within ±3 points), PUSH (understeer) or LOOSE (oversteer), STRONG past 10 points, the one furthest from neutral in bold. MID is NET plus camber, which joins SPR and ARB on the bar as ALIGN, ending at the white MID tick. Two thin lanes below start at MID: ENTRY holds brakes, off-throttle diff lock, damping and toe, EXIT the on-throttle lock and rear toe, so the diff sliders, Damping Bias and the alignment sliders show where they push. Where a lane ends is that phase. The expanded panel gives the three figures. Alignment's size is deliberately small and uncalibrated, like damping's.\n\n[PRO] PRO uses a different unit: mid-corner grip margin, how much more lateral grip the front axle has left than the rear at the limit, as a percent of their mean (+ = the rear gives up first), NEUTRAL within ±1%. The bar uses the same markers in percent, ±10% filling a half: the grey tick at the car's own MID lean, SPR and ARB from it to the white MID tick. The ENTRY lane stacks BRK off MID and the EXIT lane DRIVE (CENTRE on AWD); diff lock, damping and alignment (toe in the lanes, camber on the MID bar), which have no size in PRO, show as arrows. The headline reads the three phases in words, NEUTRAL within ±1% and STRONG past 5%. A pink TOTAL line in a lane above the bar adds MID, brakes and drive. An ENTRY / MID / EXIT line below gives the figures; the point ranges do not apply.",see:['balance-contributors','handling-verdict','phase-verdict','understeer']},
     {id:'balance-contributors',term:'Balance Contributors',tier:'beginner',short:'Contributors',def:"The rows behind the BEG and INT Handling Balance bar, in points, + toward oversteer. CAR STARTS comes first: CHASSIS, the car's own at-limit lean from tyre widths, track widths, CG height and weight split, shown as the stiffness bias it takes to cancel it (−10 means 10 points of rear-biased roll stiffness just to reach neutral). It is drawn as a tick, the point the tuning rows move from, and takes no share. Each tuning row shows its share of their combined size.\n\nMID · MAKES NET: SPRINGS and ARB compare each one's front/rear roll-stiffness split with the weight split, weighted by its share of total roll stiffness: + means the rear is relatively stiffer.\n\nENTRY / EXIT · NOT IN NET (INT: ADDED PER PHASE): shown as the bar's lanes, not added to NET. DIFF EXIT and DIFF ENTRY on FWD and RWD, or DIFF F and DIFF R on AWD (accel and decel combined, scaled by centre split and axle weight). Rear accel lock is +; front accel lock and decel lock on either axle are −. BRAKES is the computed brake bias against 50/50, − above 50% front. DAMP is the front/rear rebound damping split, − when the front is firmer.\n\nBEG does not count alignment. [INT] INT adds three rows, sized like damping and deliberately small (0.1° of toe ≈ 0.5 points): CAMBER under MID, how far each axle's dynamic camber sits off its target (front off = −, rear off = +), and TOE F and TOE R under ENTRY / EXIT (toe-in −, toe-out +; rear toe counts on both entry and exit). The panel opens with the three phases' figures.",see:['balance-bar','handling-verdict','brake-balance','mech-balance','align-intent']},
-    {id:'handling-verdict',term:'Correction Tip',tier:'beginner',def:"The line atop the expanded Handling Balance panel at BEG and INT. Within ±3 points of NET (INT: of MID) it calls the setup balanced, naming the largest tuning row over 2 points to watch; otherwise it names the largest contributor (if over 2 points) and which way to move. BEG spring, bar and damping tips point to the Balance slider (toward UNDERSTEER against oversteer, toward OVERSTEER against understeer); BEG diff tips explain the lock comes from Build Type and Layout. A CHASSIS tip means the car itself leans that way: shift balance toward the front for oversteer, the rear for understeer. For big shifts the main balance control has the most leverage.\n\n[INT] INT tips name the control, here for oversteer (reverse for understeer): ARB Bias toward FRONT HEAVY (in MAN, raise ARB F relative to ARB R); lower rear Hz relative to front via the RIDE multiplier; Damping Bias toward FRONT; EXIT toward GRIP or ENTRY toward STABLE (AWD: FRONT AXLE EXIT toward PUSH, REAR AXLE EXIT toward GRIP). ARB Bias and Damping Bias suit small residual changes.\n\nA BRAKES tip describes the brake balance, measured from 50/50; it is not a setting to chase. At INT the tip names the BRAKES section's Brake Bias, to set by feel. An alignment tip names its slider: Camber F or R toward the target, Turn-in toward STABLE or SHARP, Rear stability toward PLANTED or FREE.",see:['balance-contributors','balance-bar','balance-slider','arb-bias']},
+    {id:'handling-verdict',term:'Correction Tip',tier:'beginner',def:"The line atop the expanded Handling Balance panel at BEG and INT. Within ±3 points of NET (INT: of MID) it calls the setup balanced, naming the largest tuning row over 2 points to watch; otherwise it names the largest contributor (if over 2 points) and which way to move. BEG spring, bar and damping tips point to the Balance slider (toward UNDERSTEER against oversteer, toward OVERSTEER against understeer); BEG diff tips explain the lock comes from Build Type and Layout. A CHASSIS tip means the car itself leans that way: shift balance toward the front for oversteer, the rear for understeer. For big shifts the main balance control has the most leverage.\n\n[INT] INT tips name the control, here for oversteer (reverse for understeer): ARB Bias toward UNDERSTEER (in MAN, raise ARB F relative to ARB R); lower rear Hz relative to front via the RIDE multiplier; Damping Bias toward FRONT; EXIT toward GRIP or ENTRY toward STABLE (AWD: FRONT AXLE EXIT toward PUSH, REAR AXLE EXIT toward GRIP). ARB Bias and Damping Bias suit small residual changes.\n\nA BRAKES tip describes the brake balance, measured from 50/50; it is not a setting to chase. At INT the tip names the BRAKES section's Brake Bias, to set by feel. An alignment tip names its slider: Camber F or R toward the target, Turn-in toward STABLE or SHARP, Rear stability toward PLANTED or FREE.",see:['balance-contributors','balance-bar','balance-slider','arb-bias']},
     {id:'phase-verdict',term:'Phase Breakdown',tier:'pro',def:"PRO's expanded Handling Balance panel, by corner phase in grip-margin percent (+ = the rear gives up first; within ±1% is NEUTRAL). MID is the steady-state margin: CAR STARTS at the weight-matched split (the car's own lean, CHASSIS), with SPRINGS and ARB sharing the rest in proportion to how far each moves the split. ENTRY, trail braking into the corner, adds BRAKES, the bias against the entry-load ideal (BRAKES' GRIP bias at 0.3 g braking). EXIT adds DRIVE (CENTRE on AWD), the drive split against the load-proportional one at 0.2 g of drive; + means the rear carries more than its share.\n\nPITCH, the car's own weight transfer at that load, is shown muted and left out of the totals: it is not tunable, depends on how hard you brake or accelerate, and would bury every setting. Diff lock (DIFF ENTRY, DIFF EXIT), damping (DAMP, under TRANSIENT) and alignment (TOE F and TOE R in ENTRY, CAMBER in MID, TOE R again in EXIT) show a direction only, an arrow with no figure, since nothing has calibrated how far they push. PITCH's bar is drawn at a quarter of the other rows' scale, so it does not dwarf them; the compact line shows the diff's direction as an arrow.\n\nTips name the dominant MID term, compare brake bias with the ENTRY ideal (Brake Balance explains why that differs from the card), and for EXIT point to the centre split on AWD; on FWD and RWD only throttle and exit diff lock manage it.",see:['balance-bar','brake-balance','grip-bias','load-transfer']},
     {id:'mech-balance-strip',term:'MECH BALANCE Strip',tier:'pro',def:"A PRO readout under the Handling Balance bar: mech balance on the 0–1 scale as the game displays it, the rear share of roll stiffness with each tyre counted in series with its axle in Forza. NAT is what the game would show for this car on equal front and rear springs with the bars backed off: your MEASURE NAT BAL reading when set, otherwise the model's prediction of it. CUR is where the current setup lands. TGT, with its own tick, appears while something solves toward a target: ARB Balance Mode MECH or CO-SOLVE, or RIDE BALANCE MECH.\n\nThe shaded band from NAT to CUR is how much correction the setup applies. The signed delta after CUR, also shown after MECH in the bar header, is CUR − NAT: blue means more rear-biased than natural (toward oversteer), amber more front-biased. Balance Target offsets are measured from NAT, so 0 means stay there.",see:['mech-balance','natural-balance','mech-balance-target','measure-nat-bal']},
     {id:'fit-badge',term:'FIT? Badge',tier:'pro',def:"A PRO badge in the Handling Balance header that appears only when the tune sits outside the set the balance model was calibrated on. Grey tags mean extrapolated, not wrong: the model has no measurements that far out, and nothing is clamped to these bounds. HZ: a spring frequency outside 2.5–3.5 Hz, so an ordinary softer street tune shows it. MASS: a corner mass outside 269–476 kg. TYRE: a section width outside 215–335 mm. LIFT: at 1 g lateral an inside wheel unloads completely, so more bar or spring on that end will not move the balance further.\n\nAmber CG is the one hard flag: the ride-height CG estimate is outside the 200–1500 mm CG Height range, so CG stops following ride-height edits and the load-transfer model runs on the clamped value. HZ, MASS and TYRE are skipped in BeamNG, whose balance has no tyre-series term; LIFT and CG apply in every game mode. Never flagged because it is always true: the tyre fit, and any MEASURE reading, hold only at the tyre pressures they were taken at.",see:['mech-balance','load-transfer','measure-nat-bal','game-mode']},
@@ -11834,6 +12375,7 @@ const GLOSSARY_SUM={
   'ride-ref':"Which axle the stiffness slider sets: front, rear, or the average of both.",
   'bottom-g':"Whether the stiffness slider sets Hz directly or the load, in g, at which the car bottoms out.",
   'hz-mode':"How the second axle's Hz is worked out from the one the stiffness slider sets.",
+  'balance-phases':"Which part of the corner each balance slider acts in: ENTRY, MID, EXIT or BUMPS, tagged beside its label.",
   'hz-multiplier':"Ride Balance mode that holds a fixed ratio between front and rear Hz.",
   'flat-ride':"Ride Balance mode that times the rear to the front, so the body stays level over bumps at a set speed.",
   'target-speed':"The speed FLAT RIDE is timed for; a lower speed means a bigger front/rear Hz gap.",
@@ -15845,7 +16387,7 @@ function App(){
                   hint={`How stiff the springs are. Softer soaks up bumps and leans more; stiffer leans less and reacts quicker, and wants a smooth surface. ★ is the ${bpName} preset's; TYPICAL is where ${bpName} builds usually sit.`} hintTerm="ride-stiffness"/>
                 </div>
                 <div id="zone-balance" style={dim('balance')}>
-                <FeelSlider label="Balance" value={balVal}
+                <FeelSlider label="Balance" phase="MID" value={balVal}
                   onChange={v=>{const c=Math.max(-50,Math.min(50,Math.round(v)));setFe(p=>{
                     // WEIGHT's ARB Bias (±20 points of bar split at the ends), and the spring ratio
                     // through begBalMult. From wherever the multiplier sits (a loaded preset's ratio).
@@ -15863,17 +16405,14 @@ function App(){
                   readout={balVal<-5?'MORE UNDERSTEER':balVal>5?'MORE OVERSTEER':'AS THE CAR'}
                   hint={`Moves the handling from where your car sits on its own (centre, YOUR CAR). Right turns in and rotates more; left is steadier. It moves the bar split and the rear spring ratio together. ★ is the ${bpName} preset's.`} hintTerm="balance-slider"/>
                 <div style={{opacity:barsMin?0.4:1,margin:'-4px 0 6px'}}>
-                  <OptionSeg label="Balance Mode">
+                  <OptionSeg label="Balance Mode" guide="beg.balMode">
                     <button data-opt="keep" className={`tog${!opp?' on':''}`} disabled={barsMin}
                       onClick={()=>pFe('arbSplitOpposite')(false)}>KEEP MY CAR</button>
                     <button data-opt="counter" className={`tog${opp?' on':''}`} disabled={barsMin}
                       onClick={()=>pFe('arbSplitOpposite')(true)}>COUNTER MY CAR</button>
                   </OptionSeg>
                 </div>
-                <div data-beg-balmode style={noteSt}>{barsMin
-                  ?'Bars at minimum: springs carry Balance.'
-                  :opp?'The bars lean against the heavy end, so the car turns more like a balanced one.'
-                  :'The bars follow the weight split, so the car keeps its own character.'}</div>
+                {barsMin&&<div data-beg-balmode style={noteSt}>Bars at minimum: springs carry Balance.</div>}
                 {suggestLine('arb')}
                 </div>
                 <div id="zone-character" style={dim('character')}>
@@ -15888,7 +16427,7 @@ function App(){
                   hint={`Rebound damping, as rebound ζ in the box. SOFT is lighter and livelier (agile); FIRM settles bumps and weight shifts quicker and is more planted (stable). Bump damping follows it. ★ is the ${bpName} preset's.`} hintTerm="character"/>
                 </div>
                 <div id="zone-throttle" style={dim('throttle')}>
-                <FeelSlider label="Throttle" value={exitVal}
+                <FeelSlider label="Throttle" phase="EXIT" value={exitVal}
                   onChange={v=>pDr('diffBiasExit')(fwd?-v||0:v)}
                   min={-50} max={50} step={1}
                   leftLabel="GRIP" rightLabel="LOOSE"
@@ -16875,8 +17414,7 @@ function App(){
                   readout={`ARB ${100-((fe.springShareAuto!==false)?(tune.coSolveAutoS??50):(fe.springShare??50))}%`}
                   hint="How much of the balance correction comes from rear spring stiffness rather than the ARB split. AUTO searches for it; turn AUTO off to set it here." hintTerm="spring-share"/>
               </div>
-              {layoutCtx.modeNotes&&<div data-mode-note="arb.springShare" style={{fontSize:10,color:T_MUTED,lineHeight:1.5,marginTop:4,marginBottom:4}}>
-                {SPRING_SHARE_INTENT[(fe.springShareAuto!==false)?'auto':'man']}</div>}</Hide>
+              <GuideLine gKey="arb.springShare" offered={['auto','man']} picked={(fe.springShareAuto!==false)?'auto':'man'} mb={4}/></Hide>
             </>}
             {arbMode!=='man'&&(arbBalMode==='weight'||arbBalMode==='neutral'||arbBalMode==='chassis')&&(()=>{
               const isNeutral=arbBalMode==='neutral';
@@ -16915,17 +17453,17 @@ function App(){
                     :<span style={{fontSize:10,color:'#4ade80',letterSpacing:0.5}}>NET {tune.bTot>=0?'+':''}{tune.bTot.toFixed(1)}</span>}
                 </div>}
                 <Hide id="arb.bias"><FeelSlider label="ARB Bias" value={fe.arbBias}
-                  onChange={pFe('arbBias')} min={-50} max={50} leftLabel="FRONT HEAVY" rightLabel="REAR HEAVY"
+                  onChange={pFe('arbBias')} min={-50} max={50} leftLabel="UNDERSTEER" rightLabel="OVERSTEER"
                   refs={[{value:0,label:isNeutral?(fe.arbNeutralEqual?'EQUAL ROLL':'CANCEL'):isChassis?'NAT':'WEIGHT'}]}
                   // The band is WEIGHT's: CHASSIS's centre is near it, NEUTRAL's is somewhere else.
                   typical={isNeutral?null:typicalBand('arbBias')}
                   hint={isNeutral&&fe.arbNeutralEqual
-                    ?"Moves the ARB split off the springs' own proportion; centre leaves their balance untouched. FRONT HEAVY = stiffer front bar (more understeer). REAR HEAVY = stiffer rear bar (more oversteer)."
+                    ?"Moves the ARB split off the springs' own proportion; centre leaves their balance untouched. UNDERSTEER = stiffer front bar. OVERSTEER = stiffer rear bar."
                     :isNeutral
-                    ?"Moves the ARB split off the point that cancels the springs; centre cancels their bias. FRONT HEAVY = stiffer front bar (more understeer). REAR HEAVY = stiffer rear bar (more oversteer)."
+                    ?"Moves the ARB split off the point that cancels the springs; centre cancels their bias. UNDERSTEER = stiffer front bar. OVERSTEER = stiffer rear bar."
                     :isChassis
-                    ?"Moves the ARB split off the car's calibrated natural balance, which centre matches. FRONT HEAVY = stiffer front bar (more understeer). REAR HEAVY = stiffer rear bar (more oversteer)."
-                    :"Moves the ARB split off the car's weight balance, which centre matches. FRONT HEAVY = stiffer front bar (more understeer). REAR HEAVY = stiffer rear bar (more oversteer)."}
+                    ?"Moves the ARB split off the car's calibrated natural balance, which centre matches. UNDERSTEER = stiffer front bar. OVERSTEER = stiffer rear bar."
+                    :"Moves the ARB split off the car's weight balance, which centre matches. UNDERSTEER = stiffer front bar. OVERSTEER = stiffer rear bar."}
                   // BeamNG floors both bars at 0 N/m, and a split of nothing is not a split.
                   readout={physMode&&tune.arbF<=0&&tune.arbR<=0?'NO BARS':`F ${100-splitPct}% / R ${splitPct}%`} hintTerm="arb-bias"/>{suggestLine('arb')}</Hide>
               </>);

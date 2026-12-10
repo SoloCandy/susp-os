@@ -603,7 +603,7 @@ In BeamNG (`bng`):
 
 #### 4. ARB Bias
 
-> ARB Bias nudges that split: toward FRONT HEAVY for more understeer and stability, toward REAR HEAVY for more rotation. VISUALS' WHICH WAY WILL IT LEAN? shows where the split leaves the balance.
+> ARB Bias nudges that split: toward UNDERSTEER (a stiffer front bar) for a steadier car, toward OVERSTEER (a stiffer rear bar) for more rotation. VISUALS' WHICH WAY WILL IT LEAN? shows where the split leaves the balance.
 
 #### 5. Ride Ref & Rear Hz
 

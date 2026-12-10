@@ -119,7 +119,7 @@ const SLIDERS = [
   { name: 'ARB Share', anchor: 'value={fe.arbShareMan??15}', rule: 'stiffness', flip: false, min: '0', max: '80' },
   { name: 'One-Wheel Coupling', anchor: 'label="One-Wheel Coupling"', rule: 'stiffness', flip: false, min: '0', max: '50' },
   { name: 'Spring Share (CO-SOLVE)', anchor: 'leftLabel="ARB ONLY"', rule: 'outside', left: 'ARB ONLY', right: 'SPRING ONLY', flip: false },
-  { name: 'ARB Bias', anchor: 'label="ARB Bias"', rule: 'balance', left: 'FRONT HEAVY', right: 'REAR HEAVY', value: 'fe.arbBias', flip: false },
+  { name: 'ARB Bias', anchor: 'label="ARB Bias"', rule: 'balance', left: 'UNDERSTEER', right: 'OVERSTEER', value: 'fe.arbBias', flip: false },
   // RIDE
   { name: 'Bottom-Out g', anchor: 'value={shownBottomG}', rule: 'stiffness', flip: false },
   { name: 'Ride Stiffness Hz (INT/PRO)', anchor: 'value={primaryHz}', rule: 'stiffness', flip: false },

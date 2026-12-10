@@ -69,14 +69,14 @@ const M = new Function(
   '\nreturn{SECTION_VIS,HIDE_ITEMS,sectionKeysOf,sectionDefaults,sectionChanged,hiddenChangedIn,repairHidden,DEF_CH,DEF_FE,DEF_DR,' +
   'SEC_ZONE,SPOT_MARKS,spotZone,spotCss,TUTORIALS,DEF_TUT_PROGRESS,repairTutProgress,TUT_V1_TITLES,tutProgressFromV1,tutResumeStep,heldFields,holdWarnings,HOLD_DEPS,holdable,HIDE_BY_ID,' +
   'LAYOUT_GAMES,LAYOUT_MAX,LAYOUT_NAME_MAX,LAYOUT_FILE_KIND,LAYOUT_SECS,repairLayouts,legacyLayouts,importLayouts,hideIdApplies,' +
-  'HIDE_OPTS,optOf,hideIdValid,OUT_ORDER_DEF,outFamily,OUT_FIGS,outFigShown,outFigApplies,outFigAutoFrom,repairFigs,MODE_INTENT,MODE_GUIDE,SPRING_SHARE_INTENT,MARKS_DEF,repairMarks,' +
+  'HIDE_OPTS,optOf,hideIdValid,OUT_ORDER_DEF,outFamily,OUT_FIGS,outFigShown,outFigApplies,outFigAutoFrom,repairFigs,MODE_GUIDE,SLIDER_PHASE,PHASE_TAGS,MARKS_DEF,repairMarks,' +
   'VIS_KEYS,VIS_HIDE_MIGRATE,VIS_PIN_MIGRATE,migrateVisHidden,repairVisUI,VIS_UI_DEF,mergeDefaults,visGuideShown,stepOver};'
 )();
 const { SECTION_VIS, HIDE_ITEMS, sectionKeysOf, sectionDefaults, sectionChanged, hiddenChangedIn, repairHidden,
         DEF_CH, DEF_FE, DEF_DR, SEC_ZONE, SPOT_MARKS, spotZone, spotCss, TUTORIALS,
         DEF_TUT_PROGRESS, repairTutProgress, TUT_V1_TITLES, tutProgressFromV1, tutResumeStep, heldFields, holdWarnings, HOLD_DEPS, holdable, HIDE_BY_ID,
         LAYOUT_GAMES, LAYOUT_MAX, LAYOUT_NAME_MAX, LAYOUT_FILE_KIND, LAYOUT_SECS, repairLayouts, legacyLayouts, importLayouts, hideIdApplies,
-        HIDE_OPTS, optOf, hideIdValid, OUT_ORDER_DEF, outFamily, OUT_FIGS, outFigShown, outFigApplies, outFigAutoFrom, repairFigs, MODE_INTENT, MODE_GUIDE, SPRING_SHARE_INTENT, MARKS_DEF, repairMarks,
+        HIDE_OPTS, optOf, hideIdValid, OUT_ORDER_DEF, outFamily, OUT_FIGS, outFigShown, outFigApplies, outFigAutoFrom, repairFigs, MODE_GUIDE, SLIDER_PHASE, PHASE_TAGS, MARKS_DEF, repairMarks,
         VIS_KEYS, VIS_HIDE_MIGRATE, VIS_PIN_MIGRATE, migrateVisHidden, repairVisUI, VIS_UI_DEF, mergeDefaults,
         visGuideShown, stepOver } = M;
 
@@ -615,36 +615,33 @@ t('HIDE_OPTS: every control is a HIDE_ITEMS row; values unique; gates valid', ()
     }
   }
 });
-// MODE_INTENT: the line OptionSeg draws under a mode selector for the picked choice. Keyed like
-// HIDE_OPTS, so a listed control must cover every choice it offers: a choice added later fails here
-// until it has its line, instead of silently showing none.
-t('MODE_INTENT: listed controls are HIDE_OPTS controls, with a line for every choice and no stray ones', () => {
-  // MODE_GUIDE takes a control over from MODE_INTENT, a section at a time; between them they cover
-  // every selector that had a line, and Build Type, which had none.
-  ok(Object.keys(MODE_INTENT).length + Object.keys(MODE_GUIDE).length >= 18, 'MODE_INTENT and MODE_GUIDE list fewer controls than expected');
-  for (const [id, lines] of Object.entries(MODE_INTENT)) {
-    const os = HIDE_OPTS[id];
-    ok(os, id + ' is not a HIDE_OPTS control');
-    const vals = os.map(o => o[0]);
-    for (const v of vals) ok(typeof lines[v] === 'string' && lines[v].trim().length > 20, `${id}:${v} has no intent line`);
-    for (const k of Object.keys(lines)) ok(vals.includes(k), `${id}: line for ${k}, which is not one of its choices`);
-    for (const v of vals) ok(lines[v].length <= 125, `${id}:${v} line is ${lines[v].length} chars; keep it to two sidebar lines`);
-  }
-});
-// MODE_GUIDE: the picked option's line and the COMPARE section, for the selectors written so far.
-// Every choice the control offers must have a block with all five parts, so a choice added later
-// fails here until it is written up, and a control is in MODE_GUIDE or MODE_INTENT, never both.
-// An option key may carry a variant after a dot ('weight.same'); its base is the choice.
-// GUIDE_PENDING: an entry written ahead of the choice itself, as RACE's was before the RACE build.
+// MODE_GUIDE: the picked option's line and the COMPARE section under every mode selector. Every
+// choice the control offers must have a block with all five parts, so a choice added later fails
+// here until it is written up. An option key may carry a variant after a dot ('weight.same'); its
+// base is the choice. GUIDE_PENDING: an entry written ahead of the choice itself, as RACE's was
+// before the RACE build. GUIDE_OWN: entries that are not HIDE_OPTS controls (BEG's Balance Mode,
+// Spring Share's AUTO button); their choices are their own keys, each labelled, and the render must
+// name them. GUIDE_NONE: HIDE_OPTS controls with no guide, on purpose.
 const GUIDE_PENDING = {};
+const GUIDE_OWN = { 'beg.balMode': 'guide="beg.balMode"', 'arb.springShare': 'gKey="arb.springShare"' };
+const GUIDE_NONE = ['chassis.layout'];
 const GUIDE_PARTS = ['line', 'pick', 'feel', 'use', 'avoid'];
-t('MODE_GUIDE: covered controls are HIDE_OPTS controls, every choice has every part, tables line up', () => {
-  ok(Object.keys(MODE_GUIDE).length >= 5, 'MODE_GUIDE lists fewer controls than expected');
+t('MODE_GUIDE: every mode selector is covered (or listed as not), and the hand-drawn ones are drawn', () => {
+  for (const id of Object.keys(HIDE_OPTS)) ok(id in MODE_GUIDE || GUIDE_NONE.includes(id), `${id} has no MODE_GUIDE entry`);
+  for (const id of GUIDE_NONE) ok(!(id in MODE_GUIDE), `${id} is listed as unguided but has an entry`);
+  for (const [id, needle] of Object.entries(GUIDE_OWN)) {
+    ok(id in MODE_GUIDE, `${id} has no MODE_GUIDE entry`);
+    ok(src.includes(needle), `${id}: the render never draws it (${needle})`);
+  }
+  for (const id of Object.keys(MODE_GUIDE)) ok(id in HIDE_OPTS || id in GUIDE_OWN, `${id} is neither a HIDE_OPTS control nor in GUIDE_OWN`);
+  ok(!/\bMODE_INTENT\b|SPRING_SHARE_INTENT|DAMP_BAL_INTENT/.test(src), 'an old intent table is still referenced');
+});
+t('MODE_GUIDE: every choice has every part, tables line up', () => {
   for (const [id, g] of Object.entries(MODE_GUIDE)) {
-    const os = HIDE_OPTS[id];
-    ok(os, id + ' is not a HIDE_OPTS control');
-    ok(!(id in MODE_INTENT), id + ' is in both MODE_GUIDE and MODE_INTENT');
+    const own = id in GUIDE_OWN;
+    const os = own ? Object.keys(g.options).map(k => [k]) : HIDE_OPTS[id];
     for (const f of ['decides', 'whyMode']) ok(typeof g[f] === 'string' && g[f].trim().length > 40, `${id}: ${f} missing or thin`);
+    if (own) for (const [k, o] of Object.entries(g.options)) ok(typeof o.label === 'string' && o.label.trim(), `${id}:${k} needs a label (no HIDE_OPTS row names it)`);
     const vals = os.map(o => o[0]), keys = Object.keys(g.options), base = k => k.split('.')[0];
     for (const v of vals) ok(keys.some(k => base(k) === v), `${id}:${v} has no guide entry`);
     for (const k of keys) ok(vals.includes(base(k)) || (GUIDE_PENDING[id] ?? []).includes(base(k)), `${id}: entry ${k} is not one of its choices`);
@@ -667,11 +664,18 @@ t('MODE_GUIDE: the render passes Balance Mode its variant key, and BEG\'s Build 
   for (const k of ['weight.same', 'weight.opposite', 'neutral.equal', 'neutral.cancel', 'chassis', 'mech', 'coSolve'])
     ok(k in MODE_GUIDE['arb.balMode'].options, `arb.balMode has no ${k}`);
 });
-// Spring Share is an AUTO button over a slider, not an OptionSeg, so its line has its own table.
-t('SPRING_SHARE_INTENT: a line for AUTO on and off, each two sidebar lines at most', () => {
-  eq(Object.keys(SPRING_SHARE_INTENT).sort(), ['auto', 'man']);
-  for (const [k, v] of Object.entries(SPRING_SHARE_INTENT))
-    ok(typeof v === 'string' && v.trim().length > 20 && v.length <= 125, `spring share ${k} line length ${v.length}`);
+// Phase tags: each tagged slider is a layout row with a slider in it, each tag one of the four.
+t('SLIDER_PHASE: tagged ids are HIDE_ITEMS rows drawing a slider; every tag has its title', () => {
+  eq(Object.keys(PHASE_TAGS).sort(), ['BUMPS', 'ENTRY', 'EXIT', 'MID']);
+  for (const [id, ph] of Object.entries(SLIDER_PHASE)) {
+    ok(HIDE_BY_ID[id], `${id} is not a HIDE_ITEMS row`);
+    ok(ph in PHASE_TAGS, `${id}: unknown phase ${ph}`);
+    const at = src.indexOf(`<Hide id="${id}"`);
+    ok(at >= 0, `${id}: no Hide in the render`);
+    const blk = src.slice(at, src.indexOf('</Hide>', at));
+    ok(/<FeelSlider\b|<Field\b/.test(blk), `${id}: its Hide draws no slider`);
+  }
+  ok(/<FeelSlider label="Balance" phase="MID"/.test(src) && /<FeelSlider label="Throttle" phase="EXIT"/.test(src), "BEG's Balance and Throttle carry their tags");
 });
 t('layout marks: defaults for old layouts, junk repaired, times clamped, null hold kept; import keeps them', () => {
   const r = repairLayouts({ layouts: [{ id: 'a', name: 'A' },
