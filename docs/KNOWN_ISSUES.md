@@ -1411,6 +1411,14 @@ Related but separate: writing entries straight into `suspos_garage_v2` bypasses
 expected — see [PERSISTENCE.md](PERSISTENCE.md) — and is a reason not to hand-edit
 the key, not a hole in rehydration.
 
+## Open — mode suggestions' thresholds outside the ±50 sliders, and CANCEL's ratio, are judgement
+
+A mode suggestion needs the user's bias at least ±20 out and the new mode's within ±10 (half or
+less). Those numbers fit the ±50 bias sliders. Brake Bias's shift runs ±10 and the Balance Target's
+offsets live in hundredths of mech balance, so they use ±4 / ±2 and 0.02 / 0.01, scaled by eye, not
+from use. CANCEL's "springs well off ×1" is ×1.25 / ×0.8, chosen so the default ×1.20 never
+qualifies. All live in `SUGGEST_LIM` and `arbSuggestion`, and `tests-suggest.js` pins them.
+
 ## Accepted — ↩ inside Beginner can't undo the switch into it
 
 Entering Beginner locks its simple modes (`BEG_LOCK`: WEIGHT bars with Spring Share 50,
