@@ -828,6 +828,76 @@ which Bump Balance shares for the same four):
 
 ---
 
+## Mode suggestions (BEG / INT / PRO)
+
+When a bias is doing by hand what another mode does by itself, one faint line in the hint colour
+sits under the bias slider, naming that mode (`ModeSuggest`; the finders sit beside `switchSeed`).
+No icon, no amber. It reads as below, followed by a **USE** button and **✕**:
+
+> ≈ {mode} at {bias} · {why} ·
+
+with, when no value of the new mode's bias keeps every printed value:
+
+> {n} printed value{s} would move
+
+**USE** switches the mode and sets the new mode's bias to the value that keeps the printed tune,
+in one undo step. **✕** hides the line until the bias moves by the setting's `near` (10 on the ±50
+sliders) or its mode changes, for this session only. A layout's MODE NOTES switch hides it, as it
+hides the intent lines. The mode buttons themselves are unchanged.
+
+It shows only when all three hold:
+
+1. **The numbers match.** The other mode gives the same output the bias controls with its own bias
+   near its centre: within ±10 and at most half the user's, who is at least ±20 out. Brake Bias,
+   whose shift runs ±10, uses ±4 and ±2; the Balance Target 0.02 and 0.01 (`SUGGEST_LIM`).
+2. **The pair is one of these.** Nothing else is suggested: never a Build Type, MECH, CO-SOLVE,
+   CHASSIS or MANUAL.
+3. **The mode is in this tier.**
+
+It is worked out 300 ms after the last change, so it never appears while a slider moves.
+
+**ANTI-ROLL BARS → ARB Bias, and BEG's Balance** — from WEIGHT or CHASSIS, matching the bar split
+before click rounding. Not while the bars have almost no stiffness to split, or under MAN.
+SAME → OPPOSITE (BEG: COUNTER MY CAR):
+
+> leans against the weight on its own, on any car
+
+OPPOSITE → SAME (BEG: KEEP MY CAR):
+
+> the bias is undoing what OPPOSITE adds
+
+WEIGHT → NEUTRAL · CANCEL, INT and PRO only, and only when the rear/front spring ratio is ×1.25 or
+more (or ×0.8 or less) and the bias pushes against the springs. At an ordinary ratio SAME −50
+lands near CANCEL's centre on most cars, a coincidence with no reason to switch:
+
+> undoes the springs on its own, and keeps up when they change
+
+**DAMPERS → Damping Bias, and Bump Bias** — from STANDARD (Bump Bias: Bump Balance STANDARD),
+matching the rear/front ζ ratio. TIME SYNC:
+
+> follows the spring ratio
+
+EQUAL FORCE:
+
+> follows weight and springs
+
+**BRAKES → Brake Bias** (PRO) — Centre REC plus a shift landing near GRIP's bias. GRIP:
+
+> follows braking load and grip
+
+**BALANCE → Mech Balance Target / Balance Offset** (PRO, while a solve aims at the target) — a
+NATURAL or RANGE offset landing near another mode's anchor. NATURAL, RANGE, GRIP, PHASE:
+
+> follows the car's natural balance
+
+> follows the build's RANGE band
+
+> follows the car's grip balance
+
+> balances entry, mid and exit as the car changes
+
+---
+
 ## BEG panel
 
 The BEG sidebar's panel, in three headed groups: **1 · YOUR CAR** (Layout, Weight, Front

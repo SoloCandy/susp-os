@@ -4322,6 +4322,144 @@ const switchSeed=(to,ctx)=>{
   }
   return{};
 };
+// ── Mode suggestions ──
+// When a bias is doing by hand what another mode does by itself, a faint line under the bias
+// slider names that mode, with USE (docs/HINTS.md, "Mode suggestions"). Three things must hold:
+// 1. the numbers match: the other mode gives the same output the bias controls (the bar split, the
+//    damping split, the brake %, the balance target) with its own bias within `near` of its centre
+//    and at most half the user's, who is at least `min` out;
+// 2. the pair is one of the finders' own (SAME ↔ OPPOSITE, WEIGHT → NEUTRAL · CANCEL, STANDARD →
+//    TIME SYNC / EQUAL FORCE, REC → GRIP, NATURAL / RANGE → another anchored target);
+// 3. the mode is in this tier. MECH, CO-SOLVE, CHASSIS and MANUAL are never suggested, nor is a
+//    Build Type, which moves alignment, diff and brakes too.
+// min / near are ±20 / ±10 on the ±50 bias sliders and scaled for the narrower ones (Brake Bias's
+// ±10 shift, the balance target's offsets), where ±20 could never be reached.
+const SUGGEST_LIM={arb:{min:20,near:10},damp:{min:20,near:10},brake:{min:4,near:2},target:{min:0.02,near:0.01}};
+// Why each suggested mode is better, the line's last words (docs/HINTS.md quotes them).
+const SUGGEST_WHY={
+  opposite:'leans against the weight on its own, on any car',
+  same:'the bias is undoing what OPPOSITE adds',
+  cancel:'undoes the springs on its own, and keeps up when they change',
+  sync:'follows the spring ratio',
+  neutral:'follows weight and springs',
+  brakeGrip:'follows braking load and grip',
+  natural:"follows the car's natural balance",
+  range:"follows the build's RANGE band",
+  grip:"follows the car's grip balance",
+  phase:'balances entry, mid and exit as the car changes',
+};
+const suggestFits=(user,cand,{min,near})=>
+  Math.abs(user)>=min&&Math.abs(cand)<=near+1e-9&&Math.abs(cand)<=Math.abs(user)/2+1e-9;
+// x in [lo,hi] where the monotone f(x) = y, by bisection; null when y is outside f's reach.
+const bisectFor=(f,y,lo,hi,n=24)=>{
+  let a=lo,b=hi,fa=f(a)-y;
+  const fb=f(b)-y;
+  if(Math.abs(fa)<1e-12)return a;
+  if(Math.abs(fb)<1e-12)return b;
+  if(fa*fb>0)return null;
+  for(let i=0;i<n;i++){
+    const m=(a+b)/2,fm=f(m)-y;
+    if(Math.abs(fm)<1e-12)return m;
+    if(fa*fm>0){a=m;fa=fm;}else b=m;
+  }
+  return(a+b)/2;
+};
+// A suggestion's patch at bias b: held to the printed tune at the fewest decimals any value holds it
+// at (switchSeed's rule), else b where b itself lands, with `moves` counting the printed values that
+// change. ctx is switchSeed's, its phaseIn the live one (null unless PHASE is the Balance Target).
+const suggestSeed=(ctx,b,mk,minDp=0)=>{
+  const print=printSeeded(ctx,mk),now=printedTuneKey(ctx.ch,ctx.tune,ctx.fe.gameMode??DEF_FE.gameMode,ctx.su);
+  const held=holdSeed(b,c=>print(c)===now,minDp);
+  if(held!=null)return{at:held,patch:mk(held),moves:0};
+  const exact=print(b),at=holdSeed(b,c=>print(c)===exact,minDp)??b;
+  const a=now.split('|'),e=exact.split('|');
+  return{at,patch:mk(at),moves:a.filter((v,i)=>v!==e[i]).length};
+};
+const solvedOf=(ctx,nfe)=>{
+  const{ch,buildType,phaseIn}=ctx,gm=nfe.gameMode??DEF_FE.gameMode;
+  return solveTune(ch,resolveFeEffective(ch,nfe,buildType,phaseIn),gm,buildType,phaseIn).tune;
+};
+// ARB Bias (and Beginner's Balance). The output is the bar split's rear fraction before click
+// rounding (tune.arbSplitRF), the quantity the bias moves. About 25 solves a candidate. Not offered
+// while the bars have almost no budget (the split then moves nothing) or under MAN.
+const arbSuggestion=(ctx,tier)=>{
+  const{fe,physics:ph,tune}=ctx,u=fe.arbBias??0,m=fe.arbBalMode??'weight',lim=SUGGEST_LIM.arb;
+  if(Math.abs(u)<lim.min||(fe.arbMode??'auto')==='man'||!['weight','chassis'].includes(m))return null;
+  if(!((tune.arbBudget??0)>0.02*((tune.rsSpF??0)+(tune.rsSpR??0))))return null;
+  const opp=!!fe.arbSplitOpposite,beg=tier==='beginner',r=ph.frontHz>0?ph.rearHz/ph.frontHz:1;
+  const cands=[
+    {key:opp?'same':'opposite',label:opp?(beg?'KEEP MY CAR':'SAME'):(beg?'COUNTER MY CAR':'OPPOSITE'),
+     why:SUGGEST_WHY[opp?'same':'opposite'],
+     base:{arbSplitOpposite:!opp}},
+    // CANCEL only for a bias working against springs well off ×1: SAME −50 lands near CANCEL's
+    // centre on most cars at an ordinary ratio, a coincidence with no reason to switch.
+    ...(!beg&&m==='weight'&&Math.max(r,1/r)>=1.25&&(r-1)*u<0?[{key:'cancel',label:'NEUTRAL · CANCEL',
+     why:SUGGEST_WHY.cancel,base:{arbBalMode:'neutral',arbNeutralEqual:false}}]:[]),
+  ];
+  const y=tune.arbSplitRF;
+  for(const c of cands){
+    const f=b=>solvedOf(ctx,{...fe,...c.base,arbBias:b}).arbSplitRF;
+    const b=bisectFor(f,y,-50,50);
+    if(b==null||!suggestFits(u,b,lim))continue;
+    return{setting:'arb',user:u,mode:`${m}|${opp}`,group:'fe',key:c.key,label:c.label,why:c.why,
+      ...suggestSeed(ctx,b,v=>({...c.base,arbBias:v}))};
+  }
+  return null;
+};
+// Damping Bias (stroke 'reb') and Bump Bias ('bump'), from STANDARD only. The output is the
+// rear/front ζ ratio splitDampZetas gives, closed-form, on the Hz and corner masses the solve uses;
+// every mode holds the same anchor axle, so a matched ratio is the same pair of dampers. The bias is
+// in its stored sign (+ = FRONT); `at` is negated to read as the slider does.
+const DAMP_SUGGEST=[['sync','TIME SYNC'],['neutral','EQUAL FORCE']];
+const dampSuggestion=(ctx,stroke)=>{
+  const{ch,fe,physics:ph}=ctx,lim=SUGGEST_LIM.damp,bump=stroke==='bump';
+  const mode=bump?ownBumpBalMode(fe.bumpBalMode,fe.dampingMode,hasRideHeights(ch))
+    :(['standard','sync','hybrid','neutral'].includes(fe.dampBalMode)?fe.dampBalMode:'standard');
+  const u=(bump?fe.bumpDampingBias:fe.dampingBias)??0;
+  if(mode!=='standard'||Math.abs(u)<lim.min)return null;
+  const mc=cornerMasses(ch),ratio=(k,b)=>{
+    const z=splitDampZetas(k,ph.rideRef,mc.front,ph.frontHz,mc.rear,ph.rearHz,ph.baseZeta,b);
+    return z.zF>0?z.zR/z.zF:1;
+  };
+  const y=ratio('standard',u),mk=k=>bump?v=>({bumpBalMode:k,bumpDampingBias:v}):v=>({dampBalMode:k,dampingBias:v});
+  for(const[k,label]of DAMP_SUGGEST){
+    const b=bisectFor(v=>ratio(k,v),y,-50,50);
+    if(b==null||!suggestFits(u,b,lim))continue;
+    const s=suggestSeed(ctx,b,mk(k));
+    return{setting:bump?'bump':'damp',user:u,mode,group:'fe',key:k,label,why:SUGGEST_WHY[k],...s,at:-s.at||0};
+  }
+  return null;
+};
+// Brake Bias (PRO): REC plus a shift landing near GRIP. The bias is a whole %, so GRIP's shift is
+// exact: grip − bias, the printed tune never moves (brakes are not in printedTuneKey).
+const brakeSuggestion=({centre,stock,rec,grip,bias,shift})=>{
+  const lim=SUGGEST_LIM.brake;
+  if(stock||centre!=='rec'||bias==null)return null;
+  const at=grip-bias;
+  if(!suggestFits(shift,at,lim)||rec===grip)return null;
+  return{setting:'brake',user:shift,mode:centre,group:'dr',key:'grip',label:'GRIP',
+    why:SUGGEST_WHY.brakeGrip,at,patch:{brakeCentre:'grip',brakeBiasShift:at},moves:0};
+};
+// Balance Target (PRO, while a solve aims at it): a NATURAL or RANGE offset landing near another
+// anchored mode's anchor. T is the target in use, anchors maps each mode to its anchor at the
+// tune's roll stiffness (PHASE's is null when there is none); the new offset is T − anchor.
+// phaseIn is App's whole one: a switch to PHASE solves with it, as PHASE itself does.
+const TARGET_SUGGEST=[['natural','NATURAL'],['range','RANGE'],['grip','GRIP'],['phase','PHASE']];
+const targetSuggestion=(ctx,T,anchors,phaseIn)=>{
+  const{fe}=ctx,m=balTargetModeOf(fe),lim=SUGGEST_LIM.target;
+  if(m!=='natural'&&m!=='range')return null;
+  const u=m==='natural'?(fe.arbBalTarget??0):(fe.arbBalDelta??0);
+  if(Math.abs(u)<lim.min)return null;
+  for(const[k,label]of TARGET_SUGGEST){
+    if(k===m||anchors[k]==null)continue;
+    const o=T-anchors[k];
+    if(!suggestFits(u,o,lim))continue;
+    const mk=k==='natural'?v=>({arbBalTargetMode:'natural',arbBalTarget:v}):v=>({arbBalTargetMode:k,arbBalDelta:v});
+    return{setting:'target',user:u,mode:m,group:'fe',key:k,label,why:SUGGEST_WHY[k],
+      ...suggestSeed(k==='phase'?{...ctx,phaseIn}:ctx,o,mk,3)};
+  }
+  return null;
+};
 // A typical inboard drop link (arm ÷ track). While an axle's ARB Motion Ratio is still 1.0 the
 // BeamNG Anti-Roll row prints its rate at this ratio too, as a ≈ figure beside the at-the-wheel
 // one. Display only, like the ratio itself: it is not a default (DEF_CH stays 1.0, so saves and
@@ -7457,6 +7595,24 @@ const OptionSeg=({children,label=null,style=null,guide=null,guidePick=null})=>{
     {note&&<div data-mode-note={gKey} style={{fontSize:10,color:T_MUTED,lineHeight:1.5,marginTop:4,marginBottom:G?0:style?.marginBottom??0}}>{note}</div>}
     {G&&<ModeCompare gKey={G} offered={offered} picked={gPick} mb={style?.marginBottom??0}/>}
   </>);
+};
+// A mode suggestion under a bias slider (App's suggestLine; the finders sit beside switchSeed): one
+// faint line in the hint colour, no icon, no amber. USE switches the mode at the bias that keeps
+// the printed tune (one ↩ undoes it); `moves` says how many printed values change when no bias
+// keeps it. MODE NOTES hides it, as it hides the intent lines.
+const ModeSuggest=({s,onUse,onHide})=>{
+  const L=React.useContext(LayoutCtx);
+  if(!s||L.modeNotes===false)return null;
+  const fmt=v=>s.setting==='target'?`${v>=0?'+':'−'}${Math.abs(v).toFixed(3)}`:`${v>0?'+':v<0?'−':''}${+Math.abs(v).toFixed(1)}`;
+  const btn={background:'none',border:'none',padding:'0 2px',cursor:'pointer',fontSize:10,fontFamily:'inherit'};
+  return(
+    <div data-mode-suggest={s.setting} style={{fontSize:10,color:T_FAINT,lineHeight:1.5,margin:'-4px 0 8px'}}>
+      ≈ {s.label} at {fmt(s.at)} · {s.why}{s.moves>0?` · ${s.moves} printed value${s.moves>1?'s':''} would move`:''} ·{' '}
+      <button type="button" data-suggest-use style={{...btn,color:'#60a5fa',letterSpacing:1}} onClick={onUse}
+        title={`Switch to ${s.label} at ${fmt(s.at)}. One ↩ undoes it.`}>USE</button>
+      <button type="button" data-suggest-hide aria-label="Hide this suggestion" style={{...btn,color:T_FAINT}} onClick={onHide}>✕</button>
+    </div>
+  );
 };
 // A labelled selector: the label (and ⓘ) on its own line, the OptionSeg under it.
 const Toggle=({label,value,onChange,options,hint,hintTerm=null,guide=null})=>(
@@ -14170,6 +14326,45 @@ function App(){
   // Display space: the NAT that targets, the Balance Guide, the MECH BALANCE strip and the VISUALS
   // roll-split ticks and ghost rings are all measured against.
   const natMechBalance=natDisplayOf(ch,fe.gameMode);
+  // ── Mode suggestions: the lines under the bias sliders (the finders sit beside switchSeed) ──
+  // Worked out 300 ms after the last change, so never while a slider is moving: the ARB finder runs
+  // about 25 solves a candidate. Each result carries the state it was found on and shows only while
+  // that is still the state, so USE can't apply one found on an older tune. ✕ hides one until its
+  // bias moves by its `near` or its mode changes; session only, nothing stored.
+  const[suggest,setSuggest]=useState(null);
+  const[suggestHidden,setSuggestHidden]=useState({});
+  useEffect(()=>{
+    const id=setTimeout(()=>{
+      const ctx={ch,fe,buildType:dr.buildType,phaseIn:phaseInLive,su:mSpring,physics,tune};
+      const pro=uiMode==='pro',out={};
+      try{
+        out.arb=arbSuggestion(ctx,uiMode);
+        if(uiMode!=='beginner'){out.damp=dampSuggestion(ctx,'reb');out.bump=dampSuggestion(ctx,'bump');}
+        if(pro)out.brake=brakeSuggestion({centre:brakeEntry?'entry':brakeGrip?'grip':'rec',stock:brakesStock,
+          rec:recBrakeBias,grip:gripBrakeBias,bias:brakeBias,shift:dr.brakeBiasShift??0});
+        if(pro&&hasBalTargetSolve(fe))out.target=targetSuggestion(ctx,feEffective.arbBalTarget,
+          {natural:natMechBalance,range:(balanceBand.lo+balanceBand.hi)/2,grip:gripNeutral,phase:phaseNeutral},phaseIn);
+      }catch(e){/* a suggestion is optional: a finder that throws offers nothing */}
+      setSuggest({fe,dr,ch,uiMode,...out});
+      // A hidden one comes back once its bias has moved by `near`, or its mode has changed.
+      setSuggestHidden(h=>{
+        const keep={};
+        for(const[k,v]of Object.entries(h)){
+          const s=out[k],near=SUGGEST_LIM[k==='bump'?'damp':k].near;
+          if(s&&s.mode===v.mode&&Math.abs(s.user-v.user)<near)keep[k]=v;
+        }
+        return Object.keys(keep).length===Object.keys(h).length?h:keep;
+      });
+    },300);
+    return()=>clearTimeout(id);
+  },[ch,fe,dr,uiMode]); // eslint-disable-line
+  const suggestLine=k=>{
+    const s=suggest?.[k];
+    if(!s||suggest.fe!==fe||suggest.dr!==dr||suggest.ch!==ch||suggest.uiMode!==uiMode||suggestHidden[k])return null;
+    return<ModeSuggest s={s}
+      onUse={()=>commit(`use ${s.label}`,()=>s.group==='dr'?setDr(p=>({...p,...s.patch})):setFe(p=>({...p,...s.patch})))}
+      onHide={()=>setSuggestHidden(h=>({...h,[k]:{user:s.user,mode:s.mode}}))}/>;
+  };
   // Gap-dependent chassis recommendations — use natMechBalance so measured mode takes effect here too
   const _sgap=chassisAnalysis.targetBal-natMechBalance;
   const gap=Math.abs(_sgap);
@@ -15674,6 +15869,7 @@ function App(){
                   ?'Bars at minimum: springs carry Balance.'
                   :opp?'The bars lean against the heavy end, so the car turns more like a balanced one.'
                   :'The bars follow the weight split, so the car keeps its own character.'}</div>
+                {suggestLine('arb')}
                 </div>
                 <div id="zone-character" style={dim('character')}>
                 <FeelSlider label="Damping" value={dampVal}
@@ -16121,6 +16317,7 @@ function App(){
                       min={roundBalStep(BAL_TARGET_MIN-natMechBalance)} max={roundBalStep(BAL_TARGET_MAX-natMechBalance)} step={BAL_TARGET_STEP} unit="from NAT"
                       refs={[{value:0,label:'NAT'}]} typical={_typ(natMechBalance)}
                       hint="Offset from natural balance: 0 = natural, positive = more rear bias (oversteer), negative = more front (understeer). The TYPICAL bracket is the BALANCE GUIDE's RANGE for this build." hintTerm="mech-balance-target"/>
+                    {suggestLine('target')}
                     {/* NATURAL names the anchor, not the target, so spell out the sum. A fresh
                         build stores no offset (arbBalTarget null), which aims at natural itself;
                         'default' says so rather than suggest someone set a 0. */}
@@ -16142,7 +16339,7 @@ function App(){
                         ?"Offset from the middle of the RANGE band: 0 = middle, positive = more rear bias (oversteer), negative = more front (understeer)."
                         :_m==='phase'
                         ?"Offset from PHASE TARGET: 0 spreads entry, mid-corner and exit evenly about neutral, positive = more rear bias (oversteer), negative = more front (understeer)."
-                        :"Offset from GRIP TARGET: 0 cancels the chassis's grip tendency, positive = more rear bias (oversteer), negative = more front (understeer)."} hintTerm="balance-offset"/></Hide>
+                        :"Offset from GRIP TARGET: 0 cancels the chassis's grip tendency, positive = more rear bias (oversteer), negative = more front (understeer)."} hintTerm="balance-offset"/>{suggestLine('target')}</Hide>
                     {_m==='phase'&&<Hide id="balance.exitLoad"><Field label="EXIT Load" value={phaseInOf(ch,fe).exitG} onChange={v=>pFe('phaseExitG')(Math.max(PHASE_EXIT_G_MIN,Math.min(PHASE_EXIT_G_MAX,+(+v).toFixed(2))))}
                       min={PHASE_EXIT_G_MIN} max={PHASE_EXIT_G_MAX} step={PHASE_EXIT_G_STEP} unit="g"
                       hint="How hard you drive out of a corner, in g. PHASE balances EXIT at this load against ENTRY's 0.3 g of braking: more load makes the drivetrain's push or rotation larger, so the target moves further to offset it." hintTerm="target-phase"/></Hide>}
@@ -16725,7 +16922,7 @@ function App(){
                     ?"Moves the ARB split off the car's calibrated natural balance, which centre matches. FRONT HEAVY = stiffer front bar (more understeer). REAR HEAVY = stiffer rear bar (more oversteer)."
                     :"Moves the ARB split off the car's weight balance, which centre matches. FRONT HEAVY = stiffer front bar (more understeer). REAR HEAVY = stiffer rear bar (more oversteer)."}
                   // BeamNG floors both bars at 0 N/m, and a split of nothing is not a split.
-                  readout={physMode&&tune.arbF<=0&&tune.arbR<=0?'NO BARS':`F ${100-splitPct}% / R ${splitPct}%`} hintTerm="arb-bias"/></Hide>
+                  readout={physMode&&tune.arbF<=0&&tune.arbR<=0?'NO BARS':`F ${100-splitPct}% / R ${splitPct}%`} hintTerm="arb-bias"/>{suggestLine('arb')}</Hide>
               </>);
             })()}
           </Sec></div>
@@ -17072,7 +17269,7 @@ function App(){
                   onChange={v=>pFe('dampingBias')(-v)} min={-50} max={50} step={1}
                   leftLabel="FRONT" rightLabel="REAR"
                   refs={[{value:0,label:BIAS_CENTRE_LABEL[dampBalMode]??'EQUAL ζ'}]} typical={typicalBand('dampBias')}
-                  hint={hint} hintTerm="damping-bias"/></Hide>
+                  hint={hint} hintTerm="damping-bias"/>{suggestLine('damp')}</Hide>
               );
             })()}
             {/* BUMP MODE: how the bump anchor is set. Below Damping Balance Mode so the rebound
@@ -17221,7 +17418,7 @@ function App(){
                   onChange={v=>pFe('bumpDampingBias')(-v)} min={-50} max={50} step={1}
                   leftLabel="FRONT" rightLabel="REAR"
                   refs={[{value:0,label:BIAS_CENTRE_LABEL[bumpBalMode]??'EQUAL ζ'}]} typical={typicalBand('dampBias')}
-                  hint={hint} hintTerm="bump-balance"/></Hide>
+                  hint={hint} hintTerm="bump-balance"/>{suggestLine('bump')}</Hide>
               );
             })()}
             {(()=>{
@@ -17404,7 +17601,7 @@ function App(){
               hint={brakeGrip
                 ?`Shifts the GRIP brake bias (${gripBrakeBias}% front). LOOSE moves it rearward for more rotation on the brakes; STABLE forward for a steadier entry. Stays within 40-68%.`
                 :`Shifts the recommended brake bias (${recBrakeBias}% front). LOOSE moves it rearward for more rotation on the brakes; STABLE forward for a steadier entry. Stays within 40-68%.`}
-              readout={`${brakeBias}% F`} hintTerm="brake-balance"/>}</Hide>}
+              readout={`${brakeBias}% F`} hintTerm="brake-balance"/>}{suggestLine('brake')}</Hide>}
           </Sec></div>}
           </>,
           drivetrain:<>

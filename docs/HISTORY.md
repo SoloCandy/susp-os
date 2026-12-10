@@ -11,6 +11,23 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — mode suggestions under the bias sliders
+
+A bias pushed far one way is often doing by hand what another mode does by itself: SAME +50 on a
+60%-front car gives the bar split OPPOSITE gives at 0, and OPPOSITE carries it to the next car. A
+faint line under the bias slider now names the mode, with USE, which switches at the bias that
+keeps the printed tune, in one undo step. ARB Bias (and Beginner's Balance), Damping Bias, Bump
+Bias, Brake Bias and the Balance Target's offset have one. It shows only when the numbers match
+closely (the new mode within ±10 and at most half the bias, which is at least ±20), the pair is
+one with a reason to switch, and the tier has the mode.
+
+A generic "far from centre" nudge was considered first and dropped: it would fire on every bias
+past a threshold, whether or not any mode did that job better.
+
+The trap: SAME −50 lands near NEUTRAL · CANCEL's centre on most cars at an ordinary spring ratio.
+The numbers match, but there is no reason behind it, so CANCEL is offered only when the springs are
+well off ×1 (×1.25 or more, or ×0.8 or less) and the bias works against them.
+
 ## Changed — Beginner's panel: three groups, four FEEL sliders, ★ marks and USE ALL
 
 Beginner is now three numbered groups: 1 · YOUR CAR (Layout, Weight, Front Weight Bias), 2 · WHAT

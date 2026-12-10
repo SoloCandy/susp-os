@@ -130,6 +130,14 @@ the active region, then other points, then other regions. Labels are also pulled
 inside the track's ends. The slider's screen-reader value reads the number with its unit, plus the region or reference point it is on
 (`0.80 s, SPORT`), and, where the slider has a TYPICAL bracket, `inside typical` or `outside typical`.
 
+**Mode suggestions.** Under ARB Bias (and BEG's Balance), Damping Bias, Bump Bias, Brake Bias and
+the Balance Target's offset, a faint line names another mode when the bias is doing by hand what
+that mode does by itself: the mode gives the same output with its own bias within ±10 and at most
+half the user's, who is at least ±20 out (±4 / ±2 on Brake Bias, 0.02 / 0.01 on the Balance
+Target). USE switches to it at the bias that keeps the printed tune. The pairs, the wording and
+the rules are in [HINTS.md](HINTS.md#mode-suggestions-beg--int--pro). A suggestion never changes
+what a slider or its mode buttons do.
+
 ## Typical bands per build
 
 Most input sliders draw a thin bracket under their labels, `TYPICAL · TRACK`, marking where the

@@ -1279,6 +1279,7 @@ const HINT_SRC = (() => {
     ['const arbCaveat=', ';'], ['const alignPrefix=', ';'],                     // BeamNG suspension/alignment
     ['detail:', ','],                                                           // FIT? badge details
     ['const DAMP_BAL_INTENT=', ';'], ['const MODE_INTENT=', ';'], ['const SPRING_SHARE_INTENT=', ';'],               // mode intent lines (OptionSeg)
+    ['const SUGGEST_WHY=', ';'],                                                // mode suggestions (ModeSuggest)
   ];
   for (const [a, stop] of ANCHORS) {
     let n = 0;
