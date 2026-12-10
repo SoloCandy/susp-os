@@ -245,12 +245,12 @@ console.log('\n── the mirroring ──');
 t('Field prints its ends swapped under flip', () =>
   /leftLabel=\{fieldEnd\(flip\?max:min,step,unit\)\} rightLabel=\{fieldEnd\(flip\?min:max,step,unit\)\}/.test(src)
   || 'Field no longer swaps fieldEnd(min) / fieldEnd(max) under flip');
-t('SliderTrack draws the range input at min + max − value under flip, and maps it back', () => {
+t('SliderTrack draws the range input at min + max − value under flip (1 − t on a scaled track), and maps both back', () => {
   const i = src.indexOf('const SliderTrack=('), j = src.indexOf('\n};', i);
   const body = src.slice(i, j);
   const ok = /const mir=v=>flip\?parseFloat\(\(min\+max-v\)\.toFixed\(6\)\):v;/.test(body)
     && body.includes('value={scaled?t:mir(value)}')
-    && body.includes('onChange(scaled?scale.fromT(v):mir(v))')
+    && body.includes('onChange(scaled?scale.fromT(flip?1-v:v):mir(v))')
     && /const toT=flip\?v=>1-toT0\(v\):toT0;/.test(body);
   return ok || 'SliderTrack flip mapping changed';
 });

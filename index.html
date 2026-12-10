@@ -6733,7 +6733,8 @@ const SliderTrack=({value,min,max,step,onChange,scale=null,locked=false,bands=nu
                     leftLabel,rightLabel,label,valueText,flip=false,typical=null})=>{
   const toT0=v=>Math.max(0,Math.min(1,scale?scale.toT(v):(v-min)/(max-min)));
   const toT=flip?v=>1-toT0(v):toT0;
-  // The range input's own value, and back: mirrored about the middle of min..max under flip.
+  // The range input's own value, and back: mirrored about the middle of min..max under flip. A
+  // scaled track's input runs 0..1 on t, which toT already mirrors, so onChange un-mirrors it.
   const mir=v=>flip?parseFloat((min+max-v).toFixed(6)):v;
   const t=toT(value);
   const bg=`linear-gradient(to right,${SLI_FILL} ${t*100}%,#1e293b ${t*100}%)`;
@@ -6786,7 +6787,7 @@ const SliderTrack=({value,min,max,step,onChange,scale=null,locked=false,bands=nu
       <input type="range" className="sli" min={scaled?0:min} max={scaled?1:max} step={scaled?0.0001:step}
         value={scaled?t:mir(value)} aria-label={label} aria-valuetext={words||undefined} disabled={locked}
         style={{background:bg,cursor:locked?'not-allowed':'pointer',pointerEvents:locked?'none':'auto'}}
-        onChange={e=>{if(locked)return;const v=parseFloat(e.target.value);onChange(scaled?scale.fromT(v):mir(v));}}/>
+        onChange={e=>{if(locked)return;const v=parseFloat(e.target.value);onChange(scaled?scale.fromT(flip?1-v:v):mir(v));}}/>
       {/* Region underline, then edge and ref ticks. Labels sit in the row below, clear of the
           thumb's path: on the track they hid under the thumb exactly where it rests. */}
       {zs.length>1&&zs[act]&&(()=>{
