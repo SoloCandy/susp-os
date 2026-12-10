@@ -3686,12 +3686,91 @@ const WEIGHT_BIAS_TYPICAL={FWD:[55,70],RWD:[38,55],AWD:[45,58]};
 const zoneAround=(lo,hi,label,col=C_TAG)=>[[-Infinity,lo,col,null],[lo,hi,col,label],[hi,Infinity,col,null]];
 // SliderTrack markers for a typical range r=[lo,hi] (DIFF_TYPE_RANGES): a TYPICAL zone, or a
 // point where the range is one value (Front Decel's [0,0]), which can't be a region. null r: none.
-// Bump Ratio (% of rebound): the 40–65% its hint and glossary call typical. Replaced UNDER below 30
-// and FIRM from 65, whose 30% edge matched no stated range and whose UNDER read as understeer.
-const BUMP_RATIO_ZONES=zoneAround(40,65,'TYPICAL 40–65%');
 const typicalMarks=(r,unit='%')=>!r?{}:r[0]===r[1]
   ?{refs:[{value:r[0],label:`TYPICAL ${r[0]}${unit}`}]}
   :{bands:zoneAround(r[0],r[1],`TYPICAL ${r[0]}–${r[1]}${unit}`)};
+// ── Typical bands per build ──
+// BUILD_TYPICAL[slider][build] = [lo, hi]: the range a slider usually sits in for that build
+// type, drawn as a thin TYPICAL bracket under the slider (SliderTrack's `typical`). Guidance
+// only: nothing clamps to it, nothing stores it, no share code carries it. null = no band for
+// that build ("—" in the design table); {FWD, RWD, AWD} = a band per layout. Every band is in
+// the slider's own units as drawn (positive = right), except `autoOffset`, which is in its
+// stored sign. `src` says where each row's numbers come from: C anchored on values in the code
+// (presets, DNA archetype seeds, defaults, code tables), D worked out from code values, E an
+// estimate to check in game (each listed in docs/KNOWN_ISSUES.md), R from published damper
+// research. The design, with its sources, is
+// docs/superpowers/specs/2026-12-09-tune-input-guidance-design.md; docs/SLIDERS.md has the
+// per-slider gating. RACE's column comes with the RACE build. tests-typical.js checks every
+// build is covered, lo < hi, and every band inside its slider's range.
+const BUILD_TYPICAL={
+  // Ride / Rear / Avg Stiffness (and BEG's Ride Stiffness), Hz. Hidden in BeamNG (TYPICAL_HZ_KEYS).
+  hz:          {src:'C presets 2.20 / 2.50 / 1.80 / 1.55 / 0.90, widths E; DRAG E',
+                street:[1.6,2.3],track:[2.2,2.8],drift:[1.8,2.6],rally:[1.3,1.9],offroad:[0.8,1.3],drag:[1.4,2.2]},
+  // Rear / Front Multiplier, F/R Ratio: rear Hz over front Hz.
+  hzMult:      {src:'C presets 1.15 / 1.05 / 1.30 / 1.05 / 1.00, DNA 0.96–1.225; DRAG E',
+                street:[1.05,1.20],track:[0.98,1.12],drift:[1.15,1.35],rally:[0.98,1.10],offroad:[0.95,1.08],drag:[0.85,1.00]},
+  // ARB Bias under WEIGHT and CHASSIS only, and BEG's Balance (which is WEIGHT's ARB Bias).
+  arbBias:     {src:'D order from BALANCE_BAND_MARGINS (OFFROAD < RALLY < STREET < TRACK < DRIFT), numbers E',
+                street:[-20,0],track:[-10,10],drift:[10,40],rally:[-25,-5],offroad:[-30,-10],drag:null},
+  arbShare:    {src:'C default 15, RALLY 8, X COUNTRY 5, DNA 4.5–12.5; E',
+                street:[10,20],track:[10,25],drift:[10,25],rally:[5,12],offroad:[0,8],drag:null},
+  // Target Roll Angle has no slider: its band goes in its hint.
+  arbRoll:     {src:'C default 1.8, TRACK 1.5, MOTORSPT 0.8; E',
+                street:[1.5,2.5],track:[1.2,2.0],drift:[1.0,2.0],rally:[2.0,3.5],offroad:[3.0,5.0],drag:null},
+  autoOffset:  {src:'E (default 0); stored sign',
+                street:[-10,10],track:[-20,0],drift:[-20,10],rally:[0,30],offroad:[20,50],drag:null},
+  arbBasic:    {src:'E (default 50)',
+                street:[30,55],track:[40,65],drift:[40,70],rally:[15,40],offroad:[5,25],drag:null},
+  arbWheel:    {src:'C docs/SLIDERS.md: default 10, gravel 5–10, tarmac up to 30; E',
+                street:[8,15],track:[12,25],drift:[10,25],rally:[5,10],offroad:[2,8],drag:null},
+  reboundZeta: {src:'R; C presets 30.3 / 36.6 / 60 / 58 / 40.7, DNA 39–57.5',
+                street:[30,60],track:[40,60],drift:[50,70],rally:[45,65],offroad:[30,50],drag:[30,60]},
+  settleTarget:{src:'C authored targets 0.55 / 0.40 / 1.00; E',
+                street:[0.50,0.90],track:[0.35,0.60],drift:[0.35,0.60],rally:[0.50,0.80],offroad:[0.80,1.30],drag:[0.40,0.80]},
+  bumpRatio:   {src:'C presets 52 / 58 / 40 / 38 / 38, DNA 39–63; DRAG E',
+                street:[45,60],track:[50,65],drift:[38,50],rally:[35,48],offroad:[30,45],drag:[40,60]},
+  // Bump ζ under INDEPENDENT.
+  bumpZeta:    {src:'D rebound band × bump ratio band, rounded inward',
+                street:[15,30],track:[20,38],drift:[20,35],rally:[16,30],offroad:[10,22],drag:[15,30]},
+  // Damping Bias as drawn (+ = REAR); Bump Bias takes the same band.
+  dampBias:    {src:'C presets 0 / −5 / −18 / +5 / −5, DNA −10..+10; DRAG R',
+                street:[-10,5],track:[-10,5],drift:[-20,10],rally:[0,10],offroad:[-10,5],drag:[10,30]},
+  // Drop under LANDING.
+  landingPct:  {src:'E (default 75)',
+                street:null,track:null,drift:null,rally:[60,150],offroad:[120,400],drag:null},
+  // Front / Rear / Avg Bottom-Out g. Hidden in BeamNG (TYPICAL_HZ_KEYS).
+  bottomG:     {src:'D preset Hz with assumed ride heights, low confidence',
+                street:[2.3,3.0],track:[2.8,3.6],drift:[2.5,3.5],rally:[2.3,3.2],offroad:[1.8,2.8],drag:null},
+  // Brake Bias shift: the centre (REC or GRIP) already includes the build's offset.
+  brakeShift:  {src:'E',
+                street:[-3,2],track:[-2,3],drift:[0,5],rally:[-2,4],offroad:[-3,2],drag:null},
+  // Decel, under the GRIP Centre.
+  brakeDecel:  {src:'E (default 1.0)',
+                street:[0.9,1.2],track:[0.9,1.2],drift:[0.6,1.0],rally:[0.5,0.8],offroad:[0.4,0.7],drag:null},
+  // Entry vs MID, under the ENTRY Centre.
+  brakeEntry:  {src:'E',
+                street:[-2,0],track:[-1,1],drift:[1,4],rally:[0,2],offroad:[-2,0],drag:null},
+  // The diff EXIT slider as drawn (right = LOOSE on every layout).
+  diffExit:    {src:'C presets −10 / +5 / +22 / −5 / 0, DNA −5..+20; E',
+                street:[-15,0],track:[0,10],drift:{FWD:[10,30],AWD:[10,30],RWD:null},rally:[-10,5],offroad:[-10,5],drag:[-20,0]},
+  // The diff ENTRY slider as drawn (right = LOOSE).
+  diffEntry:   {src:'C presets −10 / 0 / +18 / +15 / 0, DNA −5..+15',
+                street:[-15,0],track:[-5,5],drift:[10,25],rally:[5,20],offroad:[-5,10],drag:null},
+  // AWD's FRONT AXLE Exit as drawn (right = NEUTRAL).
+  diffFrontExit:{src:'E',
+                street:[-10,0],track:[-5,5],drift:[0,15],rally:[-5,10],offroad:[-10,0],drag:null},
+  // Exit vs MID, under SOLVE EXIT.
+  diffExitTarget:{src:'E',
+                street:[-2,0],track:[-1,1],drift:[2,6],rally:[0,3],offroad:[-2,1],drag:null},
+};
+// The bands built on spring frequency. BeamNG's springs are real rates, not Forza's Hz
+// calibration, so these stay hidden there until there is BeamNG data to set them from.
+const TYPICAL_HZ_KEYS=['hz','bottomG'];
+// A slider's band for a build (and layout, for a per-layout row): [lo, hi], or null for none.
+const typicalOf=(key,build,layout)=>{
+  const b=BUILD_TYPICAL[key]?.[build??'street'];
+  return b==null?null:Array.isArray(b)?b:b[layout??'RWD']??null;
+};
 // ── Vehicle DNA ─────────────────────────────────────────────────────────────
 // A chassis-portable handling personality: axis TARGETS, compiled into ordinary fe/dr fields in
 // PRO's target modes, never a change to feelToPhysics/computeTune. Pure functions only: App's DNA
@@ -6097,7 +6176,7 @@ const CopyFrontBtn=({onClick,title,text='= FRONT'})=>(
 // The box is NumBox, as on every FeelSlider: an unedited box commits nothing on blur, Escape
 // puts the value back, and a typed value is clamped and trimmed to 6 dp. (Field once had its own input,
 // which committed on every blur and ignored Escape.) `bands` / `refs` are SliderTrack's markers.
-const Field=({label,value,onChange,min,max,step=0.01,unit='',hint=null,logScale=false,logMid=null,noSlider=false,stacked=false,hintTerm=null,onCopyFront=null,copyTitle=null,bands=null,refs=null,allowBlank=false,placeholder})=>{
+const Field=({label,value,onChange,min,max,step=0.01,unit='',hint=null,logScale=false,logMid=null,noSlider=false,stacked=false,hintTerm=null,onCopyFront=null,copyTitle=null,bands=null,refs=null,typical=null,allowBlank=false,placeholder})=>{
   const mid=logMid??Math.sqrt(min*max);
   const clamp=v=>Math.max(min,Math.min(max,v));
   const scale=logScale?{
@@ -6151,7 +6230,7 @@ const Field=({label,value,onChange,min,max,step=0.01,unit='',hint=null,logScale=
         </span>
       </div>
       {!noSlider&&<SliderTrack value={value} min={min} max={max} step={step} onChange={onChange} scale={scale}
-        bands={bands} refs={refs} leftLabel={fieldEnd(min,step,unit)} rightLabel={fieldEnd(max,step,unit)}
+        bands={bands} refs={refs} typical={typical} leftLabel={fieldEnd(min,step,unit)} rightLabel={fieldEnd(max,step,unit)}
         label={strLabel} valueText={Number.isFinite(value)?fieldEnd(value,logScale?1:step,unit):undefined}/>}
     </div>
   );
@@ -6387,12 +6466,16 @@ const SliderEnds=({left,right})=>(left==null&&right==null)?null:(
 // Labels that would overlap are thinned by priority after layout, and pulled inside the track's
 // ends; see the layout effect. Lowest wins: a ref the value sits on (-1: more specific than the
 // region around it — Rebound ζ's default sits on BUTTERWORTH), the active region (0), refs
-// (`prio`, default 1; NAT on Mech Balance Target passes 3, below the RANGE band its value is
-// printed beside), the other regions (2).
+// (`prio`, default 1), the other regions (2). The TYPICAL bracket's label has a row of its own.
 // `valueText` is the value as words for aria-valuetext; the active region's label is added.
+//   typical — {lo, hi, label}: the build's TYPICAL band (BUILD_TYPICAL, via App's typicalBand),
+//           a thin bracket in a row of its own under the labels, quieter than the zones and
+//           separate from them: a zone grades the value, the bracket says where this build
+//           usually sits. Clipped to min..max; nothing drawn when the clip leaves it empty.
+//           aria-valuetext adds "inside typical" or "outside typical". Guidance only.
 const SLI_EDGE='#94a3b8',SLI_REF='#e2e8f0',SLI_LBL_ON='#e2e8f0',SLI_LBL_OFF=T_FAINT;
 const SliderTrack=({value,min,max,step,onChange,scale=null,locked=false,bands=null,refs=null,
-                    leftLabel,rightLabel,label,valueText})=>{
+                    leftLabel,rightLabel,label,valueText,typical=null})=>{
   const toT=v=>Math.max(0,Math.min(1,scale?scale.toT(v):(v-min)/(max-min)));
   const t=toT(value);
   const bg=`linear-gradient(to right,${SLI_FILL} ${t*100}%,#1e293b ${t*100}%)`;
@@ -6436,7 +6519,9 @@ const SliderTrack=({value,min,max,step,onChange,scale=null,locked=false,bands=nu
     return()=>ro.disconnect();
   },[layoutKey]);
   const at=rs.find(r=>r.label&&r.value===value);
-  const words=[valueText,zs[act]?.label,at?.label].filter(Boolean).join(', ');
+  const typ=typical&&Math.min(typical.hi,max)>Math.max(typical.lo,min)
+    ?{...typical,lo:Math.max(typical.lo,min),hi:Math.min(typical.hi,max),in:value>=typical.lo&&value<=typical.hi}:null;
+  const words=[valueText,zs[act]?.label,at?.label,typ&&(typ.in?'inside typical':'outside typical')].filter(Boolean).join(', ');
   const scaled=!!scale;
   return(<>
     <div style={{position:'relative'}}>
@@ -6471,6 +6556,20 @@ const SliderTrack=({value,min,max,step,onChange,scale=null,locked=false,bands=nu
               style={{...st,color:l.on?SLI_LBL_ON:SLI_LBL_OFF}}>{l.text}</span>;
       })}
     </div>}
+    {typ&&(()=>{
+      // A ⊓ over the band, its label centred under it, or pinned to the bracket's inner end where
+      // centring would push it past the track's.
+      const a=Math.min(toT(typ.lo),toT(typ.hi)),b=Math.max(toT(typ.lo),toT(typ.hi)),m=(a+b)/2;
+      const lab=m<0.15?{left:sliderPosOf(a)}:m>0.85?{left:sliderPosOf(b),transform:'translateX(-100%)'}
+        :{left:sliderPosOf(m),transform:'translateX(-50%)'};
+      return <div data-typical={`${typ.lo}..${typ.hi}`} aria-hidden="true" style={{position:'relative',height:13,marginTop:2}}>
+        <div style={{position:'absolute',top:0,height:3,left:sliderPosOf(a),
+            width:`calc(${(b-a)*100}% - ${(b-a).toFixed(4)} * var(--thumb))`,
+            border:`1px solid ${SLI_EDGE}`,borderBottom:'none',opacity:typ.in?0.7:0.35}}/>
+        <span style={{position:'absolute',top:3,...lab,fontSize:9,lineHeight:'10px',letterSpacing:0.5,
+            whiteSpace:'nowrap',color:typ.in?SLI_EDGE:T_FAINT}}>{typ.label}</span>
+      </div>;
+    })()}
     <SliderEnds left={leftLabel} right={rightLabel}/>
   </>);
 };
@@ -6488,8 +6587,8 @@ const labelText=node=>{
 // slider can be typed. `box` configures it: `unit`, and `value`/`onCommit`/`min`/`max`/`dp`
 // overrides where the stored field isn't the slider's (Target Speed, displayed inverted and in mph
 // or km/h; POWER SPLIT, centred on 50). `readout` is secondary text to the left of the box.
-// `bands` / `refs` are SliderTrack's markers, in the slider's own space.
-const FeelSlider=({label,value,onChange,min,max,step=1,leftLabel,rightLabel,readout=null,locked=false,hint=null,bands=null,refs=null,box={},noSlider=false,hintTerm=null})=>{
+// `bands` / `refs` / `typical` are SliderTrack's markers, in the slider's own space.
+const FeelSlider=({label,value,onChange,min,max,step=1,leftLabel,rightLabel,readout=null,locked=false,hint=null,bands=null,refs=null,box={},noSlider=false,hintTerm=null,typical=null})=>{
   const wrapRef=useRef(null);
   const valRef=useRef(value);
   useLayoutEffect(()=>{valRef.current=value;},[value]);
@@ -6531,7 +6630,7 @@ const FeelSlider=({label,value,onChange,min,max,step=1,leftLabel,rightLabel,read
         </div>
       </div>
       {!noSlider&&<SliderTrack value={value} min={min} max={max} step={step} onChange={onChange}
-        locked={locked} bands={bands} refs={refs} leftLabel={leftLabel} rightLabel={rightLabel}
+        locked={locked} bands={bands} refs={refs} typical={typical} leftLabel={leftLabel} rightLabel={rightLabel}
         label={strLabel} valueText={Number.isFinite(shown)?withUnit(shown.toFixed(box.dp??dp),box.unit):undefined}/>}
     </div>
   );
@@ -11019,7 +11118,7 @@ const GLOSSARY=[
     {id:'butterworth',term:'Butterworth (≈70% ζ)',tier:'intermediate',def:"Butterworth damping is the ratio of about 0.707, rounded to 70% here, that gives the flattest response with no resonant peak, borrowed from Butterworth filter design. That is a frequency-domain property: in the idealised model no road frequency is amplified more than the rest, which keeps a rough surface from setting the body rocking. It is not a settling-time claim: a single bump at 70% overshoots about 4%, and the quickest ±10% settle sits nearer 59%. Butterworth gives up only a few hundredths of a second against that, which is why Rebound ζ defaults to 70%: firm enough to control the car, soft enough not to feel harsh over bumps. The Rebound ζ slider marks it as a BUTTERWORTH point at 70%, and the text beside the Rebound box names only 68–72% BUTTERWORTH, since it is a point, not a region. It is a whole-system figure, so the Bump ζ slider does not mark it; bump has its own bands (see Bump ζ).\n\nRebound ζ also marks FASTEST SETTLE at 60%. Just above 59%, the first overshoot after a bump stays inside the ±10% settle band, so the car is settled the first time it returns; just below, it escapes the band and settle time nearly doubles. That makes about 60% the quickest true settle, faster than critical damping, as the DYNAMICS chart shows. The Settle row's own figure is a simpler estimate that keeps falling all the way to 100%, so it does not show this; hover it for MEAS, which does.",see:['zeta','settle-time','bump-zeta']},
     {id:'rebound',term:'Rebound',tier:'beginner',def:"Rebound is damping resistance as the suspension extends — the wheel dropping back after being compressed. It controls how fast the wheel returns after a bump or during weight transfer, and settle time is calculated from it. Bump damping is usually set as a share of it.\n\nThe DAMPERS card lists rebound and bump per axle with each value's ζ, plus the rebound settle time. Values above 88% of the game's limit turn amber; if either end of a stroke would leave the click range, that stroke's pair is scaled together so its front/rear ratio holds. The header names the Damping Balance Mode and where bump comes from; each row's figures are the ones those leave to the solver (see Output Cards). Rebound ζ also feeds the RESPONSE bar; bump does not.",see:['bump','zeta','bump-ratio','response','cycle-residual']},
     {id:'bump',term:'Bump (Compression)',tier:'beginner',def:"Bump is damping resistance as the suspension compresses — the wheel moving up into a bump or under load transfer. It is usually softer than rebound: soft bump absorbs sharp hits while rebound controls how fast the wheel extends back. Bump Ratio expresses it as a percentage of rebound.\n\n[INT] BUMP MODE INDEPENDENT sets a Bump ζ directly (10–115%, default 39%) for combinations the ratio cannot express, such as soft bump with firm rebound. It is an anchor, not a per-axle value: Damping Balance Mode splits it front/rear the same way it splits rebound, and the readout shows both axles when they differ. Keep it below rebound for normal handling; ⚠ CROSSED means an axle's bump ζ is above that axle's rebound ζ.",see:['rebound','bump-ratio','bump-mode','bump-zeta']},
-    {id:'bump-ratio',term:'Bump Ratio',tier:'beginner',def:"Bump Ratio sets bump damping as a percentage of rebound ζ, so the two strokes stay linked as rebound changes. Lower is softer over sharp hits and more compliant on rough roads; higher gives a more consistent feel between the two strokes. 40–65% is the typical range and 56% the default. The DAMPERS card header shows it.\n\n[INT] The slider runs 10–100%, with the typical 40–65% marked TYPICAL; the text beside it is the resulting bump ζ, which never exceeds rebound. Switching from INDEPENDENT seeds the ratio from the bump damping in force, clamped to 10–100%, so a crossed tune (bump above rebound) does change.",see:['bump','rebound','bump-mode','character','bump-zeta']},
+    {id:'bump-ratio',term:'Bump Ratio',tier:'beginner',def:"Bump Ratio sets bump damping as a percentage of rebound ζ, so the two strokes stay linked as rebound changes. Lower is softer over sharp hits and more compliant on rough roads; higher gives a more consistent feel between the two strokes. 40–65% is the typical range and 56% the default. The DAMPERS card header shows it.\n\n[INT] The slider runs 10–100%, with a TYPICAL bracket under it for the build picked; the text beside it is the resulting bump ζ, which never exceeds rebound. Switching from INDEPENDENT seeds the ratio from the bump damping in force, clamped to 10–100%, so a crossed tune (bump above rebound) does change.",see:['bump','rebound','bump-mode','character','bump-zeta']},
     {id:'bump-zeta',term:'Bump ζ (Bump Damping Ratio)',tier:'beginner',short:'Bump ζ',def:"Bump ζ is how firmly the dampers resist compression, as a percentage of critical damping for that corner's spring and mass. SUSP.OS models the damping as linear, so one figure covers slow body motion and sharp hits alike. As a rule of thumb: 10–20% is comfort, compression nearly free and the bump stops left to take the big hits; 20–30% the common road compromise between ride and keeping the tyre loaded; 30–40% sport, a firmer platform that still absorbs. Above about 40%, bump starts pushing the body up over a bump instead of using the travel, so the wheel skips off what it should swallow. None of these is a limit: bump sized to catch landings often runs higher.\n\nBump sits below rebound. The default Bump Ratio, 56%, puts rebound ζ at about 1.8× bump ζ (the classic rule is about twice), and the typical 40–65% spans about 1.5–2.5×. The body is controlled by both strokes together: every cycle runs through one of each, and what a cycle leaves is their two effects multiplied, not averaged. So 25% bump under 70% rebound is not a bouncy car, and how the damping is split between the strokes matters, not just their total.\n\n[INT] The Bump ζ slider (BUMP MODE INDEPENDENT) shades these bands as COMFORT, ROAD, SPORT and FIRM, and the text beside Bump ζ and Bump Ratio names the band the result lands in. LANDING solves the softest bump ζ that catches its drop, which can be in any band. VISUALS' BUMP ζ track uses the same bands, with each axle's rebound as a ring beside it.",see:['bump','bump-ratio','bump-mode','landing','zeta','cycle-residual']},
     {id:'settle-time',term:'Settle Time',tier:'beginner',def:"Settle time is the seconds until the suspension is back inside ±10% of the initial bump and stays there — the standard settling-time definition. Short feels planted and controlled; long is more compliant over rough surfaces but can leave the car still moving mid-corner. The DAMPERS card shows it per axle, from rebound ζ and ride frequency.\n\n[INT] Two figures carry the name: the DAMPERS rows and the damper table's Settle row give a quick estimate from rebound ζ and Hz alone, while the DYNAMICS chart and the table's MEAS figure measure the drawn curve, which also sees bump damping, so they can differ. The table grades the slower axle PLANTED (under 0.35 s), RACE (0.60), SPORT (0.90), ROAD (1.30) or SOFT.\n\n[INT] Settle Target, under REBOUND MODE SETTLE TIME, runs 0.10–1.50 s (default 0.80) and back-solves rebound ζ on the reference axle against the quick estimate, so bump damping does not move it. The solve stops at 100% ζ, since past critical damping more damping settles slower. Damping Bias skews the front/rear timing.",see:['zeta','rebound-mode','dynamics-chart','damper-table']},
     {id:'character',term:'Character (Stable / Agile)',tier:'beginner',short:'Character',def:"Character sets damping feel in Beginner — how quickly the suspension settles after a bump or weight transfer — by moving rebound ζ and Bump Ratio together. STABLE (left) raises rebound ζ and lowers the bump ratio: more damped, settles quickly, planted and predictable. AGILE (right) lowers rebound ζ and raises the bump ratio: lighter, livelier and quicker to change direction. Centre is the defaults, 70% rebound ζ and a 56% bump ratio; start there and match it to your driving style.\n\nIt covers only part of the rebound ζ range, so a tune with very light or very heavy rebound damping shows the handle pinned at an end; moving it then overwrites both values.\n\n[INT] It is the Rebound ζ and Bump Ratio sliders in one. Beginner always runs CHARACTER rebound mode, STANDARD damping balance and zero Damping Bias.",see:['zeta','bump-ratio','rebound','settle-time']},
@@ -12880,6 +12979,15 @@ function App(){
   const physMode=isPhysical(fe.gameMode);
   const arbMode=fe.arbMode??'auto'; // ARB Stiffness Mode with the pre-field default; read by the effects and JSX below
   const arbBalMode=fe.arbBalMode??'weight'; // ARB Balance Mode, likewise
+  // A slider's TYPICAL bracket for this build (BUILD_TYPICAL), as SliderTrack takes it, or null:
+  // none for this build or layout, or a Hz-based band in BeamNG (TYPICAL_HZ_KEYS). `neg` is for a
+  // slider drawn negated from its stored field (AUTO Offset's band is in its stored sign). The
+  // ARB Bias band's own mode gate (WEIGHT and CHASSIS) is at its slider.
+  const typicalBand=(key,{neg=false}={})=>{
+    if(physMode&&TYPICAL_HZ_KEYS.includes(key))return null;
+    const r=typicalOf(key,dr.buildType,ch.layout);
+    return r&&{lo:neg?-r[1]:r[0],hi:neg?-r[0]:r[1],label:`TYPICAL · ${buildLabelOf(dr.buildType)}`};
+  };
 
   // ── VISUALS placement ──
   // ≥ VIS_COL_MIN: a docked column between the sidebar and the output (Inputs | Visuals | Tune),
@@ -15076,7 +15184,7 @@ function App(){
                   onChange={v=>pFe('rideStiffness')(hzToRs(v))}
                   min={HZ_MIN} max={HZ_MAX} step={0.01}
                   leftLabel="SOFT" rightLabel="STIFF"
-                  bands={HZ_ZONES}
+                  bands={HZ_ZONES} typical={typicalBand('hz')}
                   box={{unit:'Hz'}}
                   readout={<span style={{fontSize:11,color:hzCol,fontFamily:'var(--font-mono)',fontWeight:700,letterSpacing:1}}>{hzCat}</span>}
                   hint="How stiff the suspension feels: SOFT = comfortable, ROAD = balanced, FIRM = sporty, RACE = stiff competition setup." hintTerm="ride-stiffness"/>
@@ -15103,7 +15211,7 @@ function App(){
                   });}}
                   min={-50} max={50} step={1}
                   leftLabel="UNDERSTEER" rightLabel="OVERSTEER"
-                  refs={[{value:0,label:'NEUTRAL'}]}
+                  refs={[{value:0,label:'NEUTRAL'}]} typical={typicalBand('arbBias')}
                   readout={balVal<-10?'UNDERSTEER':balVal>10?'OVERSTEER':'NEUTRAL'}
                   hint="Shifts handling balance. Right (OVERSTEER) = more rotation, freer rear end; left (UNDERSTEER) = more stability. Start at centre for most builds." hintTerm="balance-slider"/>
                 </div>
@@ -15528,15 +15636,18 @@ function App(){
                 })()}</Hide>
                 {(()=>{
                   const _m=balTargetModeOf(fe);
-                  // The Balance Guide's RANGE band, drawn on the target sliders as the zone the
-                  // hints call the recommended band (balanceBandOf: the same call RANGE mode aims at).
+                  // The Balance Guide's RANGE band (balanceBandOf: the same call RANGE mode aims at) is
+                  // this build's TYPICAL bracket on every target slider, in each one's own space:
+                  // NATURAL measures from natural, MANUAL is absolute, Balance Offset measures from
+                  // its mode's anchor (RANGE MID, GRIP TARGET, PHASE TARGET), all at the tune's K.
                   const _rb=balanceBand;
+                  const _typ=at=>({lo:roundBalStep(_rb.lo-at),hi:roundBalStep(_rb.hi-at),label:`TYPICAL · ${buildLabelOf(dr.buildType)}`});
                   if(_m==='natural')return(<Hide id="balance.targetNat">
                     <Field label="Mech Balance Target" value={fe.arbBalTarget??0}
                       onChange={v=>pFe('arbBalTarget')(roundBalStep(v))}
                       min={roundBalStep(BAL_TARGET_MIN-natMechBalance)} max={roundBalStep(BAL_TARGET_MAX-natMechBalance)} step={BAL_TARGET_STEP} unit="from NAT"
-                      refs={[{value:0,label:'NAT',prio:3}]} bands={zoneAround(_rb.lo-natMechBalance,_rb.hi-natMechBalance,'RANGE')}
-                      hint="Offset from natural balance: 0 = natural, positive = more rear bias (oversteer), negative = more front (understeer). The BALANCE GUIDE's RANGE is the recommended band." hintTerm="mech-balance-target"/>
+                      refs={[{value:0,label:'NAT'}]} typical={_typ(natMechBalance)}
+                      hint="Offset from natural balance: 0 = natural, positive = more rear bias (oversteer), negative = more front (understeer). The TYPICAL bracket is the BALANCE GUIDE's RANGE for this build." hintTerm="mech-balance-target"/>
                     {/* NATURAL names the anchor, not the target, so spell out the sum. A fresh
                         build stores no offset (arbBalTarget null), which aims at natural itself;
                         'default' says so rather than suggest someone set a 0. */}
@@ -15547,12 +15658,13 @@ function App(){
                     <Field label="Mech Balance Target" value={fe.arbBalAbs??MECH_BALANCE_TARGET}
                       onChange={v=>pFe('arbBalAbs')(clampBalTarget(roundBalStep(v)))}
                       min={BAL_TARGET_MIN} max={BAL_TARGET_MAX} step={BAL_TARGET_STEP}
-                      refs={[{value:natMechBalance,label:'NAT',prio:3}]} bands={zoneAround(_rb.lo,_rb.hi,'RANGE')}
-                      hint="The raw Mech Balance to solve toward, e.g. 0.60; it stays put when the chassis changes. Above 0.50 = oversteer tendency, below = understeer." hintTerm="mech-balance-target"/></Hide>);
+                      refs={[{value:natMechBalance,label:'NAT'}]} typical={_typ(0)}
+                      hint="The raw Mech Balance to solve toward, e.g. 0.60; it stays put when the chassis changes. Above 0.50 = oversteer tendency, below = understeer. The TYPICAL bracket is the BALANCE GUIDE's RANGE for this build." hintTerm="mech-balance-target"/></Hide>);
                   return(<>
                     <Hide id="balance.offset"><Field label={<>{dnaDot('balanceOffset')}Balance Offset</>} value={fe.arbBalDelta??0} onChange={v=>pFe('arbBalDelta')(roundBalStep(v))}
                       min={-0.20} max={0.20} step={BAL_TARGET_STEP}
                       refs={[{value:0,label:{range:'RANGE MID',phase:'PHASE TARGET'}[_m]??'GRIP TARGET'}]}
+                      typical={_typ(_m==='range'?(_rb.lo+_rb.hi)/2:_m==='phase'?phaseNeutral:gripNeutral)}
                       hint={_m==='range'
                         ?"Offset from the middle of the RANGE band: 0 = middle, positive = more rear bias (oversteer), negative = more front (understeer)."
                         :_m==='phase'
@@ -15894,7 +16006,7 @@ function App(){
             </div></Hide>
             {arbMode==='auto'&&
               <Hide id="arb.auto"><Field label="AUTO Offset" value={fe.arbAutoOffset??0} onChange={pFe('arbAutoOffset')}
-                min={AUTO_OFFSET_MIN} max={AUTO_OFFSET_MAX} step={1} unit="%"
+                min={AUTO_OFFSET_MIN} max={AUTO_OFFSET_MAX} step={1} unit="%" typical={typicalBand('autoOffset')}
                 hint="Moves AUTO's roll target, the chassis's natural roll (equal 2.5 Hz springs, no bars) blended half-and-half with your springs' own. Negative = less roll, more bar; positive = more roll, less bar. Stiffer springs get softer bars either way." hintTerm="auto-offset"/>
                 {(()=>{
                   // AUTO's own target (its budget before any Balance Target growth) beside the chassis's natural.
@@ -15907,19 +16019,19 @@ function App(){
                 })()}</Hide>}
             {arbMode==='basic'&&!physMode&&
               <Hide id="arb.basic"><Field label="ARB Stiffness" value={fe.arbBasicMan??50} onChange={pFe('arbBasicMan')}
-                min={0} max={100} step={1} unit="%"
+                min={0} max={100} step={1} unit="%" typical={typicalBand('arbBasic')}
                 hint={`Overall ARB level: roughly 1 click at 0% to ${lim.arb} clicks (this game mode's limit) at 100%, per axle at an even split. Unlike SHARE %, it doesn't follow spring rate.`} hintTerm="arb-basic"/></Hide>}
             {arbMode==='roll'&&
               <Hide id="arb.roll"><Field noSlider label="Target Roll Angle" value={fe.arbTargetRollMan} onChange={pFe('arbTargetRollMan')}
                 min={0.3} max={5.0} step={0.01} unit="° @ 1g"
-                hint="Body roll the bars are solved to allow. Low (≈0.5–1°) = stiff bars, flat cornering. High (≈3–5°) = soft bars, so the suspension articulates over terrain." hintTerm="target-roll"/></Hide>}
+                hint={`Body roll the bars are solved to allow. Low (≈0.5–1°) = stiff bars, flat cornering. High (≈3–5°) = soft bars, so the suspension articulates over terrain.${(r=>r?` Typical for ${buildLabelOf(dr.buildType)}: ${r.lo.toFixed(1)}–${r.hi.toFixed(1)}°.`:'')(typicalBand('arbRoll'))}`} hintTerm="target-roll"/></Hide>}
             {arbMode==='share'&&
               <Hide id="arb.share"><Field label={<>{dnaDot('arbShare')}ARB Share</>} value={fe.arbShareMan??15} onChange={pFe('arbShareMan')}
-                min={0} max={80} step={0.5} unit="%"
-                hint="ARBs' share of total roll stiffness. 0% = springs only; 20–30% is typical sport. Higher = stiffer bars relative to springs, more abrupt load transfer." hintTerm="arb-share"/></Hide>}
+                min={0} max={80} step={0.5} unit="%" typical={typicalBand('arbShare')}
+                hint="ARBs' share of total roll stiffness. 0% = springs only; the TYPICAL bracket is where this build usually sits. Higher = stiffer bars relative to springs, more abrupt load transfer." hintTerm="arb-share"/></Hide>}
             {arbMode==='wheel'&&
               <Hide id="arb.wheel"><Field label="One-Wheel Coupling" value={fe.arbWheelMan??10} onChange={pFe('arbWheelMan')}
-                min={0} max={50} step={0.5} unit="%"
+                min={0} max={50} step={0.5} unit="%" typical={typicalBand('arbWheel')}
                 hint="Caps the bars by what they add to a one-wheel bump: on each axle, bar ÷ (2 × springs) in roll stiffness. Gravel ≈ 5–10%, tarmac up to ≈ 30%. Balance Mode still splits the bars; this sets how much there is to split." hintTerm="one-wheel-coupling"/>
                 {(()=>{
                   // The two currencies side by side: the roll the cap leaves, and what a one-wheel hit sees.
@@ -16126,6 +16238,8 @@ function App(){
                 <Hide id="arb.bias"><FeelSlider label="ARB Bias" value={fe.arbBias}
                   onChange={pFe('arbBias')} min={-50} max={50} leftLabel="FRONT HEAVY" rightLabel="REAR HEAVY"
                   refs={[{value:0,label:isNeutral?(fe.arbNeutralEqual?'EQUAL ROLL':'CANCEL'):isChassis?'NAT':'WEIGHT'}]}
+                  // The band is WEIGHT's: CHASSIS's centre is near it, NEUTRAL's is somewhere else.
+                  typical={isNeutral?null:typicalBand('arbBias')}
                   hint={isNeutral&&fe.arbNeutralEqual
                     ?"Moves the ARB split off the springs' own proportion; centre leaves their balance untouched. FRONT HEAVY = stiffer front bar (more understeer). REAR HEAVY = stiffer rear bar (more oversteer)."
                     :isNeutral
@@ -16207,7 +16321,7 @@ function App(){
                   min={bottomGLo} max={bottomGHi} step={0.01} leftLabel={`${bottomGLo.toFixed(2)} g`} rightLabel={`${bottomGHi.toFixed(2)} g`}
                   // The Ride Stiffness bands, carried into g at this ride height, so both forms of
                   // the slider say ROAD / FIRM / RACE at the same spring rates.
-                  bands={HZ_ZONES.map(([lo,hi,c,l])=>[hzToBottomG(lo),hzToBottomG(hi),c,l])}
+                  bands={HZ_ZONES.map(([lo,hi,c,l])=>[hzToBottomG(lo),hzToBottomG(hi),c,l])} typical={typicalBand('bottomG')}
                   // The box shows the g to 0.001, as the Hz grid does; the slider and the stored
                   // target keep full precision, so this changes only what is printed. Not 0.01: it is
                   // an input echoing the stored target, and two targets that print alike would export
@@ -16220,13 +16334,13 @@ function App(){
                   value={primaryHz}
                   onChange={v=>pFe('rideStiffness')(hzToRs(v))}
                   min={HZ_MIN} max={HZ_MAX} step={0.01} leftLabel={`${HZ_MIN.toFixed(2)} Hz`} rightLabel={`${HZ_MAX.toFixed(2)} Hz`}
-                  bands={HZ_ZONES}
+                  bands={HZ_ZONES} typical={typicalBand('hz')}
                   box={{unit:'Hz'}}
                   hint={rRef==='rear'
-                    ?'Rear spring frequency, the reference; the mode below derives the front. Typical: 1.0–1.8 Hz street, 1.8–2.6 Hz track.'
+                    ?'Rear spring frequency, the reference; the mode below derives the front. The TYPICAL bracket is where this build usually sits.'
                     :rRef==='shared'
                     ?'Average of front and rear spring frequency; both axles move together while the mode below holds the ratio.'
-                    :'Front spring frequency, the reference; the mode below derives the rear. Typical: 1.0–1.8 Hz street, 1.8–2.6 Hz track.'} hintTerm="ride-stiffness"/>}</Hide>
+                    :'Front spring frequency, the reference; the mode below derives the rear. The TYPICAL bracket is where this build usually sits.'} hintTerm="ride-stiffness"/>}</Hide>
               </>);
             })()}
             {/* secondary Hz mode toggle — hidden in CO-SOLVE (rear Hz solved automatically) */}
@@ -16301,7 +16415,7 @@ function App(){
                   value={fe.rearHzMult??1.20}
                   onChange={pFe('rearHzMult')} min={0.50} max={3.00} step={0.01}
                   leftLabel="×0.50" rightLabel="×3.00"
-                  refs={[{value:1.00,label:'MATCH'}]}
+                  refs={[{value:1.00,label:'MATCH'}]} typical={typicalBand('hzMult')}
                   // The resulting Hz is in the FRONT/REAR strip right below, so no readout.
                   box={{unit:rRef==='rear'?'÷':'×'}}
                   hint={isShared
@@ -16435,14 +16549,14 @@ function App(){
                   onChange={pFe('settleTarget')} min={0.10} max={1.50} step={0.01}
                   leftLabel="0.10s" rightLabel="1.50s"
                   hint="Target settle time after a bump; the app back-solves the rebound ζ that hits it. Lower = tighter, more controlled. Higher = softer, more comfortable. Damping Bias skews the F/R timing."
-                  bands={SETTLE_ZONES}
+                  bands={SETTLE_ZONES} typical={typicalBand('settleTarget')}
                   box={{unit:'s'}}
                   readout={`→ F ${Math.round(tune.zetaF??physics.zetaF)}% R ${Math.round(tune.zetaR??physics.zetaR)}%`} hintTerm="settle-time"/></Hide>
               : <Hide id="dampers.reboundZeta"><FeelSlider label={<>{dnaDot('reboundZeta')}Rebound ζ</>} value={fe.reboundZeta??70}
                   onChange={pFe('reboundZeta')} min={10} max={200} step={1}
                   leftLabel="10%" rightLabel="200%"
-                  hint="Damping ratio for the rebound (extension) stroke. 55–70% is typical; 70% (default) is Butterworth. Above 70% feels planted but stiff; above 100% (overdamped) sluggish."
-                  bands={ZETA_ZONES} refs={REBOUND_ZETA_REFS}
+                  hint="Damping ratio for the rebound (extension) stroke. The TYPICAL bracket is where this build usually sits; 70% (default) is Butterworth. Above 70% feels planted but stiff; above 100% (overdamped) sluggish."
+                  bands={ZETA_ZONES} refs={REBOUND_ZETA_REFS} typical={typicalBand('reboundZeta')}
                   box={{unit:'%'}}
                   readout={(()=>{
                     const z=fe.reboundZeta??70;
@@ -16478,7 +16592,7 @@ function App(){
                 <Hide id="dampers.bias"><FeelSlider label={<>{dnaDot('dampBias')}Damping Bias</>} value={-(fe.dampingBias??0)}
                   onChange={v=>pFe('dampingBias')(-v)} min={-50} max={50} step={1}
                   leftLabel="FRONT" rightLabel="REAR"
-                  refs={[{value:0,label:BIAS_CENTRE_LABEL[dampBalMode]??'EQUAL ζ'}]}
+                  refs={[{value:0,label:BIAS_CENTRE_LABEL[dampBalMode]??'EQUAL ζ'}]} typical={typicalBand('dampBias')}
                   hint={hint} hintTerm="damping-bias"/></Hide>
               );
             })()}
@@ -16548,7 +16662,7 @@ function App(){
                   return <Hide id="dampers.landing"><FeelSlider label="Drop" value={physics.landingPct}
                     onChange={v=>setFe(p=>({...p,landingPct:clampLandingPct(v)}))}
                     min={LANDING_PCT_MIN} max={LANDING_PCT_MAX} step={1}
-                    leftLabel={`${LANDING_PCT_MIN}%`} rightLabel={`${LANDING_PCT_MAX}%`}
+                    leftLabel={`${LANDING_PCT_MIN}%`} rightLabel={`${LANDING_PCT_MAX}%`} typical={typicalBand('landingPct')}
                     hint={`Drop height the ${ref} axle should absorb before the bump stops (the top ${Math.round(BUMP_STOP_ZONE*100)}% of travel), as a % of its ride height (now ${fmtLen(physics.landingDrop)}). Bump ζ solves to the softest that catches it, so it depends only on BOTTOM G's and this %. FLOOR means even 10% catches it.`}
                     box={{unit:'%'}} readout={readout} hintTerm="landing"/></Hide>;
                 })()
@@ -16556,8 +16670,8 @@ function App(){
               ? <Hide id="dampers.bumpRatio"><FeelSlider label={<>{dnaDot('bumpRatio')}Bump Ratio</>} value={fe.bumpRatio??56}
                   onChange={pFe('bumpRatio')} min={10} max={100} step={1}
                   leftLabel="10%" rightLabel="100%"
-                  hint="Bump damping as a percentage of rebound. Lower = softer over sharp hits, more compliant on rough roads; higher = more consistent between strokes. 40–65% is typical."
-                  bands={BUMP_RATIO_ZONES}
+                  hint="Bump damping as a percentage of rebound. Lower = softer over sharp hits, more compliant on rough roads; higher = more consistent between strokes. The TYPICAL bracket is where this build usually sits."
+                  typical={typicalBand('bumpRatio')}
                   box={{unit:'%'}}
                   readout={(()=>{
                     const ratio=Math.min(100,fe.bumpRatio??56);
@@ -16571,7 +16685,7 @@ function App(){
                   onChange={pFe('bumpZeta')} min={10} max={115} step={1}
                   leftLabel="10%" rightLabel="115%"
                   hint="Bump damping ratio set directly, independent of rebound. Keep it below rebound for normal handling; BUMP BALANCE (or, on SAME, Damping Balance Mode) splits it front/rear."
-                  bands={BUMP_ZETA_ZONES}
+                  bands={BUMP_ZETA_ZONES} typical={typicalBand('bumpZeta')}
                   readout={(()=>{
                     // Report what the axles actually run, not the raw typed number. Every
                     // Damping Balance Mode turns this into a front/rear pair, so the typed
@@ -16627,7 +16741,7 @@ function App(){
                 <Hide id="dampers.bumpBias"><FeelSlider label="Bump Bias" value={-(fe.bumpDampingBias??0)}
                   onChange={v=>pFe('bumpDampingBias')(-v)} min={-50} max={50} step={1}
                   leftLabel="FRONT" rightLabel="REAR"
-                  refs={[{value:0,label:BIAS_CENTRE_LABEL[bumpBalMode]??'EQUAL ζ'}]}
+                  refs={[{value:0,label:BIAS_CENTRE_LABEL[bumpBalMode]??'EQUAL ζ'}]} typical={typicalBand('dampBias')}
                   hint={hint} hintTerm="bump-balance"/></Hide>
               );
             })()}
@@ -16769,13 +16883,13 @@ function App(){
                 options={[{value:'rec',label:'REC'},{value:'grip',label:'GRIP'},{value:'entry',label:'ENTRY'}]}
                 hint="REC = the recommendation, with build offsets. GRIP = where both axles reach their braking limit together at the Decel below. Brake Bias shifts either. ENTRY = solved for trail braking: how turn-in on the brakes sits against mid-corner." hintTerm="brake-balance"/></Hide>
               {brakeEntry&&<Hide id="brakes.entryTarget"><Field label="Entry vs MID" value={dr.brakeEntryTarget??0} onChange={pDr('brakeEntryTarget')}
-                min={-5} max={5} step={0.25} unit="%" refs={[{value:0,label:'= MID'}]}
+                min={-5} max={5} step={0.25} unit="%" refs={[{value:0,label:'= MID'}]} typical={typicalBand('brakeEntry')}
                 hint="How much looser (+) or tighter (−) the car should be trail braking into the corner than mid-corner, in the expanded panel's grip-margin percent; the bias is solved for it. 0 = like mid-corner. The off-throttle diff and damping are not included." hintTerm="brake-balance"/></Hide>}
               {entrySolve?.clamped&&<div style={{fontSize:11,color:C_WARN,lineHeight:1.5,marginBottom:6}}>
                 {`Out of reach: brake bias stops at ${entrySolve.clamped==='rear'?BRAKE_BIAS_MIN:BRAKE_BIAS_MAX}%. Move Entry vs MID toward ${entrySolve.clamped==='rear'?'0 or below':'0 or above'}, or use the off-throttle diff for the rest.`}
               </div>}
               {brakeGrip&&<Hide id="brakes.decel"><Field label="Decel" value={dr.brakeDecel??DEF_DR.brakeDecel} onChange={pDr('brakeDecel')}
-                min={0.3} max={1.5} step={0.05} unit="g" refs={[{value:1.0,label:'THRESHOLD'}]}
+                min={0.3} max={1.5} step={0.05} unit="g" refs={[{value:1.0,label:'THRESHOLD'}]} typical={typicalBand('brakeDecel')}
                 hint="How hard GRIP assumes you brake. More decel moves more load forward, so GRIP moves forward: about 1.0 g for threshold braking, less for a lighter trail-brake." hintTerm="brake-balance"/></Hide>}
               <Hide id="brakes.refLine"><div style={{fontSize:11,color:T_MUTED,marginBottom:6}}>
                 REC {recBrakeBias}% · GRIP {gripBrakeBias}% at {(dr.brakeDecel??DEF_DR.brakeDecel).toFixed(2)} g
@@ -16805,7 +16919,7 @@ function App(){
               min={-10} max={10}
               leftLabel="STABLE"
               rightLabel="LOOSE"
-              refs={[{value:0,label:brakeEntry?'ENTRY':brakeGrip?'GRIP':'REC'}]}
+              refs={[{value:0,label:brakeEntry?'ENTRY':brakeGrip?'GRIP':'REC'}]} typical={typicalBand('brakeShift')}
               hint={brakeGrip
                 ?`Shifts the GRIP brake bias (${gripBrakeBias}% front). LOOSE moves it rearward for more rotation on the brakes; STABLE forward for a steadier entry. Stays within 40-68%.`
                 :`Shifts the recommended brake bias (${recBrakeBias}% front). LOOSE moves it rearward for more rotation on the brakes; STABLE forward for a steadier entry. Stays within 40-68%.`}
@@ -16868,7 +16982,7 @@ function App(){
                     min={-50} max={50}
                     leftLabel="PUSH"
                     rightLabel="NEUTRAL"
-                    refs={[{value:0,label:'AUTO'}]}
+                    refs={[{value:0,label:'AUTO'}]} typical={typicalBand('diffFrontExit')}
                     hint="Front accel lock. Toward PUSH = more front pull and exit understeer; useful on AWD cars with strong rear rotation."
                     readout={`F.Accel ${diff.frontAccel}%`} hintTerm="exit-bias"/></Hide>
                 </>}
@@ -16886,7 +17000,7 @@ function App(){
                   min={-50} max={50}
                   leftLabel="GRIP"
                   rightLabel="LOOSE"
-                  refs={[{value:0,label:'AUTO'}]}
+                  refs={[{value:0,label:'AUTO'}]} typical={typicalBand('diffExit')}
                   hint={(ch.layout==='FWD'
                     ?'Front accel lock. Left (GRIP) = more stable, less wheelspin: more lock for exit traction, but more push. Right (LOOSE) = less lock, less understeer.'
                     :ch.layout==='RWD'
@@ -16903,7 +17017,7 @@ function App(){
                   min={-50} max={50}
                   leftLabel="STABLE"
                   rightLabel="LOOSE"
-                  refs={[{value:0,label:'AUTO'}]}
+                  refs={[{value:0,label:'AUTO'}]} typical={typicalBand('diffEntry')}
                   hint={(ch.layout==='FWD'
                     ?'Front decel lock. STABLE = more lock, more entry understeer. LOOSE = less lock, freer corner entry.'
                     :ch.layout==='RWD'
@@ -16941,6 +17055,7 @@ function App(){
                     leftLabel="PUSH"
                     rightLabel="LOOSE"
                     refs={[{value:0,label:'= MID'},...(recExitDrive!=null?[{value:Math.round(recExitDrive*10)/10,label:'REC'}]:[])]}
+                    typical={typicalBand('diffExitTarget')}
                     hint="How much looser (right) or tighter (left) corner exit sits than mid-corner, in grip %. 0 is traction-neutral; REC is where the recommended split puts it. The split it takes shows on the right."
                     box={{value:dr.diffExitTarget??0,min:DIFF_EXIT_TARGET_MIN,max:DIFF_EXIT_TARGET_MAX,dp:1,unit:'%',
                           onCommit:v=>pDr('diffExitTarget')(Math.round(v*10)/10)}}

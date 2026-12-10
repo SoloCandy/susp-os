@@ -11,6 +11,25 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — a TYPICAL bracket per build on the input sliders
+
+The input sliders gave a typical range in a few places only, and each one the same for every
+build: Bump Ratio's TYPICAL 40–65% zone, "55–70% is typical" in Rebound ζ's hint, "20–30% is
+typical sport" in ARB Share's, and "1.0–1.8 Hz street, 1.8–2.6 Hz track" in the stiffness hints.
+Those didn't agree with the factory presets (STREET runs 30% rebound), and said nothing for RALLY,
+OFFROAD or DRIFT. One table, `BUILD_TYPICAL`, now holds a band per slider per build, and each
+slider draws its build's as a thin `TYPICAL · TRACK` bracket under its labels, quieter than the
+zones and separate from them. Bump Ratio's zone (`BUMP_RATIO_ZONES`) is gone, the four hints point
+at the bracket, and Mech Balance Target's RANGE zone became its bracket too (the same band, from
+`balanceBandOf`), which Balance Offset now also draws in RANGE, GRIP and PHASE. Target Roll Angle,
+a box with no slider, states its band in its hint.
+
+A band shows only in the mode it was made for (ARB Bias's is WEIGHT's, so NEUTRAL has none), and
+BeamNG hides the Hz-based ones. It is guidance only: nothing is stored, clamped or shared, so
+saved tunes and share codes load unchanged. Most of the numbers are estimates, listed in
+KNOWN_ISSUES.md to check in game; `tests-typical.js` keeps the table, the sliders and the docs in
+step.
+
 ## Changed — SPRING SPLITS take spring rates, not Hz
 
 MEASURE NAT BAL's SPRING SPLITS rows asked for each axle's springs as Hz and printed the rate under

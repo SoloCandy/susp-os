@@ -452,9 +452,9 @@ is out of reach, an amber note under Entry vs MID, `{end}` 40 or 68:
 
 **Mech Balance Target** — NATURAL, then MANUAL:
 
-> Offset from natural balance: 0 = natural, positive = more rear bias (oversteer), negative = more front (understeer). The BALANCE GUIDE's RANGE is the recommended band.
+> Offset from natural balance: 0 = natural, positive = more rear bias (oversteer), negative = more front (understeer). The TYPICAL bracket is the BALANCE GUIDE's RANGE for this build.
 
-> The raw Mech Balance to solve toward, e.g. 0.60; it stays put when the chassis changes. Above 0.50 = oversteer tendency, below = understeer.
+> The raw Mech Balance to solve toward, e.g. 0.60; it stays put when the chassis changes. Above 0.50 = oversteer tendency, below = understeer. The TYPICAL bracket is the BALANCE GUIDE's RANGE for this build.
 
 **Balance Offset** — RANGE, then PHASE, then GRIP:
 
@@ -520,9 +520,14 @@ warning colour while a target holds the bars above it (`tune.arbAutoHeld`).
 
 > Body roll the bars are solved to allow. Low (≈0.5–1°) = stiff bars, flat cornering. High (≈3–5°) = soft bars, so the suspension articulates over terrain.
 
+The box has no slider to draw a TYPICAL bracket on, so the build's band is a sentence at the end
+(`BUILD_TYPICAL.arbRoll`; DRAG has none, and adds nothing):
+
+> Typical for {build}: {lo}–{hi}°.
+
 **ARB Share** (SHARE %):
 
-> ARBs' share of total roll stiffness. 0% = springs only; 20–30% is typical sport. Higher = stiffer bars relative to springs, more abrupt load transfer.
+> ARBs' share of total roll stiffness. 0% = springs only; the TYPICAL bracket is where this build usually sits. Higher = stiffer bars relative to springs, more abrupt load transfer.
 
 **One-Wheel Coupling** (1-WHEEL %):
 
@@ -587,11 +592,11 @@ following RIDE REF.:
 
 **Ride / Rear / Avg Stiffness** (HZ) — RIDE REF. REAR, SHARED, then FRONT:
 
-> Rear spring frequency, the reference; the mode below derives the front. Typical: 1.0–1.8 Hz street, 1.8–2.6 Hz track.
+> Rear spring frequency, the reference; the mode below derives the front. The TYPICAL bracket is where this build usually sits.
 
 > Average of front and rear spring frequency; both axles move together while the mode below holds the ratio.
 
-> Front spring frequency, the reference; the mode below derives the rear. Typical: 1.0–1.8 Hz street, 1.8–2.6 Hz track.
+> Front spring frequency, the reference; the mode below derives the rear. The TYPICAL bracket is where this build usually sits.
 
 **RIDE BALANCE** — the base text, then the sentence PRO adds:
 
@@ -638,7 +643,7 @@ FRONT:
 
 **Rebound ζ** (CHARACTER):
 
-> Damping ratio for the rebound (extension) stroke. 55–70% is typical; 70% (default) is Butterworth. Above 70% feels planted but stiff; above 100% (overdamped) sluggish.
+> Damping ratio for the rebound (extension) stroke. The TYPICAL bracket is where this build usually sits; 70% (default) is Butterworth. Above 70% feels planted but stiff; above 100% (overdamped) sluggish.
 
 **DAMPING BALANCE MODE:**
 
@@ -675,7 +680,7 @@ BUMP MODE's intent line is under [Mode intent lines](#mode-intent-lines-int--pro
 
 **Bump Ratio:**
 
-> Bump damping as a percentage of rebound. Lower = softer over sharp hits, more compliant on rough roads; higher = more consistent between strokes. 40–65% is typical.
+> Bump damping as a percentage of rebound. Lower = softer over sharp hits, more compliant on rough roads; higher = more consistent between strokes. The TYPICAL bracket is where this build usually sits.
 
 **Drop** (LANDING) — `{axle}` is front, rear or average by RIDE REF.; `{len}` is that % as a length in the CHASSIS unit:
 
