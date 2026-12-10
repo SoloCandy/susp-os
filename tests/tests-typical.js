@@ -1,0 +1,258 @@
+#!/usr/bin/env node
+// SUSP.OS — typical bands per build (BUILD_TYPICAL)
+//
+// Each input slider can draw a thin TYPICAL bracket for the build picked: where that build usually
+// sits. The numbers live in one table, BUILD_TYPICAL[slider][build] = [lo, hi]; App's typicalBand
+// hands a band to SliderTrack's `typical` prop. This suite reads index.html and checks:
+//   - every row covers every build, as a band or an explicit null ("—"), and names its source;
+//   - every band is two numbers with lo < hi, inside the range of every slider that draws it;
+//   - every row is drawn somewhere, and nothing draws a row that isn't there;
+//   - the mode gates: ARB Bias's band off under NEUTRAL, the Hz bands hidden in BeamNG;
+//   - a slider drawn negated from its stored field passes { neg: true } unless its band is
+//     already in drawn units (DRAWN), so a band can't land on the wrong side of the centre;
+//   - guidance only: nothing in the solve, the codec or sanitizeTune reads the table;
+//   - docs/SLIDERS.md's table gives the same bands, and every estimate (source E, or a
+//     low-confidence D) is listed in docs/KNOWN_ISSUES.md.
+//
+// No dependencies. Run it by hand:  node tests/tests-typical.js
+
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.join(__dirname, '..');
+const read = f => fs.readFileSync(f, 'utf8').replace(/\r\n?/g, '\n');
+const html = read(path.join(ROOT, 'index.html'));
+const srcStart = html.indexOf('>', html.indexOf('<script id="app-source"')) + 1;
+const SRC = html.slice(srcStart, html.indexOf('</script>', srcStart));
+const KNOWN = read(path.join(ROOT, 'docs', 'KNOWN_ISSUES.md'));
+const SLIDERS = read(path.join(ROOT, 'docs', 'SLIDERS.md'));
+
+let pass = 0, fail = 0;
+const failures = [];
+function check(name, fn) {
+  let result;
+  try { result = fn(); }
+  catch (e) { result = `threw: ${e.message}`; }
+  if (result === true || result === undefined) { pass++; console.log(`  ✓  ${name}`); }
+  else { fail++; failures.push([name, result]); console.log(`  ✗  ${name}\n       ${result}`); }
+}
+
+// ── extraction ───────────────────────────────────────────────────────────────
+const sliceFrom = (start, end) => {
+  const i = SRC.indexOf(start);
+  if (i < 0) throw new Error(`cannot find ${start}`);
+  const j = SRC.indexOf(end, i);
+  if (j < 0) throw new Error(`cannot find ${end} after ${start}`);
+  return SRC.slice(i, j);
+};
+const constLine = name => {
+  const m = new RegExp(`const [^\\n]*\\b${name}=[^\\n]*`).exec(SRC);
+  if (!m) throw new Error(`cannot find ${name}`);
+  return m[0];
+};
+const T = new Function(
+  sliceFrom('const BUILD_TYPICAL={', '// ── Vehicle DNA') +
+  'return {BUILD_TYPICAL,TYPICAL_HZ_KEYS,typicalOf};')();
+const BUILD_LABEL = new Function(`${constLine('BUILD_LABEL')};return BUILD_LABEL;`)();
+const BUILDS = Object.keys(BUILD_LABEL);
+const LAYOUTS = ['FWD', 'RWD', 'AWD'];
+// The constants slider ranges are written with.
+const CONSTS = ['HZ_MIN', 'AUTO_OFFSET_MIN', 'LANDING_PCT_MIN', 'DIFF_EXIT_TARGET_MIN']
+  .map(constLine).join(';');
+const evalExpr = expr => new Function(`${CONSTS};return (${expr});`)();
+
+// Rows whose bands are in the slider's drawn units, where the slider shows its stored field
+// negated: Damping Bias and Bump Bias (+ = REAR), the diff ENTRY and FRONT AXLE Exit, and EXIT
+// (negated on FWD only). Any other negated slider must pass { neg: true }.
+const DRAWN = ['dampBias', 'diffEntry', 'diffFrontExit', 'diffExit'];
+// Bottom-Out g's range depends on the ride heights (hzToBottomG of HZ_MIN..HZ_MAX).
+const DYNAMIC_RANGE = ['bottomG'];
+
+// Every typicalBand('key', …) call: its key, options, and the slider tag it sits in.
+const CALLS = [...SRC.matchAll(/typicalBand\('(\w+)'(,\s*\{[^}]*\})?\)/g)].map(m => {
+  const at = m.index;
+  const tagAt = Math.max(SRC.lastIndexOf('<FeelSlider', at), SRC.lastIndexOf('<Field', at));
+  const tagEnd = SRC.indexOf('/>', at);
+  return { key: m[1], opts: m[2] || '', at, tag: SRC.slice(tagAt, tagEnd) };
+}).filter(c => !/const typicalBand=/.test(SRC.slice(c.at - 40, c.at)));
+
+const bandsOf = row => BUILDS.flatMap(b => {
+  const v = row[b];
+  if (v == null) return [];
+  if (Array.isArray(v)) return [[b, v]];
+  return LAYOUTS.filter(l => v[l] != null).map(l => [`${b}.${l}`, v[l]]);
+});
+
+console.log('\n── BUILD_TYPICAL ──');
+
+check('every row covers every build, as a band or an explicit null, and names its source', () => {
+  const bad = [];
+  for (const [k, row] of Object.entries(T.BUILD_TYPICAL)) {
+    if (typeof row.src !== 'string' || !row.src.trim()) bad.push(`${k}: no src`);
+    for (const b of BUILDS) if (!(b in row)) bad.push(`${k}.${b} missing (null for no band)`);
+    for (const f of Object.keys(row)) if (f !== 'src' && !BUILDS.includes(f)) bad.push(`${k}.${f}: not a build`);
+    for (const b of BUILDS) {
+      const v = row[b];
+      if (v != null && !Array.isArray(v)) {
+        for (const l of Object.keys(v)) if (!LAYOUTS.includes(l)) bad.push(`${k}.${b}.${l}: not a layout`);
+        for (const l of LAYOUTS) if (!(l in v)) bad.push(`${k}.${b}.${l} missing (null for no band)`);
+      }
+    }
+  }
+  return bad.length === 0 || bad.join('; ');
+});
+
+check('every band is two finite numbers with lo < hi', () => {
+  const bad = [];
+  for (const [k, row] of Object.entries(T.BUILD_TYPICAL))
+    for (const [b, r] of bandsOf(row))
+      if (r.length !== 2 || !r.every(Number.isFinite) || !(r[0] < r[1])) bad.push(`${k}.${b} = ${JSON.stringify(r)}`);
+  return bad.length === 0 || bad.join('; ');
+});
+
+check('typicalOf: build, layout and the STREET default', () => {
+  const o = T.typicalOf;
+  const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const bad = [];
+  if (!eq(o('hz', undefined), T.BUILD_TYPICAL.hz.street)) bad.push('no build should read STREET');
+  if (o('landingPct', 'street') !== null) bad.push('a null cell should read null');
+  if (o('nope', 'street') !== null) bad.push('an unknown row should read null');
+  for (const [k, row] of Object.entries(T.BUILD_TYPICAL)) for (const b of BUILDS) {
+    const v = row[b];
+    if (v != null && !Array.isArray(v)) for (const l of LAYOUTS)
+      if (!eq(o(k, b, l), v[l] ?? null)) bad.push(`${k}.${b}.${l}`);
+  }
+  return bad.length === 0 || bad.join('; ');
+});
+
+console.log('\n── where the bands are drawn ──');
+
+check('every row is drawn somewhere, and every call names a row', () => {
+  const used = new Set(CALLS.map(c => c.key));
+  const bad = [...used].filter(k => !(k in T.BUILD_TYPICAL)).map(k => `typicalBand('${k}') has no row`);
+  for (const k of Object.keys(T.BUILD_TYPICAL)) if (!used.has(k)) bad.push(`${k} is never drawn`);
+  return bad.length === 0 || bad.join('; ');
+});
+
+check('every band sits inside the range of each slider that draws it', () => {
+  const bad = [];
+  for (const c of CALLS) {
+    if (DYNAMIC_RANGE.includes(c.key)) continue;
+    const mn = /\bmin=\{([^}]+)\}/.exec(c.tag), mx = /\bmax=\{([^}]+)\}/.exec(c.tag);
+    if (!mn || !mx) { bad.push(`${c.key}: cannot read min/max at its slider`); continue; }
+    const lo = evalExpr(mn[1]), hi = evalExpr(mx[1]);
+    const neg = /neg:\s*true/.test(c.opts);
+    for (const [b, r] of bandsOf(T.BUILD_TYPICAL[c.key])) {
+      const [a, z] = neg ? [-r[1], -r[0]] : r;
+      if (a < lo - 1e-9 || z > hi + 1e-9) bad.push(`${c.key}.${b} ${a}..${z} outside ${lo}..${hi}`);
+    }
+  }
+  return bad.length === 0 || bad.join('; ');
+});
+
+check('a slider drawn negated passes { neg: true } unless its band is in drawn units', () => {
+  const bad = [];
+  for (const c of CALLS) {
+    const negated = /\bvalue=\{(?:[^{}]*\?)?-\(/.test(c.tag);
+    const neg = /neg:\s*true/.test(c.opts);
+    if (DRAWN.includes(c.key)) { if (neg) bad.push(`${c.key} is in drawn units but passes neg`); continue; }
+    if (negated !== neg) bad.push(`${c.key}: slider ${negated ? 'is' : 'is not'} negated, call ${neg ? 'passes' : 'does not pass'} neg`);
+  }
+  return bad.length === 0 || bad.join('; ');
+});
+
+check('ARB Bias draws its band under WEIGHT and CHASSIS, not NEUTRAL', () => {
+  const c = CALLS.filter(c => c.key === 'arbBias' && /label="ARB Bias"/.test(c.tag));
+  if (c.length !== 1) return `expected one ARB Bias call, found ${c.length}`;
+  return /typical=\{isNeutral\?null:typicalBand\('arbBias'\)\}/.test(c[0].tag) || 'ARB Bias no longer gates its band on isNeutral';
+});
+
+check('BeamNG hides the Hz bands (Stiffness, Rear / Avg Stiffness, Bottom-Out g)', () => {
+  const bad = [];
+  if (JSON.stringify([...T.TYPICAL_HZ_KEYS].sort()) !== JSON.stringify(['bottomG', 'hz']))
+    bad.push(`TYPICAL_HZ_KEYS is ${JSON.stringify(T.TYPICAL_HZ_KEYS)}`);
+  if (!/const typicalBand=[^\n]*\n\s*if\(physMode&&TYPICAL_HZ_KEYS\.includes\(key\)\)return null;/.test(SRC))
+    bad.push('typicalBand no longer returns null for a Hz key in a physical game mode');
+  return bad.length === 0 || bad.join('; ');
+});
+
+check('Target Roll Angle, a box with no slider, gives its band in the hint', () => {
+  const c = CALLS.filter(c => c.key === 'arbRoll');
+  if (c.length !== 1) return `expected one arbRoll call, found ${c.length}`;
+  return (/<Field noSlider label="Target Roll Angle"/.test(c[0].tag) && /Typical for \$\{buildLabelOf/.test(c[0].tag))
+    || 'the Target Roll Angle hint no longer states the band';
+});
+
+check('Bump Ratio\'s one TYPICAL zone is gone, replaced by its build band', () => {
+  const bad = [];
+  if (/BUMP_RATIO_ZONES/.test(SRC)) bad.push('BUMP_RATIO_ZONES is back');
+  if (!CALLS.some(c => c.key === 'bumpRatio' && /\}Bump Ratio<\/>/.test(c.tag))) bad.push('Bump Ratio draws no band');
+  return bad.length === 0 || bad.join('; ');
+});
+
+check('SliderTrack says "inside typical" or "outside typical" to a screen reader', () => {
+  const st = sliceFrom('const SliderTrack=', '\nconst labelText=');
+  return (/typ&&\(typ\.in\?'inside typical':'outside typical'\)/.test(st) && /aria-valuetext=\{words/.test(st))
+    || 'the typical words are no longer in aria-valuetext';
+});
+
+check('FeelSlider and Field pass `typical` through to SliderTrack', () => {
+  const bad = [];
+  for (const [name, end] of [['const FeelSlider=', '\n};'], ['const Field=', '\n};']]) {
+    const body = sliceFrom(name, end);
+    if (!/typical=null/.test(body)) bad.push(`${name} takes no typical prop`);
+    if (!/<SliderTrack[^>]*typical=\{typical\}/.test(body)) bad.push(`${name} does not pass it on`);
+  }
+  return bad.length === 0 || bad.join('; ');
+});
+
+check('guidance only: nothing but the sliders reads the table', () => {
+  // Comments name the table freely; blank them, keeping every offset where it was.
+  const code = SRC.replace(/(^|\s)\/\/[^\n]*/g, m => ' '.repeat(m.length));
+  const uses = [...code.matchAll(/\b(BUILD_TYPICAL|typicalOf|TYPICAL_HZ_KEYS)\b/g)].map(m => m.index);
+  const tableAt = SRC.indexOf('const BUILD_TYPICAL={'), tableEnd = SRC.indexOf('// ── Vehicle DNA', tableAt);
+  const bandAt = SRC.indexOf('const typicalBand='), bandEnd = SRC.indexOf('\n  };', bandAt);
+  const stray = uses.filter(i => !(i >= tableAt && i < tableEnd) && !(i >= bandAt && i < bandEnd));
+  return stray.length === 0 || stray.map(i => SRC.slice(i - 30, i + 30).replace(/\s+/g, ' ')).join(' | ');
+});
+
+console.log('\n── docs ──');
+
+check('docs/SLIDERS.md\'s table gives every row\'s bands as the code has them', () => {
+  const num = x => `${x < 0 ? '−' : ''}${Math.abs(x)}`, band = r => r ? `${num(r[0])}..${num(r[1])}` : '—';
+  const cell = v => {
+    if (v == null || Array.isArray(v)) return band(v);
+    const same = JSON.stringify(v.FWD) === JSON.stringify(v.AWD);
+    return Object.entries(same ? { 'FWD/AWD': v.FWD, RWD: v.RWD } : v).map(([l, r]) => `${l} ${band(r)}`).join('; ');
+  };
+  const head = /\| Row \| Slider \|((?: [A-Z]+ \|)+)\n/.exec(SLIDERS);
+  if (!head) return 'cannot find the table in docs/SLIDERS.md';
+  const cols = head[1].split('|').map(c => c.trim()).filter(Boolean);
+  const builds = cols.map(c => BUILDS.find(b => BUILD_LABEL[b] === c));
+  const bad = [];
+  if (builds.includes(undefined) || builds.length !== BUILDS.length) bad.push(`columns ${cols.join(', ')} are not the builds`);
+  const rows = new Map([...SLIDERS.matchAll(/^\| `(\w+)` \| [^|]+ \|(.*)\|$/gm)].map(m => [m[1], m[2].split('|').map(c => c.trim())]));
+  for (const [k, row] of Object.entries(T.BUILD_TYPICAL)) {
+    const got = rows.get(k);
+    if (!got) { bad.push(`${k} has no row`); continue; }
+    builds.forEach((b, i) => { if (b && got[i] !== cell(row[b])) bad.push(`${k}.${b}: doc ${got[i]}, code ${cell(row[b])}`); });
+  }
+  for (const k of rows.keys()) if (!(k in T.BUILD_TYPICAL)) bad.push(`doc row ${k} is not in the code`);
+  return bad.length === 0 || bad.join('; ');
+});
+
+check('docs/KNOWN_ISSUES.md lists every estimated row (source E, or low-confidence D)', () => {
+  const miss = Object.entries(T.BUILD_TYPICAL)
+    .filter(([, row]) => /\bE\b|low confidence/.test(row.src))
+    .map(([k]) => k).filter(k => !KNOWN.includes(`\`${k}\``));
+  return miss.length === 0 || `not listed: ${miss.join(', ')}`;
+});
+
+// ── report ──────────────────────────────────────────────────────────────────
+console.log(`\n${pass + fail} checks: ${pass} passed, ${fail} failed`);
+if (fail) {
+  console.log('\nFailures:');
+  for (const [name, why] of failures) console.log(`  ✗ ${name}\n      ${why}`);
+  process.exit(1);
+}
+console.log('ALL GREEN');
