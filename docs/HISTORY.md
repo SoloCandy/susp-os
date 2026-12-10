@@ -28,6 +28,12 @@ The trap: SAME −50 lands near NEUTRAL · CANCEL's centre on most cars at an or
 The numbers match, but there is no reason behind it, so CANCEL is offered only when the springs are
 well off ×1 (×1.25 or more, or ×0.8 or less) and the bias works against them.
 
+Two fixes found in review before it landed. TIME SYNC and EQUAL FORCE were matched on the
+pre-solve rear Hz, but CO-SOLVE moves the rear Hz after that and both modes re-split on the solved
+one, so under CO-SOLVE USE moved the rear/front ζ ratio by about 15%; the finder now uses the solved
+rear Hz (`tune.rHzTarget`). In Beginner, COUNTER MY CAR → KEEP MY CAR read "undoing what OPPOSITE
+adds", a name Beginner never shows; it says COUNTER MY CAR.
+
 ## Changed — Beginner's panel: three groups, four FEEL sliders, ★ marks and USE ALL
 
 Beginner is now three numbered groups: 1 · YOUR CAR (Layout, Weight, Front Weight Bias), 2 · WHAT

@@ -113,7 +113,7 @@ check('SAME −50 at an ordinary ratio (×1.15) never offers CANCEL, on any car'
   return bad.length === 0 || bad.join('; ');
 });
 
-check('Beginner reads KEEP MY CAR / COUNTER MY CAR and never CANCEL', () => {
+check('Beginner reads KEEP MY CAR / COUNTER MY CAR, in the label and the why, and never CANCEL', () => {
   const a = M.arbSuggestion(ctxOf(CARS['mid-engine, 44%'], { ...BASE, arbBias: -25 }), 'beginner');
   const b = M.arbSuggestion(ctxOf(CARS['mid-engine, 44%'], { ...BASE, arbBias: 25, arbSplitOpposite: true }), 'beginner');
   // the CANCEL case above, where only CANCEL matches in INT
@@ -121,6 +121,7 @@ check('Beginner reads KEEP MY CAR / COUNTER MY CAR and never CANCEL', () => {
   const bad = [];
   if (a?.label !== 'COUNTER MY CAR') bad.push(`SAME −25: ${desc(a)}`);
   if (b?.label !== 'KEEP MY CAR') bad.push(`OPPOSITE +25: ${desc(b)}`);
+  if (/OPPOSITE/.test(a?.why ?? '') || /OPPOSITE/.test(b?.why ?? '')) bad.push(`why names OPPOSITE: ${b?.why}`);
   if (c) bad.push(`offered ${desc(c)}`);
   return bad.length === 0 || bad.join('; ');
 });
@@ -151,6 +152,24 @@ check('STANDARD → EQUAL FORCE and TIME SYNC on every Ride Reference, tune held
     if (s.at !== -(s.patch.dampingBias) && !(s.at === 0 && s.patch.dampingBias === 0)) bad.push(`${rideRef} ${b}: reads ${s.at}, writes ${s.patch.dampingBias}`);
   }
   return (bad.length === 0 && found >= 6) || bad.join('; ') || `only ${found} found`;
+});
+
+check('CO-SOLVE: a suggested mode keeps the damping split, on the solved rear Hz', () => {
+  // CO-SOLVE moves the rear Hz after feelToPhysics, and TIME SYNC / EQUAL FORCE re-split on the
+  // solved one; matching on the pre-solve Hz offered a bias that moved the split.
+  const bad = []; let found = 0;
+  for (const rideRef of ['front', 'rear']) for (const share of [20, 80]) for (const b of [-40, -30, -20, 20, 30, 40]) {
+    const ctx = ctxOf(CARS['front-engine RWD, 60% front'],
+      { ...BASE, rideRef, arbBalMode: 'coSolve', springShareAuto: false, springShare: share, dampingBias: b });
+    const s = M.dampSuggestion(ctx, 'reb');
+    if (!s) continue;
+    found++;
+    const nfe = { ...ctx.fe, ...s.patch };
+    const t = M.solveTune(ctx.ch, M.resolveFeEffective(ctx.ch, nfe, 'street', null), 'horizon', 'street', null).tune;
+    const r0 = ctx.tune.zetaR / ctx.tune.zetaF, r1 = t.zetaR / t.zetaF;
+    if (Math.abs(r1 / r0 - 1) > 0.01) bad.push(`${rideRef} S${share} ${b} → ${desc(s)}: ζR/ζF ${r0.toFixed(3)} → ${r1.toFixed(3)}`);
+  }
+  return (bad.length === 0 && found >= 4) || bad.join('; ') || `only ${found} found`;
 });
 
 check('front reference: stored −30 → EQUAL FORCE at 0; stored +20 → TIME SYNC', () => {

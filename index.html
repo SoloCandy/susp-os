@@ -4339,6 +4339,7 @@ const SUGGEST_LIM={arb:{min:20,near:10},damp:{min:20,near:10},brake:{min:4,near:
 const SUGGEST_WHY={
   opposite:'leans against the weight on its own, on any car',
   same:'the bias is undoing what OPPOSITE adds',
+  sameBeg:'the bias is undoing what COUNTER MY CAR adds',   // the same line under Beginner's names
   cancel:'undoes the springs on its own, and keeps up when they change',
   sync:'follows the spring ratio',
   neutral:'follows weight and springs',
@@ -4389,7 +4390,7 @@ const arbSuggestion=(ctx,tier)=>{
   const opp=!!fe.arbSplitOpposite,beg=tier==='beginner',r=ph.frontHz>0?ph.rearHz/ph.frontHz:1;
   const cands=[
     {key:opp?'same':'opposite',label:opp?(beg?'KEEP MY CAR':'SAME'):(beg?'COUNTER MY CAR':'OPPOSITE'),
-     why:SUGGEST_WHY[opp?'same':'opposite'],
+     why:SUGGEST_WHY[opp?(beg?'sameBeg':'same'):'opposite'],
      base:{arbSplitOpposite:!opp}},
     // CANCEL only for a bias working against springs well off ×1: SAME −50 lands near CANCEL's
     // centre on most cars at an ordinary ratio, a coincidence with no reason to switch.
@@ -4407,18 +4408,19 @@ const arbSuggestion=(ctx,tier)=>{
   return null;
 };
 // Damping Bias (stroke 'reb') and Bump Bias ('bump'), from STANDARD only. The output is the
-// rear/front ζ ratio splitDampZetas gives, closed-form, on the Hz and corner masses the solve uses;
+// rear/front ζ ratio splitDampZetas gives, closed-form, on the Hz and corner masses the solve uses —
+// the solved rear Hz (tune.rHzTarget), which CO-SOLVE moves after feelToPhysics, not physics.rearHz;
 // every mode holds the same anchor axle, so a matched ratio is the same pair of dampers. The bias is
 // in its stored sign (+ = FRONT); `at` is negated to read as the slider does.
 const DAMP_SUGGEST=[['sync','TIME SYNC'],['neutral','EQUAL FORCE']];
 const dampSuggestion=(ctx,stroke)=>{
-  const{ch,fe,physics:ph}=ctx,lim=SUGGEST_LIM.damp,bump=stroke==='bump';
+  const{ch,fe,physics:ph,tune}=ctx,lim=SUGGEST_LIM.damp,bump=stroke==='bump',rHz=tune?.rHzTarget??tune?.rHz??ph.rearHz;
   const mode=bump?ownBumpBalMode(fe.bumpBalMode,fe.dampingMode,hasRideHeights(ch))
     :(['standard','sync','hybrid','neutral'].includes(fe.dampBalMode)?fe.dampBalMode:'standard');
   const u=(bump?fe.bumpDampingBias:fe.dampingBias)??0;
   if(mode!=='standard'||Math.abs(u)<lim.min)return null;
   const mc=cornerMasses(ch),ratio=(k,b)=>{
-    const z=splitDampZetas(k,ph.rideRef,mc.front,ph.frontHz,mc.rear,ph.rearHz,ph.baseZeta,b);
+    const z=splitDampZetas(k,ph.rideRef,mc.front,ph.frontHz,mc.rear,rHz,ph.baseZeta,b);
     return z.zF>0?z.zR/z.zF:1;
   };
   const y=ratio('standard',u),mk=k=>bump?v=>({bumpBalMode:k,bumpDampingBias:v}):v=>({dampBalMode:k,dampingBias:v});

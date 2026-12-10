@@ -862,9 +862,11 @@ SAME → OPPOSITE (BEG: COUNTER MY CAR):
 
 > leans against the weight on its own, on any car
 
-OPPOSITE → SAME (BEG: KEEP MY CAR):
+OPPOSITE → SAME, and in BEG COUNTER MY CAR → KEEP MY CAR:
 
 > the bias is undoing what OPPOSITE adds
+
+> the bias is undoing what COUNTER MY CAR adds
 
 WEIGHT → NEUTRAL · CANCEL, INT and PRO only, and only when the rear/front spring ratio is ×1.25 or
 more (or ×0.8 or less) and the bias pushes against the springs. At an ordinary ratio SAME −50
