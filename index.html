@@ -3702,12 +3702,13 @@ const typicalMarks=(r,unit='%')=>!r?{}:r[0]===r[1]
 // that build ("—" in the design table); {FWD, RWD, AWD} = a band per layout. Every band is in
 // the slider's own units as drawn (positive = right), except `autoOffset`, which is in its
 // stored sign. `src` says where each row's numbers come from: C anchored on values in the code
-// (presets, DNA archetype seeds, defaults, code tables), D worked out from code values, E an
+// (the factory presets as they were before the one-per-build rebuild, LEGACY_PRESET_SAVES_V9,
+// whose names the src strings use; DNA archetype seeds, defaults, code tables), D worked out from code values, E an
 // estimate to check in game (each listed in docs/KNOWN_ISSUES.md), R from published damper
 // research. The design, with its sources, is
 // docs/superpowers/specs/2026-12-09-tune-input-guidance-design.md; docs/SLIDERS.md has the
-// per-slider gating. tests-typical.js checks every
-// build is covered, lo < hi, and every band inside its slider's range.
+// per-slider gating. Today's presets are chosen inside these bands (tests-presets.js). tests-typical.js
+// checks every build is covered, lo < hi, and every band inside its slider's range.
 const BUILD_TYPICAL={
   // Ride / Rear / Avg Stiffness (and BEG's Ride Stiffness), Hz. Hidden in BeamNG (TYPICAL_HZ_KEYS).
   hz:          {src:'C presets 2.20 / 2.50 / 3.20 / 1.80 / 1.55 / 0.90, DNA GT3 3.30, widths E; DRAG E',
@@ -5565,7 +5566,7 @@ const MODE_GUIDE={
         line:'Pick this if the bars should carry a set share of the roll stiffness, scaling with the springs.',
         pick:'you want bars and springs to keep the same proportion as you retune.',
         feel:'stiffer springs get stiffer bars. A higher share moves load across the car faster: crisper turn-in and a flatter car, but more skittish over one-wheel bumps and kerbs, where the bar ties the wheels together. A lower share lets the springs do the work: softer over bumps, slower to settle into a corner.',
-        use:'TRACK and RACE tunes where bars and springs rise together; DNA builds, which compile to it. Presets run 5–15%.',
+        use:'TRACK and RACE tunes where bars and springs rise together; DNA builds, which compile to it.',
         avoid:'rough surfaces (1-WHEEL % caps what matters there), and when you don\'t have a share in mind (AUTO picks one).',
       },
       wheel:{
@@ -6089,63 +6090,112 @@ const spotCss=(spot,zones)=>{
   return[ring,edge,...dims].join('\n');
 };
 
-// Every preset authors damping as rebound ζ (CHARACTER), never as a Settle Target. Beginner's
-// loadPreset forces dampCharMode:'zeta', so a SETTLE preset silently fell back to DEF_FE's 70%
-// there while INT/PRO back-solved its target — STREET gave ζ≈30% in INT/PRO and 70% in BEG.
-// The one-decimal values below are what the old targets back-solved to (STREET 0.55s, TRACK
-// 0.40s, MOTORSPT 0.25s, X COUNTRY 1.00s at each preset's own Hz). On the default chassis they
-// leave every INT/PRO spring, damper and ARB output identical in all three game modes; on other
-// chassis the rounding can move a damper by one 0.1-click step. Whole numbers move several
-// dampers even on the default chassis. See docs/PRESETS.md.
+// Every preset authors damping as rebound ζ (CHARACTER), never as a Settle Target: Beginner forces
+// dampCharMode:'zeta', so a SETTLE preset would fall back to DEF_FE's 70% there. STREET's 30.3 and
+// OFFROAD's 40.7 are what the old Settle Targets (0.55 s, 1.00 s) back-solved to; both sit inside
+// their bands and were kept.
+//
+// One factory preset per build, named after it, every value inside its build's TYPICAL band
+// (BUILD_TYPICAL; tests-presets.js checks it). The same tune in every tier: ARB AUTO with an AUTO
+// Offset (a negative one gives the stiff-sprung builds their bars back: above AUTO's 2.5 Hz
+// reference the natural roll leaves them almost nothing), WEIGHT bar balance, STANDARD damping and
+// MULTIPLIER rear Hz, which are what Beginner's loadPreset forces anyway. Damping Bias is the one
+// field Beginner still zeroes (docs/PRESETS.md).
+//
+// diffBiasExit is stored as the EXIT slider reads it (right = more rotation), not as the stored
+// field: loadPreset negates it on FWD, as the slider does. A {FWD,RWD,AWD} value gives a layout
+// its own, as DRIFT's does: on RWD its rear lock already sits at DRIFT_LOCK_MAX, so EXIT there
+// does nothing and the preset leaves it at 0.
 const PRESET_SAVES=(()=>{
+  const fe=o=>({...DEF_FE,rearHzMode:'multiplier',dampCharMode:'zeta',dampBalMode:'standard',
+                arbMode:'auto',arbBalMode:'weight',...o});
   return{
     1:{name:'STREET',
-       fe:{...DEF_FE,rideStiffness:2.20,rearHzMode:'multiplier',rearHzMult:1.15,
-           dampCharMode:'zeta',reboundZeta:30.3,
-           bumpRatio:52,arbMode:'auto'},
+       fe:fe({rideStiffness:2.20,rearHzMult:1.15,reboundZeta:30.3,bumpRatio:52,
+              arbAutoOffset:0,arbBias:-10}),
        dr:{...DEF_DR,buildType:'street',diffType:'race',diffBiasExit:-10,diffBiasEntry:10}},
     2:{name:'TRACK',
-       fe:{...DEF_FE,rideStiffness:2.50,rearHzMode:'multiplier',rearHzMult:1.05,
-           dampCharMode:'zeta',reboundZeta:36.6,dampingBias:5,
-           bumpRatio:58,arbMode:'roll',arbTargetRollMan:1.5},
+       fe:fe({rideStiffness:2.50,rearHzMult:1.05,reboundZeta:45,bumpRatio:58,dampingBias:5,
+              arbAutoOffset:-10,arbBias:0}),
        dr:{...DEF_DR,buildType:'track',diffType:'race',diffBiasExit:5,diffBiasEntry:0}},
     3:{name:'RALLY',
-       fe:{...DEF_FE,rideStiffness:1.55,rearHzMode:'multiplier',rearHzMult:1.05,
-           dampCharMode:'zeta',reboundZeta:58,bumpRatio:38,dampingBias:-5,
-           arbMode:'share',arbShareMan:8},
+       fe:fe({rideStiffness:1.55,rearHzMult:1.05,reboundZeta:58,bumpRatio:38,dampingBias:-5,
+              arbAutoOffset:15,arbBias:-15}),
        dr:{...DEF_DR,buildType:'rally',diffType:'rally',diffBiasExit:-5,diffBiasEntry:-15}},
     4:{name:'DRIFT',
-       fe:{...DEF_FE,rideStiffness:1.80,rearHzMode:'multiplier',rearHzMult:1.30,
-           dampCharMode:'zeta',reboundZeta:60,bumpRatio:40,dampingBias:18},
+       fe:fe({rideStiffness:1.80,rearHzMult:1.30,reboundZeta:60,bumpRatio:40,dampingBias:18,
+              arbAutoOffset:0,arbBias:20}),
        dr:{...DEF_DR,buildType:'drift',diffType:'drift',
-           diffBiasExit:22,diffBiasEntry:-18,diffRearAccel:65,diffRearDecel:15}},
-    5:{name:'MOTORSPT',
-       fe:{...DEF_FE,rideStiffness:3.20,rearHzMode:'multiplier',rearHzMult:0.92,
-           dampCharMode:'zeta',reboundZeta:45.8,dampingBias:10,
-           bumpRatio:64,arbMode:'roll',arbTargetRollMan:0.8},
-       dr:{...DEF_DR,buildType:'track',diffType:'race',diffBiasExit:10,diffBiasEntry:-5}},
-    6:{name:'X COUNTRY',
-       fe:{...DEF_FE,rideStiffness:0.90,rearHzMode:'multiplier',rearHzMult:1.00,
-           dampCharMode:'zeta',reboundZeta:40.7,dampingBias:5,
-           bumpRatio:38,arbMode:'share',arbShareMan:5},
+           diffBiasExit:{FWD:20,RWD:0,AWD:20},diffBiasEntry:-18}},
+    5:{name:'RACE',
+       fe:fe({rideStiffness:3.20,rearHzMult:0.92,reboundZeta:65,bumpRatio:64,dampingBias:10,
+              arbAutoOffset:-30,arbBias:0}),
+       dr:{...DEF_DR,buildType:'race',diffType:'race',diffBiasExit:10,diffBiasEntry:-5}},
+    6:{name:'OFFROAD',
+       fe:fe({rideStiffness:0.90,rearHzMult:1.00,reboundZeta:40.7,bumpRatio:38,dampingBias:5,
+              arbAutoOffset:35,arbBias:-20}),
        dr:{...DEF_DR,buildType:'offroad',diffType:'offroad'}},
+    7:{name:'DRAG',
+       fe:fe({rideStiffness:1.80,rearHzMult:0.92,reboundZeta:45,bumpRatio:50,dampingBias:-15,
+              arbAutoOffset:0,arbBias:0}),
+       dr:{...DEF_DR,buildType:'drag',diffType:'race',diffBiasExit:-10,diffBiasEntry:0}},
   };
 })();
+// LEGACY — the six factory presets as they stood until the one-per-build rebuild, frozen. Read only
+// by the one-time suspos_saves_v9 → MY BUILDS migration (and as that key's default), which decides
+// whether an old browser's preset slot was customised by comparing it with these. Comparing with
+// PRESET_SAVES instead would make every untouched old slot look customised and import it.
+// Do not edit or remove (docs/CODE_MAP.md, intentionally-retained legacy).
+const LEGACY_PRESET_SAVES_V9={
+  1:{name:'STREET',
+     fe:{...DEF_FE,rideStiffness:2.20,rearHzMode:'multiplier',rearHzMult:1.15,
+         dampCharMode:'zeta',reboundZeta:30.3,bumpRatio:52,arbMode:'auto'},
+     dr:{...DEF_DR,buildType:'street',diffType:'race',diffBiasExit:-10,diffBiasEntry:10}},
+  2:{name:'TRACK',
+     fe:{...DEF_FE,rideStiffness:2.50,rearHzMode:'multiplier',rearHzMult:1.05,
+         dampCharMode:'zeta',reboundZeta:36.6,dampingBias:5,
+         bumpRatio:58,arbMode:'roll',arbTargetRollMan:1.5},
+     dr:{...DEF_DR,buildType:'track',diffType:'race',diffBiasExit:5,diffBiasEntry:0}},
+  3:{name:'RALLY',
+     fe:{...DEF_FE,rideStiffness:1.55,rearHzMode:'multiplier',rearHzMult:1.05,
+         dampCharMode:'zeta',reboundZeta:58,bumpRatio:38,dampingBias:-5,
+         arbMode:'share',arbShareMan:8},
+     dr:{...DEF_DR,buildType:'rally',diffType:'rally',diffBiasExit:-5,diffBiasEntry:-15}},
+  4:{name:'DRIFT',
+     fe:{...DEF_FE,rideStiffness:1.80,rearHzMode:'multiplier',rearHzMult:1.30,
+         dampCharMode:'zeta',reboundZeta:60,bumpRatio:40,dampingBias:18},
+     dr:{...DEF_DR,buildType:'drift',diffType:'drift',
+         diffBiasExit:22,diffBiasEntry:-18,diffRearAccel:65,diffRearDecel:15}},
+  5:{name:'MOTORSPT',
+     fe:{...DEF_FE,rideStiffness:3.20,rearHzMode:'multiplier',rearHzMult:0.92,
+         dampCharMode:'zeta',reboundZeta:45.8,dampingBias:10,
+         bumpRatio:64,arbMode:'roll',arbTargetRollMan:0.8},
+     dr:{...DEF_DR,buildType:'track',diffType:'race',diffBiasExit:10,diffBiasEntry:-5}},
+  6:{name:'X COUNTRY',
+     fe:{...DEF_FE,rideStiffness:0.90,rearHzMode:'multiplier',rearHzMult:1.00,
+         dampCharMode:'zeta',reboundZeta:40.7,dampingBias:5,
+         bumpRatio:38,arbMode:'share',arbShareMan:5},
+     dr:{...DEF_DR,buildType:'offroad',diffType:'offroad'}},
+};
 // Lifted to module scope when the GARAGE panel unified the two builds drawers — these used
 // to be duplicated (with diverging text) in the Beginner panel and the INT/PRO BUILD
-// section. One copy now, rendered in the panel's FACTORY section for every tier.
+// section. One copy now, rendered in the panel's FACTORY section for every tier. tag is the
+// build's job, sub what the preset does about it.
 const PRESET_DESC={
-  1:{tag:'Road comfort',sub:'Soft springs · compliant damping'},
-  2:{tag:'Corner focus',sub:'Firm platform · front load'},
-  3:{tag:'High travel',sub:'Soft springs · loose rear'},
-  4:{tag:'Rotation',sub:'Rear-biased · aggressive exit'},
-  5:{tag:'Max grip',sub:'Very stiff · track-tuned'},
-  6:{tag:'Max travel',sub:'Very soft · float feel'},
+  1:{tag:'Road car, public roads',sub:'Supple springs · soft rebound · leans to grip'},
+  2:{tag:'Road car on a circuit',sub:'Firm springs · near-neutral · a little rotation on exit'},
+  3:{tag:'Gravel, dirt and snow',sub:'Soft springs · firm rebound · steady on loose ground'},
+  4:{tag:'Sliding on purpose',sub:'Stiff rear · leans to oversteer · locked rear diff'},
+  5:{tag:'Race car on slicks',sub:'Very stiff · flat · bars kept with AUTO offset'},
+  6:{tag:'Rough ground and jumps',sub:'Very soft · long travel · leans to grip'},
+  7:{tag:'Straight-line launches',sub:'Soft rear springs · firm rear damping · traction'},
 };
-// RACE has no ★ yet: MOTORSPT is the race-car preset but stores buildType 'track', so loading it
-// from a RACE build would switch the build back to TRACK. It gets one when the presets are rebuilt
-// one per build (docs/KNOWN_ISSUES.md).
-const BUILD_PRESET_MAP={street:[1],track:[2,5],race:[],drift:[4],rally:[3],offroad:[6],drag:[2]};
+// A preset's EXIT for a layout, in slider terms (right = more rotation): a number, or {FWD,RWD,AWD}.
+const presetExitOf=(preset,layout)=>{
+  const x=preset?.dr?.diffBiasExit;
+  return(x!==null&&typeof x==='object'?x[layout]:x)??0;
+};
+const BUILD_PRESET_MAP={street:[1],track:[2],rally:[3],drift:[4],race:[5],offroad:[6],drag:[7]};
 // Vehicle DNA factory archetypes — seeds in docs/DNA.md. These are hypotheses to tune in-game, not
 // calibration. Retuning one later never moves a DNA someone has saved, because a saved DNA is a copy
 // of axis values. arbShare seeds are chosen to be reachable on every synthetic chassis in
@@ -10983,7 +11033,7 @@ const TUTORIALS={
     {title:'Load a Preset',
      focus:['garage'],spot:['garage.factory'],sidebar:'close',quick:true,
      task:{text:'Load any FACTORY preset.',check:(fe,snap)=>fe!==snap},
-     body:'Pick a preset for your car\'s class under FACTORY in the garage and load it; ★ marks the ones matching your build type. The results panel then holds a full tune, and the next steps fit it to your car.',
+     body:'Pick a preset under FACTORY in the garage and load it; there is one per build type, and ★ marks the one for yours. The results panel then holds a full tune, and the next steps fit it to your car.',
      glossary:['factory-presets']},
     {title:'Getting Around',
      focus:['toolbar'],spot:['tb.undo','tb.share','tb.reset'],
@@ -11514,7 +11564,7 @@ const GLOSSARY=[
     {id:'share-code',term:'Share Code',tier:'beginner',def:"SHARE → COPY CODE turns the tune into a compact text code; COPY LINK wraps it in a URL that opens SUSP.OS with it staged. Include any of CHASSIS (weight, bias, tyres, geometry, layout, MEASURE readings), FEEL (ride, damping, ARB, balance) and DRIVETRAIN (build type, diff, brakes). Codes never carry garage entries, and always record the author's tier.\n\nLOAD CODE: paste a code or link, READ CODE to stage it; nothing moves until APPLY SELECTED. Parts are CHASSIS, SPRINGS (which also carries the game mode), DAMPERS, ARB and DRIVETRAIN, each marked same as yours or from the code; only ticked parts are taken, and the ticks persist. TO GARAGE saves the merged result as a new entry and leaves the tune alone. A shared link stages the same way.\n\nThe sender's tier is shown, never applied. Taking ARB without SPRINGS from a code whose bars were set by hand in a game with different ARB units warns you, since the numbers would mean another quantity: tick SPRINGS too. Applying feel or drivetrain parts removes a DNA link; APPLY is one undo step.",see:['backup','garage','game-mode','undo-reset']},
     {id:'backup',term:'Backup & Restore',tier:'beginner',def:"SHARE → BACKUP downloads your garage as suspos-data.json, by kind: CHASSIS, BUILDS, CARS and DNA. It never includes the current unsaved tune. The garage lives only in this browser, so a backup is how you move it to another device or browser, or keep a copy.\n\nRESTORE reads a backup, including files from before the garage was unified, and lists for each kind how many entries the file holds and how many of yours ticking it would replace; a summary gives the net result. Ticked kinds are replaced wholesale by the file's, unticked kinds are kept. A replaced entry cannot be recovered because the garage is outside undo, so RESTORE takes two taps; BACKUP first if you want to keep them. The current tune is not touched.",see:['garage','share-code','undo-reset']},
     {id:'garage',term:'Garage',tier:'beginner',def:"GARAGE (a drawer on desktop, a tab on a phone) holds everything you save. Name the setup, then SAVE CHASSIS (weight, bias, geometry, layout), SAVE BUILD (feel settings, diff and any applied DNA) or SAVE CAR (both). A car entry has separate LOAD CHASSIS and LOAD BUILD buttons, so one car's chassis can take another's tune; each load is one undo step. An entry's COPY CODE copies it as a share code.\n\nEntries carry notes (up to 2000 characters), your own tags, and automatic tags worked out when shown: layout, BALANCED, NOSE HEAVY or TAIL HEAVY (BALANCED within 2 points of 50% front), stiffness band, build type, diff type (RACE DIFF and so on) and MANUAL DIFF, the brakes (BRAKES LOOSE or BRAKES STABLE for a Brake Bias shift, GRIP BRAKES or ENTRY BRAKES for a PRO Centre, each shown only if the tier it was saved in applies it), DNA if a Vehicle DNA was applied, and that tier. All are searchable. Filter by kind and sort by RECENT, OLDEST, NAME A–Z or KIND. ↺ rewrites an entry from the current setup as CHASSIS, BUILD or BOTH (BOTH turns a chassis entry into a car). Deleting takes two taps and cannot be undone, since the garage is outside undo.",see:['factory-presets','backup','share-code','undo-reset']},
-    {id:'factory-presets',term:'Factory Presets',tier:'beginner',def:"Six read-only starting tunes under FACTORY in the garage: STREET (road comfort), TRACK (corner focus), RALLY (high travel), DRIFT (rotation), MOTORSPT (max grip) and X COUNTRY (max travel). ★ FOR YOUR BUILD marks the ones matching your Build Type (a TRACK build gets TRACK and MOTORSPT; DRAG gets TRACK). LOAD replaces the feel settings and drivetrain but never the chassis, so the preset fits your car's weight; it removes any DNA link and is one undo step. Presets are not garage entries, so they never appear in counts, search or backups.\n\nAt BEG a loaded preset is adapted to the Beginner controls (automatic bar stiffness, weight-based bar split, a rear-Hz multiplier and standard damping), so the Balance slider behaves the same whether or not you have touched it.",see:['garage','build-type','balance-slider','undo-reset']},
+    {id:'factory-presets',term:'Factory Presets',tier:'beginner',def:"Seven read-only starting tunes under FACTORY in the garage, one per Build Type and named after it: STREET, TRACK, RALLY, DRIFT, RACE, OFFROAD and DRAG. Each one's settings sit inside its build's TYPICAL brackets. ★ FOR YOUR BUILD marks the one matching your Build Type. LOAD replaces the feel settings and drivetrain but never the chassis, so the preset fits your car's weight; the diff's EXIT is set for your layout, so a GRIP-leaning preset stays GRIP-leaning on a FWD car. It removes any DNA link and is one undo step. Presets are not garage entries, so they never appear in counts, search or backups.\n\nEvery preset uses automatic bar stiffness, a weight-based bar split, a rear-Hz multiplier and standard damping, so it loads the same tune at every tier, except that BEG sets Damping Bias to 0 because Beginner has no control for it.",see:['garage','build-type','balance-slider','undo-reset']},
     {id:'undo-reset',term:'Undo, Redo & Reset',tier:'beginner',def:"↩ and ↪ in the toolbar undo and redo tune changes; Ctrl+Z and Ctrl+Shift+Z (⌘ on Mac) do the same, while text fields keep their own undo. Each load, whether a preset, garage entry, share code, DNA APPLY or RESET, is one step, and the button's tooltip names what it will undo. Undo covers the chassis, feel, drivetrain, alignment and DNA link, but not the garage: deleting or restoring garage entries cannot be undone.\n\n⟲ RESET returns the tune (chassis, feel, drivetrain, alignment; brakes follow) to defaults and removes a DNA link, one ↩ away from being undone. It can also mark every tutorial unseen: each guide then opens again when you enter its tier, and INT and PRO lock until the guide before them is opened. Garage saves are never touched.",see:['garage','backup','factory-presets']},
     {id:'game-mode',term:'Game Mode',tier:'beginner',def:"The header selector for the game the tune is for: HORIZON, MOTORSPORT or BEAMNG. Horizon and Motorsport output Forza click values against each game's ceilings (Horizon: ARB 65, damping 20; Motorsport: 40 and 40), with amber warnings near them. BEAMNG outputs physical units with no ceiling and regroups the results to match BeamNG's menus. The game mode travels in a share code's SPRINGS part.\n\n[INT] Switching between clicks and physical units converts MAN bar values so they keep their meaning, and BASIC stiffness mode, a % of the click ceiling, is unavailable in BeamNG. Moving from Horizon to Motorsport clamps MAN bar values to the lower ceiling.",see:['beamng-output','output-cards','units','share-code']},
     {id:'units',term:'Units',tier:'beginner',def:"UNITS sets display units per category: weight (lb or kg), spring rate (lb/in, N/mm or kgf/mm), ride height (in or cm) and speed (mph or km/h). Pick the spring unit your Forza tuning screen uses so values can be typed straight in: Forza's N/mm and kgf/mm are both 10× the true unit, as the game shows them, and ALL METRIC picks kgf/mm because that is Forza's own metric default. BeamNG output ignores the spring choice and always uses BeamNG's own units: N/m for springs and bars, N/m/s for dampers.",see:['output-cards','game-mode']},
@@ -12183,7 +12233,7 @@ function App(){
   // ✕ hides it until the next refusal (storageFull.gen), not until the storage has room.
   const storage=useStorageFull();
   const[storageDismissed,setStorageDismissed]=useState(-1);
-  const[saves]=usePersist('suspos_saves_v9',PRESET_SAVES); // read-only: legacy slots, source for one-time MY BUILDS migration
+  const[saves]=usePersist('suspos_saves_v9',LEGACY_PRESET_SAVES_V9); // read-only: legacy slots, source for one-time MY BUILDS migration
   const[uiMode,setUiMode]=usePersist('suspos_uimode_v1','beginner');
   // Read-only since the header zoom buttons were removed — the persisted value is still
   // honoured (anyone who had set a custom zoom keeps it) but the app no longer writes it.
@@ -12239,13 +12289,14 @@ function App(){
   const[showDnaModal,setShowDnaModal]=useState(false);
   // One-time migration: pull any customized old preset slots (suspos_saves_v9) into MY BUILDS.
   // The 6 factory slots that match their defaults are skipped; only renamed/overwritten slots move.
+  // "Defaults" are the presets as they were then (LEGACY_PRESET_SAVES_V9), not today's PRESET_SAVES.
   // Non-destructive (old key left intact); guarded by a flag so it runs at most once per browser.
   useEffect(()=>{
     try{
       if(localStorage.getItem('suspos_builds_migrated_v1'))return;
       const migrated=[];
       for(let i=1;i<=6;i++){
-        const s=saves[i],def=PRESET_SAVES[i];
+        const s=saves[i],def=LEGACY_PRESET_SAVES_V9[i];
         if(!s||!def)continue;
         const customized=s.name!==def.name||JSON.stringify(s.fe)!==JSON.stringify(def.fe)||JSON.stringify(s.dr)!==JSON.stringify(def.dr);
         if(!customized)continue;
@@ -14096,6 +14147,7 @@ function App(){
     let adjustedFe={...DEF_FE,...s.fe,gameMode:fe.gameMode};
     // Hz is already weight-neutral (spring rate = Hz² × cornerMass), so no scaling needed.
     if(uiMode==='beginner'){
+      // Every factory preset already uses these modes, so for them only dampingBias changes.
       // Match the Beginner Balance slider's own mechanism (WEIGHT ARB mode + rearHzMult
       // nudge) so the car's achieved balance stays consistent whether or not the user
       // has touched the slider since loading this preset.
@@ -14108,9 +14160,13 @@ function App(){
       adjustedFe.bumpDampingBias=0;
       adjustedFe.arbMode='auto';
     }
+    // EXIT is stored as the slider reads it (presetExitOf); the field is negated on FWD, as the
+    // EXIT slider's own onChange does.
+    const exitV=presetExitOf(s,ch.layout);
+    const presetDr={...s.dr,diffBiasExit:ch.layout==='FWD'?-exitV||0:exitV};
     commit(`load ${s.name??'preset'}`,()=>{
       setFe(adjustedFe);
-      setDr(p=>({...DEF_DR,...alignFieldsOf(p),...s.dr})); // a preset carries no alignment: keep the live one
+      setDr(p=>({...DEF_DR,...alignFieldsOf(p),...presetDr})); // a preset carries no alignment: keep the live one
       dnaUnlink();
     });
   };
@@ -19035,7 +19091,7 @@ function App(){
                   <span style={{marginLeft:'auto',fontSize:10,color:T_MUTED}}>{open.factoryOpen?'▲':'▼'}</span>
                 </div>
                 {open.factoryOpen&&<div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:4}}>
-                  {[1,2,3,4,5,6].map(i=>{
+                  {Object.keys(PRESET_SAVES).map(Number).map(i=>{
                     const rec=(BUILD_PRESET_MAP[dr.buildType??'street']??[]).includes(i);
                     return(
                       <div key={i} style={{background:'#0f172a',borderRadius:2,padding:'5px 6px',

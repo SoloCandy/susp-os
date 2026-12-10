@@ -520,7 +520,7 @@ reworded, added, removed or moved step fails the run until this section is updat
 
 #### 3. Load a Preset
 
-> Pick a preset for your car's class under FACTORY in the garage and load it; ★ marks the ones matching your build type. The results panel then holds a full tune, and the next steps fit it to your car.
+> Pick a preset under FACTORY in the garage and load it; there is one per build type, and ★ marks the one for yours. The results panel then holds a full tune, and the next steps fit it to your car.
 
 TRY IT task (ticks when the check passes):
 

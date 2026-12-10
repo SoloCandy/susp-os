@@ -11,6 +11,38 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — one factory preset per build, built from the TYPICAL bands
+
+The six presets had drifted from the builds: DRAG had none (its ★ pointed at TRACK), TRACK had two
+(TRACK and MOTORSPT, which stored a TRACK build but was the race-car preset), and two names matched
+no build (MOTORSPT, X COUNTRY). Some values sat outside the new TYPICAL bands: TRACK's Rebound ζ
+36.6% (band 40–60%), MOTORSPT's 45.8% (RACE's band 55–75%). There are now seven, one per build
+and named after it (RACE in slot 5, OFFROAD in 6, a new DRAG in 7). Every value sits inside its
+build's band, and `tests-presets.js` holds them to it. Values already inside were kept; the table
+in PRESETS.md lists what moved.
+
+Four fixes came with it:
+
+- **A preset loads the same tune in every tier.** Beginner's `loadPreset` forces ARB AUTO and
+  STANDARD damping, so TRACK and MOTORSPT lost their ROLL ° targets there, and RALLY and X COUNTRY
+  their SHARE %. Every preset now uses AUTO with an AUTO Offset (TRACK −10%, RACE −30%, RALLY +15%,
+  OFFROAD +35%), so Beginner changes nothing but Damping Bias.
+- **TRACK's bars came back.** Its ROLL 1.5° was out of reach at its own 2.50 Hz: the springs alone
+  held the default car to 1.32°, so both bars sat on their 1-click floor the moment it loaded. Its
+  AUTO −10% gives them a share again. That KNOWN_ISSUES entry is gone.
+- **Presets store EXIT as intent.** They stored `diffBiasExit` raw, but the EXIT slider negates it
+  on FWD, so ★ STREET's −10 GRIP loaded as LOOSE on a FWD car. `loadPreset` now converts the
+  preset's EXIT for the layout (`presetExitOf`), as DNA's apply does.
+- **No inert values.** DRIFT's EXIT +22 did nothing on RWD, where the rear accel lock already sits at
+  `DRIFT_LOCK_MAX`; it is 0 there and +20 on FWD and AWD, where it moves a lock. Its MANUAL locks
+  (65 / 15), unused under AUTO, are gone.
+
+The trap: the one-time `suspos_saves_v9` → MY BUILDS migration decides whether an old browser's
+preset slot was customised by comparing it with the presets. Comparing with the rebuilt ones would
+have imported every untouched old slot as a build. It compares with `LEGACY_PRESET_SAVES_V9`, a
+frozen copy of the six, which is also that key's default. Saved tunes and share codes are copies,
+so none of them moves.
+
 ## Changed — a RACE build type, and TRACK now means a road car on a circuit
 
 TRACK covered both a road car on a circuit and a race car on slicks and aero, which is why its
@@ -20,7 +52,7 @@ as before, and an app that predates it reads a RACE code as STREET (`sanitizeTun
 copies TRACK in every table keyed by build except camber (−2.0° against −1.5°), so no existing tune
 moves; only TRACK's drawn bands get narrower, with RACE's own column beside them. It is on the BEG
 and INT build buttons, in the glossary, and in Build Type's COMPARE (its entry, written with the
-mode guide, now shows). It has no factory preset yet (see KNOWN_ISSUES.md).
+mode guide, now shows). It had no factory preset until the one-per-build rebuild above.
 
 ## Changed — a TYPICAL bracket per build on the input sliders
 

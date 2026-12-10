@@ -99,7 +99,7 @@ The source runs top to bottom in this order:
 2. **Pure physics** — no React, no state, safe to lift out (see below). It ends
    with the Vehicle DNA core under its own `── Vehicle DNA ──` banner.
 3. **Defaults and presets** — `DEF_CH`, `DEF_FE`, `DEF_DR` (alignment included), `migrateLegacyAl`,
-   `PRESET_SAVES`, `BUILD_PRESET_MAP`, `DNA_ARCHETYPES`.
+   `PRESET_SAVES`, `LEGACY_PRESET_SAVES_V9`, `PRESET_DESC`, `presetExitOf`, `BUILD_PRESET_MAP`, `DNA_ARCHETYPES`.
 4. **Persistence primitives** — `mergeDefaults`, `usePersist`, then `GITHUB_MARK`, `LIVE_URL`,
    `DOWNLOAD_URL`, `appSourceOf` and `useDeployCheck` under a `── Deploy check ──`
    banner, then the undo / redo core
@@ -1042,6 +1042,12 @@ Everything in this section **looks** dead to a search-based audit and is not.
 Each entry is load-bearing for users with existing saved state or shared
 codes. If you are cleaning up dead code, this is the list to check first.
 
+**`LEGACY_PRESET_SAVES_V9`** — the six factory presets as they stood before the one-per-build
+rebuild (STREET, TRACK, RALLY, DRIFT, MOTORSPT, X COUNTRY). Nothing loads them: they are
+`suspos_saves_v9`'s default and the one-time MY BUILDS migration's comparison, which decides whether
+an old browser's preset slot was customised. Comparing with today's `PRESET_SAVES`, or deleting this
+copy, would import every untouched old slot into MY BUILDS. `tests-presets.js` fingerprints it.
+
 **`legacyAutoShare`, `legacyAutoOffset`** — ARB Stiffness AUTO's old 7 %/° curve and the search
 that turns it into the natural-roll AUTO's offset. No solver runs the old curve; `decodeTune`
 (codec v1–v3) and `migrateFeTargets` (fe schema below 3) call `legacyAutoOffset` so an old AUTO
@@ -1319,6 +1325,14 @@ stored field passes `{neg: true}` unless its row is already in drawn units, that
 the sliders reads the table, that SLIDERS.md's table matches it, and that KNOWN_ISSUES.md lists
 every estimated row. Whether the bracket draws where it should still needs the browser.
 
+**`tests-presets.js` reads `index.html` the same way** and covers the factory presets: one ★
+preset per build, storing that build and named after it, each with a `PRESET_DESC` and drawn by the
+FACTORY grid; every value a preset sets inside its build's TYPICAL band on FWD, RWD and AWD, read as
+the slider draws it; every preset already in the modes Beginner's `loadPreset` forces; no MANUAL
+locks, off-mode ARB or Settle numbers, or RWD DRIFT EXIT; the EXIT slider reading the preset's own
+EXIT after `loadPreset`'s conversion on every layout; and the `suspos_saves_v9` migration comparing
+with a fingerprinted `LEGACY_PRESET_SAVES_V9`. What a loaded preset feels like still needs the game.
+
 **`tests-dna.js` reads `index.html` the same way**, for the same reason: the DNA
 compiler drives the real solver, so only the real solver can test it. Where it can, it
 checks DNA against the app's own flags (`shareClamped`, `mechBalClamped`,
@@ -1368,3 +1382,5 @@ non-trivial edit:
    value or its `flip`. Reads `index.html`.
 15. `node tests/tests-typical.js` after touching `BUILD_TYPICAL`, a slider that draws a band (its
    range, its `value` expression, its mode), `typicalBand`, or `SliderTrack`'s `typical`.
+16. `node tests/tests-presets.js` after touching `PRESET_SAVES`, `loadPreset`, `BUILD_TYPICAL`, or
+   `BUILD_PRESET_MAP`. Never change `LEGACY_PRESET_SAVES_V9`.

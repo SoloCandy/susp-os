@@ -355,7 +355,7 @@ Feels like:
 
 Typical use:
 
-> TRACK and RACE tunes where bars and springs rise together; DNA builds, which compile to it. Presets run 5–15%.
+> TRACK and RACE tunes where bars and springs rise together; DNA builds, which compile to it.
 
 Don't use when:
 
