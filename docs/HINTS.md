@@ -440,7 +440,7 @@ is out of reach, an amber note under Entry vs MID, `{end}` 40 or 68:
 
 **Decel** (PRO, Centre GRIP):
 
-> How hard GRIP assumes you brake. More decel moves more load forward, so GRIP moves forward: about 1.0 g for threshold braking, less for a lighter trail-brake.
+> How hard GRIP assumes you brake. More decel moves more load forward, so GRIP moves forward: about 1.0 g for threshold braking, less for a lighter trail-brake. Left = more decel, a steadier entry; right = less, a looser one.
 
 ---
 
@@ -510,7 +510,7 @@ rest; `{unit}` is "clicks" on Forza and, on BeamNG:
 
 **AUTO Offset** (AUTO):
 
-> Moves AUTO's roll target, the chassis's natural roll (equal 2.5 Hz springs, no bars) blended half-and-half with your springs' own. Negative = less roll, more bar; positive = more roll, less bar. Stiffer springs get softer bars either way.
+> Moves AUTO's roll target, the chassis's natural roll (equal 2.5 Hz springs, no bars) blended half-and-half with your springs' own. Right (+) = less roll, more bar; left (−) = more roll, less bar. Stiffer springs get softer bars either way.
 
 Under the slider, a mono line: `target N.NN°/g · natural N.NN°`, AUTO's own target (its budget before
 any Balance Target growth) and the chassis's natural roll, plus `· held by Balance Target` in the
@@ -634,7 +634,7 @@ FRONT:
 
 **Settle Target** (SETTLE TIME):
 
-> Target settle time after a bump; the app back-solves the rebound ζ that hits it. Lower = tighter, more controlled. Higher = softer, more comfortable. Damping Bias skews the F/R timing.
+> Target settle time after a bump; the app back-solves the rebound ζ that hits it. Right = shorter, tighter and more controlled. Left = longer, softer and more comfortable. Damping Bias skews the F/R timing.
 
 **Rebound ζ** (CHARACTER):
 
@@ -712,7 +712,7 @@ BUMP MODE's intent line is under [Mode intent lines](#mode-intent-lines-int--pro
 
 **Intent sliders** (AUTO, `ALIGN_INTENT_ROWS`), each with the Alignment Intent ⓘ term:
 
-> Front camber off the AUTO value. Left adds negative camber (more mid-corner grip on the outside tyre), right takes it away.
+> Front camber off the AUTO value. Right adds negative camber (more mid-corner grip on the outside tyre, so more turn), left takes it away.
 
 > Rear camber off the AUTO value. Left adds negative camber (more rear grip mid-corner), right takes it away (freer rotation).
 

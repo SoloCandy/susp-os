@@ -11,6 +11,32 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — one direction rule for every slider, and four sliders turned round
+
+[SLIDERS.md](SLIDERS.md#the-direction-rule) now states one rule: on a balance slider left is
+understeer and right oversteer; on a stiffness slider left is softer and right stiffer. Four
+sliders ran the other way and now follow it, display only (stored values, share codes and the
+physics are unchanged, as with the earlier Damping Bias, ENTRY and Target Speed flips):
+
+- **Settle Target** is drawn mirrored, 1.50 s on the left and 0.10 s on the right, because a
+  shorter settle is more damping. Its zones now read SOFT → PLANTED left to right. The box keeps
+  seconds.
+- **AUTO Offset** is shown negated, as Damping Bias is: −50 on the left, +75 on the right, + = less
+  roll and more bar. The box, the hint, the glossary and the ARB card's header (`AUTO +30%`) use
+  the slider's sign; the stored field keeps its own (−75…+50, − = more bar).
+- **Decel** (BRAKES, PRO, Centre GRIP) is drawn mirrored, 1.50 g on the left: more decel moves GRIP
+  forward, a steadier entry, so it is the understeer end. The box keeps g.
+- **Camber F** (ALIGNMENT, AUTO) is drawn mirrored, LESS on the left and MORE on the right: more
+  front camber is more front grip. Camber R stays MORE ↔ LESS, since more rear camber is more rear
+  grip.
+
+Mirroring is a new `flip` prop on `SliderTrack`, `Field` and `FeelSlider`: only the drawing turns
+round, and the region a value sits in is still found on the stored value, so a zone edge reads as
+before. The wheel steps the way the thumb moves. Beginner's Character also runs backwards (STABLE,
+the more damped end, on the left); it is written down as an exception until it is replaced by a
+Damping slider. `tests/tests-direction.js` pins every slider's direction, so a flip can't drift
+back.
+
 ## Changed — SPRING SPLITS take spring rates, not Hz
 
 MEASURE NAT BAL's SPRING SPLITS rows asked for each axle's springs as Hz and printed the rate under
