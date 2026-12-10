@@ -460,7 +460,9 @@ depends on the tier.
   and a tune moves between tiers unchanged. Its modes are one table, `BEG_LOCK`, spread by the tier
   effect, by `loadPreset`'s Beginner branch and by `switchTier`, which writes it inside an undo step
   when entering Beginner changes anything (`begNote` says what). Throttle's MANUAL lock and its
-  "Diff set by hand in Pro." line are a guard: the tier effect clears `diffManual` below PRO.
+  "Diff set by hand in Pro." line are live, not dead: the tier effect clears `diffManual`, but a
+  share code or garage load can bring a MANUAL diff in at BEG (see "Leaving PRO" below), and then
+  EXIT does nothing, so Throttle locks rather than move a value that isn't applied.
 - **INT** switches to the sectioned sidebar: `zone-mine` (MY CONTROLS, only while the layout pins
   something; never during a guide), `zone-chassis`, `zone-build`,
   `zone-brakes`, `zone-alignment`, `zone-drivetrain`, `zone-arb`, `zone-feel`, `zone-damping`,
