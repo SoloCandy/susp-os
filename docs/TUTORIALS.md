@@ -94,7 +94,7 @@ in [SLIDERS.md](SLIDERS.md).
 
 | Tier | Surface |
 |---|---|
-| **BEG** | <ul><li>Layout, build type (Street / Track / Drift / Rally / Offroad / Drag), weight, and front bias</li><li>Three feel sliders: Ride Stiffness, Balance, Character</li><li>Factory presets in the GARAGE, with ★ on the one matching your build type</li><li>ARB balance set automatically for your layout and build</li><li>Full GARAGE access</li></ul> |
+| **BEG** | <ul><li>Layout, build type (Street / Track / Race / Drift / Rally / Offroad / Drag), weight, and front bias</li><li>Four feel sliders, each with its build's TYPICAL bracket and a ★ point at the build's preset: Stiffness, Balance (with KEEP MY CAR / COUNTER MY CAR), Damping (rebound ζ), Throttle (the diff's EXIT)</li><li>**USE ALL**: the build's factory preset in one step</li><li>Factory presets in the GARAGE, one per build type, with ★ on yours</li><li>Automatic bar stiffness, split by weight</li><li>Full GARAGE access</li></ul> |
 | **INT** | All BEG inputs, plus: <ul><li>**BRAKES**: Brake Bias shifts the recommendation up to 10 points toward STABLE or LOOSE; **STOCK** drops the brakes out of every calculation</li><li>A **three-phase Handling Balance** headline: ENTRY · MID · EXIT as PUSH / NEUTRAL / LOOSE</li><li>**ALIGNMENT**: AUTO moved by five intent sliders, or MANUAL for an alignment already in the game</li><li>ARB stiffness modes AUTO / BASIC / ROLL ° / SHARE % / **1-WHEEL %** (bars capped by what they add to a one-wheel bump, with the roll share and one-wheel Hz it gives) / **MAN** (front/rear ARB values entered directly — clicks in Forza, N/m in BeamNG), with ARB Bias</li><li>ARB balance modes WEIGHT / NEUTRAL, with **Split Direction** (SAME / OPPOSITE) under WEIGHT</li><li>Per-axle ride frequency and damping: SETTLE TIME, REBOUND / BUMP MODE, **BUMP BALANCE**, and BUMP MODE **LANDING** (bump ζ solved from a drop height)</li><li>**RIDE REF.** (FRONT / SHARED / REAR) and **RIDE BALANCE** (MULTIPLIER / FLAT RIDE / INDEPENDENT)</li><li>**STIFFNESS** HZ / BOTTOM G's, which also unlocks **RIDE BALANCE SHARED**</li><li>Drivetrain intent sliders, and **Diff Type** (Race / Sport / Rally / Offroad / Drift, Forza Horizon only) with a recommended type per build</li><li>**Tyre sizes**, and **CG Height Source** (RIDE HEIGHT with a SAG vs LOAD chart, or MANUAL)</li><li>**Layouts** (see [Layouts guide](#layouts-guide))</li></ul> |
 | **PRO** | All INT inputs, plus: <ul><li>Balance guide, chassis balance / grip bias / stability readouts, and Mech Balance Target with five modes: NATURAL / RANGE / GRIP / PHASE / MANUAL</li><li>BRAKES **Centre**: shift from REC or GRIP, or ENTRY for a trail-braking target</li><li>A **phase-based Handling Balance**: grip-margin % at ENTRY, MID and EXIT</li><li>ARB balance modes **CHASSIS** / MECH / CO-SOLVE, with CO-SOLVE's **Auto Spring Share** and a wheel-lift warning past ×1.20 rear/front Hz</li><li>RIDE BALANCE <strong>MECH</strong>: the second axle's Hz solved from the Mech Balance Target</li><li>Full chassis geometry (wheelbase, track widths) and per-wheel load transfer readouts</li><li>Differential **MANUAL** mode, and for AWD a **Split Mode** with **SOLVE EXIT**</li><li>Calibration: **measured natural balance**, and (Forza only) **measured ARB scale**</li><li>**Vehicle DNA**: a portable handling personality that APPLY solves onto this car</li><li>In **BEAMNG** mode: **Motion Ratio F / R** and **ARB Motion Ratio F / R**</li></ul> |
 
@@ -269,7 +269,7 @@ Each step is an object in its guide's array:
 | `pathChoice` | no | `true` swaps NEXT for QUICK START / FULL TOUR on this card. |
 | `skip` | no | `st => boolean`, with `st` = `{ch, fe, dr, al}`. True drops the step for this car: NEXT and PREV step over it, the count and progress bar leave it out, and a guide opened or resumed on it moves to the next shown step. INT's AWD Centre Diff skips off AWD; PRO's Calibrating with the Game skips in BeamNG. |
 | `absent` | no | `{ids, text}`. When none of `ids` renders, the card shows `text` (the absent note) saying how to reach the control. For steps whose controls only render in another mode. |
-| `task` | no | `{text, check}`. `check(fe, snap)` → boolean, where `snap` is `fe` as it was when the step opened. Shows `text` with ○, ✓ once it passes. Never blocks NEXT. Beginner: Load a Preset, Ride Stiffness, Balance. |
+| `task` | no | `{text, check}`. `check(fe, snap)` → boolean, where `snap` is `fe` as it was when the step opened. Shows `text` with ○, ✓ once it passes. Never blocks NEXT. Beginner: Load a Preset, Stiffness, Balance. |
 
 ### What a step does to the page
 
@@ -392,12 +392,13 @@ every step title of its guide, in order; `tests-sections.js` checks every spot i
 | 4 | Getting Around | `toolbar` | `tb.undo`, `tb.share`, `tb.reset` | | A map of the header: INPUTS (a tab on a phone), ↩ / ↪, the game · level chip, SHARE, ⋯ (CHECK, ⟲ RESET), ?; ⓘ hints. Holds ⋯ open for `tb.reset`. Took over the old Output Toolbar step. | |
 | 5 | Layout & Build Type | `layout-build`, `build-type` | | | Drive layout and build type and what they drive. | |
 | 6 | Weight & Front Bias | `weight` | | | Where the numbers come from (`bng`: no Forza screen named). | |
-| 7 | Ride Stiffness | `ride-stiffness` | | | SOFT / ROAD / FIRM / RACE, FIRM as the start. | |
-| 8 | Balance | `balance` | | | OVERSTEER ↔ UNDERSTEER slider and when to lean each way. | ✓ |
-| 9 | Character | `character` | | | STABLE ↔ AGILE damping feel. | |
-| 10 | Handling Balance Bar | `balance-bar` | `bar.head`, `bar.main` | close | Sign; CAR tick, NET headline; tap to expand; its ? GUIDE. | |
-| 11 | Reading the Results | `output` | every card: `out.card.arb` / `.springs` / `.dampers` / `.align` / `.brakes` / `.diff` / `.suspF` / `.suspR` / `.alignF` / `.alignR` / `.diffF` / `.diffR` / `.center` | close | All six cards and what each follows; the figures beside a value; amber = near a game limit. `bng`: BeamNG's grouping, units, no click limits, % alignment sliders. Took over Alignment, Brakes & Diff. | ✓ |
-| 12 | Saving Your Own | `garage` | `garage.save` | close | SAVE CHASSIS / BUILD / CAR once the tune is worth keeping; GUIDE reopens the guide. | |
+| 7 | Stiffness | `ride-stiffness` | | | SOFT ↔ STIFF; the ★ build point and the TYPICAL bracket. | |
+| 8 | Balance | `balance` | | | Relative to the car (YOUR CAR at centre); KEEP MY CAR / COUNTER MY CAR. | ✓ |
+| 9 | Damping | `character` | | | SOFT ↔ FIRM rebound damping; the centre settles fastest. | |
+| 10 | Throttle | `throttle` | | | GRIP ↔ LOOSE on power, through the diff; USE ALL. | |
+| 11 | Handling Balance Bar | `balance-bar` | `bar.head`, `bar.main` | close | Sign; CAR tick, NET headline; tap to expand; its ? GUIDE. | |
+| 12 | Reading the Results | `output` | every card: `out.card.arb` / `.springs` / `.dampers` / `.align` / `.brakes` / `.diff` / `.suspF` / `.suspR` / `.alignF` / `.alignR` / `.diffF` / `.diffR` / `.center` | close | All six cards and what each follows; the figures beside a value; amber = near a game limit. `bng`: BeamNG's grouping, units, no click limits, % alignment sliders. Took over Alignment, Brakes & Diff. | ✓ |
+| 13 | Saving Your Own | `garage` | `garage.save` | close | SAVE CHASSIS / BUILD / CAR once the tune is worth keeping; GUIDE reopens the guide. | |
 
 ### Intermediate <!--@tutorial intermediate-->
 
@@ -520,7 +521,7 @@ reworded, added, removed or moved step fails the run until this section is updat
 
 #### 3. Load a Preset
 
-> Pick a preset for your car's class under FACTORY in the garage and load it; ★ marks the ones matching your build type. The results panel then holds a full tune, and the next steps fit it to your car.
+> Pick a preset under FACTORY in the garage and load it; there is one per build type, and ★ marks the one for yours. The results panel then holds a full tune, and the next steps fit it to your car.
 
 TRY IT task (ticks when the check passes):
 
@@ -532,7 +533,7 @@ TRY IT task (ticks when the check passes):
 
 #### 5. Layout & Build Type
 
-> Layout (FWD / RWD / AWD) is which wheels get power. Build type (Street / Track / Drift / Rally / Offroad / Drag) is the car's intended use, and shifts the alignment, brake balance and diff toward it.
+> Layout (FWD / RWD / AWD) is which wheels get power. Build type (Street / Track / Race / Drift / Rally / Offroad / Drag) is the car's intended use, and shifts the alignment, brake balance and diff toward it.
 
 #### 6. Weight & Front Bias
 
@@ -542,39 +543,43 @@ In BeamNG (`bng`):
 
 > Enter the car's total weight and front weight bias for this configuration. Almost every calculation starts from these two numbers.
 
-#### 7. Ride Stiffness
+#### 7. Stiffness
 
-> Overall suspension stiffness. FIRM is the best starting point; SOFT and ROAD suit comfort or rough surfaces, RACE smooth circuits only.
+> How stiff the springs are. Softer soaks up bumps and leans more; stiffer leans less and reacts quicker, and wants a smooth surface. ★ marks your build's preset and the TYPICAL bracket is where that build usually sits; click ★ to jump to it.
 
 TRY IT task (ticks when the check passes):
 
-> Drag Ride Stiffness and watch the category change.
+> Drag Stiffness and watch the category change.
 
 #### 8. Balance
 
-> Right (OVERSTEER) stiffens the rear for more rotation; left (UNDERSTEER) stiffens the front for stability on corner entry. Centre is neutral for your weight distribution and suits most builds.
+> Centre, YOUR CAR, is the car as its weight makes it. Right turns in and rotates more; left is steadier. KEEP MY CAR splits the bars with the weight, so the car keeps its character; COUNTER MY CAR leans them against the heavy end.
 
 TRY IT task (ticks when the check passes):
 
 > Move the Balance slider and watch the Handling Balance bar move with it.
 
-#### 9. Character
+#### 9. Damping
 
-> Damping feel: how quickly the car settles after a bump or weight shift. STABLE is more damped, planted and predictable; AGILE is lighter, livelier and more reactive. Match it to your driving style.
+> Rebound damping: how quickly the car settles after a bump or weight shift. SOFT is lighter and livelier; FIRM settles quicker and is more planted. The centre settles fastest.
 
-#### 10. Handling Balance Bar
+#### 10. Throttle
+
+> How the car behaves on power out of a corner, through the differential. GRIP puts the power down cleanly; LOOSE lets the car rotate. USE ALL, under Build, sets all four sliders to the ★ marks at once.
+
+#### 11. Handling Balance Bar
 
 > This bar shows your handling tendency: + toward oversteer, − toward understeer. The grey tick is the car on its own; springs and bars carry it to the white NET tick, the headline. Tap it for the breakdown, including brakes and diff; its ? GUIDE explains each part.
 
-#### 11. Reading the Results
+#### 12. Reading the Results
 
-> The results panel holds the values to type into the game's tuning menu. The suspension cards follow your ride, balance and character settings; ALIGNMENT, BRAKES and DIFFERENTIAL your layout and build type. Small figures beside a value, such as Hz and ζ (the damping ratio), show what it works out to. Amber means near the game's limit: soften your inputs slightly.
+> The results panel holds the values to type into the game's tuning menu. The suspension cards follow your stiffness, balance and damping settings; ALIGNMENT, BRAKES and DIFFERENTIAL your layout and build type. Small figures beside a value, such as Hz and ζ (the damping ratio), show what it works out to. Amber means near the game's limit: soften your inputs slightly.
 
 In BeamNG (`bng`):
 
 > The results panel holds the values to type into BeamNG's tuning menu, grouped as its menu is, in N/m and N/m/s with no click limits. The alignment sliders are %, not degrees: dial each against BeamNG's live readout. Small figures beside a value, such as Hz and ζ (the damping ratio), show what it works out to.
 
-#### 12. Saving Your Own
+#### 13. Saving Your Own
 
 > Name the setup in the box at the top of the garage, then SAVE CHASSIS (the car: weight, bias, layout), SAVE BUILD (the tune) or SAVE CAR (both). Saves list below the FACTORY presets; loading one is undoable with ↩. Reopen this guide any time with GUIDE, under ? in the header (⋯ on a phone).
 
@@ -586,11 +591,11 @@ In BeamNG (`bng`):
 
 #### 2. Chassis & Build
 
-> CHASSIS holds Layout, Weight and Front Weight Bias (from the car selection screen, not the tuning menu), tyre sizes and CG Height Source (RIDE HEIGHT or MANUAL). BUILD's Build Type (STREET / TRACK / DRIFT / RALLY / OFFROAD / DRAG) sets the car's intended use: it steers the diff's automatic locks, the recommended diff type, brake balance and alignment.
+> CHASSIS holds Layout, Weight and Front Weight Bias (from the car selection screen, not the tuning menu), tyre sizes and CG Height Source (RIDE HEIGHT or MANUAL). BUILD's Build Type (STREET / TRACK / RACE / DRIFT / RALLY / OFFROAD / DRAG) sets the car's intended use: it steers the diff's automatic locks, the recommended diff type, brake balance and alignment.
 
 In BeamNG (`bng`):
 
-> CHASSIS holds Layout, Weight and Front Weight Bias for this configuration, tyre sizes and CG Height Source (RIDE HEIGHT or MANUAL). BUILD's Build Type (STREET / TRACK / DRIFT / RALLY / OFFROAD / DRAG) sets the car's intended use: it steers the diff's automatic locks, brake balance and alignment.
+> CHASSIS holds Layout, Weight and Front Weight Bias for this configuration, tyre sizes and CG Height Source (RIDE HEIGHT or MANUAL). BUILD's Build Type (STREET / TRACK / RACE / DRIFT / RALLY / OFFROAD / DRAG) sets the car's intended use: it steers the diff's automatic locks, brake balance and alignment.
 
 #### 3. ARB Stiffness & Balance Mode
 
@@ -598,7 +603,7 @@ In BeamNG (`bng`):
 
 #### 4. ARB Bias
 
-> ARB Bias nudges that split: toward FRONT HEAVY for more understeer and stability, toward REAR HEAVY for more rotation. VISUALS' WHICH WAY WILL IT LEAN? shows where the split leaves the balance.
+> ARB Bias nudges that split: toward UNDERSTEER (a stiffer front bar) for a steadier car, toward OVERSTEER (a stiffer rear bar) for more rotation. VISUALS' WHICH WAY WILL IT LEAN? shows where the split leaves the balance.
 
 #### 5. Ride Ref & Rear Hz
 
@@ -606,7 +611,7 @@ In BeamNG (`bng`):
 
 #### 6. Dampers
 
-> Rebound ζ starts at 70% (Butterworth); Bump Ratio sets bump as a share of rebound, 40–65% typical. Damping Bias toward FRONT leaves the front relatively firmer (planted entry), toward REAR the rear (easier direction changes); DAMP in the Handling Balance ENTRY lane shows it.
+> Rebound ζ starts at 70% (Butterworth); Bump Ratio sets bump as a share of rebound; its TYPICAL bracket shows the build's range. Damping Bias toward FRONT leaves the front relatively firmer (planted entry), toward REAR the rear (easier direction changes); DAMP in the Handling Balance ENTRY lane shows it.
 
 #### 7. Audit with LANDING
 

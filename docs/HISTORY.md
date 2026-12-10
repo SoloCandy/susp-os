@@ -11,6 +11,208 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — EACH END ▸ and COMPARE ▸ look like buttons
+
+Both toggles were bare 10 px text in the hint colour, and on a phone the owner didn't notice EACH
+END at first: under a slider's end labels it read as one more label. They are now bordered chips
+(`.guide-tog`, 11 px, filled while open, 34 px tall on a phone for the thumb), and the sections they
+open went from 11 px to 12 px, the COMPARE table and option headings from 10 px to 11 px, so the
+text you opened to read is a size up from the hints around it.
+
+## Changed — EACH END ▸ under the balance sliders
+
+The last part of step 1 of the guidance design: the sliders get the shape the selectors have. Under
+each balance slider (ARB Bias, the Rear / Front Multiplier, Damping Bias, Bump Bias, Brake Bias,
+Entry vs MID, the diff's Exit, Entry and Front Exit, POWER SPLIT, Exit vs MID) and Beginner's four,
+an `EACH END ▸` toggle opens what each end does to the car, where the slider is used, and when to
+stop and change a mode or another control instead. The ⓘ keeps its one-line hint. In INT and PRO,
+sliders that are not balance controls (stiffness, damping levels, alignment, the PRO targets) have
+no section yet.
+
+The ARB Share glossary entry no longer calls 20–30% typical for a sport setup (the spec's copy fix;
+the hint had already lost it); it points at the TYPICAL bracket.
+
+## Changed — the mode guide reaches every selector; phase tags; ARB Bias reads UNDERSTEER / OVERSTEER
+
+The rest of step 1 of the guidance design. Every mode selector now carries the mode guide's line
+and `COMPARE ▸` section, not just Build Type and the ANTI-ROLL BARS: CG Height Source, Ride Ref.,
+Stiffness, Ride Balance, Rebound Mode, Damping Balance Mode, Bump Mode, Bump Balance, Alignment
+Mode, Brakes, Centre, Diff Type, Differential Mode, Split Mode and Balance Target, plus CO-SOLVE's
+Spring Share AUTO button and Beginner's Balance Mode (KEEP MY CAR / COUNTER MY CAR), whose own
+line under the buttons became the guide's. Ride Ref. and Diff Type had no line before. With that,
+`MODE_INTENT`, `DAMP_BAL_INTENT` and `SPRING_SHARE_INTENT` are gone; the lines they held carried
+over, a few of them lengthened to say a little more (Ride Balance's MULTIPLIER, Rebound Mode's
+CHARACTER, BOTTOM G's, HYBRID). `GuideLine` draws line and toggle, from `OptionSeg` or, for Spring
+Share, by hand. Chassis Layout is the one selector without a guide.
+
+A small phase tag (ENTRY, MID, EXIT, BUMPS) now sits beside each balance slider's label, so ARB
+Bias, Damping Bias, Bump Bias, Brake Bias and the diff read as tools for different parts of the
+corner; the glossary's new "Which Phase Each Slider Acts In" is the long form. ARB Bias's ends read
+UNDERSTEER / OVERSTEER, like every other balance slider, where they read FRONT HEAVY / REAR HEAVY
+(direction unchanged); its hints, tips, tutorial step and glossary entry follow. The Rebound ζ
+glossary's "55–70% typical" now points at the TYPICAL bracket.
+
+## Changed — mode suggestions under the bias sliders
+
+A bias pushed far one way is often doing by hand what another mode does by itself: SAME +50 on a
+60%-front car gives the bar split OPPOSITE gives at 0, and OPPOSITE carries it to the next car. A
+faint line under the bias slider now names the mode, with USE, which switches at the bias that
+keeps the printed tune, in one undo step. ARB Bias (and Beginner's Balance), Damping Bias, Bump
+Bias, Brake Bias and the Balance Target's offset have one. It shows only when the numbers match
+closely (the new mode within ±10 and at most half the bias, which is at least ±20), the pair is
+one with a reason to switch, and the tier has the mode.
+
+A generic "far from centre" nudge was considered first and dropped: it would fire on every bias
+past a threshold, whether or not any mode did that job better.
+
+The trap: SAME −50 lands near NEUTRAL · CANCEL's centre on most cars at an ordinary spring ratio.
+The numbers match, but there is no reason behind it, so CANCEL is offered only when the springs are
+well off ×1 (×1.25 or more, or ×0.8 or less) and the bias works against them.
+
+Two fixes found in review before it landed. TIME SYNC and EQUAL FORCE were matched on the
+pre-solve rear Hz, but CO-SOLVE moves the rear Hz after that and both modes re-split on the solved
+one, so under CO-SOLVE USE moved the rear/front ζ ratio by about 15%; the finder now uses the solved
+rear Hz (`tune.rHzTarget`). In Beginner, COUNTER MY CAR → KEEP MY CAR read "undoing what OPPOSITE
+adds", a name Beginner never shows; it says COUNTER MY CAR.
+
+## Changed — Beginner's panel: three groups, four FEEL sliders, ★ marks and USE ALL
+
+Beginner is now three numbered groups: 1 · YOUR CAR (Layout, Weight, Front Weight Bias), 2 · WHAT
+IT'S FOR (Build, with USE ALL) and 3 · FEEL. Ride Stiffness is renamed Stiffness. Character is
+replaced by **Damping** (SOFT ↔ FIRM, rebound ζ 25–95%, centred on 60%). **Throttle** is new: the
+EXIT slider under a Beginner name. Each FEEL slider has a ★ at the build's preset and that build's
+TYPICAL band. USE ALL loads the preset. Picking a build still moves nothing by itself.
+
+Why each piece changed:
+
+- **Character couldn't show two presets.** It mapped to ζ 45–95% only, so STREET (30.3%) and
+  OFFROAD (40.7%) loaded pinned at +50 AGILE, and the first nudge jumped STREET's rebound damping
+  about 1.5×. It also ran against the direction rule, its stiffer end on the left. Damping's
+  `60 + 0.7·v` holds every band and preset, and leaves Bump Ratio alone; Character's `56 + v·0.22`
+  rewrote it as well.
+- **Balance's spring half drifted.** It multiplied the stored ratio by the step's change and rounded
+  to 0.0001 each time, so arrow keys from 0 to +50 gave ×1.1188 against ×1.1200 for one jump, and
+  never came back exactly. `begBalMult` recovers the centre ratio from the current one, so a
+  position always gives the same ratio. Its reach went from ±4% to ±12%, since ±4% of the spring
+  ratio barely moved the car once the bars ran out. Balance's centre is now YOUR CAR, with a relative
+  readout and a choice of KEEP MY CAR / COUNTER MY CAR (Split Direction under Beginner names).
+- **The lock is one table.** The tier effect, `loadPreset`'s Beginner branch and the new switch
+  into Beginner all spread `BEG_LOCK`. They had been three lists that could drift apart.
+- **↩ after a tier switch.** Switching into Beginner rewrote the modes through `setFeRaw`, which
+  records no history, so a Damping Bias of +5 set in INT was lost for good on a trip through
+  Beginner. The switch now writes the lock inside its own undo step, and Beginner says what it
+  changed. A first attempt made the step and left the writing to the tier effect: `close` saw the
+  state unchanged when the pointer was released, dropped the step as a no-op, and ↩ then said
+  "Nothing to undo".
+- **The INT tutorial's Build Type step** listed six builds after RACE was added. It lists seven.
+- **The balance bar's diff tip.** In Beginner a dominant DIFF EXIT, DIFF F or DIFF R row said "the diff
+  lock is set by Build and Layout, not tuned directly", which stopped being true with Throttle. Those
+  rows now point at Throttle (GRIP to calm rotation on power, LOOSE to add it). DIFF ENTRY keeps the
+  old answer, narrowed to the off-throttle lock, which Beginner still has no slider for.
+
+## Changed — one factory preset per build, built from the TYPICAL bands
+
+The six presets had drifted from the builds: DRAG had none (its ★ pointed at TRACK), TRACK had two
+(TRACK and MOTORSPT, which stored a TRACK build but was the race-car preset), and two names matched
+no build (MOTORSPT, X COUNTRY). Some values sat outside the new TYPICAL bands: TRACK's Rebound ζ
+36.6% (band 40–60%), MOTORSPT's 45.8% (RACE's band 55–75%). There are now seven, one per build
+and named after it (RACE in slot 5, OFFROAD in 6, a new DRAG in 7). Every value sits inside its
+build's band, and `tests-presets.js` holds them to it. Values already inside were kept; the table
+in PRESETS.md lists what moved.
+
+Four fixes came with it:
+
+- **A preset loads the same tune in every tier.** Beginner's `loadPreset` forces ARB AUTO and
+  STANDARD damping, so TRACK and MOTORSPT lost their ROLL ° targets there, and RALLY and X COUNTRY
+  their SHARE %. Every preset now uses AUTO with an AUTO Offset (TRACK −10%, RACE −30%, RALLY +15%,
+  OFFROAD +35%), so Beginner changes nothing but Damping Bias.
+- **TRACK's bars came back.** Its ROLL 1.5° was out of reach at its own 2.50 Hz: the springs alone
+  held the default car to 1.32°, so both bars sat on their 1-click floor the moment it loaded. Its
+  AUTO −10% gives them a share again. That KNOWN_ISSUES entry is gone.
+- **Presets store EXIT as intent.** They stored `diffBiasExit` raw, but the EXIT slider negates it
+  on FWD, so ★ STREET's −10 GRIP loaded as LOOSE on a FWD car. `loadPreset` now converts the
+  preset's EXIT for the layout (`presetExitOf`), as DNA's apply does.
+- **No inert values.** DRIFT's EXIT +22 did nothing on RWD, where the rear accel lock already sits at
+  `DRIFT_LOCK_MAX`; it is 0 there and +20 on FWD and AWD, where it moves a lock. Its MANUAL locks
+  (65 / 15), unused under AUTO, are gone.
+
+The trap: the one-time `suspos_saves_v9` → MY BUILDS migration decides whether an old browser's
+preset slot was customised by comparing it with the presets. Comparing with the rebuilt ones would
+have imported every untouched old slot as a build. It compares with `LEGACY_PRESET_SAVES_V9`, a
+frozen copy of the six, which is also that key's default. Saved tunes and share codes are copies,
+so none of them moves.
+
+## Changed — a RACE build type, and TRACK now means a road car on a circuit
+
+TRACK covered both a road car on a circuit and a race car on slicks and aero, which is why its
+presets spread from 2.5 to 3.2 Hz and its TYPICAL bands were too wide to guide anything. RACE is a
+seventh build: share-code id 19 gains `race:6`, appended, so every saved and shared TRACK tune reads
+as before, and an app that predates it reads a RACE code as STREET (`sanitizeTune`'s fallback). RACE
+copies TRACK in every table keyed by build except camber (−2.0° against −1.5°), so no existing tune
+moves; only TRACK's drawn bands get narrower, with RACE's own column beside them. It is on the BEG
+and INT build buttons, in the glossary, and in Build Type's COMPARE (its entry, written with the
+mode guide, now shows). It had no factory preset until the one-per-build rebuild above.
+
+## Changed — a TYPICAL bracket per build on the input sliders
+
+The input sliders gave a typical range in a few places only, and each one the same for every
+build: Bump Ratio's TYPICAL 40–65% zone, "55–70% is typical" in Rebound ζ's hint, "20–30% is
+typical sport" in ARB Share's, and "1.0–1.8 Hz street, 1.8–2.6 Hz track" in the stiffness hints.
+Those didn't agree with the factory presets (STREET runs 30% rebound), and said nothing for RALLY,
+OFFROAD or DRIFT. One table, `BUILD_TYPICAL`, now holds a band per slider per build, and each
+slider draws its build's as a thin `TYPICAL · TRACK` bracket under its labels, quieter than the
+zones and separate from them. Bump Ratio's zone (`BUMP_RATIO_ZONES`) is gone, the four hints point
+at the bracket, and Mech Balance Target's RANGE zone became its bracket too (the same band, from
+`balanceBandOf`), which Balance Offset now also draws in RANGE, GRIP and PHASE. Target Roll Angle,
+a box with no slider, states its band in its hint.
+
+A band shows only in the mode it was made for (ARB Bias's is WEIGHT's, so NEUTRAL has none), and
+BeamNG hides the Hz-based ones. It is guidance only: nothing is stored, clamped or shared, so
+saved tunes and share codes load unchanged. Most of the numbers are estimates, listed in
+KNOWN_ISSUES.md to check in game; `tests-typical.js` keeps the table, the sliders and the docs in
+step.
+
+## Changed — the mode guide: Pick this if…, and COMPARE, for Build Type and the ANTI-ROLL BARS
+
+Nothing helped a user pick between modes before reaching for the bias slider under them: the intent
+line said what a mode was for, one option at a time. `MODE_GUIDE` replaces it, a section at a time,
+starting with Build Type (which had no line at all, in BEG or INT) and the four ANTI-ROLL BARS
+selectors (Stiffness Mode, Balance Mode, Split Direction, Neutral Method). Under each, the picked
+option's line now reads as "Pick this if…", and `COMPARE ▸` opens, inline, what the setting
+decides, why the mode comes before the slider, a side-by-side table, and per option Pick this if /
+Feels like / Typical use / Don't use when. Balance Mode's line follows the Split Direction or
+Neutral Method under it (WEIGHT · SAME, NEUTRAL · EQUAL ROLL…). COMPARE lists only the options the
+selector offers in that tier and game, so INT's Balance Mode describes WEIGHT and NEUTRAL and names
+what PRO adds in one line, and BeamNG's Stiffness Mode leaves out BASIC. The four ARB entries left
+`MODE_INTENT`; the other selectors keep their intent lines until their guide is written. Design:
+`docs/superpowers/specs/2026-12-09-tune-input-guidance-design.md`, step 1.
+
+## Changed — one direction rule for every slider, and four sliders turned round
+
+[SLIDERS.md](SLIDERS.md#the-direction-rule) now states one rule: on a balance slider left is
+understeer and right oversteer; on a stiffness slider left is softer and right stiffer. Four
+sliders ran the other way and now follow it, display only (stored values, share codes and the
+physics are unchanged, as with the earlier Damping Bias, ENTRY and Target Speed flips):
+
+- **Settle Target** is drawn mirrored, 1.50 s on the left and 0.10 s on the right, because a
+  shorter settle is more damping. Its zones now read SOFT → PLANTED left to right. The box keeps
+  seconds.
+- **AUTO Offset** is shown negated, as Damping Bias is: −50 on the left, +75 on the right, + = less
+  roll and more bar. The box, the hint, the glossary and the ARB card's header (`AUTO +30%`) use
+  the slider's sign; the stored field keeps its own (−75…+50, − = more bar).
+- **Decel** (BRAKES, PRO, Centre GRIP) is drawn mirrored, 1.50 g on the left: more decel moves GRIP
+  forward, a steadier entry, so it is the understeer end. The box keeps g.
+- **Camber F** (ALIGNMENT, AUTO) is drawn mirrored, LESS on the left and MORE on the right: more
+  front camber is more front grip. Camber R stays MORE ↔ LESS, since more rear camber is more rear
+  grip.
+
+Mirroring is a new `flip` prop on `SliderTrack`, `Field` and `FeelSlider`: only the drawing turns
+round, and the region a value sits in is still found on the stored value, so a zone edge reads as
+before. The wheel steps the way the thumb moves. Beginner's Character also runs backwards (STABLE,
+the more damped end, on the left); it is written down as an exception until it is replaced by a
+Damping slider. `tests/tests-direction.js` pins every slider's direction, so a flip can't drift
+back.
+
 ## Changed — SPRING SPLITS take spring rates, not Hz
 
 MEASURE NAT BAL's SPRING SPLITS rows asked for each axle's springs as Hz and printed the rate under

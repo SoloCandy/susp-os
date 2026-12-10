@@ -721,7 +721,7 @@ stored format.
 | `diffEntry` | 0 | +15 | −5 | +10 |
 | `keep` (most protected first) | platform, balance, pitch, share, ζ | platform, balance, ζ, pitch, share | platform, share, pitch, balance, ζ | balance, share, ζ, platform, pitch |
 
-Anchors: RALLY 1.55 Hz / ×1.05 / bump 38; MOTORSPT 3.20 Hz / ×0.92 / bump 64;
+Anchors (the factory presets as they were then, now `LEGACY_PRESET_SAVES_V9`): RALLY 1.55 Hz / ×1.05 / bump 38; MOTORSPT (now RACE) 3.20 Hz / ×0.92 / bump 64;
 DRIFT ×1.30. RALLY's damping and diff seeds are the RALLY preset's
 values converted to slider convention per [Sign conventions](#sign-conventions)
 (stored `diffBiasEntry −15` reads +15 LOOSE), and GT3's `dampBias` is MOTORSPT's. The
@@ -758,14 +758,15 @@ what slack exists for. Either is a tuning decision; the seeds above are unchange
 reach their balance offset on the rear-biased, front-heavy and tyre-stagger chassis in
 Forza at any share, and the resolver moves pitch or platform there.
 
-The TRACK preset still asks for 1.5° under ROLL °, where its springs alone hold the
-default chassis to 1.32°; that is a preset issue, not a DNA one. See
-[KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+The TRACK preset used to ask for 1.5° under ROLL °, where its springs alone hold the
+default chassis to 1.32°; that was a preset issue, not a DNA one, and the one-per-build
+rebuild moved TRACK to ARB AUTO. See [HISTORY.md](HISTORY.md).
 
 ### Rebound ζ seeds
 
-Every factory preset now authors rebound ζ directly: STREET 30.3, TRACK 36.6,
-X COUNTRY 40.7, MOTORSPT 45.8, RALLY 58, DRIFT 60 (see [PRESETS.md](PRESETS.md)).
+Every factory preset authors rebound ζ directly. When these seeds were set they were STREET 30.3,
+TRACK 36.6, X COUNTRY 40.7, MOTORSPT 45.8, RALLY 58, DRIFT 60; the one-per-build rebuild moved
+TRACK to 45 and MOTORSPT, renamed RACE, to 65 (see [PRESETS.md](PRESETS.md)).
 Four of them were Settle Targets until that conversion, and Beginner had been
 silently replacing them with 70% — see [HISTORY.md](HISTORY.md).
 

@@ -29,7 +29,7 @@ Each tier has an in-app guide to what it adds (**?** → GUIDE), and **?** → G
 
 | Tier | What it adds |
 |---|---|
-| **BEG** | Three feel sliders, factory presets, automatic ARB balance |
+| **BEG** | Four feel sliders with a ★ preset per build, automatic ARB balance |
 | **INT** | Per-axle ride and damping, ARB modes, alignment, brakes, diff type (Horizon), tyre sizes, custom layouts |
 | **PRO** | Balance guide and mech-balance target, full chassis geometry, calibration, Vehicle DNA |
 

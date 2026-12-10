@@ -13,6 +13,48 @@ entry is in this file, it still describes the app as it stands.
 
 ---
 
+## Open — most TYPICAL bands per build are estimates, to check in game
+
+The TYPICAL bracket under an input slider (`BUILD_TYPICAL`, see
+[SLIDERS.md](SLIDERS.md#typical-bands-per-build)) is guidance, not a limit, and most of its numbers
+have not been tried in game. Each row's `src` says where its numbers come from: C anchored on values
+in the code, D worked out from them, E estimated, R from published damper research. These rows are
+estimates in whole or part (E), or derived with low confidence (D), and are the ones to check:
+
+| Row | Slider | What is estimated |
+|---|---|---|
+| `hz` | Ride / Rear / Avg Stiffness, BEG Stiffness | The centres follow the presets; every width, and all of DRAG, is E. The bands are front-reference figures (the presets are), drawn unchanged when Ride Ref. is REAR or SHARED |
+| `hzMult` | Rear / Front Multiplier, F/R Ratio | DRAG's band |
+| `arbBias` | ARB Bias (WEIGHT, CHASSIS), BEG Balance | Every number. Only the order (OFFROAD < RALLY < STREET < TRACK < DRIFT) comes from `BALANCE_BAND_MARGINS`. Under CHASSIS the band is WEIGHT's, drawn about a different centre |
+| `arbShare` | ARB Share | The widths around the code's defaults |
+| `arbRoll` | Target Roll Angle (in its hint) | The widths around the code's defaults |
+| `autoOffset` | AUTO Offset | Every number; the default is 0 |
+| `arbBasic` | ARB Stiffness (BASIC) | Every number; the default is 50 |
+| `arbWheel` | One-Wheel Coupling | The per-build split of the documented 5–30% |
+| `settleTarget` | Settle Target | The widths, and DRIFT, RALLY and DRAG |
+| `bumpRatio` | Bump Ratio | DRAG's band |
+| `landingPct` | Drop (LANDING) | Both bands (RALLY, OFFROAD) |
+| `bottomG` | Front / Rear / Avg Bottom-Out | D, low confidence: preset Hz at assumed ride heights, so on a car with other ride heights the band can sit anywhere on the slider |
+| `brakeShift` | Brake Bias shift | Every number |
+| `brakeDecel` | Decel (GRIP) | Every number |
+| `brakeEntry` | Entry vs MID (ENTRY) | Every number |
+| `diffExit` | diff EXIT | The widths, and DRIFT's band (FWD and AWD only; RWD DRIFT has none) |
+| `diffFrontExit` | AWD FRONT AXLE Exit | Every number |
+| `diffExitTarget` | Exit vs MID (SOLVE EXIT) | Every number |
+
+`tests-typical.js` fails if a row whose `src` marks it E, or low confidence, is missing from this
+table. The factory presets are chosen inside these bands (`tests-presets.js`), so an estimate
+here moves a preset too when it is corrected. The 70% Rebound ζ default sits above STREET's 30–60%;
+that is left alone.
+
+## Open — RACE is TRACK with more camber
+
+RACE (a race car on slicks and aero) copies TRACK in every table keyed by build — toe, caster, the
+FWD, RWD and AWD diff bases, `AWD_SPLIT_BIAS`, the brake offset, `BALANCE_BAND_MARGINS`, the
+recommended diff type — except the camber target, −2.0° against TRACK's −1.5°. That −2.0° is an
+estimate (slicks run more camber), not checked in game. Only RACE's TYPICAL bands, drawn on the
+sliders, differ more from TRACK's; they are in the table above.
+
 ## Open — the slider track paints as a 23 px bar, not the 3 px line its CSS describes
 
 `.sli` sets a 3 px track with 10 px of vertical padding and `background-clip:content-box`, so
@@ -378,45 +420,6 @@ above it, so there the "large move toward the front" is the model's error, not w
 the car needs.
 
 ---
-
-## Open — the TRACK preset's roll target is out of reach at its own spring rate
-
-TRACK uses ARB Stiffness Mode ROLL ° with a **1.5°** target at 2.50 Hz (×1.05 rear).
-On the default chassis its springs alone hold the car to **1.32°** — flatter than the
-target — so the solver has no bar budget to give, both bars sit on the 1-click floor (the floor split holds the springs' proportion, which at ×1.05 rounds to 1.0 / 1.0),
-and `rollClamped` is true the moment the preset loads. The output card's roll-short
-note is telling the truth.
-
-In Forza the bars are a small share of total roll stiffness (MOTORSPT's roughly 40
-clicks supply about an eighth), so the roll angles a given spring rate can reach form
-a narrow window whose top is the springs-only figure. A ROLL ° target has to sit
-inside it. Found while seeding Vehicle DNA's roll axis, whose first ranges copied this
-mistake; see [DNA.md](DNA.md).
-
-**Not fixed here.** Lowering the target (anything under about 1.3° on the default
-chassis) or softening the springs changes what TRACK loads for every user, and which
-of the two is right is a tuning decision. MOTORSPT's 0.8° at 3.20 Hz is reachable.
-
-## Open — Beginner's Character slider cannot show three factory presets' damping
-
-The Character slider maps its −50..+50 position to `reboundZeta = 70 − v·0.5`, so it
-can only express **ζ 45–95%**, and its readout (`stAgVal`) clamps anything outside
-that to the end stop. Since the factory presets were converted to ζ (see
-[HISTORY.md](HISTORY.md)), three of them sit below the floor: STREET 30.3%, TRACK
-36.6%, X COUNTRY 40.7%. MOTORSPT's 45.8% is just inside.
-
-Loading one of those in Beginner shows Character pinned at **+50 AGILE**. The tune
-itself is correct — it is exactly what INT/PRO produce — but the first drag on
-Character rewrites ζ from the slider position, so STREET jumps from 30.3% to at
-least 45%, roughly 1.5× the rebound damping, from a one-step nudge.
-
-This was reachable before, by switching to Beginner with any tune under ζ 45%. The
-conversion made it the normal path for half the factory presets.
-
-**Not fixed here.** Widening the mapping does not move any stored tune — Character
-writes `reboundZeta` directly — but it re-slopes what every slider position means
-and what the readout shows for every Beginner user, and the new span (and whether
-bump ratio's `56 + v·0.22` follows it) is a feel decision rather than a bug fix.
 
 ## Documented — TUNE CHECK cannot reproduce every front/rear damper split
 
@@ -1407,6 +1410,32 @@ Related but separate: writing entries straight into `suspos_garage_v2` bypasses
 `parseBackup`'s `normalizeEntry` and crashes the garage cards. That one is
 expected — see [PERSISTENCE.md](PERSISTENCE.md) — and is a reason not to hand-edit
 the key, not a hole in rehydration.
+
+## Open — mode suggestions' thresholds outside the ±50 sliders, and CANCEL's ratio, are judgement
+
+A mode suggestion needs the user's bias at least ±20 out and the new mode's within ±10 (half or
+less). Those numbers fit the ±50 bias sliders. Brake Bias's shift runs ±10 and the Balance Target's
+offsets live in hundredths of mech balance, so they use ±4 / ±2 and 0.02 / 0.01, scaled by eye, not
+from use. CANCEL's "springs well off ×1" is ×1.25 / ×0.8, chosen so the default ×1.20 never
+qualifies. All live in `SUGGEST_LIM` and `arbSuggestion`, and `tests-suggest.js` pins them.
+
+## Accepted — ↩ inside Beginner can't undo the switch into it
+
+Entering Beginner locks its simple modes (`BEG_LOCK`: WEIGHT bars with Spring Share 50,
+MULTIPLIER rear Hz, CHARACTER damping, STANDARD damping balance with Damping Bias 0, bump
+balance SAME with Bump Bias 0). When that changes anything, the switch is an undo step of its
+own and Beginner's note names what changed. Back in Intermediate or Pro, ↩ returns it. Inside
+Beginner, ↩ restores the old modes for an instant and the tier effect locks them again, so the
+step looks like it did nothing. Not lifting the lock for an undo is deliberate: Beginner's
+sliders assume those modes (Balance writes WEIGHT's ARB Bias, Damping writes rebound ζ).
+
+## Accepted — Beginner's Balance can't round-trip a spring ratio at its clamp
+
+Balance moves the rear/front Hz ratio by recovering the ratio at centre from the current one
+(`begBalMult`), so the same slider position always gives the same ratio. The ratio is clamped to
+0.50–3.00 as everywhere else. A ratio the clamp has cut can't give back what it lost: from 0.50
+at centre, moving to −50 holds 0.50, and returning to centre gives 0.57. It needs a car already
+within 12% of a limit, which no preset or typical band comes near.
 
 ## Accepted — the update notice watches `#app-source` only
 

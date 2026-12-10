@@ -99,7 +99,9 @@ The source runs top to bottom in this order:
 2. **Pure physics** — no React, no state, safe to lift out (see below). It ends
    with the Vehicle DNA core under its own `── Vehicle DNA ──` banner.
 3. **Defaults and presets** — `DEF_CH`, `DEF_FE`, `DEF_DR` (alignment included), `migrateLegacyAl`,
-   `PRESET_SAVES`, `BUILD_PRESET_MAP`, `DNA_ARCHETYPES`.
+   `PRESET_SAVES`, `LEGACY_PRESET_SAVES_V9`, `PRESET_DESC`, `presetExitOf`, `BUILD_PRESET_MAP`, then the
+   Beginner panel's mappings (`buildPresetOf`, `begDampV`/`begDampZ`, `begBalMult`, `BEG_LOCK`,
+   `begLockChanges`), then `DNA_ARCHETYPES`.
 4. **Persistence primitives** — `mergeDefaults`, `usePersist`, then `GITHUB_MARK`, `LIVE_URL`,
    `DOWNLOAD_URL`, `appSourceOf` and `useDeployCheck` under a `── Deploy check ──`
    banner, then the undo / redo core
@@ -281,6 +283,11 @@ which `printSeeded`'s trial solve prints, by `printedTuneKey`, the tune on scree
 that what the exact value prints; App's `seedSwitch` calls it, and `hzRatioRef` holds a function
 that does, given the fe the switch lands in, for the tier-drop and CANCEL MECH → MULTIPLIER
 paths, so its trial solves run only when one fires; see PHYSICS.md "Mode-switch seeds"),
+the **mode-suggestion finders** right after it (`arbSuggestion`, `dampSuggestion`, `brakeSuggestion`,
+`targetSuggestion`, under `── Mode suggestions ──`: each finds the bias at which another mode gives
+the output the user's bias gives, by `bisectFor` on the solver or closed-form, and `suggestSeed`
+holds USE's patch to the printed tune as `switchSeed` does; App's suggestion effect runs them 300 ms
+after the last change and `suggestLine` draws `ModeSuggest`; HINTS.md "Mode suggestions"),
 `settleRefHz` (the Hz SETTLE TIME times rebound on, shared by the back-solve and its seed) and
 `bottomGStep` (BOTTOM G's one decision per fire — resolve, mirror or stay dormant
 — which App's effect only feeds and applies; pure so `tests-ride.js` can drive
@@ -317,10 +324,16 @@ and `requestMode` wire it to the DNA modal (`showDnaModal`), the sidebar DNA lin
 | `Field` | numeric inputs across all sections. Its box is a `NumBox` and its slider a `SliderTrack`, as `FeelSlider`'s are; `logScale` (the weight sliders) passes `SliderTrack` a `scale`. Its wheel stepping is its own `stepBy`, not `wheelStepOf`: the log-scale step grows past 6000, the lb midpoint, which never applies in kg. A `Field` with a slider prints its `min` / `max` under the track (`fieldEnd`). `stacked` (paired F/R fields sharing a row) gives the label line a fixed 18px height, so an `onCopyFront` field's `= F` button (`CopyFrontBtn`, which the tyre size boxes show as `= FRONT`; the full word truncates a stacked rear label) doesn't push its box below its partner's |
 | `NumBox` | Field's always-visible number box on its own: shows the value, commits an edited draft on Enter/blur clamped to `min`/`max`, never commits an unedited draft. **Keys:** Enter commits and moves to the next box (`focusNextBox`; Shift+Enter back) in page order through `.sidebar-scroll`'s open sections, the tyre-size boxes (`.tyre-in`) included and sliders, ⓘ and buttons skipped. The next box is focused at once, inside the key event (which blurs and commits this one), not after a blur and a frame: iOS raises the keyboard only for a focus inside a user gesture, and the gap let the phone tab bar flash back (`kbOpen`); it is looked up again a frame later only if the commit's re-render removed it; `enterHintOf` sets `enterkeyhint` on focus (a phone keyboard's Next, Done on the last box). Outside the sidebar Enter just commits. ↑/↓ step and commit as a wheel notch does, by `stepper(v, dir)` (Field passes its wheel rule, FeelSlider `wheelStepOf` at its `step` unless its box shows another quantity), else `wheel`, else one unit of the last decimal, ×10 with Shift, from the typed number if there is one; an unset box with no seed takes `min` on the first press; the browser's own stepping moved only the text, by 0.01 on a two-decimal box. Escape puts back the value the box had on focus (`startRef`), typed or stepped, and stays, consuming the key so the layout panel or a modal stays open; with nothing to put back it leaves the box. The tyre boxes copy Enter and Escape (the size on focus is kept on the element, `_start`, since they commit as you type; a blur from switching windows keeps it, as `awayRef` does here). An opt-in `wheel` step makes the wheel over the focused box step and commit each notch (`wheelStepOf`, as Field does), so anything reading the value follows it live; SPRING SPLITS' spring-rate boxes use it, and reading boxes leave it off so a stray wheel can't change a reading. An empty value (non-finite) shows `placeholder`. A `seed` (MEASURE's readings: the value the app expects) replaces that placeholder, greyed, and fills the box on focus; a seeded box — or one with `commitOnEdit` — commits only once it has been **edited** (`editedRef`), not when its draft differs, so tabbing through leaves the reading unset and typing the expected value itself still commits. "Edited" comes from `onInput`, not `onChange`: React drops an `onChange` whose value equals the last one it saw, so pasting a box's own text over itself wouldn't count. `seedOnFocus` (MEASURE step 2) commits the seed the moment an unset box takes focus, and Escape in that same visit hands `onCommit` `null` to unset it again. A blur caused by the window losing focus (alt-tab to the game: `document.hasFocus()` false with the box still `activeElement`) commits nothing and keeps the draft (`awayRef`), and the focus the browser gives back on return leaves it alone; the next real blur commits it, as does focus landing elsewhere first. `onEnter` runs after Enter commits, in place of `focusNextBox`, and is handed the input, already blurred (MEASURE's readings, `focusNextRead`). Focus selects the box's text a frame later, and **only if the box still has focus** — that `activeElement` check looks redundant but is load-bearing: `select()` focuses an unfocused input, and without it two boxes focused in one frame stole focus from each other every frame until a reload ([HISTORY.md](HISTORY.md)). Every `.num` box keeps a visible border, so an empty one still shows where it is. Rendered by every `Field` and `FeelSlider`, and by Tune Check's MEAS. NAT BAL. The unit beside every `.num` box (`NUM_UNIT_STYLE`) keeps a two-character slot even when empty, so boxes with `lb`, `%` or no unit end at one right edge; `.sidebar-scroll` reserves its scrollbar gutter (`scrollbar-gutter: stable`) so that edge, and every selector's column count, doesn't jump when a section opens (12 px on desktop, a 4 px bar on a phone) |
 | `FeelSlider` | BEG feel sliders, every INT/PRO slider that isn't a `Field`, and the DNA editor. Always renders a `NumBox` beside the label, CHASSIS-style; `readout` is secondary text to its left; the track is a `SliderTrack`, given its `bands` / `refs`. `box` sets the unit and can override `value`/`onCommit`/`min`/`max`/`dp` where the stored field isn't the slider's (Target Speed, POWER SPLIT, INDEPENDENT's effective Hz) |
-| `OptionSeg` | every option selector in the sidebar: a `role="group"` of `.tog` buttons in equal columns. Under it, the picked choice's **intent line** from `MODE_INTENT` (keyed by the `Hide` id it reads through `HideIdCtx`, then the selected button's `data-opt`), unless the layout's MODE NOTES is off (`layoutCtx.modeNotes`; always on during a guide and in BEG). `MODE_INTENT` sits beside `HIDE_OPTS`, which it mirrors: `tests-sections.js` fails when a listed control has a choice with no line. Spring Share is not an `OptionSeg`, so its line comes from `SPRING_SHARE_INTENT` (AUTO on / off) and is drawn by hand under its slider, on the same `layoutCtx.modeNotes`. The line takes over the grid's bottom margin, so a control's spacing is the same with or without it. One row while the longest label fits a column, otherwise the fewest balanced rows (6 → 3 + 3, 5 → 3 + 2), never a 5 + 1 wrap. It measures its own width (`ResizeObserver`) and estimates label width from character count (`SEG_CH`, `.tog`'s 11px mono plus tracking, rounded up to 8 px because the 6.6 px advance renders as 7 wherever glyphs snap to whole pixels), so a new label needs no tuning. Every button it renders gets `aria-pressed` from its `on` class, so a screen reader hears which choice is selected. Inside a `Hide` it also drops the layout's hidden choices (`HIDE_OPTS`, by each button's `data-opt`) before counting columns, keeping the selected one (`.opt-kept`, dashed) and, in the edit view, fading them all (`.opt-off`). Distinct from PhaseVerdict's local `Seg`, a `BiasSeg` preset |
+| `OptionSeg` | every option selector in the sidebar: a `role="group"` of `.tog` buttons in equal columns. Under it, for a control `MODE_GUIDE` covers (keyed by the `Hide` id it reads through `HideIdCtx`), `GuideLine`: the picked option's `line` (by the selected button's `data-opt`) and a `ModeCompare` toggle (below); `guide` names the guide key for a selector outside a `Hide` (BEG's Build and Balance Mode), and `guidePick` the picked key where it carries a variant (Balance Mode's `weight.same`, `neutral.equal`). Both are hidden when the layout's MODE NOTES is off (`layoutCtx.modeNotes`; always on during a guide and in BEG). Spring Share is not an `OptionSeg`, so its `GuideLine` (`arb.springShare`, AUTO on / off) is drawn by hand under its slider. The line takes over the grid's bottom margin, so a control's spacing is the same with or without it. One row while the longest label fits a column, otherwise the fewest balanced rows (6 → 3 + 3, 5 → 3 + 2), never a 5 + 1 wrap. It measures its own width (`ResizeObserver`) and estimates label width from character count (`SEG_CH`, `.tog`'s 11px mono plus tracking, rounded up to 8 px because the 6.6 px advance renders as 7 wherever glyphs snap to whole pixels), so a new label needs no tuning. Every button it renders gets `aria-pressed` from its `on` class, so a screen reader hears which choice is selected. Inside a `Hide` it also drops the layout's hidden choices (`HIDE_OPTS`, by each button's `data-opt`) before counting columns, keeping the selected one (`.opt-kept`, dashed) and, in the edit view, fading them all (`.opt-off`). Distinct from PhaseVerdict's local `Seg`, a `BiasSeg` preset |
+| `ModeSuggest` | the faint mode-suggestion line under a bias slider: `≈ MODE at n · why · USE ✕`, from App's `suggestLine(key)`, which shows a result only while the state it was found on is still the state (`suggest.fe`/`dr`/`ch`/`uiMode`), so USE can't apply a stale patch. USE is one `commit`; ✕ hides it in `suggestHidden` (session state) until the bias moves by the setting's `near` or its mode changes. Returns nothing when the layout's MODE NOTES is off |
 | `Toggle` | a labelled `OptionSeg`: the label and ⓘ on their own line, the buttons under it. Hand-built selectors (Stiffness Mode, Balance Mode, Ride Balance, Diff Type, …) follow the same label-above layout around their own `OptionSeg` |
-| `SliderTrack` | the track under every `Field` and `FeelSlider`: the range input, its fill, the markers, their label row and the end labels; the label row and box above stay with each caller. Markers are of two kinds. `bands` are zone rows (see the Zone tables below), with a tick at each inner edge, each label centred in its region, and the active region underlined, its label bright. `refs` (`{value, label?, prio?}`) are fixed points, always drawn, a labelled one a button that sets the slider to it and bright while the value sits on it. They replaced a single `markers` prop whose ticks lit once the value passed them, which read backwards wherever a label named the region below its tick (Settle Target). After layout, labels that collide are hidden by priority (a ref the value sits on, the active region, refs by their `prio`, the other regions) and pulled inside the track's ends, re-run only when the active region, the labels or the track width change. `aria-valuetext` is the caller's `valueText` plus the active region's or reference point's label |
-| Zone tables (`HZ_ZONES`, `ZETA_ZONES` with `ZETA_REFS`, `BUMP_ZETA_ZONES` with `bumpZetaBand`, `SETTLE_ZONES` with `settleGrade`, `BUMP_RATIO_ZONES`, `WEIGHT_BIAS_TYPICAL`, `BIAS_CENTRE_LABEL`, and the builders `zoneAround` / `typicalMarks`) | module-level `[lo, hi, colour, label]` rows. `zoneAround(lo, hi, label)` makes a one-region table for a single band (TYPICAL, RANGE); `typicalMarks(r)` turns a `DIFF_TYPE_RANGES` pair into SliderTrack props, a point where the pair is one value — the shape `VisTrack`'s and `SliderTrack`'s `bands` both take — so a slider and the readout or VISUALS track grading the same quantity read one table. `tests-docs.js` fails if a graded slider stops passing its table by name, or any slider passes a literal bands array. `SliderTrack` ignores the colour column: it shows the active region by brightness |
+| `ModeCompare` | the `COMPARE ▸` toggle `OptionSeg` draws under a selector `MODE_GUIDE` covers, and the section it opens inline (component state, open until closed; the toggle is a bordered chip, `.guide-tog`, 34 px tall on a phone, and the section `.guide-body`, 12 px, both shared with `SliderGuide`): `decides`, `whyMode`, the side-by-side table (`cols`, `rows`), the table's `note`, one block per option from `GUIDE_PARTS` (Pick this if / Feels like / Typical use / Don't use when / Watch out), and in INT the guide's `proLine`. It lists only the options the selector offers, read from its buttons' `data-opt` (an option key's base, before any `.variant`), so a tier or game without a choice doesn't describe it; labels come from the guide's `label` or `HIDE_OPTS` (`guideLabelOf`), `(PRO)` from `HIDE_OPTS` tiers (`guideProOnly`). `MODE_GUIDE` sits beside `HIDE_OPTS`, which it mirrors: `tests-sections.js` checks every `HIDE_OPTS` control but Chassis Layout has an entry, each with every choice in all five parts and a table row, and that the two entries outside `HIDE_OPTS` (`beg.balMode`, `arb.springShare`, every option labelled) are drawn, and `tests-docs.js` that HINTS.md quotes every text and gives every table. An entry written ahead of its choice stays hidden until the selector offers it (`GUIDE_PENDING` in `tests-sections.js` lists any such) |
+| `GuideLine` | the picked option's `line` (`data-mode-note`) and its `ModeCompare` toggle, for one `MODE_GUIDE` key; nothing when the layout's MODE NOTES is off. `OptionSeg` draws it under every selector the guide covers; Spring Share's AUTO button draws it by hand (`arb.springShare`, `offered` AUTO and AUTO OFF) |
+| `PhaseTag`, `SLIDER_PHASE`, `PHASE_TAGS` | the small ENTRY / MID / EXIT / BUMPS tag beside a balance slider's label, drawn by `FeelSlider` and `Field`: from `SLIDER_PHASE` by the `Hide` id the slider sits in (`HideIdCtx`), or a `phase` prop (BEG's Balance and Throttle, outside a `Hide`); its `title` from `PHASE_TAGS`. Skipped where the label already is the phase (the diff's Exit and Entry). The glossary's `balance-phases` entry is the long form; `tests-sections.js` checks every tagged id is a `HIDE_ITEMS` row whose `Hide` draws a slider |
+| `SliderGuide`, `SLIDER_GUIDE` | the `EACH END ▸` toggle under a balance slider and Beginner's four, and the section it opens inline (component state, open until closed; styled as `ModeCompare`'s, `.guide-tog` and `.guide-body`): each end under the slider's own end labels (`ends`, `left`, `right`), Typical use (`use`) and When to stop (`past`). `FeelSlider` draws it last in its wrapper and `Field` under its track (not with `noSlider`), from `SLIDER_GUIDE` by the `Hide` id (`HideIdCtx`), or a BEG slider's `guide` key (`beg.*`); nothing when the layout's MODE NOTES is off. `tests-sections.js` checks each entry's `Hide` draws exactly one slider (so no second slider picks the toggle up), every part is there, and `ends` match the slider's own end labels where those are words |
+| `SliderTrack` | the track under every `Field` and `FeelSlider`: the range input, its fill, the markers, their label row and the end labels; the label row and box above stay with each caller. Markers are of two kinds. `bands` are zone rows (see the Zone tables below), with a tick at each inner edge, each label centred in its region, and the active region underlined, its label bright. `refs` (`{value, label?, prio?}`) are fixed points, always drawn, a labelled one a button that sets the slider to it and bright while the value sits on it. They replaced a single `markers` prop whose ticks lit once the value passed them, which read backwards wherever a label named the region below its tick (Settle Target). After layout, labels that collide are hidden by priority (a ref the value sits on, the active region, refs by their `prio`, the other regions) and pulled inside the track's ends, re-run only when the active region, the labels or the track width change. A third marker, `typical` (`{lo, hi, label}`), is the build's TYPICAL bracket: a thin ⊓ over the band in a row of its own under the labels, its label under it, brighter while the value is inside; the caller gets it from App's `typicalBand` (see `BUILD_TYPICAL` below). `aria-valuetext` is the caller's `valueText` plus the active region's or reference point's label, and `inside typical` / `outside typical` where there is a bracket. `flip` draws the track mirrored, max on the left, for a slider whose stored value runs against the direction rule (Settle Target, Decel; [SLIDERS.md](SLIDERS.md#the-direction-rule)): the range input's value is `min + max − value` (on a scaled, log track, `1 − t`, mapped back through `fromT(1 − t)`), while `value`, `onChange`, `bands` and `refs` stay in stored units and the active region is found on the stored value. `Field` and `FeelSlider` pass `flip` through and step the wheel the way the thumb moves; `Field` also swaps its printed ends |
+| `BUILD_TYPICAL`, `typicalOf`, `TYPICAL_HZ_KEYS`; App's `typicalBand` | the TYPICAL bands per build, beside the zone tables: `BUILD_TYPICAL[row][build] = [lo, hi]`, `null` for none, `{FWD, RWD, AWD}` for a row that differs by layout, each row with a `src` naming where its numbers come from. `typicalOf(row, build, layout)` reads it; App's `typicalBand(row, {neg})` adds the label and hides the `TYPICAL_HZ_KEYS` rows in BeamNG, and every slider with a band passes its result as `typical`. The PRO balance targets take theirs from `balanceBandOf` instead. Guidance only, read by nothing but the sliders — `tests-typical.js` holds it to that. See [SLIDERS.md](SLIDERS.md#typical-bands-per-build) |
+| Zone tables (`HZ_ZONES`, `ZETA_ZONES` with `ZETA_REFS`, `BUMP_ZETA_ZONES` with `bumpZetaBand`, `SETTLE_ZONES` with `settleGrade`, `WEIGHT_BIAS_TYPICAL`, `BIAS_CENTRE_LABEL`, and the builders `zoneAround` / `typicalMarks`) | module-level `[lo, hi, colour, label]` rows. `zoneAround(lo, hi, label)` makes a one-region table for a single band (a layout's or diff type's TYPICAL); `typicalMarks(r)` turns a `DIFF_TYPE_RANGES` pair into SliderTrack props, a point where the pair is one value — the shape `VisTrack`'s and `SliderTrack`'s `bands` both take — so a slider and the readout or VISUALS track grading the same quantity read one table. `tests-docs.js` fails if a graded slider stops passing its table by name, or any slider passes a literal bands array. `SliderTrack` ignores the colour column: it shows the active region by brightness |
 | `SliderEnds`, `sliderPosOf`, `withUnit` | the end labels under every slider (`FeelSlider`'s `leftLabel` / `rightLabel`, `Field`'s range), the CSS `left` that lines a tick or label up with the thumb's centre at a value, and a number with its unit, spaced as the end labels are (none before `%`, `°`, `×`, `÷`) |
 | `Sec` | the ten collapsible sidebar sections (`div.stog` header), MY CONTROLS included. A click anywhere on the header row toggles it, but the control is the title's own `<button className="stog-btn" aria-expanded>`, with RESET a separate button beside it: no handler on the title button, its click bubbles to the row. The row was once a `role="button"` div with an Enter / Space handler, which swallowed Enter on RESET (collapsing the section instead) and left the header without a name in the accessibility tree. Every call spreads `{...secProps(key)}` from `App`: `hid` (its `SECTION_VIS` key), `vis` (`show` / `stub` / `none`, from `secVis`) with `onShow`, and `hiddenChanged` / `onShowHidden` for the line about changed controls hidden inside it, and `pinned` / `onPinJump`: how many of its controls show in MY CONTROLS. With any, its body stays mounted out of sight while it is shut or hidden (the pinned controls are built there), and when open it starts with "★ n in MY CONTROLS" and GO. RESET is a two-click button at least 64×26 px: the first click turns it into a filled amber SURE? for 5 seconds. In the layout edit view (`LayoutCtx.edit`) the header still collapses and expands it, and RESET's place holds a HIDE / SHOW button of the same size for the whole section; a hidden section stays shut and faded until it is shown again. Hooks run before the early returns, so a section's hook order never changes with its visibility |
 | `HiddenStub` | the one-line notice for hidden settings that still apply: amber dot, optional title, `text`, SHOW. Used for a whole hidden section that `sectionChanged` says differs from its defaults ("hidden · changed settings still apply"), and for changed controls hidden inside a shown one (`hiddenChangedIn`) |
@@ -405,8 +418,9 @@ the one-line version: what the control does and which way it moves things, kept 
 200 characters (tips 160, `title` tooltips 120, tutorial bodies 320). Mechanism, formulas,
 edge cases and the "why" go in the glossary entry the hint links to. When a hint grows past
 that, move the detail into the entry rather than widening the tooltip. Always-visible guidance under a control, such as
-the mode intent lines (`MODE_INTENT` and Spring Share's `SPRING_SHARE_INTENT`, the picked mode's purpose under a selector, beside an
-ⓘ that keeps the mechanism), is quoted in HINTS.md like a hint. Its constants have no `hint` in their names, so
+the mode guide (`MODE_GUIDE`: the picked mode's purpose under a selector, beside an ⓘ that keeps the mechanism, with a
+COMPARE section behind a toggle), is quoted in HINTS.md like a hint, but checked by its own `tests-docs.js` check rather
+than `ANCHORS`, because its tables are markdown tables, not quotes. Other such constants have no `hint` in their names, so
 `tests-docs.js` finds them through `ANCHORS` entries: a new piece of such text needs one too. `tests-docs.js`
 enforces looser ceilings (hints and tips 260, `title` 160) so a template hint whose
 interpolated value runs long doesn't fail the suite; the targets above are the habit.
@@ -424,7 +438,7 @@ untagged paragraphs must hold for the entry's own tier, and anything higher goes
 ## Sidebar zones and tier gating
 
 Every spotlightable region carries an `id="zone-…"`, used by the tutorial
-system for focus/dimming. There are 22 in the source; which exist in the DOM
+system for focus/dimming. There are 23 in the source; which exist in the DOM
 depends on the tier.
 
 - **All tiers**: `zone-garage` — the right-side GARAGE drawer (on a phone, the GARAGE view). It is *not* part
@@ -435,9 +449,18 @@ depends on the tier.
   ↩ ↪ ⋯, with SHARE inside ⋯ too. Exactly one of the two renders (`isMobile`), so the id and the
   `tb.*` spot ids serve both, and every guide step that focuses `toolbar` works at either width.
   `actMenuForced` opens ⋯ for a step that spotlights something inside it.
-- **BEG** renders its own flat panel: `zone-layout-build`, `zone-build-type`,
-  `zone-weight`, `zone-ride-stiffness`, `zone-balance`, `zone-character`, plus
-  `zone-output` and `zone-balance-bar`. No `Sec` sections at all, and no VISUALS.
+- **BEG** renders its own panel in three headed groups (1 · YOUR CAR, 2 · WHAT IT'S FOR,
+  3 · FEEL): `zone-layout-build` (Layout only, despite the name), `zone-weight`,
+  `zone-build-type` (Build and USE ALL), `zone-ride-stiffness` (Stiffness), `zone-balance`
+  (Balance and its Balance Mode), `zone-character` (the Damping slider, which replaced
+  Character; the id stayed so tutorials and layouts keep finding it), `zone-throttle`, plus
+  `zone-output` and `zone-balance-bar`. No `Sec` sections at all, and no VISUALS. The panel's
+  sliders are thin mappings onto stored fields (Balance through `begBalMult`, Damping through
+  `begDampZ`, Throttle the EXIT field with EXIT's FWD flip), so Beginner stores nothing of its own
+  and a tune moves between tiers unchanged. Its modes are one table, `BEG_LOCK`, spread by the tier
+  effect, by `loadPreset`'s Beginner branch and by `switchTier`, which writes it inside an undo step
+  when entering Beginner changes anything (`begNote` says what). Throttle's MANUAL lock and its
+  "Diff set by hand in Pro." line are a guard: the tier effect clears `diffManual` below PRO.
 - **INT** switches to the sectioned sidebar: `zone-mine` (MY CONTROLS, only while the layout pins
   something; never during a guide), `zone-chassis`, `zone-build`,
   `zone-brakes`, `zone-alignment`, `zone-drivetrain`, `zone-arb`, `zone-feel`, `zone-damping`,
@@ -1038,6 +1061,12 @@ Everything in this section **looks** dead to a search-based audit and is not.
 Each entry is load-bearing for users with existing saved state or shared
 codes. If you are cleaning up dead code, this is the list to check first.
 
+**`LEGACY_PRESET_SAVES_V9`** — the six factory presets as they stood before the one-per-build
+rebuild (STREET, TRACK, RALLY, DRIFT, MOTORSPT, X COUNTRY). Nothing loads them: they are
+`suspos_saves_v9`'s default and the one-time MY BUILDS migration's comparison, which decides whether
+an old browser's preset slot was customised. Comparing with today's `PRESET_SAVES`, or deleting this
+copy, would import every untouched old slot into MY BUILDS. `tests-presets.js` fingerprints it.
+
 **`legacyAutoShare`, `legacyAutoOffset`** — ARB Stiffness AUTO's old 7 %/° curve and the search
 that turns it into the natural-roll AUTO's offset. No solver runs the old curve; `decodeTune`
 (codec v1–v3) and `migrateFeTargets` (fe schema below 3) call `legacyAutoOffset` so an old AUTO
@@ -1299,6 +1328,44 @@ focuses and renders in the guide's tier, every mark is drawn and used, and `spot
 rules. Whether the edit view, the lines and the footer render, the tutorial override, and
 whether a spot is actually on screen at its step, still needs the browser.
 
+**`tests-direction.js` reads `index.html` the same way** and pins every slider's direction
+against [SLIDERS.md](SLIDERS.md#the-direction-rule)'s rule: each `FeelSlider` and each `Field`
+with a slider is classified (balance, stiffness, a written-down exception, or outside the rule),
+and its end labels, the value expression it draws (where the negation lives) and its `flip` are
+checked against a table. A new slider fails coverage until it is placed. It checks the render's
+source text, not a drawn track: whether a flipped slider looks and drags right is still the
+browser's.
+
+**`tests-typical.js` reads `index.html` the same way** and covers `BUILD_TYPICAL`: every row
+covers every build (a band or an explicit `null`), `lo < hi`, every band inside the range of each
+slider that draws it, every row drawn and every `typicalBand` call naming a row, the mode gates
+(ARB Bias off under NEUTRAL, the Hz rows hidden in BeamNG), that a slider drawn negated from its
+stored field passes `{neg: true}` unless its row is already in drawn units, that nothing outside
+the sliders reads the table, that SLIDERS.md's table matches it, and that KNOWN_ISSUES.md lists
+every estimated row. Whether the bracket draws where it should still needs the browser.
+
+**`tests-presets.js` reads `index.html` the same way** and covers the factory presets: one ★
+preset per build, storing that build and named after it, each with a `PRESET_DESC` and drawn by the
+FACTORY grid; every value a preset sets inside its build's TYPICAL band on FWD, RWD and AWD, read as
+the slider draws it; every preset already in the modes Beginner's `loadPreset` forces; no MANUAL
+locks, off-mode ARB or Settle numbers, or RWD DRIFT EXIT; the EXIT slider reading the preset's own
+EXIT after `loadPreset`'s conversion on every layout; and the `suspos_saves_v9` migration comparing
+with a fingerprinted `LEGACY_PRESET_SAVES_V9`. What a loaded preset feels like still needs the game.
+
+**`tests-suggest.js` reads `index.html` the same way** and drives the mode-suggestion finders on
+the real solver: each pair finding its match with the solver's own numbers (the spec's SAME +50 →
+OPPOSITE 0 on a 60%-front car, SAME −25 → OPPOSITE +5 at 44%), USE's patch keeping
+`printedTuneKey` exactly, the thresholds, SAME −50 at an ordinary ratio never offering CANCEL,
+Beginner's labels, and the line's placement under every bias slider. It cannot say whether a
+suggested mode is the better choice on a real car.
+
+**`tests-beginner.js` reads `index.html` the same way** and covers the Beginner panel's mappings:
+Balance's spring ratio (`begBalMult`) the same at a position by any path and restored at centre;
+Damping's reach holding every Rebound ζ band and preset, with each ★ landing on its own ζ; Throttle
+reading and writing EXIT as the EXIT slider does on every layout; `BEG_LOCK` used by the tier
+effect, `loadPreset` and the switch into Beginner; and the panel's zone ids. It reads the JSX as
+text for the last three, so it proves the wiring, not what the panel looks like.
+
 **`tests-dna.js` reads `index.html` the same way**, for the same reason: the DNA
 compiler drives the real solver, so only the real solver can test it. Where it can, it
 checks DNA against the app's own flags (`shareClamped`, `mechBalClamped`,
@@ -1344,3 +1411,13 @@ non-trivial edit:
    paths, `coSolveRearOf` / `resolveCoSolveSpringShare`, the RIDE REF. buttons
    (`rideRefSwitch`), the BOTTOM G's effect (`bottomGStep`), the stiffness sliders' bindings,
    or FeelSlider's wheel (`wheelStepOf`). Reads `index.html`.
+14. `node tests/tests-direction.js` after adding a slider or changing one's ends, its drawn
+   value or its `flip`. Reads `index.html`.
+15. `node tests/tests-typical.js` after touching `BUILD_TYPICAL`, a slider that draws a band (its
+   range, its `value` expression, its mode), `typicalBand`, or `SliderTrack`'s `typical`.
+16. `node tests/tests-presets.js` after touching `PRESET_SAVES`, `loadPreset`, `BUILD_TYPICAL`, or
+   `BUILD_PRESET_MAP`. Never change `LEGACY_PRESET_SAVES_V9`.
+17. `node tests/tests-beginner.js` after touching the Beginner panel, its mappings (`begBalMult`,
+   `begDampV`/`begDampZ`), `BEG_LOCK`, `switchTier`, or the EXIT slider.
+18. `node tests/tests-suggest.js` after touching the mode-suggestion finders, `SUGGEST_LIM`, a bias
+   slider or its balance mode's solve, `printedTuneKey`, or `ModeSuggest`.

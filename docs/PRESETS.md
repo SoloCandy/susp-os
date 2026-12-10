@@ -1,9 +1,13 @@
 # SUSP.OS — Factory Presets Reference
 
-The six factory presets in `PRESET_SAVES`, loaded via the FACTORY cards pinned
-at the top of the GARAGE drawer (all tiers). Each preset sets `fe` and `dr`
-fields on top of the defaults (`{...DEF_FE, ...}` / `{...DEF_DR, ...}`) —
-any field not listed below stays at its `DEF_FE`/`DEF_DR` default.
+The seven factory presets in `PRESET_SAVES`, one per Build Type and named after it, loaded via the
+FACTORY cards pinned at the top of the GARAGE drawer (all tiers). Each preset sets `fe` and `dr`
+fields on top of the defaults (`{...DEF_FE, ...}` / `{...DEF_DR, ...}`) — any field not listed
+below stays at its `DEF_FE`/`DEF_DR` default.
+
+Every value a preset sets lies inside its build's TYPICAL band (`BUILD_TYPICAL`, the table in
+[SLIDERS.md](SLIDERS.md#typical-bands-per-build)), read the way its slider draws it, on every
+layout. `tests/tests-presets.js` checks that, and the rest of this page's rules.
 
 Loading a preset does **not** touch the alignment either: presets carry none, so `loadPreset`
 keeps the live `dr` alignment fields (`alignFieldsOf`) — MANUAL, its values and the intent offsets.
@@ -28,29 +32,58 @@ Keeping presets out of the entry list also keeps them out of entry counts, searc
 sort and — most importantly — backup files, where six identical read-only entries
 would ride along in every export and multiply on every restore.
 
-**Beginner mode** additionally forces `arbBalMode:'weight'` and
-`arbMode:'auto'` on preset load (Beginner doesn't expose these mode
-toggles, and its Balance slider's own mechanism assumes WEIGHT ARB mode —
-see the Balance row in [SLIDERS.md](SLIDERS.md)), plus `dampCharMode:'zeta'`,
-`dampBalMode:'standard'`, and zeroed `dampingBias` since Beginner's
-Character slider only understands the simple rebound-ζ/bump-ratio model.
-That `dampCharMode` override is why every preset authors damping as
-`reboundZeta` and never as a Settle Target: a SETTLE preset carries no ζ of
-its own, so Beginner falls back to `DEF_FE`'s 70%. Four presets did exactly
-that until they were converted — see [HISTORY.md](HISTORY.md).
-It also forces `rearHzMode:'multiplier'` — omitted from this list until an
-audit caught it. That one matters for the Rear Hz Mult column below: a preset
-authored under a different Ride Balance mode still lands on MULTIPLIER in Beginner, so
-the ratio shown is the one actually applied there.
+**The same tune in every tier.** Every preset uses ARB AUTO with an AUTO Offset, WEIGHT bar
+balance (`arbBalMode:'weight'`), MULTIPLIER rear Hz, CHARACTER damping (`dampCharMode:'zeta'`) and
+STANDARD damping balance. Those are the modes **Beginner locks** (`BEG_LOCK`) — Beginner doesn't
+expose the mode toggles, its Balance slider's mechanism assumes WEIGHT (see the Balance row in
+[SLIDERS.md](SLIDERS.md)), and its Damping slider writes rebound ζ under CHARACTER — so loading a
+preset in Beginner changes nothing except **Damping Bias**, which the lock still sets to 0 (and
+`bumpBalMode:'same'`, `bumpDampingBias:0`, which no preset changes). Beginner's USE ALL loads the
+build's preset (`BUILD_PRESET_MAP`), and the ★ on each FEEL slider is that preset's value. Until the rebuild,
+four of the six presets used another ARB mode (ROLL or SHARE) and lost it in Beginner.
 
-| # | Name | Build Type | Diff Type | Ride Stiffness | Rear Hz Mult | Damping Char | Notes |
-|---|---|---|---|---|---|---|---|
-| 1 | STREET | street | race | 2.20 Hz | 1.15× | CHARACTER ζ=30.3, bias 0 | Bump ratio 52, ARB AUTO (offset 0). diffBiasExit −10 (GRIP-leaning on RWD/AWD), diffBiasEntry +10 (STABLE-leaning) |
-| 2 | TRACK | track | race | 2.50 Hz | 1.05× | CHARACTER ζ=36.6, bias −5 (FRONT) | Bump ratio 58, ARB ROLL @ 1.5°. diffBiasExit +5 (ROTATE-leaning on RWD/AWD), diffBiasEntry 0 (neutral) |
-| 3 | RALLY | rally | rally | 1.55 Hz | 1.05× | CHARACTER ζ=58, bias +5 (REAR) | Bump ratio 38, ARB SHARE @ 8%. diffBiasExit −5 (GRIP-leaning on RWD/AWD), diffBiasEntry −15 (LOOSE-leaning) |
-| 4 | DRIFT | drift | drift | 1.80 Hz | 1.30× | CHARACTER ζ=60, bias −18 (FRONT) | Bump ratio 40. diffBiasExit +22 (ROTATE-leaning on RWD/AWD), diffBiasEntry −18 (LOOSE-leaning), diffRearAccel 65, diffRearDecel 15 |
-| 5 | MOTORSPT | track | race | 3.20 Hz | 0.92× | CHARACTER ζ=45.8, bias −10 (FRONT) | Bump ratio 64, ARB ROLL @ 0.8°. diffBiasExit +10 (ROTATE-leaning on RWD/AWD), diffBiasEntry −5 (LOOSE-leaning) |
-| 6 | X COUNTRY | offroad | offroad | 0.90 Hz | 1.00× | CHARACTER ζ=40.7, bias −5 (FRONT) | Bump ratio 38, ARB SHARE @ 5% |
+The AUTO Offset matters for the stiff builds. AUTO sizes the bars from the springs' natural roll
+against a 2.5 Hz reference ([PHYSICS.md](PHYSICS.md#arb-auto-natural-roll)); above it, offset 0
+leaves the bars almost nothing. A negative offset asks for less roll, which gives the bars back:
+TRACK runs −10%, RACE −30%. The loose-surface builds run positive offsets (RALLY +15%, OFFROAD
++35%) for softer bars and more articulation.
+
+Damping is authored as rebound ζ, never as a Settle Target: Beginner forces CHARACTER mode, so a
+SETTLE preset would fall back to `DEF_FE`'s 70% there. Four presets did exactly that until they
+were converted — see [HISTORY.md](HISTORY.md). STREET's 30.3% and OFFROAD's 40.7% are what their
+old Settle Targets back-solved to; both are inside their bands and were kept.
+
+**EXIT is stored as intent.** `diffBiasExit` in a preset is what the EXIT slider should read
+(right = more rotation), not the stored field. `loadPreset` converts it for the car's layout —
+negated on FWD, as the slider's own `onChange` does — through `presetExitOf`, which also takes a
+`{FWD, RWD, AWD}` value for a preset whose EXIT differs by layout. Until the rebuild presets stored
+the raw field, so ★ STREET's GRIP (−10) loaded as LOOSE on a FWD car.
+
+Each column is the value as its slider reads it; the stored field is in brackets where it differs.
+
+| # | Name | Build | Diff Type | Ride Stiffness | Rear Mult | Rebound ζ | Bump Ratio | Damping Bias | AUTO Offset | ARB Bias | EXIT | ENTRY |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | STREET | street | race | 2.20 Hz | 1.15× | 30.3% | 52% | 0 | 0% | −10 | −10 GRIP | −10 STABLE (`+10`) |
+| 2 | TRACK | track | race | 2.50 Hz | 1.05× | 45% | 58% | −5 FRONT (`5`) | −10% | 0 | +5 | 0 |
+| 3 | RALLY | rally | rally | 1.55 Hz | 1.05× | 58% | 38% | +5 REAR (`−5`) | +15% | −15 | −5 | +15 LOOSE (`−15`) |
+| 4 | DRIFT | drift | drift | 1.80 Hz | 1.30× | 60% | 40% | −18 FRONT (`18`) | 0% | +20 | FWD/AWD +20, RWD 0 | +18 LOOSE (`−18`) |
+| 5 | RACE | race | race | 3.20 Hz | 0.92× | 65% | 64% | −10 FRONT (`10`) | −30% | 0 | +10 | +5 LOOSE (`−5`) |
+| 6 | OFFROAD | offroad | offroad | 0.90 Hz | 1.00× | 40.7% | 38% | −5 FRONT (`5`) | +35% | −20 | 0 | 0 |
+| 7 | DRAG | drag | race | 1.80 Hz | 0.92× | 45% | 50% | +15 REAR (`−15`) | 0% | 0 | −10 GRIP | 0 |
+
+What changed in the rebuild, slot by slot:
+
+- **TRACK** — Rebound ζ 36.6 → 45% (TRACK's band is 40–60%); ARB ROLL 1.5° → AUTO −10%. The 1.5°
+  target was out of reach at its own spring rate, so both bars sat on the floor.
+- **RACE** (was MOTORSPT, which stored a TRACK build) — Rebound ζ 45.8 → 65% (RACE's band is
+  55–75%); ARB ROLL 0.8° → AUTO −30%; build TRACK → RACE.
+- **RALLY** — ARB SHARE 8% → AUTO +15%; ARB Bias 0 → −15.
+- **DRIFT** — EXIT +22 → 0 on RWD (the rear accel lock already sits at `DRIFT_LOCK_MAX`, so it did
+  nothing) and +20 on FWD/AWD; its MANUAL locks (`diffRearAccel` 65, `diffRearDecel` 15), unused
+  under AUTO, are gone; ARB Bias 0 → +20.
+- **OFFROAD** (was X COUNTRY) — ARB SHARE 5% → AUTO +35%; ARB Bias 0 → −20.
+- **STREET** — ARB Bias 0 → −10; the rest unchanged.
+- **DRAG** — new. DRAG's ★ used to point at TRACK.
 
 > **STREET's bars halved when AUTO moved to the natural roll.** On the default car its 2.20 Hz
 > front and 1.15× rear sit just under AUTO's 2.5 Hz reference, so at offset 0 the bars carry
@@ -72,63 +105,25 @@ the ratio shown is the one actually applied there.
 
 - **Ride Stiffness** — `fe.rideStiffness`, the front spring frequency (Hz)
   before layout/build-specific derivation.
-- **Rear Hz Mult** — `fe.rearHzMult` under `rearHzMode:'multiplier'`; ratio
+- **Rear Mult** — `fe.rearHzMult` under `rearHzMode:'multiplier'`; ratio
   of rear to front spring frequency.
-- **Damping Char** — `CHARACTER` mode for all six (`dampCharMode:'zeta'`,
-  explicit `reboundZeta`, `dampBalMode` + `dampingBias` — all six use the
-  default `dampBalMode:'standard'`). STREET, TRACK, MOTORSPT and X COUNTRY
-  were authored as Settle Targets (0.55s, 0.40s, 0.25s, 1.00s); their ζ is
-  what those targets back-solved to at each preset's own Hz, to one decimal.
-  On the default chassis that keeps their INT/PRO output identical in all
-  three game modes; on other chassis the rounding can move one damper by a
-  single 0.1-click step. Three of them sit below ζ 45%, the floor of
-  Beginner's Character slider, which therefore loads pinned at AGILE — see
-  [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
-  The "bias" figure above is the **Damping Bias slider's own reading**,
-  which is `-dampingBias` in *every* mode — the slider is a single
-  unconditional negation (`value={-(fe.dampingBias??0)}`, `leftLabel="FRONT"`
-  / `rightLabel="REAR"`), with no branch on `dampCharMode` or `dampBalMode`.
-  So a stored `dampingBias:18` reads as **−18, FRONT** on the slider, and
-  stiffens the front (`zetaF = baseZeta*(1+dampingBias/100)`). The
-  parenthesised side is spelled out per row because the sign alone is easy
-  to read the wrong way round.
-
-  The negation is a display convention only: `9eca491` swapped the slider's
-  end labels from REAR/FRONT to FRONT/REAR and negated the value in the same
-  edit, so the physical side a given stored value lands on never changed.
-  Presets 3 and 4 still carry the raw `dampingBias` values authored in
-  `56d2dec`, just before that flip. The other four stored `settleBias` at the
-  time and were re-expressed as negated `dampingBias` when `30ba96e` merged
-  the two fields (`settleBias:-5` → `dampingBias:5`), which is why the two
-  groups' stored numbers look inverted relative to each other — both are
-  correct, and all six land where the slider says. See
-  [SLIDERS.md](SLIDERS.md).
-- **diffBiasExit / diffBiasEntry** — the **stored** `dr.*` fields, which are
-  not the slider readings. [SLIDERS.md](SLIDERS.md)'s EXIT/ENTRY rows follow
-  the app-wide **right = OVERSTEER** convention, and both sliders reach it
-  through a sign flip, so the stored sign does *not* mean
-  "positive = oversteer-leaning". The parenthesised side is spelled out per
-  row above for the same reason it is on the damping column — the sign alone
-  is easy to read the wrong way round.
-  - `diffBiasEntry` — stored **positive = more decel lock = STABLE**
-    (understeer-leaning), on every layout. The ENTRY slider is an
-    unconditional negation (`value={-(dr.diffBiasEntry??0)}`,
-    `leftLabel="STABLE"` / `rightLabel="LOOSE"`), exactly like Damping Bias
-    above, so STREET's stored `+10` reads as **−10, STABLE** on the slider.
-    `computeDiff`'s own comment states the stored convention:
-    `// entry intent (−50=loose, +50=stable)`.
-  - `diffBiasExit` — stored **positive = more accel lock on the driven axle**.
-    That is ROTATE (oversteer-leaning) on RWD/AWD, but **GRIP**
-    (understeer-leaning) on FWD, where the extra lock lands on the front axle
-    — see [FORMULAS.md](FORMULAS.md)'s `bDiffAccel` signs. The EXIT slider
-    carries that inversion for display
-    (`value={ch.layout==='FWD'?-(dr.diffBiasExit??0):(dr.diffBiasExit??0)}`),
-    which is why the rows above qualify the side with "on RWD/AWD": the
-    presets store one layout-agnostic number, and which end of the slider it
-    lands on depends on the chassis it is loaded onto. `computeDiff`'s FWD
-    accel term is deliberately the *same* sign as RWD's because the UI flip
-    already carries the inversion — see [HISTORY.md](HISTORY.md)'s MATCH
-    CHASSIS entry before touching either site.
+- **Damping Bias** — the slider reads `-dampingBias` in *every* mode (`value={-(fe.dampingBias??0)}`,
+  `leftLabel="FRONT"` / `rightLabel="REAR"`), so a stored `dampingBias:18` reads as **−18, FRONT**
+  and stiffens the front (`zetaF = baseZeta*(1+dampingBias/100)`). The negation is a display
+  convention only: `9eca491` swapped the slider's end labels and negated the value in the same edit,
+  so the physical side a stored value lands on never changed. See [SLIDERS.md](SLIDERS.md).
+- **AUTO Offset** — `fe.arbAutoOffset` in its stored sign: negative asks for less roll, so stiffer
+  bars. The slider draws it negated (right = stiffer), so −30% reads +30 there.
+- **ARB Bias** — `fe.arbBias` under WEIGHT bar balance, right = OVERSTEER.
+- **EXIT** — the slider reading, which the preset stores (see *EXIT is stored as intent* above).
+  The stored `dr.diffBiasExit` is positive = more accel lock on the driven axle: ROTATE on RWD/AWD,
+  GRIP on FWD, where the lock lands on the front axle — see [FORMULAS.md](FORMULAS.md)'s
+  `bDiffAccel` signs. `computeDiff`'s FWD accel term is deliberately the *same* sign as RWD's
+  because the slider flip carries the inversion — see [HISTORY.md](HISTORY.md)'s MATCH CHASSIS
+  entry before touching either site.
+- **ENTRY** — the slider reads `-diffBiasEntry` on every layout (`leftLabel="STABLE"` /
+  `rightLabel="LOOSE"`). Stored positive = more decel lock = STABLE; `computeDiff`'s own comment
+  states it: `// entry intent (−50=loose, +50=stable)`.
 
 ## Build-type → recommended presets
 
@@ -137,25 +132,40 @@ preset numbers. It shows at **all tiers** — it was Beginner-only when the pres
 lived in two duplicated drawers, which read as an accident of which copy got the
 feature rather than a deliberate gate:
 
-| Build Type | Recommended preset(s) |
+| Build Type | Recommended preset |
 |---|---|
 | street | 1 (STREET) |
-| track | 2 (TRACK), 5 (MOTORSPT) |
-| drift | 4 (DRIFT) |
+| track | 2 (TRACK) |
 | rally | 3 (RALLY) |
-| offroad | 6 (X COUNTRY) |
-| drag | 2 (TRACK) |
+| drift | 4 (DRIFT) |
+| race | 5 (RACE) |
+| offroad | 6 (OFFROAD) |
+| drag | 7 (DRAG) |
+
+One each, and `tests-presets.js` fails if a build has none or two, or if its preset stores
+another build.
+
+## The frozen legacy presets
+
+`LEGACY_PRESET_SAVES_V9` is a copy of the six presets as they stood before the rebuild (STREET,
+TRACK, RALLY, DRIFT, MOTORSPT, X COUNTRY). Only the one-time `suspos_saves_v9` → MY BUILDS
+migration reads it, and it is that key's default: the migration decides whether an old browser's
+preset slot was customised by comparing it with these. Comparing with today's `PRESET_SAVES`
+would make every untouched old slot look customised and import it. Never edit it; see
+[CODE_MAP.md](CODE_MAP.md)'s intentionally-retained legacy and [PERSISTENCE.md](PERSISTENCE.md).
+
+Saved tunes are unaffected by the rebuild: a preset is copied when it is loaded, and garage
+entries and share codes are copies.
 
 ## Adding a new preset
 
-- Add a new numbered entry to `PRESET_SAVES`, spreading `DEF_FE`/`DEF_DR`
-  and overriding only what's distinctive about the preset.
-- Author damping as `dampCharMode:'zeta'` with an explicit `reboundZeta`,
-  never as a `settleTarget`. Beginner's `loadPreset` forces CHARACTER mode, so
-  a Settle Target would be silently replaced by `DEF_FE`'s 70% there.
-- Update `PRESET_DESC` (module scope, one copy — it used to be duplicated in the
-  Beginner panel and the BUILD section, with diverging text; unifying the garage
-  collapsed them) with a `tag`/`sub` description pair.
-- Consider adding it to `BUILD_PRESET_MAP` if it should be the recommended
-  starting point for a build type.
-- Update this file.
+- Presets are one per build: a new one comes with a new Build Type (and its `BUILD_TYPICAL`
+  column), or replaces that build's preset.
+- Add a numbered entry to `PRESET_SAVES` through its `fe()` helper, which sets the modes every
+  preset shares, and spread `DEF_DR`. Pick every value inside the build's TYPICAL bands.
+- Author damping as an explicit `reboundZeta`, never as a `settleTarget`.
+- Store EXIT as the slider should read it; `loadPreset` converts it for FWD.
+- Add its `PRESET_DESC` `tag` (the build's job) and `sub` (what the preset does about it), and its
+  `BUILD_PRESET_MAP` entry. The FACTORY grid draws every `PRESET_SAVES` slot.
+- Never touch `LEGACY_PRESET_SAVES_V9`.
+- Update this file; run `node tests/tests-presets.js`.

@@ -113,6 +113,7 @@ set the dynamic target as well.
 | Drag | −0.2 |
 | Street | −1.0 |
 | Track (or unmatched) | −1.5 |
+| Race | −2.0 |
 | Rally | −0.8 |
 | Offroad | −0.3 |
 
@@ -121,6 +122,10 @@ and actual roll angle entirely — two drift cars with very different CG
 heights got the same camber recommendation. Fixed to use the same
 roll-compensated formula as every other build (see
 [HISTORY.md](HISTORY.md) for the history).
+
+Race is the one place RACE differs from TRACK: slicks run more camber, so its target is −2.0°
+against TRACK's −1.5°. That figure is an estimate, listed in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+Every other alignment table gives RACE TRACK's values.
 
 ## Toe front (`recToeF`)
 
@@ -136,6 +141,7 @@ TRACK RWD/AWD's −0.05 prints −0.1 and STREET FWD's +0.05 prints +0.1.
 |---|---|
 | Street | 0.05 / 0.0 |
 | Track | 0.05 / −0.05 |
+| Race | 0.05 / −0.05 |
 | Drift | 0.0 / −0.10 |
 | Rally | 0.0 / 0.0 |
 | Offroad | 0.05 / 0.05 |
@@ -167,7 +173,7 @@ matching `toeFByBuild`'s style):
 | Offroad | 0.15 | 0.15 | 0.10 |
 | Rally | 0.10 | 0.08 | 0.05 |
 | Street | 0.15 | 0.08 | 0.05 |
-| Track (or unmatched) | 0.10 | 0.08 | 0.05 |
+| Track, Race (or unmatched) | 0.10 | 0.08 | 0.05 |
 
 The `(rearBiasFraction-0.5)×0.20` term adds toe-in as the car gets more
 rear-weight-biased; `max(0, rHz-fHz)×-0.03` reduces rear toe-in when the
@@ -186,7 +192,7 @@ recCaster = clamp(4.0, 7.0, casterBase + (fHz-1.8)×0.4 + (frontBias-50)×0.04 +
 | Drag | 4.0 |
 | Offroad | 4.5 |
 | Street | 5.2 |
-| Track / Rally (or unmatched) | 5.8 |
+| Track / Race / Rally (or unmatched) | 5.8 |
 
 Stiffer front springs and more front weight bias both increase recommended
 caster (more self-centering force needed); FWD gets a flat −0.5° reduction
@@ -226,10 +232,14 @@ following the chassis, springs and build type, with the preference on top.
 | Rear stability | rear toe | FREE ↔ PLANTED (toe-in) | ±0.3° |
 | Steering feel | caster | LIGHT ↔ WEIGHTED | ±1.5° |
 
-The table lists each slider's ends by offset sign. The two toe sliders are drawn mirrored
-(`flip` in `ALIGN_INTENT_ROWS`): their + end, toe-in, is on the left, so the looser end (toe-out)
-is on the right, as on every balance slider. On screen they read STABLE ↔ SHARP and PLANTED ↔ FREE.
-Only the drawing flips; the stored offset, the box and share codes are unchanged.
+The table lists each slider's ends by offset sign. Camber F and the two toe sliders are drawn
+mirrored (`flip` in `ALIGN_INTENT_ROWS`), so the looser end is on the right, as on every balance
+slider ([SLIDERS.md](SLIDERS.md)'s direction rule). Camber F's + end, less negative camber, is on
+the left, because more front camber is more front grip; on screen it reads LESS ↔ MORE. Camber R
+is not flipped: more rear camber is more rear grip, the understeer side, so MORE stays on the left.
+The toe sliders' + end, toe-in, is on the left, so toe-out is on the right; on screen they read
+STABLE ↔ SHARP and PLANTED ↔ FREE. Only the drawing flips; the stored offset, the box and share
+codes are unchanged.
 
 ```js
 value = clamp(ALIGN_GAME[k], round0.1(autoRec[k] + offset[k]))   // alignOut
