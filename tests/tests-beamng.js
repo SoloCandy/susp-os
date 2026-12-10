@@ -313,9 +313,9 @@ t('NEUTRAL never reports "ARB maxed" without a ceiling', () => {
       throw new Error('neutralClamped fired in a mode with no maximum');
 });
 
-t('an ARB row with no bars reads "— ARB", not NaN% (TRACK preset in BeamNG)', () => {
+t('an ARB row with no bars reads "— ARB", not NaN% (the old TRACK preset in BeamNG)', () => {
   const arbRowMeta = new Function(slice('const arbRowMeta=', 'const diffCtx=') + '\nreturn arbRowMeta;')();
-  // PRESET_SAVES' TRACK feel: springs alone already beat ROLL 1.5°, so both bars floor at 0.
+  // The old TRACK preset's feel (LEGACY_PRESET_SAVES_V9): springs alone already beat ROLL 1.5°, so both bars floor at 0.
   const x = solve({}, { rideStiffness: 2.50, rearHzMode: 'multiplier', rearHzMult: 1.05,
     arbMode: 'roll', arbTargetRollMan: 1.5 }, 'beamng').tune;
   if (x.arbF !== 0 || x.arbR !== 0) throw new Error(`fixture no longer zeroes both bars (${x.arbF}/${x.arbR})`);

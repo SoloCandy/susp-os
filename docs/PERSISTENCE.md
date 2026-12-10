@@ -57,7 +57,7 @@ Writes outside `usePersist` (the migration sentinels) are not tracked.
 | `suspos_hidden_v1` | **Legacy, read only.** The per-tier hidden lists from before layouts: `{intermediate:[…], pro:[…]}`, repaired by `repairHidden`. Read once to build `suspos_layouts_v1`'s INT and PRO layouts; never written, kept so an older copy of the app still finds its lists | `{intermediate:[], pro:[]}` |
 | `suspos_persist_v1` | **Legacy, read only.** The single PERSIST switch from before layouts; while `true`, both migrated layouts hold what they hide. Never written | `false` |
 | `suspos_units_v1` | Legacy IMP/MET boolean — **read-only**, seeds the `_v2` default once | `false` (imperial) |
-| `suspos_saves_v9` | Legacy preset save slots — **read-only**, first link in the migration chain below | `PRESET_SAVES` |
+| `suspos_saves_v9` | Legacy preset save slots — **read-only**, first link in the migration chain below. The migration compares each slot with `LEGACY_PRESET_SAVES_V9`, the six presets as they were then, not today's `PRESET_SAVES` ([PRESETS.md](PRESETS.md)) | `LEGACY_PRESET_SAVES_V9` |
 | `suspos_uimode_v1` | Current complexity tier (`beginner`/`intermediate`/`pro`) | `'beginner'` |
 | `suspos_zoom_v1` | Desktop UI zoom level — **read-only** since the header zoom buttons were removed in favour of browser zoom. A previously-set value is still honoured; nothing writes it any more | `1.1` |
 | `suspos_tutorial_seen_v1` | Which tier guides have been dismissed | `{beginner:false, intermediate:false, pro:false}` |

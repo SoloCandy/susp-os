@@ -43,24 +43,17 @@ estimates in whole or part (E), or derived with low confidence (D), and are the 
 | `diffExitTarget` | Exit vs MID (SOLVE EXIT) | Every number |
 
 `tests-typical.js` fails if a row whose `src` marks it E, or low confidence, is missing from this
-table. Two consequences of the bands as set, left until the presets are rebuilt one per build: the
-TRACK preset's Rebound ζ (36.6%) sits below TRACK's 40–60%, and MOTORSPT, the race-car preset, still
-stores a TRACK build, so it sits outside TRACK's Ride Stiffness and Multiplier bands and below RACE's
-Rebound ζ band. The 70% Rebound ζ default sits above STREET's 30–60%; that is left alone.
+table. The factory presets are chosen inside these bands (`tests-presets.js`), so an estimate
+here moves a preset too when it is corrected. The 70% Rebound ζ default sits above STREET's 30–60%;
+that is left alone.
 
-## Open — RACE is TRACK with more camber, and has no factory preset yet
+## Open — RACE is TRACK with more camber
 
 RACE (a race car on slicks and aero) copies TRACK in every table keyed by build — toe, caster, the
 FWD, RWD and AWD diff bases, `AWD_SPLIT_BIAS`, the brake offset, `BALANCE_BAND_MARGINS`, the
 recommended diff type — except the camber target, −2.0° against TRACK's −1.5°. That −2.0° is an
 estimate (slicks run more camber), not checked in game. Only RACE's TYPICAL bands, drawn on the
 sliders, differ more from TRACK's; they are in the table above.
-
-RACE has no ★ FOR YOUR BUILD preset: MOTORSPT is the race-car preset, but it stores `buildType:
-'track'`, so loading it from a RACE build would switch the build back to TRACK. Changing the stored
-preset is not a one-line fix: the one-time MY BUILDS migration compares old preset slots against
-`PRESET_SAVES`, and a changed preset would make an untouched old slot look customised. It waits for
-the preset rebuild, which keeps a frozen copy of today's presets for that comparison.
 
 ## Open — the slider track paints as a 23 px bar, not the 3 px line its CSS describes
 
@@ -428,39 +421,22 @@ the car needs.
 
 ---
 
-## Open — the TRACK preset's roll target is out of reach at its own spring rate
-
-TRACK uses ARB Stiffness Mode ROLL ° with a **1.5°** target at 2.50 Hz (×1.05 rear).
-On the default chassis its springs alone hold the car to **1.32°** — flatter than the
-target — so the solver has no bar budget to give, both bars sit on the 1-click floor (the floor split holds the springs' proportion, which at ×1.05 rounds to 1.0 / 1.0),
-and `rollClamped` is true the moment the preset loads. The output card's roll-short
-note is telling the truth.
-
-In Forza the bars are a small share of total roll stiffness (MOTORSPT's roughly 40
-clicks supply about an eighth), so the roll angles a given spring rate can reach form
-a narrow window whose top is the springs-only figure. A ROLL ° target has to sit
-inside it. Found while seeding Vehicle DNA's roll axis, whose first ranges copied this
-mistake; see [DNA.md](DNA.md).
-
-**Not fixed here.** Lowering the target (anything under about 1.3° on the default
-chassis) or softening the springs changes what TRACK loads for every user, and which
-of the two is right is a tuning decision. MOTORSPT's 0.8° at 3.20 Hz is reachable.
-
-## Open — Beginner's Character slider cannot show three factory presets' damping
+## Open — Beginner's Character slider cannot show two factory presets' damping
 
 The Character slider maps its −50..+50 position to `reboundZeta = 70 − v·0.5`, so it
 can only express **ζ 45–95%**, and its readout (`stAgVal`) clamps anything outside
-that to the end stop. Since the factory presets were converted to ζ (see
-[HISTORY.md](HISTORY.md)), three of them sit below the floor: STREET 30.3%, TRACK
-36.6%, X COUNTRY 40.7%. MOTORSPT's 45.8% is just inside.
+that to the end stop. Two factory presets sit below the floor: STREET 30.3% and
+OFFROAD 40.7%, both inside their builds' TYPICAL bands (STREET's runs down to 30%).
+TRACK's 45% sits on it.
 
 Loading one of those in Beginner shows Character pinned at **+50 AGILE**. The tune
 itself is correct — it is exactly what INT/PRO produce — but the first drag on
 Character rewrites ζ from the slider position, so STREET jumps from 30.3% to at
 least 45%, roughly 1.5× the rebound damping, from a one-step nudge.
 
-This was reachable before, by switching to Beginner with any tune under ζ 45%. The
-conversion made it the normal path for half the factory presets.
+This was reachable before, by switching to Beginner with any tune under ζ 45%. Converting the
+presets to ζ made it the normal path for three of them; the one-per-build rebuild moved TRACK to
+45%.
 
 **Not fixed here.** Widening the mapping does not move any stored tune — Character
 writes `reboundZeta` directly — but it re-slopes what every slider position means
