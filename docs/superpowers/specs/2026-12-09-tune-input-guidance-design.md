@@ -1,7 +1,12 @@
 # TUNE / INPUT guidance pass: explanations, mode first, build bands, RACE, presets, Beginner — design
 
-Date: 2026-12-09. Status: approved in discussion with the owner, section by section; written up
-here before any code. Each numbered step below lands as its own PR, in order.
+Date: 2026-12-09. Status: implemented, all merged to `main` on 2026-12-10. Approved in discussion
+with the owner, section by section, and written up here before any code. Each numbered step landed
+as its own PR, in order: step 0 in #70; step 1 in #71, #77 (the rest of the mode guide) and #78
+(the sliders' EACH END sections); step 2 in #72; step 3 in #73; step 4 in #74; step 5 in #75;
+step 6 in #76. #79 then made the EACH END and COMPARE toggles easier to see. Still outstanding:
+the BeamNG helper's `../parity.sh --sync` for RACE (share-code id 6), and checking the estimated
+bands in game (`docs/KNOWN_ISSUES.md`).
 
 ## Intent
 
