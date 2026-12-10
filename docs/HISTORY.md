@@ -21,6 +21,9 @@ stop and change a mode or another control instead. The ⓘ keeps its one-line hi
 sliders that are not balance controls (stiffness, damping levels, alignment, the PRO targets) have
 no section yet.
 
+The ARB Share glossary entry no longer calls 20–30% typical for a sport setup (the spec's copy fix;
+the hint had already lost it); it points at the TYPICAL bracket.
+
 ## Changed — the mode guide reaches every selector; phase tags; ARB Bias reads UNDERSTEER / OVERSTEER
 
 The rest of step 1 of the guidance design. Every mode selector now carries the mode guide's line
