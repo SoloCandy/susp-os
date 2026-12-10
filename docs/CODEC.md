@@ -543,6 +543,13 @@ independent mechanisms already make it safe:
 handed a `10:2` code decodes it to `horizon` rather than throwing — verified, not
 assumed. The same reasoning applies to any future enum append.
 
+Id 19 (`buildType`) gained `race:6`, appended, for the RACE build (a race car on slicks and aero;
+TRACK became a road car on a circuit). `track` keeps index 1, so a saved or shared TRACK tune reads
+as before. An older app, or a BeamNG helper not yet re-synced, handed a `19:6` code reads it
+through `sanitizeTune`'s `BUILD_DEC.includes(...)` as STREET: the springs, dampers and bars in the
+code are unchanged, but the alignment, diff, brake and Balance Guide band it recommends are
+STREET's, not RACE's.
+
 ### ids 46/47 (`arbManF`/`arbManR`) are the one pair whose units follow id 10
 
 Everything else the codec carries means the same thing in every game mode. These
@@ -597,7 +604,7 @@ undocumented.
 | `RIDE_REF_DEC` | 0 `front` · 1 `rear` · 2 `shared` |
 | `DAMP_BAL_MODE_DEC` | 0 `standard` · 1 `sync` · 2 `neutral` · 3 `hybrid` (UI: four peer buttons — STANDARD, TIME SYNC (`sync`), HYBRID, EQUAL FORCE (`neutral`)) |
 | `LAYOUT_DEC` | 0 `FWD` · 1 `RWD` · 2 `AWD` |
-| `BUILD_DEC` | 0 `street` · 1 `track` · 2 `drift` · 3 `rally` · 4 `offroad` · 5 `drag` |
+| `BUILD_DEC` | 0 `street` · 1 `track` · 2 `drift` · 3 `rally` · 4 `offroad` · 5 `drag` · 6 `race` |
 | `TIER_DEC` | 0 `beginner` · 1 `intermediate` · 2 `pro` (UI labels: BEG / INT / PRO) |
 | `BUMP_BAL_MODE_DEC` | 0 `same` · 1 `standard` · 2 `sync` · 3 `neutral` · 4 `hybrid` · 5 `catch` (UI: SAME, STANDARD, TIME SYNC, HYBRID, EQUAL FORCE, EQUAL CATCH — the last offered only under BUMP MODE LANDING, and read as `same` under any other) |
 | `BRAKE_CENTRE_DEC` | 0 `rec` · 1 `grip` · 2 `entry` (UI labels: REC / GRIP / ENTRY) |

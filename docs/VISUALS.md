@@ -324,6 +324,13 @@ than a region) as a BUTTERWORTH point at the 70% edge (`ZETA_REFS`, via `REBOUND
 `tests-docs.js` fails if the Rebound slider stops passing `ZETA_ZONES`, or its range stops
 matching the track's.
 
+The sliders also draw a TYPICAL bracket for the build (`BUILD_TYPICAL`, see
+[SLIDERS.md](SLIDERS.md#typical-bands-per-build)): a thin ⊓ in a row of its own under the zone
+labels, in `SLI_EDGE` at low opacity, brighter while the value is inside, and labelled
+`TYPICAL · TRACK` at 9 px in `T_FAINT`. It is drawn quieter than the zones on purpose: a zone
+grades the value, the bracket only says where the build usually sits. The VISUALS tracks don't
+draw it. They show the tune's result per axle; the bands are about the input that sets it.
+
 The **Bump ζ** slider (BUMP MODE → INDEPENDENT) and the BUMP ζ track do not use this table.
 These zones are rebound's, and they call the usual bump range BOUNCY. Bump has its own,
 `BUMP_ZETA_ZONES`, rules of thumb from the `bump-zeta` glossary entry, on the same grey ramp:

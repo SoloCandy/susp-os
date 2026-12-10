@@ -2154,9 +2154,9 @@ const balanceEnvelope=(ch,tune,gameMode)=>{
 // cars further from neutral, either way, now get the same at-limit balance instead of a share of
 // their own lean. docs/PHYSICS.md "Balance Guide RANGE".
 const BALANCE_BAND_MARGINS={
-  FWD:{offroad:[-3.2,-2.4],rally:[-2.6,-1.7],street:[-2.4,-1.3],drag:[-2.1,-0.8],track:[-1.7,-0.2],drift:[-0.4,2.1]},
-  RWD:{offroad:[-3.2,-2.4],rally:[-2.6,-1.7],street:[-2.4,-1.3],drag:[-1.5,0.2],track:[-1.7,-0.2],drift:[-0.4,2.1]},
-  AWD:{offroad:[-3.3,-2.7],rally:[-2.8,-2.1],street:[-2.6,-1.7],drag:[-2.4,-1.3],track:[-2.1,-0.8],drift:[-0.9,1.1]},
+  FWD:{offroad:[-3.2,-2.4],rally:[-2.6,-1.7],street:[-2.4,-1.3],drag:[-2.1,-0.8],track:[-1.7,-0.2],race:[-1.7,-0.2],drift:[-0.4,2.1]},
+  RWD:{offroad:[-3.2,-2.4],rally:[-2.6,-1.7],street:[-2.4,-1.3],drag:[-1.5,0.2],track:[-1.7,-0.2],race:[-1.7,-0.2],drift:[-0.4,2.1]},
+  AWD:{offroad:[-3.3,-2.7],rally:[-2.8,-2.1],street:[-2.6,-1.7],drag:[-2.4,-1.3],track:[-2.1,-0.8],race:[-2.1,-0.8],drift:[-0.9,1.1]},
 };
 const balanceBandMargins=(layout,build)=>((BALANCE_BAND_MARGINS[layout]??BALANCE_BAND_MARGINS.RWD)[build])
   ??BALANCE_BAND_MARGINS.RWD.street;
@@ -3421,14 +3421,17 @@ const computeAlignment=(ch,tune,layout,buildType)=>{
   const isRally=build==='rally';
   const isOffroad=build==='offroad';
   const isDrag=build==='drag';
+  const isRace=build==='race';
 
   const{camberGain,rearGainMult}=camberGainOf(ch,layout);
   const fwdReduction=layout==='FWD'?0.3:0.0;
 
   // Drift wants more static camber than Track for sustained high-slip-angle grip; Drag wants
   // near-zero for a flat straight-line contact patch. Both now scale with actual roll/CG like
-  // every other build instead of being frozen constants (see docs/HISTORY.md).
-  const optimalCamber=isDrift?-2.5:isDrag?-0.2:isOffroad?-0.3:isRally?-0.8:isStreet?-1.0:-1.5;
+  // every other build instead of being frozen constants (see docs/HISTORY.md). RACE is TRACK on
+  // slicks, which run more camber (an estimate, docs/KNOWN_ISSUES.md); every other RACE table
+  // copies TRACK's.
+  const optimalCamber=isDrift?-2.5:isDrag?-0.2:isOffroad?-0.3:isRally?-0.8:isStreet?-1.0:isRace?-2.0:-1.5;
   const BUILD=build.toUpperCase();
   // Each value as the terms that build it, [label, degrees]: summed for the value, and listed
   // by the ALIGNMENT card's hint so a tuner can see which input moves it.
@@ -3438,6 +3441,7 @@ const computeAlignment=(ch,tune,layout,buildType)=>{
   const toeFByBuild={
     street:  layout==='FWD'?0.05:0.0,
     track:   layout==='FWD'?0.05:-0.05,
+    race:    layout==='FWD'?0.05:-0.05,
     drift:   layout==='FWD'?0.0:-0.10,
     rally:   0.0,
     offroad: 0.05,
@@ -3448,6 +3452,7 @@ const computeAlignment=(ch,tune,layout,buildType)=>{
   const toeRByBuild={
     street:  {RWD:0.15,AWD:0.08,FWD:0.05},
     track:   {RWD:0.10,AWD:0.08,FWD:0.05},
+    race:    {RWD:0.10,AWD:0.08,FWD:0.05},
     drift:   {RWD:0.05,AWD:0.05,FWD:0.05},
     rally:   {RWD:0.10,AWD:0.08,FWD:0.05},
     offroad: {RWD:0.15,AWD:0.15,FWD:0.10},
@@ -3456,7 +3461,7 @@ const computeAlignment=(ch,tune,layout,buildType)=>{
   const toeRBase=toeRByBuild[layout]??toeRByBuild.RWD;
   why.toeR=[[BUILD,toeRBase],['weight',((1-ch.frontBias/100)-0.5)*0.20],['stiff rear',Math.max(0,rHz-fHz)*-0.03]];
 
-  const casterBase=isDrift?4.8:isDrag?4.0:isOffroad?4.5:isStreet?5.2:5.8;
+  const casterBase=isDrift?4.8:isDrag?4.0:isOffroad?4.5:isStreet?5.2:5.8; // TRACK, RACE and RALLY 5.8
   why.caster=[[BUILD,casterBase],['front Hz',(fHz-1.8)*0.4],['weight',(ch.frontBias-50)*0.04]].concat(layout==='FWD'?[['FWD',-0.5]]:[]);
 
   const raw={};for(const k in why)raw[k]=why[k].reduce((a,[,v])=>a+v,0);
@@ -3513,7 +3518,7 @@ const awdCenterOf=(dr,gm)=>diffTypeOf(dr,gm)==='sport'?SPORT_AWD_CENTER
 // the build wants for rotation. On the default chassis (traction-neutral ≈51%) the biases land
 // each build where the old fixed bases did (STREET 64 … DRIFT 79). Returns the parts for the
 // DIFFERENTIAL card's PRO breakdown. Build Type carries the split with it (App's setBuildType).
-const AWD_SPLIT_BIAS={street:13,track:18,drift:28,rally:8,offroad:3,drag:23};
+const AWD_SPLIT_BIAS={street:13,track:18,race:18,drift:28,rally:8,offroad:3,drag:23};
 const recommendedCenterOf=(ch,build)=>{
   const neutral=100*(1-idealDriveFOf(ch,EXIT_G)),bias=AWD_SPLIT_BIAS[build??'track']??AWD_SPLIT_BIAS.track;
   return{center:Math.max(AWD_CENTER_MIN,Math.min(AWD_CENTER_MAX,Math.round(neutral+bias))),neutral:Math.round(neutral),bias};
@@ -3529,7 +3534,7 @@ const recommendedCenterOf=(ch,build)=>{
 // so it can get there. It once ran 48 / 3 on RWD for rotation, the opposite of practice. FWD keeps
 // its row: a front-drive car does not drift on the diff.
 const DRIFT_LOCK={accel:100,decel:90}, DRIFT_LOCK_MAX=100;
-const AWD_LOCK_BASE={street:{fa:21,ra:38,rd:10},track:{fa:28,ra:48,rd:8},drift:{fa:17,ra:DRIFT_LOCK.accel,rd:DRIFT_LOCK.decel},
+const AWD_LOCK_BASE={street:{fa:21,ra:38,rd:10},track:{fa:28,ra:48,rd:8},race:{fa:28,ra:48,rd:8},drift:{fa:17,ra:DRIFT_LOCK.accel,rd:DRIFT_LOCK.decel},
                      rally:{fa:17,ra:34,rd:5},offroad:{fa:14,ra:25,rd:3},drag:{fa:28,ra:70,rd:0}};
 const DIFF_TYPE_RANGES={
   race:   {accel:[25,60],frontAccel:[18,32],rearAccel:[25,60],decel:[8,25]},
@@ -3576,11 +3581,11 @@ const computeDiff=(ch,fe,dr)=>{
   } else {
     const isRWD=ch.layout==='RWD';
     const accelBase=isRWD
-      ?{street:28,track:35,drift:DRIFT_LOCK.accel,rally:25,offroad:18,drag:65}[build]??35
-      :{street:15,track:20,drift:12,rally:12,offroad:10,drag:20}[build]??20;
+      ?{street:28,track:35,race:35,drift:DRIFT_LOCK.accel,rally:25,offroad:18,drag:65}[build]??35
+      :{street:15,track:20,race:20,drift:12,rally:12,offroad:10,drag:20}[build]??20;
     const decelBase=isRWD
-      ?{street:15,track:12,drift:DRIFT_LOCK.decel,rally:8,offroad:5,drag:0}[build]??12
-      :{street:8, track:5, drift:2,rally:4,offroad:2,drag:0}[build]??5;
+      ?{street:15,track:12,race:12,drift:DRIFT_LOCK.decel,rally:8,offroad:5,drag:0}[build]??12
+      :{street:8, track:5, race:5, drift:2,rally:4,offroad:2,drag:0}[build]??5;
     // FWD's +biasExit*0.15 is intentionally the SAME sign as RWD's — do not flip it.
     // FWD's EXIT slider UI already inverts the stored value (the EXIT FeelSlider's value/onChange) so
     // "more biasExit" means the same thing (more lock) on every layout; the UI flip is
@@ -3687,12 +3692,91 @@ const WEIGHT_BIAS_TYPICAL={FWD:[55,70],RWD:[38,55],AWD:[45,58]};
 const zoneAround=(lo,hi,label,col=C_TAG)=>[[-Infinity,lo,col,null],[lo,hi,col,label],[hi,Infinity,col,null]];
 // SliderTrack markers for a typical range r=[lo,hi] (DIFF_TYPE_RANGES): a TYPICAL zone, or a
 // point where the range is one value (Front Decel's [0,0]), which can't be a region. null r: none.
-// Bump Ratio (% of rebound): the 40–65% its hint and glossary call typical. Replaced UNDER below 30
-// and FIRM from 65, whose 30% edge matched no stated range and whose UNDER read as understeer.
-const BUMP_RATIO_ZONES=zoneAround(40,65,'TYPICAL 40–65%');
 const typicalMarks=(r,unit='%')=>!r?{}:r[0]===r[1]
   ?{refs:[{value:r[0],label:`TYPICAL ${r[0]}${unit}`}]}
   :{bands:zoneAround(r[0],r[1],`TYPICAL ${r[0]}–${r[1]}${unit}`)};
+// ── Typical bands per build ──
+// BUILD_TYPICAL[slider][build] = [lo, hi]: the range a slider usually sits in for that build
+// type, drawn as a thin TYPICAL bracket under the slider (SliderTrack's `typical`). Guidance
+// only: nothing clamps to it, nothing stores it, no share code carries it. null = no band for
+// that build ("—" in the design table); {FWD, RWD, AWD} = a band per layout. Every band is in
+// the slider's own units as drawn (positive = right), except `autoOffset`, which is in its
+// stored sign. `src` says where each row's numbers come from: C anchored on values in the code
+// (presets, DNA archetype seeds, defaults, code tables), D worked out from code values, E an
+// estimate to check in game (each listed in docs/KNOWN_ISSUES.md), R from published damper
+// research. The design, with its sources, is
+// docs/superpowers/specs/2026-12-09-tune-input-guidance-design.md; docs/SLIDERS.md has the
+// per-slider gating. tests-typical.js checks every
+// build is covered, lo < hi, and every band inside its slider's range.
+const BUILD_TYPICAL={
+  // Ride / Rear / Avg Stiffness (and BEG's Ride Stiffness), Hz. Hidden in BeamNG (TYPICAL_HZ_KEYS).
+  hz:          {src:'C presets 2.20 / 2.50 / 3.20 / 1.80 / 1.55 / 0.90, DNA GT3 3.30, widths E; DRAG E',
+                street:[1.6,2.3],track:[2.2,2.8],race:[2.8,3.8],drift:[1.8,2.6],rally:[1.3,1.9],offroad:[0.8,1.3],drag:[1.4,2.2]},
+  // Rear / Front Multiplier, F/R Ratio: rear Hz over front Hz.
+  hzMult:      {src:'C presets 1.15 / 1.05 / 0.92 / 1.30 / 1.05 / 1.00, DNA 0.96–1.225; DRAG E',
+                street:[1.05,1.20],track:[0.98,1.12],race:[0.90,1.05],drift:[1.15,1.35],rally:[0.98,1.10],offroad:[0.95,1.08],drag:[0.85,1.00]},
+  // ARB Bias under WEIGHT and CHASSIS only, and BEG's Balance (which is WEIGHT's ARB Bias).
+  arbBias:     {src:'D order from BALANCE_BAND_MARGINS (OFFROAD < RALLY < STREET < TRACK = RACE < DRIFT), numbers E',
+                street:[-20,0],track:[-10,10],race:[-10,10],drift:[10,40],rally:[-25,-5],offroad:[-30,-10],drag:null},
+  arbShare:    {src:'C default 15, RALLY 8, X COUNTRY 5, DNA 4.5–12.5; E',
+                street:[10,20],track:[10,25],race:[5,20],drift:[10,25],rally:[5,12],offroad:[0,8],drag:null},
+  // Target Roll Angle has no slider: its band goes in its hint.
+  arbRoll:     {src:'C default 1.8, TRACK 1.5, MOTORSPT 0.8; E',
+                street:[1.5,2.5],track:[1.2,2.0],race:[0.6,1.2],drift:[1.0,2.0],rally:[2.0,3.5],offroad:[3.0,5.0],drag:null},
+  autoOffset:  {src:'E (default 0); stored sign',
+                street:[-10,10],track:[-20,0],race:[-40,-15],drift:[-20,10],rally:[0,30],offroad:[20,50],drag:null},
+  arbBasic:    {src:'E (default 50)',
+                street:[30,55],track:[40,65],race:[55,85],drift:[40,70],rally:[15,40],offroad:[5,25],drag:null},
+  arbWheel:    {src:'C docs/SLIDERS.md: default 10, gravel 5–10, tarmac up to 30; E',
+                street:[8,15],track:[12,25],race:[20,35],drift:[10,25],rally:[5,10],offroad:[2,8],drag:null},
+  reboundZeta: {src:'R; C presets 30.3 / 36.6 / 45.8 / 60 / 58 / 40.7, DNA 39–57.5',
+                street:[30,60],track:[40,60],race:[55,75],drift:[50,70],rally:[45,65],offroad:[30,50],drag:[30,60]},
+  settleTarget:{src:'C authored targets 0.55 / 0.40 / 0.25 / 1.00; E',
+                street:[0.50,0.90],track:[0.35,0.60],race:[0.20,0.40],drift:[0.35,0.60],rally:[0.50,0.80],offroad:[0.80,1.30],drag:[0.40,0.80]},
+  bumpRatio:   {src:'C presets 52 / 58 / 64 / 40 / 38 / 38, DNA 39–63; DRAG E',
+                street:[45,60],track:[50,65],race:[55,70],drift:[38,50],rally:[35,48],offroad:[30,45],drag:[40,60]},
+  // Bump ζ under INDEPENDENT.
+  bumpZeta:    {src:'D rebound band × bump ratio band, rounded inward',
+                street:[15,30],track:[20,38],race:[30,50],drift:[20,35],rally:[16,30],offroad:[10,22],drag:[15,30]},
+  // Damping Bias as drawn (+ = REAR); Bump Bias takes the same band.
+  dampBias:    {src:'C presets 0 / −5 / −10 / −18 / +5 / −5, DNA −10..+10; DRAG R',
+                street:[-10,5],track:[-10,5],race:[-15,0],drift:[-20,10],rally:[0,10],offroad:[-10,5],drag:[10,30]},
+  // Drop under LANDING.
+  landingPct:  {src:'E (default 75)',
+                street:null,track:null,race:null,drift:null,rally:[60,150],offroad:[120,400],drag:null},
+  // Front / Rear / Avg Bottom-Out g. Hidden in BeamNG (TYPICAL_HZ_KEYS).
+  bottomG:     {src:'D preset Hz with assumed ride heights, low confidence',
+                street:[2.3,3.0],track:[2.8,3.6],race:[3.2,4.5],drift:[2.5,3.5],rally:[2.3,3.2],offroad:[1.8,2.8],drag:null},
+  // Brake Bias shift: the centre (REC or GRIP) already includes the build's offset.
+  brakeShift:  {src:'E',
+                street:[-3,2],track:[-2,3],race:[-2,3],drift:[0,5],rally:[-2,4],offroad:[-3,2],drag:null},
+  // Decel, under the GRIP Centre.
+  brakeDecel:  {src:'E (default 1.0)',
+                street:[0.9,1.2],track:[0.9,1.2],race:[1.1,1.5],drift:[0.6,1.0],rally:[0.5,0.8],offroad:[0.4,0.7],drag:null},
+  // Entry vs MID, under the ENTRY Centre.
+  brakeEntry:  {src:'E',
+                street:[-2,0],track:[-1,1],race:[-1,1],drift:[1,4],rally:[0,2],offroad:[-2,0],drag:null},
+  // The diff EXIT slider as drawn (right = LOOSE on every layout).
+  diffExit:    {src:'C presets −10 / +5 / +10 / +22 / −5 / 0, DNA −5..+20; E',
+                street:[-15,0],track:[0,10],race:[0,15],drift:{FWD:[10,30],AWD:[10,30],RWD:null},rally:[-10,5],offroad:[-10,5],drag:[-20,0]},
+  // The diff ENTRY slider as drawn (right = LOOSE).
+  diffEntry:   {src:'C presets −10 / 0 / +5 / +18 / +15 / 0, DNA −5..+15',
+                street:[-15,0],track:[-5,5],race:[-5,10],drift:[10,25],rally:[5,20],offroad:[-5,10],drag:null},
+  // AWD's FRONT AXLE Exit as drawn (right = NEUTRAL).
+  diffFrontExit:{src:'E',
+                street:[-10,0],track:[-5,5],race:[-5,5],drift:[0,15],rally:[-5,10],offroad:[-10,0],drag:null},
+  // Exit vs MID, under SOLVE EXIT.
+  diffExitTarget:{src:'E',
+                street:[-2,0],track:[-1,1],race:[-1,1],drift:[2,6],rally:[0,3],offroad:[-2,1],drag:null},
+};
+// The bands built on spring frequency. BeamNG's springs are real rates, not Forza's Hz
+// calibration, so these stay hidden there until there is BeamNG data to set them from.
+const TYPICAL_HZ_KEYS=['hz','bottomG'];
+// A slider's band for a build (and layout, for a per-layout row): [lo, hi], or null for none.
+const typicalOf=(key,build,layout)=>{
+  const b=BUILD_TYPICAL[key]?.[build??'street'];
+  return b==null?null:Array.isArray(b)?b:b[layout??'RWD']??null;
+};
 // ── Vehicle DNA ─────────────────────────────────────────────────────────────
 // A chassis-portable handling personality: axis TARGETS, compiled into ordinary fe/dr fields in
 // PRO's target modes, never a change to feelToPhysics/computeTune. Pure functions only: App's DNA
@@ -5260,7 +5344,7 @@ const repairVisUI=v=>{
 const HIDE_OPTS={
   'chassis.layout':     [['FWD','FWD'],['RWD','RWD'],['AWD','AWD']],
   'chassis.cgSource':   [['rideHeight','RIDE HEIGHT'],['manual','MANUAL']],
-  'build.type':         [['street','STREET'],['track','TRACK'],['drift','DRIFT'],['rally','RALLY'],['offroad','OFFROAD'],['drag','DRAG']],
+  'build.type':         [['street','STREET'],['track','TRACK'],['race','RACE'],['drift','DRIFT'],['rally','RALLY'],['offroad','OFFROAD'],['drag','DRAG']],
   'balance.targetMode': [['natural','NATURAL'],['range','RANGE'],['grip','GRIP'],['phase','PHASE'],['abs','MANUAL']],
   'align.mode':         [['auto','AUTO'],['manual','MANUAL']],
   'arb.mode':           [['auto','AUTO'],['basic','BASIC',{games:GAMES_FORZA}],['roll','ROLL °'],['share','SHARE %'],['wheel','1-WHEEL %'],['man','MAN']],
@@ -5308,29 +5392,6 @@ const MODE_INTENT={
     rec:'The safe default: the recommended bias for your build, then Brake Bias shifts it by feel.',
     grip:'The most stopping power in a straight line: both axles reach their limit together at your Decel.',
     entry:'Tuned for turn-in balance: set how loose trail braking should feel against mid-corner, and the bias is solved.',
-  },
-  'arb.mode':{
-    auto:'The default: bars aimed at the chassis\'s natural roll, met halfway by your springs, so stiffer springs get softer bars.',
-    basic:'One overall level to dial by feel, when you have no roll or share figure in mind.',
-    roll:'For a body-roll target: the bars are sized to hold the car at the angle you set.',
-    share:'For a fixed split of the work: the bars carry a set share of total roll stiffness.',
-    wheel:'For rough or loose surfaces: the bars are capped by how much they stiffen a one-wheel bump, and you see the roll that costs.',
-    man:'For bars you already know: type front and rear yourself; nothing sizes or splits them.',
-  },
-  'arb.balMode':{
-    weight:'The safe start: bars split by weight, before you\'ve entered real geometry or measured anything.',
-    chassis:'Once geometry or a NAT BAL reading is in: WEIGHT, anchored on the car\'s natural balance.',
-    neutral:'When the springs should lead: bars split from the springs\' own split, by the method below.',
-    mech:'To hit the Mech Balance Target with the bars alone, leaving the springs as set.',
-    coSolve:'To hit the Mech Balance Target with bars and rear springs sharing the move (Spring Share).',
-  },
-  'arb.splitDir':{
-    same:'The usual choice: the bars follow the car\'s own balance, so a front-heavy car gets a front-heavy split.',
-    opposite:'To counter a heavy end: the bars mirror that balance and lean against it.',
-  },
-  'arb.neutralMethod':{
-    cancel:'The usual choice: the bars cancel the springs\' pull on the balance, so it lands back at neutral.',
-    equal:'To add roll stiffness without moving the balance the springs already give.',
   },
   'ride.stiffMode':{
     hz:'The usual choice: set how stiff the springs are, as ride frequency.',
@@ -5380,6 +5441,269 @@ const MODE_INTENT={
 const SPRING_SHARE_INTENT={
   auto:'The usual choice: the share is picked so springs and bars end equally close to their limits.',
   man:'To lean on one side: more of the correction from the springs (right) or the bars (left).',
+};
+// The mode guide: for a selector it covers, it replaces MODE_INTENT. Keyed by HIDE_OPTS control id,
+// like MODE_INTENT. OptionSeg draws the picked option's `line` where the intent line was, and a
+// COMPARE ▸ toggle under it (ModeCompare) that opens the rest inline: what the setting decides
+// (`decides`), why the mode comes before the slider under it (`whyMode`), a side-by-side table
+// (`cols`, then `rows` keyed by option, the option's own label first; `note` under it), and one block
+// per option: Pick this if (`pick`) / Feels like (`feel`) / Typical use (`use`) / Don't use when
+// (`avoid`), plus Watch out (`watch`) where there is one. COMPARE lists only the options the selector
+// offers in this tier and game, read from its buttons; `proLine` names what PRO adds when a PRO-only
+// choice (HIDE_OPTS tiers) is missing. An option key can carry a variant after a dot
+// ('weight.same'): the base is the button's data-opt, and the render passes the full key
+// (OptionSeg's guidePick). `label` names an option HIDE_OPTS doesn't; `def` is the default.
+// tests-sections.js checks every choice is covered with all five parts; a layout's MODE NOTES
+// switch hides line and toggle alike. Quoted in docs/HINTS.md (tests-docs.js ANCHORS).
+// Written a section at a time (docs/superpowers/specs/2026-12-09-tune-input-guidance-design.md):
+// Build Type and ANTI-ROLL BARS so far; the other selectors keep their MODE_INTENT line.
+// COMPARE shows only the buttons the selector has.
+const MODE_GUIDE={
+  'build.type':{
+    def:'street',
+    decides:'What the car is for. The build sets the starting points the app recommends for alignment, the differential\'s locks and the brake balance, and in PRO the Balance Guide\'s RANGE band. It does not touch springs, dampers or bars: those come from the ★ preset for the build, under FACTORY in the garage.',
+    whyMode:'Pick the build first. It puts camber, toe, caster, diff and brakes near where the car wants them, and keeps them there when you change the car. The ALIGNMENT sliders, EXIT, ENTRY and Brake Bias are for the last few clicks. If you find yourself pushing one of them to its end, the build is probably wrong for how you drive the car.',
+    cols:['Build','Camber','RWD lock on / off','Brakes','Diff fitted'],
+    rows:{
+      street:['−1.0°','28 / 15%','no offset','SPORT'],
+      track:['−1.5°','35 / 12%','3 pts forward','RACE'],
+      race:['−2.0°','35 / 12%','3 pts forward','RACE'],
+      drift:['−2.5°','100 / 90%','5 pts back','DRIFT'],
+      rally:['−0.8°','25 / 8%','no offset','RALLY'],
+      offroad:['−0.3°','18 / 5%','3 pts back','OFFROAD'],
+      drag:['−0.2°','65 / 0%','8 pts back','RACE'],
+    },
+    note:'Camber is the base before roll is added; locks are before EXIT and ENTRY move them.',
+    options:{
+      street:{
+        line:'Road and mixed use. Forgiving diff and brakes, mild camber. Pair with ★ STREET for springs and dampers.',
+        pick:'the car is driven on the road, in mixed events, or you don\'t know yet.',
+        feel:'the forgiving one. The diff lets the inside wheel spin a little before it locks, so the tail steps out slowly on power and lifting mid-corner tucks the nose in gently rather than swinging the rear. The mild camber gives a little less mid-corner grip than TRACK but stops straighter under heavy braking.',
+        use:'road cars in Horizon\'s road races and open-world driving; touge; a first tune on any car.',
+        avoid:'the car lives on a circuit (TRACK, or RACE on slicks), it is meant to slide (DRIFT), or the road is gravel or dirt (RALLY).',
+      },
+      track:{
+        line:'Road cars on a circuit. More camber and caster than STREET, more lock on power, brakes a little forward.',
+        pick:'a road car on a circuit: sticky road tyres, kerbs, fast corners.',
+        feel:'sharper than STREET. The extra camber keeps the outside front tyre flatter, so the car bites harder in the middle of a long corner; more caster makes the steering heavier and quicker to self-centre. More lock on power drives the car out of the corner harder, but too much throttle too early steps the tail out. Brakes 3 points forward make trail-braking steadier.',
+        use:'Forza Motorsport and Horizon circuit races in road-car classes; BeamNG track days.',
+        avoid:'the car is a race car on slicks (RACE), the road is bumpy or loose (the camber and lock cost grip there), or you want the car to slide (DRIFT).',
+      },
+      race:{
+        line:'Race cars on slicks and aero. The most camber of the grip builds; diff and brakes as TRACK.',
+        pick:'a race car: slicks, aero, a motorsport chassis.',
+        feel:'TRACK with more camber. The outside tyres stay flat at the high cornering loads slicks and downforce reach, so the car carries more speed through the middle of the corner; the price is a little more distance in a straight-line stop and less grip on a bumpy braking zone.',
+        use:'GT, touring car and prototype classes; Forza Motorsport\'s race-car classes.',
+        avoid:'the car is on road tyres (TRACK), or it is driven on the street.',
+      },
+      drift:{
+        line:'Sustained slides. Rear diff near full lock on and off throttle, the most camber, brakes moved back.',
+        pick:'you want the car to slide on purpose and hold the angle.',
+        feel:'the rear wheels are locked together on and off throttle, so the tail breaks loose on power and stays out, and lifting doesn\'t snap it straight. The most camber keeps the front biting at big steering angles, and brakes 5 points back let a dab of brake swing the rear. It is hard work in a straight race: every exit wants to slide.',
+        use:'drift zones and events, tandem runs, sideways fun on RWD and AWD cars.',
+        avoid:'racing for time (the locked rear costs traction on exit), and FWD cars, which have no driven rear to lock.',
+      },
+      rally:{
+        line:'Loose and mixed surfaces. Softer diff, moderate camber, a calmer balance band.',
+        pick:'the car runs on gravel, dirt or snow, with some tarmac.',
+        feel:'the diff locks less, so one wheel can spin over a loose patch without pulling the car sideways. Moderate camber keeps the whole tread on a surface that moves under it. In PRO the Balance Guide aims a little toward understeer, so the car stays calm over crests and on landing.',
+        use:'rally stages, Horizon\'s dirt and cross-country races with roads, mixed-surface events.',
+        avoid:'pure tarmac (STREET or TRACK grip more), and big jumps and rough ground (OFFROAD).',
+      },
+      offroad:{
+        line:'Rough ground and jumps. The softest diff, little camber, the most stable balance band.',
+        pick:'rough ground, rocks and jumps: trucks, buggies, crawlers.',
+        feel:'the softest diff lets each wheel find grip on its own over ruts and rocks. Little camber, because long suspension travel moves the camber a long way anyway. Brakes sit 3 points back, and in PRO the Balance Guide aims furthest toward understeer, so the car lands straight and stays put on off-camber ground.',
+        use:'Horizon cross-country, trucks and buggies, BeamNG trails and crawling.',
+        avoid:'corners taken at grip on a road (RALLY or STREET), and smooth tarmac.',
+      },
+      drag:{
+        line:'Straight-line launches. Hard lock on power, none off it, near-zero camber, the most rear brake.',
+        pick:'straight-line launches and quarter-mile runs.',
+        feel:'hard lock on power puts both driven wheels down together off the line; no lock off throttle, so the car doesn\'t twitch when you lift at the end. Near-zero camber puts the whole tread flat for the launch. It turns lazily, and the most rear brake can make it nervous if you brake into a corner.',
+        use:'drag races and top-speed runs.',
+        avoid:'any race with corners.',
+      },
+    },
+  },
+  'arb.mode':{
+    def:'auto',
+    decides:'How much bar the car has in total, and what that total follows when the rest of the tune changes. Balance Mode, below, splits the total front to rear; Stiffness Mode never moves the balance.',
+    whyMode:'Pick the mode for what you want kept. Each holds something different as you change the springs or the car: AUTO a roll that follows the chassis, BASIC a click level, ROLL ° a lean angle, SHARE % a share of the roll stiffness, 1-WHEEL % a bump feel. The slider under the mode only sets its level. If you keep re-setting that slider every time the springs change, another mode holds what you want by itself.',
+    cols:['Mode','You set','When the springs get stiffer','Best when'],
+    rows:{
+      auto:['an offset from the chassis\'s natural roll','the bars get softer','a first tune; springs still changing'],
+      basic:['one level, by clicks','the bars stay put','tuning by feel in Forza'],
+      roll:['a lean angle at 1 g','the bars get softer, holding the angle','you know the lean you want'],
+      share:['the bars\' share of roll stiffness','the bars get stiffer with them','circuit tunes that scale together'],
+      wheel:['a cap on one-wheel bump stiffness','the bars may grow, within the cap','rough roads, gravel, off-road'],
+      man:['front and rear bars, typed','nothing follows','copying a known tune'],
+    },
+    options:{
+      auto:{
+        line:'Pick this if you\'re starting out: the bars follow the chassis and the springs, so they stay sensible as you change things.',
+        pick:'you have no roll or share figure in mind, or the springs are still changing.',
+        feel:'the car leans about as much as its chassis naturally would, met halfway by your springs. Soft springs get help from the bars, so a soft car doesn\'t wallow; stiff springs get softer bars, so each wheel still rides a bump on its own. At 2.5 Hz or stiffer, AUTO gives almost no bar until AUTO Offset asks for more.',
+        use:'the first stop on every build; STREET, RALLY and OFFROAD tunes, where softer bars on stiffer springs is what you want.',
+        avoid:'a stiff circuit car that needs its bars for crisp turn-in: AUTO leaves them near the floor. Move AUTO Offset toward more bar, or use SHARE %.',
+      },
+      basic:{
+        line:'Pick this if you tune the bars by feel in clicks and want them to stay where you put them.',
+        pick:'you want one dial for overall bar stiffness, in Forza, without a target behind it.',
+        feel:'the bars hold their clicks whatever the springs do. Raise the level and the car leans less and turns in quicker, at the cost of a harsher ride over one-wheel bumps and kerbs; lower it and the car leans more and soaks bumps up. 0% is about 1 click, 100% the game\'s limit.',
+        use:'Forza tunes set by feel; matching a click level you already know works.',
+        avoid:'the springs are still changing (stiffer springs with the same bars feel softer in roll), and BeamNG, which has no click range (BASIC is hidden there).',
+      },
+      roll:{
+        line:'Pick this if you know how far the body should lean: the bars are sized to hold that angle.',
+        pick:'you have a body-roll target, or want two cars to lean the same.',
+        feel:'the lean you set is the lean you get at 1 g. Around 0.5–1° the car is flat and quick to change direction, like a race car; 3–5° it rolls and lets the suspension work over rough ground. Change the springs and the bars change to keep the angle.',
+        use:'TRACK and RACE cars flattened to a figure; RALLY and OFFROAD set to a looser lean; comparing setups at equal roll.',
+        avoid:'a target softer than the springs alone already give: the bars drop to their floor and ARB Bias has nothing to move. A very low target on soft springs drives the bars to their limit.',
+      },
+      share:{
+        line:'Pick this if the bars should carry a set share of the roll stiffness, scaling with the springs.',
+        pick:'you want bars and springs to keep the same proportion as you retune.',
+        feel:'stiffer springs get stiffer bars. A higher share moves load across the car faster: crisper turn-in and a flatter car, but more skittish over one-wheel bumps and kerbs, where the bar ties the wheels together. A lower share lets the springs do the work: softer over bumps, slower to settle into a corner.',
+        use:'TRACK and RACE tunes where bars and springs rise together; DNA builds, which compile to it. Presets run 5–15%.',
+        avoid:'rough surfaces (1-WHEEL % caps what matters there), and when you don\'t have a share in mind (AUTO picks one).',
+      },
+      wheel:{
+        line:'Pick this if bumps are the problem: the bars are capped by how much they stiffen a one-wheel hit.',
+        pick:'the car runs over rough ground and you want each wheel to follow it.',
+        feel:'each wheel rides a rut or a rock without dragging the other side with it, and the line under the slider shows the roll that leaves. A low cap is a supple car that leans more; a high one a flatter car that kicks over one-wheel bumps. Under MECH and CO-SOLVE the cap holds even when the target wants more bar.',
+        use:'RALLY and OFFROAD (5–10%), bumpy STREET roads; tarmac up to about 30%.',
+        avoid:'smooth circuits, where roll control matters more than bumps (ROLL ° or SHARE %).',
+      },
+      man:{
+        line:'Pick this if you already know the bars you want: type front and rear, and nothing sizes or splits them.',
+        pick:'you\'re copying a tune or the game\'s own setup, bar for bar.',
+        feel:'exactly what you type. Nothing follows: change the springs, the weight or the car and the bars stay where they are, and Balance Mode and ARB Bias disappear because there is nothing left for them to split.',
+        use:'copying a known tune; checking what a particular pair of bars does.',
+        avoid:'you\'ll keep changing the springs or the car, or you want the app to balance the bars for you.',
+      },
+    },
+  },
+  'arb.balMode':{
+    def:'weight.same',
+    decides:'Your bars resist body roll. How their stiffness is split front to rear decides which end of the car gives up first in the middle of a corner. Balance Mode picks where that split starts; ARB Bias only trims from there.',
+    whyMode:'The right mode puts the car near the balance you want before you touch a slider, and keeps the tune behaving the same when you load it on another car. ARB Bias is for the last few clicks. If you find yourself dragging it past halfway, the mode is probably wrong for this car, and the slider can\'t fix that: under WEIGHT it only reaches 20 points of split either way.',
+    cols:['Mode','The split starts from','It knows about','Best when'],
+    rows:{
+      'weight.same':['the weight split','weight only','nothing measured yet; you like the car as it is'],
+      'weight.opposite':['the weight split, mirrored','weight only','the car\'s weight is what you\'re fighting'],
+      'neutral.cancel':['the point where bars undo the springs','your springs','springs chosen for ride, bars for balance'],
+      'neutral.equal':['the springs\' own split','your springs','the springs\' balance is already right'],
+      chassis:['the car\'s natural balance','geometry, or your NAT BAL reading','the car is measured'],
+      mech:['your Mech Balance Target','the target','you have a number to hit, springs stay put'],
+      coSolve:['your Mech Balance Target','the target, and moves rear springs','the target is too far for bars alone'],
+    },
+    proLine:'PRO adds CHASSIS (WEIGHT from the car\'s measured balance), MECH and CO-SOLVE (the bars solved to a Mech Balance Target).',
+    options:{
+      'weight.same':{label:'WEIGHT · SAME',
+        line:'Pick this if you\'ve only entered weight and front bias, or you want the car\'s own character kept, just sharper.',
+        pick:'you\'ve only entered weight and front bias, or the car already feels right and you want it rolling less, not behaving differently.',
+        feel:'the car keeps the balance it was born with, just with less lean. A nose-heavy car still runs wide in long corners: past the apex you\'re adding steering lock while the car drifts to the outside. A mid- or rear-engined car stays eager to rotate: lifting mid-corner tightens the line quickly. WEIGHT ignores the springs, so a stiffer rear spring (Rear/Front Multiplier above 1) adds its own looseness on top.',
+        use:'the first stop on any build. STREET and RALLY front-engined cars, where a mild push is a useful safety margin. Any car you already enjoy.',
+        avoid:'the car\'s natural lean is the complaint, such as a FWD hatch that pushes in every corner, or a mid-engined car that snaps when you lift. SAME keeps that lean. Use OPPOSITE instead of pulling ARB Bias to its end.',
+      },
+      'weight.opposite':{label:'WEIGHT · OPPOSITE',
+        line:'Pick this if the car\'s weight is the problem: a nose-heavy car that won\'t turn, or a tail-heavy one that steps out.',
+        pick:'the car\'s weight distribution is what you\'re fighting.',
+        feel:'the bars lean against the heavy end. On a front-heavy car (FWD hatch, front-engined GT) the rear bar becomes the stiffer one: through a long corner the front holds its line instead of washing wide, and lifting off tucks the nose toward the apex. On exit the inside rear wheel may lift off the ground; on FWD that\'s harmless and is the classic hatchback setup. On a rear-heavy car the front bar becomes the stiffer one: turn-in is a touch slower to bite, but the tail no longer steps out when you lift or crest a rise mid-corner.',
+        use:'FWD hatches and front-engined GT cars on STREET, TRACK and RACE; mid- and rear-engined cars that feel nervous.',
+        avoid:'the car is close to 50/50 (a 55%-front car only goes from 52% to 48% front bar); DRIFT on a rear-heavy car (it fights the rotation you want); a powerful front-engined RWD car, where the stiff rear bar unloads the inside rear on exit so it spins up and steps out on throttle. There, keep OPPOSITE and pull ARB Bias a little left, or add GRIP on the diff\'s EXIT.',
+      },
+      'neutral.cancel':{label:'NEUTRAL · CANCEL',
+        line:'Pick this if you set the springs for ride and want the bars to undo the push or pull the springs add.',
+        pick:'you chose the springs for how the car rides (a stiffer rear for a level ride over bumps, say) and want the bars to undo the effect that has on balance.',
+        feel:'the springs set how the car rides bumps and pitches under braking, while the bars take the springs\' push or pull back out; the Handling Balance bar\'s springs-and-bars reading lands at zero. It does not correct the car\'s own weight lean: a nose-heavy car still pushes. To cancel a stiffer rear spring the bars usually end up strongly front-heavy, often 75–85% front, so the front feels stiff over kerbs and one-wheel bumps and the inside front can feel light in tight corners.',
+        use:'FLAT RIDE or a high Rear/Front Multiplier on STREET comfort tunes; any tune where Ride Balance was set for ride feel rather than handling.',
+        avoid:'the springs are near equal (little to cancel); you want to fix weight lean (use OPPOSITE); RALLY and OFFROAD, where a very stiff front bar makes the front skip over ruts (use the 1-WHEEL stiffness mode to cap the bars).',
+        watch:'ARB Bias reaches 50 points here, from front-only to rear-only bars, so move it a little at a time.',
+      },
+      'neutral.equal':{label:'NEUTRAL · EQUAL ROLL',
+        line:'Pick this if you like the balance your springs give and only want the car flatter.',
+        pick:'the springs already give the balance you like, and you want the car flatter and quicker to respond without changing it.',
+        feel:'less body lean and a crisper response to the first bit of steering, but the same end gives up first as with springs alone. Each axle\'s bar carries the same share of that axle\'s roll stiffness, so a one-wheel bump feels alike at both ends.',
+        use:'TRACK and RACE, once the balance is set with the Rear/Front Multiplier and you only need more roll stiffness.',
+        avoid:'you don\'t like the springs\' balance (this keeps it exactly); a soft STREET tune where you want the bars to change the handling (they won\'t).',
+      },
+      chassis:{
+        line:'Pick this if you\'ve entered real wheelbase and track widths, or taken a MEASURE NAT BAL reading.',
+        pick:'you\'ve entered the real wheelbase and track widths, or taken a MEASURE NAT BAL reading, and want WEIGHT\'s behaviour from the car\'s true balance.',
+        feel:'the same as WEIGHT on an ordinary car. It differs where geometry and weight disagree: a wide rear track or wider rear tyres put the centre less loose than WEIGHT would; a narrow rear puts it looser. SAME keeps the car\'s real character; OPPOSITE counters it.',
+        use:'any build once the car is measured; cars on staggered tyres or with track-width upgrades.',
+        avoid:'you haven\'t measured or entered geometry. CHASSIS then guesses from defaults and is no better than WEIGHT, only less honest about it.',
+      },
+      mech:{
+        line:'Pick this if you have a specific Mech Balance number and want the bars alone to hit it.',
+        pick:'you have a specific Mech Balance number, from the Balance Guide, a target mode or another tune, and want the bars alone to hit it while the springs stay as set.',
+        feel:'the balance lands exactly on the target, as Forza\'s Mech Balance display reads it. The price is bar stiffness: a target far from the car\'s natural balance can drive one bar to its limit (1 or 65 clicks in Horizon), and that end then crashes over kerbs and one-wheel bumps. There\'s no ARB Bias: the target is the dial.',
+        use:'calibrated TRACK and RACE cars; matching a known tune.',
+        avoid:'the car isn\'t calibrated (the target number means little); the target is far from natural (the bars max out; use CO-SOLVE); loose surfaces, where a maxed bar makes that end skip.',
+      },
+      coSolve:{
+        line:'Pick this if MECH runs out of bar to reach your target, or you\'d rather share the change with the rear springs.',
+        pick:'MECH can\'t reach your target with the bars alone, or you\'d rather spread the change between the bars and the rear springs.',
+        feel:'the bars move less than under MECH, but the rear spring rate moves too, so the ride changes with it. A stiffer rear is busier over bumps, squats less on throttle, and the inside rear can lift in tight corners (the SPRINGS card warns past ×1.20 rear/front). Spring Share sets how much each side carries.',
+        use:'RACE cars with targets far from the car\'s natural balance; any car where MECH reports a bar at its limit.',
+        avoid:'you tuned the rear springs for ride (CO-SOLVE will move them); the car isn\'t calibrated; RALLY and OFFROAD, where rear spring rate is part of what keeps the car settled on rough ground.',
+      },
+    },
+  },
+  'arb.splitDir':{
+    def:'same',
+    decides:'Under WEIGHT and CHASSIS, which way the bar split leans from the car\'s balance: with it (SAME) or against it (OPPOSITE). WEIGHT reads that balance from the weight split, CHASSIS from the car\'s measured natural balance.',
+    whyMode:'This is the bigger of the two moves under WEIGHT and CHASSIS. On a 60%-front car SAME and OPPOSITE are 20 points of bar split apart, as far as ARB Bias reaches either way, and the gap grows the further the car is from 50/50. Pick the direction first; ARB Bias trims from it.',
+    cols:['Direction','A front-heavy car gets','A rear-heavy car gets','Best when'],
+    rows:{
+      same:['the stiffer bar at the front','the stiffer bar at the rear','the car\'s own balance is what you want'],
+      opposite:['the stiffer bar at the rear','the stiffer bar at the front','the car\'s weight is the problem'],
+    },
+    options:{
+      same:{
+        line:'The usual choice: the heavier end gets the stiffer bar, so the car keeps its own balance with less lean.',
+        pick:'the car\'s balance is fine and you want it flatter, not different.',
+        feel:'nothing about the car\'s character changes, only how much it leans. A nose-heavy car keeps its gentle push past the apex; a tail-heavy car stays quick to rotate when you lift. The further the car is from 50/50, the more lopsided the bars.',
+        use:'the first stop on every build; front-engined STREET and RALLY cars, where a little push is a margin.',
+        avoid:'the car\'s own lean is the complaint, a FWD hatch that pushes everywhere or a mid-engined car that snaps on a lift. Use OPPOSITE rather than dragging ARB Bias to its end.',
+      },
+      opposite:{
+        line:'To counter a heavy end: the lighter end gets the stiffer bar, leaning against the car\'s balance.',
+        pick:'the weight distribution is what you\'re fighting.',
+        feel:'on a front-heavy car the rear bar is stiffer: the front holds its line through long corners and a lift tucks the nose in, though the inside rear can lift on exit. On a rear-heavy car the front bar is stiffer: turn-in bites a touch later, but the tail stays put over a crest or a lift.',
+        use:'FWD hatches and front-engined GT cars on STREET, TRACK and RACE; nervous mid- and rear-engined cars.',
+        avoid:'the car is near 50/50 (there is little to mirror); DRIFT on a rear-heavy car; a powerful front-engined RWD car, where the stiff rear bar lets the inside rear spin up on exit.',
+      },
+    },
+  },
+  'arb.neutralMethod':{
+    def:'cancel',
+    decides:'Under NEUTRAL, what the bars are split against: the push or pull the springs add to the balance (CANCEL), or the springs\' own front-to-rear proportion (EQUAL ROLL).',
+    whyMode:'The two land far apart whenever the springs are unequal: to cancel a stiffer rear spring, CANCEL often puts 75–85% of the bar at the front, where EQUAL ROLL stays at the springs\' own split. Pick the method for what the springs are there for; ARB Bias trims from it.',
+    cols:['Method','The bars','The balance','Best when'],
+    rows:{
+      cancel:['split against the springs','springs and bars together read zero','springs chosen for ride'],
+      equal:['split like the springs','the springs\' own, kept','the springs\' balance is already right'],
+    },
+    options:{
+      cancel:{
+        line:'The usual choice: the bars take the springs\' push or pull back out, so the springs can be set for ride alone.',
+        pick:'the springs are set for ride (FLAT RIDE, a stiffer rear for a level ride) and the handling is to be set elsewhere.',
+        feel:'the springs decide how the car rides bumps and pitches under braking; the bars undo their effect on balance. The car\'s own weight lean stays: a nose-heavy car still pushes. With a stiffer rear spring the front bar ends up much the stiffer, so the front feels firm over kerbs and the inside front light in tight corners.',
+        use:'STREET comfort tunes on FLAT RIDE or a high Rear/Front Multiplier.',
+        avoid:'the springs are near equal (little to cancel); RALLY and OFFROAD, where a very stiff front bar skips over ruts. ARB Bias reaches 50 points here, front-only to rear-only bars, so move it a little at a time.',
+      },
+      equal:{
+        line:'To add roll stiffness without moving the balance: each axle\'s bar carries the same share of its roll stiffness.',
+        pick:'the springs give the balance you like and you only want the car flatter.',
+        feel:'less lean and a crisper first bit of steering, with the same end giving up first as on springs alone. A one-wheel bump feels alike at both ends.',
+        use:'TRACK and RACE, once the balance is set with the Rear/Front Multiplier.',
+        avoid:'you don\'t like the springs\' balance (this keeps it exactly), or you want the bars to change the handling.',
+      },
+    },
+  },
 };
 const optOf=k=>{
   const i=typeof k==='string'?k.lastIndexOf(':'):-1;
@@ -5818,7 +6142,10 @@ const PRESET_DESC={
   5:{tag:'Max grip',sub:'Very stiff · track-tuned'},
   6:{tag:'Max travel',sub:'Very soft · float feel'},
 };
-const BUILD_PRESET_MAP={street:[1],track:[2,5],drift:[4],rally:[3],offroad:[6],drag:[2]};
+// RACE has no ★ yet: MOTORSPT is the race-car preset but stores buildType 'track', so loading it
+// from a RACE build would switch the build back to TRACK. It gets one when the presets are rebuilt
+// one per build (docs/KNOWN_ISSUES.md).
+const BUILD_PRESET_MAP={street:[1],track:[2,5],race:[],drift:[4],rally:[3],offroad:[6],drag:[2]};
 // Vehicle DNA factory archetypes — seeds in docs/DNA.md. These are hypotheses to tune in-game, not
 // calibration. Retuning one later never moves a DNA someone has saved, because a saved DNA is a copy
 // of axis values. arbShare seeds are chosen to be reachable on every synthetic chassis in
@@ -6100,7 +6427,7 @@ const CopyFrontBtn=({onClick,title,text='= FRONT'})=>(
 // which committed on every blur and ignored Escape.) `bands` / `refs` are SliderTrack's markers.
 // flip: the slider is drawn mirrored (SliderTrack), max on the left; the box keeps the stored value
 // and its units, and the wheel steps the way the thumb moves (up = right), as on Target Speed.
-const Field=({label,value,onChange,min,max,step=0.01,unit='',hint=null,logScale=false,logMid=null,noSlider=false,stacked=false,hintTerm=null,onCopyFront=null,copyTitle=null,bands=null,refs=null,allowBlank=false,placeholder,flip=false})=>{
+const Field=({label,value,onChange,min,max,step=0.01,unit='',hint=null,logScale=false,logMid=null,noSlider=false,stacked=false,hintTerm=null,onCopyFront=null,copyTitle=null,bands=null,refs=null,typical=null,allowBlank=false,placeholder,flip=false})=>{
   const mid=logMid??Math.sqrt(min*max);
   const clamp=v=>Math.max(min,Math.min(max,v));
   const scale=logScale?{
@@ -6154,7 +6481,7 @@ const Field=({label,value,onChange,min,max,step=0.01,unit='',hint=null,logScale=
         </span>
       </div>
       {!noSlider&&<SliderTrack value={value} min={min} max={max} step={step} onChange={onChange} scale={scale} flip={flip}
-        bands={bands} refs={refs} leftLabel={fieldEnd(flip?max:min,step,unit)} rightLabel={fieldEnd(flip?min:max,step,unit)}
+        bands={bands} refs={refs} typical={typical} leftLabel={fieldEnd(flip?max:min,step,unit)} rightLabel={fieldEnd(flip?min:max,step,unit)}
         label={strLabel} valueText={Number.isFinite(value)?fieldEnd(value,logScale?1:step,unit):undefined}/>}
     </div>
   );
@@ -6390,16 +6717,20 @@ const SliderEnds=({left,right})=>(left==null&&right==null)?null:(
 // Labels that would overlap are thinned by priority after layout, and pulled inside the track's
 // ends; see the layout effect. Lowest wins: a ref the value sits on (-1: more specific than the
 // region around it — Rebound ζ's default sits on BUTTERWORTH), the active region (0), refs
-// (`prio`, default 1; NAT on Mech Balance Target passes 3, below the RANGE band its value is
-// printed beside), the other regions (2).
+// (`prio`, default 1), the other regions (2). The TYPICAL bracket's label has a row of its own.
 // `valueText` is the value as words for aria-valuetext; the active region's label is added.
+//   typical — {lo, hi, label}: the build's TYPICAL band (BUILD_TYPICAL, via App's typicalBand),
+//           a thin bracket in a row of its own under the labels, quieter than the zones and
+//           separate from them: a zone grades the value, the bracket says where this build
+//           usually sits. Clipped to min..max; nothing drawn when the clip leaves it empty.
+//           aria-valuetext adds "inside typical" or "outside typical". Guidance only.
 // `flip` draws the track mirrored, max on the left, for a slider whose stored value runs against
 // the direction rule (docs/SLIDERS.md: left = understeer / softer): Settle Target and Decel. Only
 // the drawing turns round. `value`, `onChange`, `bands` and `refs` stay in the stored units, and
 // the region the value is in is found on the stored value, so a zone edge reads as it does unflipped.
 const SLI_EDGE='#94a3b8',SLI_REF='#e2e8f0',SLI_LBL_ON='#e2e8f0',SLI_LBL_OFF=T_FAINT;
 const SliderTrack=({value,min,max,step,onChange,scale=null,locked=false,bands=null,refs=null,
-                    leftLabel,rightLabel,label,valueText,flip=false})=>{
+                    leftLabel,rightLabel,label,valueText,flip=false,typical=null})=>{
   const toT0=v=>Math.max(0,Math.min(1,scale?scale.toT(v):(v-min)/(max-min)));
   const toT=flip?v=>1-toT0(v):toT0;
   // The range input's own value, and back: mirrored about the middle of min..max under flip. A
@@ -6447,7 +6778,9 @@ const SliderTrack=({value,min,max,step,onChange,scale=null,locked=false,bands=nu
     return()=>ro.disconnect();
   },[layoutKey]);
   const at=rs.find(r=>r.label&&r.value===value);
-  const words=[valueText,zs[act]?.label,at?.label].filter(Boolean).join(', ');
+  const typ=typical&&Math.min(typical.hi,max)>Math.max(typical.lo,min)
+    ?{...typical,lo:Math.max(typical.lo,min),hi:Math.min(typical.hi,max),in:value>=typical.lo&&value<=typical.hi}:null;
+  const words=[valueText,zs[act]?.label,at?.label,typ&&(typ.in?'inside typical':'outside typical')].filter(Boolean).join(', ');
   const scaled=!!scale;
   return(<>
     <div style={{position:'relative'}}>
@@ -6485,6 +6818,20 @@ const SliderTrack=({value,min,max,step,onChange,scale=null,locked=false,bands=nu
               style={{...st,color:l.on?SLI_LBL_ON:SLI_LBL_OFF}}>{l.text}</span>;
       })}
     </div>}
+    {typ&&(()=>{
+      // A ⊓ over the band, its label centred under it, or pinned to the bracket's inner end where
+      // centring would push it past the track's.
+      const a=Math.min(toT(typ.lo),toT(typ.hi)),b=Math.max(toT(typ.lo),toT(typ.hi)),m=(a+b)/2;
+      const lab=m<0.15?{left:sliderPosOf(a)}:m>0.85?{left:sliderPosOf(b),transform:'translateX(-100%)'}
+        :{left:sliderPosOf(m),transform:'translateX(-50%)'};
+      return <div data-typical={`${typ.lo}..${typ.hi}`} aria-hidden="true" style={{position:'relative',height:13,marginTop:2}}>
+        <div style={{position:'absolute',top:0,height:3,left:sliderPosOf(a),
+            width:`calc(${(b-a)*100}% - ${(b-a).toFixed(4)} * var(--thumb))`,
+            border:`1px solid ${SLI_EDGE}`,borderBottom:'none',opacity:typ.in?0.7:0.35}}/>
+        <span style={{position:'absolute',top:3,...lab,fontSize:9,lineHeight:'10px',letterSpacing:0.5,
+            whiteSpace:'nowrap',color:typ.in?SLI_EDGE:T_FAINT}}>{typ.label}</span>
+      </div>;
+    })()}
     <SliderEnds left={leftLabel} right={rightLabel}/>
   </>);
 };
@@ -6502,11 +6849,11 @@ const labelText=node=>{
 // slider can be typed. `box` configures it: `unit`, and `value`/`onCommit`/`min`/`max`/`dp`
 // overrides where the stored field isn't the slider's (Target Speed, displayed inverted and in mph
 // or km/h; POWER SPLIT, centred on 50). `readout` is secondary text to the left of the box.
-// `bands` / `refs` are SliderTrack's markers, in the slider's own space.
+// `bands` / `refs` / `typical` are SliderTrack's markers, in the slider's own space.
 // `flip` draws the track mirrored (SliderTrack's flip): value, bands, refs and the box stay in the
 // stored units, the wheel steps the way the thumb moves (up = right), and the caller passes the end
 // labels as drawn (Settle Target: 1.50s left, 0.10s right).
-const FeelSlider=({label,value,onChange,min,max,step=1,leftLabel,rightLabel,readout=null,locked=false,hint=null,bands=null,refs=null,box={},noSlider=false,hintTerm=null,flip=false})=>{
+const FeelSlider=({label,value,onChange,min,max,step=1,leftLabel,rightLabel,readout=null,locked=false,hint=null,bands=null,refs=null,box={},noSlider=false,hintTerm=null,flip=false,typical=null})=>{
   const wrapRef=useRef(null);
   const valRef=useRef(value);
   useLayoutEffect(()=>{valRef.current=value;},[value]);
@@ -6548,7 +6895,7 @@ const FeelSlider=({label,value,onChange,min,max,step=1,leftLabel,rightLabel,read
         </div>
       </div>
       {!noSlider&&<SliderTrack value={value} min={min} max={max} step={step} onChange={onChange} flip={flip}
-        locked={locked} bands={bands} refs={refs} leftLabel={leftLabel} rightLabel={rightLabel}
+        locked={locked} bands={bands} refs={refs} typical={typical} leftLabel={leftLabel} rightLabel={rightLabel}
         label={strLabel} valueText={Number.isFinite(shown)?withUnit(shown.toFixed(box.dp??dp),box.unit):undefined}/>}
     </div>
   );
@@ -6917,7 +7264,62 @@ const VisSub=({title,hint=null,term=null,children=null})=>(
     {children&&<span style={{marginLeft:'auto'}}>{children}</span>}
   </div>
 );
-const OptionSeg=({children,label=null,style=null})=>{
+// The COMPARE ▸ toggle under a selector MODE_GUIDE covers, and the section it opens inline: what the
+// setting decides, why the mode comes first, the side-by-side table and one block per option, for
+// the options this selector offers (`offered`, its buttons' data-opt, so a tier or game that lacks a
+// choice doesn't list it). Open until closed; `picked` is the guide key of the choice selected now.
+const GUIDE_PARTS=[['pick','Pick this if'],['feel','Feels like'],['use','Typical use'],['avoid','Don\'t use when'],['watch','Watch out']];
+const guideBase=k=>String(k).split('.')[0];
+const guideLabelOf=(gKey,k)=>MODE_GUIDE[gKey]?.options[k]?.label
+  ??HIDE_OPTS[gKey]?.find(o=>o[0]===k)?.[1]??String(k).toUpperCase();
+const guideProOnly=(gKey,k)=>{const t=HIDE_OPTS[gKey]?.find(o=>o[0]===guideBase(k))?.[2]?.tiers;return!!t&&!t.includes('intermediate');};
+const ModeCompare=({gKey,offered,picked,mb=0})=>{
+  const[open,setOpen]=useState(false);
+  const g=MODE_GUIDE[gKey];
+  if(!g)return null;
+  const keys=Object.keys(g.options).filter(k=>offered.includes(guideBase(k)));
+  const proMissing=(HIDE_OPTS[gKey]??[]).some(o=>guideProOnly(gKey,o[0])&&!offered.includes(o[0]));
+  const head={fontSize:9,letterSpacing:1.5,color:'#94a3b8',marginBottom:2};
+  const cell={padding:'2px 6px 2px 0',verticalAlign:'top',textAlign:'left',fontWeight:'normal'};
+  return(<div style={{marginTop:2,marginBottom:mb}}>
+    <button type="button" aria-expanded={open} onClick={()=>setOpen(o=>!o)}
+      style={{padding:0,border:'none',background:'none',fontFamily:'inherit',fontSize:10,letterSpacing:1,
+              color:open?'#e2e8f0':'#94a3b8',cursor:'pointer'}}>COMPARE {open?'▾':'▸'}</button>
+    {open&&<div data-mode-compare={gKey} style={{marginTop:4,padding:'6px 0 2px 8px',borderLeft:'2px solid #1e293b',
+        fontSize:11,lineHeight:1.5,color:'#cbd5e1'}}>
+      <div style={head}>WHAT THIS DECIDES</div>
+      <div style={{marginBottom:6}}>{g.decides}</div>
+      <div style={head}>PICK THIS FIRST</div>
+      <div style={{marginBottom:6}}>{g.whyMode}</div>
+      <div style={{overflowX:'auto',marginBottom:g.note?2:8}}>
+        <table style={{borderCollapse:'collapse',fontSize:10,lineHeight:1.4,width:'100%'}}>
+          <thead><tr>{g.cols.map((c,i)=><th key={i} scope="col" style={{...cell,color:'#94a3b8',letterSpacing:0.5}}>{c}</th>)}</tr></thead>
+          <tbody>{keys.filter(k=>g.rows[k]).map(k=>(
+            <tr key={k} style={{borderTop:'1px solid #1e293b'}}>
+              <th scope="row" style={{...cell,color:k===picked?'#e2e8f0':'#cbd5e1',whiteSpace:'nowrap'}}>{guideLabelOf(gKey,k)}</th>
+              {g.rows[k].map((c,i)=><td key={i} style={{...cell,color:'#94a3b8'}}>{c}</td>)}
+            </tr>))}</tbody>
+        </table>
+      </div>
+      {g.note&&<div style={{fontSize:10,color:T_MUTED,marginBottom:8}}>{g.note}</div>}
+      {keys.map(k=>{
+        const o=g.options[k],tags=[k===g.def&&'default',guideProOnly(gKey,k)&&'PRO'].filter(Boolean);
+        return(<div key={k} data-guide-opt={k} style={{marginBottom:8}}>
+          <div style={{fontSize:10,letterSpacing:1,color:k===picked?'#e2e8f0':'#94a3b8',fontWeight:k===picked?700:400}}>
+            {guideLabelOf(gKey,k)}{tags.length>0&&<span style={{fontWeight:400,color:T_MUTED}}> ({tags.join(', ')})</span>}
+            {k===picked&&<span style={{fontWeight:400,color:T_MUTED}}> · selected</span>}
+          </div>
+          {GUIDE_PARTS.filter(([f])=>o[f]).map(([f,l])=>
+            <div key={f}><span style={{color:'#94a3b8'}}>{l}:</span> {o[f]}</div>)}
+        </div>);
+      })}
+      {proMissing&&g.proLine&&<div style={{fontSize:10,color:T_MUTED,marginBottom:4}}>{g.proLine}</div>}
+    </div>}
+  </div>);
+};
+// guide: the MODE_GUIDE key, for a selector outside a Hide (BEG's Build); otherwise the Hide id is
+// used. guidePick: the picked choice's guide key where it carries a variant ('weight.same').
+const OptionSeg=({children,label=null,style=null,guide=null,guidePick=null})=>{
   // Choices the layout hides go (before the columns are worked out, so the rest close up), except
   // the selected one, kept and marked. The edit view keeps them all, faded.
   const hid=React.useContext(HideIdCtx),L=React.useContext(LayoutCtx);
@@ -6951,24 +7353,30 @@ const OptionSeg=({children,label=null,style=null})=>{
   const picked=items.find(isOn)?.props?.['data-opt'];
   // Which choice is selected, for a screen reader: the .on class alone says it only visually.
   const shown=items.map(c=>React.isValidElement(c)&&c.type==='button'?React.cloneElement(c,{'aria-pressed':isOn(c)}):c);
-  const note=L.modeNotes!==false&&hid?MODE_INTENT[hid]?.[picked]:null;
+  // A selector MODE_GUIDE covers draws its picked option's line instead, and the COMPARE toggle.
+  const gKey=guide??hid,notes=L.modeNotes!==false;
+  const G=notes&&gKey&&MODE_GUIDE[gKey]?gKey:null;
+  const gPick=G?(guidePick??picked):null;
+  const note=G?MODE_GUIDE[G].options[gPick]?.line??null:notes&&hid?MODE_INTENT[hid]?.[picked]:null;
+  const offered=G?React.Children.toArray(children).map(c=>c?.props?.['data-opt']).filter(v=>v!=null):[];
   const grid=(
     <div ref={ref} className="seg" role="group" aria-label={label||undefined}
-         style={{gridTemplateColumns:`repeat(${cols},minmax(0,1fr))`,...style,...(note?{marginBottom:0}:{})}}>
+         style={{gridTemplateColumns:`repeat(${cols},minmax(0,1fr))`,...style,...(note||G?{marginBottom:0}:{})}}>
       {shown}
     </div>
   );
-  if(!note)return grid;
+  if(!note&&!G)return grid;
   return(<>
     {grid}
-    <div data-mode-note={hid} style={{fontSize:10,color:T_MUTED,lineHeight:1.5,marginTop:4,marginBottom:style?.marginBottom??0}}>{note}</div>
+    {note&&<div data-mode-note={gKey} style={{fontSize:10,color:T_MUTED,lineHeight:1.5,marginTop:4,marginBottom:G?0:style?.marginBottom??0}}>{note}</div>}
+    {G&&<ModeCompare gKey={G} offered={offered} picked={gPick} mb={style?.marginBottom??0}/>}
   </>);
 };
 // A labelled selector: the label (and ⓘ) on its own line, the OptionSeg under it.
-const Toggle=({label,value,onChange,options,hint,hintTerm=null})=>(
+const Toggle=({label,value,onChange,options,hint,hintTerm=null,guide=null})=>(
   <div style={{marginBottom:9}}>
     {label&&<span style={{fontSize:12,color:'#9ca3af',display:'flex',alignItems:'center',gap:4,marginBottom:3}}>{label}{hint&&<Hint text={hint} term={hintTerm}/>}</span>}
-    <OptionSeg label={typeof label==='string'?label:null}>
+    <OptionSeg label={typeof label==='string'?label:null} guide={guide}>
       {options.map(o=><button key={o.value} data-opt={o.value} className={`tog${value===o.value?' on':''}`}
         onClick={()=>onChange(o.value)}>{o.label}</button>)}
     </OptionSeg>
@@ -7238,7 +7646,7 @@ const LayoutPanel=({store,setStore,tier,game,active,hidden,toggle,showAll,change
           {/* MODE NOTES: the intent line OptionSeg draws under each mode selector (MODE_INTENT). */}
           <div data-lp-modenotes style={{display:'flex',alignItems:'center',gap:8,padding:'2px 8px 6px'}}>
             <span style={{fontSize:10,color:T_MUTED,lineHeight:1.5,flex:1}}>
-              <span style={{color:'#cbd5e1',letterSpacing:1}}>MODE NOTES</span> · A line under each mode selector saying what the picked mode is for.</span>
+              <span style={{color:'#cbd5e1',letterSpacing:1}}>MODE NOTES</span> · A line under each mode selector saying what the picked mode is for, and its COMPARE ▸ section.</span>
             <button type="button" style={mini} aria-pressed={active.modeNotes!==false}
               onClick={()=>editLayout(l=>({...l,modeNotes:l.modeNotes===false}))}>{active.modeNotes!==false?'ON':'OFF'}</button>
           </div>
@@ -7913,7 +8321,7 @@ const DIFF_REC_REASON={
 };
 // A Build Type's name as the output cards print it. An unknown or missing type reads STREET,
 // the default build.
-const BUILD_LABEL={track:'TRACK',street:'STREET',drift:'DRIFT',rally:'RALLY',offroad:'OFFROAD',drag:'DRAG'};
+const BUILD_LABEL={track:'TRACK',race:'RACE',street:'STREET',drift:'DRIFT',rally:'RALLY',offroad:'OFFROAD',drag:'DRAG'};
 const buildLabelOf=b=>BUILD_LABEL[b??'street']??'STREET';
 const DiffTypeRec=({cur,rec,buildType,onUse,style})=>{
   const match=cur===rec;
@@ -7945,7 +8353,7 @@ const DiffTypeRec=({cur,rec,buildType,onUse,style})=>{
 // Horizon's DIFFERENTIAL card shows it only while the split differs (a matched split shrinks to a
 // ✓ line there) and titles it CENTRE SPLIT; BeamNG's CENTRE SPLIT card always shows it, as
 // RECOMMENDED. It used to be written out in both places.
-const CENTER_REASON={street:'mild rear bias — comfortable AWD character',track:'rear-weighted for rotation and exit drive',drift:'very rear-heavy — maximises rotation and wheelspin',rally:'more neutral — front traction on mixed surfaces',offroad:'slight front bias — stability on loose and uneven ground',drag:'rear-heavy for straight-line launch traction'};
+const CENTER_REASON={street:'mild rear bias — comfortable AWD character',track:'rear-weighted for rotation and exit drive',race:'rear-weighted for rotation and exit drive',drift:'very rear-heavy — maximises rotation and wheelspin',rally:'more neutral — front traction on mixed surfaces',offroad:'slight front bias — stability on loose and uneven ground',drag:'rear-heavy for straight-line launch traction'};
 const CenterSplitRec=({title,cur,rec,buildType,neutral,bias,pro,onUse,style})=>{
   const match=cur===rec;
   const buildLabel=buildLabelOf(buildType);
@@ -9703,8 +10111,8 @@ const migrateDampBalMode=fe=>{
 };
 const LAYOUT_ENC={'FWD':0,'RWD':1,'AWD':2};
 const LAYOUT_DEC=['FWD','RWD','AWD'];
-const BUILD_ENC={'street':0,'track':1,'drift':2,'rally':3,'offroad':4,'drag':5};
-const BUILD_DEC=['street','track','drift','rally','offroad','drag'];
+const BUILD_ENC={'street':0,'track':1,'drift':2,'rally':3,'offroad':4,'drag':5,'race':6};
+const BUILD_DEC=['street','track','drift','rally','offroad','drag','race'];
 
 // ── Share codec ──────────────────────────────────────────────────────────
 // Single source of truth: each live field is one entry below (stable id,
@@ -10583,7 +10991,7 @@ const TUTORIALS={
      glossary:['undo-reset','share-code']},
     {title:'Layout & Build Type',
      focus:['layout-build','build-type'],
-     body:'Layout (FWD / RWD / AWD) is which wheels get power. Build type (Street / Track / Drift / Rally / Offroad / Drag) is the car\'s intended use, and shifts the alignment, brake balance and diff toward it.',
+     body:'Layout (FWD / RWD / AWD) is which wheels get power. Build type (Street / Track / Race / Drift / Rally / Offroad / Drag) is the car\'s intended use, and shifts the alignment, brake balance and diff toward it.',
      glossary:['layout','build-type']},
     {title:'Weight & Front Bias',
      focus:['weight'],
@@ -10642,7 +11050,7 @@ const TUTORIALS={
      glossary:['ride-ref','hz-mode','flat-ride']},
     {title:'Dampers',
      focus:['damping'],spot:['dampers.reboundZeta','dampers.bumpRatio','dampers.bias'],
-     body:'Rebound ζ starts at 70% (Butterworth); Bump Ratio sets bump as a share of rebound, 40–65% typical. Damping Bias toward FRONT leaves the front relatively firmer (planted entry), toward REAR the rear (easier direction changes); DAMP in the Handling Balance ENTRY lane shows it.',
+     body:'Rebound ζ starts at 70% (Butterworth); Bump Ratio sets bump as a share of rebound; its TYPICAL bracket shows the build\'s range. Damping Bias toward FRONT leaves the front relatively firmer (planted entry), toward REAR the rear (easier direction changes); DAMP in the Handling Balance ENTRY lane shows it.',
      glossary:['zeta','bump-ratio','damping-bias']},
     {title:'Audit with LANDING',
      focus:['damping'],spot:['dampers.bumpMode','dampers.landing','dampers.table'],
@@ -10958,7 +11366,7 @@ const tutResumeStep=(mode,p)=>{
 const GLOSSARY=[
   {group:'Geometry & Weight',terms:[
     {id:'layout',term:'Layout (FWD / RWD / AWD)',tier:'beginner',def:"Which wheels the engine drives: FWD the fronts, RWD the rears, AWD all four. The recommendations follow each layout's needs: FWD protects front grip, RWD rear traction, and AWD sits between. Layout sets how the differential is calculated and shifts the alignment targets. FWD and RWD have one differential, shown as Accel Lock and Decel Lock. AWD has front, rear and centre differentials, so the DIFFERENTIAL card lists both axles and a Centre Split.\n\nThe BEG panel warns when Front Weight Bias is unusual for the layout. Typical is 55–70% on FWD, 38–55% on RWD and 45–58% on AWD.\n\n[INT] AWD unlocks FRONT AXLE EXIT and CENTER POWER SPLIT in DRIVETRAIN. On FWD, more front accel lock means more push, so the EXIT slider works in reverse there: right means more rotation on every layout.\n\n[PRO] Layout also picks the Balance Guide's RANGE band and, in the phase readout, which axle carries the drive on EXIT.",see:['build-type','front-weight-bias','accel-lock','power-split']},
-    {id:'build-type',term:'Build Type',tier:'beginner',def:"The car's intended use: STREET (the default), TRACK, DRIFT, RALLY, OFFROAD or DRAG. It shifts the alignment targets, the differential's automatic locks on every layout, the AWD centre split, and the brake balance recommendation. For brakes it adds front bias: TRACK +3, DRIFT −5, OFFROAD −3, DRAG −8, and 0 points for STREET and RALLY. It also picks which FACTORY preset gets the ★ FOR YOUR BUILD mark.\n\n[INT] The DIFFERENTIAL card's RECOMMENDED diff type comes from it: Street suggests Sport, Track and Drag suggest Race, and the others suggest the type of the same name. On AWD it is also the starting point for the recommended CENTRE SPLIT.\n\n[PRO] It picks the Balance Guide's recommended RANGE band, which RANGE target mode aims at.",see:['layout','diff-type','brake-balance','target-range']},
+    {id:'build-type',term:'Build Type',tier:'beginner',def:"The car's intended use: STREET (the default), TRACK (a road car on a circuit), RACE (a race car on slicks and aero), DRIFT, RALLY, OFFROAD or DRAG. It shifts the alignment targets, the differential's automatic locks on every layout, the AWD centre split, and the brake balance recommendation. For brakes it adds front bias: TRACK and RACE +3, DRIFT −5, OFFROAD −3, DRAG −8, and 0 points for STREET and RALLY. It also picks which FACTORY preset gets the ★ FOR YOUR BUILD mark.\n\n[INT] The DIFFERENTIAL card's RECOMMENDED diff type comes from it: Street suggests Sport, Track, Race and Drag suggest Race, and the others suggest the type of the same name. On AWD it is also the starting point for the recommended CENTRE SPLIT.\n\n[PRO] It picks the Balance Guide's recommended RANGE band, which RANGE target mode aims at.",see:['layout','diff-type','brake-balance','target-range']},
     {id:'weight',term:'Weight',tier:'beginner',def:"Total vehicle weight. Take it from the car's stat page or car selection screen, not the tuning menu. The box takes 100–18000 lb (45–8165 kg); the default is 3200 lb. Weight sets each corner's mass, so it directly scales spring rates, damper forces and ARB stiffness. Ride frequency in Hz stays put, because spring rate scales with corner mass times Hz squared.\n\nThe BEG panel warns outside 1600–6500 lb (725–2950 kg), the typical Forza range, in every game. Treat that as a prompt to recheck the stat screen, not as a limit.\n\nIn BEG and INT, changing Weight also rescales wheelbase and track widths from the default car. CG Height is not rescaled: it is typed (MANUAL) or estimated from ride height.\n\n[PRO] PRO keeps the wheelbase, track widths and CG you enter. Dropping to INT or BEG rescales them from Weight again.",see:['front-weight-bias','corner-mass','spring-rate','cg-height']},
     {id:'front-weight-bias',term:'Front Weight Bias',tier:'beginner',def:"The share of total weight on the front axle, 30–70% in 1% steps; the default is 52%. Take it from the car selection screen, not the tuning menu. 50% is an even split, and most front-engined cars sit at 52–58%. The BEG panel flags a value outside the usual range for the layout: 55–70% on FWD, 38–55% on RWD and 45–58% on AWD.\n\nIt splits the weight into front and rear corner masses. Those set each axle's spring and damper rates and the car's natural balance. It is the base of the brake balance recommendation and, in BEG, of the ARB split. More rear weight also raises the automatic decel lock.\n\n[INT] WEIGHT balance mode splits the ARBs from it. On AWD the recommended CENTRE SPLIT moves about 3% rearward for every 10% of extra rear weight.",see:['weight','corner-mass','layout','bal-weight']},
     {id:'cg-source',term:'CG Height Source',tier:'intermediate',def:"Chooses where CG height comes from. RIDE HEIGHT, the default, estimates it from the front and rear ride heights, plus tyre radius. MANUAL takes a CG Height you type in, or one the BeamNG helper measured. It chooses only CG: ride heights count either way.\n\nRIDE HEIGHT needs both ride heights entered, and is greyed until they are. Entering them turns the estimate on only while CG Height is untouched; a CG you typed or loaded from a code stays, and the source shows MANUAL.\n\nThe estimate is the average tyre radius plus the two ride heights weighted by Front Weight Bias. It is held inside 200–1500 mm. It is a rough heuristic, because real CG also depends on engine position, body height and mass distribution, which the app has no inputs for. It still beats a guess. It needs valid tyre sizes, entered just above it.\n\n[PRO] The FIT? badge flags CG when the raw estimate falls outside 200–1500 mm. Past that point, ride-height edits stop moving CG.",see:['cg-height','ride-height','tyre-size','sag-vs-load']},
@@ -10982,9 +11390,9 @@ const GLOSSARY=[
     {id:'grip-gap',term:'GRIP GAP / GEOMETRY GAP',tier:'pro',short:'Geometry gap',def:"A panel under the Balance Guide. In GRIP target mode it is GRIP GAP. It appears when the GRIP target, GRIP TARGET plus Balance Offset, sits more than 0.005 outside the RANGE band. It gives the Balance Offset that puts the target in the middle of the band, which RANGE mode does by itself. Tyre width cannot close this gap, because the band moves with GRIP TARGET.\n\nIn the other modes it is GEOMETRY GAP. It appears when the target is more than 0.015 from natural balance; when nothing solves toward a target, the middle of the RANGE band stands in. It suggests track changes within ±65 mm, in 5 mm steps. A wider rear track or narrower front raises rear roll stiffness, and the reverse raises the front's. Beyond that, use ARBs or tyre widths.",see:['target-grip','track-width','tyre-size','balance-offset']},
   ]},
   {group:'Alignment',terms:[
-    {id:'camber',term:'Camber',tier:'beginner',def:"Camber is the wheel's tilt seen from the front; negative camber leans the top of the tyre inward. It keeps more of the contact patch flat on the road once the body rolls in a corner.\n\nThe ALIGNMENT card gives a static camber chosen so the tyre reaches a dynamic target for your build at the tune's body roll: STREET −1.0°, TRACK −1.5°, DRIFT −2.5°, RALLY −0.8°, OFFROAD −0.3°, DRAG −0.2°. More roll means more static negative camber, and a low-CG car gets more correction per degree of roll. The rear takes only part of the front's roll correction (FWD 0.50, AWD 0.70, RWD 0.75), and FWD front camber is reduced by 0.3° to protect traction. The recommendation stays within −4.0° to 0° front and −3.5° to 0° rear, and rounds to 0.1°, the precision the game accepts.\n\n[INT] The Camber F and Camber R sliders move each axle up to 2.0° off the AUTO value, and MANUAL takes camber directly, both across the game's full −5.0° to +5.0°.",see:['toe','caster','align-mode','align-intent']},
+    {id:'camber',term:'Camber',tier:'beginner',def:"Camber is the wheel's tilt seen from the front; negative camber leans the top of the tyre inward. It keeps more of the contact patch flat on the road once the body rolls in a corner.\n\nThe ALIGNMENT card gives a static camber chosen so the tyre reaches a dynamic target for your build at the tune's body roll: STREET −1.0°, TRACK −1.5°, RACE −2.0°, DRIFT −2.5°, RALLY −0.8°, OFFROAD −0.3°, DRAG −0.2°. More roll means more static negative camber, and a low-CG car gets more correction per degree of roll. The rear takes only part of the front's roll correction (FWD 0.50, AWD 0.70, RWD 0.75), and FWD front camber is reduced by 0.3° to protect traction. The recommendation stays within −4.0° to 0° front and −3.5° to 0° rear, and rounds to 0.1°, the precision the game accepts.\n\n[INT] The Camber F and Camber R sliders move each axle up to 2.0° off the AUTO value, and MANUAL takes camber directly, both across the game's full −5.0° to +5.0°.",see:['toe','caster','align-mode','align-intent']},
     {id:'toe',term:'Toe',tier:'beginner',def:"Toe is the angle the wheels point relative to straight ahead, seen from above. Every toe number in SUSP.OS is the game's own: in Forza positive is toe-out and negative toe-in (checked on the car); in BeamNG positive is toe-in. The IN or OUT tag beside each toe on the ALIGNMENT card says which, in either game. Toe-in adds stability; toe-out sharpens turn-in at some cost to straight-line stability.\n\nThe recommendation starts from a build and layout table that leans to front toe-out on RWD and AWD TRACK and DRIFT builds, slight front toe-in on OFFROAD and on FWD STREET and TRACK, and rear toe-in on every build except DRAG. Front toe then moves toward toe-in with stiffer front springs; rear toe-in grows with rear weight share and shrinks when the rear springs are stiffer than the front. Toe rounds to 0.1°, the precision the game accepts. Front toe also feeds the RESPONSE bar, where toe-out reads reactive.\n\nThe recommendation stays within 0.2° of zero either way at the front, and between zero and 0.3° of toe-in at the rear.\n\n[INT] Turn-in moves front toe and Rear stability moves rear toe, each up to 0.3° off the AUTO value; MANUAL takes toe directly. Both reach the game's full −5.0° to +5.0°.",see:['camber','caster','align-mode','align-intent','response']},
-    {id:'caster',term:'Caster',tier:'beginner',def:"Caster is the steering axis's fore-aft tilt. More caster adds self-centring and camber gain while steering (the outside tyre gains negative camber as you turn in), at the cost of heavier steering.\n\nThe recommendation starts from a build base (TRACK and RALLY 5.8°, STREET 5.2°, DRIFT 4.8°, OFFROAD 4.5°, DRAG 4.0°), rises with stiffer front springs and more front weight bias, drops 0.5° on FWD, and stays within 4.0–7.0°. The Forza output's steer tag is the camber caster adds to the outside wheel at 10° of steering (caster × sin 10°, geometry only). Lower caster reads reactive on the RESPONSE bar.\n\n[INT] Steering feel moves caster up to 1.5° off the AUTO value, and MANUAL takes it directly, both within the game's 1.0–7.0°.",see:['camber','toe','align-mode','align-intent','response']},
+    {id:'caster',term:'Caster',tier:'beginner',def:"Caster is the steering axis's fore-aft tilt. More caster adds self-centring and camber gain while steering (the outside tyre gains negative camber as you turn in), at the cost of heavier steering.\n\nThe recommendation starts from a build base (TRACK, RACE and RALLY 5.8°, STREET 5.2°, DRIFT 4.8°, OFFROAD 4.5°, DRAG 4.0°), rises with stiffer front springs and more front weight bias, drops 0.5° on FWD, and stays within 4.0–7.0°. The Forza output's steer tag is the camber caster adds to the outside wheel at 10° of steering (caster × sin 10°, geometry only). Lower caster reads reactive on the RESPONSE bar.\n\n[INT] Steering feel moves caster up to 1.5° off the AUTO value, and MANUAL takes it directly, both within the game's 1.0–7.0°.",see:['camber','toe','align-mode','align-intent','response']},
     {id:'align-mode',term:'Alignment Mode',tier:'beginner',def:"Alignment Mode decides where the ALIGNMENT card's camber, toe and caster come from. By default (AUTO) the app recommends them from build type, layout, front weight bias, front and rear ride Hz and body roll: general chassis-setup starting points, not values calibrated against the game, so fine-tune by feel.\n\nThe card's hint names your build's dynamic camber target and the layout's toe pattern: FWD gets reduced front camber for traction and leans to toe-in; RWD and AWD TRACK and DRIFT builds get front toe-out for turn-in; rear toe-in adds stability on every build but DRAG.\n\n[INT] The ALIGNMENT section offers AUTO or MANUAL. Under AUTO, five sliders move the values off the recommendation by feel (see Alignment Intent). MANUAL takes exact values, such as an alignment already in the game. Switching carries the numbers across: MANUAL starts from what AUTO shows, and AUTO takes the slider settings that land closest to the MANUAL values. A share code carries the sliders, never MANUAL, so a MANUAL alignment travels as its closest AUTO setting. Garage saves keep MANUAL as it is. In Beginner the card shows plain AUTO; the settings are kept for when you come back.",see:['camber','toe','caster','align-intent']},
     {id:'align-intent',term:'Alignment Intent',tier:'intermediate',def:"The five ALIGNMENT sliders under AUTO. Each moves one value off the AUTO recommendation, so the alignment keeps following the chassis, springs and build type while holding your preference on top. Camber F (LESS ↔ MORE negative camber) and Camber R (MORE ↔ LESS), up to 2.0° each way, Turn-in (front toe, STABLE toward toe-in ↔ SHARP toward toe-out, up to 0.3°), Rear stability (rear toe, PLANTED toe-in ↔ FREE, up to 0.3°) and Steering feel (caster, LIGHT ↔ WEIGHTED, up to 1.5°). Every one puts the looser end on the right, as every balance slider does: more front camber is more front grip, more rear camber more rear grip, so the two camber sliders run opposite ways.\n\nThe box beside each slider shows the resulting value, the number to type into the game, and typing a value there sets the slider to match. The tick marks AUTO. A slider can carry its value past the recommended range to the game's own limit; LIMIT on the card marks a value held at either. Share codes and garage saves carry these settings.",see:['align-mode','camber','toe','caster']},
   ]},
@@ -11036,8 +11444,8 @@ const GLOSSARY=[
     {id:'butterworth',term:'Butterworth (≈70% ζ)',tier:'intermediate',def:"Butterworth damping is the ratio of about 0.707, rounded to 70% here, that gives the flattest response with no resonant peak, borrowed from Butterworth filter design. That is a frequency-domain property: in the idealised model no road frequency is amplified more than the rest, which keeps a rough surface from setting the body rocking. It is not a settling-time claim: a single bump at 70% overshoots about 4%, and the quickest ±10% settle sits nearer 59%. Butterworth gives up only a few hundredths of a second against that, which is why Rebound ζ defaults to 70%: firm enough to control the car, soft enough not to feel harsh over bumps. The Rebound ζ slider marks it as a BUTTERWORTH point at 70%, and the text beside the Rebound box names only 68–72% BUTTERWORTH, since it is a point, not a region. It is a whole-system figure, so the Bump ζ slider does not mark it; bump has its own bands (see Bump ζ).\n\nRebound ζ also marks FASTEST SETTLE at 60%. Just above 59%, the first overshoot after a bump stays inside the ±10% settle band, so the car is settled the first time it returns; just below, it escapes the band and settle time nearly doubles. That makes about 60% the quickest true settle, faster than critical damping, as the DYNAMICS chart shows. The Settle row's own figure is a simpler estimate that keeps falling all the way to 100%, so it does not show this; hover it for MEAS, which does.",see:['zeta','settle-time','bump-zeta']},
     {id:'rebound',term:'Rebound',tier:'beginner',def:"Rebound is damping resistance as the suspension extends — the wheel dropping back after being compressed. It controls how fast the wheel returns after a bump or during weight transfer, and settle time is calculated from it. Bump damping is usually set as a share of it.\n\nThe DAMPERS card lists rebound and bump per axle with each value's ζ, plus the rebound settle time. Values above 88% of the game's limit turn amber; if either end of a stroke would leave the click range, that stroke's pair is scaled together so its front/rear ratio holds. The header names the Damping Balance Mode and where bump comes from; each row's figures are the ones those leave to the solver (see Output Cards). Rebound ζ also feeds the RESPONSE bar; bump does not.",see:['bump','zeta','bump-ratio','response','cycle-residual']},
     {id:'bump',term:'Bump (Compression)',tier:'beginner',def:"Bump is damping resistance as the suspension compresses — the wheel moving up into a bump or under load transfer. It is usually softer than rebound: soft bump absorbs sharp hits while rebound controls how fast the wheel extends back. Bump Ratio expresses it as a percentage of rebound.\n\n[INT] BUMP MODE INDEPENDENT sets a Bump ζ directly (10–115%, default 39%) for combinations the ratio cannot express, such as soft bump with firm rebound. It is an anchor, not a per-axle value: Damping Balance Mode splits it front/rear the same way it splits rebound, and the readout shows both axles when they differ. Keep it below rebound for normal handling; ⚠ CROSSED means an axle's bump ζ is above that axle's rebound ζ.",see:['rebound','bump-ratio','bump-mode','bump-zeta']},
-    {id:'bump-ratio',term:'Bump Ratio',tier:'beginner',def:"Bump Ratio sets bump damping as a percentage of rebound ζ, so the two strokes stay linked as rebound changes. Lower is softer over sharp hits and more compliant on rough roads; higher gives a more consistent feel between the two strokes. 40–65% is the typical range and 56% the default. The DAMPERS card header shows it.\n\n[INT] The slider runs 10–100%, with the typical 40–65% marked TYPICAL; the text beside it is the resulting bump ζ, which never exceeds rebound. Switching from INDEPENDENT seeds the ratio from the bump damping in force, clamped to 10–100%, so a crossed tune (bump above rebound) does change.",see:['bump','rebound','bump-mode','character','bump-zeta']},
-    {id:'bump-zeta',term:'Bump ζ (Bump Damping Ratio)',tier:'beginner',short:'Bump ζ',def:"Bump ζ is how firmly the dampers resist compression, as a percentage of critical damping for that corner's spring and mass. SUSP.OS models the damping as linear, so one figure covers slow body motion and sharp hits alike. As a rule of thumb: 10–20% is comfort, compression nearly free and the bump stops left to take the big hits; 20–30% the common road compromise between ride and keeping the tyre loaded; 30–40% sport, a firmer platform that still absorbs. Above about 40%, bump starts pushing the body up over a bump instead of using the travel, so the wheel skips off what it should swallow. None of these is a limit: bump sized to catch landings often runs higher.\n\nBump sits below rebound. The default Bump Ratio, 56%, puts rebound ζ at about 1.8× bump ζ (the classic rule is about twice), and the typical 40–65% spans about 1.5–2.5×. The body is controlled by both strokes together: every cycle runs through one of each, and what a cycle leaves is their two effects multiplied, not averaged. So 25% bump under 70% rebound is not a bouncy car, and how the damping is split between the strokes matters, not just their total.\n\n[INT] The Bump ζ slider (BUMP MODE INDEPENDENT) shades these bands as COMFORT, ROAD, SPORT and FIRM, and the text beside Bump ζ and Bump Ratio names the band the result lands in. LANDING solves the softest bump ζ that catches its drop, which can be in any band. VISUALS' BUMP ζ track uses the same bands, with each axle's rebound as a ring beside it.",see:['bump','bump-ratio','bump-mode','landing','zeta','cycle-residual']},
+    {id:'bump-ratio',term:'Bump Ratio',tier:'beginner',def:"Bump Ratio sets bump damping as a percentage of rebound ζ, so the two strokes stay linked as rebound changes. Lower is softer over sharp hits and more compliant on rough roads; higher gives a more consistent feel between the two strokes. 56% is the default; the TYPICAL bracket under the slider shows the build's range, about 30–45% for OFFROAD up to 50–65% for TRACK. The DAMPERS card header shows it.\n\n[INT] The slider runs 10–100%, with a TYPICAL bracket under it for the build picked; the text beside it is the resulting bump ζ, which never exceeds rebound. Switching from INDEPENDENT seeds the ratio from the bump damping in force, clamped to 10–100%, so a crossed tune (bump above rebound) does change.",see:['bump','rebound','bump-mode','character','bump-zeta']},
+    {id:'bump-zeta',term:'Bump ζ (Bump Damping Ratio)',tier:'beginner',short:'Bump ζ',def:"Bump ζ is how firmly the dampers resist compression, as a percentage of critical damping for that corner's spring and mass. SUSP.OS models the damping as linear, so one figure covers slow body motion and sharp hits alike. As a rule of thumb: 10–20% is comfort, compression nearly free and the bump stops left to take the big hits; 20–30% the common road compromise between ride and keeping the tyre loaded; 30–40% sport, a firmer platform that still absorbs. Above about 40%, bump starts pushing the body up over a bump instead of using the travel, so the wheel skips off what it should swallow. None of these is a limit: bump sized to catch landings often runs higher.\n\nBump sits below rebound. The default Bump Ratio, 56%, puts rebound ζ at about 1.8× bump ζ (the classic rule is about twice), and the builds' TYPICAL bands, about 30–65%, span about 1.5–3.3×. The body is controlled by both strokes together: every cycle runs through one of each, and what a cycle leaves is their two effects multiplied, not averaged. So 25% bump under 70% rebound is not a bouncy car, and how the damping is split between the strokes matters, not just their total.\n\n[INT] The Bump ζ slider (BUMP MODE INDEPENDENT) shades these bands as COMFORT, ROAD, SPORT and FIRM, and the text beside Bump ζ and Bump Ratio names the band the result lands in. LANDING solves the softest bump ζ that catches its drop, which can be in any band. VISUALS' BUMP ζ track uses the same bands, with each axle's rebound as a ring beside it.",see:['bump','bump-ratio','bump-mode','landing','zeta','cycle-residual']},
     {id:'settle-time',term:'Settle Time',tier:'beginner',def:"Settle time is the seconds until the suspension is back inside ±10% of the initial bump and stays there — the standard settling-time definition. Short feels planted and controlled; long is more compliant over rough surfaces but can leave the car still moving mid-corner. The DAMPERS card shows it per axle, from rebound ζ and ride frequency.\n\n[INT] Two figures carry the name: the DAMPERS rows and the damper table's Settle row give a quick estimate from rebound ζ and Hz alone, while the DYNAMICS chart and the table's MEAS figure measure the drawn curve, which also sees bump damping, so they can differ. The table grades the slower axle PLANTED (under 0.35 s), RACE (0.60), SPORT (0.90), ROAD (1.30) or SOFT.\n\n[INT] Settle Target, under REBOUND MODE SETTLE TIME, runs 0.10–1.50 s (default 0.80) and back-solves rebound ζ on the reference axle against the quick estimate, so bump damping does not move it. The solve stops at 100% ζ, since past critical damping more damping settles slower. Damping Bias skews the front/rear timing.",see:['zeta','rebound-mode','dynamics-chart','damper-table']},
     {id:'character',term:'Character (Stable / Agile)',tier:'beginner',short:'Character',def:"Character sets damping feel in Beginner — how quickly the suspension settles after a bump or weight transfer — by moving rebound ζ and Bump Ratio together. STABLE (left) raises rebound ζ and lowers the bump ratio: more damped, settles quickly, planted and predictable. AGILE (right) lowers rebound ζ and raises the bump ratio: lighter, livelier and quicker to change direction. Centre is the defaults, 70% rebound ζ and a 56% bump ratio; start there and match it to your driving style.\n\nIt covers only part of the rebound ζ range, so a tune with very light or very heavy rebound damping shows the handle pinned at an end; moving it then overwrites both values.\n\n[INT] It is the Rebound ζ and Bump Ratio sliders in one. Beginner always runs CHARACTER rebound mode, STANDARD damping balance and zero Damping Bias.",see:['zeta','bump-ratio','rebound','settle-time']},
     {id:'rebound-mode',term:'Rebound Mode (CHARACTER / SETTLE TIME)',tier:'intermediate',short:'Rebound Mode',def:"REBOUND MODE decides how the anchor rebound ζ is obtained. CHARACTER: you type it on the Rebound ζ slider and nothing is back-solved. SETTLE TIME: you set a target settle time in seconds and the app back-solves the ζ that hits it on the ride-reference axle. Switching carries the value across — the time you were holding becomes the equivalent ζ and vice versa — so the car does not jump; above 100% ζ the round trip lands on the underdamped ζ with the same settle time, since time alone cannot tell the two apart.\n\nIt is independent of Damping Balance Mode, which decides how the anchor becomes a front/rear pair. Under SETTLE TIME only the anchored axle is guaranteed to hit the target: TIME SYNC matches the other axle to the same time at 0 Damping Bias, while STANDARD, HYBRID and EQUAL FORCE split differently, and the damper table shows the other axle's real time.",see:['settle-time','zeta','damping-balance-mode']},
@@ -12617,7 +13025,7 @@ function App(){
   const dispMass=kg=>massText(kg,mMass);
   const natGripBalance=balanceFromRsBal(ch,natRsOf(ch)); // grip model: roll-stiffness space
   const _brakeWtMod=ch.wheelbase>0?Math.round((ch.cgHeight/ch.wheelbase)*50):8;
-  const _brakeBuildMod={street:0,track:3,drift:-5,rally:0,offroad:-3,drag:-8}[dr.buildType??'street']??0;
+  const _brakeBuildMod={street:0,track:3,race:3,drift:-5,rally:0,offroad:-3,drag:-8}[dr.buildType??'street']??0;
   const _brakeGripAdj=uiMode==='pro'?Math.round((natGripBalance-0.5)*15):0;
   // Floor is BRAKE_BIAS_MIN (40; 45 before the ±10 shift), not 50. The weight-transfer term above is what front-biases the typical
   // recommendation, and it does that on its own — the floor exists only to stop absurd outputs.
@@ -12886,7 +13294,7 @@ function App(){
     // The build alone decides. A RACE → SPORT switch for strongly oversteery cars used to sit here;
     // SPORT drops the decel lock, the one diff term that resists oversteer, so it made the car it
     // was meant to calm read looser still (docs/HISTORY.md). Oversteer is ENTRY's job (toward STABLE).
-    return{track:'race',street:'sport',drift:'drift',rally:'rally',offroad:'offroad',drag:'race'}[build]??'race';
+    return{track:'race',race:'race',street:'sport',drift:'drift',rally:'rally',offroad:'offroad',drag:'race'}[build]??'race';
   })();
   // limitsOf, not GAME_LIMITS[...], for the same reason computeTune uses it: everything below
   // and the whole output column dereference this without a guard. See docs/HISTORY.md.
@@ -12897,6 +13305,15 @@ function App(){
   const physMode=isPhysical(fe.gameMode);
   const arbMode=fe.arbMode??'auto'; // ARB Stiffness Mode with the pre-field default; read by the effects and JSX below
   const arbBalMode=fe.arbBalMode??'weight'; // ARB Balance Mode, likewise
+  // A slider's TYPICAL bracket for this build (BUILD_TYPICAL), as SliderTrack takes it, or null:
+  // none for this build or layout, or a Hz-based band in BeamNG (TYPICAL_HZ_KEYS). `neg` is for a
+  // slider drawn negated from its stored field (AUTO Offset's band is in its stored sign). The
+  // ARB Bias band's own mode gate (WEIGHT and CHASSIS) is at its slider.
+  const typicalBand=(key,{neg=false}={})=>{
+    if(physMode&&TYPICAL_HZ_KEYS.includes(key))return null;
+    const r=typicalOf(key,dr.buildType,ch.layout);
+    return r&&{lo:neg?-r[1]:r[0],hi:neg?-r[0]:r[1],label:`TYPICAL · ${buildLabelOf(dr.buildType)}`};
+  };
 
   // ── VISUALS placement ──
   // ≥ VIS_COL_MIN: a docked column between the sidebar and the output (Inputs | Visuals | Tune),
@@ -15058,8 +15475,8 @@ function App(){
                   hint={HINT_LAYOUT} hintTerm="layout"/>
                 </div>
                 <div id="zone-build-type" style={dim('build-type')}>
-                <Toggle label="Build" value={dr.buildType??'street'} onChange={setBuildType}
-                  options={[{value:'street',label:'STREET'},{value:'track',label:'TRACK'},{value:'drift',label:'DRIFT'},{value:'rally',label:'RALLY'},{value:'offroad',label:'OFFROAD'},{value:'drag',label:'DRAG'}]}
+                <Toggle label="Build" value={dr.buildType??'street'} onChange={setBuildType} guide="build.type"
+                  options={[{value:'street',label:'STREET'},{value:'track',label:'TRACK'},{value:'race',label:'RACE'},{value:'drift',label:'DRIFT'},{value:'rally',label:'RALLY'},{value:'offroad',label:'OFFROAD'},{value:'drag',label:'DRAG'}]}
                   hint={HINT_BUILD_TYPE} hintTerm="build-type"/>
                 </div>
                 <div id="zone-weight" style={dim('weight')}>
@@ -15094,7 +15511,7 @@ function App(){
                   onChange={v=>pFe('rideStiffness')(hzToRs(v))}
                   min={HZ_MIN} max={HZ_MAX} step={0.01}
                   leftLabel="SOFT" rightLabel="STIFF"
-                  bands={HZ_ZONES}
+                  bands={HZ_ZONES} typical={typicalBand('hz')}
                   box={{unit:'Hz'}}
                   readout={<span style={{fontSize:11,color:hzCol,fontFamily:'var(--font-mono)',fontWeight:700,letterSpacing:1}}>{hzCat}</span>}
                   hint="How stiff the suspension feels: SOFT = comfortable, ROAD = balanced, FIRM = sporty, RACE = stiff competition setup." hintTerm="ride-stiffness"/>
@@ -15121,7 +15538,7 @@ function App(){
                   });}}
                   min={-50} max={50} step={1}
                   leftLabel="UNDERSTEER" rightLabel="OVERSTEER"
-                  refs={[{value:0,label:'NEUTRAL'}]}
+                  refs={[{value:0,label:'NEUTRAL'}]} typical={typicalBand('arbBias')}
                   readout={balVal<-10?'UNDERSTEER':balVal>10?'OVERSTEER':'NEUTRAL'}
                   hint="Shifts handling balance. Right (OVERSTEER) = more rotation, freer rear end; left (UNDERSTEER) = more stability. Start at centre for most builds." hintTerm="balance-slider"/>
                 </div>
@@ -15480,7 +15897,7 @@ function App(){
           build:<>
           <div id="zone-build" style={dim('build')}><Sec title="BUILD" open={open.build} onToggle={tog('build')} {...secProps('build')}>
             <Hide id="build.type"><Toggle label="Build Type" value={dr.buildType??'street'} onChange={setBuildType}
-              options={[{value:'street',label:'STREET'},{value:'track',label:'TRACK'},{value:'drift',label:'DRIFT'},{value:'rally',label:'RALLY'},{value:'offroad',label:'OFFROAD'},{value:'drag',label:'DRAG'}]}
+              options={[{value:'street',label:'STREET'},{value:'track',label:'TRACK'},{value:'race',label:'RACE'},{value:'drift',label:'DRIFT'},{value:'rally',label:'RALLY'},{value:'offroad',label:'OFFROAD'},{value:'drag',label:'DRAG'}]}
               hint={HINT_BUILD_TYPE} hintTerm="build-type"/></Hide>
           </Sec></div>
           </>,
@@ -15546,15 +15963,18 @@ function App(){
                 })()}</Hide>
                 {(()=>{
                   const _m=balTargetModeOf(fe);
-                  // The Balance Guide's RANGE band, drawn on the target sliders as the zone the
-                  // hints call the recommended band (balanceBandOf: the same call RANGE mode aims at).
+                  // The Balance Guide's RANGE band (balanceBandOf: the same call RANGE mode aims at) is
+                  // this build's TYPICAL bracket on every target slider, in each one's own space:
+                  // NATURAL measures from natural, MANUAL is absolute, Balance Offset measures from
+                  // its mode's anchor (RANGE MID, GRIP TARGET, PHASE TARGET), all at the tune's K.
                   const _rb=balanceBand;
+                  const _typ=at=>({lo:roundBalStep(_rb.lo-at),hi:roundBalStep(_rb.hi-at),label:`TYPICAL · ${buildLabelOf(dr.buildType)}`});
                   if(_m==='natural')return(<Hide id="balance.targetNat">
                     <Field label="Mech Balance Target" value={fe.arbBalTarget??0}
                       onChange={v=>pFe('arbBalTarget')(roundBalStep(v))}
                       min={roundBalStep(BAL_TARGET_MIN-natMechBalance)} max={roundBalStep(BAL_TARGET_MAX-natMechBalance)} step={BAL_TARGET_STEP} unit="from NAT"
-                      refs={[{value:0,label:'NAT',prio:3}]} bands={zoneAround(_rb.lo-natMechBalance,_rb.hi-natMechBalance,'RANGE')}
-                      hint="Offset from natural balance: 0 = natural, positive = more rear bias (oversteer), negative = more front (understeer). The BALANCE GUIDE's RANGE is the recommended band." hintTerm="mech-balance-target"/>
+                      refs={[{value:0,label:'NAT'}]} typical={_typ(natMechBalance)}
+                      hint="Offset from natural balance: 0 = natural, positive = more rear bias (oversteer), negative = more front (understeer). The TYPICAL bracket is the BALANCE GUIDE's RANGE for this build." hintTerm="mech-balance-target"/>
                     {/* NATURAL names the anchor, not the target, so spell out the sum. A fresh
                         build stores no offset (arbBalTarget null), which aims at natural itself;
                         'default' says so rather than suggest someone set a 0. */}
@@ -15565,12 +15985,13 @@ function App(){
                     <Field label="Mech Balance Target" value={fe.arbBalAbs??MECH_BALANCE_TARGET}
                       onChange={v=>pFe('arbBalAbs')(clampBalTarget(roundBalStep(v)))}
                       min={BAL_TARGET_MIN} max={BAL_TARGET_MAX} step={BAL_TARGET_STEP}
-                      refs={[{value:natMechBalance,label:'NAT',prio:3}]} bands={zoneAround(_rb.lo,_rb.hi,'RANGE')}
-                      hint="The raw Mech Balance to solve toward, e.g. 0.60; it stays put when the chassis changes. Above 0.50 = oversteer tendency, below = understeer." hintTerm="mech-balance-target"/></Hide>);
+                      refs={[{value:natMechBalance,label:'NAT'}]} typical={_typ(0)}
+                      hint="The raw Mech Balance to solve toward, e.g. 0.60; it stays put when the chassis changes. Above 0.50 = oversteer tendency, below = understeer. The TYPICAL bracket is the BALANCE GUIDE's RANGE for this build." hintTerm="mech-balance-target"/></Hide>);
                   return(<>
                     <Hide id="balance.offset"><Field label={<>{dnaDot('balanceOffset')}Balance Offset</>} value={fe.arbBalDelta??0} onChange={v=>pFe('arbBalDelta')(roundBalStep(v))}
                       min={-0.20} max={0.20} step={BAL_TARGET_STEP}
                       refs={[{value:0,label:{range:'RANGE MID',phase:'PHASE TARGET'}[_m]??'GRIP TARGET'}]}
+                      typical={_typ(_m==='range'?(_rb.lo+_rb.hi)/2:_m==='phase'?phaseNeutral:gripNeutral)}
                       hint={_m==='range'
                         ?"Offset from the middle of the RANGE band: 0 = middle, positive = more rear bias (oversteer), negative = more front (understeer)."
                         :_m==='phase'
@@ -15914,7 +16335,7 @@ function App(){
                 bar, so the slider and its box read + = more bar, the stiffer end on the right. */}
             {arbMode==='auto'&&
               <Hide id="arb.auto"><Field label="AUTO Offset" value={-(fe.arbAutoOffset??0)||0} onChange={v=>pFe('arbAutoOffset')(-v||0)}
-                min={-AUTO_OFFSET_MAX} max={-AUTO_OFFSET_MIN} step={1} unit="%"
+                min={-AUTO_OFFSET_MAX} max={-AUTO_OFFSET_MIN} step={1} unit="%" typical={typicalBand('autoOffset',{neg:true})}
                 hint="Moves AUTO's roll target, the chassis's natural roll (equal 2.5 Hz springs, no bars) blended half-and-half with your springs' own. Right (+) = less roll, more bar; left (−) = more roll, less bar. Stiffer springs get softer bars either way." hintTerm="auto-offset"/>
                 {(()=>{
                   // AUTO's own target (its budget before any Balance Target growth) beside the chassis's natural.
@@ -15927,19 +16348,19 @@ function App(){
                 })()}</Hide>}
             {arbMode==='basic'&&!physMode&&
               <Hide id="arb.basic"><Field label="ARB Stiffness" value={fe.arbBasicMan??50} onChange={pFe('arbBasicMan')}
-                min={0} max={100} step={1} unit="%"
+                min={0} max={100} step={1} unit="%" typical={typicalBand('arbBasic')}
                 hint={`Overall ARB level: roughly 1 click at 0% to ${lim.arb} clicks (this game mode's limit) at 100%, per axle at an even split. Unlike SHARE %, it doesn't follow spring rate.`} hintTerm="arb-basic"/></Hide>}
             {arbMode==='roll'&&
               <Hide id="arb.roll"><Field noSlider label="Target Roll Angle" value={fe.arbTargetRollMan} onChange={pFe('arbTargetRollMan')}
                 min={0.3} max={5.0} step={0.01} unit="° @ 1g"
-                hint="Body roll the bars are solved to allow. Low (≈0.5–1°) = stiff bars, flat cornering. High (≈3–5°) = soft bars, so the suspension articulates over terrain." hintTerm="target-roll"/></Hide>}
+                hint={`Body roll the bars are solved to allow. Low (≈0.5–1°) = stiff bars, flat cornering. High (≈3–5°) = soft bars, so the suspension articulates over terrain.${(r=>r?` Typical for ${buildLabelOf(dr.buildType)}: ${r.lo.toFixed(1)}–${r.hi.toFixed(1)}°.`:'')(typicalBand('arbRoll'))}`} hintTerm="target-roll"/></Hide>}
             {arbMode==='share'&&
               <Hide id="arb.share"><Field label={<>{dnaDot('arbShare')}ARB Share</>} value={fe.arbShareMan??15} onChange={pFe('arbShareMan')}
-                min={0} max={80} step={0.5} unit="%"
-                hint="ARBs' share of total roll stiffness. 0% = springs only; 20–30% is typical sport. Higher = stiffer bars relative to springs, more abrupt load transfer." hintTerm="arb-share"/></Hide>}
+                min={0} max={80} step={0.5} unit="%" typical={typicalBand('arbShare')}
+                hint="ARBs' share of total roll stiffness. 0% = springs only; the TYPICAL bracket is where this build usually sits. Higher = stiffer bars relative to springs, more abrupt load transfer." hintTerm="arb-share"/></Hide>}
             {arbMode==='wheel'&&
               <Hide id="arb.wheel"><Field label="One-Wheel Coupling" value={fe.arbWheelMan??10} onChange={pFe('arbWheelMan')}
-                min={0} max={50} step={0.5} unit="%"
+                min={0} max={50} step={0.5} unit="%" typical={typicalBand('arbWheel')}
                 hint="Caps the bars by what they add to a one-wheel bump: on each axle, bar ÷ (2 × springs) in roll stiffness. Gravel ≈ 5–10%, tarmac up to ≈ 30%. Balance Mode still splits the bars; this sets how much there is to split." hintTerm="one-wheel-coupling"/>
                 {(()=>{
                   // The two currencies side by side: the roll the cap leaves, and what a one-wheel hit sees.
@@ -15990,7 +16411,9 @@ function App(){
                 Balance Mode
                 <Hint text={`Splits the bars front/rear. WEIGHT: by weight. NEUTRAL: from the springs (CANCEL offsets them, EQUAL ROLL matches them).${uiMode==='pro'?' CHASSIS: by natural balance. MECH, CO-SOLVE: solve to the Mech Balance Target.':''}`} term="balance-mode"/>
               </span>
-              <OptionSeg label="Balance Mode">
+              {/* WEIGHT and NEUTRAL's guide lines name the Split Direction / Neutral Method too. */}
+              <OptionSeg label="Balance Mode" guidePick={arbBalMode==='weight'?`weight.${fe.arbSplitOpposite?'opposite':'same'}`
+                :arbBalMode==='neutral'?`neutral.${fe.arbNeutralEqual?'equal':'cancel'}`:arbBalMode}>
                 <button data-opt="weight" className={`tog${arbBalMode==='weight'?' on':''}`}
                   onClick={()=>pFe('arbBalMode')('weight')}>WEIGHT</button>
                 {uiMode==='pro'&&
@@ -16146,6 +16569,8 @@ function App(){
                 <Hide id="arb.bias"><FeelSlider label="ARB Bias" value={fe.arbBias}
                   onChange={pFe('arbBias')} min={-50} max={50} leftLabel="FRONT HEAVY" rightLabel="REAR HEAVY"
                   refs={[{value:0,label:isNeutral?(fe.arbNeutralEqual?'EQUAL ROLL':'CANCEL'):isChassis?'NAT':'WEIGHT'}]}
+                  // The band is WEIGHT's: CHASSIS's centre is near it, NEUTRAL's is somewhere else.
+                  typical={isNeutral?null:typicalBand('arbBias')}
                   hint={isNeutral&&fe.arbNeutralEqual
                     ?"Moves the ARB split off the springs' own proportion; centre leaves their balance untouched. FRONT HEAVY = stiffer front bar (more understeer). REAR HEAVY = stiffer rear bar (more oversteer)."
                     :isNeutral
@@ -16227,7 +16652,7 @@ function App(){
                   min={bottomGLo} max={bottomGHi} step={0.01} leftLabel={`${bottomGLo.toFixed(2)} g`} rightLabel={`${bottomGHi.toFixed(2)} g`}
                   // The Ride Stiffness bands, carried into g at this ride height, so both forms of
                   // the slider say ROAD / FIRM / RACE at the same spring rates.
-                  bands={HZ_ZONES.map(([lo,hi,c,l])=>[hzToBottomG(lo),hzToBottomG(hi),c,l])}
+                  bands={HZ_ZONES.map(([lo,hi,c,l])=>[hzToBottomG(lo),hzToBottomG(hi),c,l])} typical={typicalBand('bottomG')}
                   // The box shows the g to 0.001, as the Hz grid does; the slider and the stored
                   // target keep full precision, so this changes only what is printed. Not 0.01: it is
                   // an input echoing the stored target, and two targets that print alike would export
@@ -16240,13 +16665,13 @@ function App(){
                   value={primaryHz}
                   onChange={v=>pFe('rideStiffness')(hzToRs(v))}
                   min={HZ_MIN} max={HZ_MAX} step={0.01} leftLabel={`${HZ_MIN.toFixed(2)} Hz`} rightLabel={`${HZ_MAX.toFixed(2)} Hz`}
-                  bands={HZ_ZONES}
+                  bands={HZ_ZONES} typical={typicalBand('hz')}
                   box={{unit:'Hz'}}
                   hint={rRef==='rear'
-                    ?'Rear spring frequency, the reference; the mode below derives the front. Typical: 1.0–1.8 Hz street, 1.8–2.6 Hz track.'
+                    ?'Rear spring frequency, the reference; the mode below derives the front. The TYPICAL bracket is where this build usually sits.'
                     :rRef==='shared'
                     ?'Average of front and rear spring frequency; both axles move together while the mode below holds the ratio.'
-                    :'Front spring frequency, the reference; the mode below derives the rear. Typical: 1.0–1.8 Hz street, 1.8–2.6 Hz track.'} hintTerm="ride-stiffness"/>}</Hide>
+                    :'Front spring frequency, the reference; the mode below derives the rear. The TYPICAL bracket is where this build usually sits.'} hintTerm="ride-stiffness"/>}</Hide>
               </>);
             })()}
             {/* secondary Hz mode toggle — hidden in CO-SOLVE (rear Hz solved automatically) */}
@@ -16321,7 +16746,7 @@ function App(){
                   value={fe.rearHzMult??1.20}
                   onChange={pFe('rearHzMult')} min={0.50} max={3.00} step={0.01}
                   leftLabel="×0.50" rightLabel="×3.00"
-                  refs={[{value:1.00,label:'MATCH'}]}
+                  refs={[{value:1.00,label:'MATCH'}]} typical={typicalBand('hzMult')}
                   // The resulting Hz is in the FRONT/REAR strip right below, so no readout.
                   box={{unit:rRef==='rear'?'÷':'×'}}
                   hint={isShared
@@ -16457,14 +16882,14 @@ function App(){
                   onChange={pFe('settleTarget')} min={0.10} max={1.50} step={0.01} flip
                   leftLabel="1.50s" rightLabel="0.10s"
                   hint="Target settle time after a bump; the app back-solves the rebound ζ that hits it. Right = shorter, tighter and more controlled. Left = longer, softer and more comfortable. Damping Bias skews the F/R timing."
-                  bands={SETTLE_ZONES}
+                  bands={SETTLE_ZONES} typical={typicalBand('settleTarget')}
                   box={{unit:'s'}}
                   readout={`→ F ${Math.round(tune.zetaF??physics.zetaF)}% R ${Math.round(tune.zetaR??physics.zetaR)}%`} hintTerm="settle-time"/></Hide>
               : <Hide id="dampers.reboundZeta"><FeelSlider label={<>{dnaDot('reboundZeta')}Rebound ζ</>} value={fe.reboundZeta??70}
                   onChange={pFe('reboundZeta')} min={10} max={200} step={1}
                   leftLabel="10%" rightLabel="200%"
-                  hint="Damping ratio for the rebound (extension) stroke. 55–70% is typical; 70% (default) is Butterworth. Above 70% feels planted but stiff; above 100% (overdamped) sluggish."
-                  bands={ZETA_ZONES} refs={REBOUND_ZETA_REFS}
+                  hint="Damping ratio for the rebound (extension) stroke. The TYPICAL bracket is where this build usually sits; 70% (default) is Butterworth. Above 70% feels planted but stiff; above 100% (overdamped) sluggish."
+                  bands={ZETA_ZONES} refs={REBOUND_ZETA_REFS} typical={typicalBand('reboundZeta')}
                   box={{unit:'%'}}
                   readout={(()=>{
                     const z=fe.reboundZeta??70;
@@ -16500,7 +16925,7 @@ function App(){
                 <Hide id="dampers.bias"><FeelSlider label={<>{dnaDot('dampBias')}Damping Bias</>} value={-(fe.dampingBias??0)}
                   onChange={v=>pFe('dampingBias')(-v)} min={-50} max={50} step={1}
                   leftLabel="FRONT" rightLabel="REAR"
-                  refs={[{value:0,label:BIAS_CENTRE_LABEL[dampBalMode]??'EQUAL ζ'}]}
+                  refs={[{value:0,label:BIAS_CENTRE_LABEL[dampBalMode]??'EQUAL ζ'}]} typical={typicalBand('dampBias')}
                   hint={hint} hintTerm="damping-bias"/></Hide>
               );
             })()}
@@ -16570,7 +16995,7 @@ function App(){
                   return <Hide id="dampers.landing"><FeelSlider label="Drop" value={physics.landingPct}
                     onChange={v=>setFe(p=>({...p,landingPct:clampLandingPct(v)}))}
                     min={LANDING_PCT_MIN} max={LANDING_PCT_MAX} step={1}
-                    leftLabel={`${LANDING_PCT_MIN}%`} rightLabel={`${LANDING_PCT_MAX}%`}
+                    leftLabel={`${LANDING_PCT_MIN}%`} rightLabel={`${LANDING_PCT_MAX}%`} typical={typicalBand('landingPct')}
                     hint={`Drop height the ${ref} axle should absorb before the bump stops (the top ${Math.round(BUMP_STOP_ZONE*100)}% of travel), as a % of its ride height (now ${fmtLen(physics.landingDrop)}). Bump ζ solves to the softest that catches it, so it depends only on BOTTOM G's and this %. FLOOR means even 10% catches it.`}
                     box={{unit:'%'}} readout={readout} hintTerm="landing"/></Hide>;
                 })()
@@ -16578,8 +17003,8 @@ function App(){
               ? <Hide id="dampers.bumpRatio"><FeelSlider label={<>{dnaDot('bumpRatio')}Bump Ratio</>} value={fe.bumpRatio??56}
                   onChange={pFe('bumpRatio')} min={10} max={100} step={1}
                   leftLabel="10%" rightLabel="100%"
-                  hint="Bump damping as a percentage of rebound. Lower = softer over sharp hits, more compliant on rough roads; higher = more consistent between strokes. 40–65% is typical."
-                  bands={BUMP_RATIO_ZONES}
+                  hint="Bump damping as a percentage of rebound. Lower = softer over sharp hits, more compliant on rough roads; higher = more consistent between strokes. The TYPICAL bracket is where this build usually sits."
+                  typical={typicalBand('bumpRatio')}
                   box={{unit:'%'}}
                   readout={(()=>{
                     const ratio=Math.min(100,fe.bumpRatio??56);
@@ -16593,7 +17018,7 @@ function App(){
                   onChange={pFe('bumpZeta')} min={10} max={115} step={1}
                   leftLabel="10%" rightLabel="115%"
                   hint="Bump damping ratio set directly, independent of rebound. Keep it below rebound for normal handling; BUMP BALANCE (or, on SAME, Damping Balance Mode) splits it front/rear."
-                  bands={BUMP_ZETA_ZONES}
+                  bands={BUMP_ZETA_ZONES} typical={typicalBand('bumpZeta')}
                   readout={(()=>{
                     // Report what the axles actually run, not the raw typed number. Every
                     // Damping Balance Mode turns this into a front/rear pair, so the typed
@@ -16649,7 +17074,7 @@ function App(){
                 <Hide id="dampers.bumpBias"><FeelSlider label="Bump Bias" value={-(fe.bumpDampingBias??0)}
                   onChange={v=>pFe('bumpDampingBias')(-v)} min={-50} max={50} step={1}
                   leftLabel="FRONT" rightLabel="REAR"
-                  refs={[{value:0,label:BIAS_CENTRE_LABEL[bumpBalMode]??'EQUAL ζ'}]}
+                  refs={[{value:0,label:BIAS_CENTRE_LABEL[bumpBalMode]??'EQUAL ζ'}]} typical={typicalBand('dampBias')}
                   hint={hint} hintTerm="bump-balance"/></Hide>
               );
             })()}
@@ -16791,7 +17216,7 @@ function App(){
                 options={[{value:'rec',label:'REC'},{value:'grip',label:'GRIP'},{value:'entry',label:'ENTRY'}]}
                 hint="REC = the recommendation, with build offsets. GRIP = where both axles reach their braking limit together at the Decel below. Brake Bias shifts either. ENTRY = solved for trail braking: how turn-in on the brakes sits against mid-corner." hintTerm="brake-balance"/></Hide>
               {brakeEntry&&<Hide id="brakes.entryTarget"><Field label="Entry vs MID" value={dr.brakeEntryTarget??0} onChange={pDr('brakeEntryTarget')}
-                min={-5} max={5} step={0.25} unit="%" refs={[{value:0,label:'= MID'}]}
+                min={-5} max={5} step={0.25} unit="%" refs={[{value:0,label:'= MID'}]} typical={typicalBand('brakeEntry')}
                 hint="How much looser (+) or tighter (−) the car should be trail braking into the corner than mid-corner, in the expanded panel's grip-margin percent; the bias is solved for it. 0 = like mid-corner. The off-throttle diff and damping are not included." hintTerm="brake-balance"/></Hide>}
               {entrySolve?.clamped&&<div style={{fontSize:11,color:C_WARN,lineHeight:1.5,marginBottom:6}}>
                 {`Out of reach: brake bias stops at ${entrySolve.clamped==='rear'?BRAKE_BIAS_MIN:BRAKE_BIAS_MAX}%. Move Entry vs MID toward ${entrySolve.clamped==='rear'?'0 or below':'0 or above'}, or use the off-throttle diff for the rest.`}
@@ -16799,7 +17224,7 @@ function App(){
               {/* Drawn mirrored (flip): more decel moves GRIP forward, a steadier entry, so the
                   understeer end is on the left as on every balance slider. The box keeps g. */}
               {brakeGrip&&<Hide id="brakes.decel"><Field label="Decel" value={dr.brakeDecel??DEF_DR.brakeDecel} onChange={pDr('brakeDecel')}
-                min={0.3} max={1.5} step={0.05} unit="g" refs={[{value:1.0,label:'THRESHOLD'}]} flip
+                min={0.3} max={1.5} step={0.05} unit="g" refs={[{value:1.0,label:'THRESHOLD'}]} flip typical={typicalBand('brakeDecel')}
                 hint="How hard GRIP assumes you brake. More decel moves more load forward, so GRIP moves forward: about 1.0 g for threshold braking, less for a lighter trail-brake. Left = more decel, a steadier entry; right = less, a looser one." hintTerm="brake-balance"/></Hide>}
               <Hide id="brakes.refLine"><div style={{fontSize:11,color:T_MUTED,marginBottom:6}}>
                 REC {recBrakeBias}% · GRIP {gripBrakeBias}% at {(dr.brakeDecel??DEF_DR.brakeDecel).toFixed(2)} g
@@ -16829,7 +17254,7 @@ function App(){
               min={-10} max={10}
               leftLabel="STABLE"
               rightLabel="LOOSE"
-              refs={[{value:0,label:brakeEntry?'ENTRY':brakeGrip?'GRIP':'REC'}]}
+              refs={[{value:0,label:brakeEntry?'ENTRY':brakeGrip?'GRIP':'REC'}]} typical={typicalBand('brakeShift')}
               hint={brakeGrip
                 ?`Shifts the GRIP brake bias (${gripBrakeBias}% front). LOOSE moves it rearward for more rotation on the brakes; STABLE forward for a steadier entry. Stays within 40-68%.`
                 :`Shifts the recommended brake bias (${recBrakeBias}% front). LOOSE moves it rearward for more rotation on the brakes; STABLE forward for a steadier entry. Stays within 40-68%.`}
@@ -16892,7 +17317,7 @@ function App(){
                     min={-50} max={50}
                     leftLabel="PUSH"
                     rightLabel="NEUTRAL"
-                    refs={[{value:0,label:'AUTO'}]}
+                    refs={[{value:0,label:'AUTO'}]} typical={typicalBand('diffFrontExit')}
                     hint="Front accel lock. Toward PUSH = more front pull and exit understeer; useful on AWD cars with strong rear rotation."
                     readout={`F.Accel ${diff.frontAccel}%`} hintTerm="exit-bias"/></Hide>
                 </>}
@@ -16910,7 +17335,7 @@ function App(){
                   min={-50} max={50}
                   leftLabel="GRIP"
                   rightLabel="LOOSE"
-                  refs={[{value:0,label:'AUTO'}]}
+                  refs={[{value:0,label:'AUTO'}]} typical={typicalBand('diffExit')}
                   hint={(ch.layout==='FWD'
                     ?'Front accel lock. Left (GRIP) = more stable, less wheelspin: more lock for exit traction, but more push. Right (LOOSE) = less lock, less understeer.'
                     :ch.layout==='RWD'
@@ -16927,7 +17352,7 @@ function App(){
                   min={-50} max={50}
                   leftLabel="STABLE"
                   rightLabel="LOOSE"
-                  refs={[{value:0,label:'AUTO'}]}
+                  refs={[{value:0,label:'AUTO'}]} typical={typicalBand('diffEntry')}
                   hint={(ch.layout==='FWD'
                     ?'Front decel lock. STABLE = more lock, more entry understeer. LOOSE = less lock, freer corner entry.'
                     :ch.layout==='RWD'
@@ -16965,6 +17390,7 @@ function App(){
                     leftLabel="PUSH"
                     rightLabel="LOOSE"
                     refs={[{value:0,label:'= MID'},...(recExitDrive!=null?[{value:Math.round(recExitDrive*10)/10,label:'REC'}]:[])]}
+                    typical={typicalBand('diffExitTarget')}
                     hint="How much looser (right) or tighter (left) corner exit sits than mid-corner, in grip %. 0 is traction-neutral; REC is where the recommended split puts it. The split it takes shows on the right."
                     box={{value:dr.diffExitTarget??0,min:DIFF_EXIT_TARGET_MIN,max:DIFF_EXIT_TARGET_MAX,dp:1,unit:'%',
                           onCommit:v=>pDr('diffExitTarget')(Math.round(v*10)/10)}}
@@ -17125,7 +17551,7 @@ function App(){
           {/* 1 — ALIGNMENT */}
           <Card hid="out.card.align" title="ALIGNMENT" headerRight={alignView.head}
             hint={(()=>{
-              const _camberStr={street:'-1.0°',track:'-1.5°',drift:'-2.5°',rally:'-0.8°',offroad:'-0.3°',drag:'-0.2°'}[dr.buildType??'street']??'-1.0°';
+              const _camberStr={street:'-1.0°',track:'-1.5°',race:'-2.0°',drift:'-2.5°',rally:'-0.8°',offroad:'-0.3°',drag:'-0.2°'}[dr.buildType??'street']??'-1.0°';
               const _prefix=alignMode==='manual'?'Manual values.':'Recommended starting point.';
               const _base=ch.layout==='FWD'
                 ?`${_prefix} Camber targets ${_camberStr} dynamic. FWD front camber reduced for traction. Leans to toe-in for stability. dyn = camber at the car's roll.`
@@ -17341,7 +17767,7 @@ function App(){
             // Spring Height changes afterward (ride height affects the camber curve). Live
             // tuning-screen readout confirmed real-time as of BeamNG 0.39.
             const alignPrefix=(()=>{
-              const _camberStr={street:'-1.0°',track:'-1.5°',drift:'-2.5°',rally:'-0.8°',offroad:'-0.3°',drag:'-0.2°'}[dr.buildType??'street']??'-1.0°';
+              const _camberStr={street:'-1.0°',track:'-1.5°',race:'-2.0°',drift:'-2.5°',rally:'-0.8°',offroad:'-0.3°',drag:'-0.2°'}[dr.buildType??'street']??'-1.0°';
               const _prefix=alignMode==='manual'?'Manual values.':'Recommended starting point.';
               return ch.layout==='FWD'
                 ?`${_prefix} Camber targets ${_camberStr} dynamic. FWD front camber reduced for traction. Leans to toe-in for stability. dyn = camber at the car's roll.`

@@ -141,6 +141,7 @@ feature rather than a deliberate gate:
 |---|---|
 | street | 1 (STREET) |
 | track | 2 (TRACK), 5 (MOTORSPT) |
+| race | none yet: MOTORSPT stores `track`, so loading it would switch a RACE build back to TRACK |
 | drift | 4 (DRIFT) |
 | rally | 3 (RALLY) |
 | offroad | 6 (X COUNTRY) |

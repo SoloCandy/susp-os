@@ -1594,14 +1594,14 @@ in a Forza mode the band moves slightly with springs and bar budget; `edge(0)` i
 exactly `gripNeutralOf(ch, gameMode, K)`. The split for each edge depends only on
 the chassis and the margin, so `bandSplitOf` remembers it per chassis object.
 
-| Layout | OFFROAD | RALLY | STREET | DRAG | TRACK | DRIFT |
-|---|---|---|---|---|---|---|
-| FWD | −3.2 … −2.4 | −2.6 … −1.7 | −2.4 … −1.3 | −2.1 … −0.8 | −1.7 … −0.2 | −0.4 … +2.1 |
-| RWD | −3.2 … −2.4 | −2.6 … −1.7 | −2.4 … −1.3 | −1.5 … +0.2 | −1.7 … −0.2 | −0.4 … +2.1 |
-| AWD | −3.3 … −2.7 | −2.8 … −2.1 | −2.6 … −1.7 | −2.4 … −1.3 | −2.1 … −0.8 | −0.9 … +1.1 |
+| Layout | OFFROAD | RALLY | STREET | DRAG | TRACK | RACE | DRIFT |
+|---|---|---|---|---|---|---|---|
+| FWD | −3.2 … −2.4 | −2.6 … −1.7 | −2.4 … −1.3 | −2.1 … −0.8 | −1.7 … −0.2 | −1.7 … −0.2 | −0.4 … +2.1 |
+| RWD | −3.2 … −2.4 | −2.6 … −1.7 | −2.4 … −1.3 | −1.5 … +0.2 | −1.7 … −0.2 | −1.7 … −0.2 | −0.4 … +2.1 |
+| AWD | −3.3 … −2.7 | −2.8 … −2.1 | −2.6 … −1.7 | −2.4 … −1.3 | −2.1 … −0.8 | −2.1 … −0.8 | −0.9 … +1.1 |
 
 The table is ordered by rotation on every layout — OFFROAD < RALLY < STREET <
-TRACK < DRIFT, DRAG between STREET and DRIFT — and since every band is measured
+TRACK = RACE < DRIFT, DRAG between STREET and DRIFT — and since every band is measured
 from the same point, that order holds on every chassis. DRIFT and RWD DRAG reach
 past neutral on purpose.
 

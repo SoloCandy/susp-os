@@ -705,10 +705,13 @@ const BUMP_ZETA_ZONES = (() => {
 check('graded sliders read the shared zone tables, never a literal copy', () => {
   const problems = [];
   for (const [label, table] of [['}Rebound ζ<', 'ZETA_ZONES'], ['"Bump ζ"', 'BUMP_ZETA_ZONES'],
-                                ['"Settle Target"', 'SETTLE_ZONES'], ['}Bump Ratio<', 'BUMP_RATIO_ZONES']]) {
+                                ['"Settle Target"', 'SETTLE_ZONES']]) {
     const s = sliderBlock(label);
     if (s.bands !== table) problems.push(`${label} slider bands ${s.bands ?? 'missing'}, expected ${table}`);
   }
+  // Bump Ratio's one TYPICAL 40–65% zone became its build's TYPICAL bracket (BUILD_TYPICAL).
+  if (sliderBlock('}Bump Ratio<').bands) problems.push('Bump Ratio draws zones again (its guidance is the TYPICAL bracket)');
+  if (/BUMP_RATIO_ZONES/.test(SRC_NC)) problems.push('BUMP_RATIO_ZONES is back');
   if (!/bands=\{ZETA_ZONES\} refs=\{REBOUND_ZETA_REFS\}/.test(sliderBlock('}Rebound ζ<').raw))
     problems.push('Rebound ζ no longer marks its points with REBOUND_ZETA_REFS');
   // Bump ζ has bump's own bands and no Butterworth point, which read as a bump target there.
@@ -1308,6 +1311,44 @@ check('every HINTS.md quote is still in index.html', () => {
   for (const q of hintsQuotes())
     if (!quotePattern(q).test(SRC_TEXT)) miss.push(`"${normText(q).slice(0, 90)}${q.length > 90 ? '…' : ''}"`);
   return miss.length === 0 || `${miss.length} quoted text not found:\n       ${miss.join('\n       ')}`;
+});
+
+// ── the mode guide: MODE_GUIDE against HINTS.md ──
+// MODE_GUIDE is not in ANCHORS: its tables are markdown tables in HINTS.md, not quotes (a quote
+// must match the source as one run of text, and a table row's cells are separate strings). So the
+// guide is read as data here and checked field by field: every prose field is quoted word for word,
+// and every table is given in full, header and rows, each row under the option's label. The quotes
+// are also covered by 'every HINTS.md quote is still in index.html' above, the other way round.
+const MODE_GUIDE_DATA = (() => {
+  const i = SRC.indexOf('const MODE_GUIDE={');
+  const j = SRC.indexOf('\n};', i);
+  if (i < 0 || j < 0) throw new Error('cannot find MODE_GUIDE in index.html');
+  return new Function(`return ${SRC.slice(SRC.indexOf('{', i), j + 2)};`)();
+})();
+const hideOptLabel = (id, k) => {
+  const line = SRC.split('\n').find(l => l.trimStart().startsWith(`'${id}':`) && l.includes('[['));
+  const m = line && new RegExp(`\\['${k}','([^']*)'`).exec(line);
+  return m ? m[1] : null;
+};
+const guideLabel = (id, k) => MODE_GUIDE_DATA[id].options[k]?.label ?? hideOptLabel(id, k) ?? k.toUpperCase();
+
+check('HINTS.md quotes every MODE_GUIDE text and gives every table', () => {
+  const md = doc['HINTS.md'];
+  if (!md) return 'docs/HINTS.md missing';
+  const corpus = hintsQuotes().map(normText).join('\n');
+  const mdRows = new Set(md.split('\n').filter(l => /^\|/.test(l)).map(l => l.split('|').slice(1, -1).map(c => c.trim()).join('|')));
+  const miss = [];
+  for (const [id, g] of Object.entries(MODE_GUIDE_DATA)) {
+    for (const f of ['decides', 'whyMode', 'note', 'proLine'])
+      if (g[f] && !corpus.includes(normText(g[f]))) miss.push(`${id}.${f}`);
+    for (const [k, o] of Object.entries(g.options))
+      for (const f of ['line', 'pick', 'feel', 'use', 'avoid', 'watch'])
+        if (o[f] && !corpus.includes(normText(o[f]))) miss.push(`${id}.${k}.${f}`);
+    if (!mdRows.has(g.cols.join('|'))) miss.push(`${id} table header`);
+    for (const [k, cells] of Object.entries(g.rows))
+      if (!mdRows.has([guideLabel(id, k), ...cells].join('|'))) miss.push(`${id} table row ${k}`);
+  }
+  return miss.length === 0 || `${miss.length} not in HINTS.md: ${miss.join(', ')}`;
 });
 
 // ── tutorials: per-step text, both ways ──

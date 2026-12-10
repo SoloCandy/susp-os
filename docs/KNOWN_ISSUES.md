@@ -13,6 +13,55 @@ entry is in this file, it still describes the app as it stands.
 
 ---
 
+## Open — most TYPICAL bands per build are estimates, to check in game
+
+The TYPICAL bracket under an input slider (`BUILD_TYPICAL`, see
+[SLIDERS.md](SLIDERS.md#typical-bands-per-build)) is guidance, not a limit, and most of its numbers
+have not been tried in game. Each row's `src` says where its numbers come from: C anchored on values
+in the code, D worked out from them, E estimated, R from published damper research. These rows are
+estimates in whole or part (E), or derived with low confidence (D), and are the ones to check:
+
+| Row | Slider | What is estimated |
+|---|---|---|
+| `hz` | Ride / Rear / Avg Stiffness, BEG Ride Stiffness | The centres follow the presets; every width, and all of DRAG, is E. The bands are front-reference figures (the presets are), drawn unchanged when Ride Ref. is REAR or SHARED |
+| `hzMult` | Rear / Front Multiplier, F/R Ratio | DRAG's band |
+| `arbBias` | ARB Bias (WEIGHT, CHASSIS), BEG Balance | Every number. Only the order (OFFROAD < RALLY < STREET < TRACK < DRIFT) comes from `BALANCE_BAND_MARGINS`. Under CHASSIS the band is WEIGHT's, drawn about a different centre |
+| `arbShare` | ARB Share | The widths around the code's defaults |
+| `arbRoll` | Target Roll Angle (in its hint) | The widths around the code's defaults |
+| `autoOffset` | AUTO Offset | Every number; the default is 0 |
+| `arbBasic` | ARB Stiffness (BASIC) | Every number; the default is 50 |
+| `arbWheel` | One-Wheel Coupling | The per-build split of the documented 5–30% |
+| `settleTarget` | Settle Target | The widths, and DRIFT, RALLY and DRAG |
+| `bumpRatio` | Bump Ratio | DRAG's band |
+| `landingPct` | Drop (LANDING) | Both bands (RALLY, OFFROAD) |
+| `bottomG` | Front / Rear / Avg Bottom-Out | D, low confidence: preset Hz at assumed ride heights, so on a car with other ride heights the band can sit anywhere on the slider |
+| `brakeShift` | Brake Bias shift | Every number |
+| `brakeDecel` | Decel (GRIP) | Every number |
+| `brakeEntry` | Entry vs MID (ENTRY) | Every number |
+| `diffExit` | diff EXIT | The widths, and DRIFT's band (FWD and AWD only; RWD DRIFT has none) |
+| `diffFrontExit` | AWD FRONT AXLE Exit | Every number |
+| `diffExitTarget` | Exit vs MID (SOLVE EXIT) | Every number |
+
+`tests-typical.js` fails if a row whose `src` marks it E, or low confidence, is missing from this
+table. Two consequences of the bands as set, left until the presets are rebuilt one per build: the
+TRACK preset's Rebound ζ (36.6%) sits below TRACK's 40–60%, and MOTORSPT, the race-car preset, still
+stores a TRACK build, so it sits outside TRACK's Ride Stiffness and Multiplier bands and below RACE's
+Rebound ζ band. The 70% Rebound ζ default sits above STREET's 30–60%; that is left alone.
+
+## Open — RACE is TRACK with more camber, and has no factory preset yet
+
+RACE (a race car on slicks and aero) copies TRACK in every table keyed by build — toe, caster, the
+FWD, RWD and AWD diff bases, `AWD_SPLIT_BIAS`, the brake offset, `BALANCE_BAND_MARGINS`, the
+recommended diff type — except the camber target, −2.0° against TRACK's −1.5°. That −2.0° is an
+estimate (slicks run more camber), not checked in game. Only RACE's TYPICAL bands, drawn on the
+sliders, differ more from TRACK's; they are in the table above.
+
+RACE has no ★ FOR YOUR BUILD preset: MOTORSPT is the race-car preset, but it stores `buildType:
+'track'`, so loading it from a RACE build would switch the build back to TRACK. Changing the stored
+preset is not a one-line fix: the one-time MY BUILDS migration compares old preset slots against
+`PRESET_SAVES`, and a changed preset would make an untouched old slot look customised. It waits for
+the preset rebuild, which keeps a frozen copy of today's presets for that comparison.
+
 ## Open — the slider track paints as a 23 px bar, not the 3 px line its CSS describes
 
 `.sli` sets a 3 px track with 10 px of vertical padding and `background-clip:content-box`, so

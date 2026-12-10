@@ -377,7 +377,8 @@ console.log('\nBalance band');
 const NAT = ch => M.natDisplayOf(ch, 'horizon');
 const gapOf = ch => M.gripNeutralOf(ch, 'horizon') - NAT(ch);
 
-const BUILD_ORDER = ['offroad', 'rally', 'street', 'track', 'drift'];
+// RACE sits with TRACK (it copies TRACK's margins): equal is allowed, it is never further toward understeer.
+const BUILD_ORDER = ['offroad', 'rally', 'street', 'track', 'race', 'drift'];
 const bandOf = (ch, build) => M.balanceBandOf(ch, 'horizon', undefined, build);
 const mid = b => (b.lo + b.hi) / 2;
 // Front bias from tail-heavy to nose-heavy, across every CHASSIS shape: the old band ran backwards

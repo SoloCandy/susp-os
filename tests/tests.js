@@ -138,7 +138,7 @@ const computeDiff = (ch, fe, dr) => {
     // SPORT has no centre lock: a fixed 65% rear stands in, whatever split is stored.
     const center = diffType === 'sport' ? 65 : cl(dr.diffCenter ?? 65, 45, 90);
     // Per-build starting locks: [front accel, rear accel, rear decel], effective %.
-    const [fa, ra, rd] = ({ street: [21, 38, 10], track: [28, 48, 8], drift: [17, 100, 90],
+    const [fa, ra, rd] = ({ street: [21, 38, 10], track: [28, 48, 8], race: [28, 48, 8], drift: [17, 100, 90],
       rally: [17, 34, 5], offroad: [14, 25, 3], drag: [28, 70, 0] }[build] ?? [28, 48, 8]);
     vals = { layout: 'AWD',
       frontAccel: lockPct(clE(fa - biasExit * 0.10 + frontExitBias * 0.12, 10, 40)),
@@ -150,11 +150,11 @@ const computeDiff = (ch, fe, dr) => {
   } else {
     const isRWD = ch.layout === 'RWD';
     const accelBase = isRWD
-      ? ({ street: 28, track: 35, drift: 100, rally: 25, offroad: 18, drag: 65 }[build] ?? 35)
-      : ({ street: 15, track: 20, drift: 12, rally: 12, offroad: 10, drag: 20 }[build] ?? 20);
+      ? ({ street: 28, track: 35, race: 35, drift: 100, rally: 25, offroad: 18, drag: 65 }[build] ?? 35)
+      : ({ street: 15, track: 20, race: 20, drift: 12, rally: 12, offroad: 10, drag: 20 }[build] ?? 20);
     const decelBase = isRWD
-      ? ({ street: 15, track: 12, drift: 90, rally: 8, offroad: 5, drag: 0 }[build] ?? 12)
-      : ({ street: 8, track: 5, drift: 2, rally: 4, offroad: 2, drag: 0 }[build] ?? 5);
+      ? ({ street: 15, track: 12, race: 12, drift: 90, rally: 8, offroad: 5, drag: 0 }[build] ?? 12)
+      : ({ street: 8, track: 5, race: 5, drift: 2, rally: 4, offroad: 2, drag: 0 }[build] ?? 5);
     const accel = isRWD
       ? lockPct(clE(accelBase + biasExit * 0.20, 10, build === 'drift' ? 100 : 65))
       : lockPct(clE(accelBase + biasExit * 0.15, 5, 35));
@@ -190,7 +190,7 @@ const computeDiff = (ch, fe, dr) => {
 // proportion to its load, rearward pitch transfer included) plus the build's rotation bias.
 const recommendedCenterOf = (ch, build) => {
   const neutral = 100 * (1 - Math.max(0, Math.min(1, ch.frontBias / 100 - 0.2 * ch.cgHeight / ch.wheelbase)));
-  const bias = { street: 13, track: 18, drift: 28, rally: 8, offroad: 3, drag: 23 }[build ?? 'track'] ?? 18;
+  const bias = { street: 13, track: 18, race: 18, drift: 28, rally: 8, offroad: 3, drag: 23 }[build ?? 'track'] ?? 18;
   return { center: Math.max(45, Math.min(90, Math.round(neutral + bias))), neutral: Math.round(neutral), bias };
 };
 
@@ -203,6 +203,7 @@ const computeAlignment = (ch, tune, layout, buildType) => {
   const isRally = build === 'rally';
   const isOffroad = build === 'offroad';
   const isDrag = build === 'drag';
+  const isRace = build === 'race';
 
   // ALIGN_REC + alignRec, kept local so the mirror tripwire has nothing new to account for
   const REC = { camberF: [-4.0, 0.0], camberR: [-3.5, 0.0], toeF: [-0.2, 0.2], toeR: [0.0, 0.3], caster: [4.0, 7.0] };
@@ -214,13 +215,14 @@ const computeAlignment = (ch, tune, layout, buildType) => {
   const rearGainMult = layout === 'FWD' ? 0.50 : layout === 'AWD' ? 0.70 : 0.75;
   const fwdReduction = layout === 'FWD' ? 0.3 : 0.0;
 
-  const optimalCamber = isDrift ? -2.5 : isDrag ? -0.2 : isOffroad ? -0.3 : isRally ? -0.8 : isStreet ? -1.0 : -1.5;
+  const optimalCamber = isDrift ? -2.5 : isDrag ? -0.2 : isOffroad ? -0.3 : isRally ? -0.8 : isStreet ? -1.0 : isRace ? -2.0 : -1.5;
   raw.camberF = optimalCamber - rollDeg * camberGain + fwdReduction;
   raw.camberR = optimalCamber - rollDeg * camberGain * rearGainMult;
 
   const toeFByBuild = {
     street: layout === 'FWD' ? 0.05 : 0.0,
     track: layout === 'FWD' ? 0.05 : -0.05,
+    race: layout === 'FWD' ? 0.05 : -0.05,
     drift: layout === 'FWD' ? 0.0 : -0.10,
     rally: 0.0,
     offroad: 0.05,
@@ -231,6 +233,7 @@ const computeAlignment = (ch, tune, layout, buildType) => {
   const toeRByBuild = {
     street: { RWD: 0.15, AWD: 0.08, FWD: 0.05 },
     track: { RWD: 0.10, AWD: 0.08, FWD: 0.05 },
+    race: { RWD: 0.10, AWD: 0.08, FWD: 0.05 },
     drift: { RWD: 0.05, AWD: 0.05, FWD: 0.05 },
     rally: { RWD: 0.10, AWD: 0.08, FWD: 0.05 },
     offroad: { RWD: 0.15, AWD: 0.15, FWD: 0.10 },
@@ -1063,7 +1066,7 @@ console.log('\ncomputeAlignment — toe and caster');
   // Every output sits inside its band and on the 0.1° grid, at extreme inputs too.
   const BANDS = { recCamberF: [-4.0, 0.0], recCamberR: [-3.5, 0.0], recToeF: [-0.2, 0.2], recToeR: [0.0, 0.3], recCaster: [4.0, 7.0] };
   let bandFail = null;
-  for (const build of ['street', 'track', 'drift', 'rally', 'offroad', 'drag', 'unknown'])
+  for (const build of ['street', 'track', 'race', 'drift', 'rally', 'offroad', 'drag', 'unknown'])
     for (const layout of ['RWD', 'AWD', 'FWD'])
       for (const frontBias of [30, 50, 70])
         for (const [fHz, rHz] of [[0.8, 5.5], [1.8, 1.8], [5.5, 0.8]])
@@ -1369,7 +1372,7 @@ console.log('\nmirror vs app (reads index.html)');
   // ── differential
   const DR = grid({
     layout: ['RWD', 'FWD', 'AWD'], diffType: ['race', 'sport', 'rally', 'offroad', 'drift'],
-    buildType: ['street', 'track', 'drift', 'rally', 'offroad', 'drag'], bias: [-50, 0, 35],
+    buildType: ['street', 'track', 'race', 'drift', 'rally', 'offroad', 'drag'], bias: [-50, 0, 35],
     // 'stale' carries the retired MATCH CHASSIS flag, which both sides must ignore.
     mode: ['auto', 'manual', 'stale'], gameMode: ['horizon', 'motorsport', 'beamng'],
   });
@@ -1388,7 +1391,7 @@ console.log('\nmirror vs app (reads index.html)');
   const SPLIT_CH = [52, 45, 60].flatMap(frontBias => [0.35, 0.45, 0.6].map(cgHeight =>
     ({ ...A.DEF_CH, layout: 'AWD', frontBias, cgHeight })));
   check('recommendedCenterOf', ['recommendedCenterOf'],
-    SPLIT_CH.flatMap(ch => ['street', 'track', 'drift', 'rally', 'offroad', 'drag'].map(build => ({ ch, build }))),
+    SPLIT_CH.flatMap(ch => ['street', 'track', 'race', 'drift', 'rally', 'offroad', 'drag'].map(build => ({ ch, build }))),
     ({ ch, build }) => diff(recommendedCenterOf(ch, build), A.recommendedCenterOf(ch, build)));
   {
     const def = A.recommendedCenterOf({ ...A.DEF_CH, layout: 'AWD' }, 'track');
@@ -1417,7 +1420,7 @@ console.log('\nmirror vs app (reads index.html)');
   check('computeAlignment', ['computeAlignment'],
     CH.flatMap(ch => [...tunes, A.solveTune(ch, A.resolveFeEffective(ch, A.DEF_FE), 'horizon').tune]
       .flatMap(tune => ['RWD', 'FWD', 'AWD'].flatMap(layout =>
-        ['street', 'track', 'drift', 'rally', 'offroad', 'drag'].map(build => ({ ch, tune, layout, build }))))),
+        ['street', 'track', 'race', 'drift', 'rally', 'offroad', 'drag'].map(build => ({ ch, tune, layout, build }))))),
     ({ ch, tune, layout, build }) => diff(computeAlignment(ch, tune, layout, build), A.computeAlignment(ch, tune, layout, build)));
   check('casterSteerCamber', ['casterSteerCamber'],
     [1, 4, 5.8, 7].flatMap(c => [undefined, 0, 5, 10, 20].map(steer => ({ c, steer }))),

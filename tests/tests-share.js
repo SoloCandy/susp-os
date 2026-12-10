@@ -1121,5 +1121,31 @@ section('static travel model: stored records convert once');
   delete globalThis.localStorage;
 }
 
+section('RACE build type');
+t('RACE round-trips a share code as build id 6', () => {
+  const dr = { ...M.DEF_DR, buildType: 'race' };
+  const out = M.sanitizeTune(M.decodeTune(M.encodeTune(M.DEF_CH, M.DEF_FE, dr, 'pro')));
+  assert(out.dr.buildType === 'race', `read back ${out.dr.buildType}`);
+});
+t('the existing build ids are unchanged, and RACE is appended', () => {
+  const field = M.CODEC_FIELDS.find(f => f.key === 'buildType');
+  assert(field && field.id === 19, 'buildType is no longer id 19');
+  assert(JSON.stringify(field.dec) === JSON.stringify(['street', 'track', 'drift', 'rally', 'offroad', 'drag', 'race']), JSON.stringify(field.dec));
+  for (const [i, b] of field.dec.entries()) assert(field.enc[b] === i, `${b} encodes as ${field.enc[b]}, not ${i}`);
+});
+t('a build an app does not know reads as STREET (how an older app reads RACE)', () => {
+  const out = M.sanitizeTune({ ch: M.DEF_CH, fe: M.DEF_FE, dr: { ...M.DEF_DR, buildType: 'hovercraft' } });
+  assert(out.dr.buildType === 'street', `read ${out.dr.buildType}`);
+});
+t('RACE aligns as TRACK, with 0.5° more camber', () => {
+  const tune = { fHz: 2.5, rHz: 2.6, rollDeg: 1.2 };
+  for (const layout of ['FWD', 'RWD', 'AWD']) {
+    const ch = { ...M.DEF_CH, layout };
+    const tr = M.computeAlignment(ch, tune, layout, 'track'), rc = M.computeAlignment(ch, tune, layout, 'race');
+    assert(Math.abs((rc.target.camberF - tr.target.camberF) + 0.5) < 1e-9 && Math.abs((rc.target.camberR - tr.target.camberR) + 0.5) < 1e-9, `${layout}: camber target`);
+    for (const k of ['recToeF', 'recToeR', 'recCaster']) assert(rc[k] === tr[k], `${layout}: ${k} ${rc[k]} vs TRACK ${tr[k]}`);
+  }
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
