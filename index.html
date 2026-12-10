@@ -151,6 +151,16 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none}
   .gl-nav{height:50px}
 }
 .collapsible-hdr{transition:background .12s;-webkit-tap-highlight-color:transparent}
+/* EACH END ▸ and COMPARE ▸ (SliderGuide, ModeCompare): a bordered chip, so it reads as something to
+   press — as bare text it was easy to miss — and the section it opens, a size up from the hints. */
+.guide-tog{display:inline-flex;align-items:center;gap:6px;margin-top:4px;padding:3px 9px;
+           border:1px solid #334155;border-radius:3px;background:#0a0f1a;color:#cbd5e1;
+           font-family:var(--font-mono);font-size:11px;letter-spacing:1px;cursor:pointer;
+           -webkit-tap-highlight-color:transparent;transition:color .12s,border-color .12s,background .12s}
+.guide-tog:hover{border-color:#475569;color:#e2e8f0}
+.guide-tog[aria-expanded="true"]{background:#1e293b;border-color:#475569;color:#e2e8f0}
+.guide-body{margin-top:6px;padding:4px 0 2px 10px;border-left:2px solid #334155;
+            font-size:12px;line-height:1.55;color:#cbd5e1}
 .collapsible-hdr:hover{background:#0a0f1a}
 .stog{width:100%;display:flex;align-items:center;justify-content:space-between;
       padding:9px 12px;background:none;border:none;border-bottom:1px solid #0f172a;
@@ -257,6 +267,7 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none}
   .sli::-webkit-slider-thumb{width:22px;height:22px;margin-top:-9.5px}
   .sli::-moz-range-thumb{width:22px;height:22px}
   .jumpchip{min-height:32px;min-width:32px}
+  .guide-tog{min-height:34px;padding:6px 12px}
   .tyre-in{font-size:16px}  /* under 16px iOS zooms the page on focus */
   .hint-i::after,.copy-front::after,.sli-ref::after{content:'';position:absolute}
   .hint-i::after{inset:-5px -6px}
@@ -7721,12 +7732,9 @@ const SliderGuide=({guide=null})=>{
   if(!g||L.modeNotes===false)return null;
   const rows=[[`◂ ${g.ends[0]}`,g.left],[`${g.ends[1]} ▸`,g.right],['Typical use',g.use],['When to stop',g.past]];
   return(<div style={{marginTop:2}}>
-    <button type="button" aria-expanded={open} onClick={()=>setOpen(o=>!o)}
-      style={{padding:0,border:'none',background:'none',fontFamily:'inherit',fontSize:10,letterSpacing:1,
-              color:open?'#e2e8f0':'#94a3b8',cursor:'pointer'}}>EACH END {open?'▾':'▸'}</button>
-    {open&&<div data-slider-guide={key} style={{marginTop:4,padding:'4px 0 2px 8px',borderLeft:'2px solid #1e293b',
-        fontSize:11,lineHeight:1.5,color:'#cbd5e1'}}>
-      {rows.map(([l,t])=><div key={l} style={{marginBottom:3}}><span style={{color:'#94a3b8'}}>{l}:</span> {t}</div>)}
+    <button type="button" className="guide-tog" aria-expanded={open} onClick={()=>setOpen(o=>!o)}>EACH END {open?'▾':'▸'}</button>
+    {open&&<div data-slider-guide={key} className="guide-body">
+      {rows.map(([l,t])=><div key={l} style={{marginBottom:4}}><span style={{color:'#94a3b8'}}>{l}:</span> {t}</div>)}
     </div>}
   </div>);
 };
@@ -8157,20 +8165,17 @@ const ModeCompare=({gKey,offered,picked,mb=0})=>{
   if(!g)return null;
   const keys=Object.keys(g.options).filter(k=>offered.includes(guideBase(k)));
   const proMissing=(HIDE_OPTS[gKey]??[]).some(o=>guideProOnly(gKey,o[0])&&!offered.includes(o[0]));
-  const head={fontSize:9,letterSpacing:1.5,color:'#94a3b8',marginBottom:2};
+  const head={fontSize:10,letterSpacing:1.5,color:'#94a3b8',marginBottom:2};
   const cell={padding:'2px 6px 2px 0',verticalAlign:'top',textAlign:'left',fontWeight:'normal'};
   return(<div style={{marginTop:2,marginBottom:mb}}>
-    <button type="button" aria-expanded={open} onClick={()=>setOpen(o=>!o)}
-      style={{padding:0,border:'none',background:'none',fontFamily:'inherit',fontSize:10,letterSpacing:1,
-              color:open?'#e2e8f0':'#94a3b8',cursor:'pointer'}}>COMPARE {open?'▾':'▸'}</button>
-    {open&&<div data-mode-compare={gKey} style={{marginTop:4,padding:'6px 0 2px 8px',borderLeft:'2px solid #1e293b',
-        fontSize:11,lineHeight:1.5,color:'#cbd5e1'}}>
+    <button type="button" className="guide-tog" aria-expanded={open} onClick={()=>setOpen(o=>!o)}>COMPARE {open?'▾':'▸'}</button>
+    {open&&<div data-mode-compare={gKey} className="guide-body">
       <div style={head}>WHAT THIS DECIDES</div>
       <div style={{marginBottom:6}}>{g.decides}</div>
       <div style={head}>PICK THIS FIRST</div>
       <div style={{marginBottom:6}}>{g.whyMode}</div>
       <div style={{overflowX:'auto',marginBottom:g.note?2:8}}>
-        <table style={{borderCollapse:'collapse',fontSize:10,lineHeight:1.4,width:'100%'}}>
+        <table style={{borderCollapse:'collapse',fontSize:11,lineHeight:1.45,width:'100%'}}>
           <thead><tr>{g.cols.map((c,i)=><th key={i} scope="col" style={{...cell,color:'#94a3b8',letterSpacing:0.5}}>{c}</th>)}</tr></thead>
           <tbody>{keys.filter(k=>g.rows[k]).map(k=>(
             <tr key={k} style={{borderTop:'1px solid #1e293b'}}>
@@ -8179,11 +8184,11 @@ const ModeCompare=({gKey,offered,picked,mb=0})=>{
             </tr>))}</tbody>
         </table>
       </div>
-      {g.note&&<div style={{fontSize:10,color:T_MUTED,marginBottom:8}}>{g.note}</div>}
+      {g.note&&<div style={{fontSize:11,color:T_MUTED,marginBottom:8}}>{g.note}</div>}
       {keys.map(k=>{
         const o=g.options[k],tags=[k===g.def&&'default',guideProOnly(gKey,k)&&'PRO'].filter(Boolean);
         return(<div key={k} data-guide-opt={k} style={{marginBottom:8}}>
-          <div style={{fontSize:10,letterSpacing:1,color:k===picked?'#e2e8f0':'#94a3b8',fontWeight:k===picked?700:400}}>
+          <div style={{fontSize:11,letterSpacing:1,color:k===picked?'#e2e8f0':'#94a3b8',fontWeight:k===picked?700:400}}>
             {guideLabelOf(gKey,k)}{tags.length>0&&<span style={{fontWeight:400,color:T_MUTED}}> ({tags.join(', ')})</span>}
             {k===picked&&<span style={{fontWeight:400,color:T_MUTED}}> · selected</span>}
           </div>
@@ -8191,7 +8196,7 @@ const ModeCompare=({gKey,offered,picked,mb=0})=>{
             <div key={f}><span style={{color:'#94a3b8'}}>{l}:</span> {o[f]}</div>)}
         </div>);
       })}
-      {proMissing&&g.proLine&&<div style={{fontSize:10,color:T_MUTED,marginBottom:4}}>{g.proLine}</div>}
+      {proMissing&&g.proLine&&<div style={{fontSize:11,color:T_MUTED,marginBottom:4}}>{g.proLine}</div>}
     </div>}
   </div>);
 };
