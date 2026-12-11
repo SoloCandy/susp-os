@@ -394,11 +394,12 @@ every step title of its guide, in order; `tests-sections.js` checks every spot i
 | 6 | Weight & Front Bias | `weight` | | | Where the numbers come from (`bng`: no Forza screen named). | |
 | 7 | Stiffness | `ride-stiffness` | | | SOFT ↔ STIFF; the ★ build point and the TYPICAL bracket. | |
 | 8 | Balance | `balance` | | | Relative to the car (YOUR CAR at centre); KEEP MY CAR / COUNTER MY CAR. | ✓ |
-| 9 | Damping | `character` | | | SOFT ↔ FIRM rebound damping; the centre settles fastest. | |
-| 10 | Throttle | `throttle` | | | GRIP ↔ LOOSE on power, through the diff; USE ALL. | |
-| 11 | Handling Balance Bar | `balance-bar` | `bar.head`, `bar.main` | close | Sign; CAR tick, NET headline; tap to expand; its ? GUIDE. | |
-| 12 | Reading the Results | `output` | every card: `out.card.arb` / `.springs` / `.dampers` / `.align` / `.brakes` / `.diff` / `.suspF` / `.suspR` / `.alignF` / `.alignR` / `.diffF` / `.diffR` / `.center` | close | All six cards and what each follows; the figures beside a value; amber = near a game limit. `bng`: BeamNG's grouping, units, no click limits, % alignment sliders. Took over Alignment, Brakes & Diff. | ✓ |
-| 13 | Saving Your Own | `garage` | `garage.save` | close | SAVE CHASSIS / BUILD / CAR once the tune is worth keeping; GUIDE reopens the guide. | |
+| 9 | Compare & Each End | `balance` | | | The two toggles that explain a choice: COMPARE ▸ (Balance Mode, Build) and EACH END ▸ (each slider); both stay open until closed. | |
+| 10 | Damping | `character` | | | SOFT ↔ FIRM rebound damping; the centre settles fastest. | |
+| 11 | Throttle | `throttle` | | | GRIP ↔ LOOSE on power, through the diff; USE ALL. | |
+| 12 | Handling Balance Bar | `balance-bar` | `bar.head`, `bar.main` | close | Sign; CAR tick, NET headline; tap to expand; its ? GUIDE. | |
+| 13 | Reading the Results | `output` | every card: `out.card.arb` / `.springs` / `.dampers` / `.align` / `.brakes` / `.diff` / `.suspF` / `.suspR` / `.alignF` / `.alignR` / `.diffF` / `.diffR` / `.center` | close | All six cards and what each follows; the figures beside a value; amber = near a game limit. `bng`: BeamNG's grouping, units, no click limits, % alignment sliders. Took over Alignment, Brakes & Diff. | ✓ |
+| 14 | Saving Your Own | `garage` | `garage.save` | close | SAVE CHASSIS / BUILD / CAR once the tune is worth keeping; GUIDE reopens the guide. | |
 
 ### Intermediate <!--@tutorial intermediate-->
 
@@ -412,19 +413,20 @@ Welcome card and live in the glossary.
 | 2 | Chassis & Build | `chassis`, `build` | `chassis.layout` / `.weight` / `.frontBias` / `.tyres` / `.cgSource`, `build.type` | | Layout / weight / bias in CHASSIS; CG height source; what Build Type steers. `bng` drops Forza's screen and the diff type. |
 | 3 | ARB Stiffness & Balance Mode | `arb` | `arb.mode` / `.auto` / `.basic` / `.roll` / `.share` / `.wheel` / `.manF` / `.manR` / `.balMode` / `.neutralMethod` | | Stiffness modes AUTO (its Offset) / BASIC / ROLL ° / SHARE % / MAN; WEIGHT / NEUTRAL split. |
 | 4 | ARB Bias | `arb` | `arb.bias` | | ARB Bias; WHICH WAY WILL IT LEAN? in VISUALS shows where it leaves the balance. |
-| 5 | Ride Ref & Rear Hz | `feel` | `ride.ref` / `.hzMode` / `.targetSpeed` / `.hzMult` / `.hzMan` | | RIDE REF.; RIDE BALANCE MULTIPLIER / FLAT RIDE / INDEPENDENT / SHARED. |
-| 6 | Dampers | `damping` | `dampers.reboundZeta` / `.bumpRatio` / `.bias` | | Rebound ζ, Bump Ratio, Damping Bias and DAMP in the ENTRY lane. |
-| 7 | Audit with LANDING | `damping` | `dampers.bumpMode` / `.landing` / `.table` | | The Catch row reads the drop your bump already absorbs; LANDING (which opens on that drop) works back from a target drop to the ζ it needs. ⚠ MAX or far above your bump points at the springs; returning to BUMP RATIO keeps the bump in force, so reset Drop first. Absent note until LANDING is picked (it needs both ride heights). No `bng`: nothing in it is Forza-only. |
-| 8 | Brakes | `brakes` | `brakes.stock` / `.bias` | | Brake Bias: a STABLE ↔ LOOSE shift from the recommendation; STOCK for a car without race brakes. |
-| 9 | Alignment | `alignment` | `align.mode` / `.ofsCamberF` / `.ofsCamberR` / `.ofsToeF` / `.ofsToeR` / `.ofsCaster` | | AUTO's five intent sliders and MANUAL; switching carries the numbers across. Absent note under MANUAL. `bng`: BeamNG's % sliders against its live readout. |
-| 10 | Differential | `drivetrain` | `drive.diffType` / `.exit` / `.entry` | | Horizon's diff types (Sport is accel-only), then EXIT (GRIP ↔ LOOSE) and ENTRY (STABLE ↔ LOOSE); right = more rotation; DIFF in the lanes follows. One step for every game: the type sentence names Horizon, so Motorsport and BeamNG need no skip. |
-| 11 | AWD Centre Diff | `drivetrain`, `output` | `drive.powerSplit` / `.frontExit`, `out.diff.recCenter`, `out.card.center` | open | POWER SPLIT, CENTRE SPLIT recommendation and → USE, FRONT AXLE EXIT. Skipped unless the layout is AWD; on a Sport diff the absent note says to pick another Diff Type. |
-| 12 | Reading the Figures | `output` | `out.card.springs` / `.dampers` / `.suspF` / `.suspR` | close | The smaller figures beside each value, which the solver worked out (AUTO leaves out what only repeats a setting); each card's header and balance line; FIGURES in the LAYOUT panel. `bng` drops the balance line, which BeamNG's cards don't have. |
-| 13 | VISUALS | `visuals` | `vis.guide` | | The VISUALS view (a tab on a phone): its question groups, each header stating its answer; its ? GUIDE (the [VISUALS guide](#visuals-guide)) explains each question and chart. |
-| 14 | Handling Balance Bar | `balance-bar` | `bar.head` / `.main` / `.legend` | close | The three-phase headline in words; the CAR tick, SPR, ARB and ALIGN, the MID tick; tap for the rows. |
-| 15 | Entry & Exit Lanes | `balance-bar` | `bar.lanes` | close | The ENTRY / EXIT lanes INT adds, off MID, toe included; where each ends is that phase. |
-| 16 | Make It Yours | `toolbar` | `tb.layout` | | LAYOUT… under ⋯ (or ✎ on the jump bar): what shows, order, MY CONTROLS, HOLD; per level and game; points to the panel's own ? GUIDE (the [Layouts guide](#layouts-guide)). Holds ⋯ open. |
-| 17 | Garage & Sharing | `garage` | `garage.save` / `.search` / `.list` | close | CHASSIS / BUILD / CAR saves, LOAD CHASSIS / LOAD BUILD, notes and tags, and SHARE (codes, part-by-part loading, garage backup). One step where there were three. |
+| 5 | Compare & Each End | `arb` | `arb.balMode` / `.bias` | | Every selector's purpose line and COMPARE ▸; mode first, bias second; EACH END ▸ under the balance sliders. Absent note under Stiffness Mode MAN, which hides both. |
+| 6 | Ride Ref & Rear Hz | `feel` | `ride.ref` / `.hzMode` / `.targetSpeed` / `.hzMult` / `.hzMan` | | RIDE REF.; RIDE BALANCE MULTIPLIER / FLAT RIDE / INDEPENDENT / SHARED. |
+| 7 | Dampers | `damping` | `dampers.reboundZeta` / `.bumpRatio` / `.bias` | | Rebound ζ, Bump Ratio, Damping Bias and DAMP in the ENTRY lane. |
+| 8 | Audit with LANDING | `damping` | `dampers.bumpMode` / `.landing` / `.table` | | The Catch row reads the drop your bump already absorbs; LANDING (which opens on that drop) works back from a target drop to the ζ it needs. ⚠ MAX or far above your bump points at the springs; returning to BUMP RATIO keeps the bump in force, so reset Drop first. Absent note until LANDING is picked (it needs both ride heights). No `bng`: nothing in it is Forza-only. |
+| 9 | Brakes | `brakes` | `brakes.stock` / `.bias` | | Brake Bias: a STABLE ↔ LOOSE shift from the recommendation; STOCK for a car without race brakes. |
+| 10 | Alignment | `alignment` | `align.mode` / `.ofsCamberF` / `.ofsCamberR` / `.ofsToeF` / `.ofsToeR` / `.ofsCaster` | | AUTO's five intent sliders and MANUAL; switching carries the numbers across. Absent note under MANUAL. `bng`: BeamNG's % sliders against its live readout. |
+| 11 | Differential | `drivetrain` | `drive.diffType` / `.exit` / `.entry` | | Horizon's diff types (Sport is accel-only), then EXIT (GRIP ↔ LOOSE) and ENTRY (STABLE ↔ LOOSE); right = more rotation; DIFF in the lanes follows. One step for every game: the type sentence names Horizon, so Motorsport and BeamNG need no skip. |
+| 12 | AWD Centre Diff | `drivetrain`, `output` | `drive.powerSplit` / `.frontExit`, `out.diff.recCenter`, `out.card.center` | open | POWER SPLIT, CENTRE SPLIT recommendation and → USE, FRONT AXLE EXIT. Skipped unless the layout is AWD; on a Sport diff the absent note says to pick another Diff Type. |
+| 13 | Reading the Figures | `output` | `out.card.springs` / `.dampers` / `.suspF` / `.suspR` | close | The smaller figures beside each value, which the solver worked out (AUTO leaves out what only repeats a setting); each card's header and balance line; FIGURES in the LAYOUT panel. `bng` drops the balance line, which BeamNG's cards don't have. |
+| 14 | VISUALS | `visuals` | `vis.guide` | | The VISUALS view (a tab on a phone): its question groups, each header stating its answer; its ? GUIDE (the [VISUALS guide](#visuals-guide)) explains each question and chart. |
+| 15 | Handling Balance Bar | `balance-bar` | `bar.head` / `.main` / `.legend` | close | The three-phase headline in words; the CAR tick, SPR, ARB and ALIGN, the MID tick; tap for the rows. |
+| 16 | Entry & Exit Lanes | `balance-bar` | `bar.lanes` | close | The ENTRY / EXIT lanes INT adds, off MID, toe included; where each ends is that phase. |
+| 17 | Make It Yours | `toolbar` | `tb.layout` | | LAYOUT… under ⋯ (or ✎ on the jump bar): what shows, order, MY CONTROLS, HOLD; per level and game; points to the panel's own ? GUIDE (the [Layouts guide](#layouts-guide)). Holds ⋯ open. |
+| 18 | Garage & Sharing | `garage` | `garage.save` / `.search` / `.list` | close | CHASSIS / BUILD / CAR saves, LOAD CHASSIS / LOAD BUILD, notes and tags, and SHARE (codes, part-by-part loading, garage backup). One step where there were three. |
 
 ### Pro <!--@tutorial pro-->
 
@@ -559,19 +561,23 @@ TRY IT task (ticks when the check passes):
 
 > Move the Balance slider and watch the Handling Balance bar move with it.
 
-#### 9. Damping
+#### 9. Compare & Each End
+
+> Two toggles explain the choices as you make them. COMPARE ▸, under Balance Mode and Build, sets the options side by side: what each feels like and when to pick it. EACH END ▸, under each slider, says what each end does and when another control is the better tool. Both stay open until closed.
+
+#### 10. Damping
 
 > Rebound damping: how quickly the car settles after a bump or weight shift. SOFT is lighter and livelier; FIRM settles quicker and is more planted. The centre settles fastest.
 
-#### 10. Throttle
+#### 11. Throttle
 
 > How the car behaves on power out of a corner, through the differential. GRIP puts the power down cleanly; LOOSE lets the car rotate. USE ALL, under Build, sets all four sliders to the ★ marks at once.
 
-#### 11. Handling Balance Bar
+#### 12. Handling Balance Bar
 
 > This bar shows your handling tendency: + toward oversteer, − toward understeer. The grey tick is the car on its own; springs and bars carry it to the white NET tick, the headline. Tap it for the breakdown, including brakes and diff; its ? GUIDE explains each part.
 
-#### 12. Reading the Results
+#### 13. Reading the Results
 
 > The results panel holds the values to type into the game's tuning menu. The suspension cards follow your stiffness, balance and damping settings; ALIGNMENT, BRAKES and DIFFERENTIAL your layout and build type. Small figures beside a value, such as Hz and ζ (the damping ratio), show what it works out to. Amber means near the game's limit: soften your inputs slightly.
 
@@ -579,7 +585,7 @@ In BeamNG (`bng`):
 
 > The results panel holds the values to type into BeamNG's tuning menu, grouped as its menu is, in N/m and N/m/s with no click limits. The alignment sliders are %, not degrees: dial each against BeamNG's live readout. Small figures beside a value, such as Hz and ζ (the damping ratio), show what it works out to.
 
-#### 13. Saving Your Own
+#### 14. Saving Your Own
 
 > Name the setup in the box at the top of the garage, then SAVE CHASSIS (the car: weight, bias, layout), SAVE BUILD (the tune) or SAVE CAR (both). Saves list below the FACTORY presets; loading one is undoable with ↩. Reopen this guide any time with GUIDE, under ? in the header (⋯ on a phone).
 
@@ -605,15 +611,23 @@ In BeamNG (`bng`):
 
 > ARB Bias nudges that split: toward UNDERSTEER (a stiffer front bar) for a steadier car, toward OVERSTEER (a stiffer rear bar) for more rotation. VISUALS' WHICH WAY WILL IT LEAN? shows where the split leaves the balance.
 
-#### 5. Ride Ref & Rear Hz
+#### 5. Compare & Each End
+
+> Every mode selector has a line saying what the picked mode is for, and COMPARE ▸ sets its options side by side. Pick the mode first: a bias dragged to its end is often doing a mode's job. EACH END ▸ under a balance slider says what each end does, and where another mode or control is the better tool.
+
+Absent note (shown while its controls are not on screen):
+
+> Stiffness Mode MAN hides Balance Mode and ARB Bias: pick another mode to see their COMPARE ▸ and EACH END ▸.
+
+#### 6. Ride Ref & Rear Hz
 
 > RIDE REF. picks the axle the stiffness slider sets: FRONT, SHARED (the average) or REAR. RIDE BALANCE derives the other: MULTIPLIER (fixed ratio, default), FLAT RIDE (less pitch bounce at Target Speed), INDEPENDENT (set by hand; not with SHARED) or SHARED (needs RIDE REF. SHARED and BOTTOM G's).
 
-#### 6. Dampers
+#### 7. Dampers
 
 > Rebound ζ starts at 70% (Butterworth); Bump Ratio sets bump as a share of rebound; its TYPICAL bracket shows the build's range. Damping Bias toward FRONT leaves the front relatively firmer (planted entry), toward REAR the rear (easier direction changes); DAMP in the Handling Balance ENTRY lane shows it.
 
-#### 7. Audit with LANDING
+#### 8. Audit with LANDING
 
 > The table's Catch row shows the drop your bump already absorbs. To work back, pick LANDING under BUMP MODE (it opens on that drop), drag Drop to the biggest landing this car meets and read the ζ it needs. ⚠ MAX, or far above your bump, is a spring problem. Reset Drop before BUMP RATIO: it keeps the bump in force.
 
@@ -621,11 +635,11 @@ Absent note (shown while its controls are not on screen):
 
 > LANDING needs ride heights: enter Ride Height F and R in CHASSIS, then pick it under BUMP MODE to see Drop.
 
-#### 8. Brakes
+#### 9. Brakes
 
 > BRAKES holds Brake Bias, a shift of up to 10 points from the recommended brake bias. LOOSE moves it rearward for more rotation on the brakes, STABLE forward for a steadier entry; the BRAKES card shows the result. Set it by feel in the game. No race brakes fitted? Set Brakes to STOCK and the brakes drop out of the calculations.
 
-#### 9. Alignment
+#### 10. Alignment
 
 > ALIGNMENT starts from AUTO, recommended from your build and chassis. Each slider moves one value off it by feel: Camber F and R, Turn-in (front toe), Rear stability (rear toe) and Steering feel (caster). The box shows the number to type into the game. MANUAL takes exact values, such as an alignment already in the game; switching either way carries the numbers across.
 
@@ -637,11 +651,11 @@ Absent note (shown while its controls are not on screen):
 
 > The sliders show under AUTO; MANUAL shows the five values to type instead.
 
-#### 10. Differential
+#### 11. Differential
 
 > On Horizon, DIFF TYPE picks the differential fitted to the car (Race, Sport, Rally, Offroad or Drift): each locks differently at the same %, and Sport has no decel control. EXIT sets on-throttle behaviour (GRIP ↔ LOOSE), ENTRY lift-off and trail-braking rotation (STABLE ↔ LOOSE). Right means more rotation on both, and the DIFF in the Handling Balance ENTRY and EXIT lanes follows.
 
-#### 11. AWD Centre Diff
+#### 12. AWD Centre Diff
 
 > AWD adds POWER SPLIT under CENTRE (not with a Sport diff): more rear means more oversteer. The DIFFERENTIAL card's CENTRE SPLIT box recommends a value and → USE applies it; changing Build Type moves the split with the recommendation, keeping any nudge. AWD also gets a FRONT AXLE EXIT slider; toward PUSH adds exit understeer.
 
@@ -649,7 +663,7 @@ Absent note (shown while its controls are not on screen):
 
 > A Sport diff has no center control: pick another Diff Type to see POWER SPLIT and → USE.
 
-#### 12. Reading the Figures
+#### 13. Reading the Figures
 
 > Small figures beside each value show what the solver worked out from your sidebar: ζ and settle time on the dampers, dynamic camber, and on the springs Hz or bottom-out g, whichever you didn't set. One that would only repeat a setting is left out. Each card's header says how it was solved, its balance line what it does to entry and exit; FIGURES in the LAYOUT panel turns any figure on or off.
 
@@ -657,23 +671,23 @@ In BeamNG (`bng`):
 
 > Small figures beside each value show what the solver worked out from your sidebar: ζ and settle time on the dampers, and on the springs Hz or bottom-out g, whichever you didn't set. One that would only repeat a setting is left out. FIGURES in the LAYOUT panel turns any figure on or off.
 
-#### 13. VISUALS
+#### 14. VISUALS
 
 > VISUALS (in the header; a tab on a phone) asks what a tune does: which way it leans, how it rides and settles, whether it bottoms out, and in Forza whether the tyre sits flat. Each header states its answer, and the section you edit opens the questions it changes. Its ? GUIDE walks through each question and chart.
 
-#### 14. Handling Balance Bar
+#### 15. Handling Balance Bar
 
 > The Handling Balance bar at the bottom of the results reads each corner phase in words: ENTRY, MID and EXIT, each PUSH (understeer), NEUTRAL or LOOSE (oversteer), the furthest from neutral in bold. On the bar, the grey tick is the car on its own; SPR, ARB and ALIGN (camber) carry it to the white MID tick. Tap it for the figures and the rows behind each.
 
-#### 15. Entry & Exit Lanes
+#### 16. Entry & Exit Lanes
 
 > Below the bar, the ENTRY and EXIT lanes start from MID and stack what acts only at each end of a corner: brakes, damping and front toe on entry, the diff and rear toe on both. Where each lane ends is that phase's word in the headline.
 
-#### 16. Make It Yours
+#### 17. Make It Yours
 
 > LAYOUT…, under ⋯ (or ✎ after the section chips), picks what the sidebar, results and VISUALS show and in what order, pins controls to a MY CONTROLS section, and HOLDs settings so loads leave them alone. Each level and game keeps its own layout; hiding never changes the tune. The panel's ? GUIDE walks through it.
 
-#### 17. Garage & Sharing
+#### 18. Garage & Sharing
 
 > GARAGE (top right, or a tab on a phone) saves a CHASSIS, a BUILD or a whole CAR; LOAD CHASSIS and LOAD BUILD pair one car's chassis with another's tune, and ↩ undoes any load. Notes and tags are searchable under the save buttons. SHARE (under ⋯ on a phone) copies a tune as a code or link, loads one part by part, and backs up the garage.
 
