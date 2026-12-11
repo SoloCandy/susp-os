@@ -2001,6 +2001,28 @@ const balanceFromRsBal=(ch,rsBal)=>{
   const r=Math.max(1e-4,Math.min(1-1e-4,rsBal));
   return mechBalanceLLT(ch,1,r/(1-r));
 };
+// BRAKES' REC centre: front weight % plus braking weight transfer (CG height ÷ wheelbase × 50) plus
+// the build's offset, plus in PRO a chassis grip term (the grip model's natural balance, (GRIP − 0.5)
+// × 15), held to BRAKE_BIAS_MIN..MAX. Returns the bias and its terms, [label, points], so the BRAKES
+// card can name what built it, the build among them, as ALIGNMENT's "Built from" does. The build
+// offset is one of build type's AUTO bases (docs/KNOWN_ISSUES.md): kept keyed by build, named where used.
+// Floor is BRAKE_BIAS_MIN (40; 45 before the ±10 shift), not 50. The weight-transfer term is what
+// front-biases the typical recommendation, and it does that on its own — the floor exists only to
+// stop absurd outputs. At 50 it was doing far more: it silently truncated every rear-biased result
+// the formula produced, which also left three downstream behaviours unreachable. Build-type mods are
+// deliberately left as-is — they were authored while the floor masked them, and re-tuning them is a
+// calibration question with no telemetry behind it (same trap as DIFF_BIAS_SCALE). See
+// docs/HISTORY.md for the worked cases and docs/FORMULAS.md for the resulting span. Moved out of App
+// unchanged, so it can be sliced and pinned (tests-build.js).
+const BRAKE_BUILD_MOD={street:0,track:3,race:3,drift:-5,rally:0,offroad:-3,drag:-8};
+const brakeRecOf=(ch,build,tier)=>{
+  const b=build??'street';
+  const wt=ch.wheelbase>0?Math.round((ch.cgHeight/ch.wheelbase)*50):8;
+  const mod=BRAKE_BUILD_MOD[b]??0;
+  const grip=tier==='pro'?Math.round((balanceFromRsBal(ch,natRsOf(ch))-0.5)*15):0;
+  const bias=Math.round(Math.max(BRAKE_BIAS_MIN,Math.min(BRAKE_BIAS_MAX,ch.frontBias+wt+mod+grip)));
+  return{bias,why:[['weight',ch.frontBias],['transfer',wt],[b.toUpperCase(),mod]].concat(tier==='pro'?[['grip',grip]]:[])};
+};
 // The rear roll-stiffness fraction at which the grip model reads exactly neutral (0.5) for this
 // chassis — where its tyres, track widths, CG and weight split balance out. A bracketed root: since the
 // lift fix balanceFromRsBal is monotone, so the root is unique when it exists. It fails to exist
@@ -13958,17 +13980,9 @@ function App(){
   const cm=useMemo(()=>cornerMasses(ch),[ch]);
   const dispMass=kg=>massText(kg,mMass);
   const natGripBalance=balanceFromRsBal(ch,natRsOf(ch)); // grip model: roll-stiffness space
-  const _brakeWtMod=ch.wheelbase>0?Math.round((ch.cgHeight/ch.wheelbase)*50):8;
-  const _brakeBuildMod={street:0,track:3,race:3,drift:-5,rally:0,offroad:-3,drag:-8}[dr.buildType??'street']??0;
-  const _brakeGripAdj=uiMode==='pro'?Math.round((natGripBalance-0.5)*15):0;
-  // Floor is BRAKE_BIAS_MIN (40; 45 before the ±10 shift), not 50. The weight-transfer term above is what front-biases the typical
-  // recommendation, and it does that on its own — the floor exists only to stop absurd outputs.
-  // At 50 it was doing far more: it silently truncated every rear-biased result the formula
-  // produced, which also left three downstream behaviours unreachable. Build-type mods are
-  // deliberately left as-is — they were authored while the floor masked them, and re-tuning them
-  // is a calibration question with no telemetry behind it (same trap as DIFF_BIAS_SCALE).
-  // See docs/HISTORY.md for the worked cases and docs/FORMULAS.md for the resulting span.
-  const recBrakeBias=Math.round(Math.max(BRAKE_BIAS_MIN,Math.min(BRAKE_BIAS_MAX,ch.frontBias+_brakeWtMod+_brakeBuildMod+_brakeGripAdj)));
+  // BRAKES' REC centre (brakeRecOf): the recommendation and the terms that build it, for the card.
+  const brakeRec=brakeRecOf(ch,dr.buildType,uiMode);
+  const recBrakeBias=brakeRec.bias;
   // PRO can centre the bias on GRIP instead: the straight-line ideal at brakeDecel g from the grip
   // model (gripBrakeBiasOf), which leaves out the build mods and the grip-balance term — the shift
   // is where intent goes. INT keeps the recommendation whatever brakeCentre says, as BEG keeps it
