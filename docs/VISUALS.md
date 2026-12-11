@@ -570,7 +570,7 @@ INT and PRO. The maths is in [ALIGNMENT.md](ALIGNMENT.md).
 | Mark | Meaning |
 |---|---|
 | solid line | static camber + roll × gain: front gain `camberGain`, rear `camberGain × rearGainMult` (`camberGainOf`) |
-| dashed horizontal | the build's dynamic target (`computeAlignment`'s `target`: `optimalCamber`, plus `fwdReduction` on a FWD front) |
+| dashed horizontal | the dynamic camber target (`computeAlignment`'s `target`: the Camber Target, or the build's default where none is set, plus `fwdReduction` on a FWD front) |
 | dot | the camber at `tune.rollDeg`; on its dashed line when AUTO reaches its target with no camber offset |
 | `F` / `R` | direct labels at the lines' right ends, nudged apart when close |
 

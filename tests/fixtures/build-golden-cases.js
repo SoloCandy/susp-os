@@ -40,8 +40,9 @@ for (const build of BUILDS) for (const layout of LAYOUTS) for (const tier of TIE
 
 const NAMES = ['DEF_CH', 'DEF_FE', 'DEF_DR', 'resolveFeEffective', 'solveTune', 'printedTuneKey', 'springUnit',
   'computeAlignment', 'alignOut', 'alignInGame', 'alignBalanceOf', 'camberGainOf', 'alignDrOut', 'computeDiff',
-  'encodeTune', 'decodeTune', 'sanitizeTune'];
-// brakeRecOf exists from the commit that moved the REC centre out of App; before it, null.
+  'encodeTune', 'decodeTune', 'sanitizeTune', 'CODEC_FIELDS'];
+// brakeRecOf exists from the commit that moved the REC centre out of App; before it, null. The camber
+// target helpers exist from the commit that made the target a control (codec id 127); before it, null.
 const load = src => {
   const slice = (a, b) => {
     const i = src.indexOf(a), j = src.indexOf(b, i);
@@ -53,7 +54,8 @@ const load = src => {
     slice('const DEF_CH=', 'const BRAKE_BIAS_SCALE=') + '\n' +
     slice('const GAME_MODE_ENC=', 'const CODEC_FIELDS=') + '\n' +
     slice('const CODEC_FIELDS=', 'const useTwoTap=') +
-    `\nreturn{${NAMES.join(',')},brakeRecOf:typeof brakeRecOf==='function'?brakeRecOf:null};`)({ getItem: () => null });
+    `\nreturn{${NAMES.join(',')},brakeRecOf:typeof brakeRecOf==='function'?brakeRecOf:null,` +
+    `camber:typeof camberTargetOf==='function'?{camberTargetOf,camberTargetCarry,camberTargetDefOf,camberTargetClamp,CAMBER_TARGET_BY_BUILD}:null};`)({ getItem: () => null });
 };
 
 const KEYS = ['camberF', 'camberR', 'toeF', 'toeR', 'caster'];
@@ -67,7 +69,8 @@ const printOf = (M, ch, fe, dr, tier) => {
   const solved = M.solveTune(ch, feR, fe.gameMode, dr.buildType, null);
   const tune = solved.tune, feEff = solved.target == null ? feR : { ...feR, arbBalTarget: solved.target };
   const su = fe.gameMode === 'beamng' ? null : M.springUnit('lbin');
-  const auto = M.computeAlignment(ch, tune, ch.layout, dr.buildType);
+  // As App passes it: Beginner aims at the build's default whatever the stored target says.
+  const auto = M.computeAlignment(ch, tune, ch.layout, dr.buildType, tier === 'beginner' ? null : dr.alignCamberTarget);
   const al = M.alignOut(auto, dr, tier);
   const { camberGain, rearGainMult } = M.camberGainOf(ch, ch.layout);
   const bal = tier === 'beginner' ? { toeF: 0, toeR: 0, camber: 0 } : M.alignBalanceOf(al, auto.target, tune.rollDeg, camberGain, rearGainMult);
@@ -104,4 +107,4 @@ const rowOf = (p, crypto) => {
   };
 };
 
-module.exports = { CASES, load, solveCase, printCode, rowOf };
+module.exports = { CASES, load, printOf, solveCase, printCode, rowOf };

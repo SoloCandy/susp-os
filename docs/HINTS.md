@@ -3142,6 +3142,16 @@ BUMP MODE's line and COMPARE section are under the [mode guide](#mode-guide-beg-
 
 > AUTO: camber, toe and caster recommended from build type, layout, weight bias, ride Hz and roll, then moved by the sliders below. MANUAL: type exact values, e.g. an alignment already in the game. Switching carries the numbers across both ways.
 
+**Camber Target** (AUTO and MANUAL, `HINT_CAMBER_TARGET`), with the Camber ⓘ term:
+
+> Camber the tyre aims for mid-corner, at the tune's roll. AUTO sets static camber to reach it; the balance bar and VISUALS grade camber against it. The mark is the build's default; a build pick carries your nudge. A FWD front aims 0.3° less.
+
+**Build pick note** (under Build Type, INT/PRO BUILD and Beginner's WHAT IT'S FOR, while the build is
+still the one picked): what the pick moved, as `camber target {old}° → {new}°` (the target the tier
+aims at; Beginner's is always the build's default) and, on AWD in AUTO, `centre split {old} → {new}% rear`:
+
+> Build → {BUILD}: {what moved}. ↩ undoes it.
+
 **Intent sliders** (AUTO, `ALIGN_INTENT_ROWS`), each with the Alignment Intent ⓘ term:
 
 > Front camber off the AUTO value. Right adds negative camber (more mid-corner grip on the outside tyre, so more turn), left takes it away.
@@ -3193,7 +3203,7 @@ their ⓘ says.
 
 > The worse of the load that bottoms each axle from rest (MED below 2 g, HIGH below 1.5 g) and a landing into the bump stops.
 
-> The outside tyre's camber at this tune's roll against the build's target: ON TARGET within 0.25°. Amber = an alignment value at its limit.
+> The outside tyre's camber at this tune's roll against the camber target: ON TARGET within 0.25°. Amber = an alignment value at its limit.
 
 **ROLL SPLIT:**
 

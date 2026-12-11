@@ -84,7 +84,7 @@ value needs no bump (see "Extending an enum").
 | 16 | fe | arbTargetRollMan | raw number — up to 6 decimals (rarely unrounded) when seeded by a mode switch (`switchSeed`) |
 | 17 | fe | arbShareMan | raw number — up to 6 decimals (rarely unrounded) when seeded by a mode switch (`switchSeed`) |
 | 18 | ch | layout | enum (`LAYOUT_ENC/DEC`) — moved from `dr` group; see note below |
-| 19 | dr | buildType | enum (`BUILD_ENC/DEC`) |
+| 19 | dr | buildType | enum (`BUILD_ENC/DEC`) — the build the tune was made for: its bands, preset, AUTO bases, RANGE band and the camber target's default (id 127 absent) |
 | 20 | dr | diffManual | bool |
 | 21 | dr | diffBiasExit | raw number |
 | 22 | dr | diffAccel | raw number |
@@ -186,9 +186,10 @@ value needs no bump (see "Extending an enum").
 | 123 | fe | rideBottomG | raw number — BOTTOM G's target, bottom-out g from rest (`1 + rh/sag`); replaces retired 64, see Version |
 | 124 | fe | landingPct | raw number — BUMP MODE → LANDING's drop height, % of the RIDE REF. axle's ride height, caught within the travel left at rest; a target that re-solves bump ζ, see note. Whole percent from the slider, up to 5 decimals when seeded by switching into LANDING. Replaces retired 84, see Version |
 | 125 | fe | arbAutoOffset | raw number — ARB Stiffness AUTO's offset, % of the natural-roll target (−75…+50, step 1 from the slider). Up to 6 decimals when seeded by a mode switch or converted from an old AUTO code (v1–v3, see Version) |
+| 127 | dr | alignCamberTarget | raw number — ALIGNMENT's dynamic camber target, −3.5…0.0°, step 0.1; absent = the build's default (id 19), see note |
 | 126 | fe | arbWheelMan | raw number — ARB Stiffness 1-WHEEL %'s one-wheel coupling r, in % (0…50, step 0.5 from the slider): the cap rsAb ≤ 2r·rsSp on each axle. Up to 6 decimals when seeded by a mode switch. Absent from older codes, so it repairs to 10 |
 
-**Next available id: 127.**
+**Next available id: 128.**
 
 Ids 116–121 are MEASURE NAT BAL's optional **SPRING SPLITS**: up to two readings at bars 1/1
 with the springs split front/rear, each stored as its front Hz, rear Hz and the mech balance
@@ -228,6 +229,12 @@ MANUAL: `alignDrOut` translates the MANUAL values to the offsets that bring the 
 closest to them (exact within the slider ranges), and those go out. They ride their own
 ALIGNMENT part, and applying it puts the reader in AUTO (`mergeTune`). An app older than these
 ids skips them and shows plain AUTO.
+
+Id 127 is the dynamic camber target AUTO aims at and the balance bar grades against. Its default
+is null, meaning the build's own (`CAMBER_TARGET_BY_BUILD`, read from id 19), so a tune that never
+set it writes no 127 and every code from before it prints as it did: no version bump. A set target
+is an absolute angle and travels in the ALIGNMENT part. An app older than 127 skips it and prints the
+build's camber, as with 91–95. Beginner aims at the build's default whatever 127 says.
 
 Id 124 is a target, like `rideBottomG` (123): a code carries the drop the sender wanted
 caught, and bump ζ re-solves against the reader's Hz and ride heights. Because the drop is a
@@ -418,7 +425,7 @@ choice, decided after the code is read.
 | `damp` (DAMPERS) | `fe` | dampingMode, dampCharMode, dampBalMode, dampingBias, bumpBalMode, bumpDampingBias, reboundZeta, bumpRatio, bumpZeta, landingPct, settleTarget, settleBias, settleMode |
 | `arb` (ARB) | `fe` | arbBias, arbMode, arbTargetRollMan, arbShareMan, arbBasicMan, arbAutoOffset, arbWheelMan, arbBalMode, arbBalTarget, arbBalTargetMode, arbBalDelta, arbBalAbs, phaseExitG, arbManF, arbManR, arbSplitOpposite, arbNeutralEqual, springShare, springShareAuto |
 | `dr` (DRIVETRAIN) | `dr` | buildType, diffType, diffManual, diffSplitMode, diffExitTarget, diffBiasEntry, diffBiasExit, diffFrontExitBias, diffAccel, diffDecel, diffFrontAccel, diffFrontDecel, diffRearAccel, diffRearDecel, diffCenter, brakeStock, brakeBiasShift, brakeCentre, brakeDecel, brakeEntryTarget |
-| `align` (ALIGNMENT) | `dr` | alignOfsCamberF, alignOfsCamberR, alignOfsToeF, alignOfsToeR, alignOfsCaster — applying it also sets the reader's `alignManual` to false |
+| `align` (ALIGNMENT) | `dr` | alignOfsCamberF, alignOfsCamberR, alignOfsToeF, alignOfsToeR, alignOfsCaster, alignCamberTarget — applying it also sets the reader's `alignManual` to false |
 | `tier` (TIER) | `meta` | tier — **`applies:false`**: listed so the reader sees what the code records, never merged |
 | `carries` (CARRIES) | `meta` | carries — **`applies:false`**: decides which of the parts above can be ticked at all (`partCarried` / `carriedSel`), never merged or shown as a row |
 

@@ -3362,6 +3362,8 @@ const ALIGN_OFS_RANGE={camberF:2.0,camberR:2.0,toeF:0.3,toeR:0.3,caster:1.5};
 // drawn mirrored so that, as on every balance slider, the looser end is on the right: the two toe
 // rows (+ = toe-in, so toe-out is right) and Camber F (more negative front camber is more front
 // grip, so MORE is right). Camber R is not flipped: more rear camber is the understeer side.
+// ALIGNMENT's Camber Target slider (INT/PRO).
+const HINT_CAMBER_TARGET='Camber the tyre aims for mid-corner, at the tune\'s roll. AUTO sets static camber to reach it; the balance bar and VISUALS grade camber against it. The mark is the build\'s default; a build pick carries your nudge. A FWD front aims 0.3° less.';
 const ALIGN_INTENT_ROWS=[
   {k:'camberF',hid:'align.ofsCamberF',label:'Camber F',left:'LESS',right:'MORE',flip:true,
    hint:'Front camber off the AUTO value. Right adds negative camber (more mid-corner grip on the outside tyre, so more turn), left takes it away.'},
@@ -3446,30 +3448,47 @@ const camberGainOf=(ch,layout)=>({
   camberGain:Math.max(0.55,Math.min(0.85,1.05-(ch.cgHeight??0.45)*0.8)),
   rearGainMult:layout==='FWD'?0.50:layout==='AWD'?0.70:0.75,
 });
-const computeAlignment=(ch,tune,layout,buildType)=>{
+// The dynamic camber target: what AUTO's static camber aims for at the tune's roll, and what the
+// balance bar and VISUALS grade the camber against. Each build has a default; dr.alignCamberTarget
+// (INT/PRO, codec id 127) sets it, and null means the build's default, so a tune or code from before
+// the field prints as it did. RACE is TRACK on slicks, which run more camber (an estimate,
+// docs/KNOWN_ISSUES.md). Drift wants more than Track for sustained high-slip-angle grip; Drag wants
+// near-zero for a flat straight-line contact patch.
+const CAMBER_TARGET_BY_BUILD={street:-1.0,track:-1.5,race:-2.0,drift:-2.5,rally:-0.8,offroad:-0.3,drag:-0.2};
+const CAMBER_TARGET_MIN=-3.5,CAMBER_TARGET_MAX=0;
+const camberTargetDefOf=build=>CAMBER_TARGET_BY_BUILD[build??'street']??CAMBER_TARGET_BY_BUILD.track;
+const camberTargetClamp=v=>Math.max(CAMBER_TARGET_MIN,Math.min(CAMBER_TARGET_MAX,Math.round(v*10)/10));
+// The stored target, or the build's default where none is set (null, or anything not a number).
+const camberTargetOf=dr=>{
+  const v=dr?.alignCamberTarget;
+  return typeof v==='number'&&isFinite(v)?camberTargetClamp(v):camberTargetDefOf(dr?.buildType);
+};
+// A build pick carries a set target's nudge: however far it sat from the old build's default, it lands
+// that far from the new one's. An unset target stays unset and follows the build.
+const camberTargetCarry=(v,from,to)=>typeof v==='number'&&isFinite(v)
+  ?camberTargetClamp(camberTargetDefOf(to)+(v-camberTargetDefOf(from))):v;
+const computeAlignment=(ch,tune,layout,buildType,camberTarget=null)=>{
   const{fHz,rHz,rollDeg}=tune;
   const build=buildType??'street';
   const isDrift=build==='drift';
   const isStreet=build==='street';
-  const isRally=build==='rally';
   const isOffroad=build==='offroad';
   const isDrag=build==='drag';
-  const isRace=build==='race';
 
   const{camberGain,rearGainMult}=camberGainOf(ch,layout);
   const fwdReduction=layout==='FWD'?0.3:0.0;
 
-  // Drift wants more static camber than Track for sustained high-slip-angle grip; Drag wants
-  // near-zero for a flat straight-line contact patch. Both now scale with actual roll/CG like
-  // every other build instead of being frozen constants (see docs/HISTORY.md). RACE is TRACK on
-  // slicks, which run more camber (an estimate, docs/KNOWN_ISSUES.md); every other RACE table
-  // copies TRACK's.
-  const optimalCamber=isDrift?-2.5:isDrag?-0.2:isOffroad?-0.3:isRally?-0.8:isStreet?-1.0:isRace?-2.0:-1.5;
+  // The dynamic target (CAMBER_TARGET_BY_BUILD, or the tuner's): static camber = target − roll × gain,
+  // so every build scales with actual roll/CG (see docs/HISTORY.md). Every other RACE table copies
+  // TRACK's. The term is named for the build while the target sits on its default, else TARGET.
+  const camberDef=camberTargetDefOf(build);
+  const optimalCamber=typeof camberTarget==='number'&&isFinite(camberTarget)?camberTargetClamp(camberTarget):camberDef;
   const BUILD=build.toUpperCase();
+  const TARGET=Math.abs(optimalCamber-camberDef)<1e-9?BUILD:'TARGET';
   // Each value as the terms that build it, [label, degrees]: summed for the value, and listed
   // by the ALIGNMENT card's hint so a tuner can see which input moves it.
-  const why={camberF:[[BUILD,optimalCamber],['roll',-rollDeg*camberGain]].concat(fwdReduction?[['FWD',fwdReduction]]:[]),
-             camberR:[[BUILD,optimalCamber],['roll',-rollDeg*camberGain*rearGainMult]]};
+  const why={camberF:[[TARGET,optimalCamber],['roll',-rollDeg*camberGain]].concat(fwdReduction?[['FWD',fwdReduction]]:[]),
+             camberR:[[TARGET,optimalCamber],['roll',-rollDeg*camberGain*rearGainMult]]};
 
   const toeFByBuild={
     street:  layout==='FWD'?0.05:0.0,
@@ -3502,8 +3521,8 @@ const computeAlignment=(ch,tune,layout,buildType)=>{
   return{recCamberF:alignRec('camberF',raw.camberF),recCamberR:alignRec('camberR',raw.camberR),
     recToeF:alignRec('toeF',raw.toeF),recToeR:alignRec('toeR',raw.toeR),recCaster:alignRec('caster',raw.caster),
     limit,why,
-    // The build's dynamic camber target per axle, what AUTO's static camber aims for at the tune's
-    // roll; the VISUALS camber chart draws it.
+    // The dynamic camber target per axle, what AUTO's static camber aims for at the tune's roll;
+    // the VISUALS camber chart draws it.
     target:{camberF:optimalCamber+fwdReduction,camberR:optimalCamber}};
 };
 
@@ -3815,6 +3834,9 @@ const BUILD_TYPICAL={
   // AWD's FRONT AXLE Exit as drawn (right = NEUTRAL).
   diffFrontExit:{src:'E',
                 street:[-10,0],track:[-5,5],race:[-5,5],drift:[0,15],rally:[-5,10],offroad:[-10,0],drag:null},
+  // ALIGNMENT's Camber Target (degrees, stored sign; the slider draws it negated, MORE on the right).
+  camberTarget:{src:'C CAMBER_TARGET_BY_BUILD, widths E',
+                street:[-1.3,-0.7],track:[-1.8,-1.2],race:[-2.3,-1.7],drift:[-2.8,-2.2],rally:[-1.1,-0.5],offroad:[-0.6,0],drag:[-0.5,0]},
   // Exit vs MID, under SOLVE EXIT.
   diffExitTarget:{src:'E',
                 street:[-2,0],track:[-1,1],race:[-1,1],drift:[2,6],rally:[0,3],offroad:[-2,1],drag:null},
@@ -5095,6 +5117,9 @@ const DEF_DR={buildType:'street',diffType:'sport',
               alignManual:false,
               alignManCamberF:-2.3,alignManCamberR:-1.8,alignManToeF:-0.1,alignManToeR:0.1,alignManCaster:5.5,
               alignOfsCamberF:0,alignOfsCamberR:0,alignOfsToeF:0,alignOfsToeR:0,alignOfsCaster:0,
+              // The dynamic camber target (degrees), INT/PRO; null = the build's default
+              // (CAMBER_TARGET_BY_BUILD, camberTargetOf). In AUTO and MANUAL alike: MANUAL is graded on it.
+              alignCamberTarget:null,
               // Set once the MANUAL toe has been read in the corrected sign (migrateToeSign).
               alignToeV2:true};
 const BRAKE_CENTRE_DEC=['rec','grip','entry'];
@@ -5280,7 +5305,7 @@ const SECTION_VIS=[
   {key:'chassis',   label:'CHASSIS',        tiers:['intermediate','pro'], fields:['ch',null]},
   {key:'build',     label:'BUILD',          tiers:['intermediate','pro'], fields:['dr',['buildType']]},
   {key:'balance',   label:'BALANCE',        tiers:['pro'],                fields:['fe',['arbBalTarget','arbBalTargetMode','arbBalDelta','arbBalAbs','phaseExitG']]},
-  {key:'alignment', label:'ALIGNMENT',      tiers:['intermediate','pro'], fields:['dr',['alignManual','alignManCamberF','alignManCamberR','alignManToeF','alignManToeR','alignManCaster','alignOfsCamberF','alignOfsCamberR','alignOfsToeF','alignOfsToeR','alignOfsCaster']]},
+  {key:'alignment', label:'ALIGNMENT',      tiers:['intermediate','pro'], fields:['dr',['alignManual','alignManCamberF','alignManCamberR','alignManToeF','alignManToeR','alignManCaster','alignOfsCamberF','alignOfsCamberR','alignOfsToeF','alignOfsToeR','alignOfsCaster','alignCamberTarget']]},
   {key:'arb',       label:'ANTI-ROLL BARS', tiers:['intermediate','pro'], fields:['fe',['arbBias','arbMode','arbBalMode','springShare','arbTargetRollMan','arbShareMan','arbBasicMan','arbAutoOffset','arbWheelMan','arbSplitOpposite','arbNeutralEqual']]},
   {key:'ride',      label:'RIDE',           tiers:['intermediate','pro'], fields:['fe',['rideStiffness','targetSpeed','rearHzMode','rearHzMan','rearHzMult','rideRef','rideStiffMode','rideBottomG']]},
   {key:'dampers',   label:'DAMPERS',        tiers:['intermediate','pro'], fields:['fe',['dampingMode','dampingBias','reboundZeta','bumpRatio','bumpZeta','landingPct','dampCharMode','dampBalMode','bumpBalMode','bumpDampingBias','settleTarget']]},
@@ -5346,6 +5371,7 @@ const HIDE_ITEMS=[
   {id:'balance.gap',             sec:'balance', label:'Grip Gap'},
   // ALIGNMENT (INT+). The sliders count under AUTO, the MANUAL fields and the mode under MANUAL.
   {id:'align.mode',              sec:'alignment', label:'Alignment Mode', fields:['dr',['alignManual']], live:st=>!!st.dr.alignManual},
+  {id:'align.camberTarget',      sec:'alignment', label:'Camber Target', fields:['dr',['alignCamberTarget']]},
   {id:'align.ofsCamberF',        sec:'alignment', label:'Camber F (AUTO offset)', fields:['dr',['alignOfsCamberF']], live:st=>!st.dr.alignManual},
   {id:'align.ofsCamberR',        sec:'alignment', label:'Camber R (AUTO offset)', fields:['dr',['alignOfsCamberR']], live:st=>!st.dr.alignManual},
   {id:'align.ofsToeF',           sec:'alignment', label:'Toe F (AUTO offset)', fields:['dr',['alignOfsToeF']],    live:st=>!st.dr.alignManual},
@@ -7972,7 +7998,7 @@ const VisRollSplit=({mechBal,natBal,target,rsSpF,rsAbF,rsSpR,rsAbR,rollDeg,rollC
 };
 
 // ALIGNMENT group. Camber vs roll: the outside tyre's camber as the body rolls, static + roll ×
-// gain (camberGainOf), per axle. Dashed = the build's dynamic target, dot = the tune's roll; a dot
+// gain (camberGainOf), per axle. Dashed = the dynamic camber target, dot = the tune's roll; a dot
 // on its dashed line is AUTO hitting its target. Front blue, rear orange, as everywhere.
 const VisCamberRoll=({camberF,camberR,targetF,targetR,rollDeg,gainF,gainR})=>{
   const W=VIS_W,H=92,padL=30,padR=22,padT=6,padB=16;
@@ -11251,6 +11277,10 @@ const CODEC_FIELDS=[
   {id:93,group:'dr',key:'alignOfsToeF'},
   {id:94,group:'dr',key:'alignOfsToeR'},
   {id:95,group:'dr',key:'alignOfsCaster'},
+  // 127: the dynamic camber target (degrees). Absent (its default is null, so an unset target is never
+  // written) means the build's default, read from id 19: a code from before 127 prints as it did, and
+  // an older app ignores it and prints the build's camber, as with 91–95.
+  {id:127,group:'dr',key:'alignCamberTarget'},
   // 96/97: POWER SPLIT's SOLVE EXIT (PRO, AWD), mode and its EXIT-vs-MID target in grip %.
   {id:96,group:'dr',key:'diffSplitMode',enc:{set:0,exit:1},dec:['set','exit']},
   {id:97,group:'dr',key:'diffExitTarget'},
@@ -11459,7 +11489,7 @@ const SHARE_PARTS=[
   // Its own part, though in dr: tuners trade an alignment on its own, and it shares no field or
   // migration with the diff or brakes. Applying it also puts the reader in AUTO (mergeTune).
   {id:'align',group:'dr',label:'ALIGNMENT',sub:'Camber · toe · caster, as offsets from AUTO',
-   keys:['alignOfsCamberF','alignOfsCamberR','alignOfsToeF','alignOfsToeR','alignOfsCaster']},
+   keys:['alignOfsCamberF','alignOfsCamberR','alignOfsToeF','alignOfsToeR','alignOfsCaster','alignCamberTarget']},
   {id:'tier',group:'meta',label:'TIER',sub:'Recorded, never applied',applies:false,keys:['tier']},
   // Not a choice for the reader either: it decides which of the parts above can be ticked at
   // all (carriedSel), so it is never merged and never shown as a row of its own.
@@ -11723,6 +11753,8 @@ const sanitizeTune=({ch,fe,dr})=>{
       alignOfsToeF:    cl(dr?.alignOfsToeF,    -ALIGN_OFS_RANGE.toeF,    ALIGN_OFS_RANGE.toeF,    DEF_DR.alignOfsToeF),
       alignOfsToeR:    cl(dr?.alignOfsToeR,    -ALIGN_OFS_RANGE.toeR,    ALIGN_OFS_RANGE.toeR,    DEF_DR.alignOfsToeR),
       alignOfsCaster:  cl(dr?.alignOfsCaster,  -ALIGN_OFS_RANGE.caster,  ALIGN_OFS_RANGE.caster,  DEF_DR.alignOfsCaster),
+      // null (the build's default) stays null; a number is held to CAMBER_TARGET_MIN..MAX at 0.1°.
+      alignCamberTarget: n(dr?.alignCamberTarget,null)==null?null:camberTargetClamp(dr.alignCamberTarget),
     },
   };
 };
@@ -12239,7 +12271,7 @@ const TUTORIALS={
      glossary:['landing']},
     {title:'Is the Tyre Flat?',
      focus:['visuals'],visQ:'visTyre',spot:['visuals.q.tyre'],need:['forza'],
-     body:'Whether the outside tyre sits flat as the body rolls. The answer reads ON TARGET when both axles\' camber at the tune\'s roll is within 0.25° of the build\'s target, else the worse axle and how far off; it goes amber when a value is held at its limit. ALIGNMENT sets it.',
+     body:'Whether the outside tyre sits flat as the body rolls. The answer reads ON TARGET when both axles\' camber at the tune\'s roll is within 0.25° of the camber target, else the worse axle and how far off; it goes amber when a value is held at its limit. ALIGNMENT sets it.',
      glossary:['vis-tyre']},
     {title:'Camber & Ranges',
      focus:['visuals'],visQ:'visTyre',spot:['visuals.q.tyre.camber','visuals.q.tyre.strips'],need:['forza'],
@@ -12328,7 +12360,7 @@ const tutResumeStep=(mode,p)=>{
 const GLOSSARY=[
   {group:'Geometry & Weight',terms:[
     {id:'layout',term:'Layout (FWD / RWD / AWD)',tier:'beginner',def:"Which wheels the engine drives: FWD the fronts, RWD the rears, AWD all four. The recommendations follow each layout's needs: FWD protects front grip, RWD rear traction, and AWD sits between. Layout sets how the differential is calculated and shifts the alignment targets. FWD and RWD have one differential, shown as Accel Lock and Decel Lock. AWD has front, rear and centre differentials, so the DIFFERENTIAL card lists both axles and a Centre Split.\n\nThe BEG panel warns when Front Weight Bias is unusual for the layout. Typical is 55–70% on FWD, 38–55% on RWD and 45–58% on AWD.\n\n[INT] AWD unlocks FRONT AXLE EXIT and CENTER POWER SPLIT in DRIVETRAIN. On FWD, more front accel lock means more push, so the EXIT slider works in reverse there: right means more rotation on every layout.\n\n[PRO] Layout also picks the Balance Guide's RANGE band and, in the phase readout, which axle carries the drive on EXIT.",see:['build-type','front-weight-bias','accel-lock','power-split']},
-    {id:'build-type',term:'Build Type',tier:'beginner',def:"The car's intended use: STREET (the default), TRACK (a road car on a circuit), RACE (a race car on slicks and aero), DRIFT, RALLY, OFFROAD or DRAG. It shifts the alignment targets, the differential's automatic locks on every layout, the AWD centre split, and the brake balance recommendation. For brakes it adds front bias: TRACK and RACE +3, DRIFT −5, OFFROAD −3, DRAG −8, and 0 points for STREET and RALLY. It also picks which FACTORY preset gets the ★ FOR YOUR BUILD mark.\n\n[INT] The DIFFERENTIAL card's RECOMMENDED diff type comes from it: Street suggests Sport, Track, Race and Drag suggest Race, and the others suggest the type of the same name. On AWD it is also the starting point for the recommended CENTRE SPLIT.\n\n[PRO] It picks the Balance Guide's recommended RANGE band, which RANGE target mode aims at, so under RANGE with a target solve (MECH, CO-SOLVE, RIDE BALANCE MECH) it moves the springs and bars too.\n\nEvery card it moves names it: ALIGNMENT's and DIFFERENTIAL's headers (AUTO · TRACK) and BRAKES' REC (REC · TRACK), with the terms each value is built from in the card's ⓘ.",see:['layout','diff-type','brake-balance','target-range']},
+    {id:'build-type',term:'Build Type',tier:'beginner',def:"The car's intended use: STREET (the default), TRACK (a road car on a circuit), RACE (a race car on slicks and aero), DRIFT, RALLY, OFFROAD or DRAG. It shifts the alignment targets, the differential's automatic locks on every layout, the AWD centre split, and the brake balance recommendation. For brakes it adds front bias: TRACK and RACE +3, DRIFT −5, OFFROAD −3, DRAG −8, and 0 points for STREET and RALLY. It also picks which FACTORY preset gets the ★ FOR YOUR BUILD mark.\n\n[INT] The DIFFERENTIAL card's RECOMMENDED diff type comes from it: Street suggests Sport, Track, Race and Drag suggest Race, and the others suggest the type of the same name. On AWD it is also the starting point for the recommended CENTRE SPLIT. ALIGNMENT's Camber Target starts at the build's default; a pick carries your nudge off it, and the centre split's.\n\n[PRO] It picks the Balance Guide's recommended RANGE band, which RANGE target mode aims at, so under RANGE with a target solve (MECH, CO-SOLVE, RIDE BALANCE MECH) it moves the springs and bars too.\n\nEvery card it moves names it: ALIGNMENT's and DIFFERENTIAL's headers (AUTO · TRACK) and BRAKES' REC (REC · TRACK), with the terms each value is built from in the card's ⓘ.",see:['layout','diff-type','brake-balance','target-range']},
     {id:'weight',term:'Weight',tier:'beginner',def:"Total vehicle weight. Take it from the car's stat page or car selection screen, not the tuning menu. The box takes 100–18000 lb (45–8165 kg); the default is 3200 lb. Weight sets each corner's mass, so it directly scales spring rates, damper forces and ARB stiffness. Ride frequency in Hz stays put, because spring rate scales with corner mass times Hz squared.\n\nThe BEG panel warns outside 1600–6500 lb (725–2950 kg), the typical Forza range, in every game. Treat that as a prompt to recheck the stat screen, not as a limit.\n\nIn BEG and INT, changing Weight also rescales wheelbase and track widths from the default car. CG Height is not rescaled: it is typed (MANUAL) or estimated from ride height.\n\n[PRO] PRO keeps the wheelbase, track widths and CG you enter. Dropping to INT or BEG rescales them from Weight again.",see:['front-weight-bias','corner-mass','spring-rate','cg-height']},
     {id:'front-weight-bias',term:'Front Weight Bias',tier:'beginner',def:"The share of total weight on the front axle, 30–70% in 1% steps; the default is 52%. Take it from the car selection screen, not the tuning menu. 50% is an even split, and most front-engined cars sit at 52–58%. The BEG panel flags a value outside the usual range for the layout: 55–70% on FWD, 38–55% on RWD and 45–58% on AWD.\n\nIt splits the weight into front and rear corner masses. Those set each axle's spring and damper rates and the car's natural balance. It is the base of the brake balance recommendation and, in BEG, of the ARB split. More rear weight also raises the automatic decel lock.\n\n[INT] WEIGHT balance mode splits the ARBs from it. On AWD the recommended CENTRE SPLIT moves about 3% rearward for every 10% of extra rear weight.",see:['weight','corner-mass','layout','bal-weight']},
     {id:'cg-source',term:'CG Height Source',tier:'intermediate',def:"Chooses where CG height comes from. RIDE HEIGHT, the default, estimates it from the front and rear ride heights, plus tyre radius. MANUAL takes a CG Height you type in, or one the BeamNG helper measured. It chooses only CG: ride heights count either way.\n\nRIDE HEIGHT needs both ride heights entered, and is greyed until they are. Entering them turns the estimate on only while CG Height is untouched; a CG you typed or loaded from a code stays, and the source shows MANUAL.\n\nThe estimate is the average tyre radius plus the two ride heights weighted by Front Weight Bias. It is held inside 200–1500 mm. It is a rough heuristic, because real CG also depends on engine position, body height and mass distribution, which the app has no inputs for. It still beats a guess. It needs valid tyre sizes, entered just above it.\n\n[PRO] The FIT? badge flags CG when the raw estimate falls outside 200–1500 mm. Past that point, ride-height edits stop moving CG.",see:['cg-height','ride-height','tyre-size','sag-vs-load']},
@@ -12463,7 +12495,7 @@ const GLOSSARY=[
     {id:'vis-grip',term:'Where Is the Grip Going?',tier:'pro',def:"A PRO VISUALS question: which axle runs out of grip first in the phase you pick (MID, ENTRY or EXIT), and how much grip the other has spare, read from GRIP USE. FRONT FIRST means understeer at the limit, REAR FIRST oversteer; EVEN when the axle with grip to spare has under 2% of it. The answer turns amber when an inner wheel lifts.\n\nLOAD TRANSFER, above GRIP USE, shows the wheel loads behind it at 1 g cornering.",see:['grip-use','load-transfer','phase-verdict']},
     {id:'vis-ride',term:'How Does It Ride and Settle?',tier:'intermediate',def:"The VISUALS question about ride and damping. Its header gives the slower axle's settle time after one bump, measured off the DYNAMICS RIDE trace (SETTLES 0.71 S, or >4.00 S when it runs past the chart). It turns amber, adding BUMP > REB, when an axle's bump ζ is above its rebound.\n\nRIDE Hz puts front and rear on one SOFT to RACE scale (0.8–5.5 Hz), R/F × in the header, amber when the derived axle hit a limit. REBOUND ζ and BUMP ζ share one 10–200% scale. REBOUND ζ is zoned BOUNCY below 40, SOFT to 70, FIRM to 100, OVERDAMPED beyond. BUMP ζ uses bump's own bands (COMFORT, ROAD, SPORT, FIRM, named beside each value) and rings each axle's rebound, so bump below rebound reads across; its header gives bump as a % of rebound, and the dot and header turn amber if bump exceeds rebound.\n\nThe hollow rings on RIDE Hz answer the balance question, WHICH WAY WILL IT LEAN?: grey marks where the derived axle (the one Ride Reference does not fix) would sit for springs alone to carry natural balance, green the same for the Balance Target once one is set. DYNAMICS, below, draws the settling itself.",see:['dynamics-chart','hz','zeta','settle-time']},
     {id:'vis-bottom',term:'Will It Bottom Out?',tier:'intermediate',def:"The VISUALS question about travel. Its header takes the worse of two checks. SAG vs LOAD rates the load that bottoms each axle from rest: LOW from 2.0 g, MED below 2.0 g, HIGH below 1.5 g, BOTTOMS at 1 g or less. LANDING drops the car and reads LANDING INTO STOPS when an axle's peak passes the bump stops. It names the worse axle, front on a tie; BOTTOMS, LANDING and HIGH turn it amber.\n\nBoth charts need the ride heights, so until both are entered in CHASSIS the group reads NEEDS RIDE HEIGHT and says where to enter them.",see:['sag-vs-load','landing','bottoming','ride-height']},
-    {id:'vis-tyre',term:'Is the Tyre Flat on the Road?',tier:'intermediate',def:"The VISUALS question about camber, in Forza modes. Its header compares the outside tyre's dynamic camber, the static camber plus each axle's gain at this tune's body roll, with the build's target: ON TARGET within 0.25° on both axles, otherwise the axle furthest off (F 0.6° OFF). It turns amber when an alignment value sits at its limit.\n\nCAMBER vs ROLL draws that camber against roll; RANGES puts each alignment value on its range beside AUTO's.",see:['camber','align-mode','build-type']},
+    {id:'vis-tyre',term:'Is the Tyre Flat on the Road?',tier:'intermediate',def:"The VISUALS question about camber, in Forza modes. Its header compares the outside tyre's dynamic camber, the static camber plus each axle's gain at this tune's body roll, with the camber target (ALIGNMENT's Camber Target, or the build's default): ON TARGET within 0.25° on both axles, otherwise the axle furthest off (F 0.6° OFF). It turns amber when an alignment value sits at its limit.\n\nCAMBER vs ROLL draws that camber against roll; RANGES puts each alignment value on its range beside AUTO's.",see:['camber','align-mode','build-type']},
     {id:'dynamics-chart',term:'DYNAMICS Chart',tier:'intermediate',def:"A chart in VISUALS' HOW DOES IT RIDE AND SETTLE? of each axle's damped step response: the trace starts displaced, as after one bump or corner, and settles to ride height (front blue, rear orange). The shaded strip is ±10% of that initial displacement. The dashed line is settle time, the last moment the trace leaves the strip, measured off the drawn curve, so it reflects the bump/rebound split, not just rebound ζ. The ring is the first ride-height crossing, a rise-speed marker. Both read out below, with CYCLE 2 under them in RIDE: how much of the bump each axle has left after one full cycle (see Cycle Residual).\n\nTwo correct results look wrong: past roughly 60% ζ the dashed line can land before the ring, because the trace enters the strip on the way down and stays; and it falls in steps as rebound ζ rises, each step one overshoot peak dropping inside the strip. The quickest settle is not at critical damping.\n\nThe DAMPERS rows quote a quick estimate from rebound ζ and Hz alone, blind to bump damping: long below about 79% ζ, short above (about 40% at 100%). SETTLE TIME mode back-solves against it, so the two differ on purpose. RIDE / ROLL switches to roll response: the ARB adds stiffness without damping, so roll ζ = ζ × √(spring share) and roll Hz = Hz ÷ √(spring share); a comparison that ignores roll centres and chassis coupling.\n\nLANDING, its own chart under WILL IT BOTTOM OUT?, drops the car a set height, so each axle's first stroke is bump: inside BUMP MODE → LANDING, its Drop; outside it, the drop your bump already catches on the RIDE REF. axle, which is what LANDING would open on, so the chart reads the same in every BUMP MODE. Height is compression from rest in your length unit, one scale for both axles, and each axle has its own dashed bump-stop line at its travel (ride height less the top 12%): a ring past its line means that axle's bump lets the drop into the stops at this Hz and ride height. The peak is the LANDING solve's own figure, not an estimate. Inside BUMP MODE → LANDING the ride-reference axle peaks on the line by design. It needs both ride heights entered in CHASSIS.",see:['settle-time','zeta','rebound-mode','bump','landing','cycle-residual']},
     {id:'cycle-residual',term:'Cycle Residual',tier:'intermediate',def:"Cycle residual is how much of a bump is still there after one full cycle, as a % of where it started. The DYNAMICS chart prints it per axle under its RIDE trace as CYCLE 2, the height the trace starts its second cycle at.\n\nEach half-cycle runs from one peak to the next on a single stroke and keeps a fixed share of its height: e^(−πζ/√(1−ζ²)), with ζ as a fraction. The trace starts displaced, so the first half is rebound and the second bump, and the residual is the two shares multiplied. 70% rebound keeps 4.6% and 39% bump keeps 26%, so the default leaves 1.2%. Hz sets how long a cycle takes, not how much it keeps.\n\nBecause the shares multiply, rebound plus bump does not set the decay. At the same total of 100, a 50/50 split leaves 2.7% after one cycle, 70/30 leaves 1.7% and 80/20 0.8%: moving damping to the firmer stroke cuts its share by more than the softer stroke's grows, so an uneven split settles faster than an even one with the same sum. That is also why the damper table's bump/rebound mean is only a rough overall figure.\n\nNO RETURN means a stroke is at or past critical damping (100%): it creeps back without turning round, so there is no second cycle to measure. The figure is exact for the model; the drawn trace's coarse time steps read that peak low, by more at higher Hz and ζ. The model is linear and leaves out the tyre, the bump stops and the other axle.",see:['dynamics-chart','bump-zeta','rebound','damper-table']},
     {id:'sag-vs-load',term:'SAG vs LOAD',tier:'intermediate',def:"A chart in VISUALS' WILL IT BOTTOM OUT? of suspension compression from rest against load, per axle, shown once both ride heights are entered. Ride height is the car at rest, so the solid line starts at 0 at 1 g (the ring) and climbs one static sag per extra g (compression scales linearly with vertical wheel load; mass cancels out of the spring/frequency relation). The dashed line is your ride height: where the solid line reaches it (filled dot, bottoms ≈ g) is the vertical load that bottoms that axle, 1 + ride height ÷ static sag.\n\nThe faint short-dashed line is the outside wheel's compression as the body rolls in a corner, from 0 at 0 g lateral (the tune's roll per g, times half the track); its hollow ring gives the lateral g that bottoms that wheel from roll alone. The F and R tags in the header rate the bottom-out g: HIGH below 1.5 g, MED below 2.0 g, LOW from 2.0 g, BOTTOMED at 1 g or less (already on the stops at rest).\n\nThe shaded top 12% of travel is a reminder that real springs stiffen near the bump stop, so near the top this linear line reads softer than the real spring. It does not combine cornering with braking or bump load, and treats the axles independently.",see:['sag','bottoming','load-transfer','ride-ref']},
@@ -12603,7 +12635,7 @@ const GLOSSARY_SUM={
   'vis-grip':"VISUALS question (PRO): which axle runs out of grip first in a phase, and the other's spare.",
   'vis-ride':"VISUALS question: the slower axle's settle time, with ride Hz and damping on shared tracks.",
   'vis-bottom':"VISUALS question: whether sag or a landing uses up the travel to the bump stops.",
-  'vis-tyre':"VISUALS question: whether the outside tyre's camber at this roll meets the build's target.",
+  'vis-tyre':"VISUALS question: whether the outside tyre's camber at this roll meets the camber target.",
   'dynamics-chart':"VISUALS chart of each axle settling after a bump, with settle time marked; LANDING drops it.",
   'cycle-residual':"What one full cycle leaves of a bump, per axle: the rebound and bump strokes' shares multiplied, so the split matters.",
   'sag-vs-load':"VISUALS chart of suspension compression against load, per axle, against the travel available.",
@@ -14184,7 +14216,10 @@ function App(){
     bottomGPrevRef.current=r.prev;
     if(r.patch)setFeRaw(p=>({...p,...r.patch}));
   },[ch.rideHeightF,ch.rideHeightR,uiMode,fe.rideStiffMode,fe.rideBottomG,fe.rideStiffness,physics.rideRef,tune.fHz,tune.rHz]); // eslint-disable-line
-  const autoAlign=useMemo(()=>computeAlignment(ch,tune,ch.layout,dr.buildType),[ch,tune,ch.layout,dr.buildType]);
+  // Beginner aims at the build's default camber target: like the alignment offsets, a hand-set target
+  // is kept there, not applied.
+  const camberTargetIn=uiMode==='beginner'?null:dr.alignCamberTarget;
+  const autoAlign=useMemo(()=>computeAlignment(ch,tune,ch.layout,dr.buildType,camberTargetIn),[ch,tune,ch.layout,dr.buildType,camberTargetIn]);
   // AUTO plus the intent offsets, or MANUAL (INT+); pure AUTO at BEG. See alignOut.
   const align=useMemo(()=>alignOut(autoAlign,dr,uiMode),[autoAlign,dr,uiMode]);
   const alignMode=align.manual?'manual':'auto';
@@ -15109,14 +15144,44 @@ function App(){
   // Build Type carries an AUTO centre split with the recommendation: however far POWER SPLIT sat
   // from the old build's REC, it lands that far from the new one's, so AUTO starts from the
   // recommended split and the slider stays a nudge off it. MANUAL's typed split is left alone.
-  const setBuildType=b=>setDr(p=>{
-    if(p.diffManual||b===p.buildType)return{...p,buildType:b};
+  // A set camber target carries its nudge the same way (camberTargetCarry), in AUTO and MANUAL
+  // alignment alike; an unset one follows the build. Nothing else the build steers is written:
+  // the offsets, MANUAL values, diff intents and locks, diff type, brakes, fe and ch stay as they are.
+  const buildPickOf=(p,b)=>{
+    if(b===p.buildType)return{...p,buildType:b};
+    const q={...p,buildType:b,alignCamberTarget:camberTargetCarry(p.alignCamberTarget,p.buildType,b)};
+    if(p.diffManual)return q;
     // From the stored split, not awdCenterOf: on SPORT that is the fixed stand-in.
     const cur=Math.max(AWD_CENTER_MIN,Math.min(AWD_CENTER_MAX,Math.round(p.diffCenter??65)));
     const nudge=cur-recommendedCenterOf(ch,p.buildType).center;
     const to=recommendedCenterOf(ch,b).center+nudge;
-    return{...p,buildType:b,diffCenter:Math.max(AWD_CENTER_MIN,Math.min(AWD_CENTER_MAX,to))};
-  });
+    return{...q,diffCenter:Math.max(AWD_CENTER_MIN,Math.min(AWD_CENTER_MAX,to))};
+  };
+  // What a pick moved, for the note under Build Type: the camber target the tier aims at (Beginner's
+  // is always the build's default) and, on AWD in AUTO, the centre split. Session state.
+  const[buildPickNote,setBuildPickNote]=useState(null);
+  const setBuildType=b=>{
+    if(b===dr.buildType)return;
+    const q=buildPickOf(dr,b);
+    const tOf=d=>uiMode==='beginner'?camberTargetDefOf(d.buildType):camberTargetOf(d);
+    const t0=tOf(dr),t1=tOf(q);
+    const split=ch.layout==='AWD'&&!dr.diffManual&&Math.round(dr.diffCenter??65)!==Math.round(q.diffCenter??65)
+      ?[Math.round(dr.diffCenter??65),Math.round(q.diffCenter??65)]:null;
+    setBuildPickNote(Math.abs(t0-t1)>1e-9||split?{build:b,camber:Math.abs(t0-t1)>1e-9?[t0,t1]:null,split}:null);
+    setDr(p=>buildPickOf(p,b));
+  };
+  // Shown while the build is still the one picked: an undo, or any other build change, hides it.
+  const buildPickMoved=buildPickNote&&[
+    buildPickNote.camber&&`camber target ${buildPickNote.camber[0].toFixed(1)}° → ${buildPickNote.camber[1].toFixed(1)}°`,
+    buildPickNote.split&&`centre split ${buildPickNote.split[0]} → ${buildPickNote.split[1]}% rear`,
+  ].filter(Boolean).join(', ');
+  const buildPickNoteEl=buildPickNote&&buildPickNote.build===dr.buildType&&(
+    <div data-build-note style={{display:'flex',gap:6,alignItems:'baseline',fontSize:10,color:T_MUTED,lineHeight:1.5,
+        padding:'5px 8px',border:'1px solid #1e293b',borderRadius:2,margin:'2px 0 8px'}}>
+      <span style={{flex:1}}>Build → {buildLabelOf(buildPickNote.build)}: {buildPickMoved}. ↩ undoes it.</span>
+      <button type="button" aria-label="Dismiss" onClick={()=>setBuildPickNote(null)}
+        style={{background:'none',border:'none',color:T_FAINT,cursor:'pointer',padding:0,fontSize:11}}>✕</button>
+    </div>);
 
   const loadPreset=i=>{
     const s=PRESET_SAVES[i];if(!s)return;
@@ -15134,7 +15199,10 @@ function App(){
     const presetDr={...s.dr,diffBiasExit:ch.layout==='FWD'?-exitV||0:exitV};
     commit(`load ${s.name??'preset'}`,()=>{
       setFe(adjustedFe);
-      setDr(p=>({...DEF_DR,...alignFieldsOf(p),...presetDr})); // a preset carries no alignment: keep the live one
+      // A preset carries no alignment: keep the live one. A set camber target carries its nudge to the
+      // preset's build, as a Build Type pick does.
+      setDr(p=>({...DEF_DR,...alignFieldsOf(p),...presetDr,
+        alignCamberTarget:camberTargetCarry(p.alignCamberTarget,p.buildType,presetDr.buildType)}));
       dnaUnlink();
     });
   };
@@ -15794,7 +15862,7 @@ function App(){
               {!physMode&&<Hide id="visuals.q.tyre">{(()=>{
                 const{camberGain,rearGainMult}=camberGainOf(ch,ch.layout);
                 return(<div style={{display:'flow-root'}}>
-                  <VisQHeader title="IS THE TYRE FLAT ON THE ROAD?" answer={visAns.tyre} hint="The outside tyre's camber at this tune's roll against the build's target: ON TARGET within 0.25°. Amber = an alignment value at its limit." hintTerm="vis-tyre" open={open.visTyre}
+                  <VisQHeader title="IS THE TYRE FLAT ON THE ROAD?" answer={visAns.tyre} hint="The outside tyre's camber at this tune's roll against the camber target: ON TARGET within 0.25°. Amber = an alignment value at its limit." hintTerm="vis-tyre" open={open.visTyre}
                     onToggle={visTog('visTyre')} pin={visPin('visTyre')}/>
                   {open.visTyre&&<div style={{background:'#0a0f1a',border:'1px solid #1e293b',borderRadius:2,padding:'6px 8px',marginBottom:4,display:'flex',flexDirection:'column',gap:8}}>
                     <VisPart id="visuals.q.tyre.camber"><VisCamberRoll camberF={align.recCamberF} camberR={align.recCamberR}
@@ -16553,6 +16621,7 @@ function App(){
                 <Toggle label="Build" value={build} onChange={setBuildType} guide="build.type"
                   options={[{value:'street',label:'STREET'},{value:'track',label:'TRACK'},{value:'race',label:'RACE'},{value:'drift',label:'DRIFT'},{value:'rally',label:'RALLY'},{value:'offroad',label:'OFFROAD'},{value:'drag',label:'DRAG'}]}
                   hint={HINT_BUILD_TYPE} hintTerm="build-type"/>
+                {buildPickNoteEl}
                 {bp&&<div style={{display:'flex',alignItems:'center',gap:8,margin:'-2px 0 6px'}}>
                   <span style={{flex:1,fontSize:10,color:T_MUTED,lineHeight:1.5}}>
                     The ★ marks below are the {bp.name} preset. Picking a build moves the results' alignment, diff locks{ch.layout==='AWD'?', centre split':''} and brake balance, not these sliders.</span>
@@ -16974,6 +17043,7 @@ function App(){
             <Hide id="build.type"><Toggle label="Build Type" value={dr.buildType??'street'} onChange={setBuildType}
               options={[{value:'street',label:'STREET'},{value:'track',label:'TRACK'},{value:'race',label:'RACE'},{value:'drift',label:'DRIFT'},{value:'rally',label:'RALLY'},{value:'offroad',label:'OFFROAD'},{value:'drag',label:'DRAG'}]}
               hint={HINT_BUILD_TYPE} hintTerm="build-type"/></Hide>
+            {buildPickNoteEl}
           </Sec></div>
           </>,
           balance:<>
@@ -17335,6 +17405,24 @@ function App(){
               <button data-opt="manual" className={`tog${alignMode==='manual'?' on':''}`}
                 onClick={()=>setAlignManual(true)}>MANUAL</button>
             </OptionSeg></Hide>
+            {(()=>{
+              // The dynamic camber target, in AUTO and MANUAL alike: AUTO aims its static camber at it,
+              // and the balance bar and VISUALS grade either mode's camber against it. Drawn negated,
+              // like Camber F, so MORE camber is on the right. The build's default is the ref mark.
+              // The box is the target (the rear's); on FWD the readout adds the front's, 0.3° less.
+              const t=camberTargetOf(dr),def=camberTargetDefOf(dr.buildType);
+              const setT=v=>setDr(p=>({...p,alignCamberTarget:camberTargetClamp(v)}));
+              const fwd=ch.layout==='FWD';
+              return(<Hide id="align.camberTarget"><div style={{marginBottom:8}}>
+                <FeelSlider label="Camber Target" value={-(t)} onChange={v=>setT(-v)} min={0} max={3.5} step={0.1}
+                  leftLabel="LESS" rightLabel="MORE"
+                  readout={fwd?`F ${(t+0.3).toFixed(1)}°`:null}
+                  refs={[{value:-def,label:buildLabelOf(dr.buildType)}]}
+                  typical={typicalBand('camberTarget',{neg:true})}
+                  box={{value:t,unit:'°',dp:1,min:CAMBER_TARGET_MIN,max:CAMBER_TARGET_MAX,onCommit:setT}}
+                  hint={HINT_CAMBER_TARGET} hintTerm="camber"/>
+              </div></Hide>);
+            })()}
             {alignMode!=='manual'&&ALIGN_INTENT_ROWS.map(({k,hid,label,left,right,hint,flip})=>{
               // The slider moves the offset; the box shows the value it gives, the number to type
               // into the game, and typing there sets the offset back from it.
@@ -18626,7 +18714,7 @@ function App(){
           {/* 1 — ALIGNMENT */}
           <Card hid="out.card.align" title="ALIGNMENT" headerRight={alignView.head}
             hint={(()=>{
-              const _camberStr={street:'-1.0°',track:'-1.5°',race:'-2.0°',drift:'-2.5°',rally:'-0.8°',offroad:'-0.3°',drag:'-0.2°'}[dr.buildType??'street']??'-1.0°';
+              const _camberStr=`${autoAlign.target.camberR.toFixed(1)}°`;
               const _prefix=alignMode==='manual'?'Manual values.':'Recommended starting point.';
               const _base=ch.layout==='FWD'
                 ?`${_prefix} Camber targets ${_camberStr} dynamic. FWD front camber reduced for traction. Leans to toe-in for stability. dyn = camber at the car's roll.`
@@ -18843,7 +18931,7 @@ function App(){
             // Spring Height changes afterward (ride height affects the camber curve). Live
             // tuning-screen readout confirmed real-time as of BeamNG 0.39.
             const alignPrefix=(()=>{
-              const _camberStr={street:'-1.0°',track:'-1.5°',race:'-2.0°',drift:'-2.5°',rally:'-0.8°',offroad:'-0.3°',drag:'-0.2°'}[dr.buildType??'street']??'-1.0°';
+              const _camberStr=`${autoAlign.target.camberR.toFixed(1)}°`;
               const _prefix=alignMode==='manual'?'Manual values.':'Recommended starting point.';
               return ch.layout==='FWD'
                 ?`${_prefix} Camber targets ${_camberStr} dynamic. FWD front camber reduced for traction. Leans to toe-in for stability. dyn = camber at the car's roll.`
