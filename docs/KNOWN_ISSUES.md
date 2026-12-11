@@ -40,6 +40,7 @@ estimates in whole or part (E), or derived with low confidence (D), and are the 
 | `brakeEntry` | Entry vs MID (ENTRY) | Every number |
 | `diffExit` | diff EXIT | The widths, and DRIFT's band (FWD and AWD only; RWD DRIFT has none) |
 | `diffFrontExit` | AWD FRONT AXLE Exit | Every number |
+| `camberTarget` | Camber Target | The widths (±0.3° around each build's default, held to 0) |
 | `diffExitTarget` | Exit vs MID (SOLVE EXIT) | Every number |
 
 `tests-typical.js` fails if a row whose `src` marks it E, or low confidence, is missing from this
@@ -51,8 +52,9 @@ that is left alone.
 
 RACE (a race car on slicks and aero) copies TRACK in every table keyed by build — toe, caster, the
 FWD, RWD and AWD diff bases, `AWD_SPLIT_BIAS`, the brake offset, `BALANCE_BAND_MARGINS`, the
-recommended diff type — except the camber target, −2.0° against TRACK's −1.5°. That −2.0° is an
-estimate (slicks run more camber), not checked in game. Only RACE's TYPICAL bands, drawn on the
+recommended diff type — except the camber target's default, −2.0° against TRACK's −1.5°. That
+−2.0° is an estimate (slicks run more camber), not checked in game; from INT the Camber Target slider
+sets it per tune. Only RACE's TYPICAL bands, drawn on the
 sliders, differ more from TRACK's; they are in the table above.
 
 ## Open — the slider track paints as a 23 px bar, not the 3 px line its CSS describes

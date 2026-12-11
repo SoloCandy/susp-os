@@ -11,6 +11,22 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — the camber target is a control, and a build pick carries its nudge
+
+The balance bar's alignment term and VISUALS' "IS THE TYRE FLAT ON THE ROAD?" graded camber against
+the build's dynamic target, a number no control could set: a tuner who wanted more camber could only
+move the static camber off it with the Camber F / R offsets, and then read "off target" for it.
+INT and PRO now have a **Camber Target** slider at the top of ALIGNMENT (`dr.alignCamberTarget`,
+codec id 127, ALIGNMENT.md "Camber Target"). The build's default stays in one table,
+`CAMBER_TARGET_BY_BUILD`, which replaced `computeAlignment`'s ternary and the two copies in the
+BeamNG alignment text. `null` means the build's default, so every save and code from before prints
+as it did, an untouched tune writes no 127, and the version stays 4 (`tests-build.js` §2–§4).
+
+A Build Type pick, and a factory preset load, carry a set target's nudge as POWER SPLIT's centre
+already was: the same distance from the new build's default. The pick writes nothing else the build
+steers, stays one ↩ step, and a note under Build Type names what moved. Beginner keeps the build's
+default, as it keeps the other alignment intent unapplied.
+
 ## Changed — Build Type is named wherever it acts, and Beginner's note says what a pick moves
 
 Build Type is an input to AUTO, like layout: it keys the alignment bases, the diff's AUTO lock

@@ -1,7 +1,7 @@
 # SUSP.OS — Alignment Target Reference
 
-`computeAlignment(ch, tune, layout, buildType)` derives
-recommended camber, toe, and caster from build type, drivetrain layout,
+`computeAlignment(ch, tune, layout, buildType, camberTarget)` derives
+recommended camber, toe, and caster from build type (and the camber target), drivetrain layout,
 front weight bias, front/rear spring Hz, and roll angle. Unlike the rest of
 the physics engine (see [FORMULAS.md](FORMULAS.md)), none of its constants
 are calibrated against Forza telemetry — they're reasonable static-alignment
@@ -70,7 +70,7 @@ not calibrated. `CASTER_REF_STEER` is 10°, a stated choice, since Forza never s
 road-wheel angle.
 
 The `AUTO` tag is the only gap figure. The gap between MANUAL's `dyn` and the
-build's target is the same number, because both sit at the same roll.
+camber target is the same number, because both sit at the same roll.
 
 Under AUTO, the card's ⓘ hint ends with the terms behind each value: `computeAlignment`'s
 `why`, `[label, degrees]` pairs that sum to the unclamped value, followed by `adjust`, the intent
@@ -92,8 +92,9 @@ rearGainMult = FWD: 0.50 | AWD: 0.70 | RWD: 0.75         // rear camber reacts l
 fwdReduction = FWD: 0.3 | else: 0.0                      // FWD front camber reduced (needs front grip for both steering and traction)
 ```
 
-All builds use the same roll-compensated formula — `optimalCamber` is the
-only thing that varies per build:
+All builds use the same roll-compensated formula. `optimalCamber` is the dynamic camber target:
+the tuner's Camber Target (`dr.alignCamberTarget`, see below) where one is set, else the build's
+default from `CAMBER_TARGET_BY_BUILD`:
 
 ```js
 recCamberF = clamp(-4.0, 0.0, optimalCamber - rollDeg*camberGain + fwdReduction)
@@ -107,7 +108,7 @@ intent offset moved the static value; under MANUAL it shows what the typed cambe
 A camber offset moves the static and the dynamic camber by the same amount, so Camber F / R
 set the dynamic target as well.
 
-| Build | optimalCamber |
+| Build | default target (`CAMBER_TARGET_BY_BUILD`) |
 |---|---|
 | Drift | −2.5 |
 | Drag | −0.2 |
@@ -123,9 +124,34 @@ heights got the same camber recommendation. Fixed to use the same
 roll-compensated formula as every other build (see
 [HISTORY.md](HISTORY.md) for the history).
 
-Race is the one place RACE differs from TRACK: slicks run more camber, so its target is −2.0°
-against TRACK's −1.5°. That figure is an estimate, listed in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+Race is the one place RACE differs from TRACK: slicks run more camber, so its default target is
+−2.0° against TRACK's −1.5°. That figure is an estimate, listed in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 Every other alignment table gives RACE TRACK's values.
+
+### Camber Target (INT+)
+
+The target is the one build-keyed value a tuner can set. It is a control because the balance bar's
+alignment term (`alignBalanceOf`) and VISUALS' "IS THE TYRE FLAT ON THE ROAD?" grade the camber
+against it: before, a tune could read off a target nothing let you change.
+
+- **Home.** `dr.alignCamberTarget`, degrees, −3.5…0.0 in 0.1° steps (`CAMBER_TARGET_MIN/MAX`,
+  `camberTargetClamp`). The slider is the first row of the ALIGNMENT section, under AUTO and MANUAL
+  alike: under MANUAL it is still what the typed camber is graded against.
+- **Default.** `null`, which means the build's default (`camberTargetOf(dr)`, `camberTargetDefOf`).
+  A tune, garage entry or share code that never set it holds no number, so it prints as it did
+  before the field existed; the codec writes no id 127 for it ([CODEC.md](CODEC.md)).
+- **Front.** A FWD front aims `fwdReduction` (0.3°) less than the target; the box holds the
+  target (the rear's), and on FWD the readout adds the front's (`F −1.2°`).
+- **In `why`.** The first camber term is named for the build (`RACE −2.00`) while the target sits on
+  the build's default, and `TARGET` once it is moved.
+- **Offsets.** Camber F / R still move the static camber off AUTO, a deliberate deviation from the
+  target, so they read off target where the target slider does not.
+- **Build pick.** `setBuildType` (and a factory preset load) carries a set target's nudge:
+  new = the new build's default + (current − the old build's default), clamped
+  (`camberTargetCarry`). An unset target stays unset and follows the build. The pick writes nothing
+  else the build steers, and it is one ↩ step; a note under Build Type names what moved.
+- **Beginner** has no ALIGNMENT section and always aims at the build's default; a hand-set target
+  is kept, not applied, like the offsets.
 
 ## Toe front (`recToeF`)
 
@@ -201,8 +227,8 @@ caster only special-cases FWD vs everything else).
 
 ## Adding a new build type
 
-1. Add camber `optimalCamber` case (or a fixed pair if it should behave
-   like Drift/Drag).
+1. Add its default camber target to `CAMBER_TARGET_BY_BUILD`, and its `camberTarget` TYPICAL
+   band to `BUILD_TYPICAL`.
 2. Add a `toeFByBuild` entry.
 3. Add a `toeRBase` case (all three layouts).
 4. Add a `casterBase` case.

@@ -11,6 +11,8 @@ layout. `tests/tests-presets.js` checks that, and the rest of this page's rules.
 
 Loading a preset does **not** touch the alignment either: presets carry none, so `loadPreset`
 keeps the live `dr` alignment fields (`alignFieldsOf`) — MANUAL, its values and the intent offsets.
+A set Camber Target carries its nudge to the preset's build, as a Build Type pick does
+(`camberTargetCarry`); an unset one stays unset and follows the preset's build.
 
 Loading a preset does **not** touch `ch` (chassis) or `layout` — both are
 treated as sticky, car-specific state that a preset shouldn't override (see
