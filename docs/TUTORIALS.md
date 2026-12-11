@@ -547,7 +547,7 @@ In BeamNG (`bng`):
 
 #### 7. Stiffness
 
-> How stiff the springs are. Softer soaks up bumps and leans more; stiffer leans less and reacts quicker, and wants a smooth surface. ★ marks your build's preset and the TYPICAL bracket is where that build usually sits; click ★ to jump to it.
+> How stiff the springs are. Softer soaks up bumps and leans more; stiffer leans less and reacts quicker, and wants a smooth surface. ★ marks your build's preset and the TYPICAL bracket is where that build usually sits; click ★ to jump to it, or the bracket to move just inside it.
 
 TRY IT task (ticks when the check passes):
 

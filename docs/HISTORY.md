@@ -11,6 +11,14 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — a TYPICAL bracket moves the value inside it
+
+The TYPICAL bracket said where a build usually sits but did nothing when clicked, beside a ★ that
+did. While the value is outside, the bracket is now a button: a click moves the value to the nearer
+edge, rounded inward to the slider's step, through the slider's own `onChange`, so it is one ↩ step
+with a drag's side effects. Inside the band it does nothing. The PRO balance targets' brackets stay
+unclickable (`snap:false`): there the band is the RANGE, and moving into it would pick a target.
+
 ## Changed — the camber target is a control, and a build pick carries its nudge
 
 The balance bar's alignment term and VISUALS' "IS THE TYRE FLAT ON THE ROAD?" graded camber against

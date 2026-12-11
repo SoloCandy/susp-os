@@ -152,6 +152,13 @@ zone grades the value, the bracket says where this build tends to be. It brighte
 the value is inside. **Guidance only:** nothing clamps to it, nothing stores it, no share code
 carries it, and the solve never reads it.
 
+- **Clickable.** While the value is outside, the bracket is a button ("Move inside TYPICAL"): a
+  click moves the value to the nearer edge, rounded inward to the slider's step, through the
+  slider's own `onChange` (a drag's side effects, one ↩ step). Inside the band, or on a locked
+  slider, it is plain drawing and a click does nothing. The ★ beside it still jumps to the preset.
+  The **PRO balance targets'** RANGE brackets pass `snap:false` and stay unclickable: moving into
+  that band would pick a balance target, a real choice rather than a nudge back into the usual range.
+
 - **Mode-gated.** A band shows only in the mode it was made for: ARB Bias's under WEIGHT and
   CHASSIS, not NEUTRAL (BEG's Balance is WEIGHT's ARB Bias, and has it); each ARB stiffness
   slider's under its own Stiffness Mode; Bump ζ's under INDEPENDENT; Drop's under LANDING; Decel's

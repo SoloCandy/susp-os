@@ -7698,6 +7698,19 @@ const SliderTrack=({value,min,max,step,onChange,scale=null,locked=false,bands=nu
   const typ=typical&&Math.min(typical.hi,max)>Math.max(typical.lo,min)
     ?{...typical,lo:Math.max(typical.lo,min),hi:Math.min(typical.hi,max),in:value>=typical.lo&&value<=typical.hi}:null;
   const words=[valueText,zs[act]?.label,at?.label,typ&&(typ.in?'inside typical':'outside typical')].filter(Boolean).join(', ');
+  // Clicking the bracket moves an outside value to the nearer edge of the band, that edge rounded
+  // inward to the slider's step; inside the band it does nothing. It goes through onChange, so it is a
+  // drag's side effects and one undo step. Off where the bracket says snap:false.
+  const snapTo=typ&&!typ.in&&!locked&&typ.snap!==false?(()=>{
+    const dp=Math.min(6,(String(step??'').split('.')[1]||'').length);
+    const fix=v=>parseFloat(v.toFixed(dp));
+    const inward=(edge,up)=>{
+      if(!(step>0))return edge;
+      const k=(edge-min)/step,n=up?Math.ceil(k-1e-9):Math.floor(k+1e-9),v=fix(min+n*step);
+      return v>=typ.lo-1e-9&&v<=typ.hi+1e-9?v:edge;
+    };
+    return value<typ.lo?inward(typ.lo,true):inward(typ.hi,false);
+  })():null;
   const scaled=!!scale;
   return(<>
     <div style={{position:'relative'}}>
@@ -7749,13 +7762,18 @@ const SliderTrack=({value,min,max,step,onChange,scale=null,locked=false,bands=nu
       const a=Math.min(toT(typ.lo),toT(typ.hi)),b=Math.max(toT(typ.lo),toT(typ.hi)),m=(a+b)/2;
       const lab=m<0.15?{left:sliderPosOf(a)}:m>0.85?{left:sliderPosOf(b),transform:'translateX(-100%)'}
         :{left:sliderPosOf(m),transform:'translateX(-50%)'};
-      return <div data-typical={`${typ.lo}..${typ.hi}`} aria-hidden="true" style={{position:'relative',height:13,marginTop:2}}>
-        <div style={{position:'absolute',top:0,height:3,left:sliderPosOf(a),
+      // A button only while a click would move the value (outside the band, unlocked, snap on).
+      const Tag=snapTo==null?'div':'button';
+      const btn=snapTo==null?{'aria-hidden':'true'}
+        :{type:'button',tabIndex:-1,className:'sli-typ',title:'Move inside TYPICAL',onClick:()=>onChange(snapTo)};
+      return <Tag data-typical={`${typ.lo}..${typ.hi}`} {...btn} style={{position:'relative',display:'block',width:'100%',height:13,marginTop:2,
+          padding:0,border:'none',background:'none',font:'inherit',cursor:snapTo==null?'default':'pointer'}}>
+        <span style={{position:'absolute',display:'block',top:0,height:3,left:sliderPosOf(a),
             width:`calc(${(b-a)*100}% - ${(b-a).toFixed(4)} * var(--thumb))`,
             border:`1px solid ${SLI_EDGE}`,borderBottom:'none',opacity:typ.in?0.7:0.35}}/>
         <span style={{position:'absolute',top:3,...lab,fontSize:9,lineHeight:'10px',letterSpacing:0.5,
             whiteSpace:'nowrap',color:typ.in?SLI_EDGE:T_FAINT}}>{typ.label}</span>
-      </div>;
+      </Tag>;
     })()}
     <SliderEnds left={leftLabel} right={rightLabel}/>
   </>);
@@ -11982,7 +12000,7 @@ const TUTORIALS={
     {title:'Stiffness',
      focus:['ride-stiffness'],
      task:{text:'Drag Stiffness and watch the category change.',check:(fe,snap)=>fe.rideStiffness!==snap.rideStiffness},
-     body:'How stiff the springs are. Softer soaks up bumps and leans more; stiffer leans less and reacts quicker, and wants a smooth surface. ★ marks your build\'s preset and the TYPICAL bracket is where that build usually sits; click ★ to jump to it.',
+     body:'How stiff the springs are. Softer soaks up bumps and leans more; stiffer leans less and reacts quicker, and wants a smooth surface. ★ marks your build\'s preset and the TYPICAL bracket is where that build usually sits; click ★ to jump to it, or the bracket to move just inside it.',
      glossary:['ride-stiffness']},
     {title:'Balance',
      focus:['balance'],quick:true,
@@ -17113,7 +17131,9 @@ function App(){
                   // NATURAL measures from natural, MANUAL is absolute, Balance Offset measures from
                   // its mode's anchor (RANGE MID, GRIP TARGET, PHASE TARGET), all at the tune's K.
                   const _rb=balanceBand;
-                  const _typ=at=>({lo:roundBalStep(_rb.lo-at),hi:roundBalStep(_rb.hi-at),label:`TYPICAL · ${buildLabelOf(dr.buildType)}`});
+                  // snap:false: here the bracket is the RANGE band, and moving into it would pick a balance
+                  // target, a real choice rather than a nudge back into the usual range. Not clickable.
+                  const _typ=at=>({lo:roundBalStep(_rb.lo-at),hi:roundBalStep(_rb.hi-at),label:`TYPICAL · ${buildLabelOf(dr.buildType)}`,snap:false});
                   if(_m==='natural')return(<Hide id="balance.targetNat">
                     <Field label="Mech Balance Target" value={fe.arbBalTarget??0}
                       onChange={v=>pFe('arbBalTarget')(roundBalStep(v))}
