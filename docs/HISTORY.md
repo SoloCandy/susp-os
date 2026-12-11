@@ -11,6 +11,15 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — the BEG and INT guides point out COMPARE ▸ and EACH END ▸
+
+No guide step mentioned either toggle, so a reader could finish both tours without knowing the
+explanations were there; the owner missed EACH END at first even after it became a button. Each
+guide now has a Compare & Each End step: BEG's after Balance, on the zone holding Balance Mode's
+COMPARE and the Balance slider's EACH END; INT's after ARB Bias, spotting Balance Mode and ARB Bias,
+with an absent note under Stiffness Mode MAN, which hides both. It is not on BEG's QUICK START path.
+RESUME finds a saved step by its title, so a tour in progress resumes where it was.
+
 ## Changed — EACH END ▸ and COMPARE ▸ look like buttons
 
 Both toggles were bare 10 px text in the hint colour, and on a phone the owner didn't notice EACH
