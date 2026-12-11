@@ -3316,7 +3316,8 @@ Under AUTO each diff hint (Forza's DIFFERENTIAL, BeamNG's FRONT and REAR DIFFERE
 terms each lock starts from (`computeDiff`'s `why`), in Race-equivalent % before the clamp and the
 diff type's conversion: the build's base first, then EXIT, FRONT EXIT, ENTRY and the weight split
 where they move it (under 0.05 left out), e.g. on a RWD TRACK car with EXIT +10
-`Accel: TRACK 35, EXIT +2. Decel: TRACK 12, weight -0.8.`. A DRIFT build that lifts the ceiling says so:
+`Accel: TRACK 35, EXIT +2. Decel: TRACK 12, weight -0.8.`. A lock whose terms sum past its range adds
+`(held to {n})` (the effective % it was clamped to). A DRIFT build that lifts the ceiling says so:
 
 > Built from (Race-equivalent %): {lock terms}
 

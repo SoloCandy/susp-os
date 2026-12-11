@@ -23,7 +23,8 @@ stay keyed by build, held to layout's standard: named where they act. ALIGNMENT 
 each lock's terms (`computeDiff`'s `why`: the build's base, EXIT, ENTRY, the weight split, and a
 DRIFT build's lifted ceiling). BRAKES' REC reads `REC · TRACK` and its hint sums the
 recommendation (`brakeRecOf`, moved out of App so `tests-build.js` can pin it). Nothing printed
-moved: `tests/fixtures/build-golden.json` pins 2,268 cases.
+moved: `tests/fixtures/build-golden.json` pins every build across layout, tier, game, chassis,
+alignment mode and ride (`build-golden-cases.js` holds the grid).
 
 Beginner's WHAT IT'S FOR note said "Picking a build moves nothing by itself.", true only of the FEEL
 sliders it sits above: a pick moved the printed alignment, diff locks, brake balance and AWD

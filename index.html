@@ -3596,10 +3596,13 @@ const computeDiff=(ch,fe,dr)=>{
   // why: the terms each AUTO lock starts from, in effective % before its clamp and the type's
   // conversion, [label, %] — the build's base first, as ALIGNMENT's why lists the build's camber. The
   // card hint names them, so the build is named where its base acts (docs/KNOWN_ISSUES.md: the bases
-  // stay keyed by build). ceiling: DRIFT_LOCK_MAX where the build lifts a lock's ceiling to it. null
+  // stay keyed by build). ceiling: DRIFT_LOCK_MAX where the build lifts a lock's ceiling to it; held:
+  // the clamped value of any lock whose terms sum past its range. null
   // under MANUAL, which starts from nothing.
   const BUILD=build.toUpperCase();
   let vals,why=null;
+  // held: the effective % a lock was clamped to, by why key, when its terms sum outside the lock's range.
+  const held={},clH=(k,v,lo,hi)=>{const c=clE(v,lo,hi);if(Math.abs(c-v)>1e-9)held[k]=c;return c;};
   if(dr.diffManual){
     vals=ch.layout==='AWD'
       ?{layout:'AWD',
@@ -3614,12 +3617,12 @@ const computeDiff=(ch,fe,dr)=>{
     why={frontAccel:[[BUILD,b.fa],['EXIT',-biasExit*0.10],['FRONT EXIT',frontExitBias*0.12]],
          rearAccel:[[BUILD,b.ra],['EXIT',biasExit*0.25]],
          rearDecel:diffType==='sport'?null:[[BUILD,b.rd],['weight',(rB-0.5)*15],['ENTRY',biasEntry*0.15]],
-         ceiling:drift?DRIFT_LOCK_MAX:null};
+         ceiling:drift?DRIFT_LOCK_MAX:null,held};
     vals={layout:'AWD',
-      frontAccel:lockPct(clE(b.fa-biasExit*0.10+frontExitBias*0.12,10,40)),
+      frontAccel:lockPct(clH('frontAccel',b.fa-biasExit*0.10+frontExitBias*0.12,10,40)),
       frontDecel:0,
-      rearAccel: lockPct(clE(b.ra+biasExit*0.25,20,drift?DRIFT_LOCK_MAX:70)),
-      rearDecel: diffType==='sport'?0:lockPct(clE(b.rd+(rB-0.5)*15+biasEntry*0.15,0,drift?DRIFT_LOCK_MAX:20)),
+      rearAccel: lockPct(clH('rearAccel',b.ra+biasExit*0.25,20,drift?DRIFT_LOCK_MAX:70)),
+      rearDecel: diffType==='sport'?0:lockPct(clH('rearDecel',b.rd+(rB-0.5)*15+biasEntry*0.15,0,drift?DRIFT_LOCK_MAX:20)),
       center};
   } else {
     const isRWD=ch.layout==='RWD';
@@ -3637,11 +3640,11 @@ const computeDiff=(ch,fe,dr)=>{
     const rwdDrift=isRWD&&build==='drift';
     why={accel:[[BUILD,accelBase],['EXIT',biasExit*(isRWD?0.20:0.15)]],
          decel:diffType==='sport'?null:[[BUILD,decelBase],['weight',(rB-0.5)*(isRWD?15:5)],['ENTRY',biasEntry*0.15]],
-         ceiling:rwdDrift?DRIFT_LOCK_MAX:null};
+         ceiling:rwdDrift?DRIFT_LOCK_MAX:null,held};
     const accel=isRWD
-      ? lockPct(clE(accelBase+biasExit*0.20, 10, rwdDrift?DRIFT_LOCK_MAX:65))
-      : lockPct(clE(accelBase+biasExit*0.15,  5, 35));
-    const decel=diffType==='sport'?0:lockPct(clE(decelBase+(rB-0.5)*(isRWD?15:5)+biasEntry*0.15, 0, rwdDrift?DRIFT_LOCK_MAX:isRWD?30:15));
+      ? lockPct(clH('accel',accelBase+biasExit*0.20, 10, rwdDrift?DRIFT_LOCK_MAX:65))
+      : lockPct(clH('accel',accelBase+biasExit*0.15,  5, 35));
+    const decel=diffType==='sport'?0:lockPct(clH('decel',decelBase+(rB-0.5)*(isRWD?15:5)+biasEntry*0.15, 0, rwdDrift?DRIFT_LOCK_MAX:isRWD?30:15));
     vals={layout:ch.layout,accel,decel};
   }
 
@@ -14845,7 +14848,7 @@ function App(){
     // ALIGNMENT's header does; GRIP leaves the build out. The terms go in the card hint.
     const BUILD=buildLabelOf(dr.buildType);
     const sgn=v=>(v>0?'+':'')+v;
-    const why=brakeGrip?null:`REC built from: ${brakeRec.why.filter(([l,v],i)=>i<3||v!==0).map(([l,v],i)=>`${l} ${i===0?v:sgn(v)}`).join(', ')} = ${recBrakeBias}% front${recBrakeBias!==brakeRec.why.reduce((a,[,v])=>a+v,0)?` (held to ${BRAKE_BIAS_MIN}–${BRAKE_BIAS_MAX}%)`:''}.`;
+    const why=brakeGrip?null:`REC built from: ${brakeRec.why.filter(([l,v],i)=>i<3||v!==0).map(([l,v],i)=>`${l} ${i===0?v:sgn(v)}`).join(', ')} = ${recBrakeBias}% front${recBrakeBias!==Math.round(brakeRec.why.reduce((a,[,v])=>a+v,0))?` (held to ${BRAKE_BIAS_MIN}–${BRAKE_BIAS_MAX}%)`:''}.`;
     return{header:brakeGrip?`GRIP ${decel.toFixed(2)} g`:`REC · ${BUILD}`,
       head:brakeGrip?`centred on GRIP at ${decel.toFixed(2)} g`:`centred on the recommended bias for a ${BUILD} build`,why,
       note:brakeBias!==brakeCentre+d?'LIMIT':null,
@@ -14876,7 +14879,7 @@ function App(){
     const ROWS=[['Accel','accel'],['Decel','decel'],['Front Accel','frontAccel','F'],['Rear Accel','rearAccel','R'],['Rear Decel','rearDecel','R']];
     const whyOf=(end=null)=>{
       if(!w)return null;
-      const lines=ROWS.filter(([,k,e])=>w[k]&&(!end||!e||e===end)).map(([n,k])=>`${n}: ${terms(w[k])}.`);
+      const lines=ROWS.filter(([,k,e])=>w[k]&&(!end||!e||e===end)).map(([n,k])=>`${n}: ${terms(w[k])}${w.held?.[k]!=null?` (held to ${num(w.held[k])})`:''}.`);
       const ceil=w.ceiling&&end!=='F'?` A ${BUILD} build lifts ${ch.layout==='AWD'?'the rear locks\'':'the locks\''} ceiling to ${w.ceiling}%.`:'';
       return lines.length?`Built from (Race-equivalent %): ${lines.join(' ')}${ceil}`:null;
     };
