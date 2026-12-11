@@ -104,7 +104,8 @@ const bBrakeEntry = -(brakeBias-50) * BRAKE_BIAS_SCALE; // BRAKE_BIAS_SCALE = 0.
   `recBrakeBias`, or at PRO with `dr.brakeCentre === 'grip'` the rounded `gripBrakeBiasOf(ch,
   dr.brakeDecel)` (see "GRIP brake bias" below). With `'entry'` there is no shift: `brakeBias` is
   the rounded `entryBrakeBiasFor(ch, tune, dr.brakeEntryTarget).bias` ("ENTRY brake target"
-  below). BEG ignores the shift and INT the Centre. `recBrakeBias` is clamped
+  below). BEG ignores the shift and INT the Centre. `recBrakeBias` is `brakeRecOf(ch, build,
+  tier).bias` (front weight + transfer + the build's offset + PRO's grip term), clamped
   to **40–68**, so `bBrakeEntry` spans roughly **+2.0 … −3.6**. The sub-50
   half of that range is only reachable on rear-weighted cars in DRIFT/DRAG
   builds; every other combination lands front-biased because the
