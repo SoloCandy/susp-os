@@ -328,7 +328,8 @@ The sliders also draw a TYPICAL bracket for the build (`BUILD_TYPICAL`, see
 [SLIDERS.md](SLIDERS.md#typical-bands-per-build)): a thin ⊓ in a row of its own under the zone
 labels, in `SLI_EDGE` at low opacity, brighter while the value is inside, and labelled
 `TYPICAL · TRACK` at 9 px in `T_FAINT`. It is drawn quieter than the zones on purpose: a zone
-grades the value, the bracket only says where the build usually sits. The VISUALS tracks don't
+grades the value, the bracket only says where the build usually sits. While the value is outside, the
+bracket is also a button that moves it just inside (SLIDERS.md). The VISUALS tracks don't
 draw it. They show the tune's result per axle; the bands are about the input that sets it.
 
 The **Bump ζ** slider (BUMP MODE → INDEPENDENT) and the BUMP ζ track do not use this table.

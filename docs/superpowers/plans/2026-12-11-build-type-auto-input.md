@@ -1,6 +1,6 @@
 # Plan — Build Type as an AUTO input, named where it acts (revised after the rethink)
 
-Status: approved 2026-12-11. Step 1 (1a–1d) implemented in PR A; Steps 2–4 follow (see Order).
+Status: done 2026-12-11. Steps 1–2 landed in SoloCandy/susp-os#82, Step 3 (the camber target) in #83, Step 4 (the clickable TYPICAL bracket) in #84; the helper re-synced after each in SoloCandy/susp-os-beamng-helper#7 and #8. Two deviations in Step 3: the target is not seeded at load (null means the build's default, so old codes stay byte-identical), and its SLIDERS.md row carries no @range marker (the clamp rounds to 0.1°, which tests-docs.js cannot parse).
 
 ## Context
 

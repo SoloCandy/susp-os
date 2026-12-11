@@ -59,13 +59,16 @@ const cases = [
     fe: { dampingMode: 'landing', bumpBalMode: 'catch', rideRef: 'shared', rearHzMode: 'shared', rideStiffMode: 'bottomG', rideBottomG: 2 },
     ch: rh ? { rideHeightF: 0.13, rideHeightR: 0.12 } : { rideHeightF: null, rideHeightR: null },
     name: `${tier} · ${game} · travel modes, ride heights ${rh ? 'set' : 'not set'}` })))),
+  // A TYPICAL bracket with the value outside it: BEG Balance at +30 against STREET's −20..0.
+  { tier: 'beginner', game: 'horizon', viewport: DESKTOP, fe: { arbBias: 30 }, typical: true,
+    name: 'beginner · horizon · TYPICAL bracket moves the value inside' },
 ];
 
 class NeverRendered extends Error {
   constructor(shown) { super(`page never rendered #zone-output${shown ? `. Page shows: ${shown}` : ''}`); }
 }
 
-async function run(browser, { tier, game, viewport, fe = {}, ch = null }) {
+async function run(browser, { tier, game, viewport, fe = {}, ch = null, typical = false }) {
   const page = await browser.newPage({ viewport });
   const errors = [];
   page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
@@ -143,6 +146,33 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null }) {
           if (groupsLeft) await page.waitForTimeout(50);
         }
         if (groupsLeft) problems.push('a VISUALS group would not open (still ▼ after 20 tries)');
+      }
+    }
+
+    // A bracket the value sits outside is a button; clicking it moves the value inside, after which
+    // it is drawing again and a click does nothing.
+    if (typical) {
+      // The first slider reading "outside typical", tagged so the checks below follow that one.
+      await page.evaluate(() => {
+        const b = [...document.querySelectorAll('[data-typical]')].find(b =>
+          /outside typical/.test(b.parentElement.querySelector('input[type=range]')?.getAttribute('aria-valuetext') || ''));
+        if (b) b.parentElement.setAttribute('data-smoke-typ', '');
+      });
+      const words = () => page.evaluate(() => document.querySelector('[data-smoke-typ] input[type=range]')?.getAttribute('aria-valuetext') ?? null);
+      const isBtn = () => page.evaluate(() => document.querySelector('[data-smoke-typ] [data-typical]')?.tagName === 'BUTTON');
+      const before = await words();
+      if (!before) problems.push('no slider with a TYPICAL bracket');
+      else if (!/outside typical/.test(before)) problems.push(`seeded value is not outside its bracket: ${before}`);
+      else if (!(await isBtn())) problems.push('a bracket the value is outside is not a button');
+      else {
+        await page.evaluate(() => document.querySelector('[data-smoke-typ] [data-typical]').click());
+        await page.waitForTimeout(150);
+        const after = await words();
+        if (!/inside typical/.test(after || '')) problems.push(`after a click the value is still outside: ${after}`);
+        if (await isBtn()) problems.push('the bracket is still a button with the value inside');
+        await page.evaluate(() => document.querySelector('[data-smoke-typ] [data-typical]').click());
+        await page.waitForTimeout(150);
+        if ((await words()) !== after) problems.push('a click inside the band moved the value');
       }
     }
 
