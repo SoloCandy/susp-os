@@ -3593,7 +3593,13 @@ const computeDiff=(ch,fe,dr)=>{
   // them while the springs and bars were already solving to that target, so the diff pushed the
   // car past it; retired, with the AWD centre split's SOLVE EXIT taking its job (docs/HISTORY.md).
 
-  let vals;
+  // why: the terms each AUTO lock starts from, in effective % before its clamp and the type's
+  // conversion, [label, %] — the build's base first, as ALIGNMENT's why lists the build's camber. The
+  // card hint names them, so the build is named where its base acts (docs/KNOWN_ISSUES.md: the bases
+  // stay keyed by build). ceiling: DRIFT_LOCK_MAX where the build lifts a lock's ceiling to it. null
+  // under MANUAL, which starts from nothing.
+  const BUILD=build.toUpperCase();
+  let vals,why=null;
   if(dr.diffManual){
     vals=ch.layout==='AWD'
       ?{layout:'AWD',
@@ -3605,6 +3611,10 @@ const computeDiff=(ch,fe,dr)=>{
   } else if(ch.layout==='AWD'){
     const center=awdCenterOf(dr,fe?.gameMode); // slider-driven; Build Type moves it with the recommendation
     const b=AWD_LOCK_BASE[build]??AWD_LOCK_BASE.track, drift=build==='drift';
+    why={frontAccel:[[BUILD,b.fa],['EXIT',-biasExit*0.10],['FRONT EXIT',frontExitBias*0.12]],
+         rearAccel:[[BUILD,b.ra],['EXIT',biasExit*0.25]],
+         rearDecel:diffType==='sport'?null:[[BUILD,b.rd],['weight',(rB-0.5)*15],['ENTRY',biasEntry*0.15]],
+         ceiling:drift?DRIFT_LOCK_MAX:null};
     vals={layout:'AWD',
       frontAccel:lockPct(clE(b.fa-biasExit*0.10+frontExitBias*0.12,10,40)),
       frontDecel:0,
@@ -3625,6 +3635,9 @@ const computeDiff=(ch,fe,dr)=>{
     // what makes the slider's right side mean oversteer-leaning despite FWD's opposite
     // lock-to-balance polarity. Flipping the sign here too would double-cancel that fix.
     const rwdDrift=isRWD&&build==='drift';
+    why={accel:[[BUILD,accelBase],['EXIT',biasExit*(isRWD?0.20:0.15)]],
+         decel:diffType==='sport'?null:[[BUILD,decelBase],['weight',(rB-0.5)*(isRWD?15:5)],['ENTRY',biasEntry*0.15]],
+         ceiling:rwdDrift?DRIFT_LOCK_MAX:null};
     const accel=isRWD
       ? lockPct(clE(accelBase+biasExit*0.20, 10, rwdDrift?DRIFT_LOCK_MAX:65))
       : lockPct(clE(accelBase+biasExit*0.15,  5, 35));
@@ -3656,7 +3669,7 @@ const computeDiff=(ch,fe,dr)=>{
     bDiffDecel=-vals.decel*nf*bs;  // front decel → understeer (−)
   }
 
-  return{...vals,bDiffAccel,bDiffDecel,bDiffFront,bDiffRear};
+  return{...vals,bDiffAccel,bDiffDecel,bDiffFront,bDiffRear,why};
 };
 
 // SOFT | ROAD | FIRM | RACE band boundaries (Hz). Single source of truth shared by
@@ -5557,7 +5570,7 @@ const HIDE_OPTS={
 const MODE_GUIDE={
   'build.type':{
     def:'street',
-    decides:'What the car is for. The build sets the starting points the app recommends for alignment, the differential\'s locks and the brake balance, and in PRO the Balance Guide\'s RANGE band. It does not touch springs, dampers or bars: those come from the ★ preset for the build, under FACTORY in the garage.',
+    decides:'What the car is for: an input to AUTO, like Layout. The build sets the starting points AUTO works from for alignment, the differential\'s locks and the brake balance, and in PRO the Balance Guide\'s RANGE band; each output card names the build where it acts. It reaches springs and bars only through RANGE: with Balance Target RANGE and a mode that solves to it, the build\'s band is the target. Otherwise springs, dampers and bars come from your settings, or from the ★ preset for the build, under FACTORY in the garage.',
     whyMode:'Pick the build first. It puts camber, toe, caster, diff and brakes near where the car wants them, and keeps them there when you change the car. The ALIGNMENT sliders, EXIT, ENTRY and Brake Bias are for the last few clicks. If you find yourself pushing one of them to its end, the build is probably wrong for how you drive the car.',
     cols:['Build','Camber','RWD lock on / off','Brakes','Diff fitted'],
     rows:{
@@ -12312,7 +12325,7 @@ const tutResumeStep=(mode,p)=>{
 const GLOSSARY=[
   {group:'Geometry & Weight',terms:[
     {id:'layout',term:'Layout (FWD / RWD / AWD)',tier:'beginner',def:"Which wheels the engine drives: FWD the fronts, RWD the rears, AWD all four. The recommendations follow each layout's needs: FWD protects front grip, RWD rear traction, and AWD sits between. Layout sets how the differential is calculated and shifts the alignment targets. FWD and RWD have one differential, shown as Accel Lock and Decel Lock. AWD has front, rear and centre differentials, so the DIFFERENTIAL card lists both axles and a Centre Split.\n\nThe BEG panel warns when Front Weight Bias is unusual for the layout. Typical is 55–70% on FWD, 38–55% on RWD and 45–58% on AWD.\n\n[INT] AWD unlocks FRONT AXLE EXIT and CENTER POWER SPLIT in DRIVETRAIN. On FWD, more front accel lock means more push, so the EXIT slider works in reverse there: right means more rotation on every layout.\n\n[PRO] Layout also picks the Balance Guide's RANGE band and, in the phase readout, which axle carries the drive on EXIT.",see:['build-type','front-weight-bias','accel-lock','power-split']},
-    {id:'build-type',term:'Build Type',tier:'beginner',def:"The car's intended use: STREET (the default), TRACK (a road car on a circuit), RACE (a race car on slicks and aero), DRIFT, RALLY, OFFROAD or DRAG. It shifts the alignment targets, the differential's automatic locks on every layout, the AWD centre split, and the brake balance recommendation. For brakes it adds front bias: TRACK and RACE +3, DRIFT −5, OFFROAD −3, DRAG −8, and 0 points for STREET and RALLY. It also picks which FACTORY preset gets the ★ FOR YOUR BUILD mark.\n\n[INT] The DIFFERENTIAL card's RECOMMENDED diff type comes from it: Street suggests Sport, Track, Race and Drag suggest Race, and the others suggest the type of the same name. On AWD it is also the starting point for the recommended CENTRE SPLIT.\n\n[PRO] It picks the Balance Guide's recommended RANGE band, which RANGE target mode aims at.",see:['layout','diff-type','brake-balance','target-range']},
+    {id:'build-type',term:'Build Type',tier:'beginner',def:"The car's intended use: STREET (the default), TRACK (a road car on a circuit), RACE (a race car on slicks and aero), DRIFT, RALLY, OFFROAD or DRAG. It shifts the alignment targets, the differential's automatic locks on every layout, the AWD centre split, and the brake balance recommendation. For brakes it adds front bias: TRACK and RACE +3, DRIFT −5, OFFROAD −3, DRAG −8, and 0 points for STREET and RALLY. It also picks which FACTORY preset gets the ★ FOR YOUR BUILD mark.\n\n[INT] The DIFFERENTIAL card's RECOMMENDED diff type comes from it: Street suggests Sport, Track, Race and Drag suggest Race, and the others suggest the type of the same name. On AWD it is also the starting point for the recommended CENTRE SPLIT.\n\n[PRO] It picks the Balance Guide's recommended RANGE band, which RANGE target mode aims at, so under RANGE with a target solve (MECH, CO-SOLVE, RIDE BALANCE MECH) it moves the springs and bars too.\n\nEvery card it moves names it: ALIGNMENT's and DIFFERENTIAL's headers (AUTO · TRACK) and BRAKES' REC (REC · TRACK), with the terms each value is built from in the card's ⓘ.",see:['layout','diff-type','brake-balance','target-range']},
     {id:'weight',term:'Weight',tier:'beginner',def:"Total vehicle weight. Take it from the car's stat page or car selection screen, not the tuning menu. The box takes 100–18000 lb (45–8165 kg); the default is 3200 lb. Weight sets each corner's mass, so it directly scales spring rates, damper forces and ARB stiffness. Ride frequency in Hz stays put, because spring rate scales with corner mass times Hz squared.\n\nThe BEG panel warns outside 1600–6500 lb (725–2950 kg), the typical Forza range, in every game. Treat that as a prompt to recheck the stat screen, not as a limit.\n\nIn BEG and INT, changing Weight also rescales wheelbase and track widths from the default car. CG Height is not rescaled: it is typed (MANUAL) or estimated from ride height.\n\n[PRO] PRO keeps the wheelbase, track widths and CG you enter. Dropping to INT or BEG rescales them from Weight again.",see:['front-weight-bias','corner-mass','spring-rate','cg-height']},
     {id:'front-weight-bias',term:'Front Weight Bias',tier:'beginner',def:"The share of total weight on the front axle, 30–70% in 1% steps; the default is 52%. Take it from the car selection screen, not the tuning menu. 50% is an even split, and most front-engined cars sit at 52–58%. The BEG panel flags a value outside the usual range for the layout: 55–70% on FWD, 38–55% on RWD and 45–58% on AWD.\n\nIt splits the weight into front and rear corner masses. Those set each axle's spring and damper rates and the car's natural balance. It is the base of the brake balance recommendation and, in BEG, of the ARB split. More rear weight also raises the automatic decel lock.\n\n[INT] WEIGHT balance mode splits the ARBs from it. On AWD the recommended CENTRE SPLIT moves about 3% rearward for every 10% of extra rear weight.",see:['weight','corner-mass','layout','bal-weight']},
     {id:'cg-source',term:'CG Height Source',tier:'intermediate',def:"Chooses where CG height comes from. RIDE HEIGHT, the default, estimates it from the front and rear ride heights, plus tyre radius. MANUAL takes a CG Height you type in, or one the BeamNG helper measured. It chooses only CG: ride heights count either way.\n\nRIDE HEIGHT needs both ride heights entered, and is greyed until they are. Entering them turns the estimate on only while CG Height is untouched; a CG you typed or loaded from a code stays, and the source shows MANUAL.\n\nThe estimate is the average tyre radius plus the two ride heights weighted by Front Weight Bias. It is held inside 200–1500 mm. It is a rough heuristic, because real CG also depends on engine position, body height and mass distribution, which the app has no inputs for. It still beats a guess. It needs valid tyre sizes, entered just above it.\n\n[PRO] The FIT? badge flags CG when the raw estimate falls outside 200–1500 mm. Past that point, ride-height edits stop moving CG.",see:['cg-height','ride-height','tyre-size','sag-vs-load']},
@@ -12474,7 +12487,7 @@ const GLOSSARY=[
 // that tier cannot see. Every id has one (tests-docs.js checks both ways).
 const GLOSSARY_SUM={
   'layout':"Which wheels the engine drives; it steers the diff, alignment and brake recommendations.",
-  'build-type':"What the car is for (STREET, TRACK, DRIFT…); it shifts alignment, diff locks and brake balance.",
+  'build-type':"What the car is for (STREET, TRACK, DRIFT…), an AUTO input like layout: it shifts alignment, diff locks, brake balance and the RANGE band.",
   'weight':"Total weight from the stat screen. It scales every spring, damper and bar rate, but not the Hz.",
   'front-weight-bias':"Share of weight on the front axle; it sets each axle's corner mass and the brake recommendation.",
   'cg-source':"Where CG height comes from: estimated from ride height and tyres, or typed in by hand.",
@@ -12615,7 +12628,7 @@ const glossaryBridge={open:null};
 // sectioned sidebar. Same control, same meaning — kept as one string so the two
 // call sites can't drift apart the way the BEG/INT builds drawers once did.
 const HINT_LAYOUT='Which wheels the engine drives. It changes the differential and alignment recommendations.';
-const HINT_BUILD_TYPE='The car\'s intended use. It shifts the alignment, differential and brake recommendations.';
+const HINT_BUILD_TYPE='The car\'s intended use, an input to AUTO like Layout. It shifts the alignment, differential and brake recommendations, and the RANGE balance band; each card names it where it acts.';
 
 // Shared by the UNITS modal and the beginner tutorial's units step.
 // physical: a physical-unit game mode (BeamNG), whose output ignores the spring choice. Its
@@ -14828,8 +14841,13 @@ function App(){
     // 40–68% span held the result short of centre + shift. BEG ignores the shift.
     const d=uiMode==='beginner'?0:-(dr.brakeBiasShift??0);
     // REC is the Centre control's own label; the Forza card spells it out.
-    return{header:brakeGrip?`GRIP ${decel.toFixed(2)} g`:'REC',
-      head:brakeGrip?`centred on GRIP at ${decel.toFixed(2)} g`:'centred on the recommended bias',
+    // REC is built from the build's offset among its terms (brakeRecOf), so it names the build, as
+    // ALIGNMENT's header does; GRIP leaves the build out. The terms go in the card hint.
+    const BUILD=buildLabelOf(dr.buildType);
+    const sgn=v=>(v>0?'+':'')+v;
+    const why=brakeGrip?null:`REC built from: ${brakeRec.why.filter(([l,v],i)=>i<3||v!==0).map(([l,v],i)=>`${l} ${i===0?v:sgn(v)}`).join(', ')} = ${recBrakeBias}% front${recBrakeBias!==brakeRec.why.reduce((a,[,v])=>a+v,0)?` (held to ${BRAKE_BIAS_MIN}–${BRAKE_BIAS_MAX}%)`:''}.`;
+    return{header:brakeGrip?`GRIP ${decel.toFixed(2)} g`:`REC · ${BUILD}`,
+      head:brakeGrip?`centred on GRIP at ${decel.toFixed(2)} g`:`centred on the recommended bias for a ${BUILD} build`,why,
       note:brakeBias!==brakeCentre+d?'LIMIT':null,
       // With no shift the centre is the value itself: a repeat, like a set figure.
       meta:[{k:'brk.centre',kind:brakeBias===brakeCentre?'set':'solved',text:`centre ${brakeCentre}%`},
@@ -14845,8 +14863,27 @@ function App(){
     // POWER SPLIT's SOLVE EXIT, while it sets the split; PRO also names it idle under PHASE.
     const solve=exitSplit?`SOLVE EXIT ${fmtPct(dr.diffExitTarget??0)}`
       :splitExit&&uiMode==='pro'&&phaseSolving&&ch.layout==='AWD'&&!manual&&type!=='sport'?'SOLVE EXIT IDLE':null;
-    return{header:[manual?'MANUAL':'AUTO',TYPE,solve].filter(Boolean).join(' · '),
-      head:[manual?'MANUAL locks':'AUTO locks',TYPE&&`${TYPE} diff`,solve==='SOLVE EXIT IDLE'?'SOLVE EXIT idle (PHASE)':solve].filter(Boolean).join(' · '),
+    // AUTO starts each lock from the build's base (computeDiff's why), so the header names the build,
+    // as ALIGNMENT's does; MANUAL starts from nothing the build sets.
+    const BUILD=manual?null:buildLabelOf(dr.buildType);
+    // The terms behind each AUTO lock, for the card hint: the build's base first, then each intent
+    // that moved it, in Race-equivalent %, before the clamp and the type's conversion.
+    const num=(v,signed)=>(signed&&v>0?'+':'')+(Math.abs(v-Math.round(v))<0.05?String(Math.round(v)):v.toFixed(1));
+    const terms=ts=>ts.filter(([,v],i)=>i===0||Math.abs(v)>=0.05).map(([l,v],i)=>`${l} ${num(v,i>0)}`).join(', ');
+    // whyOf(end): the Forza card's one diff takes every lock (end null); BeamNG's FRONT and REAR
+    // cards take their own, and the ceiling, which is always the rear's, goes on the rear card.
+    const w=diff.why;
+    const ROWS=[['Accel','accel'],['Decel','decel'],['Front Accel','frontAccel','F'],['Rear Accel','rearAccel','R'],['Rear Decel','rearDecel','R']];
+    const whyOf=(end=null)=>{
+      if(!w)return null;
+      const lines=ROWS.filter(([,k,e])=>w[k]&&(!end||!e||e===end)).map(([n,k])=>`${n}: ${terms(w[k])}.`);
+      const ceil=w.ceiling&&end!=='F'?` A ${BUILD} build lifts ${ch.layout==='AWD'?'the rear locks\'':'the locks\''} ceiling to ${w.ceiling}%.`:'';
+      return lines.length?`Built from (Race-equivalent %): ${lines.join(' ')}${ceil}`:null;
+    };
+    const why=whyOf();
+    return{header:[manual?'MANUAL':'AUTO',BUILD,TYPE,solve].filter(Boolean).join(' · '),
+      head:[manual?'MANUAL locks':`AUTO locks for a ${BUILD} build`,TYPE&&`${TYPE} diff`,solve==='SOLVE EXIT IDLE'?'SOLVE EXIT idle (PHASE)':solve].filter(Boolean).join(' · '),
+      why,whyOf,
       // Forza Horizon only: BeamNG has one diff at RACE's scale (diffTypeOf), so it has no such row.
       // The Forza card's form: what the lock does on this diff type, named rather than "eff".
       metaF:v=>type==='race'?[]:[{k:'dif.race',kind:'solved',text:`acts like ${Math.round(v*scale)}% RACE`}]};
@@ -16515,7 +16552,7 @@ function App(){
                   hint={HINT_BUILD_TYPE} hintTerm="build-type"/>
                 {bp&&<div style={{display:'flex',alignItems:'center',gap:8,margin:'-2px 0 6px'}}>
                   <span style={{flex:1,fontSize:10,color:T_MUTED,lineHeight:1.5}}>
-                    The ★ marks below are the {bp.name} preset. Picking a build moves nothing by itself.</span>
+                    The ★ marks below are the {bp.name} preset. Picking a build moves the results' alignment, diff locks{ch.layout==='AWD'?', centre split':''} and brake balance, not these sliders.</span>
                   <button type="button" data-use-all className="tog" style={{flex:'0 0 auto',padding:'2px 8px'}}
                     title={`Load the ${bp.name} factory preset: every FEEL slider to its ★ mark, and its diff. One ↩ undoes it.`}
                     onClick={()=>loadPreset(BUILD_PRESET_MAP[build][0])}>USE ALL</button>
@@ -18675,7 +18712,7 @@ function App(){
           'out.card.brakes':<>
           {/* 5 — BRAKES */}
           <Card hid="out.card.brakes" title="BRAKES" headerRight={brakeView.head}
-            hint={HINT_BRAKES_OUT} hintTerm="brake-balance">
+            hint={HINT_BRAKES_OUT+(brakeView.why?` ${brakeView.why}`:'')} hintTerm="brake-balance">
             <RowGroup style={{marginBottom:0}}>
               <OutRow hid="out.brakeBias" label="Balance" value={brakeBias??'STOCK'} unit={brakeBias==null?null:'% F'} note={brakeView.note} meta={brakeView.meta}/>
             </RowGroup>
@@ -18685,11 +18722,12 @@ function App(){
           'out.card.diff':<>
           {/* 6 — DIFFERENTIAL */}
           <Card hid="out.card.diff" title="DIFFERENTIAL"
-            hint={diff.layout==='FWD'
+            hint={(diff.layout==='FWD'
               ?'Starting point; fine-tune in 1% steps. More accel lock adds exit traction and understeer. Decel near zero frees entry rotation.'
               :diff.layout==='RWD'
               ?'Starting point; fine-tune in 1% steps. More accel lock adds exit rotation. Low decel helps entry rotation; raise it for lift-off stability.'
-              :`Starting point; fine-tune in 1% steps. Front decel at 0 minimises entry understeer; keep rear decel low for rotation.${diffType==='sport'?'':` Centre ${diff.center}% rear.`}`}
+              :`Starting point; fine-tune in 1% steps. Front decel at 0 minimises entry understeer; keep rear decel low for rotation.${diffType==='sport'?'':` Centre ${diff.center}% rear.`}`)
+              +(diffView.why?` ${diffView.why}`:'')}
             headerRight={diffView.head} hintTerm="diff-output">
             {(()=>{
               // SPORT is accel-only in-game, so every decel field reads N/A rather than a
@@ -18832,13 +18870,13 @@ function App(){
             const diffRec=uiMode!=='beginner'&&diffTypePick&&<Hide id="out.diff.rec"><DiffTypeRec cur={diffType} rec={recommendedDiffType}
               buildType={dr.buildType} onUse={t=>setDr(p=>({...p,diffType:t}))} style={{...recBox,marginTop:isAWD?0:6,marginBottom:isAWD&&!isSport?5:0}}/></Hide>;
             const frontDiff=(isAWD||isFWD)&&<DiffCard hid="out.card.diffF" title="FRONT DIFFERENTIAL" headerRight={diffView.header} hintTerm="diff-output"
-              hint={isAWD?'Starting point; fine-tune in 1% steps. Front decel at 0 minimises entry understeer; more front accel lock pulls the nose out of the corner.'
-                :'Starting point; fine-tune in 1% steps. More accel lock adds exit traction and understeer. Decel near zero frees entry rotation.'}
+              hint={(isAWD?'Starting point; fine-tune in 1% steps. Front decel at 0 minimises entry understeer; more front accel lock pulls the nose out of the corner.'
+                :'Starting point; fine-tune in 1% steps. More accel lock adds exit traction and understeer. Decel near zero frees entry rotation.')+(diffView.whyOf('F')?` ${diffView.whyOf('F')}`:'')}
               rows={isAWD?[lock('Accel',diff.frontAccel,'%','out.diff.frontAccel'),lock('Decel',diff.frontDecel,'%','out.diff.frontDecel')]
                 :[lock('Accel',diff.accel,'%','out.diff.accel'),lock('Decel',diff.decel,'%','out.diff.decel')]}>{!isAWD&&diffRec}</DiffCard>;
             const rearDiff=(isAWD||isRWD)&&<DiffCard hid="out.card.diffR" title="REAR DIFFERENTIAL" headerRight={diffView.header} hintTerm="diff-output"
-              hint={isAWD?'Starting point; fine-tune in 1% steps. Keep rear decel low for rotation; more rear accel lock adds exit rotation.'
-                :'Starting point; fine-tune in 1% steps. More accel lock adds exit rotation. Low decel helps entry rotation; raise it for lift-off stability.'}
+              hint={(isAWD?'Starting point; fine-tune in 1% steps. Keep rear decel low for rotation; more rear accel lock adds exit rotation.'
+                :'Starting point; fine-tune in 1% steps. More accel lock adds exit rotation. Low decel helps entry rotation; raise it for lift-off stability.')+(diffView.whyOf('R')?` ${diffView.whyOf('R')}`:'')}
               rows={isAWD?[lock('Accel',diff.rearAccel,'%','out.diff.rearAccel'),lock('Decel',diff.rearDecel,'%','out.diff.rearDecel')]
                 :[lock('Accel',diff.accel,'%','out.diff.accel'),lock('Decel',diff.decel,'%','out.diff.decel')]}>{!isAWD&&diffRec}</DiffCard>;
 
@@ -18863,7 +18901,7 @@ function App(){
             })();
 
             const brakesCard=(
-              <Card hid="out.card.brakes" title="BRAKES" headerRight={brakeView.header} hint={HINT_BRAKES_OUT} hintTerm="brake-balance" fit>
+              <Card hid="out.card.brakes" title="BRAKES" headerRight={brakeView.header} hint={HINT_BRAKES_OUT+(brakeView.why?` ${brakeView.why}`:'')} hintTerm="brake-balance" fit>
                 <RowGroup style={{marginBottom:0}}>
                   <OutRow hid="out.brakeBias" label="Balance" value={brakeBias??'STOCK'} unit={brakeBias==null?null:'% F'} note={brakeView.note} meta={brakeView.meta}/>
                 </RowGroup>
