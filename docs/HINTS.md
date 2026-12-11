@@ -95,7 +95,7 @@ DRAG:
 
 COMPARE ▸ opens, under WHAT THIS DECIDES:
 
-> What the car is for. The build sets the starting points the app recommends for alignment, the differential's locks and the brake balance, and in PRO the Balance Guide's RANGE band. It does not touch springs, dampers or bars: those come from the ★ preset for the build, under FACTORY in the garage.
+> What the car is for: an input to AUTO, like Layout. The build sets the starting points AUTO works from for alignment, the differential's locks and the brake balance, and in PRO the Balance Guide's RANGE band; each output card names the build where it acts. It reaches springs and bars only through RANGE: with Balance Target RANGE and a mode that solves to it, the build's band is the target. Otherwise springs, dampers and bars come from your settings, or from the ★ preset for the build, under FACTORY in the garage.
 
 Under PICK THIS FIRST:
 
@@ -2601,12 +2601,15 @@ the centre's own label; each hint names the build.
 
 **Build** (also Build Type in BUILD, INT/PRO):
 
-> The car's intended use. It shifts the alignment, differential and brake recommendations.
+> The car's intended use, an input to AUTO like Layout. It shifts the alignment, differential and brake recommendations, and the RANGE balance band; each card names it where it acts.
 
 Under it, beside **USE ALL**, which loads the build's preset (its title says so: *Load the
 {preset} factory preset: every FEEL slider to its ★ mark, and its diff. One ↩ undoes it.*):
 
-> The ★ marks below are the {preset} preset. Picking a build moves nothing by itself.
+> The ★ marks below are the {preset} preset. Picking a build moves the results' alignment, diff locks{AWD:, centre split} and brake balance, not these sliders.
+
+It once ended "Picking a build moves nothing by itself.", true only of the FEEL sliders: a pick
+moves every card Build Type is an AUTO input to.
 
 **Weight:**
 
@@ -3293,6 +3296,12 @@ intent offset; terms under 0.005° left out except the build base), e.g. `Camber
 > Brake balance starting point. Higher front bias adds entry understeer; lower adds rotation. Fine-tune in 1% steps by feel. The header names the Centre; the row gives the centre bias it works out.
 
 It lives in one const, `HINT_BRAKES_OUT`, that both layouts read. With BRAKES on STOCK (INT+) the Balance row reads `STOCK`.
+Under the REC Centre the hint adds the terms the recommendation sums (`brakeRecOf`'s `why`: front
+weight, braking transfer, the build's offset even at 0, and in PRO the grip term unless 0), e.g.
+`REC built from: weight 52, transfer +8, TRACK +3 = 63% front.`, with ` (held to 40–68%)` when the
+span clamped it:
+
+> REC built from: {terms} = {bias}% front{ (held to 40–68%)}.
 
 **DIFFERENTIAL** — FWD, RWD, then AWD (`{rear %}` is the centre split; a Sport diff has no
 centre lock, so its AWD text stops before "Centre"):
@@ -3302,6 +3311,17 @@ centre lock, so its AWD text stops before "Centre"):
 > Starting point; fine-tune in 1% steps. More accel lock adds exit rotation. Low decel helps entry rotation; raise it for lift-off stability.
 
 > Starting point; fine-tune in 1% steps. Front decel at 0 minimises entry understeer; keep rear decel low for rotation.{not on Sport:} Centre {rear %}% rear.
+
+Under AUTO each diff hint (Forza's DIFFERENTIAL, BeamNG's FRONT and REAR DIFFERENTIAL) adds the
+terms each lock starts from (`computeDiff`'s `why`), in Race-equivalent % before the clamp and the
+diff type's conversion: the build's base first, then EXIT, FRONT EXIT, ENTRY and the weight split
+where they move it (under 0.05 left out), e.g. on a RWD TRACK car with EXIT +10
+`Accel: TRACK 35, EXIT +2. Decel: TRACK 12, weight -0.8.`. A lock whose terms sum past its range adds
+`(held to {n})` (the effective % it was clamped to). A DRIFT build that lifts the ceiling says so:
+
+> Built from (Race-equivalent %): {lock terms}
+
+> A {BUILD} build lifts {the locks' | AWD: the rear locks'} ceiling to {n}%.
 
 **Card headers** — the Forza cards write their header out (each view's `head`); BeamNG keeps the
 short `header`, on its alignment, diff, CENTRE SPLIT and BRAKES cards and, for ARB, SPRINGS and
@@ -3317,9 +3337,9 @@ DAMPERS, on the suspension mode line above the suspension cards (INT+). By card:
   `{FRONT | REAR | AVERAGE} axle reference`.
 - DAMPERS: `{mode} front/rear balance · bump {n}% of rebound` (or `bump catches a {n}% LANDING`,
   `bump set to {n}% ζ`), plus `bump balanced by {mode}` under an own BUMP BALANCE.
-- BRAKES: `centred on the recommended bias`, `centred on GRIP at {g} g`,
+- BRAKES: `centred on the recommended bias for a {BUILD} build`, `centred on GRIP at {g} g`,
   `solved for ENTRY {t}% vs mid-corner`, or `STOCK — leave the game value`.
-- DIFFERENTIAL: `{AUTO | MANUAL} locks · {TYPE} diff`, plus `SOLVE EXIT {target}%` while it sets the split (or `SOLVE EXIT idle (PHASE)`).
+- DIFFERENTIAL: `AUTO locks for a {BUILD} build · {TYPE} diff` or `MANUAL locks · {TYPE} diff`, plus `SOLVE EXIT {target}%` while it sets the split (or `SOLVE EXIT idle (PHASE)`).
 
 **Row figures** — Forza spells out what the BeamNG cards abbreviate: ARB rows read
 `{n}% of axle roll` and `{n}% of both bars` (`% roll` / `% ARB` on BeamNG), SPRINGS rows

@@ -11,6 +11,27 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — Build Type is named wherever it acts, and Beginner's note says what a pick moves
+
+Build Type is an input to AUTO, like layout: it keys the alignment bases, the diff's AUTO lock
+centres and the DRIFT ceiling, the REC brake offset, and the RANGE band (KNOWN_ISSUES.md "RACE is
+TRACK with more camber"). A design discussion proposed promoting those tables to stored controls
+and found it would duplicate the offsets on top of them (toe and caster intent, EXIT and ENTRY,
+Brake Bias) for no new override (docs/superpowers/plans/2026-12-11-build-type-auto-input.md). They
+stay keyed by build, held to layout's standard: named where they act. ALIGNMENT already was (`AUTO
+· RACE`, "Built from: RACE -2.00, …"). DIFFERENTIAL now reads `AUTO · TRACK` and its hint lists
+each lock's terms (`computeDiff`'s `why`: the build's base, EXIT, ENTRY, the weight split, and a
+DRIFT build's lifted ceiling). BRAKES' REC reads `REC · TRACK` and its hint sums the
+recommendation (`brakeRecOf`, moved out of App so `tests-build.js` can pin it). Nothing printed
+moved: `tests/fixtures/build-golden.json` pins every build across layout, tier, game, chassis,
+alignment mode and ride (`build-golden-cases.js` holds the grid).
+
+Beginner's WHAT IT'S FOR note said "Picking a build moves nothing by itself.", true only of the FEEL
+sliders it sits above: a pick moved the printed alignment, diff locks, brake balance and AWD
+centre split. It now says so. MODE_GUIDE's Build Type said the build "does not touch springs,
+dampers or bars"; under Balance Target RANGE with a mode that solves to it, the build's band is the
+target, so it now says that.
+
 ## Changed — the BEG and INT guides point out COMPARE ▸ and EACH END ▸
 
 No guide step mentioned either toggle, so a reader could finish both tours without knowing the

@@ -231,7 +231,8 @@ Handling Balance in grip-margin percent, by phase; see [FORMULAS.md](FORMULAS.md
 `loadTransferOf` (PRO's LOAD TRANSFER readout, from `latLoadTransfer`; see [FORMULAS.md](FORMULAS.md)),
 `axleGrip` (`axleLatG`'s raw axle forces before the friction circle), `gripUseOf` (PRO's GRIP USE
 prediction, by phase), `gripBrakeBiasOf` (BRAKES' GRIP Centre: the straight-line brake bias at which
-both axles reach their limit together), `entryBrakeBiasFor` (BRAKES' ENTRY Centre: the bias that
+both axles reach their limit together), `brakeRecOf` (BRAKES' REC Centre and the terms that build it,
+the build's offset among them; App read it inline until it moved here to be sliced and pinned), `entryBrakeBiasFor` (BRAKES' ENTRY Centre: the bias that
 puts ENTRY's BRK on a target) and `driveFrontOf` (the front axle's share of drive, shared with `phaseMargins`),
 `gripNeutralSplitOf` (the roll-stiffness split at which the grip model reads neutral — the
 reference `computeTune`'s `bChassis` measures from; see [FORMULAS.md](FORMULAS.md)),
@@ -1261,6 +1262,14 @@ fails the run if a mirror is added without a comparison, including one hidden in
 a test block (detected by sharing a name with an app definition). What it still
 cannot prove is how `computeTune` composes those functions. See the Test coverage
 section of [PHYSICS.md](PHYSICS.md).
+
+**Golden fixtures pin refactors.** A change that must not move a printed tune records the
+outputs it touches on the commit before it, and a suite re-solves them on every run:
+`arb-golden.json` (`tests-wheel.js`, the ARB modes before 1-WHEEL %), `auto-golden.json` and
+`travel-golden.json` (old AUTO and travel-model codes), and `build-golden.json` (`tests-build.js`:
+every value Build Type reaches — suspension, alignment, diff, REC brakes — and a share code per
+case, over 7 builds × 3 layouts × 3 tiers × 3 games). Each has a `make-*.js` beside it that records
+it from a git ref; re-recording on a later ref pins a different tune, so it is only done on purpose.
 
 **`tests-docs.js` is the docs equivalent**: it reads `index.html` and `docs/*.md`
 and fails when a fact stated in prose no longer matches the code — a drifted codec
