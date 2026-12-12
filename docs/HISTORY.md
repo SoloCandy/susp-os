@@ -11,6 +11,31 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — AUTO's AWD split follows the car
+
+The recommended centre split (REC) follows the chassis: weight bias, CG height and wheelbase move
+it, as Build Type does. The split AUTO applied did not: it was an absolute `dr.diffCenter`, so a
+chassis edit left POWER SPLIT where it was while REC moved, with nothing to say the two had parted,
+and a factory preset wrote `DEF_DR`'s 65 on every build. With the output's RECOMMENDED box gone,
+finding the right split meant reading the REC tick and dragging to it.
+
+AUTO now stores its split as a nudge from REC, `dr.diffCenterOfs` (whole points, −45..+45, default
+0), and applies REC plus the nudge, clamped to 45–90 (`autoCenterOf`). A fresh tune, a factory
+preset and both RESETs land on REC; a chassis edit or a Build Type pick moves the split with REC and
+keeps the nudge. POWER SPLIT's readout says `ON REC`, `REC +3` / `REC −4`, or `→ 90%` when the
+clamp holds it (the nudge is kept, so the split returns when REC does); the output's Centre Split
+and BeamNG's Base Torque Split carry the same tag. `dr.diffCenter` is MANUAL's typed split only;
+back from MANUAL it carries over as a nudge.
+
+Nothing moves on update. `diffCenterOfs` null or absent marks a record from before it, and AUTO then
+applies its clamped `diffCenter` exactly as before. Each way in converts such a record against the
+chassis it lands on, applying the same split (`drCenterOfsOn`): the stored tune
+(`migrateCenterOfs`), a garage entry with a chassis (`migrateEntry`), a build-only entry at LOAD
+BUILD, a share code in `mergeTune`, and builds from the V9 save migration (which once filled
+`DEF_DR` over them and would have put them on REC). Codes gain id 128 (`diffCenterOfs`), always
+written, absent = an old code; id 28 now carries the split the sender's car runs, so an app from
+before id 128 loads what the sender saw. `CODEC_VERSION` stays 4.
+
 ## Fixed — DRIVETRAIN review: FWD typical ranges, RESET, Front Exit's end, SOLVE EXIT's seed, the split floor
 
 A review of the DRIVETRAIN inputs found:

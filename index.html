@@ -5137,10 +5137,10 @@ const DEF_FE={rideStiffness:1.75,arbBias:0,dampingBias:0,dampBalMode:'standard',
 // buildType:'street' pairs with diffType:'sport' — recommendedDiffType maps
 // street→sport, track→race (index.html, search recommendedDiffType), so these two
 // must move together or a fresh INT/PRO install shows a spurious RECOMMENDED
-// mismatch banner on the DIFFERENTIAL card. diffCenter:65 is not the STREET REC any
-// more (recommendedCenterOf: 64 on DEF_CH, and it follows the chassis); it stays 65
-// because SPORT_AWD_CENTER, awdCenterOf's fallback and older stored tunes read it.
-// DRIVETRAIN's RESET lands on the build's REC instead (drBuildDefaultsOf).
+// mismatch banner on the DIFFERENTIAL card. A fresh tune's AWD split is on REC:
+// diffCenterOfs:0 is AUTO's nudge from recommendedCenterOf (autoCenterOf). diffCenter:65 is
+// MANUAL's default typed split, and the 65 SPORT_AWD_CENTER stands in with; a stored record
+// from before diffCenterOfs applies its own diffCenter until converted (drCenterOfsOn).
 const DEF_DR={buildType:'street',diffType:'sport',
               diffManual:false,
               // POWER SPLIT's mode (PRO, AWD AUTO): 'set' = the slider, 'exit' = SOLVE EXIT, the split
@@ -13487,7 +13487,9 @@ function App(){
         // skip if MY BUILDS already has an identical entry (idempotency safety)
         const dup=myBuilds.some(b=>b.name===s.name&&JSON.stringify(b.fe)===JSON.stringify(s.fe)&&JSON.stringify(b.dr)===JSON.stringify(s.dr));
         if(dup)continue;
-        migrated.push({id:Date.now()+i,name:s.name,fe:{...DEF_FE,...s.fe},dr:{...DEF_DR,...s.dr},savedAt:'imported'});
+        // diffCenterOfs null: a V9 save predates it, so its AWD split is its absolute diffCenter.
+        // DEF_DR's 0 would put it on REC; null leaves LOAD BUILD to convert it on the live car.
+        migrated.push({id:Date.now()+i,name:s.name,fe:{...DEF_FE,...s.fe},dr:{...DEF_DR,diffCenterOfs:null,...s.dr},savedAt:'imported'});
       }
       if(migrated.length)setMyBuilds(b=>[...migrated,...b]);
       localStorage.setItem('suspos_builds_migrated_v1','1');

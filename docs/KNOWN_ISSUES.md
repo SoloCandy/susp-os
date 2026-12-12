@@ -1331,6 +1331,15 @@ Offroad's `DIFF_TYPE_RANGES` typical top of 90. It takes an EXIT far toward LOOS
 CHASSIS push to get there. No higher % exists in the game, so the cap itself is right; the
 open question is only whether the balance should say the diff is out of lock instead.
 
+## Open — a DRIVETRAIN loaded alone from a code keeps the sender's distance from REC
+
+LOAD CODE with DRIVETRAIN ticked and CHASSIS not applies the sender's nudge (id 128) on your car,
+so the split lands as far from *your* REC as theirs sat from their own, not at their rear %. That is
+the point of the nudge: the sender's intent was "3 points rear of recommended", and your car's
+recommendation differs. Someone who wants the sender's exact rear % takes CHASSIS too, or asks for the
+number and types it in MANUAL: LOAD CODE does not show the code's split on its own. An old
+code (no id 128) applies its id 28 exactly, as before.
+
 ## Open — a SPORT AWD diff's centre split is a stand-in
 
 A Sport diff has no centre lock: CENTRE POWER SPLIT and MANUAL's Centre Split hide and the card

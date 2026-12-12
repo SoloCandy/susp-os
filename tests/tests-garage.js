@@ -165,6 +165,10 @@ t('a saved DNA alone (kind dna) gets no DNA chip', () => {
     eq(G.autoCenterOf(awd, { ...G.DEF_DR, ...e.dr }), 72);
     assert(G.migrateEntry(e) === e, 'converted twice');
   });
+  t('the V9 save migration marks its builds legacy (diffCenterOfs null), so LOAD BUILD converts their split', () => {
+    const i = src.indexOf("savedAt:'imported'"), line = src.slice(src.lastIndexOf('\n', i), i);
+    assert(/dr:\{\.\.\.DEF_DR,diffCenterOfs:null,\.\.\.s\.dr\}/.test(line), `V9 migration writes: ${line.trim()}`);
+  });
   t('a build-only entry is left for load time', () => {
     const b = G.migrateEntry({ id: 2, name: 'y', dr: { buildType: 'track', diffCenter: 72 } });
     assert(!('diffCenterOfs' in b.dr), 'converted without a chassis');
