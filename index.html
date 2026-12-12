@@ -11481,6 +11481,10 @@ const CODEC_FIELDS=[
   // written) means the build's default, read from id 19: a code from before 127 prints as it did, and
   // an older app ignores it and prints the build's camber, as with 91–95.
   {id:127,group:'dr',key:'alignCamberTarget'},
+  // AUTO's AWD split as a nudge from REC (autoCenterOf). `always`: written even at its default 0,
+  // and decoded to null when absent, because an absent 128 means a code from before the field,
+  // whose 28 is the split to keep (mergeTune converts it on the chassis it lands on).
+  {id:128,group:'dr',key:'diffCenterOfs',always:true},
   // 96/97: POWER SPLIT's SOLVE EXIT (PRO, AWD), mode and its EXIT-vs-MID target in grip %.
   {id:96,group:'dr',key:'diffSplitMode',enc:{set:0,exit:1},dec:['set','exit']},
   {id:97,group:'dr',key:'diffExitTarget'},
@@ -11546,13 +11550,16 @@ const codecReadField=(src,f)=>{
 
 const encodeTune=(ch,fe,dr,tier,carries=CARRY_ALL)=>{
   const c=carriesOf(carries);
-  const src={ch,fe,dr,meta:{tier:tierOf(tier),carries:c===CARRY_ALL?null:c}};
+  // Id 28 sends the split the sender's car runs: under AUTO that is REC plus the nudge on this
+  // chassis, so an app from before id 128 loads the split the sender saw.
+  const drOut=!dr.diffManual&&typeof dr.diffCenterOfs==='number'?{...dr,diffCenter:autoCenterOf(ch,dr)}:dr;
+  const src={ch,fe,dr:drOut,meta:{tier:tierOf(tier),carries:c===CARRY_ALL?null:c}};
   const same=(a,b)=>typeof a==='number'&&typeof b==='number'?Math.abs(a-b)<1e-9:a===b;
   const pairs=[];
   for(const f of CODEC_FIELDS){
     const enc=x=>f.enc?f.enc[x]:(f.bool?(x?1:0):x);
     const raw=enc(codecReadField(src,f)), defRaw=enc(codecFieldDefault(f));
-    if(same(raw,defRaw))continue;
+    if(f.always?raw==null:same(raw,defRaw))continue;
     pairs.push(`${f.id}:${raw}`);
   }
   const body=pairs.join('|');
@@ -11585,7 +11592,7 @@ const decodeTune=(code)=>{
   const dest=f=>f.group==='ch'?ch:f.group==='fe'?fe:f.group==='meta'?meta:dr;
   for(const f of CODEC_FIELDS){
     if(f.tyre)tyreParts[f.tyre][f.part]=f.def;
-    else dest(f)[f.key]=codecFieldDefault(f);
+    else dest(f)[f.key]=f.always?null:codecFieldDefault(f);
   }
   for(let i=1;i<parts.length;i++){
     const ci=parts[i].indexOf(':');
@@ -11685,7 +11692,7 @@ const SHARE_PARTS=[
   {id:'dr',group:'dr',label:'DRIVETRAIN',sub:'Build type · diff · brakes',
    keys:['buildType','diffType','diffManual','diffSplitMode','diffExitTarget','diffBiasEntry','diffBiasExit',
          'diffFrontExitBias','diffAccel','diffDecel','diffFrontAccel','diffFrontDecel',
-         'diffRearAccel','diffRearDecel','diffCenter','brakeStock','brakeBiasShift','brakeCentre','brakeDecel','brakeEntryTarget']},
+         'diffRearAccel','diffRearDecel','diffCenter','diffCenterOfs','brakeStock','brakeBiasShift','brakeCentre','brakeDecel','brakeEntryTarget']},
   // Its own part, though in dr: tuners trade an alignment on its own, and it shares no field or
   // migration with the diff or brakes. Applying it also puts the reader in AUTO (mergeTune).
   {id:'align',group:'dr',label:'ALIGNMENT',sub:'Camber · toe · caster, as offsets from AUTO',
@@ -11729,6 +11736,9 @@ const mergeTune=(current,incoming,parts)=>{
   // selector would carry them. The reverse (bars without their mode) is the arbUnitClash warning
   // in the LOAD CODE picker: there the bars are the sender's, on a car this tune may not hold.
   if(parts?.ride&&!parts.arb)out.fe=crossArbUnits(out.fe,out.ch,current.fe?.gameMode);
+  // A DRIVETRAIN from a code made before id 128: its 28 becomes a nudge on the car it lands on,
+  // so it applies exactly that split and follows the car from here.
+  if(out.dr.diffCenterOfs==null)out.dr=drCenterOfsOn(out.dr,out.ch);
   return out;
 };
 // True when a part of the incoming code carries anything different from the live tune, so
@@ -11741,7 +11751,12 @@ const partDiffers=(current,incoming,partId)=>{
   // Numbers within 1e-9, the same allowance encodeTune's default test uses: live state never
   // passes through sanitizeTune, so float noise must not read as "from the code".
   const same=(x,y)=>typeof x==='number'&&typeof y==='number'?Math.abs(x-y)<1e-9:x===y;
-  return p.keys.some(k=>k in b&&!same(a[k],b[k]));
+  // The AWD split is compared as the split each would run on the reader's car: under AUTO the
+  // stored diffCenter is MANUAL's, and an old code carries no nudge, only the split in 28.
+  const SPLIT=['diffCenter','diffCenterOfs'];
+  const splitOn=x=>x.diffManual?(x.diffCenter??DEF_DR.diffCenter):autoCenterOf({...DEF_CH,...current.ch},x);
+  return p.keys.some(k=>!SPLIT.includes(k)&&k in b&&!same(a[k],b[k]))
+    ||(p.keys.includes('diffCenterOfs')&&!same(splitOn(a),splitOn(b)));
 };
 
 // sanitizeTune's counterpart for PLAIN PERSISTED state, which never passes through it. Only

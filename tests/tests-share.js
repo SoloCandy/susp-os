@@ -42,7 +42,7 @@ const M = new Function(
   slice('const sanitizeTune=', '\nconst useTwoTap') + '\n' +
   slice('const PHASE_NEUTRAL=', 'const PhaseHeadline=') +
   '\nreturn{DEF_CH,DEF_FE,DEF_DR,DEF_META,CODEC_FIELDS,codecFieldGroup,codecFieldKey,' +
-  'SHARE_PARTS,SHARE_PART_IDS,mergeTune,partDiffers,encodeTune,decodeTune,sanitizeTune,' +
+  'SHARE_PARTS,SHARE_PART_IDS,mergeTune,partDiffers,autoCenterOf,encodeTune,decodeTune,sanitizeTune,' +
   'GAME_LIMITS,arbScaleOf,arbClickRsOf,CARRY_BIT,CARRY_ALL,partCarried,carriedSel,codecSum,crossArbUnits,ARB_MAN_LIN_MAX,ARB_MAN_STORED_MAX,' +
   'computeAlignment,alignOut,alignOfsFrom,alignDrOut,ALIGN_KEYS,ALIGN_GAME,ALIGN_OFS_RANGE,' +
   'migrateLegacyAl,alignBeyondReach,alignFieldsOf,alignReachText,alignInGame,migrateToeSign,' +
@@ -183,6 +183,11 @@ t('a decoded code merges to the same tune', () => {
   for (const f of M.CODEC_FIELDS) {
     if (f.group === 'meta') continue;
     const g = M.codecFieldGroup(f), k = M.codecFieldKey(f);
+    // Under AUTO, id 28 sends the split the sender's car runs, not MANUAL's stored one.
+    if (g === 'dr' && k === 'diffCenter' && !inc.dr.diffManual) {
+      assert(viaCode.dr.diffCenter === M.autoCenterOf(inc.ch, inc.dr), `dr.diffCenter: ${viaCode.dr.diffCenter}, applied ${M.autoCenterOf(inc.ch, inc.dr)}`);
+      continue;
+    }
     assert(viaCode[g][k] === direct[g][k], `${g}.${k}: round trip gave ${viaCode[g][k]}, direct gave ${direct[g][k]}`);
   }
 });
@@ -1146,6 +1151,45 @@ t('RACE aligns as TRACK, with 0.5° more camber', () => {
     for (const k of ['recToeF', 'recToeR', 'recCaster']) assert(rc[k] === tr[k], `${layout}: ${k} ${rc[k]} vs TRACK ${tr[k]}`);
   }
 });
+
+section('AWD split: id 128 and the applied split in id 28');
+{
+  // An old code: a new one with id 128 and the checksum taken out (a code without ~sum decodes
+  // unchecked, as codes from before it did).
+  const stripId = (code, id) => btoa(atob(code).split('|').filter(p => !p.startsWith(`${id}:`) && !p.startsWith('~')).join('|'));
+  const awd = { ...M.DEF_CH, layout: 'AWD' }, other = { ...awd, frontBias: 60 };
+  const drA = { ...M.DEF_DR, buildType: 'track', diffType: 'race', diffCenterOfs: 3, diffCenter: 50 };
+  const code = M.encodeTune(awd, M.DEF_FE, drA, 'pro');
+  const dec = M.decodeTune(code);
+  t('128 round-trips', () => assert(dec.dr.diffCenterOfs === 3, `got ${dec.dr.diffCenterOfs}`));
+  t('28 carries the applied split under AUTO', () => assert(dec.dr.diffCenter === M.autoCenterOf(awd, drA), `got ${dec.dr.diffCenter}`));
+  t('128 is written at 0 too', () => {
+    const z = M.decodeTune(M.encodeTune(awd, M.DEF_FE, { ...drA, diffCenterOfs: 0 }, 'pro')).dr.diffCenterOfs;
+    assert(z === 0, `got ${z}`);
+  });
+  t('MANUAL sends its typed split in 28', () => {
+    const d = M.decodeTune(M.encodeTune(awd, M.DEF_FE, { ...drA, diffManual: true, diffCenter: 30 }, 'pro'));
+    assert(d.dr.diffCenter === 30, `got ${d.dr.diffCenter}`);
+  });
+  // An old code that carried 72 in 28.
+  const old72 = M.sanitizeTune(M.decodeTune(btoa(atob(stripId(code, 128)).replace(/\|28:[^|]*/, '') + '|28:72')));
+  t('absent 128 decodes to null', () => assert(old72.dr.diffCenterOfs === null, `got ${old72.dr.diffCenterOfs}`));
+  t('old code, DRIVETRAIN alone on another car: applies its 28', () => {
+    const merged = M.mergeTune({ ch: other, fe: M.DEF_FE, dr: M.DEF_DR }, old72, { dr: true });
+    assert(M.autoCenterOf(merged.ch, merged.dr) === 72, `applies ${M.autoCenterOf(merged.ch, merged.dr)}`);
+    assert(typeof merged.dr.diffCenterOfs === 'number', 'not converted to a nudge');
+  });
+  t('a new code, DRIVETRAIN alone on another car: keeps the distance from REC', () => {
+    const merged = M.mergeTune({ ch: other, fe: M.DEF_FE, dr: M.DEF_DR }, M.sanitizeTune(dec), { dr: true });
+    assert(merged.dr.diffCenterOfs === 3, `got ${merged.dr.diffCenterOfs}`);
+  });
+  const mine2 = { ch: awd, fe: M.DEF_FE, dr: drA };
+  t('same as yours: a new code of my own tune', () => assert(!M.partDiffers(mine2, M.sanitizeTune(dec), 'dr'), 'reported different'));
+  t('same as yours: an old code of my own tune', () =>
+    assert(!M.partDiffers(mine2, M.sanitizeTune(M.decodeTune(stripId(code, 128))), 'dr'), 'reported different'));
+  t('a different split differs', () =>
+    assert(M.partDiffers(mine2, M.sanitizeTune(M.decodeTune(M.encodeTune(awd, M.DEF_FE, { ...drA, diffCenterOfs: 5 }, 'pro'))), 'dr'), 'reported same'));
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
