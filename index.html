@@ -3567,9 +3567,26 @@ const AWD_CENTER_MIN=45, AWD_CENTER_MAX=90;
 // a value typed before switching to SPORT, with no control left on screen, no longer moves the
 // balance and PHASE. A placeholder, not a measurement (docs/KNOWN_ISSUES.md).
 const SPORT_AWD_CENTER=65;
-const awdCenterOf=(dr,gm)=>diffTypeOf(dr,gm)==='sport'?SPORT_AWD_CENTER
+// AUTO's split follows the car: dr.diffCenterOfs is points rear of the recommended split
+// (recommendedCenterOf, from weight bias, CG height, wheelbase and build), so a chassis edit or a
+// Build Type pick moves the split with REC and keeps the nudge. null (or absent) marks a record
+// from before the field — a stored tune, garage entry or share code — whose absolute diffCenter
+// applies as it always did, so a path that misses drCenterOfsOn can never move a split. MANUAL
+// keeps diffCenter as its typed split. docs/HISTORY.md, "AUTO's AWD split follows the car".
+const AWD_CENTER_OFS_MAX=45;
+const clampCenter=v=>Math.max(AWD_CENTER_MIN,Math.min(AWD_CENTER_MAX,Math.round(v)));
+const autoCenterOf=(ch,dr)=>typeof dr?.diffCenterOfs==='number'
+  ?clampCenter(recommendedCenterOf(ch,dr.buildType??DEF_DR.buildType).center+dr.diffCenterOfs)
+  :clampCenter(dr?.diffCenter??DEF_DR.diffCenter);
+// The nudge that applies `rear` % on this car and build.
+const centerOfsFor=(ch,dr,rear)=>Math.max(-AWD_CENTER_OFS_MAX,Math.min(AWD_CENTER_OFS_MAX,
+  Math.round(rear)-recommendedCenterOf(ch,dr?.buildType??DEF_DR.buildType).center));
+// A (possibly partial) dr with its legacy split turned into a nudge on `ch`, applying the same split.
+const drCenterOfsOn=(dr,ch)=>!dr||typeof dr.diffCenterOfs==='number'?dr
+  :{...dr,diffCenterOfs:centerOfsFor(ch,dr,autoCenterOf(ch,dr))};
+const awdCenterOf=(ch,dr,gm)=>diffTypeOf(dr,gm)==='sport'?SPORT_AWD_CENTER
   :dr.diffManual?(dr.diffCenter??65)
-  :Math.max(AWD_CENTER_MIN,Math.min(AWD_CENTER_MAX,Math.round(dr.diffCenter??65)));
+  :autoCenterOf(ch,dr);
 // The recommended AWD centre split (% rear): the traction-neutral split at EXIT_G (idealDriveFOf,
 // from weight bias, CG height and wheelbase — the split PHASE's EXIT measures DRIVE from) plus the
 // build's rotation bias, clamped to AUTO's range so → USE never offers a value that won't apply.
@@ -3652,11 +3669,11 @@ const computeDiff=(ch,fe,dr)=>{
       ?{layout:'AWD',
         frontAccel:dr.diffFrontAccel??25, frontDecel:dr.diffFrontDecel??0,
         rearAccel: dr.diffRearAccel??50,  rearDecel: dr.diffRearDecel??10,
-        center:    awdCenterOf(dr,fe?.gameMode)}
+        center:    awdCenterOf(ch,dr,fe?.gameMode)}
       :{layout:ch.layout,
         accel:dr.diffAccel??35, decel:dr.diffDecel??10};
   } else if(ch.layout==='AWD'){
-    const center=awdCenterOf(dr,fe?.gameMode); // slider-driven; Build Type moves it with the recommendation
+    const center=awdCenterOf(ch,dr,fe?.gameMode); // slider-driven; Build Type moves it with the recommendation
     const b=AWD_LOCK_BASE[build]??AWD_LOCK_BASE.track, drift=build==='drift';
     why={frontAccel:[[BUILD,b.fa],['EXIT',-biasExit*0.10],['FRONT EXIT',frontExitBias*0.12]],
          rearAccel:[[BUILD,b.ra],['EXIT',biasExit*0.25]],
@@ -5127,7 +5144,7 @@ const DEF_DR={buildType:'street',diffType:'sport',
               diffBiasExit:0,diffBiasEntry:0,diffFrontExitBias:0,
               diffAccel:35,diffDecel:10,
               diffFrontAccel:28,diffFrontDecel:0,
-              diffRearAccel:48,diffRearDecel:8,diffCenter:65,
+              diffRearAccel:48,diffRearDecel:8,diffCenter:65,diffCenterOfs:0,
               // BRAKES (INT+): points the brake bias moves from its recommendation, + = toward LOOSE
               // (rearward). 0 = the centre. See brakeBias in App.
               brakeBiasShift:0,
@@ -11926,6 +11943,8 @@ const sanitizeTune=({ch,fe,dr})=>{
       diffRearAccel:  cl(dr?.diffRearAccel,   0,  100,  DEF_DR.diffRearAccel),
       diffRearDecel:  cl(dr?.diffRearDecel,   0,  100,  DEF_DR.diffRearDecel),
       diffCenter:     cl(dr?.diffCenter,      0,  100,  DEF_DR.diffCenter),
+      // null survives: a record from before the field, whose diffCenter applies (autoCenterOf).
+      diffCenterOfs:  n(dr?.diffCenterOfs,null)==null?null:Math.round(cl(dr.diffCenterOfs,-45,45,0)),
       brakeBiasShift: cl(dr?.brakeBiasShift,  -10, 10,  DEF_DR.brakeBiasShift),
       brakeCentre:    BRAKE_CENTRE_DEC.includes(dr?.brakeCentre)?dr.brakeCentre:DEF_DR.brakeCentre,
       brakeDecel:     cl(dr?.brakeDecel,      0.3, 1.5, DEF_DR.brakeDecel),
@@ -14244,7 +14263,7 @@ function App(){
   // never re-run it.
   const phaseOn=balTargetModeOf(fe)==='phase';
   const _phaseBrk=brakeEntry?(dr.brakeEntryTarget??0):null;
-  const _phaseDriveF=driveFrontOf({layout:ch.layout,center:awdCenterOf(dr,fe.gameMode)});
+  const _phaseDriveF=driveFrontOf({layout:ch.layout,center:awdCenterOf(ch,dr,fe.gameMode)});
   const phaseIn=useMemo(()=>_phaseBrk!=null?{brk:_phaseBrk,driveF:_phaseDriveF}:{brakeBias:brakeBiasSet,driveF:_phaseDriveF},
     [_phaseBrk,brakeBiasSet,_phaseDriveF]);
   const phaseInLive=phaseOn?phaseIn:null;
