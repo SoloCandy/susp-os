@@ -481,22 +481,21 @@ the front is matched while the rear lands as close as the slider reaches. Anyone
 needs the exact split can type it into the DAMPERS section afterward, which the card
 already tells them to review.
 
-## Documented — RESPONSE's damping terms saturate above ζ 115% and below 10%
+## Documented — RESPONSE's damping terms saturate above ζ 115%
 
 Found during a physics review, kept as-is, written down so the next audit doesn't
 read the bare constant as a typo.
 
-`responseFactors` normalises both damping terms as `(ζ − 10) / 105`, so they
-reach 1 at **ζ = 115%** and clamp there. 115 is the INDEPENDENT bump ζ input's
+`responseFactors` normalises both damping terms as `(ζ − DAMP_ZETA_FLOOR) / (115 − DAMP_ZETA_FLOOR)`,
+so they reach 1 at **ζ = 115%** and clamp there. 115 is the INDEPENDENT bump ζ input's
 ceiling — but these two terms read `tune.zetaF`/`tune.zetaR`, which are
 **rebound** and run to 200%. Consequence: a rebound ζ of 120% and one of 200%
 produce an identical RESPONSE score. Together the two terms are 20% of the
-weighting, pinned at zero contribution for any tune above 115%. Likewise at the
-bottom: the damper floor is now 1%, but the terms still start at 10%, so rebound
-under 10% scores as 10% (fully agile).
+weighting, pinned at zero contribution for any tune above 115%. The bottom follows the
+damper floor (1%), so there is no saturation there.
 
 Every other normalisation in that block uses a named or derived span
-(`HZ_MIN`–`HZ_MAX`, `TOE_MIN`–`TOE_MAX`, the 3.5° caster span). This one is a
+(`HZ_MIN`–`HZ_MAX`, `TOE_MIN`–`TOE_MAX`, the 3.5° caster span). This one's 115 is a
 bare literal, which is what made it look accidental.
 
 **Why it stays.** Widening the denominator to 190 would not just unclamp the top

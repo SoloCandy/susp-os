@@ -828,7 +828,7 @@ BUMP BALANCE (`fe.bumpBalMode`) set to STANDARD, TIME SYNC, HYBRID or EQUAL FORC
 detaches the bump split from rebound. The bump anchor then goes through
 `splitDampZetas` with that mode and `fe.bumpDampingBias` instead of `dampBalMode`
 and `dampingBias`, under every BUMP MODE. Under BUMP RATIO the anchor is
-`baseZeta·bumpRatio` (clamped 10%..`baseZeta`, the same `physics.bumpZeta` the
+`baseZeta·bumpRatio` (clamped 1%..`baseZeta`, the same `physics.bumpZeta` the
 slider readout shows), so RATIO's shortcut of scaling the rebound pair applies only
 on SAME. Rebound is untouched: it is split by `dampBalMode` and `dampingBias` alone.
 
@@ -1437,15 +1437,15 @@ is deliberately kept separate from the US/OS balance bar. Weights sum to 1:
 | Hz F | 0.35 | front ride frequency, normalised over `HZ_MIN`–`HZ_MAX` |
 | Hz R | 0.20 | rear ride frequency, same normalisation |
 | TOE F | 0.15 | front toe, −0.20° (reactive) to +0.20° (planted) |
-| DAMP F | 0.12 | front rebound ζ over 10–115%, inverted — less damping reads more agile |
+| DAMP F | 0.12 | front rebound ζ over 1–115%, inverted — less damping reads more agile |
 | CASTER | 0.10 | recommended caster over a 3.5° span |
-| DAMP R | 0.08 | rear rebound ζ over 10–115%, inverted |
+| DAMP R | 0.08 | rear rebound ζ over 1–115%, inverted |
 
-Both damping terms normalise over **ζ 10–115%** — the INDEPENDENT bump ζ input's
-range as it was before the 1% floor, not rebound's own 1–200% range, which is what they actually read. Rebound
-above 115% therefore saturates: 120% and 200% score the same. So does rebound under 10%: 1% and
-10% score the same, for the same reason (re-sloping would move every saved build's score). Kept as-is
-deliberately. Widening the denominator to 190 would re-slope the term across its
+Both damping terms normalise over **ζ 1–115%** — `DAMP_ZETA_FLOOR` to the INDEPENDENT bump ζ
+input's ceiling, not rebound's own 1–200% range, which is what they actually read. Rebound
+above 115% therefore saturates: 120% and 200% score the same. Kept as-is
+deliberately. The bottom moved from 10% to 1% with the damper floor, which shifted every
+build's score a little once (a 70% rebound's term from 0.57 to 0.61). Widening the denominator to 190 would re-slope the term across its
 whole range and move the RESPONSE score of every saved build, not just those above
 115%, which costs more than the saturation does.
 

@@ -2033,6 +2033,9 @@ console.log('\nmirror vs app (reads index.html)');
       // SETTLE TIME: 1.5 s at a stiff 3 Hz back-solves 2.302/(1.5·2π·3) ≈ 8.1%, under the old floor.
       const st = run({ rideStiffness: 3.0, dampCharMode: 'settle', settleTarget: 1.5 }, 'beamng');
       assert('floor: SETTLE TIME back-solves under 10%', st.physics.baseZeta, 2.302 / (1.5 * 2 * Math.PI * 3) * 100, 0.2);
+      // BUMP RATIO under 10%: 5% of a 40% rebound is a 2% bump anchor.
+      const br = run({ reboundZeta: 40, dampingMode: 'ratio', bumpRatio: 5 }, 'beamng');
+      assert('floor: Bump Ratio 5% of rebound 40% anchors bump at 2%', br.physics.bumpZeta, 2, 1e-9);
       const f = run({ reboundZeta: 5, dampingMode: 'independent', bumpZeta: 3, dampingBias: 40 }, 'horizon');
       assertEq('floor: Forza dampers stay on or above 1 click', [f.tune.rebF, f.tune.rebR, f.tune.bumpF, f.tune.bumpR].every(v => v >= 1), true);
     }

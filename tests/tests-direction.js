@@ -131,7 +131,7 @@ const SLIDERS = [
   { name: 'Rebound ζ', anchor: 'value={fe.reboundZeta??70}', rule: 'stiffness', left: '1%', right: '200%', flip: false },
   { name: 'Damping Bias', anchor: 'value={-(fe.dampingBias??0)}', rule: 'balance', left: 'FRONT', right: 'REAR', value: '-(fe.dampingBias??0)', flip: false },
   { name: 'Drop (LANDING)', anchor: 'label="Drop"', rule: 'stiffness', flip: false },
-  { name: 'Bump Ratio', anchor: 'value={fe.bumpRatio??56}', rule: 'stiffness', left: '10%', right: '100%', flip: false },
+  { name: 'Bump Ratio', anchor: 'value={fe.bumpRatio??56}', rule: 'stiffness', left: '1%', right: '100%', flip: false },
   { name: 'Bump ζ', anchor: 'label="Bump ζ"', rule: 'stiffness', left: '1%', right: '115%', flip: false },
   { name: 'Bump Bias', anchor: 'value={-(fe.bumpDampingBias??0)}', rule: 'balance', left: 'FRONT', right: 'REAR', value: '-(fe.bumpDampingBias??0)', flip: false },
   // BRAKES

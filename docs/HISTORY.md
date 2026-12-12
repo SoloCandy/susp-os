@@ -23,8 +23,10 @@ catching more than asked, and a long Settle Target on a stiff car could not be m
 
 There is now one floor, `DAMP_ZETA_FLOOR` = 1 (`LANDING_ZETA_MIN` is the same constant), for all of them,
 `sanitizeTune` included. 1%, not 0, so `dampScale` always has a ratio to keep. The Bump Ratio slider
-stays 10–100%: it is a share of rebound, not a ζ, and the ζ it gives is floored at 1% like the rest.
-RESPONSE's damping terms still start at 10% (KNOWN_ISSUES.md).
+went to 1–100% with it, and RESPONSE's damping terms now run from the floor, `(ζ − 1)/114` rather than
+`(ζ − 10)/105`. That moved every build's RESPONSE score a little, once: a 70% rebound's term went from
+0.57 to 0.61. It is a feel score with nothing downstream, and the old 10% start would have scored every
+rebound under 10% the same.
 
 A share code or save is unchanged unless it relied on the floor. One on LANDING whose solve sat at 10%,
 or on SETTLE TIME whose target asked for less than 10%, now prints softer damping for the same target.
