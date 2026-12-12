@@ -1353,6 +1353,31 @@ check('HINTS.md quotes every MODE_GUIDE text and gives every table', () => {
   return miss.length === 0 || `${miss.length} not in HINTS.md: ${miss.join(', ')}`;
 });
 
+// ── the build-mode marks: BUILD_MODE against HINTS.md ──
+// Read as data, like MODE_GUIDE above: every entry is a row of HINTS.md's table (selector, build,
+// the ◆ option's label, ✱ for a nudge, whether it is an estimate, and its why word for word), and
+// every selector left alone is listed with its reason.
+const BUILD_MODE_DATA = (() => {
+  const i = SRC.indexOf('const DIFF_TYPE_BY_BUILD='), j = SRC.indexOf('// The section a mode suggestion', i);
+  if (i < 0 || j < 0) throw new Error('cannot find BUILD_MODE in index.html');
+  return new Function(`${SRC.slice(i, j)}\nreturn{BUILD_MODE,BUILD_MODE_NONE};`)();
+})();
+check('HINTS.md gives every BUILD_MODE row and every selector left alone', () => {
+  const md = doc['HINTS.md'];
+  if (!md) return 'docs/HINTS.md missing';
+  const rows = new Set(md.split('\n').filter(l => /^\|/.test(l)).map(l => l.split('|').slice(1, -1).map(c => c.trim()).join('|')));
+  const miss = [];
+  for (const [id, row] of Object.entries(BUILD_MODE_DATA.BUILD_MODE))
+    for (const [b, e] of Object.entries(row)) {
+      if (b === 'src') continue;
+      const want = [`\`${id}\``, b.toUpperCase(), guideLabel(id, e.opt), e.nudge ? '✱' : '—', e.est ? 'yes' : '—', e.why].join('|');
+      if (!rows.has(want)) miss.push(`${id} ${b}`);
+    }
+  for (const [id, why] of Object.entries(BUILD_MODE_DATA.BUILD_MODE_NONE))
+    if (!md.includes(`- \`${id}\`: ${why}`)) miss.push(`none: ${id}`);
+  return miss.length ? `missing from HINTS.md: ${miss.join(', ')}` : true;
+});
+
 // ── tutorials: per-step text, both ways ──
 // Each step object in TUTORIALS, brace-matched string-aware, with its title and every
 // piece of text it shows: body, its BeamNG wording (bng), glossary terms and definitions, and
