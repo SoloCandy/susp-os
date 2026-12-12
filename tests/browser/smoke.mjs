@@ -68,6 +68,9 @@ const cases = [
   { tier: 'intermediate', game: 'horizon', viewport: DESKTOP, dr: { buildType: 'rally' },
     ch: { layout: 'AWD', rideHeightF: 0.13, rideHeightR: 0.12 }, buildMode: 'rally',
     name: 'intermediate · horizon · build ◆, nudge and WHY (RALLY)' },
+  { tier: 'intermediate', game: 'horizon', viewport: PHONE, dr: { buildType: 'rally' },
+    ch: { layout: 'AWD', rideHeightF: 0.13, rideHeightR: 0.12 }, buildMode: 'rally-phone', seen: true,
+    name: 'intermediate · horizon · phone · See why is a finger-sized target' },
   { tier: 'beginner', game: 'horizon', viewport: DESKTOP, dr: { buildType: 'rally' }, buildMode: 'none',
     name: 'beginner · horizon · no build ◆' },
   { tier: 'intermediate', game: 'horizon', viewport: DESKTOP, buildMode: 'quiet',
@@ -84,7 +87,7 @@ class NeverRendered extends Error {
   constructor(shown) { super(`page never rendered #zone-output${shown ? `. Page shows: ${shown}` : ''}`); }
 }
 
-async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null, diffOut = null }) {
+async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null, diffOut = null, seen = false }) {
   const page = await browser.newPage({ viewport });
   const errors = [];
   page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
@@ -94,12 +97,14 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
     errors.push(`console.error: ${m.text()}`);
   });
   // Seed the stored tier and game (usePersist merges a partial fe over DEF_FE).
-  await page.addInitScript(([t, g, f, c, d]) => {
+  await page.addInitScript(([t, g, f, c, d, s]) => {
+    // seen: the first-run tutorial marked done, so its panel doesn't lie over what a case clicks.
+    if (s) localStorage.setItem('suspos_tutorial_seen_v1', JSON.stringify({ beginner: true, intermediate: true, pro: true }));
     localStorage.setItem('suspos_uimode_v1', JSON.stringify(t));
     localStorage.setItem('suspos_fe_v8', JSON.stringify({ gameMode: g, ...f }));
     if (c) localStorage.setItem('suspos_ch_v8', JSON.stringify({ schemaV: 2, ...c }));
     if (d) localStorage.setItem('suspos_dr_v8', JSON.stringify(d));
-  }, [tier, game, fe, ch, dr]);
+  }, [tier, game, fe, ch, dr, seen]);
 
   const problems = [];
   try {
@@ -199,6 +204,20 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
       const count = sel => page.evaluate(q => document.querySelectorAll(q).length, sel);
       if (buildMode === 'none' && (await count('[data-build-mode]'))) problems.push('Beginner shows a build ◆');
       if (buildMode === 'quiet' && (await count('[data-build-nudge]'))) problems.push('a fresh STREET install shows a nudge');
+      if (buildMode === 'rally-phone') {
+        // The phone's INPUTS tab holds the sidebar; See why must take a finger, not just its 10px text.
+        await page.evaluate(() => [...document.querySelectorAll('.tabbtn')].find(b => b.textContent.trim() === 'INPUTS')?.click());
+        await page.waitForTimeout(300);
+        const reach = await page.evaluate(() => {
+          const b = document.querySelector('[data-build-nudge="dampers.balMode"] button');
+          if (!b) return null;
+          b.scrollIntoView({ block: 'center' });
+          const r = b.getBoundingClientRect(), x = r.left + r.width / 2;
+          return [r.top - 8, r.bottom + 3].map(y => b.contains(document.elementFromPoint(x, y)));
+        });
+        if (!reach) problems.push('no See why on the phone');
+        else if (!reach.every(Boolean)) problems.push(`See why does not take a tap 8px above or 3px below its text: ${reach}`);
+      }
       if (buildMode === 'rally') {
         if (!(await count('button[data-opt="sync"][data-build-mode="RALLY"]'))) problems.push('no ◆ on TIME SYNC for RALLY');
         if (!(await count('[data-build-nudge="dampers.balMode"]'))) problems.push('no nudge under Damping Balance Mode');
@@ -207,6 +226,18 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
           await page.waitForTimeout(150);
           if (!(await count('[data-mode-compare="dampers.balMode"] [data-guide-opt="sync"] [data-guide-why]')))
             problems.push('See why did not open COMPARE at TIME SYNC\'s WHY FOR RALLY');
+          // See why scrolls to the WHY block once; COMPARE's own toggle reopening it later doesn't.
+          const scroller = () => page.evaluate(() => document.querySelector('[data-build-nudge="dampers.balMode"]').closest('.sidebar-scroll')?.scrollTop ?? null);
+          const toggle = () => page.evaluate(() => document.querySelector('[data-build-nudge="dampers.balMode"]').nextElementSibling.querySelector('.guide-tog').click());
+          if (!((await scroller()) > 0)) problems.push('See why did not scroll the sidebar to the WHY block');
+          else {
+            await toggle();
+            await page.waitForTimeout(100);
+            await page.evaluate(() => { document.querySelector('[data-build-nudge="dampers.balMode"]').closest('.sidebar-scroll').scrollTop = 0; });
+            await toggle();
+            await page.waitForTimeout(200);
+            if ((await scroller()) !== 0) problems.push('reopening COMPARE with its toggle scrolled to the WHY block again');
+          }
           await page.evaluate(() => document.querySelector('button[data-opt="sync"][data-build-mode="RALLY"]').click());
           await page.waitForTimeout(500);
           if (await count('[data-build-nudge="dampers.balMode"]')) problems.push('the nudge stayed after TIME SYNC was picked');

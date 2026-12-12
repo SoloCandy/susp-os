@@ -1,6 +1,6 @@
 # Build-mode marks (◆) on INT/PRO mode selectors — design
 
-Date: 2026-12-11. Status: **approved by the owner on 2026-12-12**, with one addition: the
+Date: 2026-12-11. Status: **implemented** (PR on `claude/quirky-dijkstra-3msvlu`); **approved by the owner on 2026-12-12**, with one addition: the
 DIFFERENTIAL card's two RECOMMENDED boxes (diff type, AWD centre split) are removed from the
 output (see "Removing the RECOMMENDED boxes"). No plan or code yet. Decided
 with the owner before writing: presets stay on Beginner's modes (option (a)), and the mark is ◆,
@@ -220,9 +220,12 @@ on POWER SPLIT. The "Differential" step gains a clause on the ◆ on DIFF TYPE.
 - The suggestion is about this tune and the ◆ about builds in general. Two lines in one section
   pointing at different modes would contradict each other.
 - The ◆ and the WHY stay either way.
-- `nudgeIn` reads the same debounced `suggest` snapshot that `suggestLine` reads, and shows nudges
-  only while that snapshot is current. A nudge therefore never flashes and is then replaced 300 ms
-  later, and none shows mid-drag.
+- `nudgeIn` reads the same debounced `suggest` snapshot that `suggestLine` reads. **As built:**
+  while that snapshot is stale (300 ms after an edit) the last current set of suggestion sections
+  stands (`suggestedSecsOf`), rather than no nudge at all. Hiding every nudge while stale, as first
+  written, made each line vanish on a drag's first tick and the slider below it jump under the
+  pointer, which defeated the reason a nudge's layout shift was accepted (only on a Build pick). A
+  nudge can now flash only where a suggestion newly appears in its section after an edit.
 - Where the suggestion and the ◆ name the same mode (`dampSuggestion` → TIME SYNC on RALLY), they
   agree, and the suggestion's line, which can USE, is the one shown.
 

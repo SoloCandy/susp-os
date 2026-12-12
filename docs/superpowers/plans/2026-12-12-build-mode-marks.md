@@ -1,5 +1,7 @@
 # Build-mode marks (◆) Implementation Plan
 
+**Status: done** (all four tasks; see the PR for the rulings made while executing it).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Mark with ◆ the mode that suits the current Build Type on INT/PRO selectors, add a budgeted

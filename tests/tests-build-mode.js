@@ -45,11 +45,11 @@ const M = new Function(
   slice('const buildLabelOf=', '\n') + '\n' +
   'return{DEF_CH,DEF_FE,DEF_DR,HIDE_OPTS,HIDE_BY_ID,MODE_GUIDE,guideBase,guideLabelOf,' +
   'DIFF_TYPE_BY_BUILD,DIFF_REC_REASON,BUILD_MODE,BUILD_MODE_NONE,SUGGEST_SEC,' +
-  'buildModePickOf,buildModeOf,buildModeOffered,buildNudgeOf,buildModePresetNote,buildModeColorOf,buildNudgeLabel,C_TAG};'
+  'buildModePickOf,buildModeOf,buildModeOffered,buildNudgeOf,buildModePresetNote,buildModeColorOf,buildNudgeLabel,suggestedSecsOf,C_TAG};'
 )();
 const { DEF_CH, DEF_FE, DEF_DR, HIDE_OPTS, HIDE_BY_ID, MODE_GUIDE, guideBase,
         DIFF_TYPE_BY_BUILD, DIFF_REC_REASON, BUILD_MODE, BUILD_MODE_NONE, SUGGEST_SEC,
-        buildModePickOf, buildModeOf, buildModeOffered, buildNudgeOf, buildModePresetNote, buildModeColorOf, buildNudgeLabel, C_TAG } = M;
+        buildModePickOf, buildModeOf, buildModeOffered, buildNudgeOf, buildModePresetNote, buildModeColorOf, buildNudgeLabel, suggestedSecsOf, C_TAG } = M;
 
 let pass = 0, fail = 0;
 const t = (name, fn) => {
@@ -230,6 +230,34 @@ t('the nudge names the option; DIFF TYPE adds "diff", since its options share th
   eq(buildNudgeLabel('dampers.balMode', 'sync'), 'TIME SYNC');
   eq(buildNudgeLabel('drive.diffType', 'rally'), 'RALLY diff');
   ok(/\{buildNudgeLabel\(gKey,bm\.e\.opt\)\} suits/.test(src), 'GuideLine does not draw the nudge through buildNudgeLabel');
+});
+
+console.log('\n── the suggestion snapshot ──');
+t('a stale snapshot keeps the last sections, so no nudge drops out under a drag', () => {
+  const prev = new Set(['dampers']);
+  eq(suggestedSecsOf({ damp: { mode: 'sync' } }, false, {}, () => false, prev), prev);
+  eq(suggestedSecsOf(null, false, {}, () => false, null), null);
+});
+t('a current snapshot counts only the suggestions that show', () => {
+  const snap = { arb: { mode: 'x' }, damp: { mode: 'sync' }, brake: null };
+  eq([...suggestedSecsOf(snap, true, {}, () => false, null)].sort(), ['arb', 'dampers']);
+  eq([...suggestedSecsOf(snap, true, { arb: {} }, () => false, null)], ['dampers'], 'a suggestion the user hid');
+  eq([...suggestedSecsOf(snap, true, {}, id => id === 'dampers.bias', null)], ['arb'], 'its slider hidden by the layout');
+});
+
+console.log('\n── text the boxes left behind ──');
+t('the Build hint, which Beginner shares, says the ◆ is INT and PRO only', () => {
+  const h = slice('const HINT_BUILD_TYPE=', '\n');
+  ok(/In INT and PRO,? a ◆/.test(h), h);
+});
+t('no glossary entry speaks of a RECOMMENDED box, a recommended CENTRE SPLIT or → USE', () => {
+  const g = slice('const GLOSSARY=[', 'const GLOSSARY_SUM=');
+  const hits = g.match(/[^.]*(RECOMMENDED|recommended CENTRE SPLIT|→ USE)[^.]*/g) ?? [];
+  eq(hits, []);
+});
+t('the AWD Centre Diff step spots the Centre Split row Horizon\'s output shows', () => {
+  const step = slice("{title:'AWD Centre Diff'", 'glossary:');
+  ok(step.includes("'out.diff.center'"), step.slice(0, 200));
 });
 
 console.log('\n── colour ──');

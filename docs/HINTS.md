@@ -2610,10 +2610,13 @@ Balance Guide, whose PHASE TARGET is a violet diamond, and GRIP's ◆ would read
 
 with DIFF TYPE's option as "{type} diff" (`buildNudgeLabel`: its options share the builds' names,
 so "RALLY suits RALLY" would read as an echo), and the greyed button's title after the first sentence where it is greyed. **See why** opens
-COMPARE and scrolls to the ◆ option; it never picks the mode. A section shows at most one: the
+COMPARE and scrolls to the ◆ option, once: COMPARE's own toggle reopening it later doesn't scroll; it never picks the mode. A section shows at most one: the
 first nudge entry, in the table's order, that is offered, not hidden and not picked. None shows in
-a section where a mode suggestion line already sits (the suggestion is about this tune; the ◆ about
-the build), or while the suggestion snapshot is being worked out after an edit (300 ms). Once the
+a section where a mode suggestion line shows (the suggestion is about this tune; the ◆ about the
+build; one under a slider the layout hides doesn't count). While the suggestion snapshot is worked
+out after an edit (300 ms) the last worked-out sections stand (`suggestedSecsOf`), so no line drops
+out on a drag's first tick and moves the slider below it under the finger. On a phone See why takes
+a tap around its text (`.bm-why::after`), as the ⓘ marks do. Once the
 ◆ option is picked there is no line: the lit button with its ◆ says it.
 
 **WHY FOR {BUILD}** heads the ◆ option's block in COMPARE, above Pick this if, on a left rule in the ◆'s colour:
@@ -2691,7 +2694,7 @@ the centre's own label; each hint names the build.
 
 **Build** (also Build Type in BUILD, INT/PRO):
 
-> The car's intended use, an input to AUTO like Layout. It shifts the alignment, differential and brake recommendations, and the RANGE balance band; each card names it where it acts. A ◆ marks the modes that suit it.
+> The car's intended use, an input to AUTO like Layout. It shifts the alignment, differential and brake recommendations, and the RANGE balance band; each card names it where it acts. In INT and PRO, a ◆ marks the modes that suit it.
 
 Under it, beside **USE ALL**, which loads the build's preset (its title says so: *Load the
 {preset} factory preset: every FEEL slider to its ★ mark, and its diff. One ↩ undoes it.*):

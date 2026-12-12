@@ -278,6 +278,8 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none}
   .hint-i::after{inset:-5px -6px}
   .copy-front::after{inset:-4px -2px}
   .sli-ref::after{inset:-2px -4px -10px}  /* downward only: above it is the slider */
+  .bm-why{position:relative}
+  .bm-why::after{content:'';position:absolute;inset:-10px -6px -4px}  /* less below: COMPARE ▸ is 4px under */
   /* A thin scrollbar: the gutter stays reserved (no reflow when a section opens), 4px not 12. */
   .sidebar-scroll::-webkit-scrollbar{width:4px}
   .sidebar-scroll::-webkit-scrollbar-track{border-left:none}
@@ -6526,6 +6528,14 @@ const BUILD_MODE_COLOR='#a78bfa';
 const buildModeColorOf=g=>g==='balance.targetMode'?C_TAG:BUILD_MODE_COLOR;
 // The section a mode suggestion (#76, App's suggestLine) sits in: one there silences the nudge.
 const SUGGEST_SEC={arb:'arb',damp:'dampers',bump:'dampers',brake:'brakes',target:'balance'};
+// The Hide each suggestion line sits in: a layout that hides the slider hides its suggestion too.
+const SUGGEST_HOST={arb:'arb.bias',damp:'dampers.bias',bump:'dampers.bumpBias',brake:'brakes.bias',target:'balance.targetNat'};
+// The sections showing a mode suggestion, for buildNudgeOf. snap is App's suggest snapshot and cur
+// whether it matches the tune now. While it is stale (an edit, for 300 ms) the last current set
+// stands (prev): dropping every nudge until the snapshot catches up made each line vanish on a
+// drag's first tick, and the slider below it jump under the pointer.
+const suggestedSecsOf=(snap,cur,hiddenSug,isHidden,prev)=>!cur?prev
+  :new Set(Object.keys(SUGGEST_SEC).filter(k=>snap?.[k]&&!hiddenSug[k]&&!isHidden(SUGGEST_HOST[k])).map(k=>SUGGEST_SEC[k]));
 // The option picked now, as the selector lights it (st = {ch, fe, dr}).
 const BUILD_MODE_PICK={
   'balance.targetMode':s=>balTargetModeOf(s.fe),
@@ -8403,7 +8413,9 @@ const ModeCompare=({gKey,offered,picked,mb=0,bm=null,open:openP=null,setOpen:set
   const[own,setOwn]=useState(false);
   const open=openP??own,setOpen=setOpenP??setOwn;
   const whyRef=useRef(null);
-  useEffect(()=>{if(seek&&open)whyRef.current?.scrollIntoView?.({block:'nearest'});},[seek,open]);
+  // On a See why only (seek steps): COMPARE's own toggle reopening it later leaves the scroll alone.
+  // See why opens it in the same update, so the WHY block is rendered by the time this runs.
+  useEffect(()=>{if(seek)whyRef.current?.scrollIntoView?.({block:'nearest'});},[seek]);
   const g=MODE_GUIDE[gKey];
   if(!g)return null;
   const bmOpt=bm?.e.opt??null,bmB=bm?buildLabelOf(bm.build):null,bmCol=buildModeColorOf(gKey);
@@ -8468,7 +8480,7 @@ const GuideLine=({gKey,offered,picked,mb=0,bm=null,nudge=false})=>{
     {nudge&&bm&&<div data-build-nudge={gKey} style={{fontSize:10,color:T_FAINT,lineHeight:1.5,marginTop:4}}>
       <span style={{color:buildModeColorOf(gKey)}}>◆</span> {buildNudgeLabel(gKey,bm.e.opt)} suits {buildLabelOf(bm.build)}.
       {bm.disabledTitle?` ${bm.disabledTitle}.`:''}{' '}
-      <button type="button" style={link} onClick={()=>{setOpen(true);setSeek(n=>n+1);}}>See why ▸</button>
+      <button type="button" className="bm-why" style={link} onClick={()=>{setOpen(true);setSeek(n=>n+1);}}>See why ▸</button>
     </div>}
     <ModeCompare gKey={gKey} offered={offered} picked={picked} mb={mb} bm={bm} open={open} setOpen={setOpen} seek={seek}/>
   </>);
@@ -12211,7 +12223,7 @@ const TUTORIALS={
      body:'On Horizon, DIFF TYPE picks the differential fitted to the car (Race, Sport, Rally, Offroad or Drift): each locks differently at the same %, and Sport has no decel control; ◆ marks the type that suits your build. EXIT sets on-throttle behaviour (GRIP ↔ LOOSE), ENTRY lift-off and trail-braking rotation (STABLE ↔ LOOSE). Right means more rotation on both, and the DIFF in the Handling Balance ENTRY and EXIT lanes follows.',
      glossary:['diff-type','exit-bias','entry-bias']},
     {title:'AWD Centre Diff',
-     focus:['drivetrain','output'],spot:['drive.powerSplit','drive.frontExit','out.card.center'],sidebar:'open',
+     focus:['drivetrain','output'],spot:['drive.powerSplit','drive.frontExit','out.diff.center','out.card.center'],sidebar:'open',
      skip:st=>st.ch.layout!=='AWD',
      absent:{ids:['drive.powerSplit'],text:'A Sport diff has no center control: pick another Diff Type to see POWER SPLIT and its REC mark.'},
      body:'AWD adds POWER SPLIT under CENTRE (not with a Sport diff): more rear means more oversteer. Its REC mark is the split recommended for your build, and clicking REC sets it; changing Build Type moves the split with the recommendation, keeping any nudge. AWD also gets a FRONT AXLE EXIT slider; toward PUSH adds exit understeer.',
@@ -12508,7 +12520,7 @@ const GLOSSARY=[
     {id:'build-type',term:'Build Type',tier:'beginner',def:"The car's intended use: STREET (the default), TRACK (a road car on a circuit), RACE (a race car on slicks and aero), DRIFT, RALLY, OFFROAD or DRAG. It shifts the alignment targets, the differential's automatic locks on every layout, the AWD centre split, and the brake balance recommendation. For brakes it adds front bias: TRACK and RACE +3, DRIFT −5, OFFROAD −3, DRAG −8, and 0 points for STREET and RALLY. It also picks which FACTORY preset gets the ★ FOR YOUR BUILD mark.\n\n[INT] DIFF TYPE's ◆ comes from it: Street suggests Sport, Track, Race and Drag suggest Race, and the others suggest the type of the same name. On AWD it is also the starting point for POWER SPLIT's REC mark. ALIGNMENT's Camber Target starts at the build's default; a pick carries your nudge off it, and the centre split's. On the mode selectors a ◆ marks the option that suits the build (Build-Mode Mark).\n\n[PRO] It picks the Balance Guide's recommended RANGE band, which RANGE target mode aims at, so under RANGE with a target solve (MECH, CO-SOLVE, RIDE BALANCE MECH) it moves the springs and bars too.\n\nEvery card it moves names it: ALIGNMENT's and DIFFERENTIAL's headers (AUTO · TRACK) and BRAKES' REC (REC · TRACK), with the terms each value is built from in the card's ⓘ.",see:['layout','diff-type','brake-balance','target-range']},
     {id:'build-mode',term:'Build-Mode Mark (◆)',tier:'intermediate',def:"A small ◆ in the corner of a mode selector's option: the mode that suits your Build Type, where the build has a real reason to differ (RALLY's TIME SYNC damping, OFFROAD's BOTTOM G's, the diff type for every build). It is a mark, not a button: picking the option is up to you, and changing Build never switches a mode or moves a value. COMPARE shows WHY FOR <BUILD> above that option's parts, and says when the build's factory preset loads something else: presets stay on Beginner's simple modes, so a ◆ can name a step past them.\n\nWhere the reason is strong, one line under the selector reads \"◆ TIME SYNC suits RALLY. See why ▸\", which opens COMPARE there: at most one per section, none once you've picked it, and none in a section where a mode suggestion already sits under a bias slider. ★ means something else, the build's factory preset value. The layout's MODE NOTES switch hides the marks with the rest of the mode guide.",see:['build-type','factory-presets']},
     {id:'weight',term:'Weight',tier:'beginner',def:"Total vehicle weight. Take it from the car's stat page or car selection screen, not the tuning menu. The box takes 100–18000 lb (45–8165 kg); the default is 3200 lb. Weight sets each corner's mass, so it directly scales spring rates, damper forces and ARB stiffness. Ride frequency in Hz stays put, because spring rate scales with corner mass times Hz squared.\n\nThe BEG panel warns outside 1600–6500 lb (725–2950 kg), the typical Forza range, in every game. Treat that as a prompt to recheck the stat screen, not as a limit.\n\nIn BEG and INT, changing Weight also rescales wheelbase and track widths from the default car. CG Height is not rescaled: it is typed (MANUAL) or estimated from ride height.\n\n[PRO] PRO keeps the wheelbase, track widths and CG you enter. Dropping to INT or BEG rescales them from Weight again.",see:['front-weight-bias','corner-mass','spring-rate','cg-height']},
-    {id:'front-weight-bias',term:'Front Weight Bias',tier:'beginner',def:"The share of total weight on the front axle, 30–70% in 1% steps; the default is 52%. Take it from the car selection screen, not the tuning menu. 50% is an even split, and most front-engined cars sit at 52–58%. The BEG panel flags a value outside the usual range for the layout: 55–70% on FWD, 38–55% on RWD and 45–58% on AWD.\n\nIt splits the weight into front and rear corner masses. Those set each axle's spring and damper rates and the car's natural balance. It is the base of the brake balance recommendation and, in BEG, of the ARB split. More rear weight also raises the automatic decel lock.\n\n[INT] WEIGHT balance mode splits the ARBs from it. On AWD the recommended CENTRE SPLIT moves about 3% rearward for every 10% of extra rear weight.",see:['weight','corner-mass','layout','bal-weight']},
+    {id:'front-weight-bias',term:'Front Weight Bias',tier:'beginner',def:"The share of total weight on the front axle, 30–70% in 1% steps; the default is 52%. Take it from the car selection screen, not the tuning menu. 50% is an even split, and most front-engined cars sit at 52–58%. The BEG panel flags a value outside the usual range for the layout: 55–70% on FWD, 38–55% on RWD and 45–58% on AWD.\n\nIt splits the weight into front and rear corner masses. Those set each axle's spring and damper rates and the car's natural balance. It is the base of the brake balance recommendation and, in BEG, of the ARB split. More rear weight also raises the automatic decel lock.\n\n[INT] WEIGHT balance mode splits the ARBs from it. On AWD POWER SPLIT's REC mark moves about 3% rearward for every 10% of extra rear weight.",see:['weight','corner-mass','layout','bal-weight']},
     {id:'cg-source',term:'CG Height Source',tier:'intermediate',def:"Chooses where CG height comes from. RIDE HEIGHT, the default, estimates it from the front and rear ride heights, plus tyre radius. MANUAL takes a CG Height you type in, or one the BeamNG helper measured. It chooses only CG: ride heights count either way.\n\nRIDE HEIGHT needs both ride heights entered, and is greyed until they are. Entering them turns the estimate on only while CG Height is untouched; a CG you typed or loaded from a code stays, and the source shows MANUAL.\n\nThe estimate is the average tyre radius plus the two ride heights weighted by Front Weight Bias. It is held inside 200–1500 mm. It is a rough heuristic, because real CG also depends on engine position, body height and mass distribution, which the app has no inputs for. It still beats a guess. It needs valid tyre sizes, entered just above it.\n\n[PRO] The FIT? badge flags CG when the raw estimate falls outside 200–1500 mm. Past that point, ride-height edits stop moving CG.",see:['cg-height','ride-height','tyre-size','sag-vs-load']},
     {id:'ride-height',term:'Ride Height',tier:'intermediate',def:"Front and rear ride height as the game shows it, at rest, on the car's stat or tuning screen. It is entered in inches (0.5–48) or centimetres (1.3–122), in every CG Height Source: it is the travel left at rest, and with tyre radius it also gives the CG height estimate.\n\nIt can be not set: a new tune starts that way, and emptying a box clears it. Until both are entered, everything that measures travel is greyed (STIFFNESS BOTTOM G's, RIDE BALANCE SHARED, BUMP MODE → LANDING, BUMP BALANCE → EQUAL CATCH, the DAMPERS Catch row and WILL IT BOTTOM OUT?'s charts) and a build stored in one of those modes runs on its plain control until they are. Nothing uses a made-up ride height.",see:['cg-source','sag','bottoming','sag-vs-load']},
     {id:'cg-height',term:'CG Height',tier:'intermediate',def:"Height of the centre of gravity above the ground. The game doesn't show it, so it is either estimated from ride height or typed under MANUAL (200–1500 mm, 5 mm steps). With RIDE HEIGHT as the source and ride heights entered, the estimate shows as CG HEIGHT (EST.); otherwise the CG Height field is the one in force. Guide values: 400–460 mm for sports cars, 480–550 mm for sedans, 580–700 mm for SUVs and 800–1100 mm for lifted off-roaders.\n\nA higher CG gives a bigger roll moment: body mass times CG height above the roll centre, which sits at 20% of CG height. The body then rolls more, AUTO asks for stiffer ARBs, and more load moves to the outside tyres. CG over wheelbase sets how much weight moves forward under braking, which front-biases the brake recommendation.\n\n[PRO] The same ratio sets the ENTRY and EXIT reference splits in the phase readout.",see:['cg-source','roll-stiffness','load-transfer','brake-balance']},
@@ -12810,7 +12822,7 @@ const glossaryBridge={open:null};
 // sectioned sidebar. Same control, same meaning — kept as one string so the two
 // call sites can't drift apart the way the BEG/INT builds drawers once did.
 const HINT_LAYOUT='Which wheels the engine drives. It changes the differential and alignment recommendations.';
-const HINT_BUILD_TYPE='The car\'s intended use, an input to AUTO like Layout. It shifts the alignment, differential and brake recommendations, and the RANGE balance band; each card names it where it acts. A ◆ marks the modes that suit it.';
+const HINT_BUILD_TYPE='The car\'s intended use, an input to AUTO like Layout. It shifts the alignment, differential and brake recommendations, and the RANGE balance band; each card names it where it acts. In INT and PRO, a ◆ marks the modes that suit it.';
 
 // Shared by the UNITS modal and the beginner tutorial's units step.
 // physical: a physical-unit game mode (BeamNG), whose output ignores the spring choice. Its
@@ -15282,12 +15294,15 @@ function App(){
       onHide={()=>setSuggestHidden(h=>({...h,[k]:{user:s.user,mode:s.mode}}))}/>;
   };
   // ── Build-mode marks: OptionSeg's ◆ and the one nudge line per section (buildNudgeOf) ──
-  // Nudges follow the mode-suggestion snapshot: none while it is stale (mid-edit, 300 ms), and none in
-  // a section where a suggestion line shows, which is about this tune where the ◆ is about builds.
+  // None in a section where a suggestion line shows, which is about this tune where the ◆ is about
+  // builds; while the snapshot is stale (mid-edit, 300 ms) the last current sections stand
+  // (suggestedSecsOf). Written during render on purpose, as OutRowBody's ref is: idempotent per snapshot.
+  const lastSuggested=useRef(null);
   const buildModeCtx=(()=>{
     if(uiMode==='beginner')return null;
     const cur=!!suggest&&suggest.fe===fe&&suggest.dr===dr&&suggest.ch===ch&&suggest.uiMode===uiMode;
-    const suggested=cur?new Set(Object.keys(SUGGEST_SEC).filter(k=>suggest[k]&&!suggestHidden[k]).map(k=>SUGGEST_SEC[k])):null;
+    const suggested=suggestedSecsOf(suggest,cur,suggestHidden,layoutCtx.isHidden,lastSuggested.current);
+    if(cur)lastSuggested.current=suggested;
     const o={isHidden:layoutCtx.isHidden,modeNotes:layoutCtx.modeNotes,suggested},st={ch,fe,dr};
     const nudges=new Set(['balance','arb','ride','dampers','brakes','drivetrain']
       .map(sec=>buildNudgeOf(sec,st,uiMode,fe.gameMode,o)).filter(Boolean));
