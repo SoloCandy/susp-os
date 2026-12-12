@@ -131,7 +131,7 @@ t('a saved DNA alone (kind dna) gets no DNA chip', () => {
     slice('// ── GARAGE entry model ──', '// Auto-tags:') + '\n' +
     slice('const KG_TO_LB=', 'const arbRowMeta=') + '\n' + // the solve, for legacyLandingPct
     slice('const GAME_MODE_ENC=', 'const CODEC_FIELDS=') +
-    '\nreturn{normalizeEntry,parseBackup,migrateEntry,buildFeOnLoad,entryCodeFe,DEF_CH,DEF_FE,DEF_DR,RH_SCHEMA,FE_SCHEMA,' +
+    '\nreturn{normalizeEntry,parseBackup,migrateEntry,buildFeOnLoad,entryCodeFe,DEF_CH,DEF_FE,DEF_DR,RH_SCHEMA,FE_SCHEMA,autoCenterOf,' +
     'solveTune,resolveFeEffective,printedTuneKey,springUnit,bottomGStep,rsToHz,feelToPhysics};'
   )();
   // An entry as the app saved it before ride height could be not set: no schemaV, 130/120 mm.
@@ -155,6 +155,19 @@ t('a saved DNA alone (kind dna) gets no DNA chip', () => {
     const once = G.parseBackup({ version: 2, entries: [oldEntry({ useRideHeightCG: false }, { dampingMode: 'landing' })] });
     eq(G.parseBackup({ version: 2, entries: once }), once);
     eq(once[0].ch.schemaV, G.RH_SCHEMA);
+  });
+  // AWD split: an entry saved before diffCenterOfs keeps the split it had. One with its own chassis
+  // is converted on it here; a build-only entry waits for LOAD BUILD, which knows the live chassis.
+  t('an entry with a chassis: its split becomes a nudge on that chassis, same split', () => {
+    const awd = { ...G.DEF_CH, layout: 'AWD', frontBias: 60 };
+    const e = G.migrateEntry({ id: 1, name: 'x', ch: awd, dr: { buildType: 'track', diffCenter: 72 } });
+    assert(typeof e.dr.diffCenterOfs === 'number', `not converted: ${JSON.stringify(e.dr)}`);
+    eq(G.autoCenterOf(awd, { ...G.DEF_DR, ...e.dr }), 72);
+    assert(G.migrateEntry(e) === e, 'converted twice');
+  });
+  t('a build-only entry is left for load time', () => {
+    const b = G.migrateEntry({ id: 2, name: 'y', dr: { buildType: 'track', diffCenter: 72 } });
+    assert(!('diffCenterOfs' in b.dr), 'converted without a chassis');
   });
   t('stored entries migrate on read (migrateEntry), current ones untouched', () => {
     const e = oldEntry({ useRideHeightCG: false }, {});

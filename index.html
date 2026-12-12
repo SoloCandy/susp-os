@@ -4864,7 +4864,10 @@ const migrateEntry=e=>{
   const ch=migrateStoredCh(e.ch,e.fe??DEF_FE);
   const fe=e.fe&&typeof e.fe==='object'&&!(e.fe.schemaV>=FE_SCHEMA)
     ?buildFeOnLoad(e.fe,{...DEF_CH,...ch},{...DEF_DR,...e.dr}):e.fe;
-  return ch===e.ch&&fe===e.fe?e:{...e,ch,...(e.fe?{fe}:{})};
+  // An entry's AWD split from before diffCenterOfs becomes a nudge on its own chassis, applying the
+  // same split. A build-only entry has no chassis here: LOAD BUILD converts it on the live one.
+  const dr=e.dr&&typeof e.dr==='object'&&!('diffCenterOfs' in e.dr)?drCenterOfsOn(e.dr,{...DEF_CH,...ch}):e.dr;
+  return ch===e.ch&&fe===e.fe&&dr===e.dr?e:{...e,ch,...(e.fe?{fe}:{}),...(e.dr?{dr}:{})};
 };
 // A stored build's fe (partial: the keys it was saved with) with its targets converted on (ch, dr):
 // the targets and schemaV change, nothing else is added. As is when current.
@@ -5183,6 +5186,16 @@ const migrateToeSign=dr=>{
     if(isPhysical(fe?.gameMode))return dr;
     const neg=v=>typeof v==='number'&&isFinite(v)?(-v||0):v;
     return{...dr,alignManToeF:neg(dr.alignManToeF),alignManToeR:neg(dr.alignManToeR),alignToeV2:true};
+  }catch(e){return dr;}
+};
+// A stored dr from before diffCenterOfs: AUTO applied its absolute diffCenter. Turn that into a
+// nudge on the stored chassis once, so the first load after the update applies the same split and
+// it follows the car from then on. The raw record decides: dr arrives merged with DEF_DR's 0.
+const migrateCenterOfs=dr=>{
+  try{
+    const raw=JSON.parse(localStorage.getItem('suspos_dr_v8')??'null');
+    if(!raw||'diffCenterOfs' in raw)return dr;
+    return drCenterOfsOn({...dr,diffCenterOfs:null},storedCh());
   }catch(e){return dr;}
 };
 const migrateLegacyAl=dr=>{
@@ -13348,7 +13361,7 @@ function App(){
   // them. Everything a user does goes through setCh/setFe/setDr below, which record.
   const[ch,setChRaw]=usePersist('suspos_ch_v8',DEF_CH,repairCh);
   const[fe,setFeRaw]=usePersist('suspos_fe_v8',DEF_FE,repairFe);
-  const[dr,setDrRaw]=usePersist('suspos_dr_v8',DEF_DR,d=>migrateToeSign(migrateLegacyAl(d)));
+  const[dr,setDrRaw]=usePersist('suspos_dr_v8',DEF_DR,d=>migrateCenterOfs(migrateToeSign(migrateLegacyAl(d))));
   // Declared this early because the tier effects below list restoreTick as a dependency, and
   // Babel's const→var would read it as undefined further down. Wiring: "Undo / redo wiring".
   const histRef=useRef(null);
@@ -15508,7 +15521,8 @@ function App(){
       setFe({...rest,...dampBal});
     }
     // An entry saved before alignment moved into dr carries none: keep the live alignment.
-    if(e.dr)setDr(p=>({...DEF_DR,...alignFieldsOf(p),...e.dr}));
+    // A build-only entry saved before diffCenterOfs keeps its split, as a nudge on this car.
+    if(e.dr)setDr(p=>({...DEF_DR,...alignFieldsOf(p),...drCenterOfsOn(e.dr,ch)}));
     setDnaStore({...dnaStore,applied:e.dna??null});
   });};
   const allTags=[...new Set(entries.flatMap(e=>e.tags||[]))].sort();

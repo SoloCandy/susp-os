@@ -42,7 +42,7 @@ const M = new Function(
   slice('const sanitizeTune=', '\nconst useTwoTap') + '\n' +
   slice('const PHASE_NEUTRAL=', 'const PhaseHeadline=') +
   '\nreturn{DEF_CH,DEF_FE,DEF_DR,DEF_META,CODEC_FIELDS,codecFieldGroup,codecFieldKey,' +
-  'SHARE_PARTS,SHARE_PART_IDS,mergeTune,partDiffers,autoCenterOf,encodeTune,decodeTune,sanitizeTune,' +
+  'SHARE_PARTS,SHARE_PART_IDS,mergeTune,partDiffers,autoCenterOf,migrateCenterOfs,encodeTune,decodeTune,sanitizeTune,' +
   'GAME_LIMITS,arbScaleOf,arbClickRsOf,CARRY_BIT,CARRY_ALL,partCarried,carriedSel,codecSum,crossArbUnits,ARB_MAN_LIN_MAX,ARB_MAN_STORED_MAX,' +
   'computeAlignment,alignOut,alignOfsFrom,alignDrOut,ALIGN_KEYS,ALIGN_GAME,ALIGN_OFS_RANGE,' +
   'migrateLegacyAl,alignBeyondReach,alignFieldsOf,alignReachText,alignInGame,migrateToeSign,' +
@@ -1189,6 +1189,31 @@ section('AWD split: id 128 and the applied split in id 28');
     assert(!M.partDiffers(mine2, M.sanitizeTune(M.decodeTune(stripId(code, 128))), 'dr'), 'reported different'));
   t('a different split differs', () =>
     assert(M.partDiffers(mine2, M.sanitizeTune(M.decodeTune(M.encodeTune(awd, M.DEF_FE, { ...drA, diffCenterOfs: 5 }, 'pro'))), 'dr'), 'reported same'));
+}
+
+section('AWD split: a stored tune from before diffCenterOfs');
+{
+  const awd = { ...M.DEF_CH, layout: 'AWD', frontBias: 60 };
+  const withStore = (store, fn) => {
+    globalThis.localStorage = { getItem: k => (k in store ? JSON.stringify(store[k]) : null) };
+    try { return fn(); } finally { delete globalThis.localStorage; }
+  };
+  t('a stored AUTO tune applies the same split after the update', () => withStore(
+    { suspos_ch_v8: awd, suspos_dr_v8: { buildType: 'track', diffCenter: 72 } }, () => {
+      const d = M.migrateCenterOfs({ ...M.DEF_DR, buildType: 'track', diffCenter: 72 });
+      assert(typeof d.diffCenterOfs === 'number', 'not converted');
+      assert(M.autoCenterOf(awd, d) === 72, `applies ${M.autoCenterOf(awd, d)}`);
+    }));
+  t('a stored MANUAL tune: back to AUTO gives the split AUTO gave before', () => withStore(
+    { suspos_ch_v8: awd, suspos_dr_v8: { buildType: 'track', diffManual: true, diffCenter: 30 } }, () => {
+      const d = M.migrateCenterOfs({ ...M.DEF_DR, buildType: 'track', diffManual: true, diffCenter: 30 });
+      assert(M.autoCenterOf(awd, { ...d, diffManual: false }) === 45, `applies ${M.autoCenterOf(awd, { ...d, diffManual: false })}`);
+    }));
+  t('a stored tune that has the field, or none stored, is left alone', () => {
+    const cur = { ...M.DEF_DR, diffCenterOfs: 4 };
+    withStore({ suspos_dr_v8: { diffCenterOfs: 4 } }, () => assert(M.migrateCenterOfs(cur) === cur, 'rewritten'));
+    withStore({}, () => assert(M.migrateCenterOfs(M.DEF_DR) === M.DEF_DR, 'a fresh install rewritten'));
+  });
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
