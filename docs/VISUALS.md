@@ -555,7 +555,7 @@ The outside tyre's camber as the body rolls, and where each alignment value sits
 Two panels, `VisCamberRoll` and `VisAlignStrips` (parts `visuals.q.tyre.camber`,
 `visuals.q.tyre.strips`), reading the alignment the output prints
 (`align`, from `alignOut`) and AUTO's own (`autoAlign`). Forza modes only: `ALIGN_GAME` and
-`ALIGN_REC` are Forza's ranges. Like every VISUALS group it starts below BEG, so in practice
+`ALIGN_REC` are Forza's ranges (BeamNG has no alignment span, `alignSpan`). Like every VISUALS group it starts below BEG, so in practice
 INT and PRO. The maths is in [ALIGNMENT.md](ALIGNMENT.md).
 
 **CAMBER vs ROLL.** The outside tyre's camber as the body rolls, per axle.

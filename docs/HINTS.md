@@ -998,7 +998,7 @@ Typical use:
 
 Don't use when:
 
-> the springs are tuned for ride; the target is far from natural (the other axle reaches the 0.8–5.5 Hz limit and reads CLAMPED); NEUTRAL CANCEL, which hides it.
+> the springs are tuned for ride; the target is far from natural (the other axle reaches the 0.5–6.0 Hz limit and reads CLAMPED); NEUTRAL CANCEL, which hides it.
 
 **FLAT RIDE** in COMPARE:
 
@@ -3623,7 +3623,7 @@ where `{wheels}` is one of:
 
 (the last preceded by "front" or "rear"), and:
 
-> the ride-height CG estimate ({mm} mm) is outside the {lo}-{hi} mm CG Height range, so it is clamped and ride-height edits no longer move CG
+> the ride-height CG estimate ({mm} mm) is below CG Height's {floor} mm floor, so it is clamped and ride-height edits no longer move CG
 
 **MECH** readout (PRO):
 

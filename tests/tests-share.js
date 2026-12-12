@@ -43,7 +43,7 @@ const M = new Function(
   slice('const PHASE_NEUTRAL=', 'const PhaseHeadline=') +
   '\nreturn{DEF_CH,DEF_FE,DEF_DR,DEF_META,CODEC_FIELDS,codecFieldGroup,codecFieldKey,' +
   'SHARE_PARTS,SHARE_PART_IDS,mergeTune,partDiffers,autoCenterOf,migrateCenterOfs,encodeTune,decodeTune,sanitizeTune,' +
-  'GAME_LIMITS,arbScaleOf,arbClickRsOf,CARRY_BIT,CARRY_ALL,partCarried,carriedSel,codecSum,crossArbUnits,ARB_MAN_LIN_MAX,ARB_MAN_STORED_MAX,' +
+  'GAME_LIMITS,arbScaleOf,arbClickRsOf,CARRY_BIT,CARRY_ALL,partCarried,carriedSel,codecSum,crossArbUnits,ARB_MAN_LIN_MAX,' +
   'computeAlignment,alignOut,alignOfsFrom,alignDrOut,ALIGN_KEYS,ALIGN_GAME,ALIGN_OFS_RANGE,' +
   'migrateLegacyAl,alignBeyondReach,alignFieldsOf,alignReachText,alignInGame,migrateToeSign,' +
   'alignBalanceOf,ALIGN_BAL_TOE,ALIGN_BAL_CAMBER,balWord,PHASE_NEUTRAL,PHASE_STRONG,PTS_NEUTRAL,PTS_STRONG,migrateRideHeights,RH_SCHEMA,CODEC_VERSION,repairCh,' +
@@ -261,11 +261,10 @@ t('a junk gameMode falls back to the default mode bounds, not a crash', () => {
   assert(out.fe.arbManF === Math.min(65, ceiling), `bounds should follow the fallback mode, got ${out.fe.arbManF}`);
 });
 
-t('the field\'s N/m ceiling survives a share code at the widest track, ARB motion ratio and JBEAM ADJUST', () => {
-  // The MAN Field is in N/m, storage in N·m/rad = k·track²·amr²/2. A 0..200000 clamp on the
-  // STORED value cut what the Field let through on any track over 1.41 m. The Field is a menu
-  // value, so the largest JBEAM ADJUST for the bar widens it again (ARB_MAN_STORED_MAX).
-  const rs = M.ARB_MAN_STORED_MAX;
+t('a physical MAN ARB has no ceiling in a share code', () => {
+  // The MAN Field is in N/m, storage in N·m/rad = k·track²·amr²/2. BeamNG has no ceiling, so a
+  // code carries whatever the Field (also uncapped) let through.
+  const rs = 5e9;
   const out = M.sanitizeTune(manTune('beamng', rs, 240000));
   assert(out.fe.arbManF === rs && out.fe.arbManR === 240000,
     `typed ceiling was cut: sent ${rs}/240000, got ${out.fe.arbManF}/${out.fe.arbManR}`);
@@ -444,9 +443,12 @@ t('ALIGNMENT travels as offsets and puts the reader in AUTO; MANUAL values never
     const o = M.alignOut(auto, dr, 'intermediate');
     for (const k of M.ALIGN_KEYS) assert(near(o['rec' + k[0].toUpperCase() + k.slice(1)], Math.round(man[k] * 10) / 10), `${k}: ${JSON.stringify(o)}`);
   });
-  t('MANUAL beyond a slider range translates to that range\'s end', () => {
+  t('MANUAL beyond a slider range translates exactly: the slider span is not a limit', () => {
     const ofs = M.alignOfsFrom(auto, { camberF: -5, camberR: auto.recCamberR, toeF: 3, toeR: auto.recToeR, caster: 1 });
-    assert(ofs.alignOfsCamberF === -2 && ofs.alignOfsToeF === 0.3 && ofs.alignOfsCaster === -1.5 && ofs.alignOfsToeR === 0, JSON.stringify(ofs));
+    const r = v => Math.round(v * 10) / 10;
+    assert(ofs.alignOfsCamberF === r(-5 - auto.recCamberF) && ofs.alignOfsToeF === r(3 - auto.recToeF)
+      && ofs.alignOfsCaster === r(1 - auto.recCaster) && ofs.alignOfsToeR === 0, JSON.stringify(ofs));
+    assert(Math.abs(ofs.alignOfsToeF) > M.ALIGN_OFS_RANGE.toeF, 'this case must pass the slider span to mean anything');
   });
   t('alignDrOut: AUTO leaves dr alone; MANUAL writes the translated offsets beside the MANUAL values', () => {
     const dr = { ...M.DEF_DR, alignOfsToeF: 0.1 };
@@ -460,9 +462,14 @@ t('ALIGNMENT travels as offsets and puts the reader in AUTO; MANUAL values never
     const within = { ...M.DEF_DR, alignManual: true, ...Object.fromEntries(M.ALIGN_KEYS.map(k =>
       ['alignMan' + k[0].toUpperCase() + k.slice(1), auto['rec' + k[0].toUpperCase() + k.slice(1)]])) };
     assert(M.alignBeyondReach(auto, within).length === 0, 'MANUAL equal to AUTO listed');
-    const far = M.alignBeyondReach(auto, { ...within, alignManCamberF: auto.recCamberF - 2.4 });
-    assert(far.length === 1 && far[0].k === 'camberF' && near(far[0].reach, auto.recCamberF - 2), JSON.stringify(far));
+    // Past the slider span but inside the game's: reachable, since an offset may pass the span.
+    assert(M.alignBeyondReach(auto, { ...within, alignManCamberF: auto.recCamberF + 2.4 }).length === 0, 'past the slider span listed');
+    // Past Forza's −5° (a stored value, the Field won't take it): lands on the game's end.
+    const far = M.alignBeyondReach(auto, { ...within, alignManCamberF: -7 }, 'horizon');
+    assert(far.length === 1 && far[0].k === 'camberF' && far[0].reach === -5, JSON.stringify(far));
     assert(/camber F .* → /.test(M.alignReachText(far)), M.alignReachText(far));
+    // BeamNG has no alignment limits: nothing is beyond reach.
+    assert(M.alignBeyondReach(auto, { ...within, alignManCamberF: -7 }, 'beamng').length === 0, 'BeamNG listed a value');
   });
   t('alignFieldsOf: exactly the alignment fields, only those present', () => {
     const f = M.alignFieldsOf({ ...M.DEF_DR, alignManual: true, alignOfsToeF: 0.2 });
@@ -575,9 +582,9 @@ t('alignReachText prints toe in the game\'s sign', () => {
   assert(txt === 'toe R -0.5 → -0.4°', txt);
 });
 
-t('sanitizeTune holds the offsets to their slider ranges', () => {
+t('sanitizeTune keeps any offset (the slider span is not a limit) and junk falls back', () => {
   const t = M.sanitizeTune({ ch: M.DEF_CH, fe: M.DEF_FE, dr: { ...M.DEF_DR, alignOfsToeF: 9, alignOfsCaster: -9, alignOfsCamberR: 'x' } });
-  assert(t.dr.alignOfsToeF === 0.3 && t.dr.alignOfsCaster === -1.5 && t.dr.alignOfsCamberR === 0, JSON.stringify(t.dr));
+  assert(t.dr.alignOfsToeF === 9 && t.dr.alignOfsCaster === -9 && t.dr.alignOfsCamberR === 0, JSON.stringify(t.dr));
 });
 
 t('APPLY with every tick on leaves the parts a code does not carry alone', () => {
@@ -648,11 +655,11 @@ t('partDiffers ignores float noise on the live side', () => {
   assert(!M.partDiffers(me, tn, 'ride'), 'a 1e-12 difference read as "from the code"');
 });
 
-t('rideBottomG is clamped to the envelope of every legal ride height and Hz', () => {
+t('rideBottomG keeps the floor of every legal ride height and Hz, and no ceiling', () => {
   const g = v => M.sanitizeTune({ ...mine(), fe: { ...M.DEF_FE, rideBottomG: v } }).fe.rideBottomG;
-  const hi = g(1e300), lo = g(1e-9);
-  assert(hi > 100 && hi < 200, `upper clamp ${hi}`);
-  assert(lo > 1.01 && lo < 1.05, `lower clamp ${lo}`); // 1 + rh/sag at the softest Hz and lowest ride height
+  const hi = g(1e6), lo = g(1e-9);
+  assert(hi === 1e6, `upper clamp ${hi}`); // ride height has no ceiling, so neither has this
+  assert(lo > 1 && lo < 1.01, `lower clamp ${lo}`); // 1 + rh/sag at the softest Hz and lowest ride height
   assert(g(1.4) === 1.4, `an ordinary target moved: ${g(1.4)}`);
 });
 
@@ -681,11 +688,11 @@ t('sanitizeTune keeps SAME (0) and clamps the rest', () => {
   assert(s({ damperMotionRatioF: -3 }).damperMotionRatioF === 0, 'negative should read as SAME');
   assert(s({ damperMotionRatioF: 'x' }).damperMotionRatioF === 0, 'junk should read as SAME');
   assert(s({ damperMotionRatioF: 0.05 }).damperMotionRatioF === 0.2, 'below range not clamped to 0.2');
-  assert(s({ damperMotionRatioF: 9 }).damperMotionRatioF === 1.5, 'above range not clamped to 1.5');
+  assert(s({ damperMotionRatioF: 9 }).damperMotionRatioF === 9, 'a ratio has no ceiling');
   assert(s({ jbScaleBumpF: 0 }).jbScaleBumpF === 0.05, 'scale 0 must clamp, never divide by 0');
-  assert(s({ jbScaleBumpF: 99 }).jbScaleBumpF === 20, 'scale ceiling');
-  assert(s({ jbOffsetBumpF: -1e9 }).jbOffsetBumpF === -50000, 'damper offset floor');
-  assert(s({ jbOffsetSpringR: 1e9 }).jbOffsetSpringR === 500000, 'spring offset ceiling');
+  assert(s({ jbScaleBumpF: 99 }).jbScaleBumpF === 99, 'scale has no ceiling');
+  assert(s({ jbOffsetBumpF: -1e9 }).jbOffsetBumpF === -1e9, 'damper offset has no floor');
+  assert(s({ jbOffsetSpringR: 1e9 }).jbOffsetSpringR === 1e9, 'spring offset has no ceiling');
   assert(s({ jbOffsetRebF: 12.6 }).jbOffsetRebF === 13, 'offsets are whole numbers');
   assert(s({ jbScaleArbF: null }).jbScaleArbF === 1, 'missing scale reads as 1');
 });
@@ -721,10 +728,10 @@ t('a code without the new ids decodes to no splits and the default tyre fingerpr
 });
 
 section('ride height: not set, sanitize, per-record migration');
-t('sanitize keeps null and clamps 0', () => {
+t('sanitize keeps null and clamps 0 to the 1 mm floor', () => {
   assert(M.sanitizeTune({ ch: { ...M.DEF_CH, rideHeightF: null }, fe: M.DEF_FE, dr: M.DEF_DR }).ch.rideHeightF === null, 'null not kept');
   assert(M.sanitizeTune({ ch: { ...M.DEF_CH, rideHeightF: 'x' }, fe: M.DEF_FE, dr: M.DEF_DR }).ch.rideHeightF === null, 'non-number not null');
-  assert(M.sanitizeTune({ ch: { ...M.DEF_CH, rideHeightF: 0, rideHeightR: 0.12 }, fe: M.DEF_FE, dr: M.DEF_DR }).ch.rideHeightF === 0.0127, '0 not clamped');
+  assert(M.sanitizeTune({ ch: { ...M.DEF_CH, rideHeightF: 0, rideHeightR: 0.12 }, fe: M.DEF_FE, dr: M.DEF_DR }).ch.rideHeightF === 0.001, '0 not clamped');
 });
 t('sanitize carries schemaV and cgHeightSet', () => {
   const c = M.sanitizeTune({ ch: { ...M.DEF_CH, schemaV: M.RH_SCHEMA, cgHeightSet: true }, fe: M.DEF_FE, dr: M.DEF_DR }).ch;

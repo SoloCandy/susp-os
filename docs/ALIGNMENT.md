@@ -15,11 +15,13 @@ Two sets of limits, deliberately separate:
 
 | | Camber F | Camber R | Toe F | Toe R | Caster |
 |---|---|---|---|---|---|
-| `ALIGN_GAME`: what Forza accepts; MANUAL and AUTO + intent stay inside it | −5.0..+5.0° | −5.0..+5.0° | −5.0..+5.0° | −5.0..+5.0° | 1.0..7.0° |
+| `ALIGN_GAME`: what Forza accepts; in a Forza mode MANUAL and AUTO + intent stay inside it | −5.0..+5.0° | −5.0..+5.0° | −5.0..+5.0° | −5.0..+5.0° | 1.0..7.0° |
 | `ALIGN_REC`: where AUTO's own recommendation stays | −4.0..0.0° | −3.5..0.0° | −0.2..+0.2° | 0.0..+0.3° | 4.0..7.0° |
 
 `ALIGN_GAME` was read off the in-game tuning menu and is the same in Horizon and Motorsport,
-all in 0.1° steps. `ALIGN_REC` is a design choice, not a game limit. Both ends of every band sit on the 0.1°
+all in 0.1° steps. BeamNG has no alignment menu limits of its own (each car's jbeam sets them), so
+in a physical mode there is no game span: `alignSpan(k, gm)` is `ALIGN_GAME[k]` in Forza and
+unbounded in BeamNG, and every alignment box and `alignOut` read it. `ALIGN_REC` is a design choice, not a game limit. Both ends of every band sit on the 0.1°
 grid, so a rounded value can't land outside its band.
 
 Every recommended value goes through `alignRec(key, v)`. It rounds to 0.1° half away from
@@ -28,7 +30,7 @@ zero, then clamps to the `ALIGN_REC` band. Half away from zero matters because t
 lost while the matching toe-in survived. The formulas below write `clamp(lo, hi, x)` for
 `alignRec`.
 
-MANUAL values are clamped to `ALIGN_GAME` but not snapped to 0.1°: a typed −1.23 goes through
+MANUAL values are clamped to the game's span (`alignSpan`) but not snapped to 0.1°: a typed −1.23 goes through
 as typed.
 
 **Toe sign.** Inside the app, toe is **+ = toe-in**: every formula and table in this file, the
@@ -134,8 +136,9 @@ The target is the one build-keyed value a tuner can set. It is a control because
 alignment term (`alignBalanceOf`) and VISUALS' "IS THE TYRE FLAT ON THE ROAD?" grade the camber
 against it: before, a tune could read off a target nothing let you change.
 
-- **Home.** `dr.alignCamberTarget`, degrees, −3.5…0.0 in 0.1° steps (`CAMBER_TARGET_MIN/MAX`,
-  `camberTargetClamp`). The slider is the first row of the ALIGNMENT section, under AUTO and MANUAL
+- **Home.** `dr.alignCamberTarget`, degrees in 0.1° steps (`camberTargetClamp` rounds, nothing
+  more). The slider spans −3.5…0.0 (`CAMBER_TARGET_MIN/MAX`); its box, a build pick's carried nudge
+  and a share code may pass that: the target is a goal, not a game setting. The slider is the first row of the ALIGNMENT section, under AUTO and MANUAL
   alike: under MANUAL it is still what the typed camber is graded against.
 - **Default.** `null`, which means the build's default (`camberTargetOf(dr)`, `camberTargetDefOf`).
   A tune, garage entry or share code that never set it holds no number, so it prints as it did
@@ -242,8 +245,8 @@ the build (`DEF_DR`):
 | `dr` field | Meaning |
 |---|---|
 | `alignManual` | `false` = AUTO + intent (default), `true` = MANUAL |
-| `alignOfsCamberF` / `CamberR` / `ToeF` / `ToeR` / `Caster` | intent offsets AUTO adds, ± degrees, ranges `ALIGN_OFS_RANGE` |
-| `alignManCamberF` / … / `alignManCaster` | MANUAL values, absolute degrees within `ALIGN_GAME` |
+| `alignOfsCamberF` / `CamberR` / `ToeF` / `ToeR` / `Caster` | intent offsets AUTO adds, ± degrees; the sliders span `ALIGN_OFS_RANGE`, a typed or carried offset any value |
+| `alignManCamberF` / … / `alignManCaster` | MANUAL values, absolute degrees within the game's span (`alignSpan`) |
 
 **AUTO + intent.** Five sliders (`ALIGN_INTENT_ROWS`), each an offset from that value's AUTO
 recommendation. Each slider's box shows the resulting value, the number to type into the game,
@@ -268,13 +271,13 @@ STABLE ↔ SHARP and PLANTED ↔ FREE. Only the drawing flips; the stored offset
 codes are unchanged.
 
 ```js
-value = clamp(ALIGN_GAME[k], round0.1(autoRec[k] + offset[k]))   // alignOut
+value = clamp(alignSpan(k, gm), round0.1(autoRec[k] + offset[k]))   // alignOut; no clamp in BeamNG
 ```
 
 The result may pass `ALIGN_REC`, which bounds only AUTO's own recommendation, out to the game's
 limit. That was the owner's call: the sliders exist to override the recommendation.
 
-**MANUAL.** Five number fields across `ALIGN_GAME`, for an alignment already in the game. Tune
+**MANUAL.** Five number fields across the game's span (`alignSpan`), for an alignment already in the game. Tune
 Check DECODE feeds it, and that's why it's in INT: DECODE's step 1 has an optional ALIGNMENT
 block (INT+, Forza modes), and IMPORT TUNE writes it here with `alignManual: true`. It has its
 own gate (`ckAlEntered`), so an alignment imports on its own without the suspension seeds, and
@@ -284,9 +287,9 @@ the other way round, in one undoable commit.
 
 - AUTO → MANUAL: the MANUAL values become what AUTO + intent printed.
 - MANUAL → AUTO: the offsets become `alignOfsFrom(auto, manual)`, the offsets that land AUTO
-  closest to the MANUAL values: `manual − autoRec`, rounded to 0.1° and held to `ALIGN_OFS_RANGE`.
-  Exact while the MANUAL value is within its slider's reach of AUTO. When one isn't,
-  `alignBeyondReach` lists it, and an amber line under the MANUAL fields (and in SHARE, with
+  closest to the MANUAL values: `manual − autoRec`, rounded to 0.1°. `ALIGN_OFS_RANGE` is only the
+  sliders' span, so this is exact for every MANUAL value inside the game's span. One outside it (a
+  stored value, since the fields won't take one) lands on the game's end: `alignBeyondReach` lists it, and an amber line under the MANUAL fields (and in SHARE, with
   DRIVETRAIN ticked) says where it will land, e.g. `camber F -4.8 → -4.4°`.
 
 **Leaving the device.** A share code carries only the offsets (ids 91–95, the ALIGNMENT part;

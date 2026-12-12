@@ -1176,7 +1176,7 @@ independent geometry.
 SAME (`dampMr` falls back to `motionRatioF/R`), so a tune that never set it prints the
 damping it always did. It looks like a bug and is not: a default of 1.0 would
 silently change the damping of every tune with a spring Motion Ratio other than 1.
-`sanitizeTune` clamps it to 0.2–1.5 and then restores 0, so the clamp stays readable
+`sanitizeTune` holds it to 0.2 or more and then restores 0, so the clamp stays readable
 by `tests-docs.js`.
 
 **JBEAM ADJUST (`jbScale…` / `jbOffset…`)** — display-only, like the motion ratios.

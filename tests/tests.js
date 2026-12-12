@@ -256,7 +256,7 @@ const computeAlignment = (ch, tune, layout, buildType) => {
 const casterSteerCamber = (caster, steer = 10) => -caster * Math.sin(steer * Math.PI / 180);
 
 // Spring-frequency operating band — must mirror app's HZ_MIN/HZ_MAX.
-const HZ_MIN = 0.8, HZ_MAX = 5.5;
+const HZ_MIN = 0.5, HZ_MAX = 6.0;
 const rsToHz = rs => rs > 6 ? 0.8 + (rs / 100) * 2.7 : rs;
 const hzToRs = hz => Math.round(Math.max(HZ_MIN, Math.min(HZ_MAX, hz)) * 1000) / 1000;
 
@@ -438,7 +438,7 @@ console.log('\nflatRideRearHz');
 }
 
 // ── Hz operating band (HZ_MIN / HZ_MAX) ────────────────────────────────────────
-// Guards the expanded 0.8–5.5 range: hzToRs clamping and the legacy-save migration
+// Guards the expanded 0.5–6.0 range: hzToRs clamping and the legacy-save migration
 // threshold. Regression coverage for the scattered-magic-number bugs (commits where
 // rear Hz silently re-capped at 4.0 / slider froze at 3.5).
 
@@ -467,6 +467,8 @@ console.log('\nHz operating band');
   // a true legacy integer (e.g. 50/100) migrates onto the 0.8+ scale
   assert('rsToHz: legacy 50 migrates', rsToHz(50), 0.8 + 0.5 * 2.7, 0.001);
   assertEq('migration threshold is >6 (5.5 not legacy)', rsToHz(5.5), 5.5);
+  // HZ_MAX sits on that threshold: a target at the ceiling must load as itself.
+  assertEq('HZ_MAX is not read as legacy', rsToHz(HZ_MAX), HZ_MAX);
 }
 
 // ── solveSpring ───────────────────────────────────────────────────────────────

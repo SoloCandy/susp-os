@@ -38,7 +38,7 @@ const M = new Function(
   slice('const GAME_MODE_ENC=', 'const CODEC_FIELDS=') + '\n' +
   slice('const KG_TO_LB=', 'const arbRowMeta=') +
   '\nreturn{computeTune,feelToPhysics,coSolveRearOf,rideRefSwitch,bottomGStep,RIDE_REF_HOLD_TOL,' +
-  'wheelStepOf,DEF_CH,DEF_FE,hzToRs,rsToHz,clampHz,HZ_MIN,HZ_MAX,rideHeightOf,rideHeightEdit,landingBumpSeed,cgEstWrites,printedTuneKey,springUnit,hasRideHeights,hzOfBottomG};'
+  'wheelStepOf,DEF_CH,DEF_FE,hzToRs,rsToHz,clampHz,HZ_MIN,HZ_MAX,CH_MIN,rideHeightOf,rideHeightEdit,landingBumpSeed,cgEstWrites,printedTuneKey,springUnit,hasRideHeights,hzOfBottomG};'
 )();
 
 let pass = 0, fail = 0;
@@ -252,7 +252,7 @@ const wheelRun = (bindTo, dir) => {
   let fe = { ...M.DEF_FE, gameMode: 'beamng', arbBalMode: 'weight', rideRef: 'front',
     rideStiffness: dir > 0 ? M.HZ_MIN : M.HZ_MAX };
   const dead = [];
-  for (let i = 0; i < 480; i++) {
+  for (let i = 0; i < 800; i++) { // (HZ_MAX−HZ_MIN)/0.01 notches and room to spare
     const { tune } = solve(ch, fe);
     const shown = bindTo === 'stored' ? M.rsToHz(fe.rideStiffness) : tune.fHz;
     // FeelSlider's wheel, then the Ride Stiffness slider's onChange: pFe('rideStiffness')(hzToRs(v))
@@ -297,8 +297,8 @@ t('FeelSlider steps through wheelStepOf, and the BOTTOM G\'s mirror reads the st
 // ── ride height: blank is not set; clearing one keeps the printed tune; a set CG stays ──
 {
   const eqj = (a, b, w) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${w}: got ${JSON.stringify(a)}, expected ${JSON.stringify(b)}`); };
-  t('blank is null, zero clamps', () => eqj([M.rideHeightOf(null, 25.4), M.rideHeightOf(NaN, 25.4), M.rideHeightOf(0, 25.4), M.rideHeightOf(5, 25.4)],
-    [null, null, 0.0127, 0.127], 'rideHeightOf'));
+  t('blank is null, zero clamps to the floor, no ceiling', () => eqj([M.rideHeightOf(null, 25.4), M.rideHeightOf(NaN, 25.4), M.rideHeightOf(0, 25.4), M.rideHeightOf(5, 25.4), M.rideHeightOf(100, 25.4)],
+    [null, null, M.CH_MIN.rideHeight, 0.127, 2.54], 'rideHeightOf'));
   const su = M.springUnit('lbin');
   const key = (ch, fe) => { const r = solve(ch, fe); return M.printedTuneKey(ch, r.tune, fe.gameMode, su); };
   const ch0 = { ...M.DEF_CH, rideHeightF: 0.13, rideHeightR: 0.12 };

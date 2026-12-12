@@ -13,6 +13,22 @@ entry is in this file, it still describes the app as it stands.
 
 ---
 
+## Limitation — the Hz band stops at 6.0 Hz, because old saves stored 0–100
+
+`HZ_MIN`–`HZ_MAX` is 0.5–6.0 Hz. The ceiling can't simply go higher: `rideStiffness` once stored a
+0–100 slider position, and `rsToHz` and `sanitizeTune` still read any stored value above 6 as that
+old scale (`0.8 + rs/100·2.7`), so a 7 Hz target would load back as about 1 Hz. Going past 6 needs
+that migration keyed on something other than the value, such as the codec version or the record's
+`schemaV`, and it is not worth guessing which old saves and codes still carry the old scale.
+
+## Documented — car facts have floors, not ceilings, and some old-limit text is gone
+
+Weight, front bias, wheelbase, track widths, CG height, ride heights and motion ratios take any
+value the maths allows (`CH_MIN`, `CH_FRONT_BIAS_MAX`). Outside where road cars sit (`CAR_USUAL`,
+the old limits) the box says the value is unusual and keeps it. The physics was never fitted out
+there: a bus or a kart computes, and the numbers follow the same formulas, but nothing has checked
+them in a game. The calibration constants still come from road cars ([PHYSICS.md](PHYSICS.md)).
+
 ## Open — most TYPICAL bands per build are estimates, to check in game
 
 The TYPICAL bracket under an input slider (`BUILD_TYPICAL`, see
@@ -957,19 +973,12 @@ plausibility checks, not measured physics:
   typical sports car lands ≈450mm, in the middle of the 400–460mm
   guidance) but that's a single spot-check, not a validated model across
   vehicle classes.
-- The estimate is clamped to the 200–1500mm CG Height range, so the tallest
-  ride heights saturate it. With 35in truck tyres (~445mm radius), ride heights
-  above roughly 41in / 105cm all read 1500mm, and CG stops responding to
-  ride-height edits; sports-car tyres reach the cap only near the 48in / 122cm
-  input limit. The SAG vs LOAD chart and BOTTOM G's still use the full entered
-  ride height. The cap is deliberate: above ~1500mm the inside wheels of a
-  typical-track car unload at around half a g, and while `mechBalanceLLT` is no
-  longer wrong there — its transfer cap keeps it monotone through lift, see
-  [HISTORY.md](HISTORY.md) — an axle whose inside wheel is airborne has stopped
-  responding to roll stiffness at all, so the balance output still says very
-  little about how the car can be tuned. `balanceEnvelope` flags that case
-  directly now (`LIFT`), which is the honest version of what this cap was
-  standing in for.
+- The estimate is no longer capped: CG Height lost its 1500mm ceiling (December 2026), so the
+  tallest ride heights keep moving CG. Above ~1500mm the inside wheels of a typical-track car
+  unload at around half a g; `mechBalanceLLT` stays monotone through lift (its transfer cap, see
+  [HISTORY.md](HISTORY.md)), but an axle whose inside wheel is airborne has stopped responding to
+  roll stiffness at all, so the balance output says little there. `balanceEnvelope` flags that
+  case directly (`LIFT`).
 - Bottoming risk (and the LOW/MED/HIGH/BOTTOMED badge specifically) is
   still static-vertical-load-only — sag vs. entered ride height at a plain
   g multiplier. The chart's second, fainter line adds *cornering* from the

@@ -41,7 +41,7 @@ const M = new Function(
   slice('const KG_TO_LB=', 'const arbRowMeta=') + '\n' +
   slice('const computeCheck=', '// NOTE: arrays fall through') +
   '\nreturn{computeCheck,checkToWheel,checkArbRs,dampMr,jbAdj,jbMenu,jbActual,jbIsId,JB_KEYS,JB_KINDS,' +
-  'JB_SCALE_MAX,JB_OFS_MAX,ARB_MAN_LIN_MAX,ARB_MAN_STORED_MAX,ARB_MR_TYPICAL,roundTo,computeTune,feelToPhysics,DEF_CH,DEF_FE,GAME_LIMITS,ARB_RS_SCALE,' +
+  'JB_SCALE_MAX,JB_OFS_MAX,ARB_MAN_LIN_MAX,ARB_MR_TYPICAL,roundTo,computeTune,feelToPhysics,DEF_CH,DEF_FE,GAME_LIMITS,ARB_RS_SCALE,' +
   'DAMPING_CALIBRATION,LB_IN_TO_NM,NMM_PER_LBIN,KGFMM_PER_LBIN,springUnit,cornerMasses,isPhysical,' +
   'springOut,dampOut,arbOut,warnOver,mrDiv,PHYS_SNAP,arbScaleOf,solveArbScale,solveTune,' +
   'displayRsBalance,displayNatOffsetOf,ARB_SCALE_MAX,tireCorrOf,arbScaleStale,limitsOf,' +
@@ -1049,13 +1049,15 @@ t('ARB MAN / Tune Check anti-roll entry inverts the printed rate exactly, with e
     }
   }
 });
-t('the stored ARB MAN ceiling covers the Field at every track, ratio and adjust', () => {
-  near(M.ARB_MAN_STORED_MAX,
-       (M.ARB_MAN_LIN_MAX * M.JB_SCALE_MAX + M.JB_OFS_MAX.Arb) * 2.6 * 2.6 * 1.5 * 1.5 / 2, 1e-12,
-       'ARB_MAN_STORED_MAX is written out; it must match the constants it stands for');
-  const ch = { ...M.DEF_CH, trackF: 2.6, arbMotionRatioF: 1.5, jbScaleArbF: M.JB_SCALE_MAX, jbOffsetArbF: M.JB_OFS_MAX.Arb };
-  if (M.checkArbRs(ch, 'F', M.ARB_MAN_LIN_MAX) > M.ARB_MAN_STORED_MAX + 1e-6)
-    throw new Error('a value the Field lets through is above the stored ceiling');
+t('BeamNG has no ARB, JBEAM ADJUST or track ceiling, so neither has the MAN Field', () => {
+  if (M.ARB_MAN_LIN_MAX !== Infinity) throw new Error(`ARB_MAN_LIN_MAX is ${M.ARB_MAN_LIN_MAX}`);
+  if (M.JB_SCALE_MAX !== Infinity) throw new Error(`JB_SCALE_MAX is ${M.JB_SCALE_MAX}`);
+  for (const k of ['Spring', 'Arb', 'Bump', 'Reb'])
+    if (M.JB_OFS_MAX[k] !== Infinity) throw new Error(`JB_OFS_MAX.${k} is ${M.JB_OFS_MAX[k]}`);
+  // A wide truck, a big ratio and a big adjust: the menu value still round-trips.
+  const ch = { ...M.DEF_CH, trackF: 3.4, arbMotionRatioF: 2.2, jbScaleArbF: 40, jbOffsetArbF: 2e6 };
+  const rs = M.checkArbRs(ch, 'F', 900000);
+  if (!(Number.isFinite(rs) && rs > 0)) throw new Error(`roll stiffness ${rs}`);
 });
 
 console.log('\n── Tune Check (computeCheck) ──');

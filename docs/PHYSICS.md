@@ -431,7 +431,8 @@ the spring/ARB split that achieves it.
 ## Ride Stiffness slider ↔ Hz
 
 ```js
-HZ_MIN = 0.8, HZ_MAX = 5.5                          // the whole app's spring-frequency band
+HZ_MIN = 0.5, HZ_MAX = 6.0                          // the whole app's spring-frequency band
+                                                    // (HZ_MAX can't pass 6: see rsToHz)
 rsToHz = rs => rs > 6 ? 0.8 + (rs/100)*2.7 : rs      // migrates old 0-100 integer saves to Hz
 hzToRs = hz => round(clamp(HZ_MIN, HZ_MAX, hz), 0.001) // snaps a raw Hz value to the grid, in range
 ```
@@ -1547,11 +1548,11 @@ reporting on numbers the user cannot see; it shipped un-gated and was corrected.
 
 | Tag | Severity | Raised when |
 |---|---|---|
-| `HZ` | soft | Either axle's solved Hz is outside `FIT_HZ`. The fitted band is narrow against the app's own 0.8–5.5 Hz range, so an ordinary street tune at 2.2 Hz is legitimately outside it |
+| `HZ` | soft | Either axle's solved Hz is outside `FIT_HZ`. The fitted band is narrow against the app's own 0.5–6.0 Hz range, so an ordinary street tune at 2.2 Hz is legitimately outside it |
 | `MASS` | soft | Either corner mass is outside `FIT_CORNER_KG`, where the √load tyre scaling is extrapolated |
 | `TYRE` | soft | Either section width is outside `FIT_TYRE_W` |
 | `LIFT` | soft | An inside wheel unloads completely at 1 g, so that axle has stopped responding to roll stiffness. Soft since the transfer cap: the model stays monotone through lift, so this reports a fact about the car, not a broken figure |
-| `CG` | hard | The ride-height CG estimate (`cgEstMmOf`) is past the CG Height field's 200–1500 mm range, so CG has stopped responding to ride-height edits |
+| `CG` | hard | The ride-height CG estimate (`cgEstMmOf`) is below the CG Height field's 10 mm floor, so CG has stopped responding to ride-height edits. CG Height has no ceiling (it was 1500 mm), and a tyre's radius alone clears the floor, so a real chassis no longer trips it |
 
 **Soft is not amber.** A soft flag says the model is behaving but unverified here; a
 hard flag says it has stopped answering correctly. Only a hard flag colours the badge,

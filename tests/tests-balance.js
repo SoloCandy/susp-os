@@ -553,15 +553,19 @@ t('the tyre-series checks are skipped for a physical game mode, and CG is not', 
     `expected no tyre-series flags in a physical mode, got ${JSON.stringify(tags(ch, tuneAt(1.2, 5.0), 'beamng'))}`);
   const tall = { ...M.DEF_CH, useRideHeightCG: true, tyreF: '315/70R17', tyreR: '315/70R17',
                  rideHeightF: 1.15, rideHeightR: 1.15 };
-  ok(tags(tall, tuneAt(3, 3), 'beamng').includes('CG'), 'CG saturation must flag in a physical mode too');
+  // CG Height has no ceiling now, so a tall chassis no longer saturates in any mode.
+  ok(!tags(tall, tuneAt(3, 3), 'beamng').includes('CG'), 'a tall chassis flagged CG in a physical mode');
 });
 
 t('CG flags only when the ride-height estimate actually leaves the CG Height range', () => {
   const on = { ...M.DEF_CH, useRideHeightCG: true };
   ok(!tags(on, tuneAt(3, 3)).includes('CG'), 'the default ride heights are well inside the range');
+  // The range has a floor only (CG_EST_MIN, CG Height's 10 mm) and a tyre's radius alone clears
+  // it, so a real estimate never leaves it: the 1,500 mm ceiling that used to saturate is gone.
   const tall = { ...on, tyreF: '315/70R17', tyreR: '315/70R17', rideHeightF: 1.15, rideHeightR: 1.15 };
-  ok(M.cgEstMmOf(tall) > M.CG_EST_MAX, 'this chassis must actually saturate for the test to mean anything');
-  ok(tags(tall, tuneAt(3, 3)).includes('CG'), 'a saturated estimate must flag');
+  ok(M.CG_EST_MAX === Infinity, `CG_EST_MAX is ${M.CG_EST_MAX}`);
+  ok(M.cgEstMmOf(tall) > 1500, 'this chassis is past the old ceiling');
+  ok(!tags(tall, tuneAt(3, 3)).includes('CG'), 'a tall chassis is no longer clamped, so nothing to flag');
   ok(!tags({ ...tall, useRideHeightCG: false }, tuneAt(3, 3)).includes('CG'),
     "MANUAL CG entry is the user's own number — nothing to flag");
 });
@@ -613,7 +617,7 @@ t('severity is assigned by kind: unverified is soft, a model that has stopped an
     ok(soft[tag] === false, `${tag} must be soft (extrapolation), got ${soft[tag]}`);
   const tall = { ...M.DEF_CH, useRideHeightCG: true, tyreF: '315/70R17', tyreR: '315/70R17',
                  rideHeightF: 1.15, rideHeightR: 1.15 };
-  ok(kind(tall, tuneAt(3, 3)).CG === true, 'CG saturation must be hard');
+  ok(kind(tall, tuneAt(3, 3)).CG === undefined, 'a tall chassis no longer saturates CG');
   const mc = M.cornerMasses(base);
   const total = M.axleRollStiffness(3, mc.front, base.trackF) + M.axleRollStiffness(3, mc.rear, base.trackR);
   const lifted = { ...base, cgHeight: 0.68 };

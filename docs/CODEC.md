@@ -158,15 +158,15 @@ value needs no bump (see "Extending an enum").
 | 88 | fe | phaseExitG | raw number — PHASE Balance Target's EXIT Load, g; read only in PHASE (id 53 = 4) |
 | 89 | dr | brakeStock | bool — BRAKES on STOCK (no race brakes): the brakes leave every calculation; INT+ only, see note |
 | 90 | ch | measuredArbClickR | raw number — MEASURE ARB's rear click scale; absent/null = same as id 74, see note |
-| 91 | dr | alignOfsCamberF | raw number — ALIGNMENT intent: front camber offset from AUTO, ±2.0°; see note |
-| 92 | dr | alignOfsCamberR | raw number — rear camber offset from AUTO, ±2.0° |
-| 93 | dr | alignOfsToeF | raw number — front toe offset from AUTO (Turn-in), ±0.3° |
-| 94 | dr | alignOfsToeR | raw number — rear toe offset from AUTO (Rear stability), ±0.3° |
-| 95 | dr | alignOfsCaster | raw number — caster offset from AUTO (Steering feel), ±1.5° |
+| 91 | dr | alignOfsCamberF | raw number — ALIGNMENT intent: front camber offset from AUTO, any value (the slider spans ±2.0°); see note |
+| 92 | dr | alignOfsCamberR | raw number — rear camber offset from AUTO, any value (slider ±2.0°) |
+| 93 | dr | alignOfsToeF | raw number — front toe offset from AUTO (Turn-in), any value (slider ±0.3°) |
+| 94 | dr | alignOfsToeR | raw number — rear toe offset from AUTO (Rear stability), any value (slider ±0.3°) |
+| 95 | dr | alignOfsCaster | raw number — caster offset from AUTO (Steering feel), any value (slider ±1.5°) |
 | 96 | dr | diffSplitMode | enum `{set:0, exit:1}` — POWER SPLIT's Split Mode (PRO, AWD); `exit` = SOLVE EXIT, applied only in PRO |
 | 97 | dr | diffExitTarget | raw number — SOLVE EXIT's Exit vs MID target, grip %, −5…+10 |
-| 98 | ch | damperMotionRatioF | raw number — 0 = SAME (follows id 58), else 0.2–1.5 |
-| 99 | ch | damperMotionRatioR | raw number — 0 = SAME (follows id 59), else 0.2–1.5 |
+| 98 | ch | damperMotionRatioF | raw number — 0 = SAME (follows id 58), else 0.2 or more |
+| 99 | ch | damperMotionRatioR | raw number — 0 = SAME (follows id 59), else 0.2 or more |
 | 100 | ch | jbScaleSpringF | raw number — JBEAM ADJUST scale, 0.05–20 |
 | 101 | ch | jbOffsetSpringF | raw number — JBEAM ADJUST offset, whole number, signed |
 | 102 | ch | jbScaleSpringR | raw number — JBEAM ADJUST scale, 0.05–20 |
@@ -183,8 +183,8 @@ value needs no bump (see "Extending an enum").
 | 113 | ch | jbOffsetRebF | raw number — JBEAM ADJUST offset, whole number, signed |
 | 114 | ch | jbScaleRebR | raw number — JBEAM ADJUST scale, 0.05–20 |
 | 115 | ch | jbOffsetRebR | raw number — JBEAM ADJUST offset, whole number, signed |
-| 116 | ch | measuredTyreHzF1 | raw number — SPRING SPLITS row 1's front Hz, 0.8–5.5; see note |
-| 117 | ch | measuredTyreHzR1 | raw number — row 1's rear Hz, 0.8–5.5 |
+| 116 | ch | measuredTyreHzF1 | raw number — SPRING SPLITS row 1's front Hz, 0.5–6.0 (`HZ_MIN`–`HZ_MAX`); see note |
+| 117 | ch | measuredTyreHzR1 | raw number — row 1's rear Hz, 0.5–6.0 |
 | 118 | ch | measuredTyreBal1 | raw number — row 1's mech balance reading, 0.05–0.95 |
 | 119 | ch | measuredTyreHzF2 | raw number — row 2's front Hz |
 | 120 | ch | measuredTyreHzR2 | raw number — row 2's rear Hz |
@@ -193,7 +193,7 @@ value needs no bump (see "Extending an enum").
 | 123 | fe | rideBottomG | raw number — BOTTOM G's target, bottom-out g from rest (`1 + rh/sag`); replaces retired 64, see Version |
 | 124 | fe | landingPct | raw number — BUMP MODE → LANDING's drop height, % of the RIDE REF. axle's ride height, caught within the travel left at rest; a target that re-solves bump ζ, see note. Whole percent from the slider, up to 5 decimals when seeded by switching into LANDING. Replaces retired 84, see Version |
 | 125 | fe | arbAutoOffset | raw number — ARB Stiffness AUTO's offset, % of the natural-roll target (−75…+50, step 1 from the slider). Up to 6 decimals when seeded by a mode switch or converted from an old AUTO code (v1–v3, see Version) |
-| 127 | dr | alignCamberTarget | raw number — ALIGNMENT's dynamic camber target, −3.5…0.0°, step 0.1; absent = the build's default (id 19), see note |
+| 127 | dr | alignCamberTarget | raw number — ALIGNMENT's dynamic camber target, any value (the slider spans −3.5…0.0°), step 0.1; absent = the build's default (id 19), see note |
 | 128 | dr | diffCenterOfs | raw number — AUTO's AWD centre split as points rear of the recommended split (`recommendedCenterOf`), −45…45; always written; absent = a code from before it, whose id 28 is converted on the reader's chassis (see the `always` rule above). A DRIVETRAIN loaded alone onto another car keeps the sender's distance from REC |
 | 126 | fe | arbWheelMan | raw number — ARB Stiffness 1-WHEEL %'s one-wheel coupling r, in % (0…50, step 0.5 from the slider): the cap rsAb ≤ 2r·rsSp on each axle. Up to 6 decimals when seeded by a mode switch. Absent from older codes, so it repairs to 10 |
 
@@ -225,7 +225,7 @@ and one offset for each of Spring, Arb, Bump and Reb, front and rear). Two thing
 - **0 is a sentinel in 98/99, not a ratio.** It means SAME: the damper follows the spring's
   Motion Ratio (`dampMr`). It is the default, so a code from before these ids, or one that never
   set them, prints exactly the damping it did. A default of 1.0 instead would change the damping
-  of every tune with a spring Motion Ratio other than 1. `sanitizeTune` clamps to 0.2–1.5 and
+  of every tune with a spring Motion Ratio other than 1. `sanitizeTune` holds it to 0.2 or more and
   then restores 0 for a 0, missing, junk or negative value.
 - **The identity (scale 1, offset 0) is the default for 100–115**, so it is never written and an
   older code decodes to unadjusted output. Offsets keep the jbeam's own sign: `- 1000` is −1000.
@@ -234,7 +234,7 @@ Ids 91–95 carry the alignment as **intent**, not angles: offsets that the read
 recommendation takes on top. Like the BRAKES shift (id 80), a code lands on the reader's car
 as that car's recommendation plus the sender's preference. A sender in MANUAL doesn't send
 MANUAL: `alignDrOut` translates the MANUAL values to the offsets that bring the sender's AUTO
-closest to them (exact within the slider ranges), and those go out. They ride their own
+closest to them (exact within the game's span: the slider ranges no longer bound an offset), and those go out. An older app clamps an offset past its slider range to that range's end. They ride their own
 ALIGNMENT part, and applying it puts the reader in AUTO (`mergeTune`). An app older than these
 ids skips them and shows plain AUTO.
 
@@ -578,12 +578,11 @@ brings its bars in its own mode's units, except that ticking SPRINGS (which carr
 
 `sanitizeTune` therefore resolves `gameMode` **before** clamping them, and picks
 bounds from it: `1..GAME_LIMITS[mode].arb` in a click one, and in a physical mode
-`0..ARB_MAN_STORED_MAX`. The MAN entry field shows BeamNG's menu N/m (0 to
-`ARB_MAN_LIN_MAX`, 200000) while the code stores N·m/rad (`k·track²·amr²/2`, `k` the
-rate at the bar after JBEAM ADJUST), so the stored ceiling is the field's at the widest
-track it allows, the largest ARB motion ratio and the largest anti-roll adjust:
-`(ARB_MAN_LIN_MAX·20 + 500000)·2.6²·1.5²/2`. A code can therefore carry anything the UI
-can type.
+`0` up, with no ceiling. The MAN entry field shows BeamNG's menu N/m with no ceiling either
+(`ARB_MAN_LIN_MAX` is `Infinity`: BeamNG has none), while the code stores N·m/rad
+(`k·track²·amr²/2`, `k` the rate at the bar after JBEAM ADJUST). A code can therefore carry
+anything the UI can type. (Until December 2026 the field stopped at 200000 N/m and the stored
+ceiling, `ARB_MAN_STORED_MAX`, was that at the widest track, ratio and adjust the UI allowed.)
 
 It did not always. A hardcoded `1..65` clamp — Horizon's ceiling, applied to every
 mode — crushed every shared BeamNG MAN tune to 65 and let a MOTORSPORT code keep a
