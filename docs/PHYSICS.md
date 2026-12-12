@@ -486,8 +486,8 @@ solveDampRaw(hz, mass, z) = criticalDamping(hz, mass) * (z/100) * DAMPING_CALIBR
 ```
 
 `z` is the damping ratio (ζ) as a percentage (>100% = overdamped, allowed
-because some Forza dampers support it) — 10-200% for Rebound ζ, 10-115% for
-Bump ζ. `DAMPING_CALIBRATION = 0.00135` is
+because some Forza dampers support it) — 1-200% for Rebound ζ, 1-115% for
+Bump ζ (`DAMP_ZETA_FLOOR`, see [The 1% floor keeps the split](#the-1-floor-keeps-the-split)). `DAMPING_CALIBRATION = 0.00135` is
 the empirically-validated N/mm/s → lbf/ft/s conversion (see the Calibration
 constants table above).
 
@@ -793,26 +793,34 @@ and how it gets there depends on BUMP MODE:
   axle (see [LANDING bump mode](#landing-bump-mode)), and from there it takes
   exactly INDEPENDENT's path through all four balance modes.
 
-Both splits clamp to 10–200%. Bump is deliberately **not** clamped to the
+Both splits clamp to 1–200%. Bump is deliberately **not** clamped to the
 axle's own rebound ζ: crossing above rebound is a warned-but-allowed state
 everywhere else (the slider reaches 115% and the readout says `⚠ CROSSED`),
 so clipping it here would contradict the rest of the app.
 
-#### The 10% floor keeps the split
+#### The 1% floor keeps the split
 
 The floor does not clamp axles one at a time. `floorDampPair` checks the
-pair: when the softer axle would land under 10%, **both** axles are scaled by
-`10/softer`, so the softer sits on 10% and the front/rear ratio the mode and
+pair: when the softer axle would land under 1%, **both** axles are scaled by
+`1/softer`, so the softer sits on 1% and the front/rear ratio the mode and
 bias asked for survives. The 200% ceiling still clamps per axle. Clamping
 only the soft axle, as the splitter used to, flattened the split toward 1:1
 exactly when the bias was doing the most (a soft anchor with a big bias). It
 covers both strokes: every `splitDampZetas` result, and RATIO bump on SAME,
-which scales the rebound pair.
+which scales the rebound pair. `DAMP_ZETA_FLOOR` is the floor of every ζ setting: Rebound ζ,
+Bump ζ, the SETTLE TIME back-solve, BUMP RATIO's bump and LANDING's solve (`LANDING_ZETA_MIN`).
 
 The cost is that the anchor axle sits above its anchor. Under SETTLE TIME
-that axle then settles a little faster than the target; under LANDING it
-catches a little more than the drop. Both are shown honestly in the DAMPERS
+that axle then settles a little faster than the target. Both are shown honestly in the DAMPERS
 table rather than forced.
+
+**Why 1%, not the 10% it was.** The 10% floor did nothing a game needed. In Horizon and
+Motorsport `computeTune`'s `dampScale` already lifts a pair whose softer axle is under 1 click,
+both axles by one factor, so the split survives at the game's real minimum; BeamNG's N·s/m
+dampers have no minimum to fit. So a car that can run softer damping gets the ζ asked for, and
+one that can't is held by its game, not by the model. The floor is 1% rather than 0 because a zero
+pair would leave `dampScale` no ratio to keep, and 1% sits under every game's resolution (a
+fraction of a Forza click; about one 100 N·s/m BeamNG step on most cars).
 
 ### BUMP BALANCE: a mode of bump's own
 
@@ -820,7 +828,7 @@ BUMP BALANCE (`fe.bumpBalMode`) set to STANDARD, TIME SYNC, HYBRID or EQUAL FORC
 detaches the bump split from rebound. The bump anchor then goes through
 `splitDampZetas` with that mode and `fe.bumpDampingBias` instead of `dampBalMode`
 and `dampingBias`, under every BUMP MODE. Under BUMP RATIO the anchor is
-`baseZeta·bumpRatio` (clamped 10%..`baseZeta`, the same `physics.bumpZeta` the
+`baseZeta·bumpRatio` (clamped 1%..`baseZeta`, the same `physics.bumpZeta` the
 slider readout shows), so RATIO's shortcut of scaling the rebound pair applies only
 on SAME. Rebound is untouched: it is split by `dampBalMode` and `dampingBias` alone.
 
@@ -831,8 +839,8 @@ at all. `catchZetas` runs `landingBumpZeta` once per axle, on that axle's own Hz
 height, for the target drop: the per-axle version of what LANDING does for the ride-reference
 axle alone. Bump Bias multiplies the drop on the non-reference axle by `2^(displayed/50)`
 (SHARED: by its square root each way), so a positive bias asks the rear to catch more. The
-floor keeps that balance in drops: an axle whose solve floors at 10% catches more than asked,
-so both drops scale up until that axle's catch at 10% is its target and the other re-solves.
+floor keeps that balance in drops: an axle whose solve floors at `LANDING_ZETA_MIN` catches more than asked,
+so both drops scale up until that axle's catch at the floor is its target and the other re-solves.
 The Catch row then keeps Bump Bias's ratio. The
 mode needs LANDING's drop height, so `ownBumpBalMode` resolves a stored `catch` to null
 (SAME) under any other BUMP MODE.
@@ -1429,14 +1437,15 @@ is deliberately kept separate from the US/OS balance bar. Weights sum to 1:
 | Hz F | 0.35 | front ride frequency, normalised over `HZ_MIN`–`HZ_MAX` |
 | Hz R | 0.20 | rear ride frequency, same normalisation |
 | TOE F | 0.15 | front toe, −0.20° (reactive) to +0.20° (planted) |
-| DAMP F | 0.12 | front rebound ζ over 10–115%, inverted — less damping reads more agile |
+| DAMP F | 0.12 | front rebound ζ over 1–115%, inverted — less damping reads more agile |
 | CASTER | 0.10 | recommended caster over a 3.5° span |
-| DAMP R | 0.08 | rear rebound ζ over 10–115%, inverted |
+| DAMP R | 0.08 | rear rebound ζ over 1–115%, inverted |
 
-Both damping terms normalise over **ζ 10–115%** — the INDEPENDENT bump ζ input's
-clamp, not rebound's own 10–200% range, which is what they actually read. Rebound
+Both damping terms normalise over **ζ 1–115%** — `DAMP_ZETA_FLOOR` to the INDEPENDENT bump ζ
+input's ceiling, not rebound's own 1–200% range, which is what they actually read. Rebound
 above 115% therefore saturates: 120% and 200% score the same. Kept as-is
-deliberately. Widening the denominator to 190 would re-slope the term across its
+deliberately. The bottom moved from 10% to 1% with the damper floor, which shifted every
+build's score a little once (a 70% rebound's term from 0.57 to 0.61). Widening the denominator to 190 would re-slope the term across its
 whole range and move the RESPONSE score of every saved build, not just those above
 115%, which costs more than the saturation does.
 
@@ -1924,7 +1933,7 @@ ride heights, same RIDE REF. axle.
 travel    = rideHeight·(1 − 0.12)                 // from rest, clear of the bump-stop zone
 V         = √(2·9.81·drop)                        // landing speed
 peak      = (V/ωn) · peakCompressionFactor(ζ)     // max compression after the hit
-solve     : peak = travel  →  factor = travel·ωn/V  →  bisect ζ in 10..115
+solve     : peak = travel  →  factor = travel·ωn/V  →  bisect ζ in 1..115
 ```
 
 Why a percentage: with `drop = p·rh` and `B = rh·ωn²/9.81` (`bottomGOf − 1`), the solve
@@ -1961,16 +1970,17 @@ Gravity is already carried by the static spring load at equilibrium, so the
 linear equation about that point is exact *for the model*. `tests.js` checks
 the factor against a brute-force integration.
 
-The factor only runs from about 0.86 at ζ 10% to 0.33 at 115%, so damping
-alone changes how far a hit compresses the suspension by about **2.6×**.
+The factor only runs from about 0.98 at ζ 1% (0.86 at 10%) to 0.33 at 115%, so damping
+alone changes how far a hit compresses the suspension by about **2.9×** (2.6× from 10%).
 Most of the answer is already set by Hz and ride height. That is why the
 solve reports instead of pretending:
 
 - `landingBumpZeta` returns the **softest** ζ that catches the drop, not
   just one that does. Forza's single bump coefficient also firms up every
   small hit, so more than needed has a cost.
-- Below the softest ζ the slider allows, it pins at **10%** (the readout
-  says FLOOR).
+- When even **1%** (`LANDING_ZETA_MIN`, the damper floor) catches the drop, it pins there (the
+  readout says FLOOR); see [The 1% floor keeps the split](#the-1-floor-keeps-the-split). In Forza the 1-click
+  minimum then sets the real bump, and the DAMPERS clamp warning says so.
 - When even **115%** bottoms it pins there and returns `reachable:false`.
   The readout says `⚠ MAX …%`, the biggest % that can be caught
   (`0.88²·B/(2·0.33²)`, so about 710% at 3 g bottom-out, past the 600% the

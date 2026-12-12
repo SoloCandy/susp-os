@@ -11,6 +11,36 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — the damper ζ floor is 1%, not 10%
+
+Every damping ratio stopped at 10%: the Rebound ζ and Bump ζ sliders, the SETTLE TIME back-solve,
+BUMP RATIO's bump, LANDING's solve (10..115%) and `floorDampPair`, which lifts a front/rear pair off the
+floor together. That floor did nothing a game needed. In Horizon and Motorsport `computeTune`'s
+`dampScale` already lifts a pair under 1 click, both axles by one factor, so the split survives at the
+game's real minimum; BeamNG's N·s/m dampers have no minimum. So a car that could run softer damping was
+held at 10% by the model rather than by its game: a small LANDING drop on a stiff car pinned at FLOOR,
+catching more than asked, and a long Settle Target on a stiff car could not be met.
+
+There is now one floor, `DAMP_ZETA_FLOOR` = 1 (`LANDING_ZETA_MIN` is the same constant), for all of them,
+`sanitizeTune` included. 1%, not 0, so `dampScale` always has a ratio to keep. The Bump Ratio slider
+went to 1–100% with it, and RESPONSE's damping terms now run from the floor, `(ζ − 1)/114` rather than
+`(ζ − 10)/105`. That moved every build's RESPONSE score a little, once: a 70% rebound's term went from
+0.57 to 0.61. It is a feel score with nothing downstream, and the old 10% start would have scored every
+rebound under 10% the same.
+
+Four things followed from a review of the change. Vehicle DNA's `reboundZeta` and `bumpRatio` axes
+(`DNA_AXES`) also start at 1. A BeamNG damper never snaps to 0 N·s/m: 1% on a light or soft corner is
+under half of BeamNG's 100 N·s/m step, so a nonzero damper keeps at least one step, BeamNG's minimum
+as 1 click is Forza's. Settle Target's ceiling went from 1.50 s to 4.00 s (`SETTLE_TARGET_MAX`, the
+DYNAMICS chart's longest window): 1.50 s stopped a 2 Hz car at 12% ζ. And under LANDING a bump lifted
+off Forza's 1-click floor no longer raises the "Dampers scaled" warning, since it only catches more
+than the Drop asked, which the Catch row already shows.
+
+A share code or save is unchanged unless it relied on the floor. One on LANDING whose solve sat at 10%,
+or on SETTLE TIME whose target asked for less than 10%, now prints softer damping for the same target.
+In Horizon and Motorsport that is often no change at all, since such damping usually sat at or near
+1 click anyway. A code with a ζ under 10% read by an app from before this change clamps it to 10%.
+
 ## Changed — AUTO's AWD split follows the car
 
 The recommended centre split (REC) follows the chassis: weight bias, CG height and wheelbase move

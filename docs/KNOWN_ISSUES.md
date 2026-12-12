@@ -486,15 +486,16 @@ already tells them to review.
 Found during a physics review, kept as-is, written down so the next audit doesn't
 read the bare constant as a typo.
 
-`responseFactors` normalises both damping terms as `(ζ − 10) / 105`, so they
-reach 1 at **ζ = 115%** and clamp there. 115 is the INDEPENDENT bump ζ input's
+`responseFactors` normalises both damping terms as `(ζ − DAMP_ZETA_FLOOR) / (115 − DAMP_ZETA_FLOOR)`,
+so they reach 1 at **ζ = 115%** and clamp there. 115 is the INDEPENDENT bump ζ input's
 ceiling — but these two terms read `tune.zetaF`/`tune.zetaR`, which are
 **rebound** and run to 200%. Consequence: a rebound ζ of 120% and one of 200%
 produce an identical RESPONSE score. Together the two terms are 20% of the
-weighting, pinned at zero contribution for any tune above 115%.
+weighting, pinned at zero contribution for any tune above 115%. The bottom follows the
+damper floor (1%), so there is no saturation there.
 
 Every other normalisation in that block uses a named or derived span
-(`HZ_MIN`–`HZ_MAX`, `TOE_MIN`–`TOE_MAX`, the 3.5° caster span). This one is a
+(`HZ_MIN`–`HZ_MAX`, `TOE_MIN`–`TOE_MAX`, the 3.5° caster span). This one's 115 is a
 bare literal, which is what made it look accidental.
 
 **Why it stays.** Widening the denominator to 190 would not just unclamp the top
@@ -632,7 +633,7 @@ like BOTTOM G's, and shares its assumptions:
   RESPONSE (below).
 - **Only the RIDE REF. axle is guaranteed** to catch the drop. Damping Balance Mode
   splits the anchor, so the other axle catches whatever its share gives it. (When the split
-  would put an axle under the 10% floor, both rise to keep the ratio, so the reference
+  would put an axle under the 1% floor, both rise to keep the ratio, so the reference
   axle then catches more than the target.) The Catch row
   shows that honestly instead of forcing it, the same way the DAMPERS table treats the
   non-reference axle's settle time under SETTLE TIME.
@@ -677,7 +678,7 @@ Two relatives of this have no chassis to convert on at all, so the old % is kept
 One drop value cannot keep both axles' bump when the travel model changes, because each axle's
 travel changes by its own ratio (its own Hz and ride height). The conversion (`legacyLandingPct`)
 keeps the RIDE REF. axle's bump; the other axle re-solves to catch the converted drop, which is what
-EQUAL CATCH asks. Where the other axle catches the drop at the 10% floor, `catchZetas` scales both
+EQUAL CATCH asks. Where the other axle catches the drop at the 1% floor, `catchZetas` scales both
 drops until the floored axle's catch is its target, so the RIDE REF. axle moves too: on the test
 grid, a FRONT reference at 10% of ride height. `tests-share.js` lists them.
 
@@ -711,7 +712,7 @@ ROLL ° / SHARE %, `tests-wheel.js` 1-WHEEL %, Rebound Mode and Ride Balance MUL
 modes and ride references). These cases move anyway, by construction:
 
 - **A seed past its slider's range.** ROLL ° 0.3–5.0°, SHARE % 0–80%, 1-WHEEL % 0–50%, BASIC 0–100% (bars at their
-  1-click floor sit below BASIC's 0%), AUTO Offset −75…+50%, Settle Target 0.10–1.50s: the seed clamps,
+  1-click floor sit below BASIC's 0%), AUTO Offset −75…+50%, Settle Target 0.10–4.00s: the seed clamps,
   and the solve follows the clamped value. AUTO also caps the bars at half the roll stiffness, so
   a switch into AUTO from bars carrying more than that has no offset to hold them.
 - **Into AUTO under a Balance Target AUTO's budget can't reach.** A target under MECH, CO-SOLVE or
@@ -772,11 +773,11 @@ small rebound move. For 1.2%:
 | 65 | 6.8% | 48 |
 | 70 | 4.6% | 39 |
 | 75 | 2.8% | 26 |
-| 80 | 1.5% | 7, under the 10% floor |
+| 80 | 1.5% | 7 |
 
 Bump can only lower what rebound leaves, so a target above rebound's own share is out of
-reach. At 2.0% rebound 80 can't get there, and at rebound 80 bump's 10–115% reaches only
-1.1% down to 0. The mode would sit clamped or unreachable much of the time.
+reach. At 2.0% rebound 80 can't get there, and at rebound 80 bump's 1–115% reaches only
+1.5% down to 0. The mode would sit clamped or unreachable much of the time.
 
 Three more reasons. Asking for faster decay would raise bump, the harshness `bump-zeta`
 warns about above about 40%, when body control is rebound's job. At a given rebound a
@@ -795,7 +796,7 @@ each axle's peak as a % of its travel. What it doesn't show is how that peak mov
 the drop, and the drop can't be changed from the chart. One idea is left:
 
 - **A catch curve**: peak compression (% of usable travel) against drop %, per axle at the
-  current bump ζ, with faint curves at ζ 10% and 115%. Damping spans only about 2.6× in peak
+  current bump ζ, with faint curves at ζ 1% and 115%. Damping spans only about 2.9× in peak
   compression, while springs move the whole curve. It belongs under WILL IT BOTTOM OUT? as a companion to
   the LANDING chart, not in SAG vs LOAD (load in g is a different question). Build it only if the
   LANDING chart, used for a while, still leaves the drop question hard to read.

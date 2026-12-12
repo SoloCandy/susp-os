@@ -1126,7 +1126,7 @@ console.log('\nmirror vs app (reads index.html)');
     'solveDampRaw,solveTune,resolveFeEffective,dampRate,settleTimeFromZeta,rateToZeta,settleZetas,' +
     'balancedZetas,forceZetas,impliedZeta,DAMP_BAL_MODE_DEC,migrateDampBalMode,' +
     'peakCompressionFactor,landingTravel,bottomGOf,hzOfBottomG,sagLinesOf,landingCatchDrop,landingBumpZeta,landingPeakOf,landingStrokeOf,landingWindowOf,landingTraceOf,computeOscillation,cycleResidual,landingRef,clampLandingPct,landingSeedPct,bumpAnchorOf,seedKeep,switchSeed,holdSeed,printSeeded,printedTuneKey,springUnit,holdHzMult,hzStopDir,settleRefHz,LANDING_PCT_MIN,LANDING_PCT_MAX,LANDING_ZETA_MIN,LANDING_ZETA_MAX,' +
-    'BUMP_STOP_ZONE,floorDampPair,splitDampZetas,catchZetas,casterSteerCamber,CASTER_REF_STEER,' +
+    'BUMP_STOP_ZONE,DAMP_ZETA_FLOOR,DNA_AXES,SETTLE_TARGET_MAX,PHYS_SNAP,floorDampPair,splitDampZetas,catchZetas,casterSteerCamber,CASTER_REF_STEER,' +
     'recommendedCenterOf,autoCenterOf,centerOfsFor,drCenterOfsOn,exitSplitOf,phaseRsOf,phaseTermsAt,EXIT_G,massText,landingDropOf,landingAxesOf,landingTicksOf,mixHex,splitFR,hasRideHeights,travelModesOf,RH_LEGACY_F,RH_LEGACY_R,ownBumpBalMode,cgEstMmOf,damperMetrics};'
   )();
 
@@ -1786,8 +1786,15 @@ console.log('\nmirror vs app (reads index.html)');
       assertEq(`landing: ${drop} m at ${hz} Hz / ${rh} m is reachable`, r.reachable, true);
       assert(`landing: solved ζ catches ${drop} m`, A.landingCatchDrop(r.zeta, hz, rh), drop, 1e-6);
     }
-    // Floor: a drop even 10% absorbs solves to the floor, not below it.
-    assertEq('landing: tiny drop pins at the 10% floor', A.landingBumpZeta(0.02, 1.5, 0.25).zeta, A.LANDING_ZETA_MIN);
+    // Floor: LANDING is not held to the other dampers' 10%. A drop that 10% over-catches solves
+    // below it, to the bump that catches it exactly; only a drop even LANDING_ZETA_MIN absorbs pins.
+    assertEq('landing: floor is 1%, not the 10% damper floor', A.LANDING_ZETA_MIN, 1);
+    {
+      const drop = A.landingCatchDrop(5, 1.5, 0.25), r = A.landingBumpZeta(drop, 1.5, 0.25);
+      assert('landing: a drop 5% catches solves to 5%, under the old 10% floor', r.zeta, 5, 1e-6);
+      assertEq('landing: that drop is reachable', r.reachable, true);
+    }
+    assertEq('landing: tiny drop pins at LANDING_ZETA_MIN', A.landingBumpZeta(0.02, 1.5, 0.25).zeta, A.LANDING_ZETA_MIN);
     // Ceiling: unreachable pins at 115 and says so.
     const hi = A.landingBumpZeta(3.0, 1.5, 0.25);
     assertEq('landing: 3 m on 250 mm at 1.5 Hz is unreachable', hi.reachable, false);
@@ -1997,26 +2004,76 @@ console.log('\nmirror vs app (reads index.html)');
         ['fReb', 'fBmp', 'rReb', 'rBmp'].every(n => (dyn.match(new RegExp(`\\b${n}\\s*=(?!=)`, 'g')) || []).length === 1 && new RegExp(`const ${n}=`).test(dyn)), true);
       assertEq('cycle residual: the readout is hidden in ROLL', /\{!roll&&\(\(\)=>\{[^]*?data-cycle-residual/.test(dyn), true);
     }
-    // The 10% floor keeps the front/rear ratio instead of flattening it.
+    // The 1% floor keeps the front/rear ratio instead of flattening it. One floor for every ζ setting.
     {
-      const p = A.floorDampPair({ zF: 20, zR: 5 });
-      assert('floor: softer axle lifts to 10%', p.zR, 10, 1e-12);
+      assertEq('floor: every damper ζ floors at 1%', A.DAMP_ZETA_FLOOR, 1);
+      assertEq('floor: LANDING uses the same floor', A.LANDING_ZETA_MIN, A.DAMP_ZETA_FLOOR);
+      const p = A.floorDampPair({ zF: 2, zR: 0.5 });
+      assert('floor: softer axle lifts to 1%', p.zR, 1, 1e-12);
       assert('floor: ratio kept', p.zF / p.zR, 4, 1e-12);
-      const c = A.floorDampPair({ zF: 300, zR: 5 });
+      const c = A.floorDampPair({ zF: 300, zR: 0.5 });
       assertEq('floor: 200% ceiling still clamps per axle', c.zF, 200);
-      const u = A.floorDampPair({ zF: 40, zR: 25 });
-      assertEq('floor: a pair above the floor is untouched', u.zF === 40 && u.zR === 25, true);
-      // STANDARD, FRONT ref, anchor 12, stored +50 (rear at half the front): would put rear at 6.
-      const sd = A.splitDampZetas('standard', 'front', 400, 1.5, 400, 1.6, 12, 50);
+      const u = A.floorDampPair({ zF: 6, zR: 3 });
+      assertEq('floor: a pair under the old 10% is untouched', u.zF === 6 && u.zR === 3, true);
+      // STANDARD, FRONT ref, anchor 1.2, stored +50 (rear at half the front): would put rear at 0.6.
+      const sd = A.splitDampZetas('standard', 'front', 400, 1.5, 400, 1.6, 1.2, 50);
       assert('floor: STANDARD split keeps its 2:1 at the floor', sd.zF / sd.zR, 2, 1e-12);
-      assert('floor: STANDARD split floors the rear at 10%', sd.zR, 10, 1e-12);
+      assert('floor: STANDARD split floors the rear at 1%', sd.zR, 1, 1e-12);
+    }
+    // Every ζ setting reaches under 10%: Rebound ζ, INDEPENDENT Bump ζ, SETTLE TIME. BeamNG prints it;
+    // Forza lifts the pair to its 1-click minimum together.
+    {
+      const ch = { ...A.DEF_CH };
+      const run = (fe, g) => A.solveTune(ch, A.resolveFeEffective(ch, { ...A.DEF_FE, gameMode: g, rearHzMode: 'multiplier',
+        rearHzMult: 1.0, dampBalMode: 'standard', dampingBias: 0, ...fe }), g);
+      const r = run({ reboundZeta: 5, dampingMode: 'independent', bumpZeta: 3 }, 'beamng');
+      assert('floor: BeamNG rebound ζ 5% prints about 5%', r.tune.zetaF, 5, 0.5);
+      // BeamNG snaps dampers to 100 N/m/s, about 0.8% ζ on the default car's front corner.
+      assert('floor: BeamNG INDEPENDENT bump ζ 3% prints within a snap step of 3%', r.tune.bumpZetaF, 3, 1);
+      // SETTLE TIME: 1.5 s at a stiff 3 Hz back-solves 2.302/(1.5·2π·3) ≈ 8.1%, under the old floor.
+      const st = run({ rideStiffness: 3.0, dampCharMode: 'settle', settleTarget: 1.5 }, 'beamng');
+      assert('floor: SETTLE TIME back-solves under 10%', st.physics.baseZeta, 2.302 / (1.5 * 2 * Math.PI * 3) * 100, 0.2);
+      // Vehicle DNA's damping axes share the floor.
+      assertEq('floor: DNA reboundZeta and bumpRatio axes start at 1%', A.DNA_AXES.reboundZeta.min === 1 && A.DNA_AXES.bumpRatio.min === 1, true);
+      // BeamNG never prints a 0 N/m/s damper: 1% on a light, soft car is under half a 100 N/m/s step.
+      {
+        const chl = { ...A.DEF_CH, weight: 900 * A.KG_TO_LB, frontBias: 50 };
+        const t = A.solveTune(chl, A.resolveFeEffective(chl, { ...A.DEF_FE, gameMode: 'beamng', rideStiffness: 1.2, rearHzMode: 'multiplier',
+          rearHzMult: 1.0, reboundZeta: 1, dampingMode: 'independent', bumpZeta: 1, dampBalMode: 'standard', dampingBias: 0 }), 'beamng').tune;
+        assertEq('floor: a 1% BeamNG damper keeps one 100 N/m/s step, never 0',
+          [t.rebF, t.rebR, t.bumpF, t.bumpR].every(v => v >= A.PHYS_SNAP.damp), true);
+      }
+      // Settle Target reaches 4.00 s: on a 2 Hz car that back-solves about 4.6%, where 1.50 s stopped at 12%.
+      assertEq('floor: Settle Target ceiling is 4.00 s', A.SETTLE_TARGET_MAX, 4);
+      {
+        const s2 = run({ rideStiffness: 2.0, dampCharMode: 'settle', settleTarget: 4.0 }, 'beamng');
+        assert('floor: SETTLE TIME 4.00 s at 2 Hz back-solves about 4.6%', s2.physics.baseZeta, 2.302 / (4 * 2 * Math.PI * 2) * 100, 0.2);
+      }
+      // BUMP RATIO under 10%: 5% of a 40% rebound is a 2% bump anchor.
+      const br = run({ reboundZeta: 40, dampingMode: 'ratio', bumpRatio: 5 }, 'beamng');
+      assert('floor: Bump Ratio 5% of rebound 40% anchors bump at 2%', br.physics.bumpZeta, 2, 1e-9);
+      const f = run({ reboundZeta: 5, dampingMode: 'independent', bumpZeta: 3, dampingBias: 40 }, 'horizon');
+      assertEq('floor: Forza dampers stay on or above 1 click', [f.tune.rebF, f.tune.rebR, f.tune.bumpF, f.tune.bumpR].every(v => v >= 1), true);
+    }
+    // End to end: a small LANDING drop on a stiff car solves bump under 10% on both axles, and
+    // Forza's 1-click floor (dampScale) then lifts the pair together, keeping the split.
+    {
+      const chs = { ...A.DEF_CH, rideHeightF: 0.12, rideHeightR: 0.12 };
+      const fe = { ...A.DEF_FE, rideStiffness: 3.0, rearHzMode: 'multiplier', rearHzMult: 1.0, dampingMode: 'landing',
+        landingPct: 20, dampBalMode: 'standard', dampingBias: 40 };
+      const bn = A.solveTune(chs, A.resolveFeEffective(chs, fe), 'beamng');
+      assertEq('landing: BeamNG bump ζ goes under 10% on both axles', bn.tune.bumpZetaF < 10 && bn.tune.bumpZetaR < 10, true);
+      assertEq('landing: BeamNG bump ζ stays above 0', bn.tune.bumpZetaR > 0, true);
+      const fh = A.solveTune(chs, A.resolveFeEffective(chs, { ...fe, gameMode: 'horizon' }), 'horizon');
+      assertEq('landing: Forza bump never under 1 click', fh.tune.bumpF >= 1 && fh.tune.bumpR >= 1, true);
+      assertEq('landing: all four Forza dampers are finite', [fh.tune.rebF, fh.tune.rebR, fh.tune.bumpF, fh.tune.bumpR].every(Number.isFinite), true);
     }
     // EQUAL CATCH: an axle that floors catches more than asked; both drops scale so the Catch
     // ratio still follows Bump Bias.
     {
       const chc = { rideHeightF: 0.25, rideHeightR: 0.25 }, k = Math.pow(2, 25 / 50);
       const z = A.catchZetas('front', 1.5, 1.5, chc, 0.01, -25);
-      assert('catch floor: front sits on 10%', z.zF, A.LANDING_ZETA_MIN, 1e-9);
+      assert('catch floor: front sits on LANDING_ZETA_MIN', z.zF, A.LANDING_ZETA_MIN, 1e-9);
       assert('catch floor: Catch keeps the bias ratio',
         A.landingCatchDrop(z.zR, 1.5, 0.25) / A.landingCatchDrop(z.zF, 1.5, 0.25), k, 1e-6);
       const n = A.catchZetas('front', 1.5, 1.5, chc, 0.20, -25);

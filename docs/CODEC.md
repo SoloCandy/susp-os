@@ -45,7 +45,9 @@ and before version 4 it would solve AUTO's bars on the old 7 %/° curve.
   on the code's own chassis, so the code prints the tune it always did: the BOTTOM
   G's target `+ 1` exactly, and the LANDING drop by `legacyLandingPct`, the drop that
   gives the same bump ζ at the Hz the solve reads. An absent 84 meant the old 75%,
-  which converts too. A v3 code ignores 64/84. The decoded `fe` carries
+  which converts too. One exception since the damper ζ floor fell from 10% to 1%: a drop whose
+  old solve sat on that floor now solves softer, since the drop converts exactly but the floor
+  no longer holds the bump ([HISTORY.md](HISTORY.md), "the damper ζ floor is 1%"). A v3 code ignores 64/84. The decoded `fe` carries
   `schemaV: FE_SCHEMA` either way. Because the conversion runs on the code's
   chassis, loading only the DAMPERS part of an old LANDING code onto a different
   car keeps the sender's bump, not the bump the old % would have given on the
@@ -534,7 +536,7 @@ Both paths decode through `safeDecodeURI`, not bare `decodeURIComponent`: a link
   code's 64/84 are read through `CODEC_LEGACY_FE` and converted (see Version), and a
   v3 code ignores them. The conversion keeps every printed tune except EQUAL CATCH's
   non-reference axle, and, on a FRONT reference at a drop small enough that the rear
-  catches it at the 10% floor, the front too (the floor scales both drops;
+  catches it at the 1% ζ floor, the front too (the floor scales both drops;
   `tests-share.js` lists these). A converted drop past LANDING's 600% ceiling clamps
   there and its bump softens: tall ride heights with large old drops (KNOWN_ISSUES).
 
