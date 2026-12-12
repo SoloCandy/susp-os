@@ -11,6 +11,37 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — input limits are the game's or the maths', not ours (December 2026)
+
+Many boxes stopped at a number nothing needed: Weight at 100–18,000 lb, Wheelbase 400–4,000 mm,
+Track Width 1,000–2,600 mm, CG Height 200–1,500 mm, Ride Height 0.5–48 in, Front Weight Bias 30–70%,
+the motion ratios 0.2–1.5, JBEAM ADJUST's scale 20 and offsets ±500,000 / ±50,000, BeamNG's MAN ARB
+200,000 N/m (when our own `GAME_LIMITS` already said BeamNG has no ceiling), alignment held to Forza's
+menu in BeamNG too, the alignment offsets to their sliders' span, and the Camber Target to −3.5…0°.
+Run through the real solver, a 60,000 lb truck, a 6.5 m bus wheelbase and 0.2 m or 3.5 m tracks all
+compute finite, sensible numbers; only zero or negative values break it (a 0 lb car gives NaN dampers).
+
+So a limit now comes from one of two places:
+
+- **The maths.** A floor above 0 where a zero divides or empties an axle (`CH_MIN`: 1 lb, 1%, 10 mm,
+  1 mm ride height, 0.2 motion ratio; front bias stops at 99%, `CH_FRONT_BIAS_MAX`; JBEAM ADJUST's
+  scale keeps 0.05). No ceilings. Outside the old limits (`CAR_USUAL`) a box notes "Unusual for a
+  car" and keeps the value.
+- **The game.** Forza's click ceilings and alignment menu stay. BeamNG has neither, so `alignSpan`
+  gives it no alignment limit, and its MAN ARB, Tune Check readings and JBEAM ADJUST have no ceiling.
+
+Sliders keep their ends (a slider needs two); where a box sits beside one it may pass them: Front
+Weight Bias (`Field`'s new `boxRange`), the alignment intent boxes and the Camber Target box. An
+offset past its slider's span now travels in a share code instead of being clamped, so
+`alignOfsFrom` is exact and `alignBeyondReach` lists only a value past the game's own span.
+`ARB_MAN_STORED_MAX` is gone. CG Height's lost ceiling took the CG envelope flag's only trigger with
+it: the ride-height estimate is a tyre radius plus a ride height, which can't fall below 10 mm.
+
+The Hz band widened with it, 0.8–5.5 Hz to 0.5–6.0 Hz (`HZ_MIN`/`HZ_MAX`). Not further: a stored
+`rideStiffness` above 6 still reads as the old 0–100 scale (see KNOWN_ISSUES.md). Every Hz slider
+spans the wider band, a tune that was held at 0.8 or 5.5 can now land past it, and RESPONSE's Hz
+terms, normalised over the band, moved a little for every build.
+
 ## Changed — the damper ζ floor is 1%, not 10%
 
 Every damping ratio stopped at 10%: the Rebound ζ and Bump ζ sliders, the SETTLE TIME back-solve,

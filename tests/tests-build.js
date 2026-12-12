@@ -16,7 +16,7 @@
 //    a set one carries its nudge, clamped; Beginner ignores a hand-set target; the pick writes only
 //    buildType, the target and the AUTO centre split (App's buildPickOf).
 // 4. Camber target, codec — id 127 round-trips, a missing 127 reads as the build's default (id 19),
-//    and sanitizeTune holds a target to −3.5…0 at 0.1°.
+//    and sanitizeTune rounds a target to 0.1°, past the slider's −3.5…0 if typed there.
 
 const fs = require('fs');
 const path = require('path');
@@ -120,11 +120,11 @@ t('a target on its build\'s default lands on the new build\'s default (7 × 7)',
   }
   ok(!bad.length, bad.join('; '));
 });
-t('a nudged target carries its nudge, clamped to −3.5…0', () => {
+t('a nudged target carries its nudge, past the slider\'s −3.5…0 if it lands there', () => {
   const bad = [];
   for (const a of BUILDS) for (const b of BUILDS) for (const n of [-0.4, 0.3, -1.5, 1.0]) {
     const from = C.camberTargetClamp(C.camberTargetDefOf(a) + n);
-    const want = Math.max(-3.5, Math.min(0, Math.round((C.camberTargetDefOf(b) + (from - C.camberTargetDefOf(a))) * 10) / 10));
+    const want = Math.round((C.camberTargetDefOf(b) + (from - C.camberTargetDefOf(a))) * 10) / 10;
     const v = C.camberTargetCarry(from, a, b);
     if (Math.abs(v - want) > 1e-9) bad.push(`${a}→${b} ${n}: ${v} vs ${want}`);
   }
@@ -164,8 +164,8 @@ t('a code without 127 decodes to null, which prints the build\'s default', () =>
   ok(s.dr.alignCamberTarget === null, `decoded ${s.dr.alignCamberTarget}`);
   ok(C.camberTargetOf(s.dr) === -2.0, `camberTargetOf ${C.camberTargetOf(s.dr)}`);
 });
-t('sanitizeTune holds a target to −3.5…0 at 0.1°, and anything not a number to null', () => {
-  const cases = [[-9, -3.5], [0.5, 0], [-1.234, -1.2], [-1.25, -1.2], [NaN, null], ['x', null], [undefined, null], [null, null]];
+t('sanitizeTune rounds a target to 0.1° (any value), and anything not a number to null', () => {
+  const cases = [[-9, -9], [0.5, 0.5], [-1.234, -1.2], [-1.25, -1.2], [NaN, null], ['x', null], [undefined, null], [null, null]];
   for (const [v, want] of cases) {
     const got = M.sanitizeTune({ ch: M.DEF_CH, fe: M.DEF_FE, dr: drOf({ alignCamberTarget: v }) }).dr.alignCamberTarget;
     ok(Object.is(got, want) || got === want, `${String(v)} → ${got}, want ${want}`);

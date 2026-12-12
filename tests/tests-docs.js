@@ -499,6 +499,12 @@ const autoOfs = /AUTO_OFFSET_MIN=(-?[\d.]+),AUTO_OFFSET_MAX=(-?[\d.]+)/.exec(SRC
 if (!autoOfs) throw new Error('cannot find AUTO_OFFSET_MIN/MAX in index.html');
 CONSTS.AUTO_OFFSET_MIN = String(Number(autoOfs[1]));
 CONSTS.AUTO_OFFSET_MAX = String(Number(autoOfs[2]));
+// CH_MIN.k is a car fact's floor; read it from the source. An infinite bound is written "no limit".
+const chMin = /const CH_MIN=\{([^}]*)\}/.exec(SRC);
+if (!chMin) throw new Error('cannot find CH_MIN in index.html');
+for (const [, k, v] of chMin[1].matchAll(/(\w+):([\d.]+)/g)) CONSTS[`CH_MIN.${k}`] = String(Number(v));
+CONSTS.Infinity = 'no limit';
+CONSTS['-Infinity'] = 'no limit';
 const clamps = new Map();
 for (const m of sanitize.matchAll(/(\w+):\s*cl\((ch|fe|dr)\?\.(\w+),\s*([^,]+?),\s*([^,]+?),/g)) {
   const resolve = v => (CONSTS[v.trim()] ?? v.trim());
