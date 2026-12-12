@@ -3483,6 +3483,13 @@ const camberGainOf=(ch,layout)=>({
 // docs/KNOWN_ISSUES.md). Drift wants more than Track for sustained high-slip-angle grip; Drag wants
 // near-zero for a flat straight-line contact patch.
 const CAMBER_TARGET_BY_BUILD={street:-1.0,track:-1.5,race:-2.0,drift:-2.5,rally:-0.8,offroad:-0.3,drag:-0.2};
+// The lateral g a build corners at, against the 1 g tune.rollDeg is solved at (rollMomentOf). Gravel
+// and dirt give roughly 0.6–0.8 g, so a RALLY or OFFROAD car never rolls as far as rollDeg says, and
+// compensating the full figure left soft builds with two to eight times their own camber target.
+// Estimates, not calibrated (docs/KNOWN_ISSUES.md). Every other build corners at the model's 1 g.
+const ALIGN_SURFACE_G={rally:0.7,offroad:0.6};
+// The body roll the alignment aims its camber at, and grades it at: the tune's roll scaled to the build's g.
+const alignRollOf=(rollDeg,build)=>rollDeg*(ALIGN_SURFACE_G[build??'street']??1);
 // The slider's ends. A typed or carried target may pass them: it is a goal, not a game setting.
 const CAMBER_TARGET_MIN=-3.5,CAMBER_TARGET_MAX=0;
 const camberTargetDefOf=build=>CAMBER_TARGET_BY_BUILD[build??'street']??CAMBER_TARGET_BY_BUILD.track;
@@ -3507,6 +3514,8 @@ const computeAlignment=(ch,tune,layout,buildType,camberTarget=null)=>{
 
   const{camberGain,rearGainMult}=camberGainOf(ch,layout);
   const fwdReduction=layout==='FWD'?0.3:0.0;
+  // The roll the camber compensates: on a loose-surface build, less than the 1 g figure (alignRollOf).
+  const roll=alignRollOf(rollDeg,build),rollLbl=roll===rollDeg?'roll':`roll @${ALIGN_SURFACE_G[build]} g`;
 
   // The dynamic target (CAMBER_TARGET_BY_BUILD, or the tuner's): static camber = target − roll × gain,
   // so every build scales with actual roll/CG (see docs/HISTORY.md). Every other RACE table copies
@@ -3517,8 +3526,8 @@ const computeAlignment=(ch,tune,layout,buildType,camberTarget=null)=>{
   const TARGET=Math.abs(optimalCamber-camberDef)<1e-9?BUILD:'TARGET';
   // Each value as the terms that build it, [label, degrees]: summed for the value, and listed
   // by the ALIGNMENT card's hint so a tuner can see which input moves it.
-  const why={camberF:[[TARGET,optimalCamber],['roll',-rollDeg*camberGain]].concat(fwdReduction?[['FWD',fwdReduction]]:[]),
-             camberR:[[TARGET,optimalCamber],['roll',-rollDeg*camberGain*rearGainMult]]};
+  const why={camberF:[[TARGET,optimalCamber],[rollLbl,-roll*camberGain]].concat(fwdReduction?[['FWD',fwdReduction]]:[]),
+             camberR:[[TARGET,optimalCamber],[rollLbl,-roll*camberGain*rearGainMult]]};
 
   const toeFByBuild={
     street:  layout==='FWD'?0.05:0.0,
@@ -3550,6 +3559,9 @@ const computeAlignment=(ch,tune,layout,buildType,camberTarget=null)=>{
   return{recCamberF:alignRound(raw.camberF),recCamberR:alignRound(raw.camberR),
     recToeF:alignRound(raw.toeF),recToeR:alignRound(raw.toeR),recCaster:alignRound(raw.caster),
     why,
+    // The roll the camber is aimed at (alignRollOf): every dyn figure, the balance's camber term and
+    // VISUALS' camber chart read it, so a RALLY or OFFROAD dot still lands on its target.
+    roll,
     // The dynamic camber target per axle, what AUTO's static camber aims for at the tune's roll;
     // the VISUALS camber chart draws it.
     target:{camberF:optimalCamber+fwdReduction,camberR:optimalCamber}};
@@ -8165,7 +8177,7 @@ const visBottomAnswer=({rh,gF,gR,peakF,peakR})=>{
   const[band]=bottomRiskOf(worst);
   return band==='LOW'?{text:'LOW RISK',warn:false}:{text:`${ax} ${band} RISK`,warn:band==='HIGH'};
 };
-// Is the tyre flat on the road: dynamic camber at the tune's roll against its target, 0.25° either way.
+// Is the tyre flat on the road: dynamic camber at the alignment's roll (alignRollOf) against its target, 0.25° either way.
 const visTyreAnswer=(dynF,dynR,tgtF,tgtR,atLimit)=>{
   const eF=Math.abs(dynF-tgtF),eR=Math.abs(dynR-tgtR),warn=!!atLimit;
   if(eF<=0.25&&eR<=0.25)return{text:'ON TARGET',warn};
@@ -8277,7 +8289,8 @@ const VisRollSplit=({mechBal,natBal,target,rsSpF,rsAbF,rsSpR,rsAbR,rollDeg,rollC
 };
 
 // ALIGNMENT group. Camber vs roll: the outside tyre's camber as the body rolls, static + roll ×
-// gain (camberGainOf), per axle. Dashed = the dynamic camber target, dot = the tune's roll; a dot
+// gain (camberGainOf), per axle. Dashed = the dynamic camber target, dot = the alignment's roll
+// (autoAlign.roll: the tune's, scaled to a loose-surface build's g); a dot
 // on its dashed line is AUTO hitting its target. Front blue, rear orange, as everywhere.
 const VisCamberRoll=({camberF,camberR,targetF,targetR,rollDeg,gainF,gainR})=>{
   const W=VIS_W,H=92,padL=30,padR=22,padT=6,padB=16;
@@ -8302,7 +8315,7 @@ const VisCamberRoll=({camberF,camberR,targetF,targetR,rollDeg,gainF,gainR})=>{
       {/* Wraps as whole pieces: at phone width the title and the dyn readout each stay on one line. */}
       <div style={{display:'flex',flexWrap:'wrap',alignItems:'center',columnGap:6,rowGap:1,fontFamily:'var(--font-mono)',fontSize:10,marginBottom:1}}>
         <span style={{color:T_MUTED,letterSpacing:1.5,whiteSpace:'nowrap'}}>CAMBER vs ROLL</span>
-        <Hint text="The outside tyre's camber as the body rolls: it starts at the static camber and rises by each axle's roll gain. Dashed = your build's dynamic target; dot = at this tune's roll. A dot on its dashed line is AUTO on target." term="camber"/>
+        <Hint text="The outside tyre's camber as the body rolls, from the static camber up by each axle's roll gain. Dashed = your build's dynamic target; dot = this tune's roll (RALLY ×0.7, OFFROAD ×0.6: a loose surface's grip). A dot on its dashed line is AUTO on target." term="camber"/>
         <span style={{marginLeft:'auto',color:'#cbd5e1',whiteSpace:'nowrap'}}>dyn F {f1(dynF)} · R {f1(dynR)}</span>
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} style={{width:'100%',height:'auto',display:'block'}}>
@@ -14539,7 +14552,7 @@ function App(){
   const alignBal=useMemo(()=>{
     if(uiMode==='beginner')return{toeF:0,toeR:0,camber:0};
     const{camberGain,rearGainMult}=camberGainOf(ch,ch.layout);
-    return alignBalanceOf(align,autoAlign.target,tune.rollDeg,camberGain,rearGainMult);
+    return alignBalanceOf(align,autoAlign.target,autoAlign.roll,camberGain,rearGainMult);
   },[uiMode,ch,align,autoAlign,tune.rollDeg]);
   // INT's three phases, in points, for its headline: MID is NET plus camber (the steady state);
   // ENTRY and EXIT add exactly what their lanes draw. bNet itself and BEG's headline leave
@@ -15126,8 +15139,8 @@ function App(){
     const dyn=v=>({k:'aln.dyn',kind:manual?'info':'solved',text:`dyn ${r1(v).toFixed(1)}°`});
     const lim=k=>align.limit?.[k]?'LIMIT':null;
     return{header,head,
-      camberF:[dyn(align.recCamberF+tune.rollDeg*camberGain),...vsAuto(align.recCamberF,autoAlign.recCamberF)],
-      camberR:[dyn(align.recCamberR+tune.rollDeg*camberGain*rearGainMult),...vsAuto(align.recCamberR,autoAlign.recCamberR)],
+      camberF:[dyn(align.recCamberF+autoAlign.roll*camberGain),...vsAuto(align.recCamberF,autoAlign.recCamberF)],
+      camberR:[dyn(align.recCamberR+autoAlign.roll*camberGain*rearGainMult),...vsAuto(align.recCamberR,autoAlign.recCamberR)],
       toeF:[...toeDir(align.recToeF),...vsAuto(align.recToeF,autoAlign.recToeF,'toeF')],
       toeR:[...toeDir(align.recToeR),...vsAuto(align.recToeR,autoAlign.recToeR,'toeR')],
       caster:[{k:'aln.steer',kind:'info',text:`steer ${r1(casterSteerCamber(align.recCaster)).toFixed(1)}° @ ${CASTER_REF_STEER}°`},...vsAuto(align.recCaster,autoAlign.recCaster)],
@@ -16049,7 +16062,7 @@ function App(){
       const tyre=(()=>{
         if(physMode)return null;
         const{camberGain,rearGainMult}=camberGainOf(ch,ch.layout);
-        return visTyreAnswer(align.recCamberF+tune.rollDeg*camberGain,align.recCamberR+tune.rollDeg*camberGain*rearGainMult,
+        return visTyreAnswer(align.recCamberF+autoAlign.roll*camberGain,align.recCamberR+autoAlign.roll*camberGain*rearGainMult,
           autoAlign.target.camberF,autoAlign.target.camberR,Object.values(align.limit??{}).some(Boolean));
       })();
       return{
@@ -16152,12 +16165,12 @@ function App(){
               {!physMode&&<Hide id="visuals.q.tyre">{(()=>{
                 const{camberGain,rearGainMult}=camberGainOf(ch,ch.layout);
                 return(<div style={{display:'flow-root'}}>
-                  <VisQHeader title="IS THE TYRE FLAT ON THE ROAD?" answer={visAns.tyre} hint="The outside tyre's camber at this tune's roll against the camber target: ON TARGET within 0.25°. Amber = an alignment value at its limit." hintTerm="vis-tyre" open={open.visTyre}
+                  <VisQHeader title="IS THE TYRE FLAT ON THE ROAD?" answer={visAns.tyre} hint="The outside tyre's camber at this tune's roll (RALLY ×0.7, OFFROAD ×0.6: a loose surface's grip) against the camber target: ON TARGET within 0.25°. Amber = an alignment value at its limit." hintTerm="vis-tyre" open={open.visTyre}
                     onToggle={visTog('visTyre')} pin={visPin('visTyre')}/>
                   {open.visTyre&&<div style={{background:'#0a0f1a',border:'1px solid #1e293b',borderRadius:2,padding:'6px 8px',marginBottom:4,display:'flex',flexDirection:'column',gap:8}}>
                     <VisPart id="visuals.q.tyre.camber"><VisCamberRoll camberF={align.recCamberF} camberR={align.recCamberR}
                       targetF={autoAlign.target.camberF} targetR={autoAlign.target.camberR}
-                      rollDeg={tune.rollDeg} gainF={camberGain} gainR={camberGain*rearGainMult}/></VisPart>
+                      rollDeg={autoAlign.roll} gainF={camberGain} gainR={camberGain*rearGainMult}/></VisPart>
                     <VisPart id="visuals.q.tyre.strips"><VisAlignStrips align={align} autoAlign={autoAlign} gameMode={fe.gameMode}/></VisPart>
                   </div>}
                 </div>);
@@ -19025,7 +19038,7 @@ function App(){
               const _prefix=alignMode==='manual'?'Manual values.':'Recommended starting point.';
               const _base=ch.layout==='FWD'
                 ?`${_prefix} Camber targets ${_camberStr} dynamic. FWD front camber reduced for traction. Leans to toe-in for stability. dyn = camber at the car's roll.`
-                :`${_prefix} Camber targets ${_camberStr} dynamic at ${tune.rollDeg.toFixed(2)}° roll. Front leans toe-out on TRACK/DRIFT; rear toe-in except on DRAG. dyn = camber at that roll.`;
+                :`${_prefix} Camber targets ${_camberStr} dynamic at ${autoAlign.roll.toFixed(2)}° roll${ALIGN_SURFACE_G[dr.buildType]?` (${ALIGN_SURFACE_G[dr.buildType]} g, a loose surface's)`:''}. Front leans toe-out on TRACK/DRIFT; rear toe-in except on DRAG. dyn = camber at that roll.`;
               return `${_base} steer = camber caster adds to the outside wheel at ${CASTER_REF_STEER}° of steering. LIMIT = held at the game's limit.${alignView.why?` Built from: ${alignView.why}`:''}`;
             })()} hintTerm="align-mode">
 
@@ -19207,7 +19220,7 @@ function App(){
               const _prefix=alignMode==='manual'?'Manual values.':'Recommended starting point.';
               return ch.layout==='FWD'
                 ?`${_prefix} Camber targets ${_camberStr} dynamic. FWD front camber reduced for traction. Leans to toe-in for stability. dyn = camber at the car's roll.`
-                :`${_prefix} Camber targets ${_camberStr} dynamic at ${tune.rollDeg.toFixed(2)}° roll. Front leans toe-out on TRACK/DRIFT; rear toe-in except on DRAG. dyn = camber at that roll.`;
+                :`${_prefix} Camber targets ${_camberStr} dynamic at ${autoAlign.roll.toFixed(2)}° roll${ALIGN_SURFACE_G[dr.buildType]?` (${ALIGN_SURFACE_G[dr.buildType]} g, a loose surface's)`:''}. Front leans toe-out on TRACK/DRIFT; rear toe-in except on DRAG. dyn = camber at that roll.`;
             })();
             const beamngAlignHint=`${alignPrefix} Sliders are %, not degrees: match BeamNG's live readout.`;
 

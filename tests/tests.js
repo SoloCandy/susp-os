@@ -216,8 +216,10 @@ const computeAlignment = (ch, tune, layout, buildType) => {
   const fwdReduction = layout === 'FWD' ? 0.3 : 0.0;
 
   const optimalCamber = isDrift ? -2.5 : isDrag ? -0.2 : isOffroad ? -0.3 : isRally ? -0.8 : isStreet ? -1.0 : isRace ? -2.0 : -1.5;
-  raw.camberF = optimalCamber - rollDeg * camberGain + fwdReduction;
-  raw.camberR = optimalCamber - rollDeg * camberGain * rearGainMult;
+  // ALIGN_SURFACE_G: a loose-surface build compensates the roll at its own lateral g, not 1 g
+  const roll = rollDeg * ({ rally: 0.7, offroad: 0.6 }[build] ?? 1);
+  raw.camberF = optimalCamber - roll * camberGain + fwdReduction;
+  raw.camberR = optimalCamber - roll * camberGain * rearGainMult;
 
   const toeFByBuild = {
     street: layout === 'FWD' ? 0.05 : 0.0,

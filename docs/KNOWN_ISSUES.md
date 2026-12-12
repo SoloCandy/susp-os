@@ -101,6 +101,13 @@ the preset loads instead ("The RALLY preset loads STANDARD; TIME SYNC is the ste
 names DRIFT for a DRIFT build on every layout, though DRIFT's own `avoid:` says "FWD cars". Not
 changed by the marks; a follow-up for the recommendation itself.
 
+## Open — RALLY and OFFROAD camber assume a loose surface's grip, an estimate
+
+AUTO aims their camber at the roll of 0.7 g (RALLY) and 0.6 g (OFFROAD) of cornering rather than the
+model's 1 g (`ALIGN_SURFACE_G`, [ALIGNMENT.md](ALIGNMENT.md)), because gravel and dirt don't give more.
+The two figures are typical loose-surface grip, not measured in either game; a RALLY build driven on
+tarmac stages gets a little less camber than the roll asks for. Move a figure only with a calibration run.
+
 ## Open — RACE is TRACK with more camber
 
 RACE (a race car on slicks and aero) copies TRACK in every table keyed by build — toe, caster, the

@@ -3302,7 +3302,7 @@ their ⓘ says.
 
 > The worse of the load that bottoms each axle from rest (MED below 2 g, HIGH below 1.5 g) and a landing into the bump stops.
 
-> The outside tyre's camber at this tune's roll against the camber target: ON TARGET within 0.25°. Amber = an alignment value at its limit.
+> The outside tyre's camber at this tune's roll (RALLY ×0.7, OFFROAD ×0.6: a loose surface's grip) against the camber target: ON TARGET within 0.25°. Amber = an alignment value at its limit.
 
 **ROLL SPLIT:**
 
@@ -3354,7 +3354,7 @@ Under the LANDING chart's readouts, one of two lines (inside BUMP MODE → LANDI
 
 **ALIGNMENT → CAMBER vs ROLL** (Forza modes):
 
-> The outside tyre's camber as the body rolls: it starts at the static camber and rises by each axle's roll gain. Dashed = your build's dynamic target; dot = at this tune's roll. A dot on its dashed line is AUTO on target.
+> The outside tyre's camber as the body rolls, from the static camber up by each axle's roll gain. Dashed = your build's dynamic target; dot = this tune's roll (RALLY ×0.7, OFFROAD ×0.6: a loose surface's grip). A dot on its dashed line is AUTO on target.
 
 **ALIGNMENT → RANGES:**
 
@@ -3377,7 +3377,11 @@ camber target and `{roll}` the tune's roll angle:
 
 > Camber targets {camber} dynamic. FWD front camber reduced for traction. Leans to toe-in for stability. dyn = camber at the car's roll.
 
-> Camber targets {camber} dynamic at {roll}° roll. Front leans toe-out on TRACK/DRIFT; rear toe-in except on DRAG. dyn = camber at that roll.
+> Camber targets {camber} dynamic at {roll}° roll{surface}. Front leans toe-out on TRACK/DRIFT; rear toe-in except on DRAG. dyn = camber at that roll.
+
+`{roll}` is the alignment's roll (`alignRollOf`). `{surface}` is nothing, except on RALLY and OFFROAD (`ALIGN_SURFACE_G`, 0.7 and 0.6):
+
+> ({g} g, a loose surface's)
 
 Then, after either layout's sentence, `{steer}` being `CASTER_REF_STEER`:
 

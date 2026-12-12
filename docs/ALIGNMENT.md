@@ -63,7 +63,7 @@ Each row prints the value to enter, and its meta tags (`alignView`):
 
 | Row | Tags |
 |---|---|
-| Camber F / R | `dyn` (camber at the tune's roll: a solved figure under AUTO, which aims at it, info under MANUAL); `AUTO x°` when intent or MANUAL moved the value off AUTO |
+| Camber F / R | `dyn` (camber at the alignment's roll, `autoAlign.roll`: a solved figure under AUTO, which aims at it, info under MANUAL); `AUTO x°` when intent or MANUAL moved the value off AUTO |
 | Toe F / R | `IN` / `OUT` from the sign (nothing at 0.0); then `AUTO x°` as above |
 | Caster | `steer x° @ 10°`; `AUTO x°` as above |
 | any | `LIMIT` note when `alignOut`'s `limit[key]` is set: AUTO (+ offset) held at the game's span (`alignSpan`; never in BeamNG) |
@@ -103,12 +103,25 @@ the tuner's Camber Target (`dr.alignCamberTarget`, see below) where one is set, 
 default from `CAMBER_TARGET_BY_BUILD`:
 
 ```js
-recCamberF = round(optimalCamber - rollDeg*camberGain + fwdReduction)
-recCamberR = round(optimalCamber - rollDeg*camberGain*rearGainMult)
+roll       = rollDeg × (ALIGN_SURFACE_G[build] ?? 1)     // alignRollOf: RALLY 0.7, OFFROAD 0.6
+recCamberF = round(optimalCamber - roll*camberGain + fwdReduction)
+recCamberR = round(optimalCamber - roll*camberGain*rearGainMult)
 ```
 
 The ALIGNMENT output adds the roll term back to show each axle's `dyn` camber:
-`static + rollDeg*camberGain` front, `static + rollDeg*camberGain*rearGainMult` rear. Under
+`static + roll*camberGain` front, `static + roll*camberGain*rearGainMult` rear.
+`computeAlignment` returns that `roll`, and the card's `dyn`, the balance's camber term
+(`alignBalanceOf`) and VISUALS' camber chart all read it, so a figure never grades the camber at a
+roll AUTO didn't aim at.
+
+**Loose surfaces.** `tune.rollDeg` is the body roll at 1 g of cornering (`rollMomentOf`). Gravel and
+dirt give roughly 0.6–0.8 g, so a RALLY or OFFROAD car never rolls that far, and compensating the
+full figure left the soft springs these builds run with two to eight times their own target: a soft
+OFFROAD truck got −2.7° front, a default TRACK car's camber. `ALIGN_SURFACE_G` scales the roll to the
+build's lateral g, RALLY 0.7 and OFFROAD 0.6; every other build corners at the model's 1 g. Both
+figures are estimates ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)). On a default RWD car at 1.8 Hz RALLY's
+front goes from −2.0° to −1.6° and OFFROAD's from −1.5° to −1.0°. The card hint names the term
+`roll @0.7 g`. Under
 AUTO that lands on `optimalCamber` (plus `fwdReduction` on a FWD front) unless the game's span or an
 intent offset moved the static value; under MANUAL it shows what the typed camber gives at that roll.
 A camber offset moves the static and the dynamic camber by the same amount, so Camber F / R

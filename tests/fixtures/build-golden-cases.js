@@ -73,7 +73,7 @@ const printOf = (M, ch, fe, dr, tier) => {
   const auto = M.computeAlignment(ch, tune, ch.layout, dr.buildType, tier === 'beginner' ? null : dr.alignCamberTarget);
   const al = M.alignOut(auto, dr, tier, fe.gameMode);   // as App passes it; an older ref ignores the game
   const { camberGain, rearGainMult } = M.camberGainOf(ch, ch.layout);
-  const bal = tier === 'beginner' ? { toeF: 0, toeR: 0, camber: 0 } : M.alignBalanceOf(al, auto.target, tune.rollDeg, camberGain, rearGainMult);
+  const bal = tier === 'beginner' ? { toeF: 0, toeR: 0, camber: 0 } : M.alignBalanceOf(al, auto.target, auto.roll ?? tune.rollDeg, camberGain, rearGainMult);  // App passes autoAlign.roll; older refs have none
   const diff = M.computeDiff(ch, feEff, dr);
   const rec = M.brakeRecOf ? M.brakeRecOf(ch, dr.buildType, tier).bias : null;
   return {

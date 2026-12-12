@@ -560,11 +560,12 @@ INT and PRO. The maths is in [ALIGNMENT.md](ALIGNMENT.md).
 
 **CAMBER vs ROLL.** The outside tyre's camber as the body rolls, per axle.
 
-- **X axis:** body roll in degrees, 0 to `max(3, ceil(rollDeg × 1.6))`, so the tune's roll sits a
+- **X axis:** body roll in degrees, 0 to `max(3, ceil(roll × 1.6))`, `roll` being the alignment's
+  (`autoAlign.roll`: the tune's, ×0.7 on RALLY and ×0.6 on OFFROAD), so that roll sits a
   little past the middle. Integer ticks.
 - **Y axis:** camber in degrees, the drawn values ±0.3° rounded out to the next 0.5°, labelled at
   both ends. A solid line marks 0° when it is in range, labelled when there is room.
-- **Header:** `dyn F … · R …`, the dynamic camber at the tune's roll, the same figure as the
+- **Header:** `dyn F … · R …`, the dynamic camber at that roll, the same figure as the
   output card's `dyn` tag. On a narrow phone it drops below the title as a whole rather than
   breaking either one.
 
@@ -572,7 +573,7 @@ INT and PRO. The maths is in [ALIGNMENT.md](ALIGNMENT.md).
 |---|---|
 | solid line | static camber + roll × gain: front gain `camberGain`, rear `camberGain × rearGainMult` (`camberGainOf`) |
 | dashed horizontal | the dynamic camber target (`computeAlignment`'s `target`: the Camber Target, or the build's default where none is set, plus `fwdReduction` on a FWD front) |
-| dot | the camber at `tune.rollDeg`; on its dashed line when AUTO reaches its target with no camber offset |
+| dot | the camber at `autoAlign.roll`; on its dashed line when AUTO reaches its target with no camber offset |
 | `F` / `R` | direct labels at the lines' right ends, nudged apart when close |
 
 Front draws over rear, so on a RWD or AWD car at AUTO both dots and both targets coincide and the

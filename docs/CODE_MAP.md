@@ -143,7 +143,9 @@ computeAlignment(ch, tune, layout, …)  → camber/toe/caster, from the tune an
                                          one with a build pick)
                                          (each through alignRound, 0.1°, no band: alignOut
                                          holds it to the game's span, alignSpan). Also returns
-                                         why (the terms each value sums, for the card hint)
+                                         why (the terms each value sums, for the card hint) and
+                                         roll (alignRollOf: the roll it aims at, RALLY/OFFROAD
+                                         scaled by ALIGN_SURFACE_G; every dyn figure reads it)
 ```
 
 Balance Target helpers: `balTargetModeOf` (normalises the mode, legacy `'manual'` → NATURAL),
