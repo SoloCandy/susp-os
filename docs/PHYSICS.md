@@ -487,7 +487,7 @@ solveDampRaw(hz, mass, z) = criticalDamping(hz, mass) * (z/100) * DAMPING_CALIBR
 
 `z` is the damping ratio (ζ) as a percentage (>100% = overdamped, allowed
 because some Forza dampers support it) — 10-200% for Rebound ζ, 10-115% for
-Bump ζ. `DAMPING_CALIBRATION = 0.00135` is
+Bump ζ (BUMP MODE → LANDING solves down to 1%). `DAMPING_CALIBRATION = 0.00135` is
 the empirically-validated N/mm/s → lbf/ft/s conversion (see the Calibration
 constants table above).
 
@@ -793,7 +793,8 @@ and how it gets there depends on BUMP MODE:
   axle (see [LANDING bump mode](#landing-bump-mode)), and from there it takes
   exactly INDEPENDENT's path through all four balance modes.
 
-Both splits clamp to 10–200%. Bump is deliberately **not** clamped to the
+Both splits clamp to 10–200%, except LANDING's bump, which floors at
+`LANDING_ZETA_MIN` (1%, see below). Bump is deliberately **not** clamped to the
 axle's own rebound ζ: crossing above rebound is a warned-but-allowed state
 everywhere else (the slider reaches 115% and the readout says `⚠ CROSSED`),
 so clipping it here would contradict the rest of the app.
@@ -810,9 +811,19 @@ covers both strokes: every `splitDampZetas` result, and RATIO bump on SAME,
 which scales the rebound pair.
 
 The cost is that the anchor axle sits above its anchor. Under SETTLE TIME
-that axle then settles a little faster than the target; under LANDING it
-catches a little more than the drop. Both are shown honestly in the DAMPERS
+that axle then settles a little faster than the target. Both are shown honestly in the DAMPERS
 table rather than forced.
+
+**LANDING's bump pair floors at `LANDING_ZETA_MIN` (1%), not 10%.** `splitDampZetas` and
+`floorDampPair` take the floor as an argument, `bumpZetaFloor(dampingMode)` picks it, and
+`computeTune`'s final bump clamp uses the same one. A small drop solves to the soft bump that
+just catches it, rather than to 10%, which caught more than asked. Nothing is lost by dropping
+the ζ floor there: in Horizon and Motorsport `computeTune`'s `dampScale` already lifts a pair
+whose softer axle is under 1 click, both axles by one factor, so the split survives at the
+game's real minimum; BeamNG's N·s/m dampers have no minimum to fit. The floor is 1% rather
+than 0 because zero bump on both axles would leave `dampScale` no ratio to keep, and 1% sits
+under every game's resolution (a fraction of a Forza click; under BeamNG's 100 N·s/m step
+on most cars). Rebound, BUMP RATIO and INDEPENDENT keep 10%, their sliders' floor.
 
 ### BUMP BALANCE: a mode of bump's own
 
@@ -831,7 +842,7 @@ at all. `catchZetas` runs `landingBumpZeta` once per axle, on that axle's own Hz
 height, for the target drop: the per-axle version of what LANDING does for the ride-reference
 axle alone. Bump Bias multiplies the drop on the non-reference axle by `2^(displayed/50)`
 (SHARED: by its square root each way), so a positive bias asks the rear to catch more. The
-floor keeps that balance in drops: an axle whose solve floors at 10% catches more than asked,
+floor keeps that balance in drops: an axle whose solve floors at `LANDING_ZETA_MIN` catches more than asked,
 so both drops scale up until that axle's catch at 10% is its target and the other re-solves.
 The Catch row then keeps Bump Bias's ratio. The
 mode needs LANDING's drop height, so `ownBumpBalMode` resolves a stored `catch` to null
@@ -1924,7 +1935,7 @@ ride heights, same RIDE REF. axle.
 travel    = rideHeight·(1 − 0.12)                 // from rest, clear of the bump-stop zone
 V         = √(2·9.81·drop)                        // landing speed
 peak      = (V/ωn) · peakCompressionFactor(ζ)     // max compression after the hit
-solve     : peak = travel  →  factor = travel·ωn/V  →  bisect ζ in 10..115
+solve     : peak = travel  →  factor = travel·ωn/V  →  bisect ζ in 1..115
 ```
 
 Why a percentage: with `drop = p·rh` and `B = rh·ωn²/9.81` (`bottomGOf − 1`), the solve
@@ -1961,16 +1972,18 @@ Gravity is already carried by the static spring load at equilibrium, so the
 linear equation about that point is exact *for the model*. `tests.js` checks
 the factor against a brute-force integration.
 
-The factor only runs from about 0.86 at ζ 10% to 0.33 at 115%, so damping
-alone changes how far a hit compresses the suspension by about **2.6×**.
+The factor only runs from about 0.98 at ζ 1% (0.86 at 10%) to 0.33 at 115%, so damping
+alone changes how far a hit compresses the suspension by about **2.9×** (2.6× from 10%).
 Most of the answer is already set by Hz and ride height. That is why the
 solve reports instead of pretending:
 
 - `landingBumpZeta` returns the **softest** ζ that catches the drop, not
   just one that does. Forza's single bump coefficient also firms up every
   small hit, so more than needed has a cost.
-- Below the softest ζ the slider allows, it pins at **10%** (the readout
-  says FLOOR).
+- When even **1%** (`LANDING_ZETA_MIN`) catches the drop, it pins there (the
+  readout says FLOOR). This is not the 10% the other damper settings stop at: see
+  [The 10% floor keeps the split](#the-10-floor-keeps-the-split). In Forza the 1-click
+  minimum then sets the real bump, and the DAMPERS clamp warning says so.
 - When even **115%** bottoms it pins there and returns `reachable:false`.
   The readout says `⚠ MAX …%`, the biggest % that can be caught
   (`0.88²·B/(2·0.33²)`, so about 710% at 3 g bottom-out, past the 600% the

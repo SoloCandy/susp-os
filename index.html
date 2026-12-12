@@ -1468,10 +1468,12 @@ const balModeZetas=(mode,rideRef,mF,fHz,mR,rHz,refZeta,biasMult)=>{
 // Clamping only that axle (as before) flattened the split toward 1:1 exactly when the bias was
 // doing the most. The anchor axle then sits above its anchor — under SETTLE TIME it settles a
 // little faster than the target. The 200% ceiling still clamps per axle.
+// `floor` is LANDING_ZETA_MIN for a LANDING bump pair (bumpZetaFloor): its solve is not held to 10%,
+// and computeTune's 1-click scale is what keeps a Forza pair playable, with the same ratio kept.
 const DAMP_ZETA_FLOOR=10,DAMP_ZETA_CEIL=200;
-const floorDampPair=({zF,zR})=>{
-  const lo=Math.min(zF,zR),k=lo>0&&lo<DAMP_ZETA_FLOOR?DAMP_ZETA_FLOOR/lo:1;
-  const c=z=>Math.max(DAMP_ZETA_FLOOR,Math.min(DAMP_ZETA_CEIL,z*k));
+const floorDampPair=({zF,zR},floor=DAMP_ZETA_FLOOR)=>{
+  const lo=Math.min(zF,zR),k=lo>0&&lo<floor?floor/lo:1;
+  const c=z=>Math.max(floor,Math.min(DAMP_ZETA_CEIL,z*k));
   return{zF:c(zF),zR:c(zR)};
 };
 // One anchor ζ → a clamped front/rear pair under any of the four Damping Balance Modes, with the
@@ -1480,13 +1482,16 @@ const floorDampPair=({zF,zR})=>{
 // the other three go through balModeZetas with biasMult = 2^(displayed/50). feelToPhysics and
 // computeTune both split rebound and bump through this, so the two strokes can run different
 // modes (BUMP BALANCE) without either copy of the solve drifting from the other.
-const splitDampZetas=(mode,rideRef,mF,fHz,mR,rHz,anchor,storedBias)=>{
+const splitDampZetas=(mode,rideRef,mF,fHz,mR,rHz,anchor,storedBias,floor=DAMP_ZETA_FLOOR)=>{
   const b=Math.max(-50,Math.min(50,storedBias??0));
-  if(mode!=='standard')return floorDampPair(balModeZetas(mode,rideRef,mF,fHz,mR,rHz,anchor,Math.pow(2,-b/50)));
-  if(rideRef==='rear')  return floorDampPair({zF:anchor*(1+b/100),zR:anchor});
-  if(rideRef==='shared')return floorDampPair({zF:anchor*(1+b/200),zR:anchor*(1-b/200)});
-  return floorDampPair({zF:anchor,zR:anchor*(1-b/100)});
+  if(mode!=='standard')return floorDampPair(balModeZetas(mode,rideRef,mF,fHz,mR,rHz,anchor,Math.pow(2,-b/50)),floor);
+  if(rideRef==='rear')  return floorDampPair({zF:anchor*(1+b/100),zR:anchor},floor);
+  if(rideRef==='shared')return floorDampPair({zF:anchor*(1+b/200),zR:anchor*(1-b/200)},floor);
+  return floorDampPair({zF:anchor,zR:anchor*(1-b/100)},floor);
 };
+// The lowest bump ζ a split may give: LANDING_ZETA_MIN under BUMP MODE → LANDING, whose solve goes
+// below 10%; DAMP_ZETA_FLOOR under RATIO and INDEPENDENT, whose sliders stop at 10.
+const bumpZetaFloor=dampingMode=>dampingMode==='landing'?LANDING_ZETA_MIN:DAMP_ZETA_FLOOR;
 // BUMP BALANCE: 'same' (default) splits bump with the rebound mode and Damping Bias, as before
 // it existed; any of the four modes gives bump its own mode and its own Bump Bias. Resolves to
 // null for 'same' so callers can fall back to the rebound pair.
@@ -1500,8 +1505,8 @@ const ownBumpBalMode=(m,dampingMode,hasRh)=>(m&&m!=='same'&&BUMP_BAL_MODE_DEC.in
 // ── landing bump solve (BUMP MODE → LANDING) ──
 // A linear spring-damper struck at velocity V from static equilibrium compresses at most
 // (V/ωn)·peakCompressionFactor(ζ). The factor is 1 undamped, e^-1 at critical, and keeps
-// falling (ever more slowly) when overdamped — so bump ζ across its whole 10-115% range only
-// moves peak compression by ~2.6×. Gravity is already balanced by the static spring load at
+// falling (ever more slowly) when overdamped — so bump ζ across LANDING's whole 1-115% range only
+// moves peak compression by ~2.9× (~2.6× from 10%). Gravity is already balanced by the static spring load at
 // equilibrium, so the linear equation about that point is exact for the model.
 const peakCompressionFactor=zPct=>{
   const z=Math.max(0,zPct/100);
@@ -1518,7 +1523,11 @@ const peakCompressionFactor=zPct=>{
 // twice; their stored targets convert on read (docs/PHYSICS.md, docs/CODEC.md).
 // LANDING stops short of the top BUMP_STOP_ZONE — the band the SAG chart shades, where real
 // springs go progressive — so what's left to catch a drop is rh·(1 − BUMP_STOP_ZONE). Metres.
-const LANDING_G=9.81, LANDING_ZETA_MIN=10, LANDING_ZETA_MAX=115, BUMP_STOP_ZONE=0.12;
+// LANDING_ZETA_MIN is not the 10% the other damper floors use: a small drop solves to the bump that
+// catches it, however soft. Forza's 1-click floor still applies after (computeTune's dampScale scales
+// the pair up together, so the split survives); BeamNG has none. 1%, not 0: below every game's
+// resolution, and a zero pair would leave that scale with no ratio to keep.
+const LANDING_G=9.81, LANDING_ZETA_MIN=1, LANDING_ZETA_MAX=115, BUMP_STOP_ZONE=0.12;
 const landingTravel=(hz,rh)=>hz>0?rh*(1-BUMP_STOP_ZONE):0;
 // Bottom-out load (g) of an axle at hz on ride height rhM (m): 1 + rhM·ωn²/g. And its inverse, the Hz
 // that bottoms at g (0 at or below 1 g, which no spring reaches from rest).
@@ -1545,7 +1554,7 @@ const landingCatchDrop=(zPct,hz,rh)=>{
   const V=T*2*Math.PI*hz/peakCompressionFactor(zPct);
   return V*V/(2*LANDING_G);
 };
-// Softest bump ζ (10-115%) that absorbs a drop of `drop` metres without bottoming. Softest,
+// Softest bump ζ (LANDING_ZETA_MIN..115%) that absorbs a drop of `drop` metres without bottoming. Softest,
 // not just "enough": a single linear coefficient also stiffens every small hit, so the solve
 // stops at the least bump that does the job. reachable:false means even 115% bottoms — the
 // fix is more Hz or ride height, not more damping — and ζ pins at 115.
@@ -2555,7 +2564,7 @@ const feelToPhysics=(ch,fe)=>{
   // split for free — scaling both rebound zetas by one percentage preserves whatever split the
   // balance mode solved. Every other case runs the bump anchor through the splitter a second time
   // (INDEPENDENT/LANDING's typed or solved ζ; RATIO's baseZeta·ratio): under SAME with the rebound
-  // mode and Damping Bias, under its own BUMP BALANCE with Bump Bias. Clamped to 10..200,
+  // mode and Damping Bias, under its own BUMP BALANCE with Bump Bias. Clamped to 10..200 (LANDING: LANDING_ZETA_MIN..200),
   // deliberately NOT to the axle's rebound ζ — bump above rebound is a warned-but-allowed state
   // everywhere else (the slider reaches 115 and the readout says CROSSED). The old
   // `min(zetaF/zetaR, bumpZeta)` fed the same typed ζ to both axles and then silently clipped
@@ -2566,7 +2575,7 @@ const feelToPhysics=(ch,fe)=>{
     : bumpBalMode==='catch'
     ? catchZetas(uiRideRef,frontHz,rearHz,ch,landingDrop,fe.bumpDampingBias??0)
     : splitDampZetas(bumpBalMode??dampBalMode,uiRideRef,dampMasses.front,frontHz,dampMasses.rear,rearHz,bumpZeta,
-        bumpBalMode?(fe.bumpDampingBias??0):(fe.dampingBias??0));
+        bumpBalMode?(fe.bumpDampingBias??0):(fe.dampingBias??0),bumpZetaFloor(dampingMode));
   bumpZetaF=bumpSplit.zF;bumpZetaR=bumpSplit.zR;
   // SAME (default): ARB split tracks front weight % directly — a front-heavy car gets a
   // front-heavy ARB split, reinforcing its natural tendency. OPPOSITE mirrors around 50%
@@ -2917,9 +2926,11 @@ const computeTune=(ch,phys,gameMode)=>{
       ? floorDampPair({zF:zetaF*bumpRatioVal/100,zR:zetaR*bumpRatioVal/100})
       : bumpMode==='catch'
       ? catchZetas(phys.rideRef,fHz,effectiveRHz,ch,phys.landingDrop,phys.bumpDampingBias??0)
-      : splitDampZetas(bumpMode,phys.rideRef,m.front,fHz,m.rear,effectiveRHz,bumpZ,ownBump?(phys.bumpDampingBias??0):(phys.dampingBias??0));
-    bumpZetaF=Math.max(10,Math.min(200,bumpSplit.zF));
-    bumpZetaR=Math.max(10,Math.min(200,bumpSplit.zR));
+      : splitDampZetas(bumpMode,phys.rideRef,m.front,fHz,m.rear,effectiveRHz,bumpZ,ownBump?(phys.bumpDampingBias??0):(phys.dampingBias??0),
+          bumpZetaFloor(phys.dampingMode));
+    const bFloor=bumpZetaFloor(phys.dampingMode);
+    bumpZetaF=Math.max(bFloor,Math.min(200,bumpSplit.zF));
+    bumpZetaR=Math.max(bFloor,Math.min(200,bumpSplit.zR));
   }
   // Snap to BeamNG's Spring Rate grid, then re-derive Hz from the snapped rate. Forza does
   // the equivalent for dampers and ARBs (clampDamp/impliedZeta, and the rsAb round-trip below)
@@ -12464,7 +12475,7 @@ const GLOSSARY=[
     {id:'throttle',term:'Throttle (Beginner)',tier:'beginner',short:'Throttle',def:"Beginner's Throttle slider sets how the car behaves on power out of a corner, through the differential's accel lock. Left (GRIP) puts the power down more cleanly; right (LOOSE) lets the car rotate more. Centre is the build's own lock, so the readout says MORE TRACTION, AS BUILT or MORE ROTATION. ★ marks the build's factory preset. On FWD the lock is on the front wheels and works the other way round, so the slider flips it: right is still LOOSE.\n\nOn a RWD DRIFT build the rear is already fully locked, so the right half is shaded and reads MAX LOCK.\n\nThe diff's entry (lift-off) lock has no Beginner control; a note under Throttle shows it when a preset or Intermediate has set one.\n\n[INT] It is the diff's EXIT slider.",see:['accel-lock','decel-lock','build-type']},
     {id:'rebound-mode',term:'Rebound Mode (CHARACTER / SETTLE TIME)',tier:'intermediate',short:'Rebound Mode',def:"REBOUND MODE decides how the anchor rebound ζ is obtained. CHARACTER: you type it on the Rebound ζ slider and nothing is back-solved. SETTLE TIME: you set a target settle time in seconds and the app back-solves the ζ that hits it on the ride-reference axle. Switching carries the value across — the time you were holding becomes the equivalent ζ and vice versa — so the car does not jump; above 100% ζ the round trip lands on the underdamped ζ with the same settle time, since time alone cannot tell the two apart.\n\nIt is independent of Damping Balance Mode, which decides how the anchor becomes a front/rear pair. Under SETTLE TIME only the anchored axle is guaranteed to hit the target: TIME SYNC matches the other axle to the same time at 0 Damping Bias, while STANDARD, HYBRID and EQUAL FORCE split differently, and the damper table shows the other axle's real time.",see:['settle-time','zeta','damping-balance-mode']},
     {id:'bump-mode',term:'Bump Mode (BUMP RATIO / INDEPENDENT / LANDING)',tier:'intermediate',short:'Bump Mode',def:"BUMP MODE sets how bump damping is chosen. BUMP RATIO, the default, sets it as a percentage of rebound ζ, so the two strokes stay linked as rebound changes. INDEPENDENT sets a bump ζ directly, decoupled from rebound, for combinations the ratio cannot express, such as soft bump with firm rebound. LANDING solves bump ζ from a drop height, as a % of ride height, that the car should absorb without bottoming; it needs both ride heights entered in CHASSIS. Switching seeds the new control from the bump damping already in force (the ride-reference axle's, or the midpoint under SHARED), clamped to the new slider's range, so the tune does not jump; a crossed tune (bump above rebound) moves when switched to BUMP RATIO, which cannot express it. In every mode, Damping Balance Mode splits the bump stroke front/rear as well as rebound.",see:['bump','bump-ratio','bump-zeta','landing','damping-balance-mode']},
-    {id:'landing',term:'LANDING (Bump Mode)',tier:'intermediate',short:'LANDING',def:"LANDING sets bump damping from a drop height instead of a ratio. The drop is a percentage of the RIDE REF. axle's ride height (100% = a drop as tall as the ride height), and the app solves the softest bump ζ that absorbs that drop without bottoming. It is meant for rally, baja and trophy-truck builds, where the job of bump damping is catching big hits. It needs ride heights entered in CHASSIS (without them it is greyed, and a stored LANDING runs as INDEPENDENT on the bump it last solved), and the drop is saved with the build and share code, so bump re-solves on whatever chassis it lands on.\n\nThe solve uses the RIDE REF. axle's Hz and ride height, the same travel model as BOTTOM G's: ride height is the travel left at rest (static sag is already spent), less the top 12% kept clear for the bump stops (the band the SAG chart shades), and a hit at the landing speed √(2g·drop) compresses the suspension by (speed ÷ ωn) × a factor that falls with ζ. Because the drop scales with ride height, ride height cancels out of the solve: the ζ depends only on BOTTOM G's and the %, so the same % means the same severity on a lowered rally car and a long-travel truck. Damping Balance Mode then splits the result front/rear like any bump anchor, and the DAMPERS table's Catch row shows what each axle really absorbs. If a front/rear split would push one axle under the 10% floor, both axles rise together so the split survives.\n\nDamping does less than you might expect: across the whole 10–115% range it changes peak compression by only about 2.6×. When even 115% bottoms, the readout says ⚠ MAX with the largest % it can catch, and the fix is stiffer springs or more ride height. In the results, a Bump row reads ⚠ SHORT, and a box under the card says why, for any axle that falls short. FLOOR means even 10% catches the drop.\n\n[PRO] Forza has one bump coefficient, not separate low- and high-speed settings, so the bump that catches a landing also firms up small chatter; that is why the solve picks the softest ζ that works. The model is linear and ignores tyre flex and how progressive the bump stops are, so treat the figure as a starting point, like BOTTOM G's. The Catch row's tooltip gives peak bump force per corner at the target drop, in model kN rather than game clicks.",see:['bump-mode','bump-zeta','bottom-g','bottoming','bump']},
+    {id:'landing',term:'LANDING (Bump Mode)',tier:'intermediate',short:'LANDING',def:"LANDING sets bump damping from a drop height instead of a ratio. The drop is a percentage of the RIDE REF. axle's ride height (100% = a drop as tall as the ride height), and the app solves the softest bump ζ that absorbs that drop without bottoming. It is meant for rally, baja and trophy-truck builds, where the job of bump damping is catching big hits. It needs ride heights entered in CHASSIS (without them it is greyed, and a stored LANDING runs as INDEPENDENT on the bump it last solved), and the drop is saved with the build and share code, so bump re-solves on whatever chassis it lands on.\n\nThe solve uses the RIDE REF. axle's Hz and ride height, the same travel model as BOTTOM G's: ride height is the travel left at rest (static sag is already spent), less the top 12% kept clear for the bump stops (the band the SAG chart shades), and a hit at the landing speed √(2g·drop) compresses the suspension by (speed ÷ ωn) × a factor that falls with ζ. Because the drop scales with ride height, ride height cancels out of the solve: the ζ depends only on BOTTOM G's and the %, so the same % means the same severity on a lowered rally car and a long-travel truck. Damping Balance Mode then splits the result front/rear like any bump anchor, and the DAMPERS table's Catch row shows what each axle really absorbs. Unlike the other damper settings, LANDING's bump is not held to 10%: a small drop solves to the soft bump that just catches it, down to 1%. In Forza the game's 1-click minimum still applies, and both axles rise together so the split survives.\n\nDamping does less than you might expect: across the whole 1–115% range it changes peak compression by only about 2.9×. When even 115% bottoms, the readout says ⚠ MAX with the largest % it can catch, and the fix is stiffer springs or more ride height. In the results, a Bump row reads ⚠ SHORT, and a box under the card says why, for any axle that falls short. FLOOR means even 1% catches the drop.\n\n[PRO] Forza has one bump coefficient, not separate low- and high-speed settings, so the bump that catches a landing also firms up small chatter; that is why the solve picks the softest ζ that works. The model is linear and ignores tyre flex and how progressive the bump stops are, so treat the figure as a starting point, like BOTTOM G's. The Catch row's tooltip gives peak bump force per corner at the target drop, in model kN rather than game clicks.",see:['bump-mode','bump-zeta','bottom-g','bottoming','bump']},
     {id:'damping-balance-mode',term:'Damping Balance Mode',tier:'intermediate',def:"Damping Balance Mode decides how the single anchor ζ becomes a front/rear pair; it is independent of REBOUND MODE, which only decides how the anchor is obtained. It has four modes. STANDARD holds the anchor on the ride-reference axle and lets Damping Bias raise or lower the other by a percentage — simplest, and blind to any front/rear Hz difference. TIME SYNC gives both axles equal settle time from their own Hz and ignores mass. EQUAL FORCE gives equal damping force, scaled by corner mass × Hz. HYBRID sits halfway between TIME SYNC and EQUAL FORCE on each axle.\n\nWith BUMP BALANCE on SAME, all four split the bump stroke as well as rebound, under any BUMP MODE; any other BUMP BALANCE gives bump a mode of its own. The damper table highlights the row the mode equalises: Rebound ζ, Settle, Force, or both Settle and Force for HYBRID. The Damping Bias slider works in every mode and never resets on a switch; only the formula reading it changes. Under SETTLE TIME only the anchored axle is guaranteed to hit the target time.",see:['time-sync','equal-force','hybrid','damping-bias','bump-balance']},
     {id:'time-sync',term:'TIME SYNC (Damping Balance Mode)',tier:'intermediate',def:"TIME SYNC, one of four Damping Balance Modes, solves the front/rear damping split so both axles finish settling at the same time. It holds your ζ on the ride-reference axle and derives the other from its own spring frequency, so the stiffer axle gets proportionally less ζ; corner mass is ignored. It solves in settle-rate terms, so it stays exact past 100% ζ, and if the other axle's Hz is too low to ever match, that axle stops at 100% (critical damping).\n\nDamping Bias skews the timing: left (FRONT) makes the front settle faster, right (REAR) the rear, reaching a 2× ratio at ±50. Under SETTLE TIME it carries the target time to both axles. The damper table highlights its Settle row. Paired with FLAT RIDE it gives the lowest pitch in the app's model.",see:['damping-balance-mode','equal-force','hybrid','flat-ride-time-sync']},
     {id:'hybrid',term:'HYBRID (Damping Balance Mode)',tier:'intermediate',def:"HYBRID, one of four Damping Balance Modes, gives each axle a ζ halfway between the TIME SYNC and EQUAL FORCE solutions — close to equal settle time and close to equal damping force, without fully committing to either. Both of those hold the ride-reference axle at your ζ, so HYBRID does too. Damping Bias firms the front (left) or the rear (right), reaching a 2× skew at ±50. The damper table highlights both its Settle and Force rows.",see:['time-sync','equal-force','damping-balance-mode']},
@@ -18179,7 +18190,7 @@ function App(){
                     onChange={v=>setFe(p=>({...p,landingPct:clampLandingPct(v)}))}
                     min={LANDING_PCT_MIN} max={LANDING_PCT_MAX} step={1}
                     leftLabel={`${LANDING_PCT_MIN}%`} rightLabel={`${LANDING_PCT_MAX}%`} typical={typicalBand('landingPct')}
-                    hint={`Drop height the ${ref} axle should absorb before the bump stops (the top ${Math.round(BUMP_STOP_ZONE*100)}% of travel), as a % of its ride height (now ${fmtLen(physics.landingDrop)}). Bump ζ solves to the softest that catches it, so it depends only on BOTTOM G's and this %. FLOOR means even 10% catches it.`}
+                    hint={`Drop height the ${ref} axle should absorb before the bump stops (the top ${Math.round(BUMP_STOP_ZONE*100)}% of travel), as a % of its ride height (now ${fmtLen(physics.landingDrop)}). Bump ζ solves to the softest that catches it, so it depends only on BOTTOM G's and this %. FLOOR means even 1% catches it.`}
                     box={{unit:'%'}} readout={readout} hintTerm="landing"/></Hide>;
                 })()
               : dampingMode==='ratio'

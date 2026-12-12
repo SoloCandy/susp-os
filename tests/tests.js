@@ -1765,8 +1765,15 @@ console.log('\nmirror vs app (reads index.html)');
       assertEq(`landing: ${drop} m at ${hz} Hz / ${rh} m is reachable`, r.reachable, true);
       assert(`landing: solved ζ catches ${drop} m`, A.landingCatchDrop(r.zeta, hz, rh), drop, 1e-6);
     }
-    // Floor: a drop even 10% absorbs solves to the floor, not below it.
-    assertEq('landing: tiny drop pins at the 10% floor', A.landingBumpZeta(0.02, 1.5, 0.25).zeta, A.LANDING_ZETA_MIN);
+    // Floor: LANDING is not held to the other dampers' 10%. A drop that 10% over-catches solves
+    // below it, to the bump that catches it exactly; only a drop even LANDING_ZETA_MIN absorbs pins.
+    assertEq('landing: floor is 1%, not the 10% damper floor', A.LANDING_ZETA_MIN, 1);
+    {
+      const drop = A.landingCatchDrop(5, 1.5, 0.25), r = A.landingBumpZeta(drop, 1.5, 0.25);
+      assert('landing: a drop 5% catches solves to 5%, under the old 10% floor', r.zeta, 5, 1e-6);
+      assertEq('landing: that drop is reachable', r.reachable, true);
+    }
+    assertEq('landing: tiny drop pins at LANDING_ZETA_MIN', A.landingBumpZeta(0.02, 1.5, 0.25).zeta, A.LANDING_ZETA_MIN);
     // Ceiling: unreachable pins at 115 and says so.
     const hi = A.landingBumpZeta(3.0, 1.5, 0.25);
     assertEq('landing: 3 m on 250 mm at 1.5 Hz is unreachable', hi.reachable, false);
@@ -1989,13 +1996,31 @@ console.log('\nmirror vs app (reads index.html)');
       const sd = A.splitDampZetas('standard', 'front', 400, 1.5, 400, 1.6, 12, 50);
       assert('floor: STANDARD split keeps its 2:1 at the floor', sd.zF / sd.zR, 2, 1e-12);
       assert('floor: STANDARD split floors the rear at 10%', sd.zR, 10, 1e-12);
+      // LANDING's bump pair floors at LANDING_ZETA_MIN instead, with the same ratio rule.
+      const ld = A.splitDampZetas('standard', 'front', 400, 1.5, 400, 1.6, 6, 50, A.LANDING_ZETA_MIN);
+      assertEq('floor: LANDING split leaves a 6/3 pair alone', ld.zF === 6 && ld.zR === 3, true);
+      const lf = A.floorDampPair({ zF: 1, zR: 0.5 }, A.LANDING_ZETA_MIN);
+      assert('floor: LANDING pair under 1% lifts to 1%, ratio kept', lf.zF / lf.zR, 2, 1e-12);
+    }
+    // End to end: a small LANDING drop on a stiff car solves bump under 10% on both axles, and
+    // Forza's 1-click floor (dampScale) then lifts the pair together, keeping the split.
+    {
+      const chs = { ...A.DEF_CH, rideHeightF: 0.12, rideHeightR: 0.12 };
+      const fe = { ...A.DEF_FE, rideStiffness: 3.0, rearHzMode: 'multiplier', rearHzMult: 1.0, dampingMode: 'landing',
+        landingPct: 20, dampBalMode: 'standard', dampingBias: 40 };
+      const bn = A.solveTune(chs, A.resolveFeEffective(chs, fe), 'beamng');
+      assertEq('landing: BeamNG bump ζ goes under 10% on both axles', bn.tune.bumpZetaF < 10 && bn.tune.bumpZetaR < 10, true);
+      assertEq('landing: BeamNG bump ζ stays above 0', bn.tune.bumpZetaR > 0, true);
+      const fh = A.solveTune(chs, A.resolveFeEffective(chs, { ...fe, gameMode: 'horizon' }), 'horizon');
+      assertEq('landing: Forza bump never under 1 click', fh.tune.bumpF >= 1 && fh.tune.bumpR >= 1, true);
+      assertEq('landing: all four Forza dampers are finite', [fh.tune.rebF, fh.tune.rebR, fh.tune.bumpF, fh.tune.bumpR].every(Number.isFinite), true);
     }
     // EQUAL CATCH: an axle that floors catches more than asked; both drops scale so the Catch
     // ratio still follows Bump Bias.
     {
       const chc = { rideHeightF: 0.25, rideHeightR: 0.25 }, k = Math.pow(2, 25 / 50);
       const z = A.catchZetas('front', 1.5, 1.5, chc, 0.01, -25);
-      assert('catch floor: front sits on 10%', z.zF, A.LANDING_ZETA_MIN, 1e-9);
+      assert('catch floor: front sits on LANDING_ZETA_MIN', z.zF, A.LANDING_ZETA_MIN, 1e-9);
       assert('catch floor: Catch keeps the bias ratio',
         A.landingCatchDrop(z.zR, 1.5, 0.25) / A.landingCatchDrop(z.zF, 1.5, 0.25), k, 1e-6);
       const n = A.catchZetas('front', 1.5, 1.5, chc, 0.20, -25);

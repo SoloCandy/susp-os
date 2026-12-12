@@ -11,6 +11,21 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — LANDING's bump solve goes under 10%
+
+BUMP MODE → LANDING solved bump ζ in 10..115% and split it through `floorDampPair`'s 10% floor, so a
+small drop on a stiff car pinned at FLOOR: 10% bump, catching more than the drop asked for. That floor
+did nothing a game needed. In Horizon and Motorsport `computeTune`'s `dampScale` already lifts a bump
+pair under 1 click, both axles by one factor, so the split survives at the game's real minimum; BeamNG's
+N·s/m dampers have no minimum. The solve now runs 1..115% (`LANDING_ZETA_MIN`), and LANDING's bump pair
+floors there (`bumpZetaFloor`, a `floor` argument on `floorDampPair` and `splitDampZetas`). 1%, not 0, so
+`dampScale` always has a ratio to keep. Rebound, BUMP RATIO and INDEPENDENT keep 10%.
+
+A share code or save on LANDING that solved to the old floor now prints a softer bump for the same
+drop: LANDING holds the drop, and the drop is now caught by less. In Horizon and Motorsport that is
+often no change at all, since such a bump usually sat at or near 1 click anyway. Leaving LANDING with
+a bump under 10% seeds 10% ([KNOWN_ISSUES.md](KNOWN_ISSUES.md), "a few mode switches still move the tune").
+
 ## Changed — a TYPICAL bracket moves the value inside it
 
 The TYPICAL bracket said where a build usually sits but did nothing when clicked, beside a ★ that

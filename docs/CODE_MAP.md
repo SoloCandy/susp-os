@@ -175,7 +175,7 @@ Supporting: `rsToHz`/`hzToRs`, `flatRideRearHz`, `flatRideSharedHz`,
 `solveSpring`, `solveDampRaw`, `settleZetas`/`forceZetas`/`balModeZetas`
 (Damping Balance Mode's front/rear split — `balModeZetas` is the by-mode
 dispatcher; `splitDampZetas` wraps it with STANDARD's percentage swing and the clamp,
-`floorDampPair`, which lifts both axles together off the 10% floor so the split survives,
+`floorDampPair`, which lifts both axles together off the 10% floor so the split survives (LANDING bump: off `LANDING_ZETA_MIN`, picked by `bumpZetaFloor`),
 and is called once per stroke: the rebound anchor, then the bump anchor unless RATIO
 bump on SAME just scales the rebound pair. `ownBumpBalMode` resolves BUMP BALANCE,
 null for SAME and for EQUAL CATCH outside LANDING; `catchZetas` is EQUAL CATCH's per-axle

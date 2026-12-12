@@ -677,6 +677,11 @@ modes and ride references). These cases move anyway, by construction:
   1-click floor sit below BASIC's 0%), AUTO Offset −75…+50%, Settle Target 0.10–1.50s: the seed clamps,
   and the solve follows the clamped value. AUTO also caps the bars at half the roll stiffness, so
   a switch into AUTO from bars carrying more than that has no offset to hold them.
+- **Out of LANDING with a bump anchor under 10%.** LANDING's solve goes down to 1%
+  (`LANDING_ZETA_MIN`), but BUMP RATIO's and INDEPENDENT's sliders stop at 10%, so a switch to
+  either, or LANDING going dormant (`landingBumpSeed`: a cleared ride height, a CHASSIS load), seeds
+  10% and the bump firms. In Horizon and Motorsport the 1-click minimum often hides it: a bump
+  under 10% is usually already lifted to 1 click. BeamNG shows it.
 - **Into AUTO under a Balance Target AUTO's budget can't reach.** A target under MECH, CO-SOLVE or
   NEUTRAL CANCEL grows AUTO's budget and no other mode's (`autoReachBudget`), so a switch into AUTO
   from bars short of the target lands on the grown budget, and the offset line reads 'held by
@@ -758,7 +763,7 @@ each axle's peak as a % of its travel. What it doesn't show is how that peak mov
 the drop, and the drop can't be changed from the chart. One idea is left:
 
 - **A catch curve**: peak compression (% of usable travel) against drop %, per axle at the
-  current bump ζ, with faint curves at ζ 10% and 115%. Damping spans only about 2.6× in peak
+  current bump ζ, with faint curves at ζ 1% and 115%. Damping spans only about 2.9× in peak
   compression, while springs move the whole curve. It belongs under WILL IT BOTTOM OUT? as a companion to
   the LANDING chart, not in SAG vs LOAD (load in g is a different question). Build it only if the
   LANDING chart, used for a while, still leaves the drop question hard to read.
