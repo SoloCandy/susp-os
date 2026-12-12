@@ -57,6 +57,7 @@ estimates in whole or part (E), or derived with low confidence (D), and are the 
 | `diffExit` | diff EXIT | The widths, and DRIFT's band (FWD and AWD only; RWD DRIFT has none) |
 | `diffFrontExit` | AWD FRONT AXLE Exit | Every number |
 | `camberTarget` | Camber Target | The widths (±0.3° around each build's default, held to 0) |
+| `restCamber` | Rest Camber (TERRAIN) | Every number: OFFROAD's and RALLY's from desert and gravel practice, the rest ±0.3° around each build's default |
 | `diffExitTarget` | Exit vs MID (SOLVE EXIT) | Every number |
 
 `tests-typical.js` fails if a row whose `src` marks it E, or low confidence, is missing from this
@@ -86,6 +87,8 @@ these are estimates (`est`), to check in game:
   and RACE for both; ROLL ° was chosen because both builds' TYPICAL roll bands are tight.
 - `ride.ref` OFFROAD: SHARED, for OFFROAD only. Its `use:` names BOTTOM G's tunes, not a build;
   RALLY was left out because rally cars are road cars on gravel.
+- `align.mode` OFFROAD: TERRAIN. OFFROAD covers rock crawlers as well as desert trucks; the ◆ follows
+  the fast desert truck TERRAIN was made for.
 - `balance.targetMode` DRIFT: RANGE. Its `use:` says "any build"; DRIFT's band sits far from most
   cars' natural lean, which RANGE aims past.
 
@@ -100,6 +103,14 @@ the preset loads instead ("The RALLY preset loads STANDARD; TIME SYNC is the ste
 **DRIFT diff on FWD.** DIFF TYPE's ◆ (and the recommendation behind it, `DIFF_TYPE_BY_BUILD`)
 names DRIFT for a DRIFT build on every layout, though DRIFT's own `avoid:` says "FWD cars". Not
 changed by the marks; a follow-up for the recommendation itself.
+
+## Open — TERRAIN's alignment figures are estimates
+
+TERRAIN ([ALIGNMENT.md](ALIGNMENT.md)) takes its Rest Camber defaults (`TERRAIN_REST_BY_BUILD`), the
+rear's share of it (`TERRAIN_REAR_SHARE`), its 0.1° toe-in (`TERRAIN_TOE_F`/`_R`) and its 6.5° caster
+base (`TERRAIN_CASTER`) from desert builders' and rally practice, not from a run in either game. No
+published trophy truck alignment sheet exists; the sources were forum builders and rally setup guides.
+Move a figure only with a calibration run.
 
 ## Open — RALLY and OFFROAD camber assume a loose surface's grip, an estimate
 

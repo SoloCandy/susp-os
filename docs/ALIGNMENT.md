@@ -156,7 +156,8 @@ against it: before, a tune could read off a target nothing let you change.
 - **Home.** `dr.alignCamberTarget`, degrees in 0.1° steps (`camberTargetClamp` rounds, nothing
   more). The slider spans −3.5…0.0 (`CAMBER_TARGET_MIN/MAX`); its box, a build pick's carried nudge
   and a share code may pass that: the target is a goal, not a game setting. The slider is the first row of the ALIGNMENT section, under AUTO and MANUAL
-  alike: under MANUAL it is still what the typed camber is graded against.
+  alike: under MANUAL it is still what the typed camber is graded against. Under TERRAIN the Rest
+  Camber takes its row; the target (stored or default) still grades the camber.
 - **Default.** `null`, which means the build's default (`camberTargetOf(dr)`, `camberTargetDefOf`).
   A tune, garage entry or share code that never set it holds no number, so it prints as it did
   before the field existed; the codec writes no id 127 for it ([CODEC.md](CODEC.md)).
@@ -245,6 +246,43 @@ caster (more self-centering force needed); FWD gets a flat −0.5° reduction
 regardless of build (unlike camber/toe, which differentiate AWD from RWD,
 caster only special-cases FWD vs everything else).
 
+## TERRAIN (the second AUTO)
+
+Everything above is CORNER, the AUTO that aims the outside tyre flat **mid-corner**. TERRAIN
+(`dr.alignAuto: 'terrain'`, INT+) aims the tyres flat **at rest**, for high-speed rough ground:
+trophy trucks, prerunners, gravel rally. On a soft, heavy truck CORNER's roll term runs camber to
+−3…−5° (Forza's −5.0 limit); a truck that mostly puts power down in a straight line and keeps its
+tyres on rough ground wants almost none. `computeAlignment(…, camberTarget, auto, restTarget)`
+takes `auto` (`'corner'` default) and the Rest Camber, and returns the same shape either way, so
+`alignOut`, the intent offsets, share codes and MANUAL's translation are unchanged.
+
+```js
+rest    = dr.alignRestTarget ?? TERRAIN_REST_BY_BUILD[build]          // restTargetOf
+recCamberF = round(rest + fwdReduction)                               // no roll term
+recCamberR = round(rest × (TERRAIN_REAR_SHARE[build] ?? 0.5))
+recToeF    = round(TERRAIN_TOE_F + (fHz − 1.8) × 0.010)                // 0.1° toe-in
+recToeR    = round(TERRAIN_TOE_R + ((1 − frontBias/100) − 0.5) × 0.10) // 0.1° toe-in, never toe-out
+recCaster  = round(TERRAIN_CASTER + (fHz − 1.8) × 0.2 + (frontBias − 50) × 0.02 − (FWD ? 0.5 : 0))
+```
+
+| Build | `TERRAIN_REST_BY_BUILD` (front) | rear share |
+|---|---|---|
+| Offroad | −0.3 | 0 (a solid-axle rear: 0°) |
+| Rally | −0.8 | 0.5 |
+| Street / Track / Race / Drift / Drag | −0.5 / −0.8 / −1.0 / −1.5 / 0.0 | 0.5 |
+
+`TERRAIN_TOE_F` and `TERRAIN_TOE_R` are 0.1°, `TERRAIN_CASTER` 6.5° (Forza stops it at 7.0 with
+LIMIT). Where they come from: desert builders set about 0° camber at ride height; trophy trucks run
+a solid rear axle, whose camber stays about 0 however the body rolls; gravel rally keeps camber close
+to zero and never runs rear toe-out; desert trucks run about ¼ in of total front toe-in and ⅛ in rear
+for straight-line stability, and high caster (around 7°) to track straight through rough ground. All
+are estimates ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
+
+TERRAIN keeps CORNER's `target` and `roll` in its result: the card's `dyn`, the balance's camber
+term (`alignBalanceOf`) and VISUALS' camber chart still grade the camber at the corner, so they show
+what TERRAIN gives up there. `why` lists TERRAIN's own terms (`REST`, `REST ×share`, `TERRAIN`,
+`front Hz`, `weight`, `FWD`) for the card hint.
+
 ## Adding a new build type
 
 1. Add its default camber target to `CAMBER_TARGET_BY_BUILD`, and its `camberTarget` TYPICAL
@@ -300,11 +338,14 @@ block (INT+, Forza modes), and IMPORT TUNE writes it here with `alignManual: tru
 own gate (`ckAlEntered`), so an alignment imports on its own without the suspension seeds, and
 the other way round, in one undoable commit.
 
-**Switching carries the numbers across** (`setAlignManual`):
+**Switching carries the numbers across** (`alignModePatch`, App's `setAlignMode`; AUTO here is
+whichever AUTO, CORNER or TERRAIN):
 
-- AUTO → MANUAL: the MANUAL values become what AUTO + intent printed.
-- MANUAL → AUTO: the offsets become `alignOfsFrom(auto, manual)`, the offsets that land AUTO
-  closest to the MANUAL values: `manual − autoRec`, rounded to 0.1°. `ALIGN_OFS_RANGE` is only the
+- AUTO → MANUAL: the MANUAL values become what AUTO + intent printed. `alignAuto` is kept, so
+  leaving MANUAL by the same button returns to the same AUTO.
+- AUTO ↔ TERRAIN: the intent offsets stay as they are, nudging whichever AUTO is active.
+- MANUAL → AUTO: the offsets become `alignOfsFrom(auto, manual)` against the AUTO being picked (not
+  the one stored), the offsets that land it closest to the MANUAL values: `manual − autoRec`, rounded to 0.1°. `ALIGN_OFS_RANGE` is only the
   sliders' span, so this is exact for every MANUAL value inside the game's span. One outside it (a
   stored value, since the fields won't take one) lands on the game's end: `alignBeyondReach` lists it, and an amber line under the MANUAL fields (and in SHARE, with
   DRIVETRAIN ticked) says where it will land, e.g. `camber F -4.8 → -4.4°`.

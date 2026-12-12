@@ -25,8 +25,8 @@ One rule for every input slider, pinned slider by slider in `tests/tests-directi
   Accel lock).
 - **Left alone:** Target Roll Angle (a number box, not a slider), PHASE's EXIT Load (its balance
   direction depends on layout), Spring Share (it changes how, not what), ALIGNMENT's Camber Target
-  (it moves both axles alike, so it has no balance direction; drawn negated so MORE camber is on the
-  right, as Camber F), and the measured values
+  and TERRAIN's Rest Camber (each moves both axles alike, so it has no balance direction; drawn
+  negated so MORE camber is on the right, as Camber F), and the measured values
   that keep a slider, Front Weight Bias (and MEASURE's Front Bias): a fact about the car, read in
   the game's own % front, not a setting.
 
@@ -207,6 +207,7 @@ band inside its slider's range.
 | `diffEntry` | ENTRY | −15..0 | −5..5 | −5..10 | 10..25 | 5..20 | −5..10 | — |
 | `diffFrontExit` | EXIT — FRONT AXLE (AWD) | −10..0 | −5..5 | −5..5 | 0..15 | −5..10 | −10..0 | — |
 | `camberTarget` | Camber Target, ALIGNMENT (°, stored sign) | −1.3..−0.7 | −1.8..−1.2 | −2.3..−1.7 | −2.8..−2.2 | −1.1..−0.5 | −0.6..0 | −0.5..0 |
+| `restCamber` | Rest Camber, ALIGNMENT TERRAIN (°, stored sign) | −0.8..−0.2 | −1.1..−0.5 | −1.3..−0.7 | −1.8..−1.2 | −1.2..−0.3 | −0.8..0 | −0.3..0.3 |
 | `diffExitTarget` | Exit vs MID, SOLVE EXIT (%) | −2..0 | −1..1 | −1..1 | 2..6 | 0..3 | −2..1 | — |
 
 
@@ -291,6 +292,7 @@ band inside its slider's range.
 | Split Mode (AWD AUTO, under CENTRE; not on a Sport diff) | SET / SOLVE EXIT, default SET | `dr.diffSplitMode`. SET takes POWER SPLIT. SOLVE EXIT replaces it with Exit vs MID and solves the split from the tune (`exitSplitOf`); switching in seeds the target with the EXIT the current split gives, switching back keeps the solved split. Idle while the Balance Target is PHASE (a note says so, and POWER SPLIT applies). Applied only in PRO: below PRO, and in a code loaded there, the stored split applies | Indirect |
 | <!--@range dr.diffExitTarget-->Exit vs MID (SOLVE EXIT) | -5..10 %, step 0.1, default 0 | `dr.diffExitTarget`: EXIT minus MID in PRO's grip %. 0 is traction-neutral; a REC point marks where the recommended split puts it. The readout gives the split it takes, with LIMIT when the target needs more than 45–90% rear. TYPICAL bracket: `diffExitTarget` (see [Typical bands per build](#typical-bands-per-build)) | Right (LOOSE) = OVERSTEER on exit |
 | Camber Target (ALIGNMENT, INT+, AUTO and MANUAL) | slider −3.5..0.0° (`CAMBER_TARGET_MIN/MAX`); the box, a carried build nudge and a share code take any value, step 0.1, default the build's (`CAMBER_TARGET_BY_BUILD`: STREET −1.0, TRACK −1.5, RACE −2.0, DRIFT −2.5, RALLY −0.8, OFFROAD −0.3, DRAG −0.2) | `dr.alignCamberTarget`, null = the build's default. The dynamic camber AUTO's static camber aims for at the tune's roll (a FWD front aims 0.3° less), and what the balance bar and VISUALS grade AUTO or MANUAL camber against. Drawn negated, LESS ← → MORE; the build's default is a ref mark (click to return to it). A Build Type pick carries a set target's nudge. Beginner always aims at the build's default. TYPICAL bracket: `camberTarget` | None: it moves both axles alike (left alone by the direction rule) |
+| Rest Camber (ALIGNMENT, INT+, TERRAIN; in the Camber Target's place) | slider +0.5..−3.0°; the box, a carried build nudge and a share code take any value, step 0.1, default the build's (`TERRAIN_REST_BY_BUILD`: STREET −0.5, TRACK −0.8, RACE −1.0, DRIFT −1.5, RALLY −0.8, OFFROAD −0.3, DRAG 0.0) | `dr.alignRestTarget`, null = the build's default. TERRAIN's static camber at rest, front (a FWD front 0.3° less); the rear takes half (OFFROAD none, `TERRAIN_REAR_SHARE`). No roll term. Drawn negated, LESS ← → MORE; the build's default is a ref mark. A Build Type pick carries a set value's nudge. TYPICAL bracket: `restCamber` | None: it moves both axles alike (left alone by the direction rule) |
 | <!--@range dr.alignOfsCamberF-->Camber F (ALIGNMENT AUTO, INT+) | slider −2..2 °; typed, no limit / no limit, step 0.1, default 0 (AUTO) | Front camber offset from AUTO (`dr.alignOfsCamberF`). The box shows the resulting camber, held to the game's span (`alignSpan`: Forza's `ALIGN_GAME`, none in BeamNG), and typing there sets the offset, past the slider's ends if need be. Drawn mirrored (`flip`): left = LESS, right = MORE negative camber, since more front camber is more front grip | Not in the balance model (held; see [IDEAS.md](IDEAS.md)) |
 | <!--@range dr.alignOfsCamberR-->Camber R (ALIGNMENT AUTO, INT+) | slider −2..2 °; typed, no limit / no limit, step 0.1 | Rear camber offset. Not mirrored: left = MORE negative camber, right = LESS, since more rear camber is more rear grip (the understeer side) | Not in the balance model |
 | <!--@range dr.alignOfsToeF-->Turn-in (ALIGNMENT AUTO, INT+) | slider −0.3..0.3 °; typed, no limit / no limit, step 0.1 | Front toe offset, stored in the model's sign (+ = toe-in). Drawn mirrored (`flip`): left = STABLE (toward toe-in), right = SHARP (toward toe-out), so the looser end is on the right as on every balance slider. The box and readout show the game's sign, so in Forza moving right raises the number (`alignInGame`) | Not in the balance model; front toe feeds the RESPONSE bar, where toe-out reads reactive |

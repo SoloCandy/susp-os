@@ -11,6 +11,16 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — a second AUTO alignment, TERRAIN (December 2026)
+
+A soft, heavy OFFROAD truck rolls 9–18° at 1 g, so AUTO's camber, aimed flat mid-corner, ran to
+−3…−5° and sat at Forza's −5.0 limit, where desert builders run about 0°. Rather than bend
+OFFROAD's AUTO (which still has to serve rock crawlers and loose-surface cornering), the ALIGNMENT
+mode control gained TERRAIN beside AUTO and MANUAL: camber from a Rest Camber with no roll term,
+0.1° toe-in both ends, caster from 6.5° (docs/ALIGNMENT.md "TERRAIN"). It travels in share codes
+(ids 129/130); an app from before it ignores both and prints its CORNER AUTO. Nothing changed for
+a tune that stays on AUTO: no golden row moved.
+
 ## Changed — RALLY and OFFROAD camber compensate a loose surface's roll (December 2026)
 
 AUTO's static camber is the target minus roll × camber gain, the roll being `tune.rollDeg`, solved

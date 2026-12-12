@@ -31,7 +31,10 @@ and before version 4 it would solve AUTO's bars on the old 7 %/° curve.
 
 Not every change bumps the version. Since December 2026 the car facts (ids 1–6, 34–39's tyre sizes
 aside, 58/59, 65/66, 68/69, 98–115), the alignment offsets (91–95), the Camber Target (127) and a
-physical MAN ARB (46/47) may carry values past the old limits. An older app reads such a code and
+physical MAN ARB (46/47) may carry values past the old limits.
+
+An app from before TERRAIN (ids 129/130) ignores both ids: a TERRAIN code opened in an older cached
+page lands on that page's CORNER AUTO plus the code's offsets, with no warning. An older app reads such a code and
 clamps them to its old range without a word: a 60,000 lb weight lands on 18,000 lb.
 
 - **v1 → v2 (ride height can be not set).** `DEF_CH.rideHeightF/R` became `null`,
@@ -200,9 +203,11 @@ value needs no bump (see "Extending an enum").
 | 125 | fe | arbAutoOffset | raw number — ARB Stiffness AUTO's offset, % of the natural-roll target (−75…+50, step 1 from the slider). Up to 6 decimals when seeded by a mode switch or converted from an old AUTO code (v1–v3, see Version) |
 | 127 | dr | alignCamberTarget | raw number — ALIGNMENT's dynamic camber target, any value (the slider spans −3.5…0.0°), step 0.1; absent = the build's default (id 19), see note |
 | 128 | dr | diffCenterOfs | raw number — AUTO's AWD centre split as points rear of the recommended split (`recommendedCenterOf`), −45…45; always written; absent = a code from before it, whose id 28 is converted on the reader's chassis (see the `always` rule above). A DRIVETRAIN loaded alone onto another car keeps the sender's distance from REC |
+| 129 | dr | alignAuto | enum (`ALIGN_AUTO_ENC/DEC`: `corner` 0, `terrain` 1) — which AUTO alignment: CORNER (flat mid-corner) or TERRAIN (flat at rest, docs/ALIGNMENT.md); absent = `corner`; an unknown index reads `corner` (`sanitizeTune`) |
+| 130 | dr | alignRestTarget | raw number — TERRAIN's Rest Camber, any value, step 0.1; absent = the build's default (`TERRAIN_REST_BY_BUILD`, id 19) |
 | 126 | fe | arbWheelMan | raw number — ARB Stiffness 1-WHEEL %'s one-wheel coupling r, in % (0…50, step 0.5 from the slider): the cap rsAb ≤ 2r·rsSp on each axle. Up to 6 decimals when seeded by a mode switch. Absent from older codes, so it repairs to 10 |
 
-**Next available id: 129.**
+**Next available id: 131.**
 
 Ids 116–121 are MEASURE NAT BAL's optional **SPRING SPLITS**: up to two readings at bars 1/1
 with the springs split front/rear, each stored as its front Hz, rear Hz and the mech balance
@@ -438,7 +443,7 @@ choice, decided after the code is read.
 | `damp` (DAMPERS) | `fe` | dampingMode, dampCharMode, dampBalMode, dampingBias, bumpBalMode, bumpDampingBias, reboundZeta, bumpRatio, bumpZeta, landingPct, settleTarget, settleBias, settleMode |
 | `arb` (ARB) | `fe` | arbBias, arbMode, arbTargetRollMan, arbShareMan, arbBasicMan, arbAutoOffset, arbWheelMan, arbBalMode, arbBalTarget, arbBalTargetMode, arbBalDelta, arbBalAbs, phaseExitG, arbManF, arbManR, arbSplitOpposite, arbNeutralEqual, springShare, springShareAuto |
 | `dr` (DRIVETRAIN) | `dr` | buildType, diffType, diffManual, diffSplitMode, diffExitTarget, diffBiasEntry, diffBiasExit, diffFrontExitBias, diffAccel, diffDecel, diffFrontAccel, diffFrontDecel, diffRearAccel, diffRearDecel, diffCenter, diffCenterOfs, brakeStock, brakeBiasShift, brakeCentre, brakeDecel, brakeEntryTarget |
-| `align` (ALIGNMENT) | `dr` | alignOfsCamberF, alignOfsCamberR, alignOfsToeF, alignOfsToeR, alignOfsCaster, alignCamberTarget — applying it also sets the reader's `alignManual` to false |
+| `align` (ALIGNMENT) | `dr` | alignOfsCamberF, alignOfsCamberR, alignOfsToeF, alignOfsToeR, alignOfsCaster, alignCamberTarget, alignAuto, alignRestTarget — applying it also sets the reader's `alignManual` to false |
 | `tier` (TIER) | `meta` | tier — **`applies:false`**: listed so the reader sees what the code records, never merged |
 | `carries` (CARRIES) | `meta` | carries — **`applies:false`**: decides which of the parts above can be ticked at all (`partCarried` / `carriedSel`), never merged or shown as a row |
 
@@ -624,6 +629,7 @@ undocumented.
 | `DAMP_BAL_MODE_DEC` | 0 `standard` · 1 `sync` · 2 `neutral` · 3 `hybrid` (UI: four peer buttons — STANDARD, TIME SYNC (`sync`), HYBRID, EQUAL FORCE (`neutral`)) |
 | `LAYOUT_DEC` | 0 `FWD` · 1 `RWD` · 2 `AWD` |
 | `BUILD_DEC` | 0 `street` · 1 `track` · 2 `drift` · 3 `rally` · 4 `offroad` · 5 `drag` · 6 `race` |
+| `ALIGN_AUTO_DEC` | 0 `corner` · 1 `terrain` |
 | `TIER_DEC` | 0 `beginner` · 1 `intermediate` · 2 `pro` (UI labels: BEG / INT / PRO) |
 | `BUMP_BAL_MODE_DEC` | 0 `same` · 1 `standard` · 2 `sync` · 3 `neutral` · 4 `hybrid` · 5 `catch` (UI: SAME, STANDARD, TIME SYNC, HYBRID, EQUAL FORCE, EQUAL CATCH — the last offered only under BUMP MODE LANDING, and read as `same` under any other) |
 | `BRAKE_CENTRE_DEC` | 0 `rec` · 1 `grip` · 2 `entry` (UI labels: REC / GRIP / ENTRY) |

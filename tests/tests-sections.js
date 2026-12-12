@@ -553,6 +553,11 @@ t('holdWarnings names a held, kept control whose mode the commit changed', () =>
   eq(holdWarnings(['dampers.bias'], 'pro', kept, new Map()), [], 'mode unchanged');
   eq(holdWarnings(['align.ofsToeF'], 'pro', new Set(['dr.alignOfsToeF']), new Map([['dr.alignManual', [false, true]]]))[0],
      { id: 'align.ofsToeF', dep: 'align.mode', from: 'AUTO', to: 'MANUAL' }, 'an on/off mode in words');
+  // ALIGNMENT's mode is two fields: alignManual, and alignAuto (CORNER or TERRAIN) under it.
+  eq(holdWarnings(['align.ofsToeF'], 'pro', new Set(['dr.alignOfsToeF']), new Map([['dr.alignAuto', ['terrain', 'corner']]]))[0],
+     { id: 'align.ofsToeF', dep: 'align.mode', from: 'TERRAIN', to: 'AUTO' }, 'TERRAIN → AUTO, the second field');
+  eq(holdWarnings(['align.restTarget'], 'pro', new Set(['dr.alignRestTarget']), new Map([['dr.alignAuto', ['terrain', 'corner']]])).length, 1,
+     'a held Rest Camber warns when TERRAIN goes');
 });
 t('every HOLD_DEPS entry joins holdable controls to a mode with fields', () => {
   for (const [id, deps] of Object.entries(HOLD_DEPS)) {

@@ -154,6 +154,8 @@ const SLIDERS = [
   // The two that draw several sliders from one element, checked against their tables below.
   // Moves both axles' camber alike, so it has no balance direction; drawn negated so MORE is right.
   { name: 'Camber Target', anchor: 'label="Camber Target"', rule: 'outside', left: 'LESS', right: 'MORE', value: '-(t)', flip: false, min: '0', max: '3.5' },
+  // TERRAIN's Rest Camber, in the Camber Target's place: the same, both axles alike.
+  { name: 'Rest Camber (TERRAIN)', anchor: 'label="Rest Camber"', rule: 'outside', left: 'LESS', right: 'MORE', value: '-(rt)', flip: false, min: '-0.5', max: '3' },
   { name: 'ALIGNMENT intent rows', anchor: 'value={flip?-ofs:ofs}', rule: 'table', value: 'flip?-ofs:ofs' },
   { name: 'DNA axes', anchor: 'value={dnaDraft.axes[k]}', rule: 'table', value: 'dnaDraft.axes[k]', flip: false },
 ];
