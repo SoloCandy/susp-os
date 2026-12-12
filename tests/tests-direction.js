@@ -143,7 +143,7 @@ const SLIDERS = [
   { name: 'EXIT', anchor: "dnaDot('diffExit')", rule: 'balance', left: 'GRIP', right: 'LOOSE', value: "ch.layout==='FWD'?-(dr.diffBiasExit??0):(dr.diffBiasExit??0)", flip: false },
   { name: 'ENTRY', anchor: "dnaDot('diffEntry')", rule: 'balance', left: 'STABLE', right: 'LOOSE', value: '-(dr.diffBiasEntry??0)', flip: false },
   { name: 'Exit vs MID', anchor: 'label="Exit vs MID"', rule: 'balance', left: 'PUSH', right: 'LOOSE', value: 'dr.diffExitTarget??0', flip: false },
-  { name: 'Power Split', anchor: 'label="Power Split"', rule: 'balance', left: 'FRONT', right: 'REAR', value: '(dr.diffCenter??65)-50', flip: false },
+  { name: 'Power Split', anchor: 'label="Power Split"', rule: 'balance', left: 'FRONT', right: 'REAR', value: 'autoCenterOf(ch,dr)-50', flip: false },
   { name: 'Front Accel (MANUAL)', anchor: 'label="Front Accel"', rule: 'exception', flip: false, min: '0', max: '100' },
   { name: 'Front Decel (MANUAL)', anchor: 'label="Front Decel"', rule: 'exception', flip: false, min: '0', max: '100' },
   { name: 'Rear Accel (MANUAL)', anchor: 'label="Rear Accel"', rule: 'exception', flip: false, min: '0', max: '100' },

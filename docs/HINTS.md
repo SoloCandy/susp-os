@@ -2883,7 +2883,7 @@ Under SOLVE EXIT while the Balance Target is PHASE, a note under the buttons:
 REC mark's split and the build's reason (`CENTER_REASON`). It took over from the output's CENTRE
 SPLIT box, which said the same beside a → USE until it was removed:
 
-> Share of drive sent to the rear; toward REAR = more oversteer. REC {n}% rear for a {BUILD} build: {reason}. Click REC to set it.
+> Share of drive sent to the rear; toward REAR = more oversteer. REC {n}% rear for a {BUILD} build: {reason}. Click REC to set it. It follows your car: weight bias, CG height and wheelbase move REC, and the split keeps its distance from it.
 
 PRO adds the breakdown that box listed:
 

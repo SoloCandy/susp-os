@@ -266,7 +266,7 @@ console.log('\nMANUAL diff typical ranges');
     sliceFrom('const KG_TO_LB=', 'const arbRowMeta=') +
     sliceFrom('const DEF_CH=', 'const BRAKE_BIAS_SCALE=') +
     sliceFrom('// ── Section visibility', '// Every preset authors damping') +
-    'return {DEF_CH,DEF_DR,computeDiff,diffRangesOf,DIFF_TYPE_DEC,DIFF_TYPE_BY_BUILD,drBuildDefaultsOf,recommendedCenterOf};')();
+    'return {DEF_CH,DEF_DR,computeDiff,diffRangesOf,DIFF_TYPE_DEC,DIFF_TYPE_BY_BUILD,drBuildDefaultsOf,recommendedCenterOf,splitRecLabel};')();
   const fe = { gameMode: 'horizon' };
   const inR = (v, r) => r == null || (v >= r[0] && v <= r[1]);
   const misses = [];
@@ -301,14 +301,17 @@ console.log('\nMANUAL diff typical ranges');
     const r = D.diffRangesOf('drift', 'RWD', 'track');
     return r.accel[1] < 80 || `got ${JSON.stringify(r.accel)}`;
   });
-  check("DRIVETRAIN's RESET puts back the build's diff type and REC split", () => {
+  check("DRIVETRAIN's RESET puts back the build's diff type; its split lands on REC (nudge 0)", () => {
     const ch = { ...D.DEF_CH, layout: 'AWD' };
     const bad = BUILDS.filter(b => {
       const x = D.drBuildDefaultsOf(ch, b);
-      return x.diffType !== D.DIFF_TYPE_BY_BUILD[b] || x.diffCenter !== D.recommendedCenterOf(ch, b).center;
+      return JSON.stringify(Object.keys(x)) !== '["diffType"]' || x.diffType !== D.DIFF_TYPE_BY_BUILD[b];
     });
-    return bad.length === 0 || `wrong for ${bad.join(', ')}`;
+    return (bad.length === 0 && D.DEF_DR.diffCenterOfs === 0) || `wrong for ${bad.join(', ')}; DEF nudge ${D.DEF_DR.diffCenterOfs}`;
   });
+  check('splitRecLabel names the distance from REC', () =>
+    [D.splitRecLabel(0), D.splitRecLabel(3), D.splitRecLabel(-4)].join('|') === 'REC|REC +3|REC −4'
+    || [D.splitRecLabel(0), D.splitRecLabel(3), D.splitRecLabel(-4)].join('|'));
 }
 
 // ── report ──────────────────────────────────────────────────────────────────

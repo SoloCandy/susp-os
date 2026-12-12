@@ -657,7 +657,7 @@ Absent note (shown while its controls are not on screen):
 
 #### 12. AWD Centre Diff
 
-> AWD adds POWER SPLIT under CENTRE (not with a Sport diff): more rear means more oversteer. Its REC mark is the split recommended for your build, and clicking REC sets it; changing Build Type moves the split with the recommendation, keeping any nudge. AWD also gets a FRONT AXLE EXIT slider; toward PUSH adds exit understeer.
+> AWD adds POWER SPLIT under CENTRE (not with a Sport diff): more rear means more oversteer. Its REC mark is the split recommended for your build, and clicking REC sets it; the split follows your car and build, keeping any nudge. AWD also gets a FRONT AXLE EXIT slider; toward PUSH adds exit understeer.
 
 Absent note (shown while its controls are not on screen):
 

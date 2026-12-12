@@ -164,8 +164,7 @@ shows), `phaseMidOf`, `gripMarginSplitOf` (the split at a given grip margin), `p
 (PHASE's split, a short fixed point with a one-entry memo) and `phaseNeutralOf`, which carries it
 into display space through `splitDisplayOf` exactly as `gripNeutralOf` does. `awdCenterOf` is
 the AWD centre split `computeDiff` applies, shared so App's PHASE inputs can read it before the
-diff exists; on a Sport diff it is `SPORT_AWD_CENTER`, a stand-in, whatever split is stored. `recommendedCenterOf` is the recommended split and its parts, pure so App's
-`setBuildType` can carry the split from one build's recommendation to the next. `diffTypeOf` is
+diff exists (`awdCenterOf(ch, dr, gm)`); on a Sport diff it is `SPORT_AWD_CENTER`, a stand-in, whatever split is stored. `recommendedCenterOf` is the recommended split and its parts. AUTO stores its split as a nudge from it (`dr.diffCenterOfs`): `autoCenterOf` applies REC plus the nudge, `centerOfsFor` turns a rear % into a nudge, `drCenterOfsOn` converts a record from before the field. **`diffCenterOfs` null stays on purpose**: it marks such a record (a build-only garage entry, an old code before `mergeTune`), and AUTO then applies its absolute `diffCenter`, so a path that misses a conversion can never move a split. `splitRecLabel` names the distance for POWER SPLIT's readout and the output's tag. `diffTypeOf` is
 the diff type the game applies (`DIFF_TYPES_BY_GAME`); `computeDiff`, `diffView`, the DRIVETRAIN
 controls, the garage chips, `measureDNA` and the hide-item gates read it, never `dr.diffType`
 directly, so a Motorsport or BeamNG tune never acts on a stored Horizon type. App builds `phaseIn` ahead of the solve from nothing the tune decides, and passes it
