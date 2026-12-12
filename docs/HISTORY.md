@@ -11,20 +11,25 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
-## Changed — LANDING's bump solve goes under 10%
+## Changed — the damper ζ floor is 1%, not 10%
 
-BUMP MODE → LANDING solved bump ζ in 10..115% and split it through `floorDampPair`'s 10% floor, so a
-small drop on a stiff car pinned at FLOOR: 10% bump, catching more than the drop asked for. That floor
-did nothing a game needed. In Horizon and Motorsport `computeTune`'s `dampScale` already lifts a bump
-pair under 1 click, both axles by one factor, so the split survives at the game's real minimum; BeamNG's
-N·s/m dampers have no minimum. The solve now runs 1..115% (`LANDING_ZETA_MIN`), and LANDING's bump pair
-floors there (`bumpZetaFloor`, a `floor` argument on `floorDampPair` and `splitDampZetas`). 1%, not 0, so
-`dampScale` always has a ratio to keep. Rebound, BUMP RATIO and INDEPENDENT keep 10%.
+Every damping ratio stopped at 10%: the Rebound ζ and Bump ζ sliders, the SETTLE TIME back-solve,
+BUMP RATIO's bump, LANDING's solve (10..115%) and `floorDampPair`, which lifts a front/rear pair off the
+floor together. That floor did nothing a game needed. In Horizon and Motorsport `computeTune`'s
+`dampScale` already lifts a pair under 1 click, both axles by one factor, so the split survives at the
+game's real minimum; BeamNG's N·s/m dampers have no minimum. So a car that could run softer damping was
+held at 10% by the model rather than by its game: a small LANDING drop on a stiff car pinned at FLOOR,
+catching more than asked, and a long Settle Target on a stiff car could not be met.
 
-A share code or save on LANDING that solved to the old floor now prints a softer bump for the same
-drop: LANDING holds the drop, and the drop is now caught by less. In Horizon and Motorsport that is
-often no change at all, since such a bump usually sat at or near 1 click anyway. Leaving LANDING with
-a bump under 10% seeds 10% ([KNOWN_ISSUES.md](KNOWN_ISSUES.md), "a few mode switches still move the tune").
+There is now one floor, `DAMP_ZETA_FLOOR` = 1 (`LANDING_ZETA_MIN` is the same constant), for all of them,
+`sanitizeTune` included. 1%, not 0, so `dampScale` always has a ratio to keep. The Bump Ratio slider
+stays 10–100%: it is a share of rebound, not a ζ, and the ζ it gives is floored at 1% like the rest.
+RESPONSE's damping terms still start at 10% (KNOWN_ISSUES.md).
+
+A share code or save is unchanged unless it relied on the floor. One on LANDING whose solve sat at 10%,
+or on SETTLE TIME whose target asked for less than 10%, now prints softer damping for the same target.
+In Horizon and Motorsport that is often no change at all, since such damping usually sat at or near
+1 click anyway. A code with a ζ under 10% read by an app from before this change clamps it to 10%.
 
 ## Changed — a TYPICAL bracket moves the value inside it
 

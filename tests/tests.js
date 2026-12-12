@@ -1125,7 +1125,7 @@ console.log('\nmirror vs app (reads index.html)');
     'solveDampRaw,solveTune,resolveFeEffective,dampRate,settleTimeFromZeta,rateToZeta,settleZetas,' +
     'balancedZetas,forceZetas,impliedZeta,DAMP_BAL_MODE_DEC,migrateDampBalMode,' +
     'peakCompressionFactor,landingTravel,bottomGOf,hzOfBottomG,sagLinesOf,landingCatchDrop,landingBumpZeta,landingPeakOf,landingStrokeOf,landingWindowOf,landingTraceOf,computeOscillation,cycleResidual,landingRef,clampLandingPct,landingSeedPct,bumpAnchorOf,seedKeep,switchSeed,holdSeed,printSeeded,printedTuneKey,springUnit,holdHzMult,hzStopDir,settleRefHz,LANDING_PCT_MIN,LANDING_PCT_MAX,LANDING_ZETA_MIN,LANDING_ZETA_MAX,' +
-    'BUMP_STOP_ZONE,floorDampPair,splitDampZetas,catchZetas,casterSteerCamber,CASTER_REF_STEER,' +
+    'BUMP_STOP_ZONE,DAMP_ZETA_FLOOR,floorDampPair,splitDampZetas,catchZetas,casterSteerCamber,CASTER_REF_STEER,' +
     'recommendedCenterOf,exitSplitOf,phaseRsOf,phaseTermsAt,EXIT_G,massText,landingDropOf,landingAxesOf,landingTicksOf,mixHex,splitFR,hasRideHeights,travelModesOf,RH_LEGACY_F,RH_LEGACY_R,ownBumpBalMode,cgEstMmOf,damperMetrics};'
   )();
 
@@ -1983,24 +1983,37 @@ console.log('\nmirror vs app (reads index.html)');
         ['fReb', 'fBmp', 'rReb', 'rBmp'].every(n => (dyn.match(new RegExp(`\\b${n}\\s*=(?!=)`, 'g')) || []).length === 1 && new RegExp(`const ${n}=`).test(dyn)), true);
       assertEq('cycle residual: the readout is hidden in ROLL', /\{!roll&&\(\(\)=>\{[^]*?data-cycle-residual/.test(dyn), true);
     }
-    // The 10% floor keeps the front/rear ratio instead of flattening it.
+    // The 1% floor keeps the front/rear ratio instead of flattening it. One floor for every ζ setting.
     {
-      const p = A.floorDampPair({ zF: 20, zR: 5 });
-      assert('floor: softer axle lifts to 10%', p.zR, 10, 1e-12);
+      assertEq('floor: every damper ζ floors at 1%', A.DAMP_ZETA_FLOOR, 1);
+      assertEq('floor: LANDING uses the same floor', A.LANDING_ZETA_MIN, A.DAMP_ZETA_FLOOR);
+      const p = A.floorDampPair({ zF: 2, zR: 0.5 });
+      assert('floor: softer axle lifts to 1%', p.zR, 1, 1e-12);
       assert('floor: ratio kept', p.zF / p.zR, 4, 1e-12);
-      const c = A.floorDampPair({ zF: 300, zR: 5 });
+      const c = A.floorDampPair({ zF: 300, zR: 0.5 });
       assertEq('floor: 200% ceiling still clamps per axle', c.zF, 200);
-      const u = A.floorDampPair({ zF: 40, zR: 25 });
-      assertEq('floor: a pair above the floor is untouched', u.zF === 40 && u.zR === 25, true);
-      // STANDARD, FRONT ref, anchor 12, stored +50 (rear at half the front): would put rear at 6.
-      const sd = A.splitDampZetas('standard', 'front', 400, 1.5, 400, 1.6, 12, 50);
+      const u = A.floorDampPair({ zF: 6, zR: 3 });
+      assertEq('floor: a pair under the old 10% is untouched', u.zF === 6 && u.zR === 3, true);
+      // STANDARD, FRONT ref, anchor 1.2, stored +50 (rear at half the front): would put rear at 0.6.
+      const sd = A.splitDampZetas('standard', 'front', 400, 1.5, 400, 1.6, 1.2, 50);
       assert('floor: STANDARD split keeps its 2:1 at the floor', sd.zF / sd.zR, 2, 1e-12);
-      assert('floor: STANDARD split floors the rear at 10%', sd.zR, 10, 1e-12);
-      // LANDING's bump pair floors at LANDING_ZETA_MIN instead, with the same ratio rule.
-      const ld = A.splitDampZetas('standard', 'front', 400, 1.5, 400, 1.6, 6, 50, A.LANDING_ZETA_MIN);
-      assertEq('floor: LANDING split leaves a 6/3 pair alone', ld.zF === 6 && ld.zR === 3, true);
-      const lf = A.floorDampPair({ zF: 1, zR: 0.5 }, A.LANDING_ZETA_MIN);
-      assert('floor: LANDING pair under 1% lifts to 1%, ratio kept', lf.zF / lf.zR, 2, 1e-12);
+      assert('floor: STANDARD split floors the rear at 1%', sd.zR, 1, 1e-12);
+    }
+    // Every ζ setting reaches under 10%: Rebound ζ, INDEPENDENT Bump ζ, SETTLE TIME. BeamNG prints it;
+    // Forza lifts the pair to its 1-click minimum together.
+    {
+      const ch = { ...A.DEF_CH };
+      const run = (fe, g) => A.solveTune(ch, A.resolveFeEffective(ch, { ...A.DEF_FE, gameMode: g, rearHzMode: 'multiplier',
+        rearHzMult: 1.0, dampBalMode: 'standard', dampingBias: 0, ...fe }), g);
+      const r = run({ reboundZeta: 5, dampingMode: 'independent', bumpZeta: 3 }, 'beamng');
+      assert('floor: BeamNG rebound ζ 5% prints about 5%', r.tune.zetaF, 5, 0.5);
+      // BeamNG snaps dampers to 100 N/m/s, about 0.8% ζ on the default car's front corner.
+      assert('floor: BeamNG INDEPENDENT bump ζ 3% prints within a snap step of 3%', r.tune.bumpZetaF, 3, 1);
+      // SETTLE TIME: 1.5 s at a stiff 3 Hz back-solves 2.302/(1.5·2π·3) ≈ 8.1%, under the old floor.
+      const st = run({ rideStiffness: 3.0, dampCharMode: 'settle', settleTarget: 1.5 }, 'beamng');
+      assert('floor: SETTLE TIME back-solves under 10%', st.physics.baseZeta, 2.302 / (1.5 * 2 * Math.PI * 3) * 100, 0.2);
+      const f = run({ reboundZeta: 5, dampingMode: 'independent', bumpZeta: 3, dampingBias: 40 }, 'horizon');
+      assertEq('floor: Forza dampers stay on or above 1 click', [f.tune.rebF, f.tune.rebR, f.tune.bumpF, f.tune.bumpR].every(v => v >= 1), true);
     }
     // End to end: a small LANDING drop on a stiff car solves bump under 10% on both axles, and
     // Forza's 1-click floor (dampScale) then lifts the pair together, keeping the split.

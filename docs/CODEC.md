@@ -528,7 +528,7 @@ Both paths decode through `safeDecodeURI`, not bare `decodeURIComponent`: a link
   code's 64/84 are read through `CODEC_LEGACY_FE` and converted (see Version), and a
   v3 code ignores them. The conversion keeps every printed tune except EQUAL CATCH's
   non-reference axle, and, on a FRONT reference at a drop small enough that the rear
-  catches it at the 10% floor, the front too (the floor scales both drops;
+  catches it at the 1% ζ floor, the front too (the floor scales both drops;
   `tests-share.js` lists these). A converted drop past LANDING's 600% ceiling clamps
   there and its bump softens: tall ride heights with large old drops (KNOWN_ISSUES).
 

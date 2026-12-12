@@ -275,8 +275,8 @@ edge is the same value in the unit the output card uses.
 |---|---|---|---|
 | RIDE Hz | `HZ_MIN`–`HZ_MAX` | SOFT / ROAD / FIRM / RACE, from `HZ_BANDS` and `HZ_BAND_COLS` (`CAT_RAMP`, darkest grey to lightest), the same edges as the Ride Stiffness readout | `R/F ×ratio`, amber when `physics.rearHzClamped` |
 | ARB | 0 to the game's click ceiling (`lim.arb`) | 50%, 75% and 90% of the ceiling: grey, lighter grey, then amber for the last 10% | `of {ceiling}`, amber when either bar is past 88% |
-| REBOUND ζ | 10–200 %, the Rebound ζ slider's range | `ZETA_ZONES`, see below | none |
-| BUMP ζ | the same 10–200 %, shared with REBOUND ζ | `BUMP_ZETA_ZONES`, see below | `B/R f% · r%`, amber when bump crosses above rebound |
+| REBOUND ζ | 1–200 %, the Rebound ζ slider's range | `ZETA_ZONES`, see below | none |
+| BUMP ζ | the same 1–200 %, shared with REBOUND ζ | `BUMP_ZETA_ZONES`, see below | `B/R f% · r%`, amber when bump crosses above rebound |
 
 **RIDE Hz.** `tune.fHz` / `tune.rHz`. The rear dot goes amber with the summary when
 `physics.rearHzClamped` is set — which flags the *derived* axle, so under a REAR ride
@@ -292,7 +292,7 @@ the track can never contradict the number you type into the game.
 **REBOUND ζ and BUMP ζ.** `tune.zetaF`/`zetaR` (rebound) and `tune.bumpZetaF`/`bumpZetaR`
 (bump): the ζ the printed clicks give, the same figures DYNAMICS and the DAMPERS table read
 (`dampZetasOf`). They fall back to `physics.*` only if the tune lacks them. On two tracks that are
-one hideable part (`visuals.q.ride.damp`). Both run 10–200%, so a bump dot sits
+one hideable part (`visuals.q.ride.damp`). Both run 1–200%, so a bump dot sits
 straight below where the same value would sit on REBOUND ζ. The BUMP ζ track also rings each
 axle's rebound (a ghost ring in that row's colour), so bump below rebound still reads across, as
 it did when one track held both dots. When bump exceeds rebound by more than half a point (the
@@ -308,7 +308,7 @@ REBOUND ζ's zones are `ZETA_ZONES`, the same table the Rebound ζ slider draws 
 
 | Zone | Range | Label | Colour |
 |---|---|---|---|
-| under-damped, bouncy | 10–40 | BOUNCY | `CAT_RAMP[0]` |
+| under-damped, bouncy | 1–40 | BOUNCY | `CAT_RAMP[0]` |
 | below Butterworth | 40–70 | SOFT | `CAT_RAMP[1]` |
 | at or past Butterworth | 70–100 | FIRM | `CAT_RAMP[2]` |
 | past critical, sluggish | 100–200 | OVERDAMPED | `CAT_RAMP[3]` |
@@ -338,7 +338,7 @@ These zones are rebound's, and they call the usual bump range BOUNCY. Bump has i
 
 | Zone | Range | Label | Colour |
 |---|---|---|---|
-| compression nearly free, bump stops take the big hits | 10–20 | COMFORT | `CAT_RAMP[0]` |
+| compression nearly free, bump stops take the big hits | 1–20 | COMFORT | `CAT_RAMP[0]` |
 | the common road compromise | 20–30 | ROAD | `CAT_RAMP[1]` |
 | firmer platform, still absorbing | 30–40 | SPORT | `CAT_RAMP[2]` |
 | starts pushing the body instead of using travel | 40–200 | FIRM | `CAT_RAMP[3]` |
@@ -346,7 +346,7 @@ These zones are rebound's, and they call the usual bump range BOUNCY. Bump has i
 The Bump ζ slider carries no Butterworth point: that is a whole-system figure, and on a bump
 slider it read as a bump target. The text beside Bump ζ and Bump Ratio names the bump band
 (`bumpZetaBand`). FIRM runs to 200 so the table spans the BUMP ζ track; the slider clips it to
-its own 10–115, as `SliderTrack` does any table. `tests-docs.js` checks the table is contiguous,
+its own 1–115, as `SliderTrack` does any table. `tests-docs.js` checks the table is contiguous,
 covers the slider, spans the track, that the track shares REBOUND ζ's axis, and that the table is
 stated here.
 
