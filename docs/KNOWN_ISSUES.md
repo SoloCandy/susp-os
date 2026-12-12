@@ -1254,8 +1254,8 @@ What is not:
   exists only because of the 0.52.
 - **Wording that rests on it.** The DIFF TYPE hint ("the same lock % locks harder on RACE or DRIFT
   than on RALLY or OFFROAD"), the `diff-type` glossary entry, the Diff Type tutorial step, the
-  higher MANUAL typical ranges for Rally and Offroad, and the DIFFERENTIAL card's RECOMMENDED
-  reasons ("sharpest, most predictable lock", "softer lock curve", "most compliant", "most
+  higher MANUAL typical ranges for Rally and Offroad, and DIFF TYPE's ◆ reasons in COMPARE
+  (`DIFF_REC_REASON`: "sharpest, most predictable lock", "softer lock curve", "most compliant", "most
   aggressive engagement"). Forza exposes one lock % per slider, and no source found describes an
   engagement curve that differs by type. [HINTS.md](HINTS.md) quotes the hint as the app shows it.
 

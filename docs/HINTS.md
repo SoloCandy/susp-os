@@ -1709,7 +1709,7 @@ DRIFT:
 
 COMPARE ▸ opens, under WHAT THIS DECIDES:
 
-> Which differential the car has fitted, in Forza Horizon. Each type has its own lock curve, so the same lock % does more or less, and SPORT has no decel lock or centre split at all. The RECOMMENDED box names the type for your build.
+> Which differential the car has fitted, in Forza Horizon. Each type has its own lock curve, so the same lock % does more or less, and SPORT has no decel lock or centre split at all. ◆ marks the type for your build.
 
 Under PICK THIS FIRST:
 
@@ -2413,7 +2413,7 @@ REAR ▸:
 
 Typical use:
 
-> AWD exit balance. The recommended split already leans rear for the build, and the CENTRE SPLIT box offers it.
+> AWD exit balance. The recommended split already leans rear for the build: the REC mark, which a click sets.
 
 When to stop:
 
@@ -2874,9 +2874,15 @@ Under SOLVE EXIT while the Balance Target is PHASE, a note under the buttons:
 
 > How much looser (right) or tighter (left) corner exit sits than mid-corner, in grip %. 0 is traction-neutral; REC is where the recommended split puts it. The split it takes shows on the right.
 
-**POWER SPLIT** (AWD):
+**POWER SPLIT** (AWD), and MANUAL's Centre Split below: one hint, `powerSplitHint`, naming the
+REC mark's split and the build's reason (`CENTER_REASON`). It took over from the output's CENTRE
+SPLIT box, which said the same beside a → USE until it was removed:
 
-> Share of drive sent to the rear. Toward REAR = more oversteer tendency; 60–70% rear is typical for track.
+> Share of drive sent to the rear; toward REAR = more oversteer. REC {n}% rear for a {BUILD} build: {reason}. Click REC to set it.
+
+PRO adds the breakdown that box listed:
+
+> Traction-neutral {n}% · {BUILD} bias +{n}%.
 
 ### MANUAL fields (PRO)
 
@@ -2895,7 +2901,7 @@ AWD, **Front Accel / Front Decel / Rear Accel / Rear Decel / Centre Split:**
 
 > Rear lock off throttle. Lower = more entry rotation (and lift-off oversteer); higher = a more stable entry.
 
-> Share of drive sent to the rear. Higher = more oversteer; 60–70% is typical for track.
+Centre Split takes POWER SPLIT's hint, above.
 
 RWD / FWD, **Accel Lock** — RWD uses the AWD Rear Accel text above; FWD:
 
@@ -3472,14 +3478,10 @@ and alignment, a direction (`ENTRY → OS`). ANTI-ROLL BARS adds `front roll sti
 A figure this tier's AUTO leaves out is tagged `· off in AUTO · {TIER} shows it`, naming the first
 tier up whose AUTO shows it (`outFigAutoFrom`); a `def:false` figure reads `· off in AUTO`.
 
-**RECOMMENDED / CENTRE SPLIT** (INT+) — RECOMMENDED shows in Horizon only, the one game with a
-diff type to pick. While the diff type or centre split differs from the
-recommendation, a box with the recommended value, the reason and → USE; once it matches, one line after a green ✓.
-There is no CENTRE SPLIT box on a Sport diff, which has no centre lock:
-
-> {TYPE} is the recommended diff for a {BUILD} build.
-
-> CENTRE SPLIT {n}% rear is the recommended split for a {BUILD} build.
+**No RECOMMENDED boxes.** The DIFFERENTIAL card lists values only. The diff type for the build
+is DIFF TYPE's ◆ (Build-mode marks, above) and the recommended centre split is POWER SPLIT's REC
+mark, whose hint gives the build's reason. The RECOMMENDED diff-type box and the CENTRE SPLIT
+box, each with → USE, were removed; their hide ids are retired (`HIDE_RETIRED`).
 
 **Warning summary** — above the cards, whenever any card carries a warning: a count, then one
 line per warning naming its card, clicking through to it. Titles by warning: Roll target not
@@ -3531,8 +3533,7 @@ that reads soft; PRO adds the second sentence:
 
 > Starting point; fine-tune in 1% steps. Base Torque Split is the share of drive sent to the rear axle; more rear adds rotation on exit.
 
-Under it (INT+) sit the RECOMMENDED diff-type box (Horizon only) and the RECOMMENDED split box. On a Sport
-diff Base Torque Split reads N/A and the split box is left out, as on the Forza card.
+On a Sport diff Base Torque Split reads N/A. No RECOMMENDED box sits under it, as on the Forza card.
 
 **FRONT / REAR ALIGNMENT** — the Forza ALIGNMENT text above (as `{forza text}`), then:
 

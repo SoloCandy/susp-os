@@ -72,13 +72,19 @@ const cases = [
     name: 'beginner · horizon · no build ◆' },
   { tier: 'intermediate', game: 'horizon', viewport: DESKTOP, buildMode: 'quiet',
     name: 'intermediate · horizon · a fresh STREET install shows no nudge' },
+  { tier: 'intermediate', game: 'horizon', viewport: DESKTOP, ch: { layout: 'AWD' },
+    dr: { buildType: 'track', diffType: 'race', diffCenter: 50 }, diffOut: 'horizon',
+    name: 'intermediate · horizon · AWD: no RECOMMENDED boxes, REC sets the split' },
+  { tier: 'intermediate', game: 'beamng', viewport: DESKTOP, ch: { layout: 'AWD' },
+    dr: { buildType: 'track', diffType: 'race' }, diffOut: 'beamng',
+    name: 'intermediate · beamng · AWD centre card: Base Torque Split only' },
 ];
 
 class NeverRendered extends Error {
   constructor(shown) { super(`page never rendered #zone-output${shown ? `. Page shows: ${shown}` : ''}`); }
 }
 
-async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null }) {
+async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null, diffOut = null }) {
   const page = await browser.newPage({ viewport });
   const errors = [];
   page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
@@ -204,6 +210,37 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
           await page.evaluate(() => document.querySelector('button[data-opt="sync"][data-build-mode="RALLY"]').click());
           await page.waitForTimeout(500);
           if (await count('[data-build-nudge="dampers.balMode"]')) problems.push('the nudge stayed after TIME SYNC was picked');
+        }
+      }
+    }
+
+    // The DIFFERENTIAL output lists values only: the RECOMMENDED boxes and their → USE are gone, and
+    // POWER SPLIT's REC mark is how the recommended split is set.
+    if (diffOut) {
+      const out = await page.$eval('#zone-output', e => e.innerText);
+      if (/RECOMMENDED|→ USE/.test(out)) problems.push('the output still shows a RECOMMENDED box or → USE');
+      if (diffOut === 'beamng') {
+        const centre = await page.evaluate(() => document.querySelector('[data-hid="out.card.center"]')?.innerText ?? null);
+        if (centre == null) problems.push('no CENTRE SPLIT card');
+        else if (!/Base Torque Split/.test(centre)) problems.push('CENTRE SPLIT card has no Base Torque Split');
+      }
+      if (diffOut === 'horizon') {
+        const sel = '[data-hid="drive.powerSplit"]';
+        const state = () => page.evaluate(q => ({
+          box: document.querySelector(`${q} input.num`)?.value ?? null,
+          words: document.querySelector(`${q} input[type=range]`)?.getAttribute('aria-valuetext') ?? '',
+        }), sel);
+        const before = await state();
+        const rec = await page.evaluate(q => [...document.querySelectorAll(`${q} .sli-ref`)].find(b => b.textContent.trim() === 'REC') ? true : false, sel);
+        if (before.box == null) problems.push('no POWER SPLIT box');
+        else if (!rec) problems.push('POWER SPLIT has no REC mark');
+        else if (/REC/.test(before.words)) problems.push(`the seeded split already sits on REC: ${before.words}`);
+        else {
+          await page.evaluate(q => [...document.querySelectorAll(`${q} .sli-ref`)].find(b => b.textContent.trim() === 'REC').click(), sel);
+          await page.waitForTimeout(150);
+          const after = await state();
+          if (!/REC/.test(after.words)) problems.push(`clicking REC did not set the split to it: ${after.words}`);
+          if (after.box === before.box) problems.push(`clicking REC left the box at ${before.box}`);
         }
       }
     }

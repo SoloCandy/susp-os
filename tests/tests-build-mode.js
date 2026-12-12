@@ -206,5 +206,23 @@ t('buildModePresetNote names what the build\'s preset loads, or nothing when it 
   eq(buildModePresetNote('drive.diffType', 'rally', DEF_CH), null);
 });
 
+console.log('\n── the RECOMMENDED boxes are gone ──');
+const APP = src.slice(src.indexOf('>', src.indexOf('<script id="app-source"')) + 1);
+t('no DiffTypeRec or CenterSplitRec, and the retired ids only in HIDE_RETIRED', () => {
+  ok(!/\bDiffTypeRec\b/.test(APP), 'DiffTypeRec is still in index.html');
+  ok(!/\bCenterSplitRec\b/.test(APP), 'CenterSplitRec is still in index.html');
+  const retired = slice('const HIDE_RETIRED=', '\n');
+  for (const id of ['out.diff.rec', 'out.diff.recCenter']) {
+    const n = APP.split(`'${id}'`).length - 1 + APP.split(`"${id}"`).length - 1;
+    eq(n, retired.split(`'${id}'`).length - 1, `${id} appears outside HIDE_RETIRED`);
+  }
+});
+t('POWER SPLIT\'s hint names the recommended split and the build\'s reason', () => {
+  const ps = slice('label="Power Split"', 'hintTerm="power-split"');
+  ok(/hint=\{powerSplitHint\}/.test(ps), 'POWER SPLIT does not use powerSplitHint');
+  const def = slice('const powerSplitHint=', '\n');
+  ok(def.includes('CENTER_REASON[') && def.includes('recommendedCenter') && def.includes('Click REC'), `powerSplitHint: ${def}`);
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

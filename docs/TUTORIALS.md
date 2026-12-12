@@ -419,8 +419,8 @@ Welcome card and live in the glossary.
 | 8 | Audit with LANDING | `damping` | `dampers.bumpMode` / `.landing` / `.table` | | The Catch row reads the drop your bump already absorbs; LANDING (which opens on that drop) works back from a target drop to the ζ it needs. ⚠ MAX or far above your bump points at the springs; returning to BUMP RATIO keeps the bump in force, so reset Drop first. Absent note until LANDING is picked (it needs both ride heights). No `bng`: nothing in it is Forza-only. |
 | 9 | Brakes | `brakes` | `brakes.stock` / `.bias` | | Brake Bias: a STABLE ↔ LOOSE shift from the recommendation; STOCK for a car without race brakes. |
 | 10 | Alignment | `alignment` | `align.mode` / `.ofsCamberF` / `.ofsCamberR` / `.ofsToeF` / `.ofsToeR` / `.ofsCaster` | | AUTO's five intent sliders and MANUAL; switching carries the numbers across. Absent note under MANUAL. `bng`: BeamNG's % sliders against its live readout. |
-| 11 | Differential | `drivetrain` | `drive.diffType` / `.exit` / `.entry` | | Horizon's diff types (Sport is accel-only), then EXIT (GRIP ↔ LOOSE) and ENTRY (STABLE ↔ LOOSE); right = more rotation; DIFF in the lanes follows. One step for every game: the type sentence names Horizon, so Motorsport and BeamNG need no skip. |
-| 12 | AWD Centre Diff | `drivetrain`, `output` | `drive.powerSplit` / `.frontExit`, `out.diff.recCenter`, `out.card.center` | open | POWER SPLIT, CENTRE SPLIT recommendation and → USE, FRONT AXLE EXIT. Skipped unless the layout is AWD; on a Sport diff the absent note says to pick another Diff Type. |
+| 11 | Differential | `drivetrain` | `drive.diffType` / `.exit` / `.entry` | | Horizon's diff types (Sport is accel-only) and the ◆ on the build's, then EXIT (GRIP ↔ LOOSE) and ENTRY (STABLE ↔ LOOSE); right = more rotation; DIFF in the lanes follows. One step for every game: the type sentence names Horizon, so Motorsport and BeamNG need no skip. |
+| 12 | AWD Centre Diff | `drivetrain`, `output` | `drive.powerSplit` / `.frontExit`, `out.card.center` | open | POWER SPLIT and its REC mark (a click sets it), FRONT AXLE EXIT. Skipped unless the layout is AWD; on a Sport diff the absent note says to pick another Diff Type. |
 | 13 | Reading the Figures | `output` | `out.card.springs` / `.dampers` / `.suspF` / `.suspR` | close | The smaller figures beside each value, which the solver worked out (AUTO leaves out what only repeats a setting); each card's header and balance line; FIGURES in the LAYOUT panel. `bng` drops the balance line, which BeamNG's cards don't have. |
 | 14 | VISUALS | `visuals` | `vis.guide` | | The VISUALS view (a tab on a phone): its question groups, each header stating its answer; its ? GUIDE (the [VISUALS guide](#visuals-guide)) explains each question and chart. |
 | 15 | Handling Balance Bar | `balance-bar` | `bar.head` / `.main` / `.legend` | close | The three-phase headline in words; the CAR tick, SPR, ARB and ALIGN, the MID tick; tap for the rows. |
@@ -653,15 +653,15 @@ Absent note (shown while its controls are not on screen):
 
 #### 11. Differential
 
-> On Horizon, DIFF TYPE picks the differential fitted to the car (Race, Sport, Rally, Offroad or Drift): each locks differently at the same %, and Sport has no decel control. EXIT sets on-throttle behaviour (GRIP ↔ LOOSE), ENTRY lift-off and trail-braking rotation (STABLE ↔ LOOSE). Right means more rotation on both, and the DIFF in the Handling Balance ENTRY and EXIT lanes follows.
+> On Horizon, DIFF TYPE picks the differential fitted to the car (Race, Sport, Rally, Offroad or Drift): each locks differently at the same %, and Sport has no decel control; ◆ marks the type that suits your build. EXIT sets on-throttle behaviour (GRIP ↔ LOOSE), ENTRY lift-off and trail-braking rotation (STABLE ↔ LOOSE). Right means more rotation on both, and the DIFF in the Handling Balance ENTRY and EXIT lanes follows.
 
 #### 12. AWD Centre Diff
 
-> AWD adds POWER SPLIT under CENTRE (not with a Sport diff): more rear means more oversteer. The DIFFERENTIAL card's CENTRE SPLIT box recommends a value and → USE applies it; changing Build Type moves the split with the recommendation, keeping any nudge. AWD also gets a FRONT AXLE EXIT slider; toward PUSH adds exit understeer.
+> AWD adds POWER SPLIT under CENTRE (not with a Sport diff): more rear means more oversteer. Its REC mark is the split recommended for your build, and clicking REC sets it; changing Build Type moves the split with the recommendation, keeping any nudge. AWD also gets a FRONT AXLE EXIT slider; toward PUSH adds exit understeer.
 
 Absent note (shown while its controls are not on screen):
 
-> A Sport diff has no center control: pick another Diff Type to see POWER SPLIT and → USE.
+> A Sport diff has no center control: pick another Diff Type to see POWER SPLIT and its REC mark.
 
 #### 13. Reading the Figures
 

@@ -11,6 +11,17 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Removed — the DIFFERENTIAL card's RECOMMENDED boxes
+
+INT and PRO's DIFFERENTIAL output carried a RECOMMENDED diff-type box (Horizon) and a CENTRE SPLIT
+box (AWD), each with → USE; BeamNG's CENTRE SPLIT card carried both. They were the one place the
+output offered to change an input, and with the ◆ on DIFF TYPE they said the same thing twice.
+Both are gone. DIFF TYPE's ◆ names the type, with `DIFF_REC_REASON` in its COMPARE WHY; POWER
+SPLIT's REC mark is the split, a click on REC sets it, and its hint (`powerSplitHint`) carries the
+build's reason, plus in PRO the breakdown the box listed. Their hide ids, `out.diff.rec` and
+`out.diff.recCenter`, are retired (`HIDE_RETIRED`): a layout that hid one drops it on repair.
+Nothing printed moves.
+
 ## Changed — mode selectors mark the option that suits the build (◆)
 
 MODE_GUIDE's `use:` text already said which builds each mode suits, but only inside COMPARE. INT
