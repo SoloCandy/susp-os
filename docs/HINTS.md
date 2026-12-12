@@ -2383,13 +2383,13 @@ When to stop:
 
 > if the car still swings on a lift at full STABLE, the problem is mid-corner balance or the brakes, not the diff: look at ARB Bias or Brake Bias.
 
-**Front Exit (AWD)** (`drive.frontExit`), ends PUSH / NEUTRAL:
+**Front Exit (AWD)** (`drive.frontExit`), ends PUSH / LOOSE:
 
 ◂ PUSH:
 
 > more front lock on power: the front pulls harder out of the corner, adding understeer on exit.
 
-NEUTRAL ▸:
+LOOSE ▸:
 
 > less front lock: the front lets the rear do the work, so exit is freer.
 
@@ -2842,7 +2842,7 @@ reads *CG Height is entered under ESTIMATES below ↓*.
 
 **FRONT AXLE → EXIT** (AWD, INT/PRO):
 
-> Front accel lock. Toward PUSH = more front pull and exit understeer; useful on AWD cars with strong rear rotation.
+> Front accel lock. Toward PUSH = more front pull and exit understeer; useful on AWD cars with strong rear rotation. Toward LOOSE = less front lock than AUTO, a freer exit.
 
 **EXIT** — FWD, RWD, then AWD (the rear axle's EXIT):
 
@@ -2850,7 +2850,7 @@ reads *CG Height is entered under ESTIMATES below ↓*.
 
 > Rear accel lock. Left (GRIP) = more stable, less wheelspin: less lock, cleaner exit traction. Right (LOOSE) = more lock, more power oversteer on exit.
 
-> Rear accel lock. Left (GRIP) = more stable, less wheelspin: less lock, more traction. Right (LOOSE) = more lock, more exit oversteer.
+> Rear accel lock, with the front lock easing as it rises (F.Accel, above). Left (GRIP) = more stable, less wheelspin: less lock, more traction. Right (LOOSE) = more lock, more exit oversteer.
 
 **MANUAL diff below PRO** — a note under the diff controls, in place of the AUTO sliders, when a
 share code or garage load brings a MANUAL diff in at BEG or INT. It reads "This tune's diff locks
@@ -3726,7 +3726,7 @@ DIFF EXIT, DIFF ENTRY, DIFF F, DIFF R (INT):
 
 > Move the FRONT AXLE EXIT toward PUSH — more front lock pulls the nose out of the corner.
 
-> Move the FRONT AXLE EXIT toward NEUTRAL to free the front on throttle.
+> Move the FRONT AXLE EXIT toward LOOSE to free the front on throttle.
 
 > Move the REAR AXLE EXIT toward GRIP, or ENTRY toward STABLE.
 

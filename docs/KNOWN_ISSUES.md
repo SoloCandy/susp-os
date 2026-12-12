@@ -48,6 +48,18 @@ table. The factory presets are chosen inside these bands (`tests-presets.js`), s
 here moves a preset too when it is corrected. The 70% Rebound ζ default sits above STREET's 30–60%;
 that is left alone.
 
+## Open — the MANUAL diff's FWD ranges are worked out, and two AWD edges miss by a point
+
+FWD's MANUAL typical ranges (`DIFF_TYPE_RANGES`' `fwdAccel` / `fwdDecel`: Race 10–30% accel,
+0–10% decel, the other types divided by their scale) come from AUTO's own FWD table, not from
+published FWD tunes: an estimate to check in game. The type bands are the type's, not the build's,
+so OFFROAD's and DRAG's AUTO locks sit outside them by design. Two AWD edges miss by a point or so
+and are left alone: an AWD rear on a Rally diff starts AUTO at 10% decel against Rally's 11% floor
+(AWD's rear decel base is lower than RWD's, and the band is RWD's), and on Offroad AUTO's rear
+accel can reach 92% against the band's 90% cap (see "AUTO diff locks saturate at 100% on an
+Offroad diff" below). `tests-typical.js` holds every FWD build and type, and the STREET, TRACK,
+RACE and DRIFT builds on their ◆ type and Race, inside the bands.
+
 ## Open — some build-mode marks are estimates, and presets don't load them
 
 The ◆ on a mode selector (`BUILD_MODE`, see [HINTS.md](HINTS.md#build-mode-marks-int--pro)) is

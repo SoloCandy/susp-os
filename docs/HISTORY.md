@@ -11,6 +11,32 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Fixed — DRIVETRAIN review: FWD typical ranges, RESET, Front Exit's end, SOLVE EXIT's seed, the split floor
+
+A review of the DRIVETRAIN inputs found:
+
+- **FWD MANUAL locks read below TYPICAL.** `DIFF_TYPE_RANGES` was keyed by diff type alone, with a
+  driven rear's numbers, while AUTO's FWD table tops out at 35 effective accel and 15 decel. So
+  switching AUTO → MANUAL on any FWD build and type copied in locks below the band (TRACK on Race:
+  Accel 20% under 25–60, Decel 4% under 8–25). FWD now has its own ranges, and `diffRangesOf`
+  picks them by layout. The Drift type's near-full-lock band moved to the DRIFT build
+  (`DRIFT_BUILD_RANGES`), where AUTO's `DRIFT_LOCK` puts it on every type; a Drift diff on another
+  build is banded like Race, scaled.
+- **DRIVETRAIN's RESET changed the diff type.** It wrote `DEF_DR`'s SPORT and 65% whatever the
+  build, so a TRACK build reset to a SPORT diff the ◆ immediately disowned (losing ENTRY and the
+  centre split), and an AWD split off REC. RESET now lays `drBuildDefaultsOf` over
+  `sectionDefaults`: the build's diff type and REC split.
+- **AWD Front Exit's right end read NEUTRAL** though right of AUTO takes the front below the
+  build's starting lock. It reads LOOSE, as Exit vs MID's does; the correction tip followed.
+- **AWD's rear EXIT moves the front lock too** (−0.10 effective per step), which its hint did not
+  say. It does now.
+- **SOLVE EXIT's seed read EXIT at PHASE's load.** Switching to SOLVE EXIT while PHASE was solving
+  seeded the target from `phase.exit`, read at PHASE's own EXIT Load, while `exitSplitOf` solves
+  at `EXIT_G`; the split moved when PHASE was turned off. The seed is read at `EXIT_G` now.
+- **POWER SPLIT ran to 20% rear** while `computeDiff` applies 45–90, so its 20–44 stretch did
+  nothing but show → 45%. The slider and box start at `AWD_CENTER_MIN`; the → readout stays for a
+  split typed lower in MANUAL.
+
 ## Removed — the DIFFERENTIAL card's RECOMMENDED boxes
 
 INT and PRO's DIFFERENTIAL output carried a RECOMMENDED diff-type box (Horizon) and a CENTRE SPLIT

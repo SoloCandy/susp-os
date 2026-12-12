@@ -3595,12 +3595,30 @@ const recommendedCenterOf=(ch,build)=>{
 const DRIFT_LOCK={accel:100,decel:90}, DRIFT_LOCK_MAX=100;
 const AWD_LOCK_BASE={street:{fa:21,ra:38,rd:10},track:{fa:28,ra:48,rd:8},race:{fa:28,ra:48,rd:8},drift:{fa:17,ra:DRIFT_LOCK.accel,rd:DRIFT_LOCK.decel},
                      rally:{fa:17,ra:34,rd:5},offroad:{fa:14,ra:25,rd:3},drag:{fa:28,ra:70,rd:0}};
+// accel / decel are a driven rear axle's (RWD, and AWD's rear). fwdAccel / fwdDecel are FWD's own:
+// a front diff runs far less lock (AUTO's FWD table starts at 10–20 effective accel and 0–8 decel,
+// and caps them at 35 and 15), so the rear bands put every FWD AUTO value below TYPICAL. Race FWD
+// is 10–30 / 0–10, worked out from that table (an estimate, docs/KNOWN_ISSUES.md), and the other
+// types divide it by their scale like the rest. Drift's row is Race's divided by 1.10 too: the
+// near-full-lock drift tune belongs to the DRIFT build, not the type (DRIFT_BUILD_RANGES).
 const DIFF_TYPE_RANGES={
-  race:   {accel:[25,60],frontAccel:[18,32],rearAccel:[25,60],decel:[8,25]},
-  sport:  {accel:[28,68],frontAccel:[20,36],rearAccel:[28,68],decel:null},
-  rally:  {accel:[33,79],frontAccel:[24,42],rearAccel:[33,79],decel:[11,33]},
-  offroad:{accel:[48,90],frontAccel:[35,62],rearAccel:[48,90],decel:[15,48]},
-  drift:  {accel:[80,100],frontAccel:[16,29],rearAccel:[80,100],decel:[60,100]},
+  race:   {accel:[25,60],frontAccel:[18,32],rearAccel:[25,60],decel:[8,25], fwdAccel:[10,30],fwdDecel:[0,10]},
+  sport:  {accel:[28,68],frontAccel:[20,36],rearAccel:[28,68],decel:null,   fwdAccel:[11,34],fwdDecel:null},
+  rally:  {accel:[33,79],frontAccel:[24,42],rearAccel:[33,79],decel:[11,33],fwdAccel:[13,39],fwdDecel:[0,13]},
+  offroad:{accel:[48,90],frontAccel:[35,62],rearAccel:[48,90],decel:[15,48],fwdAccel:[19,58],fwdDecel:[0,19]},
+  drift:  {accel:[23,55],frontAccel:[16,29],rearAccel:[23,55],decel:[7,23], fwdAccel:[9,27], fwdDecel:[0,9]},
+};
+// A DRIFT build's driven rear (RWD, AWD's rear): near full lock on power and off it, as published
+// drift tunes run, on whatever diff is fitted (AUTO's DRIFT_LOCK saturates every type there). FWD
+// keeps its own ranges: a front-drive car does not drift on the diff.
+const DRIFT_BUILD_RANGES={accel:[80,100],rearAccel:[80,100],decel:[60,100]};
+// The MANUAL fields' typical ranges for the fitted type, layout and build, as {accel, decel,
+// frontAccel, rearAccel}: accel and decel are the driven axle's on FWD and RWD, the rear's on AWD.
+const diffRangesOf=(type,layout,build)=>{
+  const r=DIFF_TYPE_RANGES[type]??DIFF_TYPE_RANGES.race;
+  if(layout==='FWD')return{accel:r.fwdAccel,decel:r.fwdDecel,frontAccel:r.frontAccel,rearAccel:r.rearAccel};
+  const base={accel:r.accel,decel:r.decel,frontAccel:r.frontAccel,rearAccel:r.rearAccel};
+  return build==='drift'?{...base,...DRIFT_BUILD_RANGES,decel:r.decel&&DRIFT_BUILD_RANGES.decel}:base;
 };
 
 const computeDiff=(ch,fe,dr)=>{
@@ -3838,7 +3856,7 @@ const BUILD_TYPICAL={
   // The diff ENTRY slider as drawn (right = LOOSE).
   diffEntry:   {src:'C presets −10 / 0 / +5 / +18 / +15 / 0, DNA −5..+15',
                 street:[-15,0],track:[-5,5],race:[-5,10],drift:[10,25],rally:[5,20],offroad:[-5,10],drag:null},
-  // AWD's FRONT AXLE Exit as drawn (right = NEUTRAL).
+  // AWD's FRONT AXLE Exit as drawn (right = LOOSE).
   diffFrontExit:{src:'E',
                 street:[-10,0],track:[-5,5],race:[-5,5],drift:[0,15],rally:[-5,10],offroad:[-10,0],drag:null},
   // ALIGNMENT's Camber Target (degrees, stored sign; the slider draws it negated, MORE on the right).
@@ -5097,9 +5115,10 @@ const DEF_FE={rideStiffness:1.75,arbBias:0,dampingBias:0,dampBalMode:'standard',
 // buildType:'street' pairs with diffType:'sport' — recommendedDiffType maps
 // street→sport, track→race (index.html, search recommendedDiffType), so these two
 // must move together or a fresh INT/PRO install shows a spurious RECOMMENDED
-// mismatch banner on the DIFFERENTIAL card. diffCenter:65 already equals
-// AWD_CENTER_BASE.street, so no change needed there for the (AWD-only) center
-// split recommendation to stay matched.
+// mismatch banner on the DIFFERENTIAL card. diffCenter:65 is not the STREET REC any
+// more (recommendedCenterOf: 64 on DEF_CH, and it follows the chassis); it stays 65
+// because SPORT_AWD_CENTER, awdCenterOf's fallback and older stored tunes read it.
+// DRIVETRAIN's RESET lands on the build's REC instead (drBuildDefaultsOf).
 const DEF_DR={buildType:'street',diffType:'sport',
               diffManual:false,
               // POWER SPLIT's mode (PRO, AWD AUTO): 'set' = the slider, 'exit' = SOLVE EXIT, the split
@@ -6455,6 +6474,13 @@ const MODE_GUIDE={
 // DIFF TYPE's row is the diff recommendation itself: DIFF_TYPE_BY_BUILD is the build → diff type
 // table recommendedDiffType reads, and DIFF_REC_REASON the reason it gives.
 const DIFF_TYPE_BY_BUILD={street:'sport',track:'race',race:'race',drift:'drift',rally:'rally',offroad:'offroad',drag:'race'};
+// DRIVETRAIN's RESET: the two fields whose right default depends on the build, laid over
+// sectionDefaults('drivetrain'). DEF_DR's SPORT and 65% are STREET's on the default chassis, so on
+// any other build a RESET once landed on a diff the ◆ immediately disowned, and an AWD split off
+// REC. The build's own diff type and recommended split are what "default" means there, as an
+// unset camber target is the build's (camberTargetOf). ⟲ RESET of the whole tune keeps DEF_DR.
+const drBuildDefaultsOf=(ch,build)=>({diffType:DIFF_TYPE_BY_BUILD[build??'street']??'race',
+  diffCenter:recommendedCenterOf(ch,build).center});
 const DIFF_REC_REASON={
   race:'sharpest, most predictable lock — best for grip driving',
   sport:'accel-only lock — clean exit traction without decel snap',
@@ -6653,7 +6679,7 @@ const SLIDER_GUIDE={
     use:'how the car rotates on a lift or under trail braking. A SPORT diff has no decel lock, so the slider is hidden there.',
     past:'if the car still swings on a lift at full STABLE, the problem is mid-corner balance or the brakes, not the diff: look at ARB Bias or Brake Bias.',
   },
-  'drive.frontExit':{ends:['PUSH','NEUTRAL'],
+  'drive.frontExit':{ends:['PUSH','LOOSE'],
     left:'more front lock on power: the front pulls harder out of the corner, adding understeer on exit.',
     right:'less front lock: the front lets the rear do the work, so exit is freer.',
     use:'AWD cars with strong rear rotation that want the front to help pull them straight.',
@@ -9697,7 +9723,7 @@ const HandlingVerdict=({total,bChassis,bSp,bAb,bDiffAccel,bDiffDecel,bDiffFront,
                       :'Move ARB Bias toward OVERSTEER (in MAN, raise ARB R relative to ARB F).'),
     'diff exit':  beg?begThr:(os?'Move EXIT toward GRIP — less lock on throttle calms exit rotation.':'Move EXIT toward LOOSE to add rotation under power.'),
     'diff entry': beg?begDiff:(os?'Move ENTRY toward STABLE — more decel lock resists lift-off rotation.':'Move ENTRY toward LOOSE to allow freer rotation on entry.'),
-    'diff front': beg?begThr:(os?'Move the FRONT AXLE EXIT toward PUSH — more front lock pulls the nose out of the corner.':'Move the FRONT AXLE EXIT toward NEUTRAL to free the front on throttle.'),
+    'diff front': beg?begThr:(os?'Move the FRONT AXLE EXIT toward PUSH — more front lock pulls the nose out of the corner.':'Move the FRONT AXLE EXIT toward LOOSE to free the front on throttle.'),
     'diff rear':  beg?begThr:(os?'Move the REAR AXLE EXIT toward GRIP, or ENTRY toward STABLE.':'Move the REAR AXLE EXIT toward LOOSE to add rotation under power.'),
     brakes:    beg?((bBrakeEntry??0)>0?'The BRAKES card\'s brake bias sits below 50% front, which this bar reads as oversteer. It is computed for this car, not a setting to chase.'
                  :'The BRAKES card\'s brake bias sits above 50% front, which this bar reads as understeer. It is computed for this car, not a setting to chase.')
@@ -12620,11 +12646,11 @@ const GLOSSARY=[
   {group:'Differential',terms:[
     {id:'accel-lock',term:'Accel Lock',tier:'beginner',def:"How much the differential locks the driven wheels together under throttle. More lock puts more power down, but it also changes how the car rotates on exit. On a driven rear axle (RWD, AWD rear), more accel lock gives more power-on oversteer. On a driven front axle (FWD, AWD front), it resists rotation, giving more exit understeer and push.\n\nThe DIFFERENTIAL card's value is a starting point; fine-tune by feel in 1% steps. Its tag reads OFF at 0, LOW below 20%, MEDIUM below 45%, HIGH below 70% and MAX above that. The Handling Balance DIFF row counts rear accel lock toward oversteer and front toward understeer. Each is weighted by that axle's share of the weight and, on AWD, by the centre split.\n\n[INT] AUTO sets it from layout, diff type, the EXIT sliders and, on FWD and RWD, build type, within 10–65% on RWD, 5–35% on FWD, and 10–40% front and 20–70% rear on AWD.\n\n[PRO] MANUAL takes 0–100%, with the diff type's typical range under each field.",see:['decel-lock','exit-bias','diff-type','power-split']},
     {id:'decel-lock',term:'Decel Lock',tier:'beginner',def:"Locking under lift-off and braking. More decel lock resists rotation on corner entry, so the car is steadier on lift-off but understeers more on entry. Less lock lets the car rotate more freely into the corner and under trail-braking. On a rear-drive axle that includes more lift-off oversteer. On a front-drive axle, less means less entry understeer. On AWD the automatic front decel stays at 0, because any front decel strongly adds entry understeer.\n\nA SPORT diff has no decel lock, so its decel rows read N/A. The Handling Balance DIFF row counts decel lock on either axle toward understeer.\n\n[INT] AUTO sets it from the ENTRY slider plus a little with rear weight; on FWD and RWD also from build type and diff type. The limits are 0–30% on RWD, 0–15% on FWD and 0–20% on the AWD rear.\n\n[PRO] MANUAL takes 0–100%. Typical decel is 8–25% for Race, 11–33% for Rally, 15–48% for Offroad and 0–8% for Drift.",see:['accel-lock','entry-bias','diff-type']},
-    {id:'diff-type',term:'Diff Type',tier:'beginner',def:"The differential fitted to the car: Race, Sport, Rally, Offroad or Drift, named in the DIFFERENTIAL card's header. Each has its own lock curve, so the same lock % gives a different effective lock. Race is aggressive, and Drift is more so, for maximum rotation. Rally and Offroad are gentler, suited to low-traction surfaces. Sport is accel-only, with no decel lock and no centre split, so those rows read N/A.\n\nThe automatic lock values are scaled per type: Race 1.00, Sport 0.88, Rally 0.76, Offroad 0.52 and Drift 1.10.\n\n[INT] Choose it under DIFF TYPE in DRIVETRAIN; the default is SPORT. A ◆ marks the type that suits your Build Type; picking it is up to you. For a car that oversteers, move ENTRY toward STABLE rather than changing the type.\n\nThe five types are Forza Horizon's. Forza Motorsport has one adjustable race diff, and BeamNG's diffs are a different set, so in both the picker and its ◆ are gone and the locks are worked out for one plain diff at Race's scale. Your Horizon pick is kept for when you switch back.\n\n[PRO] MANUAL's typical ranges run higher for Rally and Offroad, because their gentler curves need more % for the same lock. Drift's sit near full lock, accel and decel both, as drift tunes run; a DRIFT build's automatic locks aim there too.",see:['accel-lock','decel-lock','diff-mode','build-type']},
+    {id:'diff-type',term:'Diff Type',tier:'beginner',def:"The differential fitted to the car: Race, Sport, Rally, Offroad or Drift, named in the DIFFERENTIAL card's header. Each has its own lock curve, so the same lock % gives a different effective lock. Race is aggressive, and Drift is more so, for maximum rotation. Rally and Offroad are gentler, suited to low-traction surfaces. Sport is accel-only, with no decel lock and no centre split, so those rows read N/A.\n\nThe automatic lock values are scaled per type: Race 1.00, Sport 0.88, Rally 0.76, Offroad 0.52 and Drift 1.10.\n\n[INT] Choose it under DIFF TYPE in DRIVETRAIN; the default is SPORT. A ◆ marks the type that suits your Build Type; picking it is up to you. For a car that oversteers, move ENTRY toward STABLE rather than changing the type.\n\nThe five types are Forza Horizon's. Forza Motorsport has one adjustable race diff, and BeamNG's diffs are a different set, so in both the picker and its ◆ are gone and the locks are worked out for one plain diff at Race's scale. Your Horizon pick is kept for when you switch back.\n\n[PRO] MANUAL's typical ranges run higher for Rally and Offroad, because their gentler curves need more % for the same lock. FWD's run lower than a driven rear's, since a front diff carries far less lock. On a DRIFT build the rear's sit near full lock, accel and decel both, on any type, as drift tunes run, and the automatic locks aim there too.",see:['accel-lock','decel-lock','diff-mode','build-type']},
     {id:'diff-mode',term:'Differential Mode (AUTO / MANUAL)',tier:'pro',short:'Diff mode',def:"Chooses whether the differential's locks are calculated or typed in. AUTO, the default, works out every lock value from layout, build type, weight bias, diff type and the EXIT, ENTRY and POWER SPLIT sliders. MANUAL hides those sliders and shows each lock % instead. FWD and RWD get Accel Lock and Decel Lock. AWD gets Front and Rear Accel and Decel, plus Centre Split. The diff type's typical range sits under each field.\n\nSwitching to MANUAL copies in the current AUTO values, so nothing jumps. Split Mode applies only in AUTO. Leaving PRO returns the diff to AUTO, because MANUAL's fields exist only in PRO. A share code or garage load can still bring MANUAL in below PRO; the locks it carries stay in use, and DRIVETRAIN lists them.",see:['accel-lock','decel-lock','split-mode','diff-type']},
     {id:'exit-bias',term:'EXIT (Diff Slider)',tier:'intermediate',short:'Diff EXIT',def:"The automatic differential's on-throttle intent, from GRIP (left) to LOOSE (right), −50 to +50, default 0. Right means more rotation on every layout, the same way as every balance slider in the app, but the lock moves differently. Left is more stable with less wheelspin. On RWD and AWD, LOOSE adds rear accel lock for more power oversteer, and GRIP removes it for cleaner exit traction. On FWD, GRIP adds front accel lock for exit traction at the cost of push. LOOSE removes it for a freer pivot and less understeer. On AWD, LOOSE also trims front accel lock.\n\nAWD adds a second EXIT under FRONT AXLE, from PUSH to NEUTRAL. Toward PUSH adds front accel lock, for more front pull and exit understeer. It suits AWD cars with strong rear rotation. Each slider shows the resulting lock %, and the Handling Balance DIFF row moves with it.",see:['accel-lock','entry-bias','power-split']},
     {id:'entry-bias',term:'ENTRY (Diff Slider)',tier:'intermediate',short:'Diff ENTRY',def:"The automatic differential's lift-off and trail-braking intent, from STABLE (left) to LOOSE (right), −50 to +50, default 0. Toward STABLE raises decel lock. On RWD and AWD that resists lift-off oversteer; on FWD it adds entry understeer. Toward LOOSE lowers it for freer rotation into the corner. It moves the rear decel lock on RWD and AWD and the front decel on FWD. AWD front decel stays at 0. It is hidden for a SPORT diff, which has no decel lock.",see:['decel-lock','exit-bias']},
-    {id:'power-split',term:'Centre Power Split',tier:'beginner',short:'Centre split',def:"On AWD, the share of drive torque sent to the rear axle, shown as Centre Split in % rear. More rear means more oversteer tendency. It also gives the rear diff's locks more weight in the Handling Balance DIFF row, and the front's less. A SPORT diff has no centre lock, so it reads N/A.\n\n[INT] CENTRE POWER SPLIT in DRIVETRAIN sets it: 20–90% rear, default 65%, with 60–70% typical for track. Changing Build Type moves it with the recommendation and keeps any nudge: 5% behind the old build's recommendation stays 5% behind the new one's (MANUAL's typed split is left alone). The calculation uses 45–90%, and the slider shows the value in use (→) when yours falls outside that. The slider's REC mark is the recommended split, and clicking REC sets it; its ⓘ gives the build's reason. The recommendation is the traction-neutral split, where each axle is driven in proportion to the load it carries pulling out of a corner (from weight bias, CG height and wheelbase), plus a rotation bias for the build: Street +13, Track +18, Drift +28, Rally +8, Offroad +3, Drag +23 points rearward. On the default chassis that is about 51% plus the bias.\n\n[PRO] The ⓘ adds that breakdown: the traction-neutral split and the build's bias. MANUAL takes 0–100%, with the same REC mark. Split Mode's SOLVE EXIT can pick the split instead, from where you want corner exit against mid-corner.",see:['layout','accel-lock','split-mode','cg-height']},
+    {id:'power-split',term:'Centre Power Split',tier:'beginner',short:'Centre split',def:"On AWD, the share of drive torque sent to the rear axle, shown as Centre Split in % rear. More rear means more oversteer tendency. It also gives the rear diff's locks more weight in the Handling Balance DIFF row, and the front's less. A SPORT diff has no centre lock, so it reads N/A.\n\n[INT] CENTRE POWER SPLIT in DRIVETRAIN sets it: 45–90% rear, default 65%, with 60–70% typical for track. Changing Build Type moves it with the recommendation and keeps any nudge: 5% behind the old build's recommendation stays 5% behind the new one's (MANUAL's typed split is left alone). The calculation uses 45–90% too; a split typed lower in MANUAL shows the value in use (→) back in AUTO. The slider's REC mark is the recommended split, and clicking REC sets it; its ⓘ gives the build's reason. The recommendation is the traction-neutral split, where each axle is driven in proportion to the load it carries pulling out of a corner (from weight bias, CG height and wheelbase), plus a rotation bias for the build: Street +13, Track +18, Drift +28, Rally +8, Offroad +3, Drag +23 points rearward. On the default chassis that is about 51% plus the bias.\n\n[PRO] The ⓘ adds that breakdown: the traction-neutral split and the build's bias. MANUAL takes 0–100%, with the same REC mark. Split Mode's SOLVE EXIT can pick the split instead, from where you want corner exit against mid-corner.",see:['layout','accel-lock','split-mode','cg-height']},
     {id:'split-mode',term:'Split Mode (SET / SOLVE EXIT)',tier:'pro',short:'Split mode',def:"How an AWD car's automatic centre split is chosen, under CENTRE in DRIVETRAIN. SET, the default, takes the POWER SPLIT slider. SOLVE EXIT picks the split for you from the springs and bars as they are, so corner exit sits where you put it against mid-corner: Exit vs MID, in grip % like the PRO Handling Balance, right for a looser exit. 0 is traction-neutral, each axle driven in proportion to its load. REC marks where the recommended split puts it. The split it takes shows beside the slider, with LIMIT when the target needs more than 45–90% rear allows.\n\nIt is idle while the Balance Target is PHASE, which balances exit with the springs and bars itself, and on a SPORT diff, which has no centre lock. Below PRO, and in MANUAL, the stored split applies. Switching to SOLVE EXIT starts from the exit the current split gives, and switching back keeps the solved split, so neither jumps.",see:['power-split','target-phase','phase-verdict']},
   ]},
   {group:'Handling Balance',terms:[
@@ -18606,7 +18632,7 @@ function App(){
           </>,
           drivetrain:<>
           <div id="zone-drivetrain" style={dim('drivetrain')}><Sec title="DRIVETRAIN" open={open.drivetrain} onToggle={tog('drivetrain')} {...secProps('drivetrain')}
-            onReset={()=>setDr(p=>({...p,...sectionDefaults('drivetrain')}))}>
+            onReset={()=>setDr(p=>({...p,...sectionDefaults('drivetrain'),...drBuildDefaultsOf(ch,p.buildType)}))}>
             {/* Horizon only: Motorsport and BeamNG have one plain diff (DIFF_TYPES_BY_GAME). */}
             {uiMode!=='beginner'&&diffTypePick&&<Hide id="drive.diffType"><div style={{marginTop:4,marginBottom:9}}>
               <span style={{fontSize:12,color:'#94a3b8',display:'flex',alignItems:'center',gap:4,marginBottom:3}}>Diff Type
@@ -18659,9 +18685,9 @@ function App(){
                     onChange={v=>pDr('diffFrontExitBias')(-v)}
                     min={-50} max={50}
                     leftLabel="PUSH"
-                    rightLabel="NEUTRAL"
+                    rightLabel="LOOSE"
                     refs={[{value:0,label:'AUTO'}]} typical={typicalBand('diffFrontExit')}
-                    hint="Front accel lock. Toward PUSH = more front pull and exit understeer; useful on AWD cars with strong rear rotation."
+                    hint="Front accel lock. Toward PUSH = more front pull and exit understeer; useful on AWD cars with strong rear rotation. Toward LOOSE = less front lock than AUTO, a freer exit."
                     readout={`F.Accel ${diff.frontAccel}%`} hintTerm="exit-bias"/></Hide>
                 </>}
                 <div style={groupHdr}>{ch.layout==='FWD'?'FRONT AXLE':'REAR AXLE'}</div>
@@ -18683,7 +18709,7 @@ function App(){
                     ?'Front accel lock. Left (GRIP) = more stable, less wheelspin: more lock for exit traction, but more push. Right (LOOSE) = less lock, less understeer.'
                     :ch.layout==='RWD'
                     ?'Rear accel lock. Left (GRIP) = more stable, less wheelspin: less lock, cleaner exit traction. Right (LOOSE) = more lock, more power oversteer on exit.'
-                    :'Rear accel lock. Left (GRIP) = more stable, less wheelspin: less lock, more traction. Right (LOOSE) = more lock, more exit oversteer.')
+                    :'Rear accel lock, with the front lock easing as it rises (F.Accel, above). Left (GRIP) = more stable, less wheelspin: less lock, more traction. Right (LOOSE) = more lock, more exit oversteer.')
 }
                   readout={diff.layout==='AWD'
                     ?`R.Accel ${diff.rearAccel}%`
@@ -18717,9 +18743,13 @@ function App(){
                         // Back to SET keeps the solved split, so nothing jumps.
                         onClick={()=>setDr(p=>({...p,diffSplitMode:'set',...(exitSplit?{diffCenter:exitSplit.center}:{})}))}>SET</button>
                       <button data-opt="solve" className={`tog${splitExit?' on':''}`} style={{minHeight:28,...(phaseSolving?{opacity:0.45}:{})}}
-                        // Seeded with the EXIT the current split gives, so switching moves nothing.
+                        // Seeded with the EXIT the current split gives, so switching moves nothing. Read
+                        // at EXIT_G, the load exitSplitOf solves at: phase.exit is read at PHASE's own
+                        // EXIT Load while PHASE solves, and seeding from that moved the split once
+                        // PHASE was turned off.
                         onClick={()=>setDr(p=>p.diffSplitMode==='exit'?p:({...p,diffSplitMode:'exit',
-                          diffExitTarget:Math.round(Math.max(DIFF_EXIT_TARGET_MIN,Math.min(DIFF_EXIT_TARGET_MAX,phase?.exit.drive??0))*10)/10}))}>SOLVE EXIT</button>
+                          diffExitTarget:Math.round(Math.max(DIFF_EXIT_TARGET_MIN,Math.min(DIFF_EXIT_TARGET_MAX,
+                            phaseTermsAt(ch,phaseRsOf(ch,tune),null,driveFrontOf(diff),EXIT_G).drive))*10)/10}))}>SOLVE EXIT</button>
                     </OptionSeg>
                     {splitExit&&phaseSolving&&<div style={{fontSize:10,color:T_MUTED,lineHeight:1.5,marginTop:4}}>
                       PHASE is balancing EXIT with the springs and bars, so SOLVE EXIT is idle and POWER SPLIT below sets the split.
@@ -18743,22 +18773,25 @@ function App(){
                     label="Power Split"
                     value={(dr.diffCenter??65)-50}
                     onChange={v=>pDr('diffCenter')(Math.round(v+50))}
-                    min={-30} max={AWD_CENTER_MAX-50}
+                    min={AWD_CENTER_MIN-50} max={AWD_CENTER_MAX-50}
                     leftLabel="FRONT"
                     rightLabel="REAR"
                     refs={[{value:0,label:'50/50'},{value:recommendedCenter-50,label:'REC'}]}
                     hint={powerSplitHint}
-                    // The slider is centred on 50 (−30..+40); the box takes the rear % itself, whole.
-                    box={{value:dr.diffCenter??65,min:20,max:AWD_CENTER_MAX,dp:0,unit:'% rear',
+                    // The slider is centred on 50 (−5..+40); the box takes the rear % itself, whole.
+                    // Both start at AWD_CENTER_MIN, the floor computeDiff applies: they once ran
+                    // to 20% rear, whose 20–44 stretch did nothing but show → 45%.
+                    box={{value:dr.diffCenter??65,min:AWD_CENTER_MIN,max:AWD_CENTER_MAX,dp:0,unit:'% rear',
                           onCommit:v=>pDr('diffCenter')(Math.round(v))}}
-                    // computeDiff clamps the split it uses to 45–90, so say so when that differs.
+                    // computeDiff clamps the split it uses to 45–90, so say so when that differs: a
+                    // split typed under MANUAL (0–100) can still sit below the slider on return to AUTO.
                     readout={diff.center!=null&&diff.center!==(dr.diffCenter??65)?`→ ${diff.center}%`:null} hintTerm="power-split"/></Hide>}
                 </>}
               </>);
             })()}
             {uiMode==='pro'&&dr.diffManual&&(()=>{
               const dt=diffType;
-              const ranges=DIFF_TYPE_RANGES[dt];
+              const ranges=diffRangesOf(dt,ch.layout,dr.buildType);
               // Each lock has a 0–100 slider; under it the diff type's typical range is drawn as a
               // band on the same scale, so where the value sits against it reads at a glance.
               // Accel/decel sit side by side only when the sidebar is wide enough for two
