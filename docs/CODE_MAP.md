@@ -790,7 +790,8 @@ every other key the commit changed in `changedRef` (→ [before, after]). `commi
 `holdNote` (the sidebar's "HOLD kept n…" line, naming the layout that held), or clears it.
 `holdWarnings` adds one line per held control the commit kept whose mode (`HOLD_DEPS`, each held
 value's mode control in its own section) the same commit changed, named in words by
-`holdModeLabel`. LOAD ALL (`loadAllHeld`) applies `keptRef`'s values as a commit of its own with
+`holdModeLabel`. A mode with two fields counts a change to either: ALIGNMENT's is `alignManual`,
+then `alignAuto` (AUTO or TERRAIN). LOAD ALL (`loadAllHeld`) applies `keptRef`'s values as a commit of its own with
 `bypassHoldRef` set, so one ↩ returns to the held result. A load that switches game
 is held by the layout active before it. It is applied per write, not as a second update after the
 load, because each write is compared with the pre-commit snapshot: a second update could not tell

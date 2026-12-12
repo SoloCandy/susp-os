@@ -1515,7 +1515,7 @@ Feels like:
 
 Typical use:
 
-> every build; share codes, which always carry AUTO.
+> every build; share codes, which carry AUTO or TERRAIN, never MANUAL.
 
 Don't use when:
 
@@ -3385,7 +3385,7 @@ Under the LANDING chart's readouts, one of two lines (inside BUMP MODE → LANDI
 
 **ALIGNMENT → RANGES:**
 
-> Each value on its range: camber −5 to +5° and caster 1 to 7°, Forza's full range, and toe ±1°. A value past the strip pins to its end. Ring = AUTO; dot = the value in use, amber at LIMIT (held at the game's limit).
+> Each value on its range: camber −5 to +5° and caster 1 to 7°, Forza's full range, and toe ±1°. A value past the strip pins to its end. Ring = AUTO (or TERRAIN); dot = the value in use, amber at LIMIT (held at the game's limit).
 
 ---
 
