@@ -3459,7 +3459,8 @@ const alignBeyondReach=(auto,dr,gm)=>{
 };
 // Every alignment field of dr, as a patch: what a load that carries no alignment (a factory preset,
 // a garage build saved before alignment moved into dr) keeps from the live tune.
-const ALIGN_DR_KEYS=['alignManual',...ALIGN_KEYS.map(alignManKey),...ALIGN_KEYS.map(alignOfsKey)];
+// alignAuto rides along: a preset or a loaded entry keeps the live alignment, which AUTO included.
+const ALIGN_DR_KEYS=['alignManual','alignAuto',...ALIGN_KEYS.map(alignManKey),...ALIGN_KEYS.map(alignOfsKey)];
 const alignFieldsOf=dr=>Object.fromEntries(ALIGN_DR_KEYS.filter(k=>k in (dr??{})).map(k=>[k,dr[k]]));
 // A value as the alignment readouts print it: one decimal, signed, never "-0.0".
 const alignFmt=v=>{const r=alignRound(v);return`${r>0?'+':''}${r.toFixed(1)}`;};
@@ -5244,6 +5245,9 @@ const DEF_DR={buildType:'street',diffType:'sport',
               // The dynamic camber target (degrees), INT/PRO; null = the build's default
               // (CAMBER_TARGET_BY_BUILD, camberTargetOf). In AUTO and MANUAL alike: MANUAL is graded on it.
               alignCamberTarget:null,
+              // Which AUTO (CORNER, today's; or TERRAIN, flat at rest) and TERRAIN's Rest Camber, null =
+              // the build's default (restTargetDefOf). Codec ids 129/130; docs/ALIGNMENT.md "TERRAIN".
+              alignAuto:'corner',alignRestTarget:null,
               // Set once the MANUAL toe has been read in the corrected sign (migrateToeSign).
               alignToeV2:true};
 const BRAKE_CENTRE_DEC=['rec','grip','entry'];
@@ -5439,7 +5443,7 @@ const SECTION_VIS=[
   {key:'chassis',   label:'CHASSIS',        tiers:['intermediate','pro'], fields:['ch',null]},
   {key:'build',     label:'BUILD',          tiers:['intermediate','pro'], fields:['dr',['buildType']]},
   {key:'balance',   label:'BALANCE',        tiers:['pro'],                fields:['fe',['arbBalTarget','arbBalTargetMode','arbBalDelta','arbBalAbs','phaseExitG']]},
-  {key:'alignment', label:'ALIGNMENT',      tiers:['intermediate','pro'], fields:['dr',['alignManual','alignManCamberF','alignManCamberR','alignManToeF','alignManToeR','alignManCaster','alignOfsCamberF','alignOfsCamberR','alignOfsToeF','alignOfsToeR','alignOfsCaster','alignCamberTarget']]},
+  {key:'alignment', label:'ALIGNMENT',      tiers:['intermediate','pro'], fields:['dr',['alignManual','alignManCamberF','alignManCamberR','alignManToeF','alignManToeR','alignManCaster','alignOfsCamberF','alignOfsCamberR','alignOfsToeF','alignOfsToeR','alignOfsCaster','alignCamberTarget','alignAuto','alignRestTarget']]},
   {key:'arb',       label:'ANTI-ROLL BARS', tiers:['intermediate','pro'], fields:['fe',['arbBias','arbMode','arbBalMode','springShare','arbTargetRollMan','arbShareMan','arbBasicMan','arbAutoOffset','arbWheelMan','arbSplitOpposite','arbNeutralEqual']]},
   {key:'ride',      label:'RIDE',           tiers:['intermediate','pro'], fields:['fe',['rideStiffness','targetSpeed','rearHzMode','rearHzMan','rearHzMult','rideRef','rideStiffMode','rideBottomG']]},
   {key:'dampers',   label:'DAMPERS',        tiers:['intermediate','pro'], fields:['fe',['dampingMode','dampingBias','reboundZeta','bumpRatio','bumpZeta','landingPct','dampCharMode','dampBalMode','bumpBalMode','bumpDampingBias','settleTarget']]},
@@ -11390,6 +11394,8 @@ const LAYOUT_ENC={'FWD':0,'RWD':1,'AWD':2};
 const LAYOUT_DEC=['FWD','RWD','AWD'];
 const BUILD_ENC={'street':0,'track':1,'drift':2,'rally':3,'offroad':4,'drag':5,'race':6};
 const BUILD_DEC=['street','track','drift','rally','offroad','drag','race'];
+const ALIGN_AUTO_ENC={corner:0,terrain:1};
+const ALIGN_AUTO_DEC=['corner','terrain'];   // codec id 129 indices — permanent
 
 // ── Share codec ──────────────────────────────────────────────────────────
 // Single source of truth: each live field is one entry below (stable id,
@@ -11587,6 +11593,8 @@ const CODEC_FIELDS=[
   // and decoded to null when absent, because an absent 128 means a code from before the field,
   // whose 28 is the split to keep (mergeTune converts it on the chassis it lands on).
   {id:128,group:'dr',key:'diffCenterOfs',always:true},
+  {id:129,group:'dr',key:'alignAuto',enc:ALIGN_AUTO_ENC,dec:ALIGN_AUTO_DEC},
+  {id:130,group:'dr',key:'alignRestTarget'},
   // 96/97: POWER SPLIT's SOLVE EXIT (PRO, AWD), mode and its EXIT-vs-MID target in grip %.
   {id:96,group:'dr',key:'diffSplitMode',enc:{set:0,exit:1},dec:['set','exit']},
   {id:97,group:'dr',key:'diffExitTarget'},
@@ -11798,7 +11806,7 @@ const SHARE_PARTS=[
   // Its own part, though in dr: tuners trade an alignment on its own, and it shares no field or
   // migration with the diff or brakes. Applying it also puts the reader in AUTO (mergeTune).
   {id:'align',group:'dr',label:'ALIGNMENT',sub:'Camber · toe · caster, as offsets from AUTO',
-   keys:['alignOfsCamberF','alignOfsCamberR','alignOfsToeF','alignOfsToeR','alignOfsCaster','alignCamberTarget']},
+   keys:['alignOfsCamberF','alignOfsCamberR','alignOfsToeF','alignOfsToeR','alignOfsCaster','alignCamberTarget','alignAuto','alignRestTarget']},
   {id:'tier',group:'meta',label:'TIER',sub:'Recorded, never applied',applies:false,keys:['tier']},
   // Not a choice for the reader either: it decides which of the parts above can be ticked at
   // all (carriedSel), so it is never merged and never shown as a row of its own.
@@ -12070,6 +12078,9 @@ const sanitizeTune=({ch,fe,dr})=>{
       alignOfsCaster:  cl(dr?.alignOfsCaster,  -Infinity, Infinity, DEF_DR.alignOfsCaster),
       // null (the build's default) stays null; a number is rounded to 0.1°, any value.
       alignCamberTarget: n(dr?.alignCamberTarget,null)==null?null:camberTargetClamp(dr.alignCamberTarget),
+      // One of ALIGN_AUTO_DEC, else CORNER (an unknown index from a newer code included).
+      alignAuto: ALIGN_AUTO_DEC.includes(dr?.alignAuto)?dr.alignAuto:'corner',
+      alignRestTarget: n(dr?.alignRestTarget,null)==null?null:camberTargetClamp(dr.alignRestTarget),
     },
   };
 };
@@ -15493,7 +15504,8 @@ function App(){
   // diff type, brakes, fe and ch stay as they are.
   const buildPickOf=(p,b)=>{
     if(b===p.buildType)return{...p,buildType:b};
-    return{...p,buildType:b,alignCamberTarget:camberTargetCarry(p.alignCamberTarget,p.buildType,b)};
+    return{...p,buildType:b,alignCamberTarget:camberTargetCarry(p.alignCamberTarget,p.buildType,b),
+      alignRestTarget:restTargetCarry(p.alignRestTarget,p.buildType,b)};
   };
   // What a pick moved, for the note under Build Type: the camber target the tier aims at (Beginner's
   // is always the build's default) and, on AWD in AUTO, the centre split. Session state.
@@ -15537,10 +15549,11 @@ function App(){
     const presetDr={...s.dr,diffBiasExit:ch.layout==='FWD'?-exitV||0:exitV};
     commit(`load ${s.name??'preset'}`,()=>{
       setFe(adjustedFe);
-      // A preset carries no alignment: keep the live one. A set camber target carries its nudge to the
-      // preset's build, as a Build Type pick does.
+      // A preset carries no alignment: keep the live one (AUTO or TERRAIN included). A set camber target
+      // and Rest Camber carry their nudge to the preset's build, as a Build Type pick does.
       setDr(p=>({...DEF_DR,...alignFieldsOf(p),...presetDr,
-        alignCamberTarget:camberTargetCarry(p.alignCamberTarget,p.buildType,presetDr.buildType)}));
+        alignCamberTarget:camberTargetCarry(p.alignCamberTarget,p.buildType,presetDr.buildType),
+        alignRestTarget:restTargetCarry(p.alignRestTarget,p.buildType,presetDr.buildType)}));
       dnaUnlink();
     });
   };

@@ -24,14 +24,19 @@ const NAMES = ['DEF_CH', 'DEF_FE', 'DEF_DR', 'resolveFeEffective', 'solveTune', 
   'alignOfsFrom', 'ALIGN_KEYS', 'alignRound', 'encodeTune', 'decodeTune', 'sanitizeTune', 'SHARE_PARTS',
   'TERRAIN_REST_BY_BUILD', 'TERRAIN_REAR_SHARE', 'TERRAIN_TOE_F', 'TERRAIN_TOE_R', 'TERRAIN_CASTER',
   'restTargetDefOf', 'restTargetOf', 'restTargetCarry', 'BUILD_TYPICAL', 'ALIGN_AUTO_ENC', 'ALIGN_AUTO_DEC',
-  'alignModePatch', 'SECTION_FIELDS_OF_ALIGNMENT', 'codecSum'];
+  'alignModePatch', 'codecSum'];
 const M = new Function('localStorage',
   slice('// ── colour meanings ──', 'const arbRowMeta=') + '\n' +
   slice('const DEF_CH=', 'const BRAKE_BIAS_SCALE=') + '\n' +
   slice('const GAME_MODE_ENC=', 'const CODEC_FIELDS=') + '\n' +
   slice('const CODEC_FIELDS=', 'const useTwoTap=') +
-  `\nreturn{${NAMES.map(n => `get ${n}(){return ${n==='SECTION_FIELDS_OF_ALIGNMENT'
-    ? "SECTION_VIS.find(s=>s.key==='alignment').fields[1]" : n};}`).join(',')}};`)({ getItem: () => null });
+  `\nreturn{${NAMES.map(n => `get ${n}(){return ${n};}`).join(',')}};`)({ getItem: () => null });
+// SECTION_VIS sits in the UI region no slice loads: read the ALIGNMENT row's field list off the source.
+const alignmentSectionFields = () => {
+  const m = src.match(/\{key:'alignment',[^\n]*fields:\['dr',\[([^\]]*)\]/);
+  if (!m) throw new Error('SECTION_VIS alignment row not found');
+  return m[1].split(',').map(k => k.trim().replace(/'/g, ''));
+};
 
 let pass = 0, fail = 0;
 const t = (name, fn) => {
@@ -110,6 +115,49 @@ t('restTargetDefOf and restTargetOf follow the build', () => {
   eq(M.restTargetDefOf('offroad'), -0.3, 'offroad'); eq(M.restTargetDefOf('rally'), -0.8, 'rally');
   eq(M.restTargetOf({ buildType: 'rally', alignRestTarget: null }), -0.8, 'unset');
   eq(M.restTargetOf({ buildType: 'rally', alignRestTarget: -1.1 }), -1.1, 'set');
+});
+
+console.log('\n2. Storage, share codes and build pick');
+const drOf = o => ({ ...M.DEF_DR, ...o });
+const codeOf = dr => M.encodeTune({ ...M.DEF_CH }, { ...M.DEF_FE }, drOf(dr), 'pro');
+const pairsOf = code => Buffer.from(code, 'base64').toString('binary').split('|').slice(1);
+t('DEF_DR defaults: corner and no rest target', () => {
+  eq(M.DEF_DR.alignAuto, 'corner', 'alignAuto'); eq(M.DEF_DR.alignRestTarget, null, 'alignRestTarget');
+});
+t('codec round-trips TERRAIN and its rest target', () => {
+  const d = M.decodeTune(codeOf({ alignAuto: 'terrain', alignRestTarget: -0.6 })).dr;
+  eq(d.alignAuto, 'terrain', 'alignAuto'); eq(d.alignRestTarget, -0.6, 'alignRestTarget');
+});
+t('a default tune writes neither id, and reads corner and the default', () => {
+  const ps = pairsOf(codeOf({}));
+  ok(!ps.some(p => /^(129|130):/.test(p)), `ids in ${ps.join('|')}`);
+  const d = M.decodeTune(codeOf({})).dr;
+  eq(d.alignAuto, 'corner', 'alignAuto'); eq(d.alignRestTarget, null, 'alignRestTarget');
+});
+t('an unknown alignAuto index reads corner', () => {
+  const body = ['129:7'].join('|');
+  const code = Buffer.from(`4|~${M.codecSum(body)}|${body}`, 'binary').toString('base64');
+  eq(M.decodeTune(code).dr.alignAuto, 'corner', 'alignAuto');
+});
+t('sanitizeTune: alignAuto is one of two, the rest target rounds to 0.1° with no limit', () => {
+  const s = dr => M.sanitizeTune({ ch: M.DEF_CH, fe: M.DEF_FE, dr: drOf(dr) }).dr;
+  eq(s({ alignAuto: 'banana' }).alignAuto, 'corner', 'banana');
+  eq(s({ alignAuto: 'terrain' }).alignAuto, 'terrain', 'terrain');
+  eq(s({ alignRestTarget: -0.66 }).alignRestTarget, -0.7, '-0.66');
+  eq(s({ alignRestTarget: -12.34 }).alignRestTarget, -12.3, '-12.34');
+  eq(s({ alignRestTarget: 'x' }).alignRestTarget, null, 'string');
+});
+t('the ALIGNMENT share part carries both', () => {
+  const keys = M.SHARE_PARTS.find(p => p.id === 'align').keys;
+  ok(keys.includes('alignAuto') && keys.includes('alignRestTarget'), keys.join(','));
+});
+t('the ALIGNMENT section lists both, so its reset and undo see them', () => {
+  const f = alignmentSectionFields();
+  ok(f.includes('alignAuto') && f.includes('alignRestTarget'), f.join(','));
+});
+t('a build pick carries a set Rest Camber\'s nudge; an unset one follows the build', () => {
+  eq(M.restTargetCarry(-0.6, 'offroad', 'rally'), -1.1, 'set');
+  eq(M.restTargetCarry(null, 'offroad', 'rally'), null, 'unset');
 });
 
 console.log(`\n${pass + fail} tests: ${pass} passed, ${fail} failed`);

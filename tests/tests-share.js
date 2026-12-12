@@ -488,7 +488,8 @@ t('ALIGNMENT travels as offsets and puts the reader in AUTO; MANUAL values never
   });
   t('alignFieldsOf: exactly the alignment fields, only those present', () => {
     const f = M.alignFieldsOf({ ...M.DEF_DR, alignManual: true, alignOfsToeF: 0.2 });
-    assert(f.alignManual === true && f.alignOfsToeF === 0.2 && !('buildType' in f) && Object.keys(f).length === 11, JSON.stringify(f));
+    // 12: alignManual, alignAuto (TERRAIN or CORNER), five MANUAL values, five offsets
+    assert(f.alignManual === true && f.alignAuto === 'corner' && f.alignOfsToeF === 0.2 && !('buildType' in f) && Object.keys(f).length === 12, JSON.stringify(f));
     assert(Object.keys(M.alignFieldsOf({ buildType: 'track' })).length === 0, 'invented fields');
   });
 }
