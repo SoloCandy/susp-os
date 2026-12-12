@@ -169,6 +169,16 @@ t('a saved DNA alone (kind dna) gets no DNA chip', () => {
     const i = src.indexOf("savedAt:'imported'"), line = src.slice(src.lastIndexOf('\n', i), i);
     assert(/dr:\{\.\.\.DEF_DR,diffCenterOfs:null,\.\.\.s\.dr\}/.test(line), `V9 migration writes: ${line.trim()}`);
   });
+  t('a restored entry with a chassis converts its split on arrival (normalizeEntry), not only after reload', () => {
+    const awd = { ...G.DEF_CH, layout: 'AWD', frontBias: 60 };
+    const e = G.normalizeEntry({ id: 3, name: 'r', ch: awd, dr: { buildType: 'track', diffCenter: 72 } });
+    assert(typeof e.dr.diffCenterOfs === 'number', `not converted: ${JSON.stringify(e.dr)}`);
+    eq(G.autoCenterOf(awd, { ...G.DEF_DR, ...e.dr }), 72);
+  });
+  t('garage COPY CODE marks a pre-update entry legacy (diffCenterOfs null), so its code carries its own split', () => {
+    const i = src.indexOf("(entry.ch?CARRY_BIT.ch:0)"), line = src.slice(src.lastIndexOf('\n', src.lastIndexOf('\n', i) - 1), i);
+    assert(/\{\.\.\.DEF_DR,diffCenterOfs:null,\.\.\.entry\.dr\}/.test(line), `COPY CODE encodes: ${line.trim()}`);
+  });
   t('a build-only entry is left for load time', () => {
     const b = G.migrateEntry({ id: 2, name: 'y', dr: { buildType: 'track', diffCenter: 72 } });
     assert(!('diffCenterOfs' in b.dr), 'converted without a chassis');

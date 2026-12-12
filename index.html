@@ -4892,7 +4892,9 @@ const normalizeEntry=raw=>{
     // absent keys keep backup files smaller
     ...(raw?.ch?{ch:migrateEntry(raw).ch}:{}),
     ...(raw?.fe?{fe:migrateEntry(raw).fe}:{}),
-    ...(raw?.dr?{dr:raw.dr}:{}),
+    // dr too: an entry with a chassis has its pre-diffCenterOfs split converted on that chassis
+    // now, as on the next reload, so LOAD BUILD gives the same split either side of one.
+    ...(raw?.dr?{dr:migrateEntry(raw).dr}:{}),
     // Beside fe/dr: which DNA a build was stamped from. Alone: a saved DNA (kind 'dna').
     ...(raw?.dna&&typeof raw.dna==='object'
       &&((raw.fe||raw.dr)||(!raw.ch&&raw.dna.axes&&typeof raw.dna.axes==='object'))?{dna:raw.dna}:{}),
@@ -12152,8 +12154,9 @@ const EntryCard=({entry,liveCh,liveDr,metricUnits,onLoadChassis,onLoadBuild,onLo
             // A chassis-only or build-only entry fills the missing groups with defaults, so the
             // code says which ones are real (id 85) — or LOAD CODE would offer the defaults.
             // Defaults filled in, as LOAD does: an entry saved before a field existed would otherwise
-            // encode it as "id:undefined".
-            encodeTune({...DEF_CH,...entry.ch},{...DEF_FE,...entryCodeFe(entry,liveCh,liveDr)},{...DEF_DR,...entry.dr},entry.tier,
+            // encode it as "id:undefined". diffCenterOfs null under the entry's dr: a build-only entry
+            // from before it keeps its own split in id 28 (no 128), not DEF_DR's REC.
+            encodeTune({...DEF_CH,...entry.ch},{...DEF_FE,...entryCodeFe(entry,liveCh,liveDr)},{...DEF_DR,diffCenterOfs:null,...entry.dr},entry.tier,
               (entry.ch?CARRY_BIT.ch:0)|(entry.fe?CARRY_BIT.fe:0)|(entry.dr?CARRY_BIT.dr:0)),
             ()=>{setCodeCopied(true);setTimeout(()=>setCodeCopied(false),1500);}
           )}>{codeCopied?'COPIED':'COPY CODE'}</button>

@@ -34,7 +34,14 @@ chassis it lands on, applying the same split (`drCenterOfsOn`): the stored tune
 BUILD, a share code in `mergeTune`, and builds from the V9 save migration (which once filled
 `DEF_DR` over them and would have put them on REC). Codes gain id 128 (`diffCenterOfs`), always
 written, absent = an old code; id 28 now carries the split the sender's car runs, so an app from
-before id 128 loads what the sender saw. `CODEC_VERSION` stays 4.
+before id 128 loads what the sender saw. `CODEC_VERSION` stays 4. Garage COPY CODE of a build-only
+entry from before the field sends its own split in 28 and no 128, so the reader converts it.
+
+One trade-off: an entry saved with both a chassis and a build converts against *its own* chassis
+(on read, and on restore from a backup). Its build LOADed alone onto a different car therefore
+keeps its distance from REC rather than its rear %, where the old app applied the rear %. Converting
+on the live car instead would make LOAD CHASSIS then LOAD BUILD land somewhere other than LOAD BUILD
+then LOAD CHASSIS; the entry's own pairing is the one kept exact.
 
 ## Fixed — DRIVETRAIN review: FWD typical ranges, RESET, Front Exit's end, SOLVE EXIT's seed, the split floor
 
