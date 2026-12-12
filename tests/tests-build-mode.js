@@ -30,6 +30,7 @@ const slice = (a, b) => {
 };
 
 const M = new Function(
+  slice('const C_TAG=', '\n') + '\n' +
   slice('const balTargetModeOf=', '\n') + '\n' +
   slice('const BUMP_BAL_MODE_DEC=', '\n') + '\n' +
   slice('const ownBumpBalMode=', '\n') + '\n' +
@@ -44,11 +45,11 @@ const M = new Function(
   slice('const buildLabelOf=', '\n') + '\n' +
   'return{DEF_CH,DEF_FE,DEF_DR,HIDE_OPTS,HIDE_BY_ID,MODE_GUIDE,guideBase,guideLabelOf,' +
   'DIFF_TYPE_BY_BUILD,DIFF_REC_REASON,BUILD_MODE,BUILD_MODE_NONE,SUGGEST_SEC,' +
-  'buildModePickOf,buildModeOf,buildModeOffered,buildNudgeOf,buildModePresetNote};'
+  'buildModePickOf,buildModeOf,buildModeOffered,buildNudgeOf,buildModePresetNote,buildModeColorOf,buildNudgeLabel,C_TAG};'
 )();
 const { DEF_CH, DEF_FE, DEF_DR, HIDE_OPTS, HIDE_BY_ID, MODE_GUIDE, guideBase,
         DIFF_TYPE_BY_BUILD, DIFF_REC_REASON, BUILD_MODE, BUILD_MODE_NONE, SUGGEST_SEC,
-        buildModePickOf, buildModeOf, buildModeOffered, buildNudgeOf, buildModePresetNote } = M;
+        buildModePickOf, buildModeOf, buildModeOffered, buildNudgeOf, buildModePresetNote, buildModeColorOf, buildNudgeLabel, C_TAG } = M;
 
 let pass = 0, fail = 0;
 const t = (name, fn) => {
@@ -222,6 +223,25 @@ t('POWER SPLIT\'s hint names the recommended split and the build\'s reason', () 
   ok(/hint=\{powerSplitHint\}/.test(ps), 'POWER SPLIT does not use powerSplitHint');
   const def = slice('const powerSplitHint=', '\n');
   ok(def.includes('CENTER_REASON[') && def.includes('recommendedCenter') && def.includes('Click REC'), `powerSplitHint: ${def}`);
+});
+
+console.log('\n── the nudge line ──');
+t('the nudge names the option; DIFF TYPE adds "diff", since its options share the builds\' names', () => {
+  eq(buildNudgeLabel('dampers.balMode', 'sync'), 'TIME SYNC');
+  eq(buildNudgeLabel('drive.diffType', 'rally'), 'RALLY diff');
+  ok(/\{buildNudgeLabel\(gKey,bm\.e\.opt\)\} suits/.test(src), 'GuideLine does not draw the nudge through buildNudgeLabel');
+});
+
+console.log('\n── colour ──');
+t('balance.targetMode\'s ◆ is grey, clear of the Balance Guide\'s violet PHASE TARGET diamond', () => {
+  eq(buildModeColorOf('balance.targetMode'), C_TAG);
+  for (const g of Object.keys(BUILD_MODE).filter(g => g !== 'balance.targetMode')) eq(buildModeColorOf(g), '#a78bfa', g);
+  // Every place that draws a ◆ takes its colour from buildModeColorOf: the button's corner (through
+  // --bm-col), the nudge, and COMPARE's row header and WHY block.
+  ok(/\.tog\[data-build-mode\]::after\{[^}]*color:var\(--bm-col/.test(src), 'the ◆ CSS does not read --bm-col');
+  ok(/'--bm-col':buildModeColorOf\(/.test(src), 'OptionSeg does not set --bm-col');
+  const uses = APP.split('BUILD_MODE_COLOR').length - 1;
+  eq(uses, 2, 'BUILD_MODE_COLOR outside its definition and buildModeColorOf');
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

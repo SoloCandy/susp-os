@@ -2597,24 +2597,26 @@ Estimate rows are listed in [KNOWN_ISSUES.md](KNOWN_ISSUES.md). DIFF TYPE's rows
 recommendation itself (`DIFF_TYPE_BY_BUILD`, `DIFF_REC_REASON`).
 
 **The ◆** sits in the option button's top-right corner (`data-build-mode`, a CSS `::after` in the
-build colour, so the label and the column fit are unchanged), titled "Suits RALLY: see COMPARE"
+build colour, so the label and the column fit are unchanged; `buildModeColorOf`), titled "Suits RALLY: see COMPARE"
 unless the button has its own title (a greyed one's "Enter ride heights in CHASSIS"). No ◆ where the
 layout hides that choice (the edit view shows it, faded), and none with MODE NOTES off. A choice the
 selector doesn't offer here (a PRO-only one in INT, EQUAL CATCH outside LANDING) has no button to
-carry it; a greyed one keeps it.
+carry it; a greyed one keeps it. Balance Target's ◆ is grey (C_TAG), not violet: it sits beside the
+Balance Guide, whose PHASE TARGET is a violet diamond, and GRIP's ◆ would read as PHASE TARGET's.
 
 **The nudge line**, under the picked option's line and above COMPARE ▸ (`data-build-nudge`):
 
 > ◆ {option} suits {BUILD}. See why ▸
 
-with the greyed button's title after the first sentence where it is greyed. **See why** opens
+with DIFF TYPE's option as "{type} diff" (`buildNudgeLabel`: its options share the builds' names,
+so "RALLY suits RALLY" would read as an echo), and the greyed button's title after the first sentence where it is greyed. **See why** opens
 COMPARE and scrolls to the ◆ option; it never picks the mode. A section shows at most one: the
 first nudge entry, in the table's order, that is offered, not hidden and not picked. None shows in
 a section where a mode suggestion line already sits (the suggestion is about this tune; the ◆ about
 the build), or while the suggestion snapshot is being worked out after an edit (300 ms). Once the
 ◆ option is picked there is no line: the lit button with its ◆ says it.
 
-**WHY FOR {BUILD}** heads the ◆ option's block in COMPARE, above Pick this if, on a violet left rule:
+**WHY FOR {BUILD}** heads the ◆ option's block in COMPARE, above Pick this if, on a left rule in the ◆'s colour:
 the row's why, then, when the build's factory preset loads another option, one more sentence
 (`buildModePresetNote`):
 

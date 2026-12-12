@@ -121,7 +121,7 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none}
    A pseudo-element, so the label's width (OptionSeg's column fit) and its text stay as they were. */
 .tog[data-build-mode]{position:relative}
 .tog[data-build-mode]::after{content:'◆';position:absolute;top:1px;right:3px;font-size:8px;line-height:1;
-     color:#a78bfa;pointer-events:none}
+     color:var(--bm-col,#a78bfa);pointer-events:none}
 /* A mode that needs an input not yet entered (ride heights): greyed in place, title says what to enter. */
 .tog:disabled,.tog:disabled:hover{opacity:.38;cursor:not-allowed;border-color:#1e293b;color:#9ca3af}
 /* Option selector (OptionSeg): equal columns, one row while the labels fit, otherwise balanced rows.
@@ -6517,8 +6517,13 @@ const BUILD_MODE_NONE={
   'arb.springShare':'a CO-SOLVE detail, not a build choice.',
   'beg.balMode':'Beginner\'s, which shows no ◆.',
 };
-// The ◆'s colour, the app's build colour (the garage's BLD tag); the CSS rule repeats it.
+// The ◆'s colour, the app's build colour (the garage's BLD tag); the CSS rule repeats it as the
+// fallback for --bm-col, which OptionSeg sets from buildModeColorOf.
 const BUILD_MODE_COLOR='#a78bfa';
+// The ◆'s colour on one selector. Balance Target's sits in PRO's BALANCE beside the Balance Guide,
+// whose PHASE TARGET is a violet diamond too, so there it is C_TAG grey: GRIP's ◆ would otherwise
+// read as "PHASE TARGET is here".
+const buildModeColorOf=g=>g==='balance.targetMode'?C_TAG:BUILD_MODE_COLOR;
 // The section a mode suggestion (#76, App's suggestLine) sits in: one there silences the nudge.
 const SUGGEST_SEC={arb:'arb',damp:'dampers',bump:'dampers',brake:'brakes',target:'balance'};
 // The option picked now, as the selector lights it (st = {ch, fe, dr}).
@@ -6553,6 +6558,9 @@ const buildModeOffered=(g,base,s,tier,game)=>hideIdApplies(`${g}:${base}`,tier,g
 // table order, that is offered, not hidden by the layout and not already picked. None with MODE
 // NOTES off, in Beginner, while the mode-suggestion snapshot is stale (suggested null: mid-edit),
 // or where a mode suggestion already shows in the section.
+// The option as the nudge line names it. DIFF TYPE's options share the builds' names, so "RALLY suits
+// RALLY" would read as an echo: there it is "RALLY diff".
+const buildNudgeLabel=(g,opt)=>guideLabelOf(g,opt)+(g==='drive.diffType'?' diff':'');
 const buildNudgeOf=(sec,s,tier,game,{isHidden=()=>false,modeNotes=true,suggested=null}={})=>{
   if(!modeNotes||tier==='beginner'||suggested==null||suggested.has(sec))return null;
   for(const g of Object.keys(BUILD_MODE)){
@@ -8398,7 +8406,7 @@ const ModeCompare=({gKey,offered,picked,mb=0,bm=null,open:openP=null,setOpen:set
   useEffect(()=>{if(seek&&open)whyRef.current?.scrollIntoView?.({block:'nearest'});},[seek,open]);
   const g=MODE_GUIDE[gKey];
   if(!g)return null;
-  const bmOpt=bm?.e.opt??null,bmB=bm?buildLabelOf(bm.build):null;
+  const bmOpt=bm?.e.opt??null,bmB=bm?buildLabelOf(bm.build):null,bmCol=buildModeColorOf(gKey);
   const keys=Object.keys(g.options).filter(k=>offered.includes(guideBase(k)));
   const proMissing=(HIDE_OPTS[gKey]??[]).some(o=>guideProOnly(gKey,o[0])&&!offered.includes(o[0]));
   const head={fontSize:10,letterSpacing:1.5,color:'#94a3b8',marginBottom:2};
@@ -8415,7 +8423,7 @@ const ModeCompare=({gKey,offered,picked,mb=0,bm=null,open:openP=null,setOpen:set
           <thead><tr>{g.cols.map((c,i)=><th key={i} scope="col" style={{...cell,color:'#94a3b8',letterSpacing:0.5}}>{c}</th>)}</tr></thead>
           <tbody>{keys.filter(k=>g.rows[k]).map(k=>(
             <tr key={k} style={{borderTop:'1px solid #1e293b'}}>
-              <th scope="row" style={{...cell,color:k===picked?'#e2e8f0':'#cbd5e1',whiteSpace:'nowrap'}}>{guideLabelOf(gKey,k)}{k===bmOpt&&<span style={{color:BUILD_MODE_COLOR}}> ◆</span>}</th>
+              <th scope="row" style={{...cell,color:k===picked?'#e2e8f0':'#cbd5e1',whiteSpace:'nowrap'}}>{guideLabelOf(gKey,k)}{k===bmOpt&&<span style={{color:bmCol}}> ◆</span>}</th>
               {g.rows[k].map((c,i)=><td key={i} style={{...cell,color:'#94a3b8'}}>{c}</td>)}
             </tr>))}</tbody>
         </table>
@@ -8429,9 +8437,9 @@ const ModeCompare=({gKey,offered,picked,mb=0,bm=null,open:openP=null,setOpen:set
             {guideLabelOf(gKey,k)}{tags.length>0&&<span style={{fontWeight:400,color:T_MUTED}}> ({tags.join(', ')})</span>}
             {k===picked&&<span style={{fontWeight:400,color:T_MUTED}}> · selected</span>}
           </div>
-          {k===bmOpt&&<div data-guide-why style={{borderLeft:`2px solid ${BUILD_MODE_COLOR}`,background:'#a78bfa14',
+          {k===bmOpt&&<div data-guide-why style={{borderLeft:`2px solid ${bmCol}`,background:`${bmCol}14`,
             padding:'3px 6px',margin:'2px 0 3px'}}>
-            <div style={{fontSize:10,letterSpacing:1.5,color:BUILD_MODE_COLOR}}>◆ WHY FOR {bmB}</div>
+            <div style={{fontSize:10,letterSpacing:1.5,color:bmCol}}>◆ WHY FOR {bmB}</div>
             <div>{bm.e.why}{note&&<> {note}</>}</div>
           </div>}
           {GUIDE_PARTS.filter(([f])=>o[f]).map(([f,l])=>
@@ -8458,7 +8466,7 @@ const GuideLine=({gKey,offered,picked,mb=0,bm=null,nudge=false})=>{
   return(<>
     {line&&<div data-mode-note={gKey} style={{fontSize:10,color:T_MUTED,lineHeight:1.5,marginTop:4}}>{line}</div>}
     {nudge&&bm&&<div data-build-nudge={gKey} style={{fontSize:10,color:T_FAINT,lineHeight:1.5,marginTop:4}}>
-      <span style={{color:BUILD_MODE_COLOR}}>◆</span> {guideLabelOf(gKey,bm.e.opt)} suits {buildLabelOf(bm.build)}.
+      <span style={{color:buildModeColorOf(gKey)}}>◆</span> {buildNudgeLabel(gKey,bm.e.opt)} suits {buildLabelOf(bm.build)}.
       {bm.disabledTitle?` ${bm.disabledTitle}.`:''}{' '}
       <button type="button" style={link} onClick={()=>{setOpen(true);setSeek(n=>n+1);}}>See why ▸</button>
     </div>}
@@ -8511,7 +8519,7 @@ const OptionSeg=({children,label=null,style=null,guide=null,guidePick=null})=>{
     const v=c.props['data-opt'],mark=bmBase!=null&&v===bmBase&&(L.edit||!(hid&&L.isHidden(`${hid}:${v}`)));
     if(mark)bmBtn=c;
     return React.cloneElement(c,{'aria-pressed':isOn(c),...(mark?{'data-build-mode':buildLabelOf(bmc.build),
-      title:c.props.title??`Suits ${buildLabelOf(bmc.build)}: see COMPARE`}:{})});
+      title:c.props.title??`Suits ${buildLabelOf(bmc.build)}: see COMPARE`,style:{...c.props.style,'--bm-col':buildModeColorOf(G)}}:{})});
   });
   const bm=bmE&&{e:bmE,build:bmc.build,ch:bmc.ch,disabledTitle:bmBtn?.props.disabled?bmBtn.props.title??null:null};
   const offered=G?React.Children.toArray(children).map(c=>c?.props?.['data-opt']).filter(v=>v!=null):[];
