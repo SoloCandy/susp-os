@@ -104,7 +104,7 @@ about four words and a figure; amber when the group has a warning.
 | grip | `gripUseOf` at the group's phase (`visGripAnswer`) | `{PHASE} · EVEN` when the axle with grip to spare has under 2% of it, else `{PHASE} · FRONT FIRST · R 12% SPARE` | an inner wheel lifts |
 | ride | the DYNAMICS RIDE trace's settle (`measureSettle`, `visRideAnswer`) | `SETTLES 0.71 S`, the slower axle; `>4.00 S` when one runs past the window | bump crosses above rebound (`dampZetasOf`, the DAMPERS table's 0.5-point margin), adding `· BUMP > REB` |
 | bottom | SAG's risk (`bottomGOf`, `bottomRiskOf`) and the LANDING peaks (`landingDropOf`, `landingAxesOf`), worst first (`visBottomAnswer`) | `F BOTTOMS`, `LANDING INTO STOPS` (a peak rounding past 100%), `R HIGH RISK`, `F MED RISK`, `LOW RISK`; the axle with the lower bottom-out g, front on a tie; `NEEDS RIDE HEIGHT` without ride heights | BOTTOMS, LANDING, HIGH |
-| tyre | CAMBER vs ROLL's `dyn` figures against `computeAlignment`'s target (`visTyreAnswer`) | `ON TARGET` within 0.25° on both axles, else the worse, `F 0.6° OFF` | any `align.limit` value |
+| tyre | CAMBER vs ROLL's `dyn` figures against `computeAlignment`'s target (`visTyreAnswer`) | `ON TARGET` within 0.25° on both axles, else the worse, `F 0.6° OFF`; under TERRAIN, which aims at rest, `TERRAIN · F −2.6° at roll` | any `align.limit` value |
 
 **Colours.** Front is blue and rear is orange throughout. The ROLL SPLIT and the
 tracks and SAG vs LOAD use `#60a5fa` / `#fb923c` (`VIS_COL_F`/`VIS_COL_R`, which SAG's
@@ -573,6 +573,7 @@ INT and PRO. The maths is in [ALIGNMENT.md](ALIGNMENT.md).
 |---|---|
 | solid line | static camber + roll × gain: front gain `camberGain`, rear `camberGain × rearGainMult` (`camberGainOf`) |
 | dashed horizontal | the dynamic camber target (`computeAlignment`'s `target`: the Camber Target, or the build's default where none is set, plus `fwdReduction` on a FWD front) |
+| ring at 0° roll | TERRAIN only (`rest`): the camber at rest TERRAIN aims for, the static camber; the dot then shows what it gives up mid-corner |
 | dot | the camber at `autoAlign.roll`; on its dashed line when AUTO reaches its target with no camber offset |
 | `F` / `R` | direct labels at the lines' right ends, nudged apart when close |
 

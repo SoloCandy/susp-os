@@ -57,6 +57,7 @@ estimates in whole or part (E), or derived with low confidence (D), and are the 
 | `diffExit` | diff EXIT | The widths, and DRIFT's band (FWD and AWD only; RWD DRIFT has none) |
 | `diffFrontExit` | AWD FRONT AXLE Exit | Every number |
 | `camberTarget` | Camber Target | The widths (±0.3° around each build's default, held to 0) |
+| `restCamber` | Rest Camber (TERRAIN) | Every number: OFFROAD's and RALLY's from desert and gravel practice, the rest ±0.3° around each build's default |
 | `diffExitTarget` | Exit vs MID (SOLVE EXIT) | Every number |
 
 `tests-typical.js` fails if a row whose `src` marks it E, or low confidence, is missing from this
@@ -86,6 +87,8 @@ these are estimates (`est`), to check in game:
   and RACE for both; ROLL ° was chosen because both builds' TYPICAL roll bands are tight.
 - `ride.ref` OFFROAD: SHARED, for OFFROAD only. Its `use:` names BOTTOM G's tunes, not a build;
   RALLY was left out because rally cars are road cars on gravel.
+- `align.mode` OFFROAD: TERRAIN. OFFROAD covers rock crawlers as well as desert trucks; the ◆ follows
+  the fast desert truck TERRAIN was made for.
 - `balance.targetMode` DRIFT: RANGE. Its `use:` says "any build"; DRIFT's band sits far from most
   cars' natural lean, which RANGE aims past.
 

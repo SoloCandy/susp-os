@@ -160,5 +160,56 @@ t('a build pick carries a set Rest Camber\'s nudge; an unset one follows the bui
   eq(M.restTargetCarry(null, 'offroad', 'rally'), null, 'unset');
 });
 
+console.log('\n3. Switching modes: alignModePatch');
+const ch3 = chOf('AWD', { weight: 5000, cgHeight: 0.8, trackF: 1.7, trackR: 1.7 }), tune3 = tuneOf(9, 1.1, 1.1);
+const autoOf = (dr) => a => M.computeAlignment(ch3, tune3, 'AWD', dr.buildType, null, a, dr.alignRestTarget);
+const MAN = { alignManual: true, alignManCamberF: -1.0, alignManCamberR: -0.2, alignManToeF: 0.1, alignManToeR: 0.1, alignManCaster: 6.6 };
+t('MANUAL → TERRAIN, while alignAuto is still corner, lands on the MANUAL values', () => {
+  const p = drOf({ buildType: 'offroad', alignAuto: 'corner', ...MAN });
+  const q = M.alignModePatch(p, 'terrain', autoOf(p), 'pro', 'horizon');
+  eq(q.alignManual, false, 'alignManual'); eq(q.alignAuto, 'terrain', 'alignAuto');
+  const o = M.alignOut(autoOf(q)('terrain'), q, 'pro', 'horizon');
+  for (const [k, v] of [['recCamberF', -1.0], ['recCamberR', -0.2], ['recToeF', 0.1], ['recToeR', 0.1], ['recCaster', 6.6]])
+    ok(Math.abs(o[k] - v) < 1e-9, `${k} ${o[k]} vs ${v}`);
+});
+t('between the two AUTOs the offsets are kept', () => {
+  const p = drOf({ buildType: 'rally', alignOfsCamberF: -0.4, alignOfsToeR: 0.1, alignOfsCaster: 0.5 });
+  const q = M.alignModePatch(p, 'terrain', autoOf(p), 'pro', 'horizon');
+  eq(q.alignAuto, 'terrain', 'to terrain');
+  for (const k of ['alignOfsCamberF', 'alignOfsCamberR', 'alignOfsToeF', 'alignOfsToeR', 'alignOfsCaster']) eq(q[k], p[k], k);
+  eq(M.alignModePatch(q, 'auto', autoOf(q), 'pro', 'horizon').alignAuto, 'corner', 'back to corner');
+});
+t('to MANUAL keeps alignAuto and starts from what the AUTO + intent prints', () => {
+  const p = drOf({ buildType: 'offroad', alignAuto: 'terrain', alignOfsCamberF: -0.2 });
+  const q = M.alignModePatch(p, 'manual', autoOf(p), 'pro', 'horizon');
+  eq(q.alignManual, true, 'alignManual'); eq(q.alignAuto, 'terrain', 'alignAuto kept');
+  const shown = M.alignOut(autoOf(p)('terrain'), p, 'pro', 'horizon');
+  eq(q.alignManCamberF, shown.recCamberF, 'camber F'); eq(q.alignManCaster, shown.recCaster, 'caster');
+});
+t('picking the mode already active changes nothing', () => {
+  const p = drOf({ alignAuto: 'terrain' });
+  ok(M.alignModePatch(p, 'terrain', autoOf(p), 'pro', 'horizon') === p, 'new object');
+});
+t('BEG reads CORNER whatever is stored (App passes corner below INT)', () => {
+  const src3 = src.match(/const alignAutoIn=([^;]*);/);
+  ok(src3 && /beginner'\?'corner'/.test(src3[1]), `App's alignAutoIn: ${src3 && src3[1]}`);
+});
+t('the Rest Camber TYPICAL band follows the build', () => {
+  eq(JSON.stringify(M.BUILD_TYPICAL.restCamber.offroad), '[-0.8,0]', 'offroad band');
+  eq(JSON.stringify(M.BUILD_TYPICAL.restCamber.rally), '[-1.2,-0.3]', 'rally band');
+});
+
+console.log('\n4. VISUALS');
+// visTyreAnswer sits in the VISUALS region no slice loads: lift the one function.
+const visTyreAnswer = (() => {
+  const a = src.indexOf('const visTyreAnswer='), b = src.indexOf('\n};\n', a);
+  return new Function('alignFmt', src.slice(a, b + 3) + '\nreturn visTyreAnswer;')(v => (v > 0 ? '+' : '') + v.toFixed(1));
+})();
+t('the tyre answer in TERRAIN reports the front camber at roll, as information', () => {
+  const a = visTyreAnswer(-2.6, -2.0, -0.3, 0, false, true);
+  eq(a.text, 'TERRAIN · F -2.6° at roll', 'text'); eq(a.warn, false, 'warn');
+  eq(visTyreAnswer(-0.3, 0, -0.3, 0, false).text, 'ON TARGET', 'corner unchanged');
+});
+
 console.log(`\n${pass + fail} tests: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

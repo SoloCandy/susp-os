@@ -1479,23 +1479,28 @@ AUTO (default):
 
 > The usual choice: an alignment recommended for your build, then the sliders below shift it by feel.
 
+TERRAIN:
+
+> For fast rough ground, as trophy trucks and gravel rally cars run: tyres flat at rest, slight toe-in, high caster.
+
 MANUAL:
 
 > For an alignment you already have, such as one in the game: type the exact values.
 
 COMPARE ▸ opens, under WHAT THIS DECIDES:
 
-> Where camber, toe and caster come from: recommended from your build, layout, springs and roll (AUTO), or typed in (MANUAL).
+> Where camber, toe and caster come from: recommended for the tyres to sit flat mid-corner (AUTO) or flat at rest on rough ground (TERRAIN), or typed in (MANUAL).
 
 Under PICK THIS FIRST:
 
-> AUTO keeps the alignment matched to the car: change the build, the springs or the weight and the camber follows. The sliders under it move it by feel for the last few clicks. MANUAL holds exact values and follows nothing, so it is for copying, not tuning.
+> AUTO and TERRAIN keep the alignment matched to the car: change the build, the springs or the weight and it follows. AUTO aims for cornering grip, so more body roll gets more camber; TERRAIN aims for straight-line traction and stability, so it does not. The sliders under either move it by feel. MANUAL holds exact values and follows nothing, so it is for copying, not tuning.
 
 The table (rows for the options the selector offers):
 
 | Mode | You set | Change the build or springs and | Best when |
 |---|---|---|---|
 | AUTO | feel offsets from a recommendation | it follows | every tune |
+| TERRAIN | a Rest Camber, then feel offsets | it follows (camber by Rest Camber) | fast rough ground: desert, gravel |
 | MANUAL | exact camber, toe and caster | it stays | copying the game's alignment |
 
 **AUTO** in COMPARE:
@@ -1514,7 +1519,25 @@ Typical use:
 
 Don't use when:
 
-> you need an exact alignment the sliders can't land on (MANUAL).
+> a soft, heavy truck for fast rough ground: its body roll runs the camber to the game's limit (TERRAIN).
+
+**TERRAIN** in COMPARE:
+
+Pick this if:
+
+> the car spends its time on rough ground at speed, where traction and a straight line matter more than cornering grip.
+
+Feels like:
+
+> little camber (Rest Camber, about 0.3° on OFFROAD with none at the rear, like a solid axle), so the tyre lands flat for drive and braking; a little toe-in both ends to hold a line; high caster, about 6.5–7°, to track straight over bumps. Body roll no longer adds camber, so mid-corner grip is less than AUTO gives on smooth ground.
+
+Typical use:
+
+> OFFROAD trucks and prerunners on soft springs; RALLY on gravel; any build that keeps pinning AUTO's camber at −5.
+
+Don't use when:
+
+> smooth tarmac and circuit driving, where mid-corner camber is the grip (AUTO).
 
 **MANUAL** in COMPARE:
 
@@ -1524,7 +1547,7 @@ Pick this if:
 
 Feels like:
 
-> exactly what you type, and nothing follows: change the springs or the build and the camber stays put. A share code carries the nearest AUTO setting instead, so the values can shift a little when someone loads it.
+> exactly what you type, and nothing follows: change the springs or the build and the camber stays put. A share code carries the nearest AUTO (or TERRAIN) setting instead, so the values can shift a little when someone loads it.
 
 Typical use:
 
@@ -1532,7 +1555,7 @@ Typical use:
 
 Don't use when:
 
-> the springs or the build are still changing, or you want to share the alignment exactly (codes carry AUTO).
+> the springs or the build are still changing, or you want to share the alignment exactly (codes carry AUTO or TERRAIN).
 
 ### BRAKES → Brakes
 
@@ -2663,11 +2686,11 @@ gets a ◆. A Build pick changes all of it on the next render; nothing is stored
 | `drive.diffType` | DRAG | RACE | ✱ | — | sharpest, most predictable lock — best for grip driving |
 | `drive.splitMode` | TRACK | SOLVE EXIT | — | — | Once mid-corner is set, the split is set by how loose exit should be against it. |
 | `drive.splitMode` | RACE | SOLVE EXIT | — | — | Once mid-corner is set, the split is set by how loose exit should be against it. |
+| `align.mode` | OFFROAD | TERRAIN | — | yes | Desert trucks run their tyres flat at rest, not mid-corner. TERRAIN keeps a soft truck's body roll from running the camber to the limit. |
 
 No ◆ for any build:
 
 - `build.type`: the build itself.
-- `align.mode`: AUTO is every build's answer; MANUAL is for copying a tune.
 - `drive.diffMode`: AUTO is every build's answer; MANUAL is for copying a tune.
 - `arb.splitDir`: chosen by the car's weight, not the build; the ARB Bias suggestion covers it.
 - `dampers.reboundMode`: how you think about damping, not what the build needs.
@@ -3239,7 +3262,11 @@ BUMP MODE's line and COMPARE section are under the [mode guide](#mode-guide-beg-
 
 **ALIGNMENT MODE:**
 
-> AUTO: camber, toe and caster recommended from build type, layout, weight bias, ride Hz and roll, then moved by the sliders below. MANUAL: type exact values, e.g. an alignment already in the game. Switching carries the numbers across both ways.
+> AUTO: tyres flat mid-corner, from build, layout, weight bias, ride Hz and roll. TERRAIN: flat at rest for rough ground: little camber, slight toe-in, high caster. The sliders below move either. MANUAL: type exact values. Switching carries the numbers across.
+
+**Rest Camber** (TERRAIN, in the Camber Target's place; `HINT_REST_CAMBER`), with the TERRAIN ⓘ term:
+
+> Camber at rest. TERRAIN sets static camber to it with no roll term, so a soft truck is not pinned at the limit; the rear takes half (OFFROAD 0, a solid axle). The bar and VISUALS still grade mid-corner camber. A build pick carries your nudge.
 
 **Camber Target** (AUTO and MANUAL, `HINT_CAMBER_TARGET`), with the Camber ⓘ term:
 
@@ -3367,7 +3394,12 @@ Under the LANDING chart's readouts, one of two lines (inside BUMP MODE → LANDI
 These six cards only render in Forza game modes (the `!physMode` block); BeamNG gets
 the cards in the next section.
 
-**ALIGNMENT** — the first sentence depends on the alignment mode (MANUAL, then any
+**ALIGNMENT** — under TERRAIN, one sentence in place of the next four (`alignHintLead`, which
+BeamNG's ALIGNMENT cards share), `{rest}` being the Rest Camber (`restTargetOf`) and `{roll}` the alignment's roll:
+
+> Recommended for fast rough ground. Camber set at rest, {rest}° (Rest Camber, no roll term); slight toe-in both ends; high caster. dyn = camber at {roll}° roll, what a corner leaves.
+
+Otherwise the first sentence depends on the alignment mode (MANUAL, then any
 other), the rest on layout (FWD, then RWD and AWD). `{camber}` is the build type's
 camber target and `{roll}` the tune's roll angle:
 
