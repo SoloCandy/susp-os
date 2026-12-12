@@ -3449,9 +3449,11 @@ const alignBalanceOf=(align,target,rollDeg,camberGain,rearGainMult)=>{
   return{toeF:-ALIGN_BAL_TOE*align.recToeF||0,toeR:-ALIGN_BAL_TOE*align.recToeR||0,
          camber:ALIGN_BAL_CAMBER*(offR-offF)||0};
 };
-// The MANUAL values the sliders cannot reach: each as {k, man, reach}, reach being what AUTO + the
-// clamped offset lands on. Empty outside MANUAL. The ALIGNMENT section and the SHARE panel list
-// them, because switching to AUTO and every share code land on `reach`, not on the typed value.
+// The MANUAL values AUTO + an offset cannot land on: each as {k, man, reach}, reach being where it
+// lands. An offset has no limit, so only a value past the game's span (alignSpan: Forza's menu; a
+// stored value, since the fields won't take one) is listed. Empty outside MANUAL and in BeamNG. The
+// ALIGNMENT section and the SHARE panel list them, because switching to AUTO and every share code
+// land on `reach`, not on the typed value.
 const alignBeyondReach=(auto,dr,gm)=>{
   if(!dr.alignManual)return[];
   const ofs=alignOfsFrom(auto,alignManOf(dr));
@@ -8095,7 +8097,10 @@ const FeelSlider=({label,value,onChange,min,max,step=1,leftLabel,rightLabel,read
       e.preventDefault();
       e.stopPropagation();
       if(lockRef.current)return;
-      onChangeRef.current(wheelStepOf(valRef.current,(e.deltaY<0?1:-1)*(flip?-1:1),step,min,max));
+      // A value typed past the slider's ends (an alignment offset, the Camber Target) steps from
+      // where it is, inward, rather than jumping to the end: the bounds widen to take it in.
+      const v=valRef.current,lo=Number.isFinite(v)?Math.min(min,v):min,hi=Number.isFinite(v)?Math.max(max,v):max;
+      onChangeRef.current(wheelStepOf(v,(e.deltaY<0?1:-1)*(flip?-1:1),step,lo,hi));
     };
     const w=wrapRef.current;
     w&&w.addEventListener('wheel',onWheel,{passive:false});
@@ -8411,7 +8416,7 @@ const VisSuspTracks=({tune,physics,natBal,target,arbLimit,physical,dispF,dispR,h
     <div style={{display:'flex',flexDirection:'column',gap:7}}>
       {parts.includes('hz')&&<VisPart id="visuals.q.ride.hz"><VisTrack title="RIDE Hz" lo={HZ_MIN} hi={HZ_MAX} bands={HZ_ZONES}
         summary={fHz>0?`R/F ×${(rHz/fHz).toFixed(2)}`:'—'} summaryWarn={hzClamped}
-        hint={`Front and rear ride frequency on one SOFT→RACE scale (${HZ_MIN}–${HZ_MAX} Hz). Amber = an axle's Hz hit a limit. Rings: where the derived axle would carry natural balance (grey) or the target (green), from WHICH WAY WILL IT LEAN?`}
+        hint={`Front and rear ride frequency on one SOFT→RACE scale (${HZ_MIN.toFixed(1)}–${HZ_MAX.toFixed(1)} Hz). Amber = an axle's Hz hit a limit. Rings: where the derived axle would carry natural balance (grey) or the target (green), from WHICH WAY WILL IT LEAN?`}
         rows={[
           {v:fHz,text:fHz.toFixed(2),ghosts:derivedR?[]:hzG},
           {v:rHz,text:rHz.toFixed(2),warn:hzClamped,ghosts:derivedR?hzG:[]},
@@ -17755,7 +17760,7 @@ function App(){
               <Hide id="align.caster"><Field noSlider label="Caster" value={dr.alignManCaster} onChange={pDr('alignManCaster')} min={alignSpan('caster',fe.gameMode)[0]} max={alignSpan('caster',fe.gameMode)[1]} step={0.1} unit="°"
                 hint="Caster angle. More = stronger self-centring and heavier steering." hintTerm="caster"/></Hide>
               {alignReach.length>0&&<div style={{fontSize:10,color:C_WARN,lineHeight:1.5,marginTop:6}}>
-                Beyond the sliders' reach: {alignReachText(alignReach,fe.gameMode)}. Switching to AUTO and share codes land there.</div>}
+                Past the game's range: {alignReachText(alignReach,fe.gameMode)}. Switching to AUTO and share codes land there.</div>}
             </>}
           </Sec></div>}
           </>,
@@ -19425,7 +19430,7 @@ function App(){
                   ].map(({key,label,sub})=>chkRow(key,label,sub,shareSel[key],
                     e=>{setShareSel(s=>({...s,[key]:e.target.checked}));setShareCopied(false);}))}
                   {shareSel.dr&&alignReach.length>0&&<div style={{fontSize:10,color:C_WARN,margin:'6px 0 0',lineHeight:1.5}}>
-                    The alignment travels as AUTO + sliders, which can't reach every MANUAL value: {alignReachText(alignReach,fe.gameMode)}.</div>}
+                    The alignment travels as AUTO + offsets, held to the game's range: {alignReachText(alignReach,fe.gameMode)}.</div>}
                   {shareNone&&<div style={{fontSize:10,color:'#f87171',margin:'6px 0 0',letterSpacing:0.5}}>
                     Tick at least one part.</div>}
                   <textarea readOnly value={shareNone?'':sharePayload} rows={3} onFocus={e=>e.target.select()}

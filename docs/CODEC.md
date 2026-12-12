@@ -29,6 +29,11 @@ before version 2 it would read absent ride heights as 130/120 mm, before
 version 3 it would read a LANDING drop at the default 75% and lose a BOTTOM G's target,
 and before version 4 it would solve AUTO's bars on the old 7 %/° curve.
 
+Not every change bumps the version. Since December 2026 the car facts (ids 1–6, 34–39's tyre sizes
+aside, 58/59, 65/66, 68/69, 98–115), the alignment offsets (91–95), the Camber Target (127) and a
+physical MAN ARB (46/47) may carry values past the old limits. An older app reads such a code and
+clamps them to its old range without a word: a 60,000 lb weight lands on 18,000 lb.
+
 - **v1 → v2 (ride height can be not set).** `DEF_CH.rideHeightF/R` became `null`,
   so ids 65/66 are absent when ride height is not set. A v1 code omitted them at
   the old 130/120 mm default. Decoding a v1 code fills absent 65/66 with

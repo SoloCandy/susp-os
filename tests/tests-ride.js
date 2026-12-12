@@ -290,7 +290,12 @@ t('Bottom-Out reads its stored target, and its box prints it to 0.001', () => {
     throw new Error('the Bottom-Out box no longer rounds its display to 0.001');
 });
 t('FeelSlider steps through wheelStepOf, and the BOTTOM G\'s mirror reads the stored setting', () => {
-  if (!src.includes('onChangeRef.current(wheelStepOf(valRef.current,')) throw new Error('FeelSlider no longer uses wheelStepOf');
+  if (!src.includes('const v=valRef.current,lo=') || !src.includes('onChangeRef.current(wheelStepOf(v,'))
+    throw new Error('FeelSlider no longer steps the stored value through wheelStepOf');
+  // A value past the slider's ends (a typed alignment offset) steps one notch inward, not to the end.
+  const r = 0.3, v = 2.6, lo = Math.min(-r, v), hi = Math.max(r, v);
+  near(M.wheelStepOf(v, -1, 0.1, lo, hi), 2.5, 1e-9, 'a past-the-end value stepped inward');
+  near(M.wheelStepOf(v, 1, 0.1, lo, hi), 2.6, 1e-9, 'a past-the-end value stepped further out');
   if (!src.includes(`hzNow:${STORED},`)) throw new Error('the BOTTOM G\'s effect no longer mirrors from the stored setting');
 });
 

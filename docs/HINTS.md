@@ -4003,15 +4003,15 @@ available (PRO), then without it:
 
 > As the game shows them. Fill these in to bring the alignment across too; they import into MANUAL. Type toe exactly as Forza shows it: there, positive is toe-out and negative toe-in.
 
-**ALIGNMENT → MANUAL, beyond reach** (amber, under the fields, while a MANUAL value is further from
-AUTO than its slider reaches; `{list}` is e.g. `camber F -4.8 → -4.4°`):
+**ALIGNMENT → MANUAL, past the game's range** (amber, under the fields, while a stored MANUAL value is
+past the game's span, `alignSpan`: Forza's menu, never in BeamNG; `{list}` is e.g. `camber F -7.0 → -5.0°`):
 
-> Beyond the sliders' reach: {list}. Switching to AUTO and share codes land there.
+> Past the game's range: {list}. Switching to AUTO and share codes land there.
 
 **SHARE → INCLUDE:** DRIVETRAIN's sub-line is `Build type · diff · brakes · alignment`. With
 DRIVETRAIN ticked and the same condition, an amber line under the boxes:
 
-> The alignment travels as AUTO + sliders, which can't reach every MANUAL value: {list}.
+> The alignment travels as AUTO + offsets, held to the game's range: {list}.
 
 **IMPORT TUNE's line** names what it replaces: the suspension sentence when step 1's suspension was
 entered, the alignment one when the alignment was, or both:
