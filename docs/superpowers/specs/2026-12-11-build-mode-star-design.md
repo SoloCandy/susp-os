@@ -1,6 +1,8 @@
 # Build-mode marks (◆) on INT/PRO mode selectors — design
 
-Date: 2026-12-11. Status: **draft, awaiting the owner's approval** (no plan or code yet). Decided
+Date: 2026-12-11. Status: **approved by the owner on 2026-12-12**, with one addition: the
+DIFFERENTIAL card's two RECOMMENDED boxes (diff type, AWD centre split) are removed from the
+output (see "Removing the RECOMMENDED boxes"). No plan or code yet. Decided
 with the owner before writing: presets stay on Beginner's modes (option (a)), and the mark is ◆,
 not ★, so ★ keeps its one meaning (the build's factory preset). The file name keeps the brief's
 "star".
@@ -10,7 +12,7 @@ not ★, so ★ keeps its one meaning (the build's factory preset). The file nam
 The app already gives per-build guidance in several places:
 - **Slider ranges:** BUILD_TYPICAL draws TYPICAL brackets.
 - **Preset values:** BEG's ★ points and the garage's ★ FOR YOUR BUILD.
-- **The diff type:** DIFFERENTIAL's RECOMMENDED box, with → USE.
+- **The diff type:** DIFFERENTIAL's RECOMMENDED box, with → USE (removed by this design; see below).
 
 What's missing is which **mode** a build lives in. MODE_GUIDE's `use:` text already names builds
 for most selectors, but only inside COMPARE, where nobody looks unless they already suspect the
@@ -81,7 +83,7 @@ Builds are STREET, TRACK, RACE, DRIFT, RALLY, OFFROAD and DRAG. ✱ marks a nudg
 | **dampers.bumpMode** Bump Mode | RALLY, OFFROAD → LANDING ✱ | Bump set from a drop height, so the car takes a landing without bottoming. | G (`landing` use: "RALLY…; OFFROAD") |
 | **dampers.bumpBalMode** (offered under LANDING) | RALLY, OFFROAD → EQUAL CATCH ✱ | Under LANDING, both axles catch the same drop, so the car lands level. | G (`catch` use: "RALLY, OFFROAD…") |
 | **brakes.centre** (PRO) | TRACK, RACE → GRIP | Braking zones into hard stops reward stopping distance. GRIP centres the bias on the grip each axle has. | G (`grip` use: "TRACK and RACE builds with heavy braking zones") |
-| **drive.diffType** (Horizon) | every build → `DIFF_TYPE_BY_BUILD[build]` | `DIFF_REC_REASON[rec]`, the RECOMMENDED box's own text | C (the box's table, see below) |
+| **drive.diffType** (Horizon) | every build → `DIFF_TYPE_BY_BUILD[build]` ✱ | `DIFF_REC_REASON[rec]`, the text the RECOMMENDED box printed | C (`recommendedDiffType`'s table, see below) |
 | **drive.splitMode** (PRO, AWD, AUTO, not SPORT) | TRACK, RACE → SOLVE EXIT | Once mid-corner is set, the split is set by how loose exit should be against it. | G (`solve` use: "AWD TRACK and RACE cars…") |
 | **balance.targetMode** (PRO) | TRACK, RACE → GRIP | A circuit tune is judged neutral at the limit mid-corner, which is what GRIP aims for. | G (`grip` use: "TRACK and RACE cars") |
 | | DRIFT → RANGE | A drift car's balance sits far from most cars' own lean. RANGE aims at the DRIFT band instead of a step off natural. | **E** (`range` use: says "any build") |
@@ -100,27 +102,66 @@ reason, as SLIDERS.md does for the direction rule.
   is a balance and diff story, which BUILD_TYPICAL, RANGE and the diff already carry.
 
 **Nudge budget.**
-- With all nudge (✱) entries, RALLY collects at most five and OFFROAD at most six.
+- With all nudge (✱) entries, RALLY collects at most six and OFFROAD at most seven (DIFF TYPE included, Horizon only).
 - At most **one nudge per section shows at a time** (see "Budget and precedence" below). Because LANDING → EQUAL CATCH
   and BOTTOM G's → SHARED depend on each other, they appear one after another as you take them.
-- STREET, TRACK, RACE and DRIFT never see a nudge line: their entries are mark-only.
+- STREET, TRACK, RACE and DRIFT see at most one nudge, on DIFF TYPE in Horizon; their other entries are mark-only.
 
-## DIFF TYPE and the RECOMMENDED box: one source
+## DIFF TYPE: the ◆ replaces the RECOMMENDED box
 
 - Lift the inline map in App's `recommendedDiffType` into a top-level
   `DIFF_TYPE_BY_BUILD={track:'race',race:'race',street:'sport',drift:'drift',rally:'rally',offroad:'offroad',drag:'race'}`,
   beside `DIFF_REC_REASON`. `recommendedDiffType` reads it, so its output is unchanged.
 - `BUILD_MODE['drive.diffType']` is generated from it, not written out. Its `why` is
-  `DIFF_REC_REASON`. The two can't disagree.
-- **Mark-only, no nudge:** the box with → USE already is this selector's nudge, and two calls to act
-  on one choice is the app arguing with itself.
-  - The box stays. Muse suggested retiring it into a nudge, but it is the one place → USE applies a
-    build recommendation. Removing it removes behaviour and glossary text for no gain.
+  `DIFF_REC_REASON`. One table, so the recommendation can't split in two.
+- **A nudge entry for every build.** With the RECOMMENDED box gone (next section), the ◆ and its
+  nudge line are the only place the build's diff is recommended, so it is graded ✱. It has no
+  → USE: the user picks DIFF TYPE themselves, as for every other ◆.
 - **STREET → SPORT is the one ◆ on a default.** Here the recommendation is a real call (the box
-  already makes it, and the STREET preset loads RACE). The table flags it `def:true`, and the test
-  allows only flagged entries on a default.
+  made it, and the STREET preset loads RACE). The table flags it `def:true`, and the test allows
+  only flagged entries on a default. A fresh install (STREET, SPORT) matches, so it shows no nudge.
 - **Noted, not changed:** DRIFT recommends DRIFT on FWD too, while DRIFT's avoid: says "FWD cars".
-  This is existing box behaviour. The ◆ follows the box. It goes to KNOWN_ISSUES as a follow-up.
+  This is the existing recommendation. The ◆ follows it. It goes to KNOWN_ISSUES as a follow-up.
+
+## Removing the RECOMMENDED boxes (owner's addition)
+
+Both build recommendations leave the output column. The output shows what to type into the game;
+the recommendation moves next to the control it is about.
+
+**What goes:**
+- Horizon's DIFFERENTIAL card: the whole recommendation row under the locks: the RECOMMENDED
+  diff-type box, the CENTRE SPLIT box, and their ✓ lines once matched.
+- BeamNG: the `diffRec` box (only ever drawn in Horizon, `diffTypePick`, so already dead there)
+  and the CENTRE SPLIT card's RECOMMENDED box. The card keeps its Base Torque Split row.
+- Components `DiffTypeRec` and `CenterSplitRec`. `DIFF_REC_REASON` stays (the ◆'s `why`);
+  `CENTER_REASON` stays and moves to the POWER SPLIT hint (below).
+- HIDE_ITEMS rows `out.diff.rec` and `out.diff.recCenter`. **Retired, never reused**: a new
+  `HIDE_RETIRED` list holds them, and tests-sections checks no HIDE_ITEMS id is in it. A layout
+  that stored either one drops it on load, through the existing unknown-id filter
+  (`repairHidden`), which is harmless: the thing it hid no longer exists. No migration.
+
+**What stays, so nothing is lost but the boxes:**
+- **Diff type:** the ◆ on the DIFF TYPE selector, its nudge line and WHY FOR <BUILD> in COMPARE.
+- **Centre split:** the POWER SPLIT slider already carries a REC mark at `recommendedCenter`, and
+  a labelled ref is a click target (`sli-ref`, "Set to REC"): one click does what → USE did, as one
+  undo step. MANUAL's Centre Split field keeps its REC ref too.
+- The box's words move into POWER SPLIT's ⓘ hint (and the MANUAL field's), replacing its static
+  "60–70% rear is typical for track": "REC 64% rear for a TRACK build: rear-weighted for rotation
+  and exit drive (CENTER_REASON). Click REC to set it." PRO adds the breakdown the box had:
+  "traction-neutral 58% · TRACK bias +6%".
+- `recommendedCenterOf`, `recommendedCenter`, SOLVE EXIT's REC point (`recExitDrive`) and the build
+  pick's centre-split carry (`buildPickOf`) are untouched. A Build pick still moves AUTO's split
+  with the recommendation and keeps the nudge, and the build-pick note still names it.
+- Output-card text that pointed at the boxes (`AWD_CENTER_MIN`'s comment, `RowGroup`'s colour
+  note, `recommendedCenterOf`'s "→ USE" and "PRO breakdown" lines) is reworded to the slider.
+
+**Printed values:** none move. The boxes were display and an apply button; `printedTuneKey`, the
+goldens and the presets don't read them. The helper slices nothing from these regions.
+
+**Guides:** the INT tutorial's "AWD Centre Diff" step spots `out.diff.recCenter` and its body and
+absent note say "the CENTRE SPLIT box recommends a value and → USE applies it". It drops that spot
+(keeping `drive.powerSplit`, `drive.frontExit`, `out.card.center`) and is reworded to the REC mark
+on POWER SPLIT. The "Differential" step gains a clause on the ◆ on DIFF TYPE.
 
 ## Rendering
 
@@ -227,6 +268,10 @@ reason, as SLIDERS.md does for the direction rule.
 7. **Left-alone list:** every MODE_GUIDE selector is either in BUILD_MODE or in `BUILD_MODE_NONE`
    with a reason, so a new selector has to decide.
 
+8. **Boxes gone:** `DiffTypeRec`, `CenterSplitRec` and the two retired ids are absent from
+   `index.html` outside `HIDE_RETIRED`; no tutorial step spots a retired id; POWER SPLIT's hint
+   names `CENTER_REASON[build]`.
+
 **Unchanged and must stay green:** tests-build (goldens), tests-presets, tests-sections (MODE_GUIDE
 coverage), tests-suggest.
 
@@ -240,6 +285,9 @@ does MODE_GUIDE.
 - Picking TIME SYNC removes the nudge.
 - Switching to BEG leaves no `[data-build-mode]` on the page.
 - STREET shows no nudge anywhere.
+- Horizon AWD, any tier: the DIFFERENTIAL card has no RECOMMENDED or CENTRE SPLIT box, and clicking
+  POWER SPLIT's REC mark sets the split to `recommendedCenter`. BeamNG AWD: the CENTRE SPLIT card
+  shows Base Torque Split only.
 
 **Visual check (Playwright screenshots):**
 - INT and PRO, RALLY and TRACK, a 375 px phone and desktop.
@@ -260,13 +308,22 @@ does MODE_GUIDE.
 - **KNOWN_ISSUES.md:** the E entries, the rejected (b) with its reasons, and DRIFT diff on FWD.
 - **CODE_MAP.md:** BUILD_MODE, BUILD_MODE_NONE, DIFF_TYPE_BY_BUILD, BuildModeCtx and `buildNudgeOf`.
   Also that none of them is in a sliced region.
-- **HISTORY.md.**
-- **SLIDERS.md:** no change. It covers sliders and none changes.
+- **Box removal:** HINTS.md (the RECOMMENDED / CENTRE SPLIT entry and the DIFFERENTIAL card text,
+  the POWER SPLIT hint, MODE_GUIDE `drive.diffType` decides, which says "The RECOMMENDED box names
+  the type"); glossary `diff-output`, `diff-type`, `build-type` and `power-split`; TUTORIALS.md step
+  table (AWD Centre Diff); CODE_MAP.md (drop the two component rows, add `HIDE_RETIRED`, reword the
+  "spotlight on `out.diff.recCenter`" note); KNOWN_ISSUES.md's Rally/Offroad line that names the
+  box; the `diffType:'sport'` default comment in DEF_DR ("a spurious RECOMMENDED" → a spurious ◆
+  nudge).
+- **HISTORY.md**, including the removal and why.
+- **SLIDERS.md:** the REC refs line ("REC on Centre Split and Power Split (the DIFFERENTIAL card's
+  recommended split)") now says the REC mark is the recommendation, with its reason in the hint.
+  The POWER SPLIT row adds that clicking REC sets it. No range changes.
 
-## Open points for approval
+## Decisions (approved 2026-12-12 as proposed)
 
-1. **Grading:** is the nudge list right? It is RALLY and OFFROAD heavy, and DRAG REAR is held back
-   to mark-only.
+1. **Grading:** the nudge list as tabled: RALLY and OFFROAD heavy, DRAG REAR mark-only, DIFF TYPE a
+   nudge for every build now that its box is gone.
 2. **Colour:** violet `#a78bfa` (the build colour), with C_TAG on balance.targetMode if the PHASE
    TARGET diamond clashes.
 3. **"See why" opens COMPARE and scrolls,** rather than only pointing at it.
