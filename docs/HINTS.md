@@ -2583,6 +2583,67 @@ NATURAL or RANGE offset landing near another mode's anchor. NATURAL, RANGE, GRIP
 
 ---
 
+## Build-mode marks (INT / PRO)
+
+A mode selector's option that suits the Build Type carries a small ◆ (`BUILD_MODE`, beside
+`MODE_GUIDE` in `index.html`). It is guidance, not a button and not a preset: the ★ still means
+only the build's factory preset, a Build pick never switches a mode, and nothing stores the mark.
+Beginner shows none. A build left out of a selector's rows has no ◆ there; a default that is just
+the default gets none, but for DIFF TYPE on STREET, where SPORT is a real recommendation.
+
+Nudge ✱ marks a strong reason: those entries also get a line under their selector pointing into
+COMPARE (at most one per section). The others get the ◆ and COMPARE's WHY FOR <BUILD> only.
+Estimate rows are listed in [KNOWN_ISSUES.md](KNOWN_ISSUES.md). DIFF TYPE's rows are the diff
+recommendation itself (`DIFF_TYPE_BY_BUILD`, `DIFF_REC_REASON`).
+
+| Selector | Build | ◆ | Nudge | Estimate | Why |
+|---|---|---|---|---|---|
+| `balance.targetMode` | TRACK | GRIP | — | — | A circuit tune is judged neutral at the limit mid-corner, which is what GRIP aims for. |
+| `balance.targetMode` | RACE | GRIP | — | — | A circuit tune is judged neutral at the limit mid-corner, which is what GRIP aims for. |
+| `balance.targetMode` | DRIFT | RANGE | — | yes | A drift car's balance sits far from most cars' own lean. RANGE aims at the DRIFT band instead of a step off natural. |
+| `arb.mode` | TRACK | ROLL ° | — | yes | A circuit car is tuned to a lean figure. ROLL ° holds it while the springs change (TRACK runs 1.2–2.0°). |
+| `arb.mode` | RACE | ROLL ° | — | yes | A race car is tuned to a lean figure. ROLL ° holds it while the springs change (RACE runs 0.6–1.2°). |
+| `arb.mode` | RALLY | 1-WHEEL % | ✱ | — | Gravel and broken roads hit one wheel at a time. 1-WHEEL % caps the bars by what they add to that hit, so each wheel follows the ground (RALLY runs 5–10%). |
+| `arb.mode` | OFFROAD | 1-WHEEL % | ✱ | — | Rocks and ruts lift one wheel at a time. A low 1-WHEEL % keeps the bars out of the way (OFFROAD runs 2–8%). |
+| `arb.balMode` | TRACK | NEUTRAL · EQUAL ROLL | — | — | Circuit tunes set balance with the Rear/Front Multiplier. NEUTRAL then adds roll stiffness without moving it. |
+| `arb.balMode` | RACE | NEUTRAL · EQUAL ROLL | — | — | Circuit tunes set balance with the Rear/Front Multiplier. NEUTRAL then adds roll stiffness without moving it. |
+| `arb.neutralMethod` | TRACK | EQUAL ROLL | — | — | Flatter and quicker to respond, at the balance the springs already give. |
+| `arb.neutralMethod` | RACE | EQUAL ROLL | — | — | Flatter and quicker to respond, at the balance the springs already give. |
+| `ride.ref` | OFFROAD | SHARED | — | yes | With BOTTOM G's, both axles bottom out on the same hit, and RIDE BALANCE SHARED unlocks. |
+| `ride.ref` | DRAG | REAR | — | — | A drag tune is the rear's squat on launch, so the rear spring is the one you set. |
+| `ride.stiffMode` | RALLY | BOTTOMG | ✱ | — | Rally cars run out of travel before they run out of Hz. BOTTOM G's sets the springs by the hit they take before bottoming. |
+| `ride.stiffMode` | OFFROAD | BOTTOMG | ✱ | — | Trucks and buggies land jumps. BOTTOM G's sets the springs by the landing they take before bottoming. |
+| `ride.hzMode` | RALLY | FLAT RIDE | — | — | Fast, bumpy stages: FLAT RIDE times the rear to the front, so the car doesn't pitch over crests. |
+| `ride.hzMode` | OFFROAD | SHARED | ✱ | — | Both ends take the same hit before bottoming, so neither axle bottoms first on a landing. |
+| `dampers.balMode` | RALLY | TIME SYNC | ✱ | — | Stage roads hit both axles in quick succession. TIME SYNC settles both ends at the same moment, so the car stays level over crests and ruts. |
+| `dampers.bumpMode` | RALLY | LANDING | ✱ | — | Bump set from a drop height, so the car takes a landing without bottoming. |
+| `dampers.bumpMode` | OFFROAD | LANDING | ✱ | — | Bump set from a drop height, so the car takes a landing without bottoming. |
+| `dampers.bumpBalMode` | RALLY | EQUAL CATCH | ✱ | — | Under LANDING, both axles catch the same drop, so the car lands level. |
+| `dampers.bumpBalMode` | OFFROAD | EQUAL CATCH | ✱ | — | Under LANDING, both axles catch the same drop, so the car lands level. |
+| `brakes.centre` | TRACK | GRIP | — | — | Braking zones into hard stops reward stopping distance. GRIP centres the bias on the grip each axle has. |
+| `brakes.centre` | RACE | GRIP | — | — | Braking zones into hard stops reward stopping distance. GRIP centres the bias on the grip each axle has. |
+| `drive.diffType` | STREET | SPORT | ✱ | — | accel-only lock — clean exit traction without decel snap |
+| `drive.diffType` | TRACK | RACE | ✱ | — | sharpest, most predictable lock — best for grip driving |
+| `drive.diffType` | RACE | RACE | ✱ | — | sharpest, most predictable lock — best for grip driving |
+| `drive.diffType` | DRIFT | DRIFT | ✱ | — | most aggressive engagement — maximises rotation and wheelspin |
+| `drive.diffType` | RALLY | RALLY | ✱ | — | softer lock curve — suited to mixed-surface transitions |
+| `drive.diffType` | OFFROAD | OFFROAD | ✱ | — | most compliant — low-traction stability and forgiveness |
+| `drive.diffType` | DRAG | RACE | ✱ | — | sharpest, most predictable lock — best for grip driving |
+| `drive.splitMode` | TRACK | SOLVE EXIT | — | — | Once mid-corner is set, the split is set by how loose exit should be against it. |
+| `drive.splitMode` | RACE | SOLVE EXIT | — | — | Once mid-corner is set, the split is set by how loose exit should be against it. |
+
+No ◆ for any build:
+
+- `build.type`: the build itself.
+- `align.mode`: AUTO is every build's answer; MANUAL is for copying a tune.
+- `drive.diffMode`: AUTO is every build's answer; MANUAL is for copying a tune.
+- `arb.splitDir`: chosen by the car's weight, not the build; the ARB Bias suggestion covers it.
+- `dampers.reboundMode`: how you think about damping, not what the build needs.
+- `chassis.cgSource`: about the data you have, not the build.
+- `brakes.stock`: about the car's brakes, not the build.
+- `arb.springShare`: a CO-SOLVE detail, not a build choice.
+- `beg.balMode`: Beginner's, which shows no ◆.
+
 ## BEG panel
 
 The BEG sidebar's panel, in three headed groups: **1 · YOUR CAR** (Layout, Weight, Front

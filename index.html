@@ -6430,6 +6430,131 @@ const MODE_GUIDE={
     },
   },
 };
+// ── Build-mode marks ──
+// The mode that suits the Build Type, under a MODE_GUIDE selector: INT and PRO mark it with ◆ on
+// the option (OptionSeg, data-build-mode), a nudge entry also gets one line under its selector
+// pointing into COMPARE (GuideLine), and COMPARE gives the option a WHY FOR <BUILD> section.
+// Guidance only: nothing stores it, a Build pick never switches a mode, and no solve reads it. The
+// design, with its sources, is docs/superpowers/specs/2026-12-11-build-mode-star-design.md.
+// BUILD_MODE[selector][build] = {opt, nudge, why, est?, def?}: opt is a MODE_GUIDE option key
+// (a variant after the dot names the block COMPARE lights, the base the button the ◆ sits on);
+// nudge marks a strong reason; est an estimate rather than MODE_GUIDE's use: text (each listed in
+// docs/KNOWN_ISSUES.md); def the one ◆ allowed on a default. A build left out has no ◆. src as
+// BUILD_TYPICAL's: G MODE_GUIDE's use: names the build, C a code table, E an estimate.
+// tests-build-mode.js checks the table against MODE_GUIDE; docs/HINTS.md gives it in full.
+// DIFF TYPE's row is the diff recommendation itself: DIFF_TYPE_BY_BUILD is the build → diff type
+// table recommendedDiffType reads, and DIFF_REC_REASON the reason it gives.
+const DIFF_TYPE_BY_BUILD={street:'sport',track:'race',race:'race',drift:'drift',rally:'rally',offroad:'offroad',drag:'race'};
+const DIFF_REC_REASON={
+  race:'sharpest, most predictable lock — best for grip driving',
+  sport:'accel-only lock — clean exit traction without decel snap',
+  rally:'softer lock curve — suited to mixed-surface transitions',
+  offroad:'most compliant — low-traction stability and forgiveness',
+  drift:'most aggressive engagement — maximises rotation and wheelspin',
+};
+// Keys in the order the selectors sit within each section: the first nudge entry that applies
+// takes its section's one line (buildNudgeOf).
+const BUILD_MODE={
+  'balance.targetMode':{src:'G; DRIFT E',
+    track:{opt:'grip',nudge:false,why:'A circuit tune is judged neutral at the limit mid-corner, which is what GRIP aims for.'},
+    race:{opt:'grip',nudge:false,why:'A circuit tune is judged neutral at the limit mid-corner, which is what GRIP aims for.'},
+    drift:{opt:'range',nudge:false,est:true,why:'A drift car\'s balance sits far from most cars\' own lean. RANGE aims at the DRIFT band instead of a step off natural.'}},
+  'arb.mode':{src:'G, C the TYPICAL 1-WHEEL and roll bands; TRACK and RACE E (ROLL ° over SHARE %, which use: also names)',
+    track:{opt:'roll',nudge:false,est:true,why:'A circuit car is tuned to a lean figure. ROLL ° holds it while the springs change (TRACK runs 1.2–2.0°).'},
+    race:{opt:'roll',nudge:false,est:true,why:'A race car is tuned to a lean figure. ROLL ° holds it while the springs change (RACE runs 0.6–1.2°).'},
+    rally:{opt:'wheel',nudge:true,why:'Gravel and broken roads hit one wheel at a time. 1-WHEEL % caps the bars by what they add to that hit, so each wheel follows the ground (RALLY runs 5–10%).'},
+    offroad:{opt:'wheel',nudge:true,why:'Rocks and ruts lift one wheel at a time. A low 1-WHEEL % keeps the bars out of the way (OFFROAD runs 2–8%).'}},
+  'arb.balMode':{src:'G',
+    track:{opt:'neutral.equal',nudge:false,why:'Circuit tunes set balance with the Rear/Front Multiplier. NEUTRAL then adds roll stiffness without moving it.'},
+    race:{opt:'neutral.equal',nudge:false,why:'Circuit tunes set balance with the Rear/Front Multiplier. NEUTRAL then adds roll stiffness without moving it.'}},
+  'arb.neutralMethod':{src:'G',
+    track:{opt:'equal',nudge:false,why:'Flatter and quicker to respond, at the balance the springs already give.'},
+    race:{opt:'equal',nudge:false,why:'Flatter and quicker to respond, at the balance the springs already give.'}},
+  'ride.ref':{src:'G; OFFROAD E (OFFROAD only, not RALLY)',
+    offroad:{opt:'shared',nudge:false,est:true,why:'With BOTTOM G\'s, both axles bottom out on the same hit, and RIDE BALANCE SHARED unlocks.'},
+    drag:{opt:'rear',nudge:false,why:'A drag tune is the rear\'s squat on launch, so the rear spring is the one you set.'}},
+  'ride.stiffMode':{src:'G',
+    rally:{opt:'bottomG',nudge:true,why:'Rally cars run out of travel before they run out of Hz. BOTTOM G\'s sets the springs by the hit they take before bottoming.'},
+    offroad:{opt:'bottomG',nudge:true,why:'Trucks and buggies land jumps. BOTTOM G\'s sets the springs by the landing they take before bottoming.'}},
+  'ride.hzMode':{src:'G',
+    rally:{opt:'flatRide',nudge:false,why:'Fast, bumpy stages: FLAT RIDE times the rear to the front, so the car doesn\'t pitch over crests.'},
+    offroad:{opt:'shared',nudge:true,why:'Both ends take the same hit before bottoming, so neither axle bottoms first on a landing.'}},
+  'dampers.balMode':{src:'G',
+    rally:{opt:'sync',nudge:true,why:'Stage roads hit both axles in quick succession. TIME SYNC settles both ends at the same moment, so the car stays level over crests and ruts.'}},
+  'dampers.bumpMode':{src:'G',
+    rally:{opt:'landing',nudge:true,why:'Bump set from a drop height, so the car takes a landing without bottoming.'},
+    offroad:{opt:'landing',nudge:true,why:'Bump set from a drop height, so the car takes a landing without bottoming.'}},
+  'dampers.bumpBalMode':{src:'G',
+    rally:{opt:'catch',nudge:true,why:'Under LANDING, both axles catch the same drop, so the car lands level.'},
+    offroad:{opt:'catch',nudge:true,why:'Under LANDING, both axles catch the same drop, so the car lands level.'}},
+  'brakes.centre':{src:'G',
+    track:{opt:'grip',nudge:false,why:'Braking zones into hard stops reward stopping distance. GRIP centres the bias on the grip each axle has.'},
+    race:{opt:'grip',nudge:false,why:'Braking zones into hard stops reward stopping distance. GRIP centres the bias on the grip each axle has.'}},
+  'drive.diffType':{src:'C DIFF_TYPE_BY_BUILD and DIFF_REC_REASON',
+    ...Object.fromEntries(Object.entries(DIFF_TYPE_BY_BUILD).map(([b,t])=>
+      [b,{opt:t,nudge:true,why:DIFF_REC_REASON[t],...(b==='street'?{def:true}:{})}]))},
+  'drive.splitMode':{src:'G',
+    track:{opt:'solve',nudge:false,why:'Once mid-corner is set, the split is set by how loose exit should be against it.'},
+    race:{opt:'solve',nudge:false,why:'Once mid-corner is set, the split is set by how loose exit should be against it.'}},
+};
+// The MODE_GUIDE selectors with no ◆ for any build, and why.
+const BUILD_MODE_NONE={
+  'build.type':'the build itself.',
+  'align.mode':'AUTO is every build\'s answer; MANUAL is for copying a tune.',
+  'drive.diffMode':'AUTO is every build\'s answer; MANUAL is for copying a tune.',
+  'arb.splitDir':'chosen by the car\'s weight, not the build; the ARB Bias suggestion covers it.',
+  'dampers.reboundMode':'how you think about damping, not what the build needs.',
+  'chassis.cgSource':'about the data you have, not the build.',
+  'brakes.stock':'about the car\'s brakes, not the build.',
+  'arb.springShare':'a CO-SOLVE detail, not a build choice.',
+  'beg.balMode':'Beginner\'s, which shows no ◆.',
+};
+// The section a mode suggestion (#76, App's suggestLine) sits in: one there silences the nudge.
+const SUGGEST_SEC={arb:'arb',damp:'dampers',bump:'dampers',brake:'brakes',target:'balance'};
+// The option picked now, as the selector lights it (st = {ch, fe, dr}).
+const BUILD_MODE_PICK={
+  'balance.targetMode':s=>balTargetModeOf(s.fe),
+  'arb.mode':s=>s.fe.arbMode??'auto',
+  'arb.balMode':s=>s.fe.arbBalMode??'weight',
+  'arb.neutralMethod':s=>s.fe.arbNeutralEqual?'equal':'cancel',
+  'ride.ref':s=>s.fe.rideRef??'front',
+  'ride.stiffMode':s=>(s.fe.rideStiffMode??'hz')==='bottomG'&&hasRideHeights(s.ch)?'bottomG':'hz',
+  'ride.hzMode':s=>s.fe.rearHzMode??'multiplier',
+  'dampers.balMode':s=>['standard','sync','hybrid','neutral'].includes(s.fe.dampBalMode)?s.fe.dampBalMode:'standard',
+  'dampers.bumpMode':s=>(m=>m==='landing'&&!hasRideHeights(s.ch)?'independent':m)(s.fe.dampingMode??'ratio'),
+  'dampers.bumpBalMode':s=>ownBumpBalMode(s.fe.bumpBalMode,s.fe.dampingMode,hasRideHeights(s.ch))??'same',
+  'brakes.centre':s=>s.dr.brakeCentre??'rec',
+  'drive.diffType':s=>diffTypeOf(s.dr,s.fe.gameMode),
+  'drive.splitMode':s=>s.dr.diffSplitMode??'set',
+};
+const buildModePickOf=(g,s)=>BUILD_MODE_PICK[g]?.(s)??null;
+const buildModeOf=(g,build,tier)=>tier==='beginner'?null:(BUILD_MODE[g]?.[build??'street']??null);
+// Drawn at all here (a greyed button counts): the choice's tier and game gates, its control's
+// live() (but STIFFNESS, which draws BOTTOM G's greyed without ride heights), and the choices a
+// selector adds only in some states.
+const BUILD_MODE_OFFER={
+  'dampers.bumpBalMode:catch':s=>(s.fe.dampingMode??'ratio')==='landing',
+  'ride.hzMode:shared':s=>(s.fe.rideRef??'front')==='shared'&&(s.fe.rideStiffMode??'hz')==='bottomG',
+};
+const buildModeOffered=(g,base,s,tier,game)=>hideIdApplies(`${g}:${base}`,tier,game)
+  &&(g==='ride.stiffMode'||(HIDE_BY_ID[g]?.live?.(s,tier)??true))
+  &&(BUILD_MODE_OFFER[`${g}:${base}`]?.(s)??true);
+// The one selector in a section that shows its nudge line, or null: the first nudge entry, in
+// table order, that is offered, not hidden by the layout and not already picked. None with MODE
+// NOTES off, in Beginner, while the mode-suggestion snapshot is stale (suggested null: mid-edit),
+// or where a mode suggestion already shows in the section.
+const buildNudgeOf=(sec,s,tier,game,{isHidden=()=>false,modeNotes=true,suggested=null}={})=>{
+  if(!modeNotes||tier==='beginner'||suggested==null||suggested.has(sec))return null;
+  for(const g of Object.keys(BUILD_MODE)){
+    if(HIDE_BY_ID[g]?.sec!==sec)continue;
+    const e=buildModeOf(g,s.dr.buildType,tier),base=e&&guideBase(e.opt);
+    if(!e?.nudge||!buildModeOffered(g,base,s,tier,game))continue;
+    if(isHidden(g)||isHidden(`${g}:${base}`)||buildModePickOf(g,s)===base)continue;
+    return g;
+  }
+  return null;
+};
+
 // Which part of the corner each balance slider acts in, drawn as a small tag beside its label
 // (PhaseTag), so the bias sliders read as different tools rather than one dial in several places.
 // Keyed by the slider's Hide id; BEG's Balance and Throttle, outside a Hide, pass `phase` directly.
@@ -7035,6 +7160,16 @@ const presetExitOf=(preset,layout)=>{
 const BUILD_PRESET_MAP={street:[1],track:[2],rally:[3],drift:[4],race:[5],offroad:[6],drag:[7]};
 // The ★ preset for a build: the build points on Beginner's FEEL sliders and what its USE ALL loads.
 const buildPresetOf=build=>PRESET_SAVES[(BUILD_PRESET_MAP[build??'street']??[])[0]]??null;
+// WHY FOR <BUILD>'s last sentence: what the build's factory preset loads on this selector, when it
+// isn't the ◆ (presets stay on Beginner's modes; docs/PRESETS.md). null when it is, or no preset.
+const buildModePresetNote=(g,build,ch)=>{
+  const e=BUILD_MODE[g]?.[build??'street'],p=buildPresetOf(build);
+  if(!e||!p)return null;
+  const has=buildModePickOf(g,{ch,fe:{...DEF_FE,...p.fe},dr:{...DEF_DR,...p.dr}});
+  if(has==null||has===guideBase(e.opt))return null;
+  const B=buildLabelOf(build),P=guideLabelOf(g,has),O=guideLabelOf(g,guideBase(e.opt));
+  return g==='drive.diffType'?`The ${B} preset loads ${P}.`:`The ${B} preset loads ${P}; ${O} is the step after it.`;
+};
 
 // ── Beginner panel ──
 // Damping: rebound ζ = 60 + 0.7·v for v in −50..+50, so ζ 25–95%, centred on 60% (FASTEST SETTLE).
@@ -9302,14 +9437,7 @@ const AlignCard=({hid=null,side,camber,toe,caster,hint,hintTerm=null,camberMeta=
   </Card>
 );
 // The RECOMMENDED diff-type box, in both layouts' DIFFERENTIAL output: the type Build Type
-// suggests (recommendedDiffType) and why, with → USE to apply it.
-const DIFF_REC_REASON={
-  race:'sharpest, most predictable lock — best for grip driving',
-  sport:'accel-only lock — clean exit traction without decel snap',
-  rally:'softer lock curve — suited to mixed-surface transitions',
-  offroad:'most compliant — low-traction stability and forgiveness',
-  drift:'most aggressive engagement — maximises rotation and wheelspin',
-};
+// suggests (recommendedDiffType) and why (DIFF_REC_REASON, with the build-mode marks), with → USE.
 // A Build Type's name as the output cards print it. An unknown or missing type reads STREET,
 // the default build.
 const BUILD_LABEL={track:'TRACK',race:'RACE',street:'STREET',drift:'DRIFT',rally:'RALLY',offroad:'OFFROAD',drag:'DRAG'};
@@ -14311,7 +14439,7 @@ function App(){
     // The build alone decides. A RACE → SPORT switch for strongly oversteery cars used to sit here;
     // SPORT drops the decel lock, the one diff term that resists oversteer, so it made the car it
     // was meant to calm read looser still (docs/HISTORY.md). Oversteer is ENTRY's job (toward STABLE).
-    return{track:'race',race:'race',street:'sport',drift:'drift',rally:'rally',offroad:'offroad',drag:'race'}[build]??'race';
+    return DIFF_TYPE_BY_BUILD[build]??'race';
   })();
   // limitsOf, not GAME_LIMITS[...], for the same reason computeTune uses it: everything below
   // and the whole output column dereference this without a guard. See docs/HISTORY.md.
