@@ -15,6 +15,11 @@ for tyre sub-fields) — this is what makes old codes forward-compatible with
 new fields added later, and new codes backward-compatible with fields a
 future version might not carry.
 
+The one exception is a field marked `always` (only id 128, `diffCenterOfs`): it is written
+even at its default, and an absent one decodes to `null`, because its absence has to mean "a
+code from before the field" rather than "the default". `mergeTune` then turns the code's id 28
+into a nudge on the chassis the tune lands on, so the code applies exactly the split it carried.
+
 ## Version
 
 A code starts with its codec version (`CODEC_VERSION`, now **4**). `decodeTune`
@@ -93,7 +98,7 @@ value needs no bump (see "Extending an enum").
 | 25 | dr | diffFrontDecel | raw number |
 | 26 | dr | diffRearAccel | raw number |
 | 27 | dr | diffRearDecel | raw number |
-| 28 | dr | diffCenter | raw number |
+| 28 | dr | diffCenter | raw number — the absolute AWD centre split, % rear: MANUAL's typed split, or under AUTO the split the sender's car runs (REC plus id 128's nudge, on the sender's chassis), so an app from before id 128 loads what the sender saw |
 | 29 | dr | diffBiasEntry | raw number |
 | 30 | fe | rearHzMode | enum (`REAR_HZ_MODE_ENC/DEC`) |
 | 31 | fe | rearHzMan | raw number — up to 6 decimals (rarely unrounded) when seeded by a mode switch (`switchSeed`) |
@@ -187,9 +192,10 @@ value needs no bump (see "Extending an enum").
 | 124 | fe | landingPct | raw number — BUMP MODE → LANDING's drop height, % of the RIDE REF. axle's ride height, caught within the travel left at rest; a target that re-solves bump ζ, see note. Whole percent from the slider, up to 5 decimals when seeded by switching into LANDING. Replaces retired 84, see Version |
 | 125 | fe | arbAutoOffset | raw number — ARB Stiffness AUTO's offset, % of the natural-roll target (−75…+50, step 1 from the slider). Up to 6 decimals when seeded by a mode switch or converted from an old AUTO code (v1–v3, see Version) |
 | 127 | dr | alignCamberTarget | raw number — ALIGNMENT's dynamic camber target, −3.5…0.0°, step 0.1; absent = the build's default (id 19), see note |
+| 128 | dr | diffCenterOfs | raw number — AUTO's AWD centre split as points rear of the recommended split (`recommendedCenterOf`), −45…45; always written; absent = a code from before it, whose id 28 is converted on the reader's chassis (see the `always` rule above). A DRIVETRAIN loaded alone onto another car keeps the sender's distance from REC |
 | 126 | fe | arbWheelMan | raw number — ARB Stiffness 1-WHEEL %'s one-wheel coupling r, in % (0…50, step 0.5 from the slider): the cap rsAb ≤ 2r·rsSp on each axle. Up to 6 decimals when seeded by a mode switch. Absent from older codes, so it repairs to 10 |
 
-**Next available id: 128.**
+**Next available id: 129.**
 
 Ids 116–121 are MEASURE NAT BAL's optional **SPRING SPLITS**: up to two readings at bars 1/1
 with the springs split front/rear, each stored as its front Hz, rear Hz and the mech balance
@@ -424,7 +430,7 @@ choice, decided after the code is read.
 | `ride` (SPRINGS) | `fe` | rideStiffness, rideStiffMode, rideBottomG, rideRef, rearHzMode, rearHzMan, rearHzMult, gameMode, targetSpeed |
 | `damp` (DAMPERS) | `fe` | dampingMode, dampCharMode, dampBalMode, dampingBias, bumpBalMode, bumpDampingBias, reboundZeta, bumpRatio, bumpZeta, landingPct, settleTarget, settleBias, settleMode |
 | `arb` (ARB) | `fe` | arbBias, arbMode, arbTargetRollMan, arbShareMan, arbBasicMan, arbAutoOffset, arbWheelMan, arbBalMode, arbBalTarget, arbBalTargetMode, arbBalDelta, arbBalAbs, phaseExitG, arbManF, arbManR, arbSplitOpposite, arbNeutralEqual, springShare, springShareAuto |
-| `dr` (DRIVETRAIN) | `dr` | buildType, diffType, diffManual, diffSplitMode, diffExitTarget, diffBiasEntry, diffBiasExit, diffFrontExitBias, diffAccel, diffDecel, diffFrontAccel, diffFrontDecel, diffRearAccel, diffRearDecel, diffCenter, brakeStock, brakeBiasShift, brakeCentre, brakeDecel, brakeEntryTarget |
+| `dr` (DRIVETRAIN) | `dr` | buildType, diffType, diffManual, diffSplitMode, diffExitTarget, diffBiasEntry, diffBiasExit, diffFrontExitBias, diffAccel, diffDecel, diffFrontAccel, diffFrontDecel, diffRearAccel, diffRearDecel, diffCenter, diffCenterOfs, brakeStock, brakeBiasShift, brakeCentre, brakeDecel, brakeEntryTarget |
 | `align` (ALIGNMENT) | `dr` | alignOfsCamberF, alignOfsCamberR, alignOfsToeF, alignOfsToeR, alignOfsCaster, alignCamberTarget — applying it also sets the reader's `alignManual` to false |
 | `tier` (TIER) | `meta` | tier — **`applies:false`**: listed so the reader sees what the code records, never merged |
 | `carries` (CARRIES) | `meta` | carries — **`applies:false`**: decides which of the parts above can be ticked at all (`partCarried` / `carriedSel`), never merged or shown as a row |

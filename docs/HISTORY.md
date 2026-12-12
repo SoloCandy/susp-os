@@ -31,6 +31,83 @@ or on SETTLE TIME whose target asked for less than 10%, now prints softer dampin
 In Horizon and Motorsport that is often no change at all, since such damping usually sat at or near
 1 click anyway. A code with a ζ under 10% read by an app from before this change clamps it to 10%.
 
+## Changed — AUTO's AWD split follows the car
+
+The recommended centre split (REC) follows the chassis: weight bias, CG height and wheelbase move
+it, as Build Type does. The split AUTO applied did not: it was an absolute `dr.diffCenter`, so a
+chassis edit left POWER SPLIT where it was while REC moved, with nothing to say the two had parted,
+and a factory preset wrote `DEF_DR`'s 65 on every build. With the output's RECOMMENDED box gone,
+finding the right split meant reading the REC tick and dragging to it.
+
+AUTO now stores its split as a nudge from REC, `dr.diffCenterOfs` (whole points, −45..+45, default
+0), and applies REC plus the nudge, clamped to 45–90 (`autoCenterOf`). A fresh tune, a factory
+preset and both RESETs land on REC; a chassis edit or a Build Type pick moves the split with REC and
+keeps the nudge. POWER SPLIT's readout says `ON REC`, `REC +3` / `REC −4`, or `→ 90%` when the
+clamp holds it (the nudge is kept, so the split returns when REC does); the output's Centre Split
+and BeamNG's Base Torque Split carry the same tag. `dr.diffCenter` is MANUAL's typed split only;
+back from MANUAL it carries over as a nudge.
+
+Nothing moves on update. `diffCenterOfs` null or absent marks a record from before it, and AUTO then
+applies its clamped `diffCenter` exactly as before. Each way in converts such a record against the
+chassis it lands on, applying the same split (`drCenterOfsOn`): the stored tune
+(`migrateCenterOfs`), a garage entry with a chassis (`migrateEntry`), a build-only entry at LOAD
+BUILD, a share code in `mergeTune`, and builds from the V9 save migration (which once filled
+`DEF_DR` over them and would have put them on REC). Codes gain id 128 (`diffCenterOfs`), always
+written, absent = an old code; id 28 now carries the split the sender's car runs, so an app from
+before id 128 loads what the sender saw. `CODEC_VERSION` stays 4. Garage COPY CODE of a build-only
+entry from before the field sends its own split in 28 and no 128, so the reader converts it.
+
+One trade-off: an entry saved with both a chassis and a build converts against *its own* chassis
+(on read, and on restore from a backup). Its build LOADed alone onto a different car therefore
+keeps its distance from REC rather than its rear %, where the old app applied the rear %. Converting
+on the live car instead would make LOAD CHASSIS then LOAD BUILD land somewhere other than LOAD BUILD
+then LOAD CHASSIS; the entry's own pairing is the one kept exact.
+
+## Fixed — DRIVETRAIN review: FWD typical ranges, RESET, Front Exit's end, SOLVE EXIT's seed, the split floor
+
+A review of the DRIVETRAIN inputs found:
+
+- **FWD MANUAL locks read below TYPICAL.** `DIFF_TYPE_RANGES` was keyed by diff type alone, with a
+  driven rear's numbers, while AUTO's FWD table tops out at 35 effective accel and 15 decel. So
+  switching AUTO → MANUAL on any FWD build and type copied in locks below the band (TRACK on Race:
+  Accel 20% under 25–60, Decel 4% under 8–25). FWD now has its own ranges, and `diffRangesOf`
+  picks them by layout. The Drift type's near-full-lock band moved to the DRIFT build
+  (`DRIFT_BUILD_RANGES`), where AUTO's `DRIFT_LOCK` puts it on every type; a Drift diff on another
+  build is banded like Race, scaled.
+- **DRIVETRAIN's RESET changed the diff type.** It wrote `DEF_DR`'s SPORT and 65% whatever the
+  build, so a TRACK build reset to a SPORT diff the ◆ immediately disowned (losing ENTRY and the
+  centre split), and an AWD split off REC. RESET now lays `drBuildDefaultsOf` over
+  `sectionDefaults`: the build's diff type and REC split.
+- **AWD Front Exit's right end read NEUTRAL** though right of AUTO takes the front below the
+  build's starting lock. It reads LOOSE, as Exit vs MID's does; the correction tip followed.
+- **AWD's rear EXIT moves the front lock too** (−0.10 effective per step), which its hint did not
+  say. It does now.
+- **SOLVE EXIT's seed read EXIT at PHASE's load.** Switching to SOLVE EXIT while PHASE was solving
+  seeded the target from `phase.exit`, read at PHASE's own EXIT Load, while `exitSplitOf` solves
+  at `EXIT_G`; the split moved when PHASE was turned off. The seed is read at `EXIT_G` now.
+- **POWER SPLIT ran to 20% rear** while `computeDiff` applies 45–90, so its 20–44 stretch did
+  nothing but show → 45%. The slider and box start at `AWD_CENTER_MIN`; the → readout stays for a
+  split typed lower in MANUAL.
+
+## Removed — the DIFFERENTIAL card's RECOMMENDED boxes
+
+INT and PRO's DIFFERENTIAL output carried a RECOMMENDED diff-type box (Horizon) and a CENTRE SPLIT
+box (AWD), each with → USE; BeamNG's CENTRE SPLIT card carried both. They were the one place the
+output offered to change an input, and with the ◆ on DIFF TYPE they said the same thing twice.
+Both are gone. DIFF TYPE's ◆ names the type, with `DIFF_REC_REASON` in its COMPARE WHY; POWER
+SPLIT's REC mark is the split, a click on REC sets it, and its hint (`powerSplitHint`) carries the
+build's reason, plus in PRO the breakdown the box listed. Their hide ids, `out.diff.rec` and
+`out.diff.recCenter`, are retired (`HIDE_RETIRED`): a layout that hid one drops it on repair.
+Nothing printed moves.
+
+## Changed — mode selectors mark the option that suits the build (◆)
+
+MODE_GUIDE's `use:` text already said which builds each mode suits, but only inside COMPARE. INT
+and PRO now mark that option with a ◆ (`BUILD_MODE`), add one nudge line per section where the reason
+is strong, and head the option's COMPARE block with WHY FOR <BUILD>. ★ was not reused: it already
+means the build's factory preset value, and the presets deliberately stay on Beginner's modes, so a
+◆ can name a mode the preset doesn't load (WHY says so). A Build pick still switches no mode.
+
 ## Changed — a TYPICAL bracket moves the value inside it
 
 The TYPICAL bracket said where a build usually sits but did nothing when clicked, beside a ★ that

@@ -48,6 +48,43 @@ table. The factory presets are chosen inside these bands (`tests-presets.js`), s
 here moves a preset too when it is corrected. The 70% Rebound ζ default sits above STREET's 30–60%;
 that is left alone.
 
+## Open — the MANUAL diff's FWD ranges are worked out, and two AWD edges miss by a point
+
+FWD's MANUAL typical ranges (`DIFF_TYPE_RANGES`' `fwdAccel` / `fwdDecel`: Race 10–30% accel,
+0–10% decel, the other types divided by their scale) come from AUTO's own FWD table, not from
+published FWD tunes: an estimate to check in game. The type bands are the type's, not the build's,
+so OFFROAD's and DRAG's AUTO locks sit outside them by design. Two AWD edges miss by a point or so
+and are left alone: an AWD rear on a Rally diff starts AUTO at 10% decel against Rally's 11% floor
+(AWD's rear decel base is lower than RWD's, and the band is RWD's), and on Offroad AUTO's rear
+accel can reach 92% against the band's 90% cap (see "AUTO diff locks saturate at 100% on an
+Offroad diff" below). `tests-typical.js` holds every FWD build and type, and the STREET, TRACK,
+RACE and DRIFT builds on their ◆ type and Race, inside the bands.
+
+## Open — some build-mode marks are estimates, and presets don't load them
+
+The ◆ on a mode selector (`BUILD_MODE`, see [HINTS.md](HINTS.md#build-mode-marks-int--pro)) is
+guidance, not a switch. Most entries restate MODE_GUIDE's own `use:` text, which names the build;
+these are estimates (`est`), to check in game:
+
+- `arb.mode` TRACK, `arb.mode` RACE: ROLL ° rather than SHARE %. MODE_GUIDE's `use:` names TRACK
+  and RACE for both; ROLL ° was chosen because both builds' TYPICAL roll bands are tight.
+- `ride.ref` OFFROAD: SHARED, for OFFROAD only. Its `use:` names BOTTOM G's tunes, not a build;
+  RALLY was left out because rally cars are road cars on gravel.
+- `balance.targetMode` DRIFT: RANGE. Its `use:` says "any build"; DRIFT's band sits far from most
+  cars' natural lean, which RANGE aims past.
+
+**Considered and rejected: presets adopting their build's ◆ modes.** The factory presets run AUTO
+bars, WEIGHT split, MULTIPLIER rear Hz and STANDARD damping, exactly Beginner's locked modes
+(`BEG_LOCK`), which is why a preset loads the same tune in every tier. Loading the ◆ modes instead
+would move every affected preset's printed tune (TIME SYNC at RALLY's −5 Damping Bias prints
+different dampers), would make a preset load differently in Beginner, and couldn't reach LANDING,
+BOTTOM G's or SHARED, which need ride heights no preset sets. So the ◆'s WHY FOR <BUILD> says what
+the preset loads instead ("The RALLY preset loads STANDARD; TIME SYNC is the step after it.").
+
+**DRIFT diff on FWD.** DIFF TYPE's ◆ (and the recommendation behind it, `DIFF_TYPE_BY_BUILD`)
+names DRIFT for a DRIFT build on every layout, though DRIFT's own `avoid:` says "FWD cars". Not
+changed by the marks; a follow-up for the recommendation itself.
+
 ## Open — RACE is TRACK with more camber
 
 RACE (a race car on slicks and aero) copies TRACK in every table keyed by build — toe, caster, the
@@ -1231,8 +1268,8 @@ What is not:
   exists only because of the 0.52.
 - **Wording that rests on it.** The DIFF TYPE hint ("the same lock % locks harder on RACE or DRIFT
   than on RALLY or OFFROAD"), the `diff-type` glossary entry, the Diff Type tutorial step, the
-  higher MANUAL typical ranges for Rally and Offroad, and the DIFFERENTIAL card's RECOMMENDED
-  reasons ("sharpest, most predictable lock", "softer lock curve", "most compliant", "most
+  higher MANUAL typical ranges for Rally and Offroad, and DIFF TYPE's ◆ reasons in COMPARE
+  (`DIFF_REC_REASON`: "sharpest, most predictable lock", "softer lock curve", "most compliant", "most
   aggressive engagement"). Forza exposes one lock % per slider, and no source found describes an
   engagement curve that differs by type. [HINTS.md](HINTS.md) quotes the hint as the app shows it.
 
@@ -1295,6 +1332,15 @@ entered as 100%, and a DRIFT build's 100-effective accel and 90 decel saturate a
 Offroad's `DIFF_TYPE_RANGES` typical top of 90. It takes an EXIT far toward LOOSE, or MATCH
 CHASSIS push to get there. No higher % exists in the game, so the cap itself is right; the
 open question is only whether the balance should say the diff is out of lock instead.
+
+## Open — a DRIVETRAIN loaded alone from a code keeps the sender's distance from REC
+
+LOAD CODE with DRIVETRAIN ticked and CHASSIS not applies the sender's nudge (id 128) on your car,
+so the split lands as far from *your* REC as theirs sat from their own, not at their rear %. That is
+the point of the nudge: the sender's intent was "3 points rear of recommended", and your car's
+recommendation differs. Someone who wants the sender's exact rear % takes CHASSIS too, or asks for the
+number and types it in MANUAL: LOAD CODE does not show the code's split on its own. An old
+code (no id 128) applies its id 28 exactly, as before.
 
 ## Open — a SPORT AWD diff's centre split is a stand-in
 

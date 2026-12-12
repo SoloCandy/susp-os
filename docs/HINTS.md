@@ -95,7 +95,7 @@ DRAG:
 
 COMPARE ▸ opens, under WHAT THIS DECIDES:
 
-> What the car is for: an input to AUTO, like Layout. The build sets the starting points AUTO works from for alignment, the differential's locks and the brake balance, and in PRO the Balance Guide's RANGE band; each output card names the build where it acts. It reaches springs and bars only through RANGE: with Balance Target RANGE and a mode that solves to it, the build's band is the target. Otherwise springs, dampers and bars come from your settings, or from the ★ preset for the build, under FACTORY in the garage.
+> What the car is for: an input to AUTO, like Layout. The build sets the starting points AUTO works from for alignment, the differential's locks and the brake balance, and in PRO the Balance Guide's RANGE band; each output card names the build where it acts. It reaches springs and bars only through RANGE: with Balance Target RANGE and a mode that solves to it, the build's band is the target. Otherwise springs, dampers and bars come from your settings, or from the ★ preset for the build, under FACTORY in the garage. In INT and PRO a ◆ on a mode selector marks the option that suits the build, with why in COMPARE; it never switches the mode.
 
 Under PICK THIS FIRST:
 
@@ -1709,7 +1709,7 @@ DRIFT:
 
 COMPARE ▸ opens, under WHAT THIS DECIDES:
 
-> Which differential the car has fitted, in Forza Horizon. Each type has its own lock curve, so the same lock % does more or less, and SPORT has no decel lock or centre split at all. The RECOMMENDED box names the type for your build.
+> Which differential the car has fitted, in Forza Horizon. Each type has its own lock curve, so the same lock % does more or less, and SPORT has no decel lock or centre split at all. ◆ marks the type for your build.
 
 Under PICK THIS FIRST:
 
@@ -2383,13 +2383,13 @@ When to stop:
 
 > if the car still swings on a lift at full STABLE, the problem is mid-corner balance or the brakes, not the diff: look at ARB Bias or Brake Bias.
 
-**Front Exit (AWD)** (`drive.frontExit`), ends PUSH / NEUTRAL:
+**Front Exit (AWD)** (`drive.frontExit`), ends PUSH / LOOSE:
 
 ◂ PUSH:
 
 > more front lock on power: the front pulls harder out of the corner, adding understeer on exit.
 
-NEUTRAL ▸:
+LOOSE ▸:
 
 > less front lock: the front lets the rear do the work, so exit is freer.
 
@@ -2413,7 +2413,7 @@ REAR ▸:
 
 Typical use:
 
-> AWD exit balance. The recommended split already leans rear for the build, and the CENTRE SPLIT box offers it.
+> AWD exit balance. The recommended split already leans rear for the build: the REC mark, which a click sets.
 
 When to stop:
 
@@ -2583,6 +2583,99 @@ NATURAL or RANGE offset landing near another mode's anchor. NATURAL, RANGE, GRIP
 
 ---
 
+## Build-mode marks (INT / PRO)
+
+A mode selector's option that suits the Build Type carries a small ◆ (`BUILD_MODE`, beside
+`MODE_GUIDE` in `index.html`). It is guidance, not a button and not a preset: the ★ still means
+only the build's factory preset, a Build pick never switches a mode, and nothing stores the mark.
+Beginner shows none. A build left out of a selector's rows has no ◆ there; a default that is just
+the default gets none, but for DIFF TYPE on STREET, where SPORT is a real recommendation.
+
+Nudge ✱ marks a strong reason: those entries also get a line under their selector pointing into
+COMPARE (at most one per section). The others get the ◆ and COMPARE's WHY FOR <BUILD> only.
+Estimate rows are listed in [KNOWN_ISSUES.md](KNOWN_ISSUES.md). DIFF TYPE's rows are the diff
+recommendation itself (`DIFF_TYPE_BY_BUILD`, `DIFF_REC_REASON`).
+
+**The ◆** sits in the option button's top-right corner (`data-build-mode`, a CSS `::after` in the
+build colour, so the label and the column fit are unchanged; `buildModeColorOf`), titled "Suits RALLY: see COMPARE"
+unless the button has its own title (a greyed one's "Enter ride heights in CHASSIS"). No ◆ where the
+layout hides that choice (the edit view shows it, faded), and none with MODE NOTES off. A choice the
+selector doesn't offer here (a PRO-only one in INT, EQUAL CATCH outside LANDING) has no button to
+carry it; a greyed one keeps it. Balance Target's ◆ is grey (C_TAG), not violet: it sits beside the
+Balance Guide, whose PHASE TARGET is a violet diamond, and GRIP's ◆ would read as PHASE TARGET's.
+
+**The nudge line**, under the picked option's line and above COMPARE ▸ (`data-build-nudge`):
+
+> ◆ {option} suits {BUILD}. See why ▸
+
+with DIFF TYPE's option as "{type} diff" (`buildNudgeLabel`: its options share the builds' names,
+so "RALLY suits RALLY" would read as an echo), and the greyed button's title after the first sentence where it is greyed. **See why** opens
+COMPARE and scrolls to the ◆ option, once: COMPARE's own toggle reopening it later doesn't scroll; it never picks the mode. A section shows at most one: the
+first nudge entry, in the table's order, that is offered, not hidden and not picked. None shows in
+a section where a mode suggestion line shows (the suggestion is about this tune; the ◆ about the
+build; one under a slider the layout hides doesn't count). While the suggestion snapshot is worked
+out after an edit (300 ms) the last worked-out sections stand (`suggestedSecsOf`), so no line drops
+out on a drag's first tick and moves the slider below it under the finger. On a phone See why takes
+a tap around its text (`.bm-why::after`), as the ⓘ marks do. Once the
+◆ option is picked there is no line: the lit button with its ◆ says it.
+
+**WHY FOR {BUILD}** heads the ◆ option's block in COMPARE, above Pick this if, on a left rule in the ◆'s colour:
+the row's why, then, when the build's factory preset loads another option, one more sentence
+(`buildModePresetNote`):
+
+> The {BUILD} preset loads {option}; {◆ option} is the step after it.
+
+(DIFF TYPE: "The {BUILD} preset loads {type}.") The block's tags add "◆ {BUILD}", and the table row
+gets a ◆. A Build pick changes all of it on the next render; nothing is stored or undone separately.
+
+| Selector | Build | ◆ | Nudge | Estimate | Why |
+|---|---|---|---|---|---|
+| `balance.targetMode` | TRACK | GRIP | — | — | A circuit tune is judged neutral at the limit mid-corner, which is what GRIP aims for. |
+| `balance.targetMode` | RACE | GRIP | — | — | A circuit tune is judged neutral at the limit mid-corner, which is what GRIP aims for. |
+| `balance.targetMode` | DRIFT | RANGE | — | yes | A drift car's balance sits far from most cars' own lean. RANGE aims at the DRIFT band instead of a step off natural. |
+| `arb.mode` | TRACK | ROLL ° | — | yes | A circuit car is tuned to a lean figure. ROLL ° holds it while the springs change (TRACK runs 1.2–2.0°). |
+| `arb.mode` | RACE | ROLL ° | — | yes | A race car is tuned to a lean figure. ROLL ° holds it while the springs change (RACE runs 0.6–1.2°). |
+| `arb.mode` | RALLY | 1-WHEEL % | ✱ | — | Gravel and broken roads hit one wheel at a time. 1-WHEEL % caps the bars by what they add to that hit, so each wheel follows the ground (RALLY runs 5–10%). |
+| `arb.mode` | OFFROAD | 1-WHEEL % | ✱ | — | Rocks and ruts lift one wheel at a time. A low 1-WHEEL % keeps the bars out of the way (OFFROAD runs 2–8%). |
+| `arb.balMode` | TRACK | NEUTRAL · EQUAL ROLL | — | — | Circuit tunes set balance with the Rear/Front Multiplier. NEUTRAL then adds roll stiffness without moving it. |
+| `arb.balMode` | RACE | NEUTRAL · EQUAL ROLL | — | — | Circuit tunes set balance with the Rear/Front Multiplier. NEUTRAL then adds roll stiffness without moving it. |
+| `arb.neutralMethod` | TRACK | EQUAL ROLL | — | — | Flatter and quicker to respond, at the balance the springs already give. |
+| `arb.neutralMethod` | RACE | EQUAL ROLL | — | — | Flatter and quicker to respond, at the balance the springs already give. |
+| `ride.ref` | OFFROAD | SHARED | — | yes | With BOTTOM G's, both axles bottom out on the same hit, and RIDE BALANCE SHARED unlocks. |
+| `ride.ref` | DRAG | REAR | — | — | A drag tune is the rear's squat on launch, so the rear spring is the one you set. |
+| `ride.stiffMode` | RALLY | BOTTOMG | ✱ | — | Rally cars run out of travel before they run out of Hz. BOTTOM G's sets the springs by the hit they take before bottoming. |
+| `ride.stiffMode` | OFFROAD | BOTTOMG | ✱ | — | Trucks and buggies land jumps. BOTTOM G's sets the springs by the landing they take before bottoming. |
+| `ride.hzMode` | RALLY | FLAT RIDE | — | — | Fast, bumpy stages: FLAT RIDE times the rear to the front, so the car doesn't pitch over crests. |
+| `ride.hzMode` | OFFROAD | SHARED | ✱ | — | Both ends take the same hit before bottoming, so neither axle bottoms first on a landing. |
+| `dampers.balMode` | RALLY | TIME SYNC | ✱ | — | Stage roads hit both axles in quick succession. TIME SYNC settles both ends at the same moment, so the car stays level over crests and ruts. |
+| `dampers.bumpMode` | RALLY | LANDING | ✱ | — | Bump set from a drop height, so the car takes a landing without bottoming. |
+| `dampers.bumpMode` | OFFROAD | LANDING | ✱ | — | Bump set from a drop height, so the car takes a landing without bottoming. |
+| `dampers.bumpBalMode` | RALLY | EQUAL CATCH | ✱ | — | Under LANDING, both axles catch the same drop, so the car lands level. |
+| `dampers.bumpBalMode` | OFFROAD | EQUAL CATCH | ✱ | — | Under LANDING, both axles catch the same drop, so the car lands level. |
+| `brakes.centre` | TRACK | GRIP | — | — | Braking zones into hard stops reward stopping distance. GRIP centres the bias on the grip each axle has. |
+| `brakes.centre` | RACE | GRIP | — | — | Braking zones into hard stops reward stopping distance. GRIP centres the bias on the grip each axle has. |
+| `drive.diffType` | STREET | SPORT | ✱ | — | accel-only lock — clean exit traction without decel snap |
+| `drive.diffType` | TRACK | RACE | ✱ | — | sharpest, most predictable lock — best for grip driving |
+| `drive.diffType` | RACE | RACE | ✱ | — | sharpest, most predictable lock — best for grip driving |
+| `drive.diffType` | DRIFT | DRIFT | ✱ | — | most aggressive engagement — maximises rotation and wheelspin |
+| `drive.diffType` | RALLY | RALLY | ✱ | — | softer lock curve — suited to mixed-surface transitions |
+| `drive.diffType` | OFFROAD | OFFROAD | ✱ | — | most compliant — low-traction stability and forgiveness |
+| `drive.diffType` | DRAG | RACE | ✱ | — | sharpest, most predictable lock — best for grip driving |
+| `drive.splitMode` | TRACK | SOLVE EXIT | — | — | Once mid-corner is set, the split is set by how loose exit should be against it. |
+| `drive.splitMode` | RACE | SOLVE EXIT | — | — | Once mid-corner is set, the split is set by how loose exit should be against it. |
+
+No ◆ for any build:
+
+- `build.type`: the build itself.
+- `align.mode`: AUTO is every build's answer; MANUAL is for copying a tune.
+- `drive.diffMode`: AUTO is every build's answer; MANUAL is for copying a tune.
+- `arb.splitDir`: chosen by the car's weight, not the build; the ARB Bias suggestion covers it.
+- `dampers.reboundMode`: how you think about damping, not what the build needs.
+- `chassis.cgSource`: about the data you have, not the build.
+- `brakes.stock`: about the car's brakes, not the build.
+- `arb.springShare`: a CO-SOLVE detail, not a build choice.
+- `beg.balMode`: Beginner's, which shows no ◆.
+
 ## BEG panel
 
 The BEG sidebar's panel, in three headed groups: **1 · YOUR CAR** (Layout, Weight, Front
@@ -2601,7 +2694,7 @@ the centre's own label; each hint names the build.
 
 **Build** (also Build Type in BUILD, INT/PRO):
 
-> The car's intended use, an input to AUTO like Layout. It shifts the alignment, differential and brake recommendations, and the RANGE balance band; each card names it where it acts.
+> The car's intended use, an input to AUTO like Layout. It shifts the alignment, differential and brake recommendations, and the RANGE balance band; each card names it where it acts. In INT and PRO, a ◆ marks the modes that suit it.
 
 Under it, beside **USE ALL**, which loads the build's preset (its title says so: *Load the
 {preset} factory preset: every FEEL slider to its ★ mark, and its diff. One ↩ undoes it.*):
@@ -2749,7 +2842,7 @@ reads *CG Height is entered under ESTIMATES below ↓*.
 
 **FRONT AXLE → EXIT** (AWD, INT/PRO):
 
-> Front accel lock. Toward PUSH = more front pull and exit understeer; useful on AWD cars with strong rear rotation.
+> Front accel lock. Toward PUSH = more front pull and exit understeer; useful on AWD cars with strong rear rotation. Toward LOOSE = less front lock than AUTO, a freer exit.
 
 **EXIT** — FWD, RWD, then AWD (the rear axle's EXIT):
 
@@ -2757,7 +2850,7 @@ reads *CG Height is entered under ESTIMATES below ↓*.
 
 > Rear accel lock. Left (GRIP) = more stable, less wheelspin: less lock, cleaner exit traction. Right (LOOSE) = more lock, more power oversteer on exit.
 
-> Rear accel lock. Left (GRIP) = more stable, less wheelspin: less lock, more traction. Right (LOOSE) = more lock, more exit oversteer.
+> Rear accel lock, with the front lock easing as it rises (F.Accel, above). Left (GRIP) = more stable, less wheelspin: less lock, more traction. Right (LOOSE) = more lock, more exit oversteer.
 
 **MANUAL diff below PRO** — a note under the diff controls, in place of the AUTO sliders, when a
 share code or garage load brings a MANUAL diff in at BEG or INT. It reads "This tune's diff locks
@@ -2786,9 +2879,15 @@ Under SOLVE EXIT while the Balance Target is PHASE, a note under the buttons:
 
 > How much looser (right) or tighter (left) corner exit sits than mid-corner, in grip %. 0 is traction-neutral; REC is where the recommended split puts it. The split it takes shows on the right.
 
-**POWER SPLIT** (AWD):
+**POWER SPLIT** (AWD), and MANUAL's Centre Split below: one hint, `powerSplitHint`, naming the
+REC mark's split and the build's reason (`CENTER_REASON`). It took over from the output's CENTRE
+SPLIT box, which said the same beside a → USE until it was removed:
 
-> Share of drive sent to the rear. Toward REAR = more oversteer tendency; 60–70% rear is typical for track.
+> Share of drive sent to the rear; toward REAR = more oversteer. REC {n}% rear for a {BUILD} build: {reason}. Click REC to set it. It follows your car: weight bias, CG height and wheelbase move REC, and the split keeps its distance from it.
+
+PRO adds the breakdown that box listed:
+
+> Traction-neutral {n}% · {BUILD} bias +{n}%.
 
 ### MANUAL fields (PRO)
 
@@ -2807,7 +2906,7 @@ AWD, **Front Accel / Front Decel / Rear Accel / Rear Decel / Centre Split:**
 
 > Rear lock off throttle. Lower = more entry rotation (and lift-off oversteer); higher = a more stable entry.
 
-> Share of drive sent to the rear. Higher = more oversteer; 60–70% is typical for track.
+Centre Split takes POWER SPLIT's hint, above.
 
 RWD / FWD, **Accel Lock** — RWD uses the AWD Rear Accel text above; FWD:
 
@@ -3384,14 +3483,10 @@ and alignment, a direction (`ENTRY → OS`). ANTI-ROLL BARS adds `front roll sti
 A figure this tier's AUTO leaves out is tagged `· off in AUTO · {TIER} shows it`, naming the first
 tier up whose AUTO shows it (`outFigAutoFrom`); a `def:false` figure reads `· off in AUTO`.
 
-**RECOMMENDED / CENTRE SPLIT** (INT+) — RECOMMENDED shows in Horizon only, the one game with a
-diff type to pick. While the diff type or centre split differs from the
-recommendation, a box with the recommended value, the reason and → USE; once it matches, one line after a green ✓.
-There is no CENTRE SPLIT box on a Sport diff, which has no centre lock:
-
-> {TYPE} is the recommended diff for a {BUILD} build.
-
-> CENTRE SPLIT {n}% rear is the recommended split for a {BUILD} build.
+**No RECOMMENDED boxes.** The DIFFERENTIAL card lists values only. The diff type for the build
+is DIFF TYPE's ◆ (Build-mode marks, above) and the recommended centre split is POWER SPLIT's REC
+mark, whose hint gives the build's reason. The RECOMMENDED diff-type box and the CENTRE SPLIT
+box, each with → USE, were removed; their hide ids are retired (`HIDE_RETIRED`).
 
 **Warning summary** — above the cards, whenever any card carries a warning: a count, then one
 line per warning naming its card, clicking through to it. Titles by warning: Roll target not
@@ -3443,8 +3538,7 @@ that reads soft; PRO adds the second sentence:
 
 > Starting point; fine-tune in 1% steps. Base Torque Split is the share of drive sent to the rear axle; more rear adds rotation on exit.
 
-Under it (INT+) sit the RECOMMENDED diff-type box (Horizon only) and the RECOMMENDED split box. On a Sport
-diff Base Torque Split reads N/A and the split box is left out, as on the Forza card.
+On a Sport diff Base Torque Split reads N/A. No RECOMMENDED box sits under it, as on the Forza card.
 
 **FRONT / REAR ALIGNMENT** — the Forza ALIGNMENT text above (as `{forza text}`), then:
 
@@ -3632,7 +3726,7 @@ DIFF EXIT, DIFF ENTRY, DIFF F, DIFF R (INT):
 
 > Move the FRONT AXLE EXIT toward PUSH — more front lock pulls the nose out of the corner.
 
-> Move the FRONT AXLE EXIT toward NEUTRAL to free the front on throttle.
+> Move the FRONT AXLE EXIT toward LOOSE to free the front on throttle.
 
 > Move the REAR AXLE EXIT toward GRIP, or ENTRY toward STABLE.
 

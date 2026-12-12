@@ -70,7 +70,7 @@ const M = new Function(
   'SEC_ZONE,SPOT_MARKS,spotZone,spotCss,TUTORIALS,DEF_TUT_PROGRESS,repairTutProgress,TUT_V1_TITLES,tutProgressFromV1,tutResumeStep,heldFields,holdWarnings,HOLD_DEPS,holdable,HIDE_BY_ID,' +
   'LAYOUT_GAMES,LAYOUT_MAX,LAYOUT_NAME_MAX,LAYOUT_FILE_KIND,LAYOUT_SECS,repairLayouts,legacyLayouts,importLayouts,hideIdApplies,' +
   'HIDE_OPTS,optOf,hideIdValid,OUT_ORDER_DEF,outFamily,OUT_FIGS,outFigShown,outFigApplies,outFigAutoFrom,repairFigs,MODE_GUIDE,SLIDER_PHASE,PHASE_TAGS,SLIDER_GUIDE,MARKS_DEF,repairMarks,' +
-  'VIS_KEYS,VIS_HIDE_MIGRATE,VIS_PIN_MIGRATE,migrateVisHidden,repairVisUI,VIS_UI_DEF,mergeDefaults,visGuideShown,stepOver};'
+  'VIS_KEYS,VIS_HIDE_MIGRATE,VIS_PIN_MIGRATE,migrateVisHidden,repairVisUI,VIS_UI_DEF,mergeDefaults,visGuideShown,stepOver,HIDE_RETIRED};'
 )();
 const { SECTION_VIS, HIDE_ITEMS, sectionKeysOf, sectionDefaults, sectionChanged, hiddenChangedIn, repairHidden,
         DEF_CH, DEF_FE, DEF_DR, SEC_ZONE, SPOT_MARKS, spotZone, spotCss, TUTORIALS,
@@ -78,7 +78,7 @@ const { SECTION_VIS, HIDE_ITEMS, sectionKeysOf, sectionDefaults, sectionChanged,
         LAYOUT_GAMES, LAYOUT_MAX, LAYOUT_NAME_MAX, LAYOUT_FILE_KIND, LAYOUT_SECS, repairLayouts, legacyLayouts, importLayouts, hideIdApplies,
         HIDE_OPTS, optOf, hideIdValid, OUT_ORDER_DEF, outFamily, OUT_FIGS, outFigShown, outFigApplies, outFigAutoFrom, repairFigs, MODE_GUIDE, SLIDER_PHASE, PHASE_TAGS, SLIDER_GUIDE, MARKS_DEF, repairMarks,
         VIS_KEYS, VIS_HIDE_MIGRATE, VIS_PIN_MIGRATE, migrateVisHidden, repairVisUI, VIS_UI_DEF, mergeDefaults,
-        visGuideShown, stepOver } = M;
+        visGuideShown, stepOver, HIDE_RETIRED } = M;
 
 let pass = 0, fail = 0;
 const t = (name, fn) => {
@@ -124,6 +124,9 @@ t('sectionDefaults returns DEF values for exactly the owned keys', () => {
   eq(sectionDefaults('alignment').alignManual, false);
   eq(sectionDefaults('chassis'), DEF_CH);
 });
+t("DRIVETRAIN's defaults carry the AUTO split's nudge at 0 (on REC)", () => {
+  eq(sectionDefaults('drivetrain').diffCenterOfs, 0);
+});
 t('every Sec passes its own key to secProps', () => {
   const secs = src.match(/<Sec title="[^"]+"[^\n]*/g) ?? [];
   // Nine: VISUALS left the sidebar for its own column / view, so it is no longer a <Sec>.
@@ -136,6 +139,10 @@ section('sectionChanged');
 t('defaults: nothing changed in any section or tier', () => {
   for (const tier of ['intermediate', 'pro'])
     eq(SECTION_VIS.filter(s => sectionChanged(s.key, st(MECH), tier)).map(s => s.key), [], tier);
+});
+t("the AWD split counts only in the mode that applies it", () => {
+  ok(!sectionChanged('drivetrain', st({ dr: { diffCenter: 30 } }), 'pro'), "AUTO: MANUAL's stored split counted");
+  ok(sectionChanged('drivetrain', st({ dr: { diffCenterOfs: 3 } }), 'pro'), 'AUTO: a nudge not seen');
 });
 t('a change in each fielded section is seen', () => {
   ok(sectionChanged('chassis', st({ ch: { weight: 1400 } }), 'pro'), 'chassis');
@@ -208,6 +215,20 @@ t('every item field exists, and is its own section\'s or no section\'s', () => {
 });
 t('output, bar and toolbar items carry no fields', () => {
   eq(HIDE_ITEMS.filter(i => ['toolbar', 'output', 'bar'].includes(i.sec) && i.fields).map(i => i.id), []);
+});
+
+// Retired hide ids (HIDE_RETIRED): a stored layout may still hold one, so none is ever reused.
+// The DIFFERENTIAL card's RECOMMENDED diff-type and centre-split boxes left the output: their ids
+// are retired, and a layout that hid one drops it on repair (the thing it hid is gone).
+t('retired hide ids: never a HIDE_ITEMS id, never a guide spot, dropped on repair', () => {
+  ok(Array.isArray(HIDE_RETIRED), 'HIDE_RETIRED is not an array');
+  for (const id of ['out.diff.rec', 'out.diff.recCenter']) ok(HIDE_RETIRED.includes(id), `${id} is not retired`);
+  for (const id of HIDE_RETIRED) ok(!HIDE_BY_ID[id], `${id} is retired but still a HIDE_ITEMS row`);
+  for (const [mode, steps] of Object.entries(TUTORIALS))
+    for (const [i, st] of (Array.isArray(steps) ? steps : []).entries())
+      for (const id of st.spot ?? []) ok(!HIDE_RETIRED.includes(id), `${mode} step ${i + 1} spots retired ${id}`);
+  const r = repairLayouts({ layouts: [{ id: 'a', name: 'A', hidden: ['arb', 'out.diff.rec', 'out.diff.recCenter'] }] });
+  eq(r.layouts[0].hidden, ['arb']);
 });
 
 section('hiddenChangedIn');
