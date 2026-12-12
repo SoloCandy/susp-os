@@ -22,12 +22,17 @@ suggested. Retired: `computeAlignment` rounds each formula to 0.1° and nothing 
 (`alignSpan`: Forza's menu, nothing in BeamNG) exactly as it holds AUTO + an offset. LIMIT now means
 only the game held a value. The RANGES strips lost their shaded band.
 
-What moves (tests/fixtures/build-golden.json, re-recorded at this change): only DRIFT and DRAG. A
+What moves (tests/fixtures/build-golden.json: the moved rows' prints re-pinned, every share code
+kept as the old ref made it): only DRIFT and DRAG. A
 tall or soft DRIFT car's camber goes past −4.0 / −3.5 (−4.1 to −4.9 front in the fixture grid), and
 DRAG's caster drops under 4.0 on FWD or soft springs (3.5–4.4). No other build's print moved; RALLY
 and OFFROAD never reached the band. A share code carries only the offsets, so an old DRIFT or DRAG
 code lands on the new AUTO. In Forza an extreme car's AUTO can now sit at the menu's own ±5.0° or
 1.0/7.0° with LIMIT; in BeamNG it goes wherever the formula says.
+
+The fixture's `printOf` also now hands `alignOut` the game, as App does. Without it, it had held
+BeamNG to Forza's span since the input-limits change, so 12 BeamNG rows (TRACK, RACE and RALLY
+with a +0.7 caster offset on a 6.5° AUTO) now pin the 7.2° the app has printed all along.
 
 ## Changed — input limits are the game's or the maths', not ours (December 2026)
 
