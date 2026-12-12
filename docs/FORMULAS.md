@@ -73,7 +73,8 @@ const ALIGN_BAL_TOE = 5, ALIGN_BAL_CAMBER = 1;        // points per degree; unca
 toeF   = -ALIGN_BAL_TOE * recToeF                      // model sign: + = toe-in
 toeR   = -ALIGN_BAL_TOE * recToeR
 camber =  ALIGN_BAL_CAMBER * (|dynR - targetR| - |dynF - targetF|)
-// dyn = static + rollDeg × gain (camberGainOf); target = computeAlignment's `target`
+// dyn = static + roll × gain (camberGainOf), roll the alignment's (alignRollOf: tune.rollDeg ×
+//   ALIGN_SURFACE_G, 0.7 RALLY, 0.6 OFFROAD); target = computeAlignment's `target`
 ```
 
 - **Toe-in → understeer (−), toe-out → oversteer (+),** front and rear. Neutral is 0°. Toe is in

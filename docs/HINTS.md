@@ -3375,11 +3375,11 @@ camber target and `{roll}` the tune's roll angle:
 
 > Recommended starting point.
 
-> Camber targets {camber} dynamic. FWD front camber reduced for traction. Leans to toe-in for stability. dyn = camber at the car's roll.
+> Camber targets {camber} dynamic. FWD front camber reduced for traction. Leans to toe-in for stability. dyn = camber at the car's roll{surface}.
 
 > Camber targets {camber} dynamic at {roll}° roll{surface}. Front leans toe-out on TRACK/DRIFT; rear toe-in except on DRAG. dyn = camber at that roll.
 
-`{roll}` is the alignment's roll (`alignRollOf`). `{surface}` is nothing, except on RALLY and OFFROAD (`ALIGN_SURFACE_G`, 0.7 and 0.6):
+`{roll}` is the alignment's roll (`alignRollOf`). `{surface}`, in both layouts' sentences, is nothing, except on RALLY and OFFROAD (`ALIGN_SURFACE_G`, 0.7 and 0.6):
 
 > ({g} g, a loose surface's)
 
