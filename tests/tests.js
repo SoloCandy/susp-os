@@ -206,10 +206,9 @@ const computeAlignment = (ch, tune, layout, buildType) => {
   const isDrag = build === 'drag';
   const isRace = build === 'race';
 
-  // ALIGN_REC + alignRec, kept local so the mirror tripwire has nothing new to account for
-  const REC = { camberF: [-4.0, 0.0], camberR: [-3.5, 0.0], toeF: [-0.2, 0.2], toeR: [0.0, 0.3], caster: [4.0, 7.0] };
+  // alignRound, kept local so the mirror tripwire has nothing new to account for. AUTO has no band
+  // of its own: alignOut holds it to the game's span.
   const round1 = v => (Math.sign(v) * Math.round(Math.abs(v) * 10 + 1e-9) / 10) || 0;
-  const rec = (key, v) => Math.max(REC[key][0], Math.min(REC[key][1], round1(v)));
   const raw = {};
 
   const camberGain = Math.max(0.55, Math.min(0.85, 1.05 - (ch.cgHeight ?? 0.45) * 0.8));
@@ -246,11 +245,8 @@ const computeAlignment = (ch, tune, layout, buildType) => {
   const casterBase = isDrift ? 4.8 : isDrag ? 4.0 : isOffroad ? 4.5 : isStreet ? 5.2 : 5.8;
   raw.caster = casterBase + (fHz - 1.8) * 0.4 + (ch.frontBias - 50) * 0.04 + (layout === 'FWD' ? -0.5 : 0);
 
-  // limit: the band, not the formula, decided the value (the output's LIMIT tag)
-  const limit = {};
-  for (const k in raw) limit[k] = round1(raw[k]) !== rec(k, raw[k]);
-  return { recCamberF: rec('camberF', raw.camberF), recCamberR: rec('camberR', raw.camberR),
-    recToeF: rec('toeF', raw.toeF), recToeR: rec('toeR', raw.toeR), recCaster: rec('caster', raw.caster), limit };
+  return { recCamberF: round1(raw.camberF), recCamberR: round1(raw.camberR),
+    recToeF: round1(raw.toeF), recToeR: round1(raw.toeR), recCaster: round1(raw.caster) };
 };
 // Negative camber caster adds to the outside front wheel at `steer` degrees (default 10).
 const casterSteerCamber = (caster, steer = 10) => -caster * Math.sin(steer * Math.PI / 180);
@@ -1003,11 +999,11 @@ console.log('\ncomputeAlignment — camber');
   // RWD rear camber should be more negative than FWD's (same optimalCamber baseline)
   assertEq('RWD rear camber more negative than FWD rear camber at high roll', rwdAlign.recCamberR < fwdAlign.recCamberR, true);
 
-  // Camber clamps hold even at extreme roll angle
+  // No band: extreme roll asks for camber past the old −4.0 / −3.5 ends (alignOut holds Forza at ±5)
   const extremeRoll = { fHz: 1.8, rHz: 1.8, rollDeg: 50 };
-  const clamped = computeAlignment(chLowCG, extremeRoll, 'RWD', 'track');
-  assertEq('front camber clamps at -4.0°', clamped.recCamberF, -4.0);
-  assertEq('rear camber clamps at -3.5°', clamped.recCamberR, -3.5);
+  const unbanded = computeAlignment(chLowCG, extremeRoll, 'RWD', 'track');
+  assertEq('front camber past −4.0° at 50° roll', unbanded.recCamberF < -4.0, true);
+  assertEq('rear camber past −3.5° at 50° roll', unbanded.recCamberR < -3.5, true);
 
   // Regression guard: Drift and Drag used to be frozen constants ignoring roll/CG entirely —
   // confirm they now scale like every other build.
@@ -1042,9 +1038,9 @@ console.log('\ncomputeAlignment — toe and caster');
   const stiffFront = computeAlignment(ch, { fHz: 2.4, rHz: 1.8, rollDeg: 2.0 }, 'RWD', 'track');
   assertEq('stiffer front Hz → more toe-in front', stiffFront.recToeF > softFront.recToeF, true);
 
-  // Toe rear clamps to 0 minimum (never toe-out at the rear)
+  // No band: a much stiffer rear on DRAG (base 0.0) asks for rear toe-out, as the formula says
   const extremeRearHz = computeAlignment(ch, { fHz: 1.8, rHz: 5.5, rollDeg: 0 }, 'AWD', 'drag');
-  assertEq('rear toe never goes below 0.0°', extremeRearHz.recToeR >= 0, true);
+  assertEq('stiff-rear DRAG rear toe is the formula, toe-out', extremeRearHz.recToeR, -0.1);
 
   // Caster: FWD gets a flat -0.5° reduction vs RWD at equal fHz/frontBias
   const rwdCaster = computeAlignment(ch, tune, 'RWD', 'track');
@@ -1056,9 +1052,9 @@ console.log('\ncomputeAlignment — toe and caster');
   const highBiasCaster = computeAlignment({ ...ch, frontBias: 60 }, tune, 'RWD', 'track');
   assertEq('more front weight bias → more caster', highBiasCaster.recCaster > lowBiasCaster.recCaster, true);
 
-  // Caster clamps hold at extreme inputs
+  // No band: AUTO's caster may pass 7.0 here; alignOut holds it at Forza's 7.0 (tests-share.js)
   const extremeCaster = computeAlignment({ ...ch, frontBias: 70 }, { fHz: 5.5, rHz: 5.5, rollDeg: 0 }, 'RWD', 'track');
-  assertEq('caster clamps at 7.0° max, the game\'s own ceiling', extremeCaster.recCaster, 7.0);
+  assertEq('caster is the formula, past 7.0°', extremeCaster.recCaster, 8.1);
 
   // 0.1° rounding is half away from zero: Math.round sent −0.05 to 0 and +0.05 to 0.1, which
   // erased TRACK RWD's front toe-out on a default chassis while FWD's toe-in survived.
@@ -1066,26 +1062,21 @@ console.log('\ncomputeAlignment — toe and caster');
   assertEq('STREET FWD front toe-in rounds the same distance (+0.05 → +0.1)', computeAlignment(ch, tune, 'FWD', 'street').recToeF, 0.1);
   assertEq('a rounded value never reads −0', Object.is(computeAlignment(ch, tune, 'RWD', 'drag').recToeR, -0), false);
 
-  // Every output sits inside its band and on the 0.1° grid, at extreme inputs too.
-  const BANDS = { recCamberF: [-4.0, 0.0], recCamberR: [-3.5, 0.0], recToeF: [-0.2, 0.2], recToeR: [0.0, 0.3], recCaster: [4.0, 7.0] };
-  let bandFail = null;
+  // Every output sits on the 0.1° grid, at extreme inputs too, and carries no LIMIT of its own.
+  let gridFail = null;
   for (const build of ['street', 'track', 'race', 'drift', 'rally', 'offroad', 'drag', 'unknown'])
     for (const layout of ['RWD', 'AWD', 'FWD'])
       for (const frontBias of [30, 50, 70])
         for (const [fHz, rHz] of [[0.8, 5.5], [1.8, 1.8], [5.5, 0.8]])
           for (const rollDeg of [0, 2, 8]) {
             const a = computeAlignment({ frontBias, cgHeight: 0.45 }, { fHz, rHz, rollDeg }, layout, build);
-            for (const [k, [lo, hi]] of Object.entries(BANDS))
-              if (!(a[k] >= lo && a[k] <= hi) || Math.abs(a[k] * 10 - Math.round(a[k] * 10)) > 1e-9)
-                bandFail = bandFail ?? `${build} ${layout} bias ${frontBias} Hz ${fHz}/${rHz} roll ${rollDeg}: ${k}=${a[k]}`;
+            for (const k of ['recCamberF', 'recCamberR', 'recToeF', 'recToeR', 'recCaster'])
+              if (!Number.isFinite(a[k]) || Math.abs(a[k] * 10 - Math.round(a[k] * 10)) > 1e-9 || 'limit' in a)
+                gridFail = gridFail ?? `${build} ${layout} bias ${frontBias} Hz ${fHz}/${rHz} roll ${rollDeg}: ${k}=${a[k]}`;
           }
-  assertEq('every output inside its band, on the 0.1° grid', bandFail, null);
-
-  // LIMIT: set when the band decided the value, not when the formula lands on an edge itself.
-  assertEq('extreme roll: front camber held → LIMIT', computeAlignment(ch, { fHz: 1.8, rHz: 1.8, rollDeg: 8 }, 'RWD', 'track').limit.camberF, true);
-  assertEq('DRAG rear toe 0.0 at equal Hz is the formula, not LIMIT', computeAlignment(ch, tune, 'RWD', 'drag').limit.toeR, false);
-  assertEq('DRAG rear toe with a stiffer rear wants toe-out → LIMIT', computeAlignment(ch, { fHz: 1.8, rHz: 5.5, rollDeg: 2 }, 'RWD', 'drag').limit.toeR, true);
-  assertEq('default TRACK RWD: nothing at LIMIT', Object.values(computeAlignment(ch, tune, 'RWD', 'track').limit).some(Boolean), false);
+  assertEq('every output on the 0.1° grid, no band LIMIT', gridFail, null);
+  assertEq('extreme roll: front camber is the formula (−1.5 − 8 × 0.69 = −7.0)',
+    computeAlignment(ch, { fHz: 1.8, rHz: 1.8, rollDeg: 8 }, 'RWD', 'track').recCamberF, -7.0);
   assert('caster steer camber: 6° at 10° steer ≈ −1.04°', casterSteerCamber(6), -1.042, 0.001);
 }
 

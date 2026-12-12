@@ -141,9 +141,8 @@ computeAlignment(ch, tune, layout, …)  → camber/toe/caster, from the tune an
                                          target (camberTargetOf: dr.alignCamberTarget, null =
                                          CAMBER_TARGET_BY_BUILD's; camberTargetCarry moves a set
                                          one with a build pick)
-                                         (each through alignRec: 0.1° rounding, then
-                                         the ALIGN_REC band; ALIGN_GAME is the game's span).
-                                         Also returns limit (alignAtLimit, per value) and
+                                         (each through alignRound, 0.1°, no band: alignOut
+                                         holds it to the game's span, alignSpan). Also returns
                                          why (the terms each value sums, for the card hint)
 ```
 

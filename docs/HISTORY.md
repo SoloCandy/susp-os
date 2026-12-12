@@ -11,6 +11,24 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — AUTO alignment answers only to the game (December 2026)
+
+AUTO's alignment was held to `ALIGN_REC`, a band of our own inside the game's: camber F −4.0..0,
+R −3.5..0, toe F ±0.2, toe R 0..+0.3, caster 4.0..7.0. Where a formula landed past it the value
+stopped at the edge and the card said LIMIT. It was a design choice, not a limit, and the input-limits
+change above had already let every offset and MANUAL value pass it, so it bounded only what AUTO
+suggested. Retired: `computeAlignment` rounds each formula to 0.1° and nothing more (`alignRec`,
+`alignAtLimit` and its `limit` are gone), and `alignOut` holds AUTO to the game's span
+(`alignSpan`: Forza's menu, nothing in BeamNG) exactly as it holds AUTO + an offset. LIMIT now means
+only the game held a value. The RANGES strips lost their shaded band.
+
+What moves (tests/fixtures/build-golden.json, re-recorded at this change): only DRIFT and DRAG. A
+tall or soft DRIFT car's camber goes past −4.0 / −3.5 (−4.1 to −4.9 front in the fixture grid), and
+DRAG's caster drops under 4.0 on FWD or soft springs (3.5–4.4). No other build's print moved; RALLY
+and OFFROAD never reached the band. A share code carries only the offsets, so an old DRIFT or DRAG
+code lands on the new AUTO. In Forza an extreme car's AUTO can now sit at the menu's own ±5.0° or
+1.0/7.0° with LIMIT; in BeamNG it goes wherever the formula says.
+
 ## Changed — input limits are the game's or the maths', not ours (December 2026)
 
 Many boxes stopped at a number nothing needed: Weight at 100–18,000 lb, Wheelbase 400–4,000 mm,

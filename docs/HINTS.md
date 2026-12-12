@@ -3358,7 +3358,7 @@ Under the LANDING chart's readouts, one of two lines (inside BUMP MODE → LANDI
 
 **ALIGNMENT → RANGES:**
 
-> Each value on its range: camber −5 to +5° and caster 1 to 7°, the game's full range, and toe ±1°. Shaded = where AUTO keeps its recommendation; ring = AUTO; dot = the value in use, amber at LIMIT.
+> Each value on its range: camber −5 to +5° and caster 1 to 7°, Forza's full range, and toe ±1°. A value past the strip pins to its end. Ring = AUTO; dot = the value in use, amber at LIMIT (held at the game's limit).
 
 ---
 
@@ -3381,7 +3381,7 @@ camber target and `{roll}` the tune's roll angle:
 
 Then, after either layout's sentence, `{steer}` being `CASTER_REF_STEER`:
 
-> steer = camber caster adds to the outside wheel at {steer}° of steering. LIMIT = held at the recommended range or the game's limit.
+> steer = camber caster adds to the outside wheel at {steer}° of steering. LIMIT = held at the game's limit.
 
 and, under AUTO only, the terms behind each value (`computeAlignment`'s `why`, then `adjust`, the
 intent offset; terms under 0.005° left out except the build base), e.g. `Camber F: TRACK -1.50, roll -1.38, adjust -0.30.`:

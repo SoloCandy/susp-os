@@ -427,14 +427,29 @@ t('ALIGNMENT travels as offsets and puts the reader in AUTO; MANUAL values never
     const o = M.alignOut(auto, { ...M.DEF_DR, alignManual: true, alignOfsToeF: -0.2 }, 'beginner');
     assert(!o.manual && near(o.recToeF, auto.recToeF), JSON.stringify(o));
   });
-  t('alignOut: an offset may pass ALIGN_REC to the game limit, and LIMIT marks the game edge', () => {
+  t('alignOut: AUTO + an offset reaches the game limit, and LIMIT marks the game edge', () => {
     // caster 6.4 + 1.5 would be 7.9: the game stops at 7.0
     const hi = M.computeAlignment({ ...ch, frontBias: 60 }, { fHz: 3.0, rHz: 1.8, rollDeg: 2 }, 'RWD', 'track');
     const o = M.alignOut(hi, { ...M.DEF_DR, alignOfsCaster: 1.5 }, 'pro');
     assert(o.recCaster === M.ALIGN_GAME.caster[1] && o.limit.caster, JSON.stringify({ base: hi.recCaster, o }));
-    // rear toe AUTO 0.1 + 0.3 = 0.4, past ALIGN_REC's 0.3 and not a LIMIT: the game allows it
+    // rear toe AUTO 0.1 + 0.3 = 0.4 and not a LIMIT: the game allows it
     const t2 = M.alignOut(auto, { ...M.DEF_DR, alignOfsToeR: 0.3 }, 'pro');
     assert(near(auto.recToeR, 0.1) && near(t2.recToeR, 0.4) && !t2.limit.toeR, JSON.stringify({ base: auto.recToeR, t2 }));
+  });
+  t('alignOut: AUTO has no band of its own; Forza holds it at the game edge (LIMIT), BeamNG not at all', () => {
+    // caster: 5.8 base + (5.5 − 1.8) × 0.4 + 20 × 0.04 ≈ 8.1, past Forza's 7.0
+    const big = M.computeAlignment({ ...ch, frontBias: 70 }, { fHz: 5.5, rHz: 5.5, rollDeg: 0 }, 'RWD', 'track');
+    assert(big.recCaster > 7 && !('limit' in big), JSON.stringify(big));
+    const fz = M.alignOut(big, M.DEF_DR, 'pro', 'horizon'), bn = M.alignOut(big, M.DEF_DR, 'pro', 'beamng');
+    assert(fz.recCaster === 7 && fz.limit.caster, JSON.stringify(fz));
+    assert(near(bn.recCaster, big.recCaster) && !bn.limit.caster, JSON.stringify(bn));
+    // BEG reads AUTO held the same way
+    const beg = M.alignOut(big, M.DEF_DR, 'beginner', 'horizon');
+    assert(beg.recCaster === 7 && beg.limit.caster, JSON.stringify(beg));
+    // inside the game span AUTO is never LIMIT, even where the old band would have held it (−4.0)
+    const deep = M.computeAlignment(ch, { fHz: 1.8, rHz: 1.8, rollDeg: 2.5 }, 'RWD', 'drift');
+    const d = M.alignOut(deep, M.DEF_DR, 'pro', 'horizon');
+    assert(deep.recCamberF < -4 && deep.recCamberF > -5 && d.recCamberF === deep.recCamberF && !d.limit.camberF, JSON.stringify({ deep, d }));
   });
   t('MANUAL → offsets → AUTO lands on the MANUAL values when they are within the slider ranges', () => {
     const man = { camberF: auto.recCamberF - 0.7, camberR: auto.recCamberR + 0.4, toeF: auto.recToeF + 0.1,

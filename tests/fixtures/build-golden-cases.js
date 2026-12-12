@@ -71,7 +71,7 @@ const printOf = (M, ch, fe, dr, tier) => {
   const su = fe.gameMode === 'beamng' ? null : M.springUnit('lbin');
   // As App passes it: Beginner aims at the build's default whatever the stored target says.
   const auto = M.computeAlignment(ch, tune, ch.layout, dr.buildType, tier === 'beginner' ? null : dr.alignCamberTarget);
-  const al = M.alignOut(auto, dr, tier);
+  const al = M.alignOut(auto, dr, tier, fe.gameMode);   // as App passes it; an older ref ignores the game
   const { camberGain, rearGainMult } = M.camberGainOf(ch, ch.layout);
   const bal = tier === 'beginner' ? { toeF: 0, toeR: 0, camber: 0 } : M.alignBalanceOf(al, auto.target, tune.rollDeg, camberGain, rearGainMult);
   const diff = M.computeDiff(ch, feEff, dr);

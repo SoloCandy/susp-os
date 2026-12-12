@@ -9,26 +9,30 @@ starting points from general chassis-setup convention, not measured. This
 file exists so they're documented *somewhere* rather than only as inline
 magic numbers.
 
-## Game ranges, recommendation bands and rounding
+## Game ranges and rounding
 
-Two sets of limits, deliberately separate:
+One set of limits, the game's:
 
 | | Camber F | Camber R | Toe F | Toe R | Caster |
 |---|---|---|---|---|---|
-| `ALIGN_GAME`: what Forza accepts; in a Forza mode MANUAL and AUTO + intent stay inside it | −5.0..+5.0° | −5.0..+5.0° | −5.0..+5.0° | −5.0..+5.0° | 1.0..7.0° |
-| `ALIGN_REC`: where AUTO's own recommendation stays | −4.0..0.0° | −3.5..0.0° | −0.2..+0.2° | 0.0..+0.3° | 4.0..7.0° |
+| `ALIGN_GAME`: what Forza accepts; in a Forza mode MANUAL, AUTO and AUTO + intent stay inside it | −5.0..+5.0° | −5.0..+5.0° | −5.0..+5.0° | −5.0..+5.0° | 1.0..7.0° |
 
 `ALIGN_GAME` was read off the in-game tuning menu and is the same in Horizon and Motorsport,
 all in 0.1° steps. BeamNG has no alignment menu limits of its own (each car's jbeam sets them), so
 in a physical mode there is no game span: `alignSpan(k, gm)` is `ALIGN_GAME[k]` in Forza and
-unbounded in BeamNG, and every alignment box and `alignOut` read it. `ALIGN_REC` is a design choice, not a game limit. Both ends of every band sit on the 0.1°
-grid, so a rounded value can't land outside its band.
+unbounded in BeamNG, and every alignment box and `alignOut` read it.
 
-Every recommended value goes through `alignRec(key, v)`. It rounds to 0.1° half away from
-zero, then clamps to the `ALIGN_REC` band. Half away from zero matters because the toe tables are full of
-±0.05 entries: `Math.round` sends −0.05 to 0 and +0.05 to 0.1, so every slight toe-out was
-lost while the matching toe-in survived. The formulas below write `clamp(lo, hi, x)` for
-`alignRec`.
+AUTO's recommendation has no band of its own. Until December 2026 it was held to `ALIGN_REC`
+(camber F −4.0..0, R −3.5..0, toe F ±0.2, toe R 0..+0.3, caster 4.0..7.0), a design choice and
+not a game limit; now `computeAlignment` only rounds each formula, and `alignOut` holds the
+result to `alignSpan` as it does every offset (see [HISTORY.md](HISTORY.md)). So a tall, soft
+DRIFT car can be told to run −4.6° front, a soft DRAG car 3.5° caster, and a much stiffer rear
+on DRAG a touch of rear toe-out: what the formulas say.
+
+Every recommended value goes through `alignRound(v)`: 0.1° half away from zero. Half away from
+zero matters because the toe tables are full of ±0.05 entries: `Math.round` sends −0.05 to 0 and
++0.05 to 0.1, so every slight toe-out was lost while the matching toe-in survived. The formulas
+below write `round(x)` for it.
 
 MANUAL values are clamped to the game's span (`alignSpan`) but not snapped to 0.1°: a typed −1.23 goes through
 as typed.
@@ -62,7 +66,7 @@ Each row prints the value to enter, and its meta tags (`alignView`):
 | Camber F / R | `dyn` (camber at the tune's roll: a solved figure under AUTO, which aims at it, info under MANUAL); `AUTO x°` when intent or MANUAL moved the value off AUTO |
 | Toe F / R | `IN` / `OUT` from the sign (nothing at 0.0); then `AUTO x°` as above |
 | Caster | `steer x° @ 10°`; `AUTO x°` as above |
-| any | `LIMIT` note when `alignOut`'s `limit[key]` is set: AUTO held at its `ALIGN_REC` band with no offset moving it off, or AUTO + offset held at `ALIGN_GAME` |
+| any | `LIMIT` note when `alignOut`'s `limit[key]` is set: AUTO (+ offset) held at the game's span (`alignSpan`; never in BeamNG) |
 
 The header reads `AUTO · {BUILD}`, plus `· ADJUSTED` while any offset is non-zero, or `MANUAL`.
 
@@ -99,13 +103,13 @@ the tuner's Camber Target (`dr.alignCamberTarget`, see below) where one is set, 
 default from `CAMBER_TARGET_BY_BUILD`:
 
 ```js
-recCamberF = clamp(-4.0, 0.0, optimalCamber - rollDeg*camberGain + fwdReduction)
-recCamberR = clamp(-3.5, 0.0, optimalCamber - rollDeg*camberGain*rearGainMult)
+recCamberF = round(optimalCamber - rollDeg*camberGain + fwdReduction)
+recCamberR = round(optimalCamber - rollDeg*camberGain*rearGainMult)
 ```
 
 The ALIGNMENT output adds the roll term back to show each axle's `dyn` camber:
 `static + rollDeg*camberGain` front, `static + rollDeg*camberGain*rearGainMult` rear. Under
-AUTO that lands on `optimalCamber` (plus `fwdReduction` on a FWD front) unless a clamp or an
+AUTO that lands on `optimalCamber` (plus `fwdReduction` on a FWD front) unless the game's span or an
 intent offset moved the static value; under MANUAL it shows what the typed camber gives at that roll.
 A camber offset moves the static and the dynamic camber by the same amount, so Camber F / R
 set the dynamic target as well.
@@ -159,7 +163,7 @@ against it: before, a tune could read off a target nothing let you change.
 ## Toe front (`recToeF`)
 
 ```js
-recToeF = clamp(-0.2, 0.2, toeFByBuild + (frontBias-50)×-0.003 + (fHz-1.8)×0.010)
+recToeF = round(toeFByBuild + (frontBias-50)×-0.003 + (fHz-1.8)×0.010)
 ```
 
 Rounded to 0.1° (see above), because Forza's toe input only accepts one decimal place.
@@ -187,7 +191,7 @@ formula — an earlier version of this doc had that direction backwards too).
 ## Toe rear (`recToeR`)
 
 ```js
-recToeR = clamp(0.0, 0.3, toeRBase + (rearBiasFraction-0.5)×0.20 + max(0, rHz-fHz)×-0.03)
+recToeR = round(toeRBase + (rearBiasFraction-0.5)×0.20 + max(0, rHz-fHz)×-0.03)
 ```
 
 Same 0.1° rounding as `recToeF`.
@@ -212,7 +216,7 @@ so it needs less toe-in help).
 ## Caster (`recCaster`)
 
 ```js
-recCaster = clamp(4.0, 7.0, casterBase + (fHz-1.8)×0.4 + (frontBias-50)×0.04 + (layout==='FWD' ? -0.5 : 0))
+recCaster = round(casterBase + (fHz-1.8)×0.4 + (frontBias-50)×0.04 + (layout==='FWD' ? -0.5 : 0))
 ```
 
 | Build | casterBase |
@@ -274,8 +278,8 @@ codes are unchanged.
 value = clamp(alignSpan(k, gm), round0.1(autoRec[k] + offset[k]))   // alignOut; no clamp in BeamNG
 ```
 
-The result may pass `ALIGN_REC`, which bounds only AUTO's own recommendation, out to the game's
-limit. That was the owner's call: the sliders exist to override the recommendation.
+The result reaches out to the game's limit, the only one AUTO itself has. That was the owner's
+call: the sliders exist to override the recommendation.
 
 **MANUAL.** Five number fields across the game's span (`alignSpan`), for an alignment already in the game. Tune
 Check DECODE feeds it, and that's why it's in INT: DECODE's step 1 has an optional ALIGNMENT

@@ -3353,19 +3353,14 @@ const solveTune=(ch,fe,gameMode,build,ph)=>{
 const ALIGN_GAME={camberF:[-5,5],camberR:[-5,5],toeF:[-5,5],toeR:[-5,5],caster:[1,7]};
 const ALIGN_FREE=[-Infinity,Infinity];
 const alignSpan=(k,gm)=>isPhysical(gm)?ALIGN_FREE:ALIGN_GAME[k];
-// The band computeAlignment keeps its recommendation inside — a design
-// choice, narrower than ALIGN_GAME, with both ends on the 0.1° grid so a rounded value cannot land
-// past them. Toe F used to stop at 0.15 and toe R at 0.25 and caster at 7.5: rounding carried the
-// first two out to 0.2 and 0.3 anyway, and 7.5 is past the game's 7.0 (docs/HISTORY.md).
-const ALIGN_REC={camberF:[-4.0,0.0],camberR:[-3.5,0.0],toeF:[-0.2,0.2],toeR:[0.0,0.3],caster:[4.0,7.0]};
-// Rounds to the game's 0.1° step, half away from zero, then holds the result inside ALIGN_REC.
+// AUTO's recommendation has no band of its own: computeAlignment rounds its formulas to 0.1° and
+// alignOut holds the result to the game's span (alignSpan), as it does every offset. It used to be
+// held to ALIGN_REC (camber F −4..0, R −3.5..0, toe F ±0.2, toe R 0..0.3, caster 4..7), a design
+// choice and not a game limit (docs/HISTORY.md).
+// Rounds to the game's 0.1° step, half away from zero.
 // Math.round sends −0.05 to 0 but +0.05 to 0.1, which dropped every slight toe-out in the build
 // table. The 1e-9 absorbs float noise (0.35×10 = 3.4999…); ||0 turns −0 into 0.
 const alignRound=v=>(Math.sign(v)*Math.round(Math.abs(v)*10+1e-9)/10)||0;
-const alignRec=(key,v)=>Math.max(ALIGN_REC[key][0],Math.min(ALIGN_REC[key][1],alignRound(v)));
-// True when the band, not the formula, decided the value: the output tags that row LIMIT. Read off
-// the unclamped value, since some recommendations sit on an edge on their own (DRAG's rear toe 0.0).
-const alignAtLimit=(key,v)=>alignRound(v)!==alignRec(key,v);
 // The steering angle the output quotes caster's steer camber at. A choice, not a measurement:
 // Forza never shows the road-wheel angle, and mid-corner it is a few degrees to ten or so.
 const CASTER_REF_STEER=10;
@@ -3389,7 +3384,7 @@ const alignOfsKey=k=>'alignOfs'+alignKeyCap(k);
 const alignRecKey=k=>'rec'+alignKeyCap(k);
 // How far each intent slider moves its value off AUTO, ± degrees: the slider's span, not a limit.
 // Typing in its box (or a share code) can set any offset; the value is then held only to the game's
-// span (alignSpan), past ALIGN_REC, which bounds only AUTO's own recommendation.
+// span (alignSpan), as AUTO's own recommendation is.
 const ALIGN_OFS_RANGE={camberF:2.0,camberR:2.0,toeF:0.3,toeR:0.3,caster:1.5};
 // The ALIGNMENT section's intent sliders (AUTO). Left is the negative offset, except on a `flip` row,
 // drawn mirrored so that, as on every balance slider, the looser end is on the right: the two toe
@@ -3422,8 +3417,8 @@ const alignOut=(auto,dr,tier,gm)=>{
     const o=tier==='beginner'?0:(dr[alignOfsKey(k)]??0);
     const v=alignGame(k,base+o,gm);
     out[alignRecKey(k)]=v;out.ofs[k]=o;
-    // LIMIT: AUTO held at its band and the offset leaves it there, or the offset hits the game's limit.
-    out.limit[k]=(alignRound(o)===0&&!!auto.limit[k])||alignRound(base+o)!==v;
+    // LIMIT: the game's span held AUTO + the offset (never in BeamNG, which has none).
+    out.limit[k]=alignRound(base+o)!==v;
   }
   return out;
 };
@@ -3552,10 +3547,9 @@ const computeAlignment=(ch,tune,layout,buildType,camberTarget=null)=>{
   why.caster=[[BUILD,casterBase],['front Hz',(fHz-1.8)*0.4],['weight',(ch.frontBias-50)*0.04]].concat(layout==='FWD'?[['FWD',-0.5]]:[]);
 
   const raw={};for(const k in why)raw[k]=why[k].reduce((a,[,v])=>a+v,0);
-  const limit={};for(const k in raw)limit[k]=alignAtLimit(k,raw[k]);
-  return{recCamberF:alignRec('camberF',raw.camberF),recCamberR:alignRec('camberR',raw.camberR),
-    recToeF:alignRec('toeF',raw.toeF),recToeR:alignRec('toeR',raw.toeR),recCaster:alignRec('caster',raw.caster),
-    limit,why,
+  return{recCamberF:alignRound(raw.camberF),recCamberR:alignRound(raw.camberR),
+    recToeF:alignRound(raw.toeF),recToeR:alignRound(raw.toeR),recCaster:alignRound(raw.caster),
+    why,
     // The dynamic camber target per axle, what AUTO's static camber aims for at the tune's roll;
     // the VISUALS camber chart draws it.
     target:{camberF:optimalCamber+fwdReduction,camberR:optimalCamber}};
@@ -8332,10 +8326,10 @@ const VisCamberRoll=({camberF,camberR,targetF,targetR,rollDeg,gainF,gainR})=>{
     </div>
   );
 };
-// ALIGNMENT range strips: each value on its own span, with AUTO's recommended band (ALIGN_REC)
-// shaded, a ring at AUTO and a dot at the value in use (amber at LIMIT). Camber and caster use
-// the game's full span (ALIGN_GAME). Toe uses ±1.0° of the game's ±5: on ±5 the whole band and
-// every intent offset would fit in a few pixels. A toe beyond ±1 pins to the edge, and its
+// ALIGNMENT range strips: each value on its own span, a ring at AUTO and a dot at the value in use
+// (amber at LIMIT). Camber and caster use Forza's full span (ALIGN_GAME), and a value past it (BeamNG
+// has no span) pins to the end. Toe uses ±1.0° of the game's ±5: on ±5 every intent offset would
+// fit in a few pixels. A toe beyond ±1 pins to the edge, and its
 // printed value says where it really is.
 const ALIGN_STRIP_SPAN={camberF:ALIGN_GAME.camberF,camberR:ALIGN_GAME.camberR,toeF:[-1,1],toeR:[-1,1],caster:ALIGN_GAME.caster};
 const VisAlignStrips=({align,autoAlign,gameMode})=>{
@@ -8347,7 +8341,7 @@ const VisAlignStrips=({align,autoAlign,gameMode})=>{
     <div>
       <div style={{display:'flex',alignItems:'center',gap:6,fontFamily:'var(--font-mono)',fontSize:10,marginBottom:1}}>
         <span style={{color:T_MUTED,letterSpacing:1.5}}>RANGES</span>
-        <Hint text="Each value on its range: camber −5 to +5° and caster 1 to 7°, the game's full range, and toe ±1°. Shaded = where AUTO keeps its recommendation; ring = AUTO; dot = the value in use, amber at LIMIT." term="align-intent"/>
+        <Hint text="Each value on its range: camber −5 to +5° and caster 1 to 7°, Forza's full range, and toe ±1°. A value past the strip pins to its end. Ring = AUTO; dot = the value in use, amber at LIMIT (held at the game's limit)." term="align-intent"/>
         {align.manual&&<span style={{marginLeft:'auto',color:'#cbd5e1'}}>MANUAL</span>}
       </div>
       <svg viewBox={`0 0 ${VIS_W} ${H}`} style={{width:'100%',height:'auto',display:'block'}}>
@@ -8357,11 +8351,9 @@ const VisAlignStrips=({align,autoAlign,gameMode})=>{
           // In the game's sign, so the dot sits where its printed figure says (Forza toe: + = out).
           const g=v=>alignInGame(k,v,gameMode);
           const v=g(align[alignRecKey(k)]),auto=g(autoAlign[alignRecKey(k)]),lim=!!align.limit?.[k];
-          const bLo=Math.min(g(ALIGN_REC[k][0]),g(ALIGN_REC[k][1])),bHi=Math.max(g(ALIGN_REC[k][0]),g(ALIGN_REC[k][1]));
           return(<g key={k}>
             <text x={0} y={y+3.5} fontSize={10} fill={col} fontFamily={VIS_MONO}>{lbl}</text>
             <rect x={X0} y={y-2} width={X1-X0} height={4} fill="#1e293b"/>
-            <rect x={x(bLo)} y={y-2} width={Math.max(1,x(bHi)-x(bLo))} height={4} fill={C_TAG} opacity={0.35}/>
             {lo<0&&hi>0&&<line x1={x(0)} y1={y-4} x2={x(0)} y2={y+4} stroke="#334155" strokeWidth={1}/>}
             <circle cx={x(auto)} cy={y} r={4.2} fill="none" stroke={col} strokeWidth={1.3} opacity={0.85}/>
             <circle cx={x(v)} cy={y} r={3.2} fill={lim?C_WARN:col} stroke="#0a0f1a" strokeWidth={1}/>
@@ -12660,11 +12652,11 @@ const GLOSSARY=[
     {id:'grip-gap',term:'GRIP GAP / GEOMETRY GAP',tier:'pro',short:'Geometry gap',def:"A panel under the Balance Guide. In GRIP target mode it is GRIP GAP. It appears when the GRIP target, GRIP TARGET plus Balance Offset, sits more than 0.005 outside the RANGE band. It gives the Balance Offset that puts the target in the middle of the band, which RANGE mode does by itself. Tyre width cannot close this gap, because the band moves with GRIP TARGET.\n\nIn the other modes it is GEOMETRY GAP. It appears when the target is more than 0.015 from natural balance; when nothing solves toward a target, the middle of the RANGE band stands in. It suggests track changes within ±65 mm, in 5 mm steps. A wider rear track or narrower front raises rear roll stiffness, and the reverse raises the front's. Beyond that, use ARBs or tyre widths.",see:['target-grip','track-width','tyre-size','balance-offset']},
   ]},
   {group:'Alignment',terms:[
-    {id:'camber',term:'Camber',tier:'beginner',def:"Camber is the wheel's tilt seen from the front; negative camber leans the top of the tyre inward. It keeps more of the contact patch flat on the road once the body rolls in a corner.\n\nThe ALIGNMENT card gives a static camber chosen so the tyre reaches a dynamic target for your build at the tune's body roll: STREET −1.0°, TRACK −1.5°, RACE −2.0°, DRIFT −2.5°, RALLY −0.8°, OFFROAD −0.3°, DRAG −0.2°. More roll means more static negative camber, and a low-CG car gets more correction per degree of roll. The rear takes only part of the front's roll correction (FWD 0.50, AWD 0.70, RWD 0.75), and FWD front camber is reduced by 0.3° to protect traction. The recommendation stays within −4.0° to 0° front and −3.5° to 0° rear, and rounds to 0.1°, the precision the game accepts.\n\n[INT] The Camber F and Camber R sliders move each axle up to 2.0° off the AUTO value, and MANUAL takes camber directly, both across the game's full −5.0° to +5.0°.",see:['toe','caster','align-mode','align-intent']},
-    {id:'toe',term:'Toe',tier:'beginner',def:"Toe is the angle the wheels point relative to straight ahead, seen from above. Every toe number in SUSP.OS is the game's own: in Forza positive is toe-out and negative toe-in (checked on the car); in BeamNG positive is toe-in. The IN or OUT tag beside each toe on the ALIGNMENT card says which, in either game. Toe-in adds stability; toe-out sharpens turn-in at some cost to straight-line stability.\n\nThe recommendation starts from a build and layout table that leans to front toe-out on RWD and AWD TRACK and DRIFT builds, slight front toe-in on OFFROAD and on FWD STREET and TRACK, and rear toe-in on every build except DRAG. Front toe then moves toward toe-in with stiffer front springs; rear toe-in grows with rear weight share and shrinks when the rear springs are stiffer than the front. Toe rounds to 0.1°, the precision the game accepts. Front toe also feeds the RESPONSE bar, where toe-out reads reactive.\n\nThe recommendation stays within 0.2° of zero either way at the front, and between zero and 0.3° of toe-in at the rear.\n\n[INT] Turn-in moves front toe and Rear stability moves rear toe, each up to 0.3° off the AUTO value; MANUAL takes toe directly. Both reach the game's full −5.0° to +5.0°.",see:['camber','caster','align-mode','align-intent','response']},
-    {id:'caster',term:'Caster',tier:'beginner',def:"Caster is the steering axis's fore-aft tilt. More caster adds self-centring and camber gain while steering (the outside tyre gains negative camber as you turn in), at the cost of heavier steering.\n\nThe recommendation starts from a build base (TRACK, RACE and RALLY 5.8°, STREET 5.2°, DRIFT 4.8°, OFFROAD 4.5°, DRAG 4.0°), rises with stiffer front springs and more front weight bias, drops 0.5° on FWD, and stays within 4.0–7.0°. The Forza output's steer tag is the camber caster adds to the outside wheel at 10° of steering (caster × sin 10°, geometry only). Lower caster reads reactive on the RESPONSE bar.\n\n[INT] Steering feel moves caster up to 1.5° off the AUTO value, and MANUAL takes it directly, both within Forza's 1.0–7.0° (BeamNG has no limit of its own, so neither has the app there).",see:['camber','toe','align-mode','align-intent','response']},
+    {id:'camber',term:'Camber',tier:'beginner',def:"Camber is the wheel's tilt seen from the front; negative camber leans the top of the tyre inward. It keeps more of the contact patch flat on the road once the body rolls in a corner.\n\nThe ALIGNMENT card gives a static camber chosen so the tyre reaches a dynamic target for your build at the tune's body roll: STREET −1.0°, TRACK −1.5°, RACE −2.0°, DRIFT −2.5°, RALLY −0.8°, OFFROAD −0.3°, DRAG −0.2°. More roll means more static negative camber, and a low-CG car gets more correction per degree of roll. The rear takes only part of the front's roll correction (FWD 0.50, AWD 0.70, RWD 0.75), and FWD front camber is reduced by 0.3° to protect traction. The recommendation rounds to 0.1°, the precision the game accepts, and is held only to the game's own range (Forza's ±5.0°; BeamNG has none).\n\n[INT] The Camber F and Camber R sliders move each axle up to 2.0° off the AUTO value, and MANUAL takes camber directly, both across the game's full −5.0° to +5.0°.",see:['toe','caster','align-mode','align-intent']},
+    {id:'toe',term:'Toe',tier:'beginner',def:"Toe is the angle the wheels point relative to straight ahead, seen from above. Every toe number in SUSP.OS is the game's own: in Forza positive is toe-out and negative toe-in (checked on the car); in BeamNG positive is toe-in. The IN or OUT tag beside each toe on the ALIGNMENT card says which, in either game. Toe-in adds stability; toe-out sharpens turn-in at some cost to straight-line stability.\n\nThe recommendation starts from a build and layout table that leans to front toe-out on RWD and AWD TRACK and DRIFT builds, slight front toe-in on OFFROAD and on FWD STREET and TRACK, and rear toe-in on every build except DRAG. Front toe then moves toward toe-in with stiffer front springs; rear toe-in grows with rear weight share and shrinks when the rear springs are stiffer than the front. Toe rounds to 0.1°, the precision the game accepts. Front toe also feeds the RESPONSE bar, where toe-out reads reactive.\n\nThe recommendation is held only to the game's own range (Forza's ±5.0°; BeamNG has none), so a car the formulas push far enough can be told to run rear toe-out.\n\n[INT] Turn-in moves front toe and Rear stability moves rear toe, each up to 0.3° off the AUTO value; MANUAL takes toe directly. Both reach the game's full −5.0° to +5.0°.",see:['camber','caster','align-mode','align-intent','response']},
+    {id:'caster',term:'Caster',tier:'beginner',def:"Caster is the steering axis's fore-aft tilt. More caster adds self-centring and camber gain while steering (the outside tyre gains negative camber as you turn in), at the cost of heavier steering.\n\nThe recommendation starts from a build base (TRACK, RACE and RALLY 5.8°, STREET 5.2°, DRIFT 4.8°, OFFROAD 4.5°, DRAG 4.0°), rises with stiffer front springs and more front weight bias, drops 0.5° on FWD, and is held only to the game's range (Forza's 1.0–7.0°; BeamNG has none). The Forza output's steer tag is the camber caster adds to the outside wheel at 10° of steering (caster × sin 10°, geometry only). Lower caster reads reactive on the RESPONSE bar.\n\n[INT] Steering feel moves caster up to 1.5° off the AUTO value, and MANUAL takes it directly, both within Forza's 1.0–7.0° (BeamNG has no limit of its own, so neither has the app there).",see:['camber','toe','align-mode','align-intent','response']},
     {id:'align-mode',term:'Alignment Mode',tier:'beginner',def:"Alignment Mode decides where the ALIGNMENT card's camber, toe and caster come from. By default (AUTO) the app recommends them from build type, layout, front weight bias, front and rear ride Hz and body roll: general chassis-setup starting points, not values calibrated against the game, so fine-tune by feel.\n\nThe card's hint names your build's dynamic camber target and the layout's toe pattern: FWD gets reduced front camber for traction and leans to toe-in; RWD and AWD TRACK and DRIFT builds get front toe-out for turn-in; rear toe-in adds stability on every build but DRAG.\n\n[INT] The ALIGNMENT section offers AUTO or MANUAL. Under AUTO, five sliders move the values off the recommendation by feel (see Alignment Intent). MANUAL takes exact values, such as an alignment already in the game. Switching carries the numbers across: MANUAL starts from what AUTO shows, and AUTO takes the slider settings that land closest to the MANUAL values. A share code carries the sliders, never MANUAL, so a MANUAL alignment travels as its closest AUTO setting. Garage saves keep MANUAL as it is. In Beginner the card shows plain AUTO; the settings are kept for when you come back.",see:['camber','toe','caster','align-intent']},
-    {id:'align-intent',term:'Alignment Intent',tier:'intermediate',def:"The five ALIGNMENT sliders under AUTO. Each moves one value off the AUTO recommendation, so the alignment keeps following the chassis, springs and build type while holding your preference on top. Camber F (LESS ↔ MORE negative camber) and Camber R (MORE ↔ LESS), up to 2.0° each way, Turn-in (front toe, STABLE toward toe-in ↔ SHARP toward toe-out, up to 0.3°), Rear stability (rear toe, PLANTED toe-in ↔ FREE, up to 0.3°) and Steering feel (caster, LIGHT ↔ WEIGHTED, up to 1.5°). Every one puts the looser end on the right, as every balance slider does: more front camber is more front grip, more rear camber more rear grip, so the two camber sliders run opposite ways.\n\nThe box beside each slider shows the resulting value, the number to type into the game, and typing a value there sets the slider to match. The tick marks AUTO. A slider can carry its value past the recommended range, and its box past the slider's own ends, to the game's own limit (Forza's menu; BeamNG has none); LIMIT on the card marks a value held at either. Share codes and garage saves carry these settings.",see:['align-mode','camber','toe','caster']},
+    {id:'align-intent',term:'Alignment Intent',tier:'intermediate',def:"The five ALIGNMENT sliders under AUTO. Each moves one value off the AUTO recommendation, so the alignment keeps following the chassis, springs and build type while holding your preference on top. Camber F (LESS ↔ MORE negative camber) and Camber R (MORE ↔ LESS), up to 2.0° each way, Turn-in (front toe, STABLE toward toe-in ↔ SHARP toward toe-out, up to 0.3°), Rear stability (rear toe, PLANTED toe-in ↔ FREE, up to 0.3°) and Steering feel (caster, LIGHT ↔ WEIGHTED, up to 1.5°). Every one puts the looser end on the right, as every balance slider does: more front camber is more front grip, more rear camber more rear grip, so the two camber sliders run opposite ways.\n\nThe box beside each slider shows the resulting value, the number to type into the game, and typing a value there sets the slider to match. The tick marks AUTO. A slider's box can carry its value past the slider's own ends, to the game's own limit (Forza's menu; BeamNG has none); LIMIT on the card marks a value held at either. Share codes and garage saves carry these settings.",see:['align-mode','camber','toe','caster']},
   ]},
   {group:'Roll & Anti-Roll Bars',terms:[
     {id:'roll-stiffness',term:'Roll Stiffness',tier:'beginner',def:"Total resistance to body lean in a corner, from springs and ARBs together. The front/rear split, not the total, sets understeer or oversteer tendency. The axle with the larger share takes more of the cornering load transfer, and because tyre grip falls off with load, that axle lets go first. The total sets how far the body leans. The ANTI-ROLL BARS card header gives body roll at 1 g.\n\nAn axle's spring roll stiffness grows with ride frequency squared, corner mass and track width squared. ARBs add to it without stiffening the ride. What it resists is the roll moment: body mass times CG height above the roll centre. Heavier or taller cars need more.\n\n[INT] In the ANTI-ROLL BARS section, ROLL ° solves the bars for a target roll angle and SHARE % sets the ARB fraction of the total. VISUALS draws the front/rear split.",see:['arb','mech-balance','load-transfer','stiffness-mode']},
@@ -19034,7 +19026,7 @@ function App(){
               const _base=ch.layout==='FWD'
                 ?`${_prefix} Camber targets ${_camberStr} dynamic. FWD front camber reduced for traction. Leans to toe-in for stability. dyn = camber at the car's roll.`
                 :`${_prefix} Camber targets ${_camberStr} dynamic at ${tune.rollDeg.toFixed(2)}° roll. Front leans toe-out on TRACK/DRIFT; rear toe-in except on DRAG. dyn = camber at that roll.`;
-              return `${_base} steer = camber caster adds to the outside wheel at ${CASTER_REF_STEER}° of steering. LIMIT = held at the recommended range or the game's limit.${alignView.why?` Built from: ${alignView.why}`:''}`;
+              return `${_base} steer = camber caster adds to the outside wheel at ${CASTER_REF_STEER}° of steering. LIMIT = held at the game's limit.${alignView.why?` Built from: ${alignView.why}`:''}`;
             })()} hintTerm="align-mode">
 
             <RowGroup>
