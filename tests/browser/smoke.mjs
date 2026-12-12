@@ -62,13 +62,23 @@ const cases = [
   // A TYPICAL bracket with the value outside it: BEG Balance at +30 against STREET's −20..0.
   { tier: 'beginner', game: 'horizon', viewport: DESKTOP, fe: { arbBias: 30 }, typical: true,
     name: 'beginner · horizon · TYPICAL bracket moves the value inside' },
+  // Build-mode marks: RALLY on STANDARD damping gets the ◆ on TIME SYNC and its nudge, which opens
+  // COMPARE at the ◆ option's WHY and goes once TIME SYNC is picked. Beginner shows no ◆, and a
+  // fresh STREET install no nudge.
+  { tier: 'intermediate', game: 'horizon', viewport: DESKTOP, dr: { buildType: 'rally' },
+    ch: { layout: 'AWD', rideHeightF: 0.13, rideHeightR: 0.12 }, buildMode: 'rally',
+    name: 'intermediate · horizon · build ◆, nudge and WHY (RALLY)' },
+  { tier: 'beginner', game: 'horizon', viewport: DESKTOP, dr: { buildType: 'rally' }, buildMode: 'none',
+    name: 'beginner · horizon · no build ◆' },
+  { tier: 'intermediate', game: 'horizon', viewport: DESKTOP, buildMode: 'quiet',
+    name: 'intermediate · horizon · a fresh STREET install shows no nudge' },
 ];
 
 class NeverRendered extends Error {
   constructor(shown) { super(`page never rendered #zone-output${shown ? `. Page shows: ${shown}` : ''}`); }
 }
 
-async function run(browser, { tier, game, viewport, fe = {}, ch = null, typical = false }) {
+async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null }) {
   const page = await browser.newPage({ viewport });
   const errors = [];
   page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
@@ -78,11 +88,12 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, typical 
     errors.push(`console.error: ${m.text()}`);
   });
   // Seed the stored tier and game (usePersist merges a partial fe over DEF_FE).
-  await page.addInitScript(([t, g, f, c]) => {
+  await page.addInitScript(([t, g, f, c, d]) => {
     localStorage.setItem('suspos_uimode_v1', JSON.stringify(t));
     localStorage.setItem('suspos_fe_v8', JSON.stringify({ gameMode: g, ...f }));
     if (c) localStorage.setItem('suspos_ch_v8', JSON.stringify({ schemaV: 2, ...c }));
-  }, [tier, game, fe, ch]);
+    if (d) localStorage.setItem('suspos_dr_v8', JSON.stringify(d));
+  }, [tier, game, fe, ch, dr]);
 
   const problems = [];
   try {
@@ -173,6 +184,27 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, typical 
         await page.evaluate(() => document.querySelector('[data-smoke-typ] [data-typical]').click());
         await page.waitForTimeout(150);
         if ((await words()) !== after) problems.push('a click inside the band moved the value');
+      }
+    }
+
+    // The nudge shows once the mode-suggestion snapshot (300 ms after the last change) is current.
+    if (buildMode) {
+      await page.waitForTimeout(500);
+      const count = sel => page.evaluate(q => document.querySelectorAll(q).length, sel);
+      if (buildMode === 'none' && (await count('[data-build-mode]'))) problems.push('Beginner shows a build ◆');
+      if (buildMode === 'quiet' && (await count('[data-build-nudge]'))) problems.push('a fresh STREET install shows a nudge');
+      if (buildMode === 'rally') {
+        if (!(await count('button[data-opt="sync"][data-build-mode="RALLY"]'))) problems.push('no ◆ on TIME SYNC for RALLY');
+        if (!(await count('[data-build-nudge="dampers.balMode"]'))) problems.push('no nudge under Damping Balance Mode');
+        else {
+          await page.evaluate(() => document.querySelector('[data-build-nudge="dampers.balMode"] button').click());
+          await page.waitForTimeout(150);
+          if (!(await count('[data-mode-compare="dampers.balMode"] [data-guide-opt="sync"] [data-guide-why]')))
+            problems.push('See why did not open COMPARE at TIME SYNC\'s WHY FOR RALLY');
+          await page.evaluate(() => document.querySelector('button[data-opt="sync"][data-build-mode="RALLY"]').click());
+          await page.waitForTimeout(500);
+          if (await count('[data-build-nudge="dampers.balMode"]')) problems.push('the nudge stayed after TIME SYNC was picked');
+        }
       }
     }
 

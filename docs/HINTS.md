@@ -95,7 +95,7 @@ DRAG:
 
 COMPARE ▸ opens, under WHAT THIS DECIDES:
 
-> What the car is for: an input to AUTO, like Layout. The build sets the starting points AUTO works from for alignment, the differential's locks and the brake balance, and in PRO the Balance Guide's RANGE band; each output card names the build where it acts. It reaches springs and bars only through RANGE: with Balance Target RANGE and a mode that solves to it, the build's band is the target. Otherwise springs, dampers and bars come from your settings, or from the ★ preset for the build, under FACTORY in the garage.
+> What the car is for: an input to AUTO, like Layout. The build sets the starting points AUTO works from for alignment, the differential's locks and the brake balance, and in PRO the Balance Guide's RANGE band; each output card names the build where it acts. It reaches springs and bars only through RANGE: with Balance Target RANGE and a mode that solves to it, the build's band is the target. Otherwise springs, dampers and bars come from your settings, or from the ★ preset for the build, under FACTORY in the garage. In INT and PRO a ◆ on a mode selector marks the option that suits the build, with why in COMPARE; it never switches the mode.
 
 Under PICK THIS FIRST:
 
@@ -2596,6 +2596,33 @@ COMPARE (at most one per section). The others get the ◆ and COMPARE's WHY FOR 
 Estimate rows are listed in [KNOWN_ISSUES.md](KNOWN_ISSUES.md). DIFF TYPE's rows are the diff
 recommendation itself (`DIFF_TYPE_BY_BUILD`, `DIFF_REC_REASON`).
 
+**The ◆** sits in the option button's top-right corner (`data-build-mode`, a CSS `::after` in the
+build colour, so the label and the column fit are unchanged), titled "Suits RALLY: see COMPARE"
+unless the button has its own title (a greyed one's "Enter ride heights in CHASSIS"). No ◆ where the
+layout hides that choice (the edit view shows it, faded), and none with MODE NOTES off. A choice the
+selector doesn't offer here (a PRO-only one in INT, EQUAL CATCH outside LANDING) has no button to
+carry it; a greyed one keeps it.
+
+**The nudge line**, under the picked option's line and above COMPARE ▸ (`data-build-nudge`):
+
+> ◆ {option} suits {BUILD}. See why ▸
+
+with the greyed button's title after the first sentence where it is greyed. **See why** opens
+COMPARE and scrolls to the ◆ option; it never picks the mode. A section shows at most one: the
+first nudge entry, in the table's order, that is offered, not hidden and not picked. None shows in
+a section where a mode suggestion line already sits (the suggestion is about this tune; the ◆ about
+the build), or while the suggestion snapshot is being worked out after an edit (300 ms). Once the
+◆ option is picked there is no line: the lit button with its ◆ says it.
+
+**WHY FOR {BUILD}** heads the ◆ option's block in COMPARE, above Pick this if, on a violet left rule:
+the row's why, then, when the build's factory preset loads another option, one more sentence
+(`buildModePresetNote`):
+
+> The {BUILD} preset loads {option}; {◆ option} is the step after it.
+
+(DIFF TYPE: "The {BUILD} preset loads {type}.") The block's tags add "◆ {BUILD}", and the table row
+gets a ◆. A Build pick changes all of it on the next render; nothing is stored or undone separately.
+
 | Selector | Build | ◆ | Nudge | Estimate | Why |
 |---|---|---|---|---|---|
 | `balance.targetMode` | TRACK | GRIP | — | — | A circuit tune is judged neutral at the limit mid-corner, which is what GRIP aims for. |
@@ -2662,7 +2689,7 @@ the centre's own label; each hint names the build.
 
 **Build** (also Build Type in BUILD, INT/PRO):
 
-> The car's intended use, an input to AUTO like Layout. It shifts the alignment, differential and brake recommendations, and the RANGE balance band; each card names it where it acts.
+> The car's intended use, an input to AUTO like Layout. It shifts the alignment, differential and brake recommendations, and the RANGE balance band; each card names it where it acts. A ◆ marks the modes that suit it.
 
 Under it, beside **USE ALL**, which loads the build's preset (its title says so: *Load the
 {preset} factory preset: every FEEL slider to its ★ mark, and its diff. One ↩ undoes it.*):

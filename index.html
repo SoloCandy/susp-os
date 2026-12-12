@@ -117,6 +117,11 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none}
    one is set apart by its fill and border instead. */
 .tog:hover{border-color:#334155;color:#cbd5e1}
 .tog.on{border-color:#e2e8f055;background:#1e293b;color:#e2e8f0}
+/* A build-mode mark (BUILD_MODE): a small ◆ in the corner of the option that suits the Build Type.
+   A pseudo-element, so the label's width (OptionSeg's column fit) and its text stay as they were. */
+.tog[data-build-mode]{position:relative}
+.tog[data-build-mode]::after{content:'◆';position:absolute;top:1px;right:3px;font-size:8px;line-height:1;
+     color:#a78bfa;pointer-events:none}
 /* A mode that needs an input not yet entered (ride heights): greyed in place, title says what to enter. */
 .tog:disabled,.tog:disabled:hover{opacity:.38;cursor:not-allowed;border-color:#1e293b;color:#9ca3af}
 /* Option selector (OptionSeg): equal columns, one row while the labels fit, otherwise balanced rows.
@@ -5599,7 +5604,7 @@ const HIDE_OPTS={
 const MODE_GUIDE={
   'build.type':{
     def:'street',
-    decides:'What the car is for: an input to AUTO, like Layout. The build sets the starting points AUTO works from for alignment, the differential\'s locks and the brake balance, and in PRO the Balance Guide\'s RANGE band; each output card names the build where it acts. It reaches springs and bars only through RANGE: with Balance Target RANGE and a mode that solves to it, the build\'s band is the target. Otherwise springs, dampers and bars come from your settings, or from the ★ preset for the build, under FACTORY in the garage.',
+    decides:'What the car is for: an input to AUTO, like Layout. The build sets the starting points AUTO works from for alignment, the differential\'s locks and the brake balance, and in PRO the Balance Guide\'s RANGE band; each output card names the build where it acts. It reaches springs and bars only through RANGE: with Balance Target RANGE and a mode that solves to it, the build\'s band is the target. Otherwise springs, dampers and bars come from your settings, or from the ★ preset for the build, under FACTORY in the garage. In INT and PRO a ◆ on a mode selector marks the option that suits the build, with why in COMPARE; it never switches the mode.',
     whyMode:'Pick the build first. It puts camber, toe, caster, diff and brakes near where the car wants them, and keeps them there when you change the car. The ALIGNMENT sliders, EXIT, ENTRY and Brake Bias are for the last few clicks. If you find yourself pushing one of them to its end, the build is probably wrong for how you drive the car.',
     cols:['Build','Camber','RWD lock on / off','Brakes','Diff fitted'],
     rows:{
@@ -6509,6 +6514,8 @@ const BUILD_MODE_NONE={
   'arb.springShare':'a CO-SOLVE detail, not a build choice.',
   'beg.balMode':'Beginner\'s, which shows no ◆.',
 };
+// The ◆'s colour, the app's build colour (the garage's BLD tag); the CSS rule repeats it.
+const BUILD_MODE_COLOR='#a78bfa';
 // The section a mode suggestion (#76, App's suggestLine) sits in: one there silences the nudge.
 const SUGGEST_SEC={arb:'arb',damp:'dampers',bump:'dampers',brake:'brakes',target:'balance'};
 // The option picked now, as the selector lights it (st = {ch, fe, dr}).
@@ -8334,6 +8341,9 @@ const segText=c=>typeof c==='string'||typeof c==='number'?String(c)
   :Array.isArray(c)?c.map(segText).join(''):c&&c.props?segText(c.props.children):'';
 // The Hide id a part sits in, for OptionSeg's hidden choices (HIDE_OPTS). Hide provides it.
 const HideIdCtx=React.createContext(null);
+// The build-mode marks' inputs, from App: {build, tier, ch, nudges (the selectors whose nudge line
+// shows, buildNudgeOf)}. null in Beginner and with no provider (modals): no ◆, nudge or WHY.
+const BuildModeCtx=React.createContext(null);
 // One hideable piece inside a VISUALS group (a HIDE_ITEMS row whose id has three parts,
 // visuals.<group>.<part>). Not a Hide: the group around it is one, and Hides must not nest. So it
 // has no edit-view toggle; the layout panel's VISUALS tab hides it. Shown during a guide.
@@ -8376,10 +8386,16 @@ const guideBase=k=>String(k).split('.')[0];
 const guideLabelOf=(gKey,k)=>MODE_GUIDE[gKey]?.options[k]?.label
   ??HIDE_OPTS[gKey]?.find(o=>o[0]===k)?.[1]??String(k).toUpperCase();
 const guideProOnly=(gKey,k)=>{const t=HIDE_OPTS[gKey]?.find(o=>o[0]===guideBase(k))?.[2]?.tiers;return!!t&&!t.includes('intermediate');};
-const ModeCompare=({gKey,offered,picked,mb=0})=>{
-  const[open,setOpen]=useState(false);
+// bm: the build-mode mark for this selector (GuideLine's), whose option gets WHY FOR <BUILD> above
+// its parts; open / setOpen / seek: GuideLine's, so its nudge's "See why" can open this at that block.
+const ModeCompare=({gKey,offered,picked,mb=0,bm=null,open:openP=null,setOpen:setOpenP=null,seek=0})=>{
+  const[own,setOwn]=useState(false);
+  const open=openP??own,setOpen=setOpenP??setOwn;
+  const whyRef=useRef(null);
+  useEffect(()=>{if(seek&&open)whyRef.current?.scrollIntoView?.({block:'nearest'});},[seek,open]);
   const g=MODE_GUIDE[gKey];
   if(!g)return null;
+  const bmOpt=bm?.e.opt??null,bmB=bm?buildLabelOf(bm.build):null;
   const keys=Object.keys(g.options).filter(k=>offered.includes(guideBase(k)));
   const proMissing=(HIDE_OPTS[gKey]??[]).some(o=>guideProOnly(gKey,o[0])&&!offered.includes(o[0]));
   const head={fontSize:10,letterSpacing:1.5,color:'#94a3b8',marginBottom:2};
@@ -8396,19 +8412,25 @@ const ModeCompare=({gKey,offered,picked,mb=0})=>{
           <thead><tr>{g.cols.map((c,i)=><th key={i} scope="col" style={{...cell,color:'#94a3b8',letterSpacing:0.5}}>{c}</th>)}</tr></thead>
           <tbody>{keys.filter(k=>g.rows[k]).map(k=>(
             <tr key={k} style={{borderTop:'1px solid #1e293b'}}>
-              <th scope="row" style={{...cell,color:k===picked?'#e2e8f0':'#cbd5e1',whiteSpace:'nowrap'}}>{guideLabelOf(gKey,k)}</th>
+              <th scope="row" style={{...cell,color:k===picked?'#e2e8f0':'#cbd5e1',whiteSpace:'nowrap'}}>{guideLabelOf(gKey,k)}{k===bmOpt&&<span style={{color:BUILD_MODE_COLOR}}> ◆</span>}</th>
               {g.rows[k].map((c,i)=><td key={i} style={{...cell,color:'#94a3b8'}}>{c}</td>)}
             </tr>))}</tbody>
         </table>
       </div>
       {g.note&&<div style={{fontSize:11,color:T_MUTED,marginBottom:8}}>{g.note}</div>}
       {keys.map(k=>{
-        const o=g.options[k],tags=[k===g.def&&'default',guideProOnly(gKey,k)&&'PRO'].filter(Boolean);
-        return(<div key={k} data-guide-opt={k} style={{marginBottom:8}}>
+        const o=g.options[k],tags=[k===g.def&&'default',guideProOnly(gKey,k)&&'PRO',k===bmOpt&&`◆ ${bmB}`].filter(Boolean);
+        const note=k===bmOpt?buildModePresetNote(gKey,bm.build,bm.ch):null;
+        return(<div key={k} data-guide-opt={k} ref={k===bmOpt?whyRef:undefined} style={{marginBottom:8}}>
           <div style={{fontSize:11,letterSpacing:1,color:k===picked?'#e2e8f0':'#94a3b8',fontWeight:k===picked?700:400}}>
             {guideLabelOf(gKey,k)}{tags.length>0&&<span style={{fontWeight:400,color:T_MUTED}}> ({tags.join(', ')})</span>}
             {k===picked&&<span style={{fontWeight:400,color:T_MUTED}}> · selected</span>}
           </div>
+          {k===bmOpt&&<div data-guide-why style={{borderLeft:`2px solid ${BUILD_MODE_COLOR}`,background:'#a78bfa14',
+            padding:'3px 6px',margin:'2px 0 3px'}}>
+            <div style={{fontSize:10,letterSpacing:1.5,color:BUILD_MODE_COLOR}}>◆ WHY FOR {bmB}</div>
+            <div>{bm.e.why}{note&&<> {note}</>}</div>
+          </div>}
           {GUIDE_PARTS.filter(([f])=>o[f]).map(([f,l])=>
             <div key={f}><span style={{color:'#94a3b8'}}>{l}:</span> {o[f]}</div>)}
         </div>);
@@ -8419,14 +8441,25 @@ const ModeCompare=({gKey,offered,picked,mb=0})=>{
 };
 // The picked option's line and the COMPARE toggle under a selector MODE_GUIDE covers. OptionSeg draws
 // it; Spring Share's AUTO button, which is not an OptionSeg, draws it by hand. MODE NOTES off hides it.
-const GuideLine=({gKey,offered,picked,mb=0})=>{
+// bm: the build-mode mark OptionSeg found ({e, build, ch, disabledTitle}), for COMPARE's WHY FOR
+// <BUILD>; nudge: this selector's nudge line shows (App's buildNudgeOf). "See why" only opens COMPARE
+// at the ◆ block: picking the mode stays the user's.
+const GuideLine=({gKey,offered,picked,mb=0,bm=null,nudge=false})=>{
   const L=React.useContext(LayoutCtx);
+  const[open,setOpen]=useState(false);
+  const[seek,setSeek]=useState(0);
   const g=MODE_GUIDE[gKey];
   if(!g||L.modeNotes===false)return null;
   const line=g.options[picked]?.line;
+  const link={background:'none',border:'none',padding:'0 2px',cursor:'pointer',fontSize:10,fontFamily:'inherit',color:'#60a5fa',letterSpacing:1};
   return(<>
     {line&&<div data-mode-note={gKey} style={{fontSize:10,color:T_MUTED,lineHeight:1.5,marginTop:4}}>{line}</div>}
-    <ModeCompare gKey={gKey} offered={offered} picked={picked} mb={mb}/>
+    {nudge&&bm&&<div data-build-nudge={gKey} style={{fontSize:10,color:T_FAINT,lineHeight:1.5,marginTop:4}}>
+      <span style={{color:BUILD_MODE_COLOR}}>◆</span> {guideLabelOf(gKey,bm.e.opt)} suits {buildLabelOf(bm.build)}.
+      {bm.disabledTitle?` ${bm.disabledTitle}.`:''}{' '}
+      <button type="button" style={link} onClick={()=>{setOpen(true);setSeek(n=>n+1);}}>See why ▸</button>
+    </div>}
+    <ModeCompare gKey={gKey} offered={offered} picked={picked} mb={mb} bm={bm} open={open} setOpen={setOpen} seek={seek}/>
   </>);
 };
 // guide: the MODE_GUIDE key, for a selector outside a Hide (BEG's Build and Balance Mode); otherwise
@@ -8434,7 +8467,7 @@ const GuideLine=({gKey,offered,picked,mb=0})=>{
 const OptionSeg=({children,label=null,style=null,guide=null,guidePick=null})=>{
   // Choices the layout hides go (before the columns are worked out, so the rest close up), except
   // the selected one, kept and marked. The edit view keeps them all, faded.
-  const hid=React.useContext(HideIdCtx),L=React.useContext(LayoutCtx);
+  const hid=React.useContext(HideIdCtx),L=React.useContext(LayoutCtx),bmc=React.useContext(BuildModeCtx);
   const items=React.Children.toArray(children).flatMap(c=>{
     const v=c?.props?.['data-opt'];
     if(!hid||v==null||!L.isHidden(`${hid}:${v}`))return[c];
@@ -8463,10 +8496,21 @@ const OptionSeg=({children,label=null,style=null,guide=null,guidePick=null})=>{
   // grid's bottom margin, so the space below the control is what it was without them.
   const isOn=c=>/(^|\s)on(\s|$)/.test(c?.props?.className??'');
   const picked=items.find(isOn)?.props?.['data-opt'];
-  // Which choice is selected, for a screen reader: the .on class alone says it only visually.
-  const shown=items.map(c=>React.isValidElement(c)&&c.type==='button'?React.cloneElement(c,{'aria-pressed':isOn(c)}):c);
   const gKey=guide??hid;
   const G=L.modeNotes!==false&&gKey&&MODE_GUIDE[gKey]?gKey:null;
+  // The build-mode mark (BUILD_MODE): ◆ on the option that suits the build, unless the layout hides
+  // that choice (the edit view still shows it, faded). MODE NOTES off hides it with the guide.
+  const bmE=G&&bmc?buildModeOf(G,bmc.build,bmc.tier):null,bmBase=bmE?guideBase(bmE.opt):null;
+  let bmBtn=null;
+  // Which choice is selected, for a screen reader: the .on class alone says it only visually.
+  const shown=items.map(c=>{
+    if(!React.isValidElement(c)||c.type!=='button')return c;
+    const v=c.props['data-opt'],mark=bmBase!=null&&v===bmBase&&(L.edit||!(hid&&L.isHidden(`${hid}:${v}`)));
+    if(mark)bmBtn=c;
+    return React.cloneElement(c,{'aria-pressed':isOn(c),...(mark?{'data-build-mode':buildLabelOf(bmc.build),
+      title:c.props.title??`Suits ${buildLabelOf(bmc.build)}: see COMPARE`}:{})});
+  });
+  const bm=bmE&&{e:bmE,build:bmc.build,ch:bmc.ch,disabledTitle:bmBtn?.props.disabled?bmBtn.props.title??null:null};
   const offered=G?React.Children.toArray(children).map(c=>c?.props?.['data-opt']).filter(v=>v!=null):[];
   const grid=(
     <div ref={ref} className="seg" role="group" aria-label={label||undefined}
@@ -8477,7 +8521,8 @@ const OptionSeg=({children,label=null,style=null,guide=null,guidePick=null})=>{
   if(!G)return grid;
   return(<>
     {grid}
-    <GuideLine gKey={G} offered={offered} picked={guidePick??picked} mb={style?.marginBottom??0}/>
+    <GuideLine gKey={G} offered={offered} picked={guidePick??picked} mb={style?.marginBottom??0}
+      bm={bm} nudge={!!bmBtn&&!!bmc?.nudges.has(G)}/>
   </>);
 };
 // A mode suggestion under a bias slider (App's suggestLine; the finders sit beside switchSeed): one
@@ -12506,7 +12551,8 @@ const tutResumeStep=(mode,p)=>{
 const GLOSSARY=[
   {group:'Geometry & Weight',terms:[
     {id:'layout',term:'Layout (FWD / RWD / AWD)',tier:'beginner',def:"Which wheels the engine drives: FWD the fronts, RWD the rears, AWD all four. The recommendations follow each layout's needs: FWD protects front grip, RWD rear traction, and AWD sits between. Layout sets how the differential is calculated and shifts the alignment targets. FWD and RWD have one differential, shown as Accel Lock and Decel Lock. AWD has front, rear and centre differentials, so the DIFFERENTIAL card lists both axles and a Centre Split.\n\nThe BEG panel warns when Front Weight Bias is unusual for the layout. Typical is 55–70% on FWD, 38–55% on RWD and 45–58% on AWD.\n\n[INT] AWD unlocks FRONT AXLE EXIT and CENTER POWER SPLIT in DRIVETRAIN. On FWD, more front accel lock means more push, so the EXIT slider works in reverse there: right means more rotation on every layout.\n\n[PRO] Layout also picks the Balance Guide's RANGE band and, in the phase readout, which axle carries the drive on EXIT.",see:['build-type','front-weight-bias','accel-lock','power-split']},
-    {id:'build-type',term:'Build Type',tier:'beginner',def:"The car's intended use: STREET (the default), TRACK (a road car on a circuit), RACE (a race car on slicks and aero), DRIFT, RALLY, OFFROAD or DRAG. It shifts the alignment targets, the differential's automatic locks on every layout, the AWD centre split, and the brake balance recommendation. For brakes it adds front bias: TRACK and RACE +3, DRIFT −5, OFFROAD −3, DRAG −8, and 0 points for STREET and RALLY. It also picks which FACTORY preset gets the ★ FOR YOUR BUILD mark.\n\n[INT] The DIFFERENTIAL card's RECOMMENDED diff type comes from it: Street suggests Sport, Track, Race and Drag suggest Race, and the others suggest the type of the same name. On AWD it is also the starting point for the recommended CENTRE SPLIT. ALIGNMENT's Camber Target starts at the build's default; a pick carries your nudge off it, and the centre split's.\n\n[PRO] It picks the Balance Guide's recommended RANGE band, which RANGE target mode aims at, so under RANGE with a target solve (MECH, CO-SOLVE, RIDE BALANCE MECH) it moves the springs and bars too.\n\nEvery card it moves names it: ALIGNMENT's and DIFFERENTIAL's headers (AUTO · TRACK) and BRAKES' REC (REC · TRACK), with the terms each value is built from in the card's ⓘ.",see:['layout','diff-type','brake-balance','target-range']},
+    {id:'build-type',term:'Build Type',tier:'beginner',def:"The car's intended use: STREET (the default), TRACK (a road car on a circuit), RACE (a race car on slicks and aero), DRIFT, RALLY, OFFROAD or DRAG. It shifts the alignment targets, the differential's automatic locks on every layout, the AWD centre split, and the brake balance recommendation. For brakes it adds front bias: TRACK and RACE +3, DRIFT −5, OFFROAD −3, DRAG −8, and 0 points for STREET and RALLY. It also picks which FACTORY preset gets the ★ FOR YOUR BUILD mark.\n\n[INT] The DIFFERENTIAL card's RECOMMENDED diff type comes from it: Street suggests Sport, Track, Race and Drag suggest Race, and the others suggest the type of the same name. On AWD it is also the starting point for the recommended CENTRE SPLIT. ALIGNMENT's Camber Target starts at the build's default; a pick carries your nudge off it, and the centre split's. On the mode selectors a ◆ marks the option that suits the build (Build-Mode Mark).\n\n[PRO] It picks the Balance Guide's recommended RANGE band, which RANGE target mode aims at, so under RANGE with a target solve (MECH, CO-SOLVE, RIDE BALANCE MECH) it moves the springs and bars too.\n\nEvery card it moves names it: ALIGNMENT's and DIFFERENTIAL's headers (AUTO · TRACK) and BRAKES' REC (REC · TRACK), with the terms each value is built from in the card's ⓘ.",see:['layout','diff-type','brake-balance','target-range']},
+    {id:'build-mode',term:'Build-Mode Mark (◆)',tier:'intermediate',def:"A small ◆ in the corner of a mode selector's option: the mode that suits your Build Type, where the build has a real reason to differ (RALLY's TIME SYNC damping, OFFROAD's BOTTOM G's, the diff type for every build). It is a mark, not a button: picking the option is up to you, and changing Build never switches a mode or moves a value. COMPARE shows WHY FOR <BUILD> above that option's parts, and says when the build's factory preset loads something else: presets stay on Beginner's simple modes, so a ◆ can name a step past them.\n\nWhere the reason is strong, one line under the selector reads \"◆ TIME SYNC suits RALLY. See why ▸\", which opens COMPARE there: at most one per section, none once you've picked it, and none in a section where a mode suggestion already sits under a bias slider. ★ means something else, the build's factory preset value. The layout's MODE NOTES switch hides the marks with the rest of the mode guide.",see:['build-type','factory-presets']},
     {id:'weight',term:'Weight',tier:'beginner',def:"Total vehicle weight. Take it from the car's stat page or car selection screen, not the tuning menu. The box takes 100–18000 lb (45–8165 kg); the default is 3200 lb. Weight sets each corner's mass, so it directly scales spring rates, damper forces and ARB stiffness. Ride frequency in Hz stays put, because spring rate scales with corner mass times Hz squared.\n\nThe BEG panel warns outside 1600–6500 lb (725–2950 kg), the typical Forza range, in every game. Treat that as a prompt to recheck the stat screen, not as a limit.\n\nIn BEG and INT, changing Weight also rescales wheelbase and track widths from the default car. CG Height is not rescaled: it is typed (MANUAL) or estimated from ride height.\n\n[PRO] PRO keeps the wheelbase, track widths and CG you enter. Dropping to INT or BEG rescales them from Weight again.",see:['front-weight-bias','corner-mass','spring-rate','cg-height']},
     {id:'front-weight-bias',term:'Front Weight Bias',tier:'beginner',def:"The share of total weight on the front axle, 30–70% in 1% steps; the default is 52%. Take it from the car selection screen, not the tuning menu. 50% is an even split, and most front-engined cars sit at 52–58%. The BEG panel flags a value outside the usual range for the layout: 55–70% on FWD, 38–55% on RWD and 45–58% on AWD.\n\nIt splits the weight into front and rear corner masses. Those set each axle's spring and damper rates and the car's natural balance. It is the base of the brake balance recommendation and, in BEG, of the ARB split. More rear weight also raises the automatic decel lock.\n\n[INT] WEIGHT balance mode splits the ARBs from it. On AWD the recommended CENTRE SPLIT moves about 3% rearward for every 10% of extra rear weight.",see:['weight','corner-mass','layout','bal-weight']},
     {id:'cg-source',term:'CG Height Source',tier:'intermediate',def:"Chooses where CG height comes from. RIDE HEIGHT, the default, estimates it from the front and rear ride heights, plus tyre radius. MANUAL takes a CG Height you type in, or one the BeamNG helper measured. It chooses only CG: ride heights count either way.\n\nRIDE HEIGHT needs both ride heights entered, and is greyed until they are. Entering them turns the estimate on only while CG Height is untouched; a CG you typed or loaded from a code stays, and the source shows MANUAL.\n\nThe estimate is the average tyre radius plus the two ride heights weighted by Front Weight Bias. It is held inside 200–1500 mm. It is a rough heuristic, because real CG also depends on engine position, body height and mass distribution, which the app has no inputs for. It still beats a guess. It needs valid tyre sizes, entered just above it.\n\n[PRO] The FIT? badge flags CG when the raw estimate falls outside 200–1500 mm. Past that point, ride-height edits stop moving CG.",see:['cg-height','ride-height','tyre-size','sag-vs-load']},
@@ -12656,7 +12702,7 @@ const GLOSSARY=[
     {id:'share-code',term:'Share Code',tier:'beginner',def:"SHARE → COPY CODE turns the tune into a compact text code; COPY LINK wraps it in a URL that opens SUSP.OS with it staged. Include any of CHASSIS (weight, bias, tyres, geometry, layout, MEASURE readings), FEEL (ride, damping, ARB, balance) and DRIVETRAIN (build type, diff, brakes). Codes never carry garage entries, and always record the author's tier.\n\nLOAD CODE: paste a code or link, READ CODE to stage it; nothing moves until APPLY SELECTED. Parts are CHASSIS, SPRINGS (which also carries the game mode), DAMPERS, ARB and DRIVETRAIN, each marked same as yours or from the code; only ticked parts are taken, and the ticks persist. TO GARAGE saves the merged result as a new entry and leaves the tune alone. A shared link stages the same way.\n\nThe sender's tier is shown, never applied. Taking ARB without SPRINGS from a code whose bars were set by hand in a game with different ARB units warns you, since the numbers would mean another quantity: tick SPRINGS too. Applying feel or drivetrain parts removes a DNA link; APPLY is one undo step.",see:['backup','garage','game-mode','undo-reset']},
     {id:'backup',term:'Backup & Restore',tier:'beginner',def:"SHARE → BACKUP downloads your garage as suspos-data.json, by kind: CHASSIS, BUILDS, CARS and DNA. It never includes the current unsaved tune. The garage lives only in this browser, so a backup is how you move it to another device or browser, or keep a copy.\n\nRESTORE reads a backup, including files from before the garage was unified, and lists for each kind how many entries the file holds and how many of yours ticking it would replace; a summary gives the net result. Ticked kinds are replaced wholesale by the file's, unticked kinds are kept. A replaced entry cannot be recovered because the garage is outside undo, so RESTORE takes two taps; BACKUP first if you want to keep them. The current tune is not touched.",see:['garage','share-code','undo-reset']},
     {id:'garage',term:'Garage',tier:'beginner',def:"GARAGE (a drawer on desktop, a tab on a phone) holds everything you save. Name the setup, then SAVE CHASSIS (weight, bias, geometry, layout), SAVE BUILD (feel settings, diff and any applied DNA) or SAVE CAR (both). A car entry has separate LOAD CHASSIS and LOAD BUILD buttons, so one car's chassis can take another's tune; each load is one undo step. An entry's COPY CODE copies it as a share code.\n\nEntries carry notes (up to 2000 characters), your own tags, and automatic tags worked out when shown: layout, BALANCED, NOSE HEAVY or TAIL HEAVY (BALANCED within 2 points of 50% front), stiffness band, build type, diff type (RACE DIFF and so on) and MANUAL DIFF, the brakes (BRAKES LOOSE or BRAKES STABLE for a Brake Bias shift, GRIP BRAKES or ENTRY BRAKES for a PRO Centre, each shown only if the tier it was saved in applies it), DNA if a Vehicle DNA was applied, and that tier. All are searchable. Filter by kind and sort by RECENT, OLDEST, NAME A–Z or KIND. ↺ rewrites an entry from the current setup as CHASSIS, BUILD or BOTH (BOTH turns a chassis entry into a car). Deleting takes two taps and cannot be undone, since the garage is outside undo.",see:['factory-presets','backup','share-code','undo-reset']},
-    {id:'factory-presets',term:'Factory Presets',tier:'beginner',def:"Seven read-only starting tunes under FACTORY in the garage, one per Build Type and named after it: STREET, TRACK, RALLY, DRIFT, RACE, OFFROAD and DRAG. Each one's settings sit inside its build's TYPICAL brackets. ★ FOR YOUR BUILD marks the one matching your Build Type. LOAD replaces the feel settings and drivetrain but never the chassis, so the preset fits your car's weight; the diff's EXIT is set for your layout, so a GRIP-leaning preset stays GRIP-leaning on a FWD car. It removes any DNA link and is one undo step. Presets are not garage entries, so they never appear in counts, search or backups.\n\nEvery preset uses automatic bar stiffness, a weight-based bar split, a rear-Hz multiplier and standard damping, so it loads the same tune at every tier, except that BEG sets Damping Bias to 0 because Beginner has no control for it.",see:['garage','build-type','balance-slider','undo-reset']},
+    {id:'factory-presets',term:'Factory Presets',tier:'beginner',def:"Seven read-only starting tunes under FACTORY in the garage, one per Build Type and named after it: STREET, TRACK, RALLY, DRIFT, RACE, OFFROAD and DRAG. Each one's settings sit inside its build's TYPICAL brackets. ★ FOR YOUR BUILD marks the one matching your Build Type. LOAD replaces the feel settings and drivetrain but never the chassis, so the preset fits your car's weight; the diff's EXIT is set for your layout, so a GRIP-leaning preset stays GRIP-leaning on a FWD car. It removes any DNA link and is one undo step. Presets are not garage entries, so they never appear in counts, search or backups.\n\nEvery preset uses automatic bar stiffness, a weight-based bar split, a rear-Hz multiplier and standard damping, so it loads the same tune at every tier, except that BEG sets Damping Bias to 0 because Beginner has no control for it. So in INT and PRO a selector's ◆ (Build-Mode Mark) can name a mode the preset doesn't load; COMPARE says which.",see:['garage','build-type','balance-slider','undo-reset']},
     {id:'undo-reset',term:'Undo, Redo & Reset',tier:'beginner',def:"↩ and ↪ in the toolbar undo and redo tune changes; Ctrl+Z and Ctrl+Shift+Z (⌘ on Mac) do the same, while text fields keep their own undo. Each load, whether a preset, garage entry, share code, DNA APPLY or RESET, is one step, and the button's tooltip names what it will undo. Undo covers the chassis, feel, drivetrain, alignment and DNA link, but not the garage: deleting or restoring garage entries cannot be undone.\n\n⟲ RESET returns the tune (chassis, feel, drivetrain, alignment; brakes follow) to defaults and removes a DNA link, one ↩ away from being undone. It can also mark every tutorial unseen: each guide then opens again when you enter its tier, and INT and PRO lock until the guide before them is opened. Garage saves are never touched.",see:['garage','backup','factory-presets']},
     {id:'game-mode',term:'Game Mode',tier:'beginner',def:"The header selector for the game the tune is for: HORIZON, MOTORSPORT or BEAMNG. Horizon and Motorsport output Forza click values against each game's ceilings (Horizon: ARB 65, damping 20; Motorsport: 40 and 40), with amber warnings near them. BEAMNG outputs physical units with no ceiling and regroups the results to match BeamNG's menus. The game mode travels in a share code's SPRINGS part.\n\n[INT] Switching between clicks and physical units converts MAN bar values so they keep their meaning, and BASIC stiffness mode, a % of the click ceiling, is unavailable in BeamNG. Moving from Horizon to Motorsport clamps MAN bar values to the lower ceiling.",see:['beamng-output','output-cards','units','share-code']},
     {id:'units',term:'Units',tier:'beginner',def:"UNITS sets display units per category: weight (lb or kg), spring rate (lb/in, N/mm or kgf/mm), ride height (in or cm) and speed (mph or km/h). Pick the spring unit your Forza tuning screen uses so values can be typed straight in: Forza's N/mm and kgf/mm are both 10× the true unit, as the game shows them, and ALL METRIC picks kgf/mm because that is Forza's own metric default. BeamNG output ignores the spring choice and always uses BeamNG's own units: N/m for springs and bars, N/m/s for dampers.",see:['output-cards','game-mode']},
@@ -12669,6 +12715,7 @@ const GLOSSARY=[
 const GLOSSARY_SUM={
   'layout':"Which wheels the engine drives; it steers the diff, alignment and brake recommendations.",
   'build-type':"What the car is for (STREET, TRACK, DRIFT…), an AUTO input like layout: it shifts alignment, diff locks, brake balance and the RANGE band.",
+  'build-mode':"A ◆ on the mode option that suits your build, with why in COMPARE; a mark, never a switch.",
   'weight':"Total weight from the stat screen. It scales every spring, damper and bar rate, but not the Hz.",
   'front-weight-bias':"Share of weight on the front axle; it sets each axle's corner mass and the brake recommendation.",
   'cg-source':"Where CG height comes from: estimated from ride height and tyres, or typed in by hand.",
@@ -12809,7 +12856,7 @@ const glossaryBridge={open:null};
 // sectioned sidebar. Same control, same meaning — kept as one string so the two
 // call sites can't drift apart the way the BEG/INT builds drawers once did.
 const HINT_LAYOUT='Which wheels the engine drives. It changes the differential and alignment recommendations.';
-const HINT_BUILD_TYPE='The car\'s intended use, an input to AUTO like Layout. It shifts the alignment, differential and brake recommendations, and the RANGE balance band; each card names it where it acts.';
+const HINT_BUILD_TYPE='The car\'s intended use, an input to AUTO like Layout. It shifts the alignment, differential and brake recommendations, and the RANGE balance band; each card names it where it acts. A ◆ marks the modes that suit it.';
 
 // Shared by the UNITS modal and the beginner tutorial's units step.
 // physical: a physical-unit game mode (BeamNG), whose output ignores the spring choice. Its
@@ -15280,6 +15327,18 @@ function App(){
       onUse={()=>commit(`use ${s.label}`,()=>s.group==='dr'?setDr(p=>({...p,...s.patch})):setFe(p=>({...p,...s.patch})))}
       onHide={()=>setSuggestHidden(h=>({...h,[k]:{user:s.user,mode:s.mode}}))}/>;
   };
+  // ── Build-mode marks: OptionSeg's ◆ and the one nudge line per section (buildNudgeOf) ──
+  // Nudges follow the mode-suggestion snapshot: none while it is stale (mid-edit, 300 ms), and none in
+  // a section where a suggestion line shows, which is about this tune where the ◆ is about builds.
+  const buildModeCtx=(()=>{
+    if(uiMode==='beginner')return null;
+    const cur=!!suggest&&suggest.fe===fe&&suggest.dr===dr&&suggest.ch===ch&&suggest.uiMode===uiMode;
+    const suggested=cur?new Set(Object.keys(SUGGEST_SEC).filter(k=>suggest[k]&&!suggestHidden[k]).map(k=>SUGGEST_SEC[k])):null;
+    const o={isHidden:layoutCtx.isHidden,modeNotes:layoutCtx.modeNotes,suggested},st={ch,fe,dr};
+    const nudges=new Set(['balance','arb','ride','dampers','brakes','drivetrain']
+      .map(sec=>buildNudgeOf(sec,st,uiMode,fe.gameMode,o)).filter(Boolean));
+    return{build:dr.buildType??'street',tier:uiMode,ch,nudges};
+  })();
   // Gap-dependent chassis recommendations — use natMechBalance so measured mode takes effect here too
   const _sgap=chassisAnalysis.targetBal-natMechBalance;
   const gap=Math.abs(_sgap);
@@ -16252,7 +16311,7 @@ function App(){
   // Phones render at natural 1.0× (zoom controls are hidden there); desktop keeps the saved preference.
   const effZoom=isPhone?1:uiZoom;
   return(
-    <LayoutCtx.Provider value={layoutCtx}>
+    <LayoutCtx.Provider value={layoutCtx}><BuildModeCtx.Provider value={buildModeCtx}>
       {guideCss&&<style>{guideCss}</style>}
     <div style={{display:'flex',flexDirection:'column',height:`calc(100dvh / ${effZoom})`,minHeight:'-webkit-fill-available',overflow:'hidden',zoom:effZoom}}>
       {storage.full&&storageDismissed!==storage.gen&&(
@@ -20395,7 +20454,7 @@ function App(){
       </div>
       {isMobile&&!kbOpen&&phoneTabs()}
     </div>
-    </LayoutCtx.Provider>
+    </BuildModeCtx.Provider></LayoutCtx.Provider>
   );
 }
 

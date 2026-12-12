@@ -11,6 +11,14 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — mode selectors mark the option that suits the build (◆)
+
+MODE_GUIDE's `use:` text already said which builds each mode suits, but only inside COMPARE. INT
+and PRO now mark that option with a ◆ (`BUILD_MODE`), add one nudge line per section where the reason
+is strong, and head the option's COMPARE block with WHY FOR <BUILD>. ★ was not reused: it already
+means the build's factory preset value, and the presets deliberately stay on Beginner's modes, so a
+◆ can name a mode the preset doesn't load (WHY says so). A Build pick still switches no mode.
+
 ## Changed — a TYPICAL bracket moves the value inside it
 
 The TYPICAL bracket said where a build usually sits but did nothing when clicked, beside a ★ that

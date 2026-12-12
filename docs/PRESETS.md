@@ -44,6 +44,13 @@ preset in Beginner changes nothing except **Damping Bias**, which the lock still
 build's preset (`BUILD_PRESET_MAP`), and the ★ on each FEEL slider is that preset's value. Until the rebuild,
 four of the six presets used another ARB mode (ROLL or SHARE) and lost it in Beginner.
 
+**Presets don't load the build-mode marks, on purpose.** In INT and PRO a ◆ marks the mode option
+that suits the build ([HINTS.md](HINTS.md#build-mode-marks-int--pro)), and for some builds that is
+not a Beginner mode (RALLY's TIME SYNC, OFFROAD's BOTTOM G's). The presets stay on the modes above:
+loading the ◆ modes would move their printed tunes and make them load differently in Beginner
+([KNOWN_ISSUES.md](KNOWN_ISSUES.md)). COMPARE's WHY FOR <BUILD> says what the build's preset
+loads instead (`buildModePresetNote`).
+
 The AUTO Offset matters for the stiff builds. AUTO sizes the bars from the springs' natural roll
 against a 2.5 Hz reference ([PHYSICS.md](PHYSICS.md#arb-auto-natural-roll)); above it, offset 0
 leaves the bars almost nothing. A negative offset asks for less roll, which gives the bars back:
