@@ -554,17 +554,18 @@ The outside tyre's camber as the body rolls, and where each alignment value sits
 
 Two panels, `VisCamberRoll` and `VisAlignStrips` (parts `visuals.q.tyre.camber`,
 `visuals.q.tyre.strips`), reading the alignment the output prints
-(`align`, from `alignOut`) and AUTO's own (`autoAlign`). Forza modes only: `ALIGN_GAME` and
-`ALIGN_REC` are Forza's ranges (BeamNG has no alignment span, `alignSpan`). Like every VISUALS group it starts below BEG, so in practice
+(`align`, from `alignOut`) and AUTO's own (`autoAlign`). Forza modes only: `ALIGN_GAME` is
+Forza's range (BeamNG has no alignment span, `alignSpan`). Like every VISUALS group it starts below BEG, so in practice
 INT and PRO. The maths is in [ALIGNMENT.md](ALIGNMENT.md).
 
 **CAMBER vs ROLL.** The outside tyre's camber as the body rolls, per axle.
 
-- **X axis:** body roll in degrees, 0 to `max(3, ceil(rollDeg × 1.6))`, so the tune's roll sits a
+- **X axis:** body roll in degrees, 0 to `max(3, ceil(roll × 1.6))`, `roll` being the alignment's
+  (`autoAlign.roll`: the tune's, ×0.7 on RALLY and ×0.6 on OFFROAD), so that roll sits a
   little past the middle. Integer ticks.
 - **Y axis:** camber in degrees, the drawn values ±0.3° rounded out to the next 0.5°, labelled at
   both ends. A solid line marks 0° when it is in range, labelled when there is room.
-- **Header:** `dyn F … · R …`, the dynamic camber at the tune's roll, the same figure as the
+- **Header:** `dyn F … · R …`, the dynamic camber at that roll, the same figure as the
   output card's `dyn` tag. On a narrow phone it drops below the title as a whole rather than
   breaking either one.
 
@@ -572,7 +573,7 @@ INT and PRO. The maths is in [ALIGNMENT.md](ALIGNMENT.md).
 |---|---|
 | solid line | static camber + roll × gain: front gain `camberGain`, rear `camberGain × rearGainMult` (`camberGainOf`) |
 | dashed horizontal | the dynamic camber target (`computeAlignment`'s `target`: the Camber Target, or the build's default where none is set, plus `fwdReduction` on a FWD front) |
-| dot | the camber at `tune.rollDeg`; on its dashed line when AUTO reaches its target with no camber offset |
+| dot | the camber at `autoAlign.roll`; on its dashed line when AUTO reaches its target with no camber offset |
 | `F` / `R` | direct labels at the lines' right ends, nudged apart when close |
 
 Front draws over rear, so on a RWD or AWD car at AUTO both dots and both targets coincide and the
@@ -582,11 +583,10 @@ front's hide the rear's; the header still prints both.
 
 | Mark | Meaning |
 |---|---|
-| track | the span: camber −5..+5° and caster 1..7° (`ALIGN_GAME`); toe ±1° (`ALIGN_STRIP_SPAN`). Every mark and figure is in the game's sign (`alignInGame`), so a Forza toe-in sits left of 0 |
-| grey shading | that value's `ALIGN_REC` band, where AUTO keeps its recommendation |
+| track | the span: camber −5..+5° and caster 1..7° (`ALIGN_GAME`); toe ±1° (`ALIGN_STRIP_SPAN`). A value past it pins to the end. Every mark and figure is in the game's sign (`alignInGame`), so a Forza toe-in sits left of 0. No shading: AUTO has no band of its own since December 2026 |
 | short tick | 0°, on the camber and toe strips |
 | hollow ring | AUTO's value (`autoAlign`) |
-| filled dot | the value in use, amber when `align.limit` holds it at a band or the game's limit |
+| filled dot | the value in use, amber when `align.limit` holds it at the game's limit |
 | right-hand figure | the value in use, amber at LIMIT |
 
 Toe is drawn across ±1° rather than the game's ±5° because on ±5° the band and every intent offset

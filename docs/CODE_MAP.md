@@ -141,10 +141,11 @@ computeAlignment(ch, tune, layout, …)  → camber/toe/caster, from the tune an
                                          target (camberTargetOf: dr.alignCamberTarget, null =
                                          CAMBER_TARGET_BY_BUILD's; camberTargetCarry moves a set
                                          one with a build pick)
-                                         (each through alignRec: 0.1° rounding, then
-                                         the ALIGN_REC band; ALIGN_GAME is the game's span).
-                                         Also returns limit (alignAtLimit, per value) and
-                                         why (the terms each value sums, for the card hint)
+                                         (each through alignRound, 0.1°, no band: alignOut
+                                         holds it to the game's span, alignSpan). Also returns
+                                         why (the terms each value sums, for the card hint) and
+                                         roll (alignRollOf: the roll it aims at, RALLY/OFFROAD
+                                         scaled by ALIGN_SURFACE_G; every dyn figure reads it)
 ```
 
 Balance Target helpers: `balTargetModeOf` (normalises the mode, legacy `'manual'` → NATURAL),

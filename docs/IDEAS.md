@@ -13,7 +13,7 @@ rejected, move it to [KNOWN_ISSUES.md](KNOWN_ISSUES.md) with the reasoning.
 Replace the ALIGNMENT section's AUTO / MANUAL + Nudge with controls in tuner vocabulary,
 make the output explain itself, and add an ALIGNMENT group to VISUALS. Forza only for now.
 The game's input span is already in code as `ALIGN_GAME` (camber and toe −5..+5°, caster
-1–7°, 0.1° steps), and the recommendation bands as `ALIGN_REC`; see [ALIGNMENT.md](ALIGNMENT.md).
+1–7°, 0.1° steps); the recommendation bands (`ALIGN_REC`) were retired in December 2026, so AUTO answers only to it. See [ALIGNMENT.md](ALIGNMENT.md).
 
 ### Decisions already made
 
@@ -26,7 +26,7 @@ The game's input span is already in code as `ALIGN_GAME` (camber and toe −5..+
 | Balance model | **Shipped, following dampers:** INT sizes alignment in points like DAMP (small, uncalibrated); PRO shows its direction only (`alignBalanceOf`, see [FORMULAS.md](FORMULAS.md)). The Handling Balance headline reads ENTRY · MID · EXIT in words from INT up; INT stays on its own point model, since PRO's % model rests on PRO-only inputs (track widths, measured natural balance) | None of the alignment constants are calibrated. Leading idea, undecided: direction-only arrows on the Handling Balance lanes, the way diff lock and damping show now, with no magnitude |
 | VISUALS | Camber-vs-roll chart, and range strips | Picked from a longer list; the tyre front view and the top-down toe diagram are not planned |
 | Reference steer angle | 10° (`CASTER_REF_STEER`) | Owner's call |
-| Intent reach | Offsets may carry a value past `ALIGN_REC`, to `ALIGN_GAME` | Owner's call: the sliders exist to override the recommendation |
+| Intent reach | Offsets may carry a value to the game's span (`alignSpan`); AUTO itself has no narrower band since December 2026 | Owner's call: the sliders exist to override the recommendation |
 | What travels | Intent only. MANUAL translates to its closest AUTO setting on the way out, and on switching to AUTO; AUTO → MANUAL starts from what AUTO + intent shows | Owner's rule, so a received alignment keeps following the reader's car |
 
 ### Phase 1 — output (shipped)
