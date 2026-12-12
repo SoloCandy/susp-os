@@ -137,7 +137,8 @@ solveTune(ch, feEffective, gameMode, build, ph)
                                          Returns the target it aimed at as `target`
                                          (RANGE's, GRIP's and PHASE's move with stiffness in Forza)
 computeDiff(ch, fe, dr)                → differential locks (independent)
-computeAlignment(ch, tune, layout, …)  → camber/toe/caster, from the tune and the camber
+computeAlignment(ch, tune, layout, …)  → camber/toe/caster (auto 'corner', or 'terrain' with the
+                                         Rest Camber: terrainWhyOf, no roll term), from the tune and the camber
                                          target (camberTargetOf: dr.alignCamberTarget, null =
                                          CAMBER_TARGET_BY_BUILD's; camberTargetCarry moves a set
                                          one with a build pick)

@@ -101,6 +101,14 @@ the preset loads instead ("The RALLY preset loads STANDARD; TIME SYNC is the ste
 names DRIFT for a DRIFT build on every layout, though DRIFT's own `avoid:` says "FWD cars". Not
 changed by the marks; a follow-up for the recommendation itself.
 
+## Open — TERRAIN's alignment figures are estimates
+
+TERRAIN ([ALIGNMENT.md](ALIGNMENT.md)) takes its Rest Camber defaults (`TERRAIN_REST_BY_BUILD`), the
+rear's share of it (`TERRAIN_REAR_SHARE`), its 0.1° toe-in (`TERRAIN_TOE_F`/`_R`) and its 6.5° caster
+base (`TERRAIN_CASTER`) from desert builders' and rally practice, not from a run in either game. No
+published trophy truck alignment sheet exists; the sources were forum builders and rally setup guides.
+Move a figure only with a calibration run.
+
 ## Open — RALLY and OFFROAD camber assume a loose surface's grip, an estimate
 
 AUTO aims their camber at the roll of 0.7 g (RALLY) and 0.6 g (OFFROAD) of cornering rather than the

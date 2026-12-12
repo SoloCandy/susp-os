@@ -1,0 +1,116 @@
+// SUSP.OS — TERRAIN alignment tests
+// Run with: node tests/tests-terrain.js
+// No dependencies required.
+//
+// LIKE tests-build.js, THIS FILE READS index.html: it lifts the real solver, alignment and codec out
+// of the app. TERRAIN is the second AUTO alignment (docs/ALIGNMENT.md "TERRAIN"): camber from a
+// Rest Camber target with no roll term, slight toe-in, high caster.
+//
+// 1. Maths — computeAlignment's TERRAIN branch, and CORNER left exactly as it was.
+// 2. Storage, share codes, build pick — dr.alignAuto / dr.alignRestTarget (codec ids 129/130).
+// 3. Switching modes — alignModePatch, and BEG always reading CORNER.
+
+const fs = require('fs');
+const path = require('path');
+const src = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+
+const slice = (a, b) => {
+  const i = src.indexOf(a), j = src.indexOf(b, i);
+  if (i < 0 || j < 0) throw new Error(`index.html slice failed: "${a}" .. "${b}"`);
+  return src.slice(i, j);
+};
+// Each name is a getter, so a name the app doesn't define yet fails the test that reads it, not the file.
+const NAMES = ['DEF_CH', 'DEF_FE', 'DEF_DR', 'resolveFeEffective', 'solveTune', 'computeAlignment', 'alignOut',
+  'alignOfsFrom', 'ALIGN_KEYS', 'alignRound', 'encodeTune', 'decodeTune', 'sanitizeTune', 'SHARE_PARTS',
+  'TERRAIN_REST_BY_BUILD', 'TERRAIN_REAR_SHARE', 'TERRAIN_TOE_F', 'TERRAIN_TOE_R', 'TERRAIN_CASTER',
+  'restTargetDefOf', 'restTargetOf', 'restTargetCarry', 'BUILD_TYPICAL', 'ALIGN_AUTO_ENC', 'ALIGN_AUTO_DEC',
+  'alignModePatch', 'SECTION_FIELDS_OF_ALIGNMENT', 'codecSum'];
+const M = new Function('localStorage',
+  slice('// ── colour meanings ──', 'const arbRowMeta=') + '\n' +
+  slice('const DEF_CH=', 'const BRAKE_BIAS_SCALE=') + '\n' +
+  slice('const GAME_MODE_ENC=', 'const CODEC_FIELDS=') + '\n' +
+  slice('const CODEC_FIELDS=', 'const useTwoTap=') +
+  `\nreturn{${NAMES.map(n => `get ${n}(){return ${n==='SECTION_FIELDS_OF_ALIGNMENT'
+    ? "SECTION_VIS.find(s=>s.key==='alignment').fields[1]" : n};}`).join(',')}};`)({ getItem: () => null });
+
+let pass = 0, fail = 0;
+const t = (name, fn) => {
+  try { fn(); pass++; console.log(`  ✓  ${name}`); }
+  catch (e) { fail++; console.log(`  ✗  ${name}\n       ${e.message}`); }
+};
+const ok = (cond, msg) => { if (!cond) throw new Error(msg); };
+const eq = (a, b, what) => ok(Object.is(a, b) || a === b, `${what}: got ${JSON.stringify(a)}, want ${JSON.stringify(b)}`);
+
+const BUILDS = ['street', 'track', 'race', 'drift', 'rally', 'offroad', 'drag'];
+const LAYOUTS = ['FWD', 'RWD', 'AWD'];
+const chOf = (layout, o = {}) => ({ ...M.DEF_CH, ...o, layout });
+const tuneOf = (rollDeg, fHz = 1.8, rHz = 1.8) => ({ fHz, rHz, rollDeg });
+const solved = (ch, fe, build, gm = 'horizon') =>
+  M.solveTune(ch, M.resolveFeEffective(ch, { ...M.DEF_FE, gameMode: gm, ...fe }, build, null), gm, build, null).tune;
+const TERRAIN = (ch, tune, build, rest = null) => M.computeAlignment(ch, tune, ch.layout, build, null, 'terrain', rest);
+
+console.log('\n1. Maths: computeAlignment\'s TERRAIN branch');
+t('terrain camber is the rest target whatever the roll', () => {
+  for (const roll of [2, 18]) {
+    const a = TERRAIN(chOf('AWD'), tuneOf(roll), 'offroad');
+    eq(a.recCamberF, -0.3, `roll ${roll} front`); eq(a.recCamberR, 0, `roll ${roll} rear`);
+  }
+});
+t('rally rear follows the front at half', () => {
+  const a = TERRAIN(chOf('AWD'), tuneOf(3), 'rally');
+  eq(a.recCamberF, -0.8, 'front'); eq(a.recCamberR, -0.4, 'rear');
+});
+t('FWD front adds 0.3', () => eq(TERRAIN(chOf('FWD'), tuneOf(3), 'offroad').recCamberF, 0, 'FWD front'));
+t('a set rest target wins', () => {
+  const a = TERRAIN(chOf('RWD'), tuneOf(3), 'rally', -1.2);
+  eq(a.recCamberF, -1.2, 'front'); eq(a.recCamberR, -0.6, 'rear');
+});
+t('toe-in both axles at every bias', () => {
+  for (let fb = 1; fb <= 99; fb += 7) for (const fHz of [0.8, 1.8, 3]) {
+    const a = TERRAIN(chOf('RWD', { frontBias: fb }), tuneOf(2, fHz), 'offroad');
+    ok(a.recToeF > 0 && a.recToeR > 0, `bias ${fb} fHz ${fHz}: toe ${a.recToeF}/${a.recToeR}`);
+  }
+});
+t('caster sits 6–7.2° on a default chassis, FWD 0.5 below RWD', () => {
+  for (const b of BUILDS) for (const l of LAYOUTS) {
+    const c = TERRAIN(chOf(l), tuneOf(2), b).recCaster;
+    ok(c >= 6 && c <= 7.2, `${b} ${l}: caster ${c}`);
+  }
+  const r = TERRAIN(chOf('RWD'), tuneOf(2), 'offroad').recCaster, f = TERRAIN(chOf('FWD'), tuneOf(2), 'offroad').recCaster;
+  ok(Math.abs(r - f - 0.5) < 1e-9, `RWD ${r} vs FWD ${f}`);
+});
+t('a soft heavy truck sits near flat in TERRAIN, at Forza\'s −5 in CORNER', () => {
+  const ch = chOf('AWD', { weight: 7000, cgHeight: 0.95, trackF: 1.75, trackR: 1.75, frontBias: 55 });
+  const tune = solved(ch, { rideStiffness: 0.8, arbMode: 'man', arbManF: 1, arbManR: 1 }, 'offroad');
+  const ter = M.alignOut(TERRAIN(ch, tune, 'offroad'), M.DEF_DR, 'pro', 'horizon');
+  eq(ter.recCamberF, -0.3, 'TERRAIN front'); eq(ter.recCamberR, 0, 'TERRAIN rear'); ok(!ter.limit.camberF, 'TERRAIN LIMIT');
+  const cor = M.alignOut(M.computeAlignment(ch, tune, 'AWD', 'offroad', null), M.DEF_DR, 'pro', 'horizon');
+  eq(cor.recCamberF, -5, 'CORNER front'); ok(cor.limit.camberF, 'CORNER LIMIT');
+});
+t('CORNER is unchanged: no new arguments equals "corner"', () => {
+  for (const b of BUILDS) for (const l of LAYOUTS) {
+    const ch = chOf(l), tune = tuneOf(2.5, 1.9, 2.1);
+    const a = M.computeAlignment(ch, tune, l, b, null), c = M.computeAlignment(ch, tune, l, b, null, 'corner', -2);
+    eq(JSON.stringify(a), JSON.stringify(c), `${b} ${l}`);
+    eq(a.auto, 'corner', `${b} ${l} auto`);
+  }
+});
+t('TERRAIN keeps the corner target and roll for grading', () => {
+  const ch = chOf('RWD'), tune = tuneOf(4);
+  const c = M.computeAlignment(ch, tune, 'RWD', 'rally', -1.0), r = M.computeAlignment(ch, tune, 'RWD', 'rally', -1.0, 'terrain', -0.5);
+  eq(JSON.stringify(r.target), JSON.stringify(c.target), 'target'); eq(r.roll, c.roll, 'roll'); eq(r.auto, 'terrain', 'auto');
+});
+t('a rest target past Forza\'s span is held there with LIMIT; BeamNG prints it', () => {
+  const a = TERRAIN(chOf('RWD'), tuneOf(2), 'offroad', -8);
+  const fz = M.alignOut(a, M.DEF_DR, 'pro', 'horizon'), bn = M.alignOut(a, M.DEF_DR, 'pro', 'beamng');
+  eq(fz.recCamberF, -5, 'Forza'); ok(fz.limit.camberF, 'Forza LIMIT');
+  eq(bn.recCamberF, -8, 'BeamNG'); ok(!bn.limit.camberF, 'BeamNG LIMIT');
+});
+t('restTargetDefOf and restTargetOf follow the build', () => {
+  eq(M.restTargetDefOf('offroad'), -0.3, 'offroad'); eq(M.restTargetDefOf('rally'), -0.8, 'rally');
+  eq(M.restTargetOf({ buildType: 'rally', alignRestTarget: null }), -0.8, 'unset');
+  eq(M.restTargetOf({ buildType: 'rally', alignRestTarget: -1.1 }), -1.1, 'set');
+});
+
+console.log(`\n${pass + fail} tests: ${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

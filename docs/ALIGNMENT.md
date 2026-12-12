@@ -245,6 +245,43 @@ caster (more self-centering force needed); FWD gets a flat −0.5° reduction
 regardless of build (unlike camber/toe, which differentiate AWD from RWD,
 caster only special-cases FWD vs everything else).
 
+## TERRAIN (the second AUTO)
+
+Everything above is CORNER, the AUTO that aims the outside tyre flat **mid-corner**. TERRAIN
+(`dr.alignAuto: 'terrain'`, INT+) aims the tyres flat **at rest**, for high-speed rough ground:
+trophy trucks, prerunners, gravel rally. On a soft, heavy truck CORNER's roll term runs camber to
+−3…−5° (Forza's −5.0 limit); a truck that mostly puts power down in a straight line and keeps its
+tyres on rough ground wants almost none. `computeAlignment(…, camberTarget, auto, restTarget)`
+takes `auto` (`'corner'` default) and the Rest Camber, and returns the same shape either way, so
+`alignOut`, the intent offsets, share codes and MANUAL's translation are unchanged.
+
+```js
+rest    = dr.alignRestTarget ?? TERRAIN_REST_BY_BUILD[build]          // restTargetOf
+recCamberF = round(rest + fwdReduction)                               // no roll term
+recCamberR = round(rest × (TERRAIN_REAR_SHARE[build] ?? 0.5))
+recToeF    = round(TERRAIN_TOE_F + (fHz − 1.8) × 0.010)                // 0.1° toe-in
+recToeR    = round(TERRAIN_TOE_R + ((1 − frontBias/100) − 0.5) × 0.10) // 0.1° toe-in, never toe-out
+recCaster  = round(TERRAIN_CASTER + (fHz − 1.8) × 0.2 + (frontBias − 50) × 0.02 − (FWD ? 0.5 : 0))
+```
+
+| Build | `TERRAIN_REST_BY_BUILD` (front) | rear share |
+|---|---|---|
+| Offroad | −0.3 | 0 (a solid-axle rear: 0°) |
+| Rally | −0.8 | 0.5 |
+| Street / Track / Race / Drift / Drag | −0.5 / −0.8 / −1.0 / −1.5 / 0.0 | 0.5 |
+
+`TERRAIN_TOE_F` and `TERRAIN_TOE_R` are 0.1°, `TERRAIN_CASTER` 6.5° (Forza stops it at 7.0 with
+LIMIT). Where they come from: desert builders set about 0° camber at ride height; trophy trucks run
+a solid rear axle, whose camber stays about 0 however the body rolls; gravel rally keeps camber close
+to zero and never runs rear toe-out; desert trucks run about ¼ in of total front toe-in and ⅛ in rear
+for straight-line stability, and high caster (around 7°) to track straight through rough ground. All
+are estimates ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
+
+TERRAIN keeps CORNER's `target` and `roll` in its result: the card's `dyn`, the balance's camber
+term (`alignBalanceOf`) and VISUALS' camber chart still grade the camber at the corner, so they show
+what TERRAIN gives up there. `why` lists TERRAIN's own terms (`REST`, `REST ×share`, `TERRAIN`,
+`front Hz`, `weight`, `FWD`) for the card hint.
+
 ## Adding a new build type
 
 1. Add its default camber target to `CAMBER_TARGET_BY_BUILD`, and its `camberTarget` TYPICAL

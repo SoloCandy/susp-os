@@ -3504,7 +3504,41 @@ const camberTargetOf=dr=>{
 // that far from the new one's. An unset target stays unset and follows the build.
 const camberTargetCarry=(v,from,to)=>typeof v==='number'&&isFinite(v)
   ?camberTargetClamp(camberTargetDefOf(to)+(v-camberTargetDefOf(from))):v;
-const computeAlignment=(ch,tune,layout,buildType,camberTarget=null)=>{
+// ── TERRAIN: the second AUTO alignment (dr.alignAuto 'terrain', docs/ALIGNMENT.md "TERRAIN") ──
+// For high-speed rough ground (trophy trucks, prerunners, gravel rally): the tyres flat at REST, not
+// mid-corner. Camber comes straight from the Rest Camber target (dr.alignRestTarget) with no roll term,
+// so a soft truck's 10–18° of roll can't drag it to the game's limit; toe is a little toe-in on both
+// axles for straight-line stability, and caster is high for tracking through rough ground. Every
+// figure is an estimate from builder and rally practice (docs/KNOWN_ISSUES.md).
+const TERRAIN_REST_BY_BUILD={street:-0.5,track:-0.8,race:-1.0,drift:-1.5,rally:-0.8,offroad:-0.3,drag:0.0};
+// The rear's rest camber as a share of the front's: OFFROAD 0, a trophy truck's solid rear axle.
+const TERRAIN_REAR_SHARE={offroad:0};
+const TERRAIN_TOE_F=0.1,TERRAIN_TOE_R=0.1,TERRAIN_CASTER=6.5;
+const restTargetDefOf=build=>TERRAIN_REST_BY_BUILD[build??'street']??TERRAIN_REST_BY_BUILD.track;
+// The stored Rest Camber, or the build's default where none is set; rounded like the Camber Target.
+const restTargetOf=dr=>{
+  const v=dr?.alignRestTarget;
+  return typeof v==='number'&&isFinite(v)?camberTargetClamp(v):restTargetDefOf(dr?.buildType);
+};
+// A build pick carries a set Rest Camber's nudge, as camberTargetCarry does the Camber Target's.
+const restTargetCarry=(v,from,to)=>typeof v==='number'&&isFinite(v)
+  ?camberTargetClamp(restTargetDefOf(to)+(v-restTargetDefOf(from))):v;
+// TERRAIN's five values as the terms that build them, [label, degrees], like CORNER's `why`.
+const terrainWhyOf=(ch,tune,layout,build,restTarget)=>{
+  const set=typeof restTarget==='number'&&isFinite(restTarget);
+  const rest=set?camberTargetClamp(restTarget):restTargetDefOf(build);
+  const share=TERRAIN_REAR_SHARE[build]??0.5,fwd=layout==='FWD';
+  return{camberF:[['REST',rest]].concat(fwd?[['FWD',0.3]]:[]),
+         camberR:[[`REST ×${share}`,rest*share]],
+         toeF:[['TERRAIN',TERRAIN_TOE_F],['front Hz',(tune.fHz-1.8)*0.010]],
+         toeR:[['TERRAIN',TERRAIN_TOE_R],['weight',((1-ch.frontBias/100)-0.5)*0.10]],
+         caster:[['TERRAIN',TERRAIN_CASTER],['front Hz',(tune.fHz-1.8)*0.2],['weight',(ch.frontBias-50)*0.02]]
+           .concat(fwd?[['FWD',-0.5]]:[])};
+};
+// auto: 'corner' (today's AUTO: flat mid-corner) or 'terrain'. TERRAIN returns the same shape; its
+// `target` and `roll` are still CORNER's, so the dyn tag, the balance and VISUALS grade the camber
+// at the corner and show what TERRAIN gives up there.
+const computeAlignment=(ch,tune,layout,buildType,camberTarget=null,auto='corner',restTarget=null)=>{
   const{fHz,rHz,rollDeg}=tune;
   const build=buildType??'street';
   const isDrift=build==='drift';
@@ -3555,10 +3589,12 @@ const computeAlignment=(ch,tune,layout,buildType,camberTarget=null)=>{
   const casterBase=isDrift?4.8:isDrag?4.0:isOffroad?4.5:isStreet?5.2:5.8; // TRACK, RACE and RALLY 5.8
   why.caster=[[BUILD,casterBase],['front Hz',(fHz-1.8)*0.4],['weight',(ch.frontBias-50)*0.04]].concat(layout==='FWD'?[['FWD',-0.5]]:[]);
 
-  const raw={};for(const k in why)raw[k]=why[k].reduce((a,[,v])=>a+v,0);
-  return{recCamberF:alignRound(raw.camberF),recCamberR:alignRound(raw.camberR),
+  const terrain=auto==='terrain';
+  const whyOut=terrain?terrainWhyOf(ch,tune,layout,build,restTarget):why;
+  const raw={};for(const k in whyOut)raw[k]=whyOut[k].reduce((a,[,v])=>a+v,0);
+  return{auto:terrain?'terrain':'corner',recCamberF:alignRound(raw.camberF),recCamberR:alignRound(raw.camberR),
     recToeF:alignRound(raw.toeF),recToeR:alignRound(raw.toeR),recCaster:alignRound(raw.caster),
-    why,
+    why:whyOut,
     // The roll the camber is aimed at (alignRollOf): every dyn figure, the balance's camber term and
     // VISUALS' camber chart read it, so a RALLY or OFFROAD dot still lands on its target.
     roll,
