@@ -136,7 +136,8 @@ const computeDiff = (ch, fe, dr) => {
       : { layout: ch.layout, accel: dr.diffAccel ?? 35, decel: dr.diffDecel ?? 10 };
   } else if (ch.layout === 'AWD') {
     // SPORT has no centre lock: a fixed 65% rear stands in, whatever split is stored.
-    const center = diffType === 'sport' ? 65 : cl(dr.diffCenter ?? 65, 45, 90);
+    const center = diffType === 'sport' ? 65 : typeof dr.diffCenterOfs === 'number'
+      ? cl(recommendedCenterOf(ch, build).center + dr.diffCenterOfs, 45, 90) : cl(dr.diffCenter ?? 65, 45, 90);
     // Per-build starting locks: [front accel, rear accel, rear decel], effective %.
     const [fa, ra, rd] = ({ street: [21, 38, 10], track: [28, 48, 8], race: [28, 48, 8], drift: [17, 100, 90],
       rally: [17, 34, 5], offroad: [14, 25, 3], drag: [28, 70, 0] }[build] ?? [28, 48, 8]);
@@ -1126,7 +1127,7 @@ console.log('\nmirror vs app (reads index.html)');
     'balancedZetas,forceZetas,impliedZeta,DAMP_BAL_MODE_DEC,migrateDampBalMode,' +
     'peakCompressionFactor,landingTravel,bottomGOf,hzOfBottomG,sagLinesOf,landingCatchDrop,landingBumpZeta,landingPeakOf,landingStrokeOf,landingWindowOf,landingTraceOf,computeOscillation,cycleResidual,landingRef,clampLandingPct,landingSeedPct,bumpAnchorOf,seedKeep,switchSeed,holdSeed,printSeeded,printedTuneKey,springUnit,holdHzMult,hzStopDir,settleRefHz,LANDING_PCT_MIN,LANDING_PCT_MAX,LANDING_ZETA_MIN,LANDING_ZETA_MAX,' +
     'BUMP_STOP_ZONE,floorDampPair,splitDampZetas,catchZetas,casterSteerCamber,CASTER_REF_STEER,' +
-    'recommendedCenterOf,exitSplitOf,phaseRsOf,phaseTermsAt,EXIT_G,massText,landingDropOf,landingAxesOf,landingTicksOf,mixHex,splitFR,hasRideHeights,travelModesOf,RH_LEGACY_F,RH_LEGACY_R,ownBumpBalMode,cgEstMmOf,damperMetrics};'
+    'recommendedCenterOf,autoCenterOf,centerOfsFor,drCenterOfsOn,exitSplitOf,phaseRsOf,phaseTermsAt,EXIT_G,massText,landingDropOf,landingAxesOf,landingTicksOf,mixHex,splitFR,hasRideHeights,travelModesOf,RH_LEGACY_F,RH_LEGACY_R,ownBumpBalMode,cgEstMmOf,damperMetrics};'
   )();
 
   // Structural equality with a relative numeric tolerance. Objects are compared over the
@@ -1379,7 +1380,7 @@ console.log('\nmirror vs app (reads index.html)');
   check('computeDiff', ['computeDiff'], DR, c => {
     const ch = { ...CH[0], layout: c.layout, frontBias: c.layout === 'FWD' ? 62 : c.layout === 'AWD' ? 56 : 52 };
     const dr = { ...A.DEF_DR, diffType: c.diffType, buildType: c.buildType,
-      diffBiasExit: c.bias, diffBiasEntry: -c.bias, diffFrontExitBias: c.bias / 2, diffCenter: c.bias === 0 ? 65 : 45,
+      diffBiasExit: c.bias, diffBiasEntry: -c.bias, diffFrontExitBias: c.bias / 2, diffCenter: c.bias === 0 ? 65 : 45, diffCenterOfs: c.bias === 0 ? 0 : null,
       diffManual: c.mode === 'manual', diffComplement: c.mode === 'stale' };
     // Both sides get what the app's only call site passes: feEffective, resolved from a full
     // fe. A partial fe is not a real input — the app returns NaN for {} and never sends one.
@@ -1413,6 +1414,26 @@ console.log('\nmirror vs app (reads index.html)');
     assertEq('a looser target takes more rear', A.exitSplitOf(ch, rs, 4).center > two.center, true);
     const hi = A.exitSplitOf(ch, rs, 10), lo = A.exitSplitOf(ch, rs, -5);
     assertEq('past either end: the end of 45–90, flagged', `${lo.center}/${lo.limit} ${hi.center}/${hi.limit}`, '45/FRONT 90/REAR');
+  }
+  // ── AUTO's split follows the car: a nudge from REC (dr.diffCenterOfs); null = a record from
+  // before the field, whose absolute diffCenter applies as it always did.
+  {
+    const awd = { ...A.DEF_CH, layout: 'AWD' }, fe = { gameMode: 'horizon' };
+    const rec = (ch, b) => A.recommendedCenterOf(ch, b).center;
+    const at = (ch, dr) => A.computeDiff(ch, fe, { ...A.DEF_DR, buildType: 'track', diffType: 'race', ...dr }).center;
+    assertEq('ofs 0 applies REC', at(awd, { diffCenterOfs: 0 }), rec(awd, 'track'));
+    assertEq('ofs +3 applies REC+3', at(awd, { diffCenterOfs: 3 }), rec(awd, 'track') + 3);
+    const nose = { ...awd, frontBias: 60 };
+    assertEq('a chassis edit moves the split with REC', at(nose, { diffCenterOfs: 3 }), rec(nose, 'track') + 3);
+    assertEq('legacy (no ofs) applies the clamped diffCenter', at(awd, { diffCenterOfs: null, diffCenter: 30 }), 45);
+    assertEq('MANUAL ignores ofs', at(awd, { diffManual: true, diffCenter: 30, diffCenterOfs: 10 }), 30);
+    assertEq('SPORT ignores ofs', at(awd, { diffType: 'sport', diffCenterOfs: 10 }), 65);
+    const tail = { ...awd, frontBias: 40 };
+    assertEq('past 90 clamps', at(tail, { buildType: 'drift', diffCenterOfs: 20 }), 90);
+    assertEq('the nudge is kept, so it returns when REC drops', at(nose, { buildType: 'drift', diffCenterOfs: 2 }), rec(nose, 'drift') + 2);
+    assertEq('drCenterOfsOn keeps the applied split', A.autoCenterOf(nose, A.drCenterOfsOn({ buildType: 'track', diffCenter: 72 }, nose)), 72);
+    assertEq('drCenterOfsOn leaves a number alone', A.drCenterOfsOn({ diffCenterOfs: 4 }, nose).diffCenterOfs, 4);
+    assertEq('centerOfsFor is the distance from REC', A.centerOfsFor(awd, { buildType: 'track' }, rec(awd, 'track') - 6), -6);
   }
 
   // ── alignment: both the minimal stub tunes this file's own tests use and a real solved tune

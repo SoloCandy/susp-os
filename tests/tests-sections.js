@@ -124,6 +124,9 @@ t('sectionDefaults returns DEF values for exactly the owned keys', () => {
   eq(sectionDefaults('alignment').alignManual, false);
   eq(sectionDefaults('chassis'), DEF_CH);
 });
+t("DRIVETRAIN's defaults carry the AUTO split's nudge at 0 (on REC)", () => {
+  eq(sectionDefaults('drivetrain').diffCenterOfs, 0);
+});
 t('every Sec passes its own key to secProps', () => {
   const secs = src.match(/<Sec title="[^"]+"[^\n]*/g) ?? [];
   // Nine: VISUALS left the sidebar for its own column / view, so it is no longer a <Sec>.
@@ -136,6 +139,10 @@ section('sectionChanged');
 t('defaults: nothing changed in any section or tier', () => {
   for (const tier of ['intermediate', 'pro'])
     eq(SECTION_VIS.filter(s => sectionChanged(s.key, st(MECH), tier)).map(s => s.key), [], tier);
+});
+t("the AWD split counts only in the mode that applies it", () => {
+  ok(!sectionChanged('drivetrain', st({ dr: { diffCenter: 30 } }), 'pro'), "AUTO: MANUAL's stored split counted");
+  ok(sectionChanged('drivetrain', st({ dr: { diffCenterOfs: 3 } }), 'pro'), 'AUTO: a nudge not seen');
 });
 t('a change in each fielded section is seen', () => {
   ok(sectionChanged('chassis', st({ ch: { weight: 1400 } }), 'pro'), 'chassis');

@@ -253,6 +253,67 @@ check('docs/KNOWN_ISSUES.md lists every estimated row (source E, or low-confiden
   return miss.length === 0 || `not listed: ${miss.join(', ')}`;
 });
 
+// ── MANUAL diff typical ranges (diffRangesOf) ───────────────────────────────
+// Switching AUTO → MANUAL copies AUTO's locks into the fields, so with the intents at 0 those
+// locks have to read inside the TYPICAL ranges drawn under them. The ranges once ignored the
+// layout: every FWD build on every diff type landed below a rear-drive band (FWD's AUTO tops
+// out at 35 effective accel and 15 decel). And a DRIFT build's near-full rear locks sat far
+// above any type's band but Drift's, whose band in turn assumed a DRIFT build.
+console.log('\nMANUAL diff typical ranges');
+{
+  const D = new Function(
+    sliceFrom('// ── colour meanings ──', 'const KG_TO_LB=') +
+    sliceFrom('const KG_TO_LB=', 'const arbRowMeta=') +
+    sliceFrom('const DEF_CH=', 'const BRAKE_BIAS_SCALE=') +
+    sliceFrom('// ── Section visibility', '// Every preset authors damping') +
+    'return {DEF_CH,DEF_DR,computeDiff,diffRangesOf,DIFF_TYPE_DEC,DIFF_TYPE_BY_BUILD,drBuildDefaultsOf,recommendedCenterOf,splitRecLabel};')();
+  const fe = { gameMode: 'horizon' };
+  const inR = (v, r) => r == null || (v >= r[0] && v <= r[1]);
+  const misses = [];
+  for (const layout of LAYOUTS) for (const build of BUILDS) for (const t of D.DIFF_TYPE_DEC) {
+    // OFFROAD and DRAG start AUTO well off the middle on purpose (the type's band is the type's,
+    // not the build's), so only the builds the bands describe are held to them, and on a driven
+    // rear only on the ◆ type and Race: an AWD rear sits a point under Rally's decel floor and
+    // over Offroad's capped accel top (docs/KNOWN_ISSUES.md).
+    if (layout !== 'FWD' && !['street', 'track', 'race', 'drift'].includes(build)) continue;
+    if (layout !== 'FWD' && t !== 'race' && t !== D.DIFF_TYPE_BY_BUILD[build]) continue;
+    const d = D.computeDiff({ ...D.DEF_CH, layout }, fe, { ...D.DEF_DR, buildType: build, diffType: t });
+    const r = D.diffRangesOf(t, layout, build);
+    const pairs = layout === 'AWD'
+      ? [['rearAccel', d.rearAccel, r.rearAccel], ['rearDecel', d.rearDecel, r.decel]]
+      : [['accel', d.accel, r.accel], ['decel', d.decel, r.decel]];
+    for (const [k, v, rg] of pairs) if (t !== 'sport' || !/ecel/.test(k)) {
+      if (!inR(v, rg)) misses.push(`${layout} ${build} ${t} ${k} ${v} not in ${JSON.stringify(rg)}`);
+    }
+  }
+  check('AUTO locks at 0 intent sit inside the MANUAL TYPICAL ranges (FWD: every build and type)', () =>
+    misses.length === 0 || misses.join('; '));
+  check('FWD gets its own ranges, below the rear-drive ones', () => {
+    const f = D.diffRangesOf('race', 'FWD', 'track'), r = D.diffRangesOf('race', 'RWD', 'track');
+    return (f.accel[1] < r.accel[1] && f.decel[1] < r.decel[1]) || `FWD ${JSON.stringify(f)} RWD ${JSON.stringify(r)}`;
+  });
+  check('SPORT has no decel range on any layout', () =>
+    LAYOUTS.every(l => D.diffRangesOf('sport', l, 'track').decel == null) || 'a SPORT decel range');
+  check("a DRIFT build's rear ranges sit near full lock whatever the type", () =>
+    ['race', 'rally', 'offroad', 'drift'].every(t => D.diffRangesOf(t, 'RWD', 'drift').accel[0] >= 80)
+    || 'a DRIFT build band below 80');
+  check('a Drift diff on a TRACK build is banded like Race, scaled, not as a drift tune', () => {
+    const r = D.diffRangesOf('drift', 'RWD', 'track');
+    return r.accel[1] < 80 || `got ${JSON.stringify(r.accel)}`;
+  });
+  check("DRIVETRAIN's RESET puts back the build's diff type; its split lands on REC (nudge 0)", () => {
+    const ch = { ...D.DEF_CH, layout: 'AWD' };
+    const bad = BUILDS.filter(b => {
+      const x = D.drBuildDefaultsOf(ch, b);
+      return JSON.stringify(Object.keys(x)) !== '["diffType"]' || x.diffType !== D.DIFF_TYPE_BY_BUILD[b];
+    });
+    return (bad.length === 0 && D.DEF_DR.diffCenterOfs === 0) || `wrong for ${bad.join(', ')}; DEF nudge ${D.DEF_DR.diffCenterOfs}`;
+  });
+  check('splitRecLabel names the distance from REC', () =>
+    [D.splitRecLabel(0), D.splitRecLabel(3), D.splitRecLabel(-4)].join('|') === 'REC|REC +3|REC −4'
+    || [D.splitRecLabel(0), D.splitRecLabel(3), D.splitRecLabel(-4)].join('|'));
+}
+
 // ── report ──────────────────────────────────────────────────────────────────
 console.log(`\n${pass + fail} checks: ${pass} passed, ${fail} failed`);
 if (fail) {

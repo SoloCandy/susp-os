@@ -140,12 +140,12 @@ t('Beginner prints the build\'s default whatever target is stored', () => {
   const pro = printOf(M, chOf('RWD'), feOf(), drOf({ buildType: 'track', alignCamberTarget: -3.2 }), 'pro');
   ok(pro.target[1] === -3.2, `PRO should aim at −3.2, aims at ${pro.target[1]}`);
 });
-t('App\'s build pick writes only buildType, the camber target and the AUTO centre split', () => {
+t('App\'s build pick writes only buildType and the camber target (the AUTO split follows REC on its own)', () => {
   const i = src.indexOf('const buildPickOf=(p,b)=>{'), j = src.indexOf('\n  };', i);
   ok(i > 0 && j > i, 'cannot find buildPickOf in index.html');
   const body = src.slice(i, j);
   const keys = new Set([...body.matchAll(/(?:\{|,)\s*(?:\.\.\.\w+,)?\s*(\w+):/g)].map(m => m[1]));
-  const extra = [...keys].filter(k => !['buildType', 'alignCamberTarget', 'diffCenter'].includes(k));
+  const extra = [...keys].filter(k => !['buildType', 'alignCamberTarget'].includes(k));
   ok(!extra.length, `buildPickOf writes ${extra.join(', ')}`);
 });
 

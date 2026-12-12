@@ -139,11 +139,11 @@ const SLIDERS = [
   { name: 'Entry vs MID', anchor: 'label="Entry vs MID"', rule: 'balance', value: 'dr.brakeEntryTarget??0', flip: false, min: '-5', max: '5' },
   { name: 'Decel (GRIP)', anchor: 'label="Decel"', rule: 'balance', value: 'dr.brakeDecel??DEF_DR.brakeDecel', flip: true, min: '0.3', max: '1.5' },
   // DIFFERENTIAL
-  { name: 'EXIT — FRONT AXLE (AWD)', anchor: 'value={-(dr.diffFrontExitBias??0)}', rule: 'balance', left: 'PUSH', right: 'NEUTRAL', value: '-(dr.diffFrontExitBias??0)', flip: false },
+  { name: 'EXIT — FRONT AXLE (AWD)', anchor: 'value={-(dr.diffFrontExitBias??0)}', rule: 'balance', left: 'PUSH', right: 'LOOSE', value: '-(dr.diffFrontExitBias??0)', flip: false },
   { name: 'EXIT', anchor: "dnaDot('diffExit')", rule: 'balance', left: 'GRIP', right: 'LOOSE', value: "ch.layout==='FWD'?-(dr.diffBiasExit??0):(dr.diffBiasExit??0)", flip: false },
   { name: 'ENTRY', anchor: "dnaDot('diffEntry')", rule: 'balance', left: 'STABLE', right: 'LOOSE', value: '-(dr.diffBiasEntry??0)', flip: false },
   { name: 'Exit vs MID', anchor: 'label="Exit vs MID"', rule: 'balance', left: 'PUSH', right: 'LOOSE', value: 'dr.diffExitTarget??0', flip: false },
-  { name: 'Power Split', anchor: 'label="Power Split"', rule: 'balance', left: 'FRONT', right: 'REAR', value: '(dr.diffCenter??65)-50', flip: false },
+  { name: 'Power Split', anchor: 'label="Power Split"', rule: 'balance', left: 'FRONT', right: 'REAR', value: 'autoCenterOf(ch,dr)-50', flip: false },
   { name: 'Front Accel (MANUAL)', anchor: 'label="Front Accel"', rule: 'exception', flip: false, min: '0', max: '100' },
   { name: 'Front Decel (MANUAL)', anchor: 'label="Front Decel"', rule: 'exception', flip: false, min: '0', max: '100' },
   { name: 'Rear Accel (MANUAL)', anchor: 'label="Rear Accel"', rule: 'exception', flip: false, min: '0', max: '100' },

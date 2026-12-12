@@ -48,6 +48,18 @@ table. The factory presets are chosen inside these bands (`tests-presets.js`), s
 here moves a preset too when it is corrected. The 70% Rebound ζ default sits above STREET's 30–60%;
 that is left alone.
 
+## Open — the MANUAL diff's FWD ranges are worked out, and two AWD edges miss by a point
+
+FWD's MANUAL typical ranges (`DIFF_TYPE_RANGES`' `fwdAccel` / `fwdDecel`: Race 10–30% accel,
+0–10% decel, the other types divided by their scale) come from AUTO's own FWD table, not from
+published FWD tunes: an estimate to check in game. The type bands are the type's, not the build's,
+so OFFROAD's and DRAG's AUTO locks sit outside them by design. Two AWD edges miss by a point or so
+and are left alone: an AWD rear on a Rally diff starts AUTO at 10% decel against Rally's 11% floor
+(AWD's rear decel base is lower than RWD's, and the band is RWD's), and on Offroad AUTO's rear
+accel can reach 92% against the band's 90% cap (see "AUTO diff locks saturate at 100% on an
+Offroad diff" below). `tests-typical.js` holds every FWD build and type, and the STREET, TRACK,
+RACE and DRIFT builds on their ◆ type and Race, inside the bands.
+
 ## Open — some build-mode marks are estimates, and presets don't load them
 
 The ◆ on a mode selector (`BUILD_MODE`, see [HINTS.md](HINTS.md#build-mode-marks-int--pro)) is
@@ -1318,6 +1330,15 @@ entered as 100%, and a DRIFT build's 100-effective accel and 90 decel saturate a
 Offroad's `DIFF_TYPE_RANGES` typical top of 90. It takes an EXIT far toward LOOSE, or MATCH
 CHASSIS push to get there. No higher % exists in the game, so the cap itself is right; the
 open question is only whether the balance should say the diff is out of lock instead.
+
+## Open — a DRIVETRAIN loaded alone from a code keeps the sender's distance from REC
+
+LOAD CODE with DRIVETRAIN ticked and CHASSIS not applies the sender's nudge (id 128) on your car,
+so the split lands as far from *your* REC as theirs sat from their own, not at their rear %. That is
+the point of the nudge: the sender's intent was "3 points rear of recommended", and your car's
+recommendation differs. Someone who wants the sender's exact rear % takes CHASSIS too, or asks for the
+number and types it in MANUAL: LOAD CODE does not show the code's split on its own. An old
+code (no id 128) applies its id 28 exactly, as before.
 
 ## Open — a SPORT AWD diff's centre split is a stand-in
 
