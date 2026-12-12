@@ -712,7 +712,7 @@ ROLL ° / SHARE %, `tests-wheel.js` 1-WHEEL %, Rebound Mode and Ride Balance MUL
 modes and ride references). These cases move anyway, by construction:
 
 - **A seed past its slider's range.** ROLL ° 0.3–5.0°, SHARE % 0–80%, 1-WHEEL % 0–50%, BASIC 0–100% (bars at their
-  1-click floor sit below BASIC's 0%), AUTO Offset −75…+50%, Settle Target 0.10–1.50s: the seed clamps,
+  1-click floor sit below BASIC's 0%), AUTO Offset −75…+50%, Settle Target 0.10–4.00s: the seed clamps,
   and the solve follows the clamped value. AUTO also caps the bars at half the roll stiffness, so
   a switch into AUTO from bars carrying more than that has no offset to hold them.
 - **Into AUTO under a Balance Target AUTO's budget can't reach.** A target under MECH, CO-SOLVE or

@@ -1126,7 +1126,7 @@ console.log('\nmirror vs app (reads index.html)');
     'solveDampRaw,solveTune,resolveFeEffective,dampRate,settleTimeFromZeta,rateToZeta,settleZetas,' +
     'balancedZetas,forceZetas,impliedZeta,DAMP_BAL_MODE_DEC,migrateDampBalMode,' +
     'peakCompressionFactor,landingTravel,bottomGOf,hzOfBottomG,sagLinesOf,landingCatchDrop,landingBumpZeta,landingPeakOf,landingStrokeOf,landingWindowOf,landingTraceOf,computeOscillation,cycleResidual,landingRef,clampLandingPct,landingSeedPct,bumpAnchorOf,seedKeep,switchSeed,holdSeed,printSeeded,printedTuneKey,springUnit,holdHzMult,hzStopDir,settleRefHz,LANDING_PCT_MIN,LANDING_PCT_MAX,LANDING_ZETA_MIN,LANDING_ZETA_MAX,' +
-    'BUMP_STOP_ZONE,DAMP_ZETA_FLOOR,floorDampPair,splitDampZetas,catchZetas,casterSteerCamber,CASTER_REF_STEER,' +
+    'BUMP_STOP_ZONE,DAMP_ZETA_FLOOR,DNA_AXES,SETTLE_TARGET_MAX,PHYS_SNAP,floorDampPair,splitDampZetas,catchZetas,casterSteerCamber,CASTER_REF_STEER,' +
     'recommendedCenterOf,autoCenterOf,centerOfsFor,drCenterOfsOn,exitSplitOf,phaseRsOf,phaseTermsAt,EXIT_G,massText,landingDropOf,landingAxesOf,landingTicksOf,mixHex,splitFR,hasRideHeights,travelModesOf,RH_LEGACY_F,RH_LEGACY_R,ownBumpBalMode,cgEstMmOf,damperMetrics};'
   )();
 
@@ -2033,6 +2033,22 @@ console.log('\nmirror vs app (reads index.html)');
       // SETTLE TIME: 1.5 s at a stiff 3 Hz back-solves 2.302/(1.5·2π·3) ≈ 8.1%, under the old floor.
       const st = run({ rideStiffness: 3.0, dampCharMode: 'settle', settleTarget: 1.5 }, 'beamng');
       assert('floor: SETTLE TIME back-solves under 10%', st.physics.baseZeta, 2.302 / (1.5 * 2 * Math.PI * 3) * 100, 0.2);
+      // Vehicle DNA's damping axes share the floor.
+      assertEq('floor: DNA reboundZeta and bumpRatio axes start at 1%', A.DNA_AXES.reboundZeta.min === 1 && A.DNA_AXES.bumpRatio.min === 1, true);
+      // BeamNG never prints a 0 N/m/s damper: 1% on a light, soft car is under half a 100 N/m/s step.
+      {
+        const chl = { ...A.DEF_CH, weight: 900 * A.KG_TO_LB, frontBias: 50 };
+        const t = A.solveTune(chl, A.resolveFeEffective(chl, { ...A.DEF_FE, gameMode: 'beamng', rideStiffness: 1.2, rearHzMode: 'multiplier',
+          rearHzMult: 1.0, reboundZeta: 1, dampingMode: 'independent', bumpZeta: 1, dampBalMode: 'standard', dampingBias: 0 }), 'beamng').tune;
+        assertEq('floor: a 1% BeamNG damper keeps one 100 N/m/s step, never 0',
+          [t.rebF, t.rebR, t.bumpF, t.bumpR].every(v => v >= A.PHYS_SNAP.damp), true);
+      }
+      // Settle Target reaches 4.00 s: on a 2 Hz car that back-solves about 4.6%, where 1.50 s stopped at 12%.
+      assertEq('floor: Settle Target ceiling is 4.00 s', A.SETTLE_TARGET_MAX, 4);
+      {
+        const s2 = run({ rideStiffness: 2.0, dampCharMode: 'settle', settleTarget: 4.0 }, 'beamng');
+        assert('floor: SETTLE TIME 4.00 s at 2 Hz back-solves about 4.6%', s2.physics.baseZeta, 2.302 / (4 * 2 * Math.PI * 2) * 100, 0.2);
+      }
       // BUMP RATIO under 10%: 5% of a 40% rebound is a 2% bump anchor.
       const br = run({ reboundZeta: 40, dampingMode: 'ratio', bumpRatio: 5 }, 'beamng');
       assert('floor: Bump Ratio 5% of rebound 40% anchors bump at 2%', br.physics.bumpZeta, 2, 1e-9);

@@ -72,8 +72,8 @@ target, and search only runs when the game's limits make targets conflict.
 | `pitchRatio` | `tune.rHz / tune.fHz` | ratio | 0.50..3.00 | `fe.rearHzMult` |
 | `arbShare` | `tune.arbShare` | % of total roll stiffness from the bars | 0..80 | `fe.arbShareMan` |
 | `balanceOffset` | `tune.mechBalance − gripTarget` | mech balance past grip-neutral, + = OVERSTEER | −0.20..+0.20 | `fe.arbBalDelta` |
-| `reboundZeta` | `tune.zetaF` | % | 10..200 | `fe.reboundZeta` |
-| `bumpRatio` | `tune.bumpZetaF / tune.zetaF` | % | 10..100 | `fe.bumpRatio` |
+| `reboundZeta` | `tune.zetaF` | % | 1..200 | `fe.reboundZeta` |
+| `bumpRatio` | `tune.bumpZetaF / tune.zetaF` | % | 1..100 | `fe.bumpRatio` |
 | `dampBias` | `−fe.dampingBias` | slider value, + = REAR | −50..+50 | `fe.dampingBias` |
 | `diffExit` | slider reading of `dr.diffBiasExit` | slider value, + = LOOSE | −50..+50 | `dr.diffBiasExit` |
 | `diffEntry` | slider reading of `dr.diffBiasEntry` | slider value, + = LOOSE | −50..+50 | `dr.diffBiasEntry` |

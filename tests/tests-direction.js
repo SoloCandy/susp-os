@@ -127,7 +127,7 @@ const SLIDERS = [
   { name: 'Rear/Front Multiplier', anchor: 'value={fe.rearHzMult??1.20}', rule: 'both', left: '×0.50', right: '×3.00', flip: false },
   { name: 'Independent Hz', anchor: 'value={fe.rearHzMan??secHz}', rule: 'stiffness', flip: false },
   // DAMPERS
-  { name: 'Settle Target', anchor: 'label="Settle Target"', rule: 'stiffness', left: '1.50s', right: '0.10s', value: 'fe.settleTarget??0.80', flip: true },
+  { name: 'Settle Target', anchor: 'label="Settle Target"', rule: 'stiffness', left: '4.00s', right: '0.10s', value: 'fe.settleTarget??0.80', flip: true },
   { name: 'Rebound ζ', anchor: 'value={fe.reboundZeta??70}', rule: 'stiffness', left: '1%', right: '200%', flip: false },
   { name: 'Damping Bias', anchor: 'value={-(fe.dampingBias??0)}', rule: 'balance', left: 'FRONT', right: 'REAR', value: '-(fe.dampingBias??0)', flip: false },
   { name: 'Drop (LANDING)', anchor: 'label="Drop"', rule: 'stiffness', flip: false },

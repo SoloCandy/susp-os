@@ -2524,7 +2524,7 @@ const feelToPhysics=(ch,fe)=>{
   // to actually hit that target; the other axle's real settle time is whatever falls out of the
   // chosen Balance Mode, same as it would from a typed Rebound ζ.
   const dampCharMode=fe.dampCharMode??'zeta';
-  const settleTarget=Math.max(0.10,Math.min(1.50,fe.settleTarget??0.80));
+  const settleTarget=Math.max(0.10,Math.min(SETTLE_TARGET_MAX,fe.settleTarget??0.80));
   const reboundZeta=Math.max(DAMP_ZETA_FLOOR,Math.min(200,fe.reboundZeta??70));
   const bumpRatioVal=Math.max(1,Math.min(100,fe.bumpRatio??56));
   // The bias sliders store -(displayed); splitDampZetas takes the stored sign and recovers the
@@ -2979,7 +2979,10 @@ const computeTune=(ch,phys,gameMode)=>{
   // Physical modes have no 1..lim range to fit, but they do have a 100 N/m/s slider step —
   // so they snap instead of clamping, and the impliedZeta round-trip below then reports the
   // damping that snapped value actually produces, exactly as it does for Forza's clicks.
-  const clampDamp=(v,s)=>physUnits?snapPhys(v*s,PHYS_SNAP.damp):Math.min(lim.damping,Math.max(1,Math.round(v*s*10)/10));
+  // A physical-unit damper never snaps to 0: with the 1% ζ floor a soft or light corner can ask for
+  // under half a step (2·m·ωn·1% is about 34 N·s/m at 225 kg and 1.2 Hz), and 0 is no damping at all.
+  // The smallest nonzero step is BeamNG's minimum, as 1 click is Forza's.
+  const clampDamp=(v,s)=>physUnits?Math.max(v*s>0?PHYS_SNAP.damp:0,snapPhys(v*s,PHYS_SNAP.damp)):Math.min(lim.damping,Math.max(1,Math.round(v*s*10)/10));
   const rebF=clampDamp(rawRebF,rebScale);
   const rebR=clampDamp(rawRebR,rebScale);
   const bumpF=clampDamp(rawBmpF,bmpScale);
@@ -3799,6 +3802,10 @@ const REBOUND_ZETA_REFS=[{value:Math.ceil(SETTLE_KNEE_ZETA),label:'FASTEST SETTL
 const BIAS_CENTRE_LABEL={standard:'EQUAL ζ',sync:'EQUAL TIME',neutral:'EQUAL FORCE',hybrid:'HYBRID',catch:'EQUAL DROP'};
 // Settle time (s): the DAMPERS table's Settle grade (slower axle, through settleGrade) and the
 // Settle Target slider. Shorter is firmer, so the ramp runs light → dark left to right.
+// Settle Target's ceiling: the DYNAMICS chart's longest window (fitDur), and long enough to reach
+// the 1% damper floor's neighbourhood on stiff cars (ζ = 2.302/(4·2π·Hz): 4.6% at 2 Hz, 3.1% at 3 Hz).
+// It was 1.50 s, which stopped a 2 Hz car at 12% ζ.
+const SETTLE_TARGET_MAX=4.00;
 const SETTLE_ZONES=[[0,0.35,CAT_RAMP[3],'PLANTED'],[0.35,0.60,CAT_RAMP[2],'RACE'],[0.60,0.90,C_TAG,'SPORT'],
                     [0.90,1.30,C_TAG,'ROAD'],[1.30,Infinity,CAT_RAMP[0],'SOFT']];
 const settleGrade=t=>{const z=SETTLE_ZONES.find(z=>t<z[1])??SETTLE_ZONES[SETTLE_ZONES.length-1];return[z[3],z[2]];};
@@ -3914,8 +3921,8 @@ const DNA_AXES={
   pitchRatio:   {min:0.50,max:3.00,def:1.20},      // rear Hz / front Hz      → rearHzMult
   arbShare:     {min:0,max:80,def:15},             // % of roll stiffness from bars → arbShareMan
   balanceOffset:{min:-0.20,max:0.20,def:0},        // mech balance past grip-neutral, + = OS → arbBalDelta
-  reboundZeta:  {min:10,max:200,def:70},           // % at the front anchor   → reboundZeta
-  bumpRatio:    {min:10,max:100,def:56},           // bump ζ as % of rebound  → bumpRatio
+  reboundZeta:  {min:1,max:200,def:70},             // % at the front anchor   → reboundZeta
+  bumpRatio:    {min:1,max:100,def:56},             // bump ζ as % of rebound  → bumpRatio
   dampBias:     {min:-50,max:50,def:0},            // slider value, + = REAR  → dampingBias (negated)
   diffExit:     {min:-50,max:50,def:0},            // slider value, + = LOOSE → diffBiasExit (negated on FWD)
   diffEntry:    {min:-50,max:50,def:0},            // slider value, + = LOOSE → diffBiasEntry (negated)
@@ -4428,7 +4435,7 @@ const switchSeed=(to,ctx)=>{
       // uses: pre-CO-SOLVE physics Hz on the ride-reference axle. Clamped to the slider's 0.10–1.50s;
       // ζ above 100% reads as its underdamped twin, since settle time alone can't tell the two roots
       // apart (rateToZeta), so those switches move by design.
-      return hold(Math.max(0.10,Math.min(1.50,settleTimeFromZeta(ph.baseZeta,settleRefHz(ph.rideRef,ph.frontHz,ph.rearHz)))),2,
+      return hold(Math.max(0.10,Math.min(SETTLE_TARGET_MAX,settleTimeFromZeta(ph.baseZeta,settleRefHz(ph.rideRef,ph.frontHz,ph.rearHz)))),2,
         c=>({dampCharMode:'settle',settleTarget:c}));
     case'damp.zeta':
       return hold(Math.max(DAMP_ZETA_FLOOR,Math.min(200,ph.baseZeta)),0,c=>({dampCharMode:'zeta',reboundZeta:c}));
@@ -8027,7 +8034,7 @@ const labelText=node=>{
 // `bands` / `refs` / `typical` are SliderTrack's markers, in the slider's own space.
 // `flip` draws the track mirrored (SliderTrack's flip): value, bands, refs and the box stay in the
 // stored units, the wheel steps the way the thumb moves (up = right), and the caller passes the end
-// labels as drawn (Settle Target: 1.50s left, 0.10s right).
+// labels as drawn (Settle Target: 4.00s left, 0.10s right).
 // The phase tag beside a balance slider's label (SLIDER_PHASE): `phase` given, or read from the Hide.
 // None where the label already is the phase (the diff's Exit and Entry).
 const PhaseTag=({phase=null,label=''})=>{
@@ -11961,7 +11968,7 @@ const sanitizeTune=({ch,fe,dr})=>{
                           ?Math.max(bottomGOf(HZ_MIN,0.0127),Math.min(bottomGOf(HZ_MAX,1.22),fe.rideBottomG)):null,
       arbManF:          cl(fe?.arbManF, arbManB.lo, arbManB.hi, arbManB.def),
       arbManR:          cl(fe?.arbManR, arbManB.lo, arbManB.hi, arbManB.def),
-      settleTarget:     cl(fe?.settleTarget,      0.10,  1.50,  DEF_FE.settleTarget),
+      settleTarget:     cl(fe?.settleTarget,      0.10,  4.00,  DEF_FE.settleTarget),
       dampCharMode:     fe?.dampCharMode==='settle'?'settle':'zeta',
       arbBalTargetMode: balTargetModeOf(fe??{}),
       arbBalAbs:        cl(fe?.arbBalAbs, BAL_TARGET_MIN, BAL_TARGET_MAX, DEF_FE.arbBalAbs),
@@ -12686,7 +12693,7 @@ const GLOSSARY=[
     {id:'bump',term:'Bump (Compression)',tier:'beginner',def:"Bump is damping resistance as the suspension compresses — the wheel moving up into a bump or under load transfer. It is usually softer than rebound: soft bump absorbs sharp hits while rebound controls how fast the wheel extends back. Bump Ratio expresses it as a percentage of rebound.\n\n[INT] BUMP MODE INDEPENDENT sets a Bump ζ directly (1–115%, default 39%) for combinations the ratio cannot express, such as soft bump with firm rebound. It is an anchor, not a per-axle value: Damping Balance Mode splits it front/rear the same way it splits rebound, and the readout shows both axles when they differ. Keep it below rebound for normal handling; ⚠ CROSSED means an axle's bump ζ is above that axle's rebound ζ.",see:['rebound','bump-ratio','bump-mode','bump-zeta']},
     {id:'bump-ratio',term:'Bump Ratio',tier:'beginner',def:"Bump Ratio sets bump damping as a percentage of rebound ζ, so the two strokes stay linked as rebound changes. Lower is softer over sharp hits and more compliant on rough roads; higher gives a more consistent feel between the two strokes. 56% is the default; the TYPICAL bracket under the slider shows the build's range, about 30–45% for OFFROAD up to 50–65% for TRACK. The DAMPERS card header shows it.\n\n[INT] The slider runs 1–100%, with a TYPICAL bracket under it for the build picked; the text beside it is the resulting bump ζ, which never exceeds rebound. Switching from INDEPENDENT seeds the ratio from the bump damping in force, clamped to 1–100%, so a crossed tune (bump above rebound) does change.",see:['bump','rebound','bump-mode','character','bump-zeta']},
     {id:'bump-zeta',term:'Bump ζ (Bump Damping Ratio)',tier:'beginner',short:'Bump ζ',def:"Bump ζ is how firmly the dampers resist compression, as a percentage of critical damping for that corner's spring and mass. SUSP.OS models the damping as linear, so one figure covers slow body motion and sharp hits alike. As a rule of thumb: 10–20% is comfort, compression nearly free and the bump stops left to take the big hits; 20–30% the common road compromise between ride and keeping the tyre loaded; 30–40% sport, a firmer platform that still absorbs. Above about 40%, bump starts pushing the body up over a bump instead of using the travel, so the wheel skips off what it should swallow. None of these is a limit: bump sized to catch landings often runs higher.\n\nBump sits below rebound. The default Bump Ratio, 56%, puts rebound ζ at about 1.8× bump ζ (the classic rule is about twice), and the builds' TYPICAL bands, about 30–65%, span about 1.5–3.3×. The body is controlled by both strokes together: every cycle runs through one of each, and what a cycle leaves is their two effects multiplied, not averaged. So 25% bump under 70% rebound is not a bouncy car, and how the damping is split between the strokes matters, not just their total.\n\n[INT] The Bump ζ slider (BUMP MODE INDEPENDENT) shades these bands as COMFORT, ROAD, SPORT and FIRM, and the text beside Bump ζ and Bump Ratio names the band the result lands in. LANDING solves the softest bump ζ that catches its drop, which can be in any band. VISUALS' BUMP ζ track uses the same bands, with each axle's rebound as a ring beside it.",see:['bump','bump-ratio','bump-mode','landing','zeta','cycle-residual']},
-    {id:'settle-time',term:'Settle Time',tier:'beginner',def:"Settle time is the seconds until the suspension is back inside ±10% of the initial bump and stays there — the standard settling-time definition. Short feels planted and controlled; long is more compliant over rough surfaces but can leave the car still moving mid-corner. The DAMPERS card shows it per axle, from rebound ζ and ride frequency.\n\n[INT] Two figures carry the name: the DAMPERS rows and the damper table's Settle row give a quick estimate from rebound ζ and Hz alone, while the DYNAMICS chart and the table's MEAS figure measure the drawn curve, which also sees bump damping, so they can differ. The table grades the slower axle PLANTED (under 0.35 s), RACE (0.60), SPORT (0.90), ROAD (1.30) or SOFT.\n\n[INT] Settle Target, under REBOUND MODE SETTLE TIME, runs 0.10–1.50 s (default 0.80) and back-solves rebound ζ on the reference axle against the quick estimate, so bump damping does not move it. The solve stops at 100% ζ, since past critical damping more damping settles slower. Damping Bias skews the front/rear timing.",see:['zeta','rebound-mode','dynamics-chart','damper-table']},
+    {id:'settle-time',term:'Settle Time',tier:'beginner',def:"Settle time is the seconds until the suspension is back inside ±10% of the initial bump and stays there — the standard settling-time definition. Short feels planted and controlled; long is more compliant over rough surfaces but can leave the car still moving mid-corner. The DAMPERS card shows it per axle, from rebound ζ and ride frequency.\n\n[INT] Two figures carry the name: the DAMPERS rows and the damper table's Settle row give a quick estimate from rebound ζ and Hz alone, while the DYNAMICS chart and the table's MEAS figure measure the drawn curve, which also sees bump damping, so they can differ. The table grades the slower axle PLANTED (under 0.35 s), RACE (0.60), SPORT (0.90), ROAD (1.30) or SOFT.\n\n[INT] Settle Target, under REBOUND MODE SETTLE TIME, runs 0.10–4.00 s (default 0.80) and back-solves rebound ζ on the reference axle against the quick estimate, so bump damping does not move it. The solve stops at 100% ζ, since past critical damping more damping settles slower. Damping Bias skews the front/rear timing.",see:['zeta','rebound-mode','dynamics-chart','damper-table']},
     {id:'character',term:'Damping (Beginner)',tier:'beginner',short:'Damping',def:"Beginner's Damping slider sets rebound damping, as rebound ζ, shown in its box: 25% at SOFT to 95% at FIRM, 60% at the centre, where the app's dampers settle fastest. SOFT is lighter and livelier, quicker to change direction (agile); FIRM settles bumps and weight shifts quicker and is more planted (stable). Bump damping follows rebound, as a set ratio of it. ★ marks the build's factory preset; the TYPICAL bracket is where the build usually sits.\n\n[INT] It is the Rebound ζ slider; Bump Ratio keeps its value. Beginner always runs CHARACTER rebound mode, STANDARD damping balance and zero Damping Bias.",see:['zeta','bump-ratio','rebound','settle-time']},
     {id:'throttle',term:'Throttle (Beginner)',tier:'beginner',short:'Throttle',def:"Beginner's Throttle slider sets how the car behaves on power out of a corner, through the differential's accel lock. Left (GRIP) puts the power down more cleanly; right (LOOSE) lets the car rotate more. Centre is the build's own lock, so the readout says MORE TRACTION, AS BUILT or MORE ROTATION. ★ marks the build's factory preset. On FWD the lock is on the front wheels and works the other way round, so the slider flips it: right is still LOOSE.\n\nOn a RWD DRIFT build the rear is already fully locked, so the right half is shaded and reads MAX LOCK.\n\nThe diff's entry (lift-off) lock has no Beginner control; a note under Throttle shows it when a preset or Intermediate has set one.\n\n[INT] It is the diff's EXIT slider.",see:['accel-lock','decel-lock','build-type']},
     {id:'rebound-mode',term:'Rebound Mode (CHARACTER / SETTLE TIME)',tier:'intermediate',short:'Rebound Mode',def:"REBOUND MODE decides how the anchor rebound ζ is obtained. CHARACTER: you type it on the Rebound ζ slider and nothing is back-solved. SETTLE TIME: you set a target settle time in seconds and the app back-solves the ζ that hits it on the ride-reference axle. Switching carries the value across — the time you were holding becomes the equivalent ζ and vice versa — so the car does not jump; above 100% ζ the round trip lands on the underdamped ζ with the same settle time, since time alone cannot tell the two apart.\n\nIt is independent of Damping Balance Mode, which decides how the anchor becomes a front/rear pair. Under SETTLE TIME only the anchored axle is guaranteed to hit the target: TIME SYNC matches the other axle to the same time at 0 Damping Bias, while STANDARD, HYBRID and EQUAL FORCE split differently, and the damper table shows the other axle's real time.",see:['settle-time','zeta','damping-balance-mode']},
@@ -14869,7 +14876,9 @@ function App(){
       return mode==='landing'?`${down?'lower':'raise'} the LANDING Drop`
         :mode==='independent'?`${down?'lower':'raise'} Bump ζ`:`${down?'lower':'raise'} Bump Ratio`;
     };
-    const clamped=[['reb','rebound'],['bmp','bump']].filter(([k])=>cl[k]);
+    // Under LANDING a bump lifted off the 1-click floor only catches more than the Drop asked (the
+    // Catch row shows how much), so it is not a warning: the solve wanted less than the game can do.
+    const clamped=[['reb','rebound'],['bmp','bump']].filter(([k])=>cl[k]&&!(k==='bmp'&&cl[k]==='floor'&&mode==='landing'));
     const where=d=>d==='ceil'?`down to the ${lim.damping}-click ceiling`:'up off the 1-click floor';
     const levers=[...new Set(clamped.map(([k])=>lever(k,cl[k])))];
     const clampWarn=tune.dampingClamped&&clamped.length?<>
@@ -18309,8 +18318,8 @@ function App(){
               ? <Hide id="dampers.settle"><FeelSlider label="Settle Target" value={fe.settleTarget??0.80}
                   // Drawn mirrored (flip): a shorter settle is more damping, so the firm end is on
                   // the right, as on every stiffness slider. The box keeps the time in seconds.
-                  onChange={pFe('settleTarget')} min={0.10} max={1.50} step={0.01} flip
-                  leftLabel="1.50s" rightLabel="0.10s"
+                  onChange={pFe('settleTarget')} min={0.10} max={4.00} step={0.01} flip
+                  leftLabel="4.00s" rightLabel="0.10s"
                   hint="Target settle time after a bump; the app back-solves the rebound ζ that hits it. Right = shorter, tighter and more controlled. Left = longer, softer and more comfortable. Damping Bias skews the F/R timing."
                   bands={SETTLE_ZONES} typical={typicalBand('settleTarget')}
                   box={{unit:'s'}}
