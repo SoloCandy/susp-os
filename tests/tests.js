@@ -2074,6 +2074,38 @@ console.log('\nmirror vs app (reads index.html)');
       const n = A.catchZetas('front', 1.5, 1.5, chc, 0.20, -25);
       assert('catch: no floor, front solves the target as before', n.zF, A.landingBumpZeta(0.20, 1.5, 0.25).zeta, 1e-12);
     }
+    // A floor of the game's own: catchZetas holds an axle at `floor` (Forza's 1 click, as a ζ) and keeps
+    // the Catch ratio there, as it does at LANDING_ZETA_MIN.
+    {
+      const chc = { rideHeightF: 0.25, rideHeightR: 0.25 }, k = Math.pow(2, 25 / 50);
+      const z = A.catchZetas('front', 1.5, 1.5, chc, 0.20, -25, { zF: 1, zR: 60 });
+      assert('catch game floor: rear sits on its floor', z.zR, 60, 1e-9);
+      assert('catch game floor: Catch keeps the bias ratio',
+        A.landingCatchDrop(z.zR, 1.5, 0.25) / A.landingCatchDrop(z.zF, 1.5, 0.25), k, 1e-6);
+      const n = A.catchZetas('front', 1.5, 1.5, chc, 0.20, 0, { zF: 1, zR: 1 });
+      assert('catch game floor: under the solve it changes nothing', n.zF, A.landingBumpZeta(0.20, 1.5, 0.25).zeta, 1e-12);
+    }
+    // EQUAL CATCH lands level at Forza's 1-click floor. Stiffer springs catch more, so the stiffer rear
+    // wants under 1 click first and then catches more than the drop on it. The front firms to catch
+    // what the rear really catches there, not what it would at 1% (a floor Forza cannot run), and not
+    // a click ratio scaled up with the floor (dampScale's rule elsewhere), which took this car's front
+    // bump to 11.7 clicks and six times the rear's catch. 1838 lb on 79 mm, LANDING 100%.
+    {
+      const chf = { ...A.DEF_CH, weight: 1838, frontBias: 45, wheelbase: 2.285, layout: 'RWD',
+        rideHeightF: 0.07874, rideHeightR: 0.07874 };
+      const fe = { ...A.DEF_FE, gameMode: 'horizon', dampingMode: 'landing', landingPct: 100, bumpBalMode: 'catch' };
+      let prevF = 0, floored = 0;
+      for (const hz of [1.8, 2.0, 2.25, 2.5, 2.75, 3.0]) {
+        const { physics, tune } = A.solveTune(chf, A.resolveFeEffective(chf, { ...fe, rideStiffness: hz }), 'horizon');
+        const cF = A.landingCatchDrop(tune.bumpZetaF, tune.fHz, 0.07874), cR = A.landingCatchDrop(tune.bumpZetaR, tune.rHz, 0.07874);
+        // One 0.1-click step on a ~2-click front is a few % of ζ; the catch moves with it.
+        assert(`catch level @${hz} Hz: both axles catch the same drop`, cR / cF, 1, 0.08);
+        assertEq(`catch level @${hz} Hz: neither axle falls short of the drop`, Math.min(cF, cR) >= physics.landingDrop * 0.95, true);
+        assertEq(`catch level @${hz} Hz: no runaway (front bump under 4 clicks)`, tune.bumpF < 4, true);
+        if (tune.bumpR === 1) { floored++; assertEq(`catch level @${hz} Hz: front never softens once the rear floors`, tune.bumpF >= prevF, true); prevF = tune.bumpF; }
+      }
+      assertEq('catch level: the grid reaches the rear 1-click floor', floored >= 3, true);
+    }
     // CO-SOLVE moves the rear Hz after feelToPhysics; LANDING's anchor must re-solve on it under
     // BUMP BALANCE STANDARD too, not just the Hz-aware modes. It used to keep the stale anchor.
     {

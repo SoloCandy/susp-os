@@ -1709,23 +1709,32 @@ const seedKeep=v=>Math.round(v*1e3)/1e3;
 // height, so both axles absorb the same drop instead of only the ride-reference one. Bump Bias skews
 // the drop each axle is solved for, 2× at ±50 (displayed + = REAR: the rear catches the bigger drop,
 // so it damps firmer). The ride-reference axle keeps the target drop; SHARED splits the skew. Stored
-// bias sign as splitDampZetas. Range is landingBumpZeta's own 10..115.
-// The floor keeps the balance here too, in drops rather than ζ: an axle that floors at 10% catches
-// more than asked, so both drops scale up until the floored axle's catch is its target, and the
-// Catch row keeps the biased ratio (the other axle firms up, and pins at 115% if it can't follow).
-const catchZetas=(rideRef,fHz,rHz,ch,drop,storedBias)=>{
+// bias sign as splitDampZetas. Range is the floor (below) to landingBumpZeta's 115.
+// The floor keeps the balance here too, in drops rather than ζ: an axle that floors catches more than
+// asked, so both drops scale up until the floored axle's catch is its target, and the Catch row keeps
+// the biased ratio (the other axle firms up, and pins at 115% if it can't follow). The floor is the
+// softest bump the game can run (`floor`, per axle, from catchFloorOf), never under LANDING_ZETA_MIN:
+// balancing at a floor the game can't run left the axles' real catches apart (docs/HISTORY.md).
+const catchZetas=(rideRef,fHz,rHz,ch,drop,storedBias,floor)=>{
   const b=Math.max(-50,Math.min(50,storedBias??0)),k=Math.pow(2,-b/50);
   // Only reached with ride heights set: EQUAL CATCH lies dormant without them (ownBumpBalMode).
   const rhF=ch.rideHeightF,rhR=ch.rideHeightR;
+  const flF=Math.max(LANDING_ZETA_MIN,floor?.zF??0),flR=Math.max(LANDING_ZETA_MIN,floor?.zR??0);
   let[dF,dR]=rideRef==='rear'?[drop/k,drop]:rideRef==='shared'?[drop/Math.sqrt(k),drop*Math.sqrt(k)]:[drop,drop*k];
-  const solve=()=>({zF:landingBumpZeta(dF,fHz,rhF).zeta,zR:landingBumpZeta(dR,rHz,rhR).zeta});
+  const solve=()=>({zF:Math.max(flF,landingBumpZeta(dF,fHz,rhF).zeta),zR:Math.max(flR,landingBumpZeta(dR,rHz,rhR).zeta)});
   const z=solve();
-  const over=(zz,d,hz,rh)=>zz<=LANDING_ZETA_MIN&&d>0?landingCatchDrop(LANDING_ZETA_MIN,hz,rh)/d:1;
-  const s=Math.max(over(z.zF,dF,fHz,rhF),over(z.zR,dR,rHz,rhR));
+  const over=(zz,fl,d,hz,rh)=>zz<=fl&&d>0?landingCatchDrop(fl,hz,rh)/d:1;
+  const s=Math.max(over(z.zF,flF,dF,fHz,rhF),over(z.zR,flR,dR,rHz,rhR));
   if(s<=1)return z;
   dF*=s;dR*=s;
   return solve();
 };
+// The softest bump each axle can run, as a ζ, for catchZetas to balance at. Forza: 1 click, which is
+// a ζ that rises with the axle's Hz and falls with its corner mass (about 8% on a 1838 lb car at
+// 3 Hz rear), far above LANDING_ZETA_MIN. Physical modes: null, LANDING_ZETA_MIN, which is about one
+// of BeamNG's 100 N·s/m steps on most cars.
+const catchFloorOf=(gameMode,fHz,rHz,masses)=>isPhysical(gameMode)?null
+  :{zF:impliedZeta(1,fHz,masses.front,DAMPING_CALIBRATION),zR:impliedZeta(1,rHz,masses.rear,DAMPING_CALIBRATION)};
 
 // The DAMPERS table's per-axle readings, from the tune's final ζ (re-derived from the snapped game
 // values) on its final Hz. One source, so any readout that says what Damping Balance Mode or BUMP
@@ -2589,7 +2598,7 @@ const feelToPhysics=(ch,fe)=>{
   const bumpSplit=!bumpBalMode&&dampingMode==='ratio'&&dampBalMode!=='standard'
     ? floorDampPair({zF:zetaF*bumpRatioVal/100,zR:zetaR*bumpRatioVal/100})
     : bumpBalMode==='catch'
-    ? catchZetas(uiRideRef,frontHz,rearHz,ch,landingDrop,fe.bumpDampingBias??0)
+    ? catchZetas(uiRideRef,frontHz,rearHz,ch,landingDrop,fe.bumpDampingBias??0,catchFloorOf(fe.gameMode??DEF_FE.gameMode,frontHz,rearHz,dampMasses))
     : splitDampZetas(bumpBalMode??dampBalMode,uiRideRef,dampMasses.front,frontHz,dampMasses.rear,rearHz,bumpZeta,
         bumpBalMode?(fe.bumpDampingBias??0):(fe.dampingBias??0));
   bumpZetaF=bumpSplit.zF;bumpZetaR=bumpSplit.zR;
@@ -2941,7 +2950,7 @@ const computeTune=(ch,phys,gameMode)=>{
     const bumpSplit=bumpLinked
       ? floorDampPair({zF:zetaF*bumpRatioVal/100,zR:zetaR*bumpRatioVal/100})
       : bumpMode==='catch'
-      ? catchZetas(phys.rideRef,fHz,effectiveRHz,ch,phys.landingDrop,phys.bumpDampingBias??0)
+      ? catchZetas(phys.rideRef,fHz,effectiveRHz,ch,phys.landingDrop,phys.bumpDampingBias??0,catchFloorOf(gameMode,fHz,effectiveRHz,m))
       : splitDampZetas(bumpMode,phys.rideRef,m.front,fHz,m.rear,effectiveRHz,bumpZ,ownBump?(phys.bumpDampingBias??0):(phys.dampingBias??0));
     bumpZetaF=Math.max(DAMP_ZETA_FLOOR,Math.min(200,bumpSplit.zF));
     bumpZetaR=Math.max(DAMP_ZETA_FLOOR,Math.min(200,bumpSplit.zR));
@@ -2984,7 +2993,12 @@ const computeTune=(ch,phys,gameMode)=>{
     return 1;
   };
   const rebScale=dampScale(rawRebF,rawRebR);
-  const bmpScale=dampScale(rawBmpF,rawBmpR);
+  // EQUAL CATCH never scales its bump pair up off the 1-click floor. catchZetas already balanced the
+  // catches at that floor (catchFloorOf), so a floored axle sits on 1 click to float precision, and the
+  // pair's click ratio is not its balance: scaling to keep it grew without bound as the stiffer axle's
+  // need fell, and took a front bump from 1.7 to 11.7 clicks for 0.5 Hz more spring. Each axle is
+  // held to 1 click on its own instead. The ceiling still scales both.
+  const bmpScale=bumpMode==='catch'&&Math.max(rawBmpF,rawBmpR)<=lim.damping?1:dampScale(rawBmpF,rawBmpR);
   // Forza needs 0.1-click quantisation and a 1..lim floor/ceiling; a real N·s/m coefficient
   // wants neither, so physical modes pass the scaled value straight through.
   // Physical modes have no 1..lim range to fit, but they do have a 100 N/m/s slider step —
