@@ -673,7 +673,8 @@ like BOTTOM G's, and shares its assumptions:
   non-reference axle's settle time under SETTLE TIME.
 - **The game's click range can undo the solve.** When `dampScale` scales dampers down to
   fit `lim.damping`, the final bump is softer than solved. The Catch row reads the final ζ,
-  so it shows the shortfall.
+  so it shows the shortfall. EQUAL CATCH caps each axle at the ceiling on its own instead, so only
+  the capped axle is short and the car no longer lands level.
 
 ## Limitation — entering LANDING firms a bump that catches less than 10% of ride height
 
@@ -712,7 +713,7 @@ Two relatives of this have no chassis to convert on at all, so the old % is kept
 One drop value cannot keep both axles' bump when the travel model changes, because each axle's
 travel changes by its own ratio (its own Hz and ride height). The conversion (`legacyLandingPct`)
 keeps the RIDE REF. axle's bump; the other axle re-solves to catch the converted drop, which is what
-EQUAL CATCH asks. Where the other axle catches the drop at the 1% floor, `catchZetas` scales both
+EQUAL CATCH asks. Where the other axle catches the drop at its floor (1 click in Forza, one 100 N·s/m step in BeamNG), `catchZetas` scales both
 drops until the floored axle's catch is its target, so the RIDE REF. axle moves too: on the test
 grid, a FRONT reference at 10% of ride height. `tests-share.js` lists them.
 

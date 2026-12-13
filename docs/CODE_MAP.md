@@ -185,7 +185,8 @@ dispatcher; `splitDampZetas` wraps it with STANDARD's percentage swing and the c
 and is called once per stroke: the rebound anchor, then the bump anchor unless RATIO
 bump on SAME just scales the rebound pair. `ownBumpBalMode` resolves BUMP BALANCE,
 null for SAME and for EQUAL CATCH outside LANDING; `catchZetas` is EQUAL CATCH's per-axle
-landing solve, used in place of `splitDampZetas` for bump, with the floor kept in drops), `damperMetrics`
+landing solve, used in place of `splitDampZetas` for bump, with the floor kept in drops at the game's own
+softest bump, `catchFloorOf`), `damperMetrics`
 (the DAMPERS table's per-axle readings off a tune's final ζ and Hz: rebound/bump ζ, settle, force share,
 bump settle and bump force, roll ζ, catch — one source, so any other readout of what a balance mode
 equalises quotes the table's figures) with `damperTargets` (which of those keys Damping Balance Mode and

@@ -11,6 +11,34 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Fixed — EQUAL CATCH lands level at the game's own damper floor (December 2026)
+
+Under BUMP MODE → LANDING with BUMP BALANCE → EQUAL CATCH, stiffer springs need less bump to catch the
+drop, so the stiffer axle eventually wants less than the game can print. Three things then went wrong.
+
+- `dampScale` lifted the whole bump pair off Forza's 1-click floor by one factor to keep its click
+  ratio, the rule the other modes keep their split by. EQUAL CATCH has no split: its ratio grows without
+  bound as the stiffer axle's need falls. On an 1838 lb car on 79 mm at LANDING 100%, raising BOTTOM
+  G's past 2.25 g took the front bump from 1.7 to 2.1, 6.4 and 11.7 clicks (ζ 146%), catching up to six
+  times the rear.
+- `catchZetas` kept the two catches equal ("the floor keeps the balance in drops") at 1% ζ, a floor
+  neither game prints. Forza's floored axle really sat on 1 click, about 8–11% ζ there, so the catches
+  came apart anyway (rear 126 mm, front 103 at 3.0 g) while the rule still firmed the front. BeamNG's
+  sat on one 100 N·s/m step, 1.7% on a 1400 lb car, which caught 73 mm to the front's 70.
+- At Forza's click ceiling `dampScale` scaled both bumps down by one factor, so both fell short of a drop
+  one of them could catch (4500 lb, 80 mm, 600%: 376 and 388 mm of 480), and the clamp warning said the
+  pair kept its front/rear ratio, which is not EQUAL CATCH's balance.
+
+`catchZetas` now balances at the softest bump the game can print (`catchFloorOf`: 1 click in Forza, one
+`PHYS_SNAP.damp` step in BeamNG, each as a ζ on that axle's Hz and corner mass), and EQUAL CATCH's bump
+pair is never scaled: each axle is held to the click range on its own. Both axles catch the same drop
+within a click's or a step's rounding, and the car lands level. Past the floor the other axle firms a
+little as the springs stiffen (that car's front: 1.7 → 2.6 clicks from 2.25 to 3.6 g): it is matching
+an axle that cannot go softer. At the ceiling only the capped axle is short; the LANDING warning names
+it and the ceiling. Moves EQUAL CATCH builds whose bump reached a floor or the ceiling, in both games;
+no golden row moved. `tests.js` pins it ("catch level", "catch game floor", "catch floor of",
+"catch beamng floor", "catch ceiling").
+
 ## Changed — a second AUTO alignment, TERRAIN (December 2026)
 
 A soft, heavy OFFROAD truck rolls 9–18° at 1 g, so AUTO's camber, aimed flat mid-corner, ran to

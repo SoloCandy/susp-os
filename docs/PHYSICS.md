@@ -501,6 +501,15 @@ clamping single-value helper — a `solveDamp` that did its own clamp existed
 once but had no callers left and was removed. `tests.js` still mirrors that
 older shape; see the note above its copy there.
 
+One exception: under BUMP BALANCE → EQUAL CATCH the bump pair is never scaled. Its balance is
+in catches, not in the pair's click ratio, so each axle is held to `1..lim.damping` on its own.
+At the floor `catchZetas` has already balanced the two catches (`catchFloorOf`, under
+[BUMP BALANCE](#bump-balance-a-mode-of-bumps-own)), and scaling up to keep the ratio would firm
+the other axle without bound as the stiffer axle's need falls. At the ceiling, scaling down would
+leave both axles short of a drop one of them can catch; capped on its own, only the capped axle
+is short, `dampClamp.bmp` reads `'ceil'`, and the LANDING warning names that axle and the ceiling
+rather than the clamp warning's "keeping its front/rear ratio".
+
 ### `impliedZeta` — back-calculating ζ from the final click value
 
 ```js
@@ -817,7 +826,8 @@ table rather than forced.
 
 **Why 1%, not the 10% it was.** The 10% floor did nothing a game needed. In Horizon and
 Motorsport `computeTune`'s `dampScale` already lifts a pair whose softer axle is under 1 click,
-both axles by one factor, so the split survives at the game's real minimum; BeamNG's N·s/m
+both axles by one factor, so the split survives at the game's real minimum (EQUAL CATCH's bump
+excepted: `catchZetas` balances it at the game's own floor itself); BeamNG's N·s/m
 dampers have no minimum to fit. So a car that can run softer damping gets the ζ asked for, and
 one that can't is held by its game, not by the model. The floor is 1% rather than 0 because a zero
 pair would leave `dampScale` no ratio to keep, and 1% sits under every game's resolution (a
@@ -840,9 +850,15 @@ at all. `catchZetas` runs `landingBumpZeta` once per axle, on that axle's own Hz
 height, for the target drop: the per-axle version of what LANDING does for the ride-reference
 axle alone. Bump Bias multiplies the drop on the non-reference axle by `2^(displayed/50)`
 (SHARED: by its square root each way), so a positive bias asks the rear to catch more. The
-floor keeps that balance in drops: an axle whose solve floors at `LANDING_ZETA_MIN` catches more than asked,
+floor keeps that balance in drops: an axle whose solve floors catches more than asked,
 so both drops scale up until that axle's catch at the floor is its target and the other re-solves.
-The Catch row then keeps Bump Bias's ratio. The
+The Catch row then keeps Bump Bias's ratio, and the car lands level. The floor is the softest bump
+the game can print (`catchFloorOf`), as a ζ on that axle's Hz and corner mass, never under
+`LANDING_ZETA_MIN`: 1 click in Forza, one `PHYS_SNAP.damp` step (100 N·s/m) in BeamNG. Both sit
+well above 1% on a stiff or light axle, which is where an axle floors, so a 1% floor would balance
+catches the printed tune doesn't have. Past the floor, stiffer springs firm the other axle a little:
+it is matching an axle that can't go softer. At the click ceiling the balance gives way instead
+(each axle is capped on its own, above). The
 mode needs LANDING's drop height, so `ownBumpBalMode` resolves a stored `catch` to null
 (SAME) under any other BUMP MODE.
 
@@ -1981,7 +1997,8 @@ solve reports instead of pretending:
   small hit, so more than needed has a cost.
 - When even **1%** (`LANDING_ZETA_MIN`, the damper floor) catches the drop, it pins there (the
   readout says FLOOR); see [The 1% floor keeps the split](#the-1-floor-keeps-the-split). In Forza the 1-click
-  minimum then sets the real bump, and the DAMPERS clamp warning says so.
+  minimum then sets the real bump, and the DAMPERS clamp warning says so. Under EQUAL CATCH the
+  game's floor is the solve's own floor instead (`catchFloorOf`), so the other axle matches it.
 - When even **115%** bottoms it pins there and returns `reachable:false`.
   The readout says `⚠ MAX …%`, the biggest % that can be caught
   (`0.88²·B/(2·0.33²)`, so about 710% at 3 g bottom-out, past the 600% the
