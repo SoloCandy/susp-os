@@ -542,7 +542,7 @@ In BeamNG (`bng`):
 
 TRY IT task (ticks when the check passes):
 
-> Load the ★ FACTORY preset.
+> Load a FACTORY preset (★ is your build's).
 
 #### 6. Getting Around
 

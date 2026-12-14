@@ -12362,7 +12362,7 @@ const TUTORIALS={
      glossary:['weight','front-weight-bias']},
     {title:'Load a Preset',
      focus:['garage'],spot:['garage.factory'],sidebar:'close',quick:true,
-     task:{text:'Load the ★ FACTORY preset.',check:(fe,snap)=>fe!==snap},
+     task:{text:'Load a FACTORY preset (★ is your build\'s).',check:(fe,snap)=>fe!==snap},
      body:'Now a starting tune: under FACTORY in the garage, load the preset marked ★, the one for the build you picked. The results panel then holds a full tune worked out for your car; your layout and weight stay as entered. Loading another build\'s preset switches the build to it.',
      glossary:['factory-presets']},
     {title:'Getting Around',
@@ -12394,7 +12394,7 @@ const TUTORIALS={
     {title:'Handling Balance Bar',
      focus:['balance-bar'],spot:['bar.head','bar.main','bar.response'],sidebar:'close',
      body:'This bar shows your handling tendency: + toward oversteer, − toward understeer. The grey tick is the car on its own; springs and bars carry it to the white NET tick, the headline. Tap it for the breakdown, including brakes and diff; its ? GUIDE explains each part. RESPONSE, under it, rates how quickly the car reacts to steering, PLANTED to REACTIVE, whichever end lets go.',
-     glossary:['balance-bar','understeer','oversteer','response']},
+     glossary:['balance-bar','response']},
     {title:'Reading the Results',
      focus:['output'],spot:['out.card.arb','out.card.springs','out.card.dampers','out.card.align','out.card.brakes','out.card.diff','out.card.suspF','out.card.suspR','out.card.alignF','out.card.alignR','out.card.diffF','out.card.diffR','out.card.center'],sidebar:'close',quick:true,
      body:'The results panel holds the values to type into the game\'s tuning menu. The suspension cards follow your stiffness, balance and damping settings; ALIGNMENT, BRAKES and DIFFERENTIAL your layout and build type. Small figures beside a value, such as Hz and ζ (the damping ratio), show what it works out to. Amber means near the game\'s limit: soften your inputs slightly.',
@@ -13484,7 +13484,7 @@ const TutorialPanel=({mode,step,quick=false,onQuick,onNext,onPrev,onClose,onDone
             {GAME_MODE_DEC.map(m=><button key={m} className={`tbtn${game===m?' on':''}`} style={{fontSize:10,flex:1,minWidth:0,padding:'5px 2px',letterSpacing:0.5}}
               aria-pressed={game===m} onClick={()=>setGame(m)}>{GAME_MODE_LABEL[m]}</button>)}
           </div>}
-          {t.units&&units&&<div style={{marginTop:10}}><UnitsPicker units={units} setUnits={setUnits} physical={game==='beamng'}/></div>}
+          {t.units&&units&&<div style={{marginTop:10}}><UnitsPicker units={units} setUnits={setUnits} physical={isPhysical(game)}/></div>}
           {task&&<div data-tut-task={taskDone?'done':'pending'}
                style={{marginTop:10,padding:'6px 8px',border:'1px solid '+(taskDone?'#166534':'#312e81'),
                  borderRadius:2,display:'flex',gap:8,alignItems:'flex-start',
