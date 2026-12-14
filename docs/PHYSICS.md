@@ -1338,7 +1338,10 @@ WEIGHT, CHASSIS, NEUTRAL CANCEL and EQUAL ROLL, under every Stiffness Mode but M
 1. **Centre.** The bias-0 split (`arbSplitOf` on the mode's own spec), at the budget in use. Its
    roll-stiffness balance is `t0 = (rsSpR + B·rF0)/(rsSp + B)`. Under AUTO the centre is taken at
    AUTO's own budget, CANCEL's growth included, and held there (`t0` on the spec, `arbBiasAutoOf`):
-   the growth below must not move what the step is measured from.
+   the growth below must not move what the step is measured from. The centre is what that split
+   prints, the click re-solve included (`arbPinOf`, `arbBiasCentreT`): where the split is past a
+   bar's stop and the re-solve can't hold it (CANCEL at a high Rear Multiplier), the print is the
+   centre, not the split.
 2. **Split.** `arbSplitOf` kind `'bias'` solves the split whose roll-stiffness balance is
    `t0 + bias·gain + arbBiasCorr`, as MECH solves for its target (`K = t/(1−t)`), clamped to 0–1.
 3. **Budget.** AUTO grows it with `autoReachBudget` when the step needs more bar, as for MECH (capped at
@@ -1348,7 +1351,9 @@ WEIGHT, CHASSIS, NEUTRAL CANCEL and EQUAL ROLL, under every Stiffness Mode but M
    Balance Target uses: 8 runs, 0.0005) until the displayed balance lands on `tune.arbBiasWant`, the
    centre's display plus `bias·gain`. BeamNG's display is the roll-stiffness balance plus fixed
    offsets, so its one pass lands and no secant runs.
-5. **Flag.** `tune.arbBiasClamped` when the unrounded bars' display misses `arbBiasWant` by more than
+5. **Ride Balance MECH.** The rear springs solve the Balance Target, so `solveTune`'s Balance Target
+   pass clears `arbBiasWant` and the flag: the bias moves the split, the springs carry it back.
+6. **Flag.** `tune.arbBiasClamped` when the unrounded bars' display misses `arbBiasWant` by more than
    0.001 (half a step): a bar at its stop or a budget that can't reach. The ARB card warns.
 
 The click floor and ceiling keep their re-solve (one bar pinned, the other holding the balance).

@@ -233,5 +233,53 @@ t('presets hold their tune: bars within a click, Mech Balance to 0.01, rebound e
   ok(!bad.length, bad.join('; '));
 });
 
+console.log('\nARB Bias from a centre already on a bar stop (final review, Important 1)');
+
+// NEUTRAL CANCEL + AUTO at a high Rear Multiplier: the cancelling split is past the front bar's
+// ceiling, so the bias-0 print pins it and the rear on its floor. The step is measured from that
+// print: toward OVERSTEER (+) neither stop blocks, so the balance must move, by the step or as far as
+// the bars go, and a warning never asks for less than the centre already gives.
+t('pinned centre: + steps from the printed bias-0 balance, never backwards', () => {
+  const bad = [];
+  for (const gm of ['horizon', 'motorsport']) for (const mult of [1.5, 1.6, 1.7, 1.8]) {
+    const fe = { arbMode: 'auto', arbBalMode: 'neutral', arbNeutralEqual: false, rearHzMode: 'multiplier', rearHzMult: mult };
+    const m0 = arbSolve({}, { ...fe, arbBias: 0 }, gm).mechBalance;
+    for (const b of [2, 6, 10, 20]) {
+      const tb = arbSolve({}, { ...fe, arbBias: b }, gm), d = tb.mechBalance - m0;
+      if (tb.arbBiasWant != null && tb.arbBiasWant < m0 - 1e-9) bad.push(`${gm} ×${mult} b=${b}: want ${tb.arbBiasWant.toFixed(4)} below centre ${m0.toFixed(4)}`);
+      if (!(Math.abs(d - b * GAIN) <= 0.006 || (tb.arbBiasClamped && d > 0)))
+        bad.push(`${gm} ×${mult} b=${b}: Δ ${d.toFixed(4)}, clamped ${tb.arbBiasClamped}, bars ${tb.arbF}/${tb.arbR}`);
+    }
+  }
+  ok(!bad.length, `${bad.length}: ${bad.slice(0, 6).join('; ')}`);
+});
+
+console.log('\nARB Bias under Ride Balance MECH (final review, Important 2)');
+
+// The rear springs solve the Balance Target, so the balance is the target's whatever the bars do: ARB
+// Bias still moves the bar split, but there is no step to promise, and no warning that it fell short.
+t('Ride Balance MECH: ARB Bias asks no step and never warns, in every game', () => {
+  const bad = [];
+  for (const gm of ['horizon', 'motorsport', 'beamng']) for (const [mk, mo] of Object.entries(MODES)) for (const b of [-10, 10, 20]) {
+    const tb = arbSolve({}, { ...mo, arbMode: 'auto', rearHzMode: 'mech', arbBalTargetMode: 'abs', arbBalAbs: 0.52, arbBias: b }, gm);
+    if (tb.arbBiasClamped || tb.arbBiasWant != null) bad.push(`${gm} ${mk} b=${b}: want ${tb.arbBiasWant}, clamped ${tb.arbBiasClamped}`);
+  }
+  ok(!bad.length, `${bad.length}: ${bad.slice(0, 6).join('; ')}`);
+});
+
+console.log('\nDamping Bias crit flag only when the bias is held (final review, Important 3)');
+
+// SYNC, RIDE REF REAR, ×1.6: at bias 0 the front is held at 100% by the Hz mismatch. A FRONT-softening
+// bias (stored −) brings it off 100%, so nothing is held and the warning ("move it back toward centre")
+// would send the front back to the stop. Flag only an axle the bias itself pushes into 100%.
+t('crit not flagged when the bias moves an axle off critical damping', () => {
+  const bad = [];
+  for (const [zeta, mult] of [[70, 1.6], [80, 1.4]]) for (const b of [-5, -25, -50]) {
+    const tn = solve({ gameMode: 'horizon', dampBalMode: 'sync', rideRef: 'rear', reboundZeta: zeta, rearHzMode: 'multiplier', rearHzMult: mult, dampingBias: b });
+    if (tn.tune.dampClamp?.reb === 'crit') bad.push(`ζ${zeta} ×${mult} stored ${b}: crit flagged`);
+  }
+  ok(!bad.length, bad.join('; '));
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -54,7 +54,8 @@ every mode moves the front/rear ζ ratio by 2^(displayed/50) from its own centre
 - **TIME SYNC and HYBRID were silent at critical damping.** `rateToZeta` holds an axle at 100%, so
   past it the bias moved nothing and nothing said so. `dampBiasShort` now compares the ratio the
   split gave with the one the bias asked for, against the same mode's bias-0 ratio; `dampClamp`
-  reads `'crit'` and DAMPERS warns. An axle already at 100% at bias 0 is the springs' doing, not the
+  reads `'crit'` and DAMPERS warns, only when the bias pushes the held axle firmer. An axle at 100%
+  from the Hz mismatch alone (at bias 0, or with a bias easing it off) is the springs' doing, not the
   bias's, and is not flagged.
 - Two tests pinned the linear numbers: `tests-suggest.js` (EQUAL FORCE's match on the 60%-front car
   is stored −19 now, not −30) and `tests-dna.js` (its rebound ζ dropped to 55 so STANDARD at −40

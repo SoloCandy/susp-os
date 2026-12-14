@@ -552,12 +552,13 @@ const arbBiasTargetOf=(B,s)=>{
   const t=Math.max(0.001,Math.min(0.999,t0+s.d));
   return t/(1-t);
 };
-// AUTO under ARB Bias: the 'bias' spec s with its centre fixed at AUTO's own budget B (t0), and the
+// AUTO under ARB Bias: the 'bias' spec s with its centre fixed at AUTO's own budget B (t0; computeTune
+// passes its own, the bias-0 print, which mechSpringSplit's first guess leaves to this), and the
 // budget grown, as MECH's is, until the step is in reach (autoReachBudget, capped at the springs' own
 // roll stiffness). One copy, for computeTune and mechSpringSplit's first guess.
 const arbBiasAutoOf=(B,s)=>{
   const rsSp=s.rsSpF+s.rsSpR,rF0=arbSplitOf(B,s.base).rF;
-  const sp={...s,t0:rsSp+B>0?(s.rsSpR+B*rF0)/(rsSp+B):s.rsSpR/rsSp};
+  const sp=s.t0!=null?s:{...s,t0:rsSp+B>0?(s.rsSpR+B*rF0)/(rsSp+B):s.rsSpR/rsSp};
   return{B:autoReachBudget(arbBiasTargetOf(B,sp),s.rsSpF,s.rsSpR,B),split:sp};
 };
 // The Mech Balance a pair of axle roll stiffnesses shows: Forza's tyre-series display, or the
@@ -1561,13 +1562,16 @@ const splitDampZetas=(mode,rideRef,mF,fHz,mR,rHz,anchor,storedBias)=>{
 };
 // True when the Damping/Bump Bias asked for a front/rear ratio the split could not give, which only
 // SYNC and HYBRID can do: rateToZeta holds an axle at critical damping (100%), so past it the bias
-// stops moving that axle without a word. Measured against the same mode's bias-0 ratio, so an axle
-// already held at 100% at bias 0 (a Hz mismatch, not the bias) is not flagged. 0.01 in log2 is 0.7%.
+// stops moving that axle without a word. Flagged only when the bias itself is held: at this bias an
+// axle sits on 100% and the bias pushes that axle firmer (stored + = FRONT), and the ratio misses
+// the same mode's bias-0 ratio × 2^(−bias/50) by more than 0.01 in log2 (0.7%). An axle at 100% from
+// a Hz mismatch alone, at bias 0 or with a bias easing it off the stop, is not the bias's doing.
 const dampBiasShort=(mode,rideRef,mF,fHz,mR,rHz,anchor,storedBias)=>{
   const b=Math.max(-50,Math.min(50,storedBias??0));
   if(!b||(mode!=='sync'&&mode!=='hybrid'))return false;
-  const r=x=>{const z=splitDampZetas(mode,rideRef,mF,fHz,mR,rHz,anchor,x);return z.zR/z.zF;};
-  return Math.abs(Math.log2(r(b)/r(0))+b/50)>0.01;
+  const zOf=x=>splitDampZetas(mode,rideRef,mF,fHz,mR,rHz,anchor,x),z=zOf(b),z0=zOf(0);
+  const held=b>0?z.zF>=100-1e-6:z.zR>=100-1e-6;
+  return held&&Math.abs(Math.log2((z.zR/z.zF)/(z0.zR/z0.zF))+b/50)>0.01;
 };
 // BUMP BALANCE: 'same' (default) splits bump with the rebound mode and Damping Bias, as before
 // it existed; any of the four modes gives bump its own mode and its own Bump Bias. Resolves to
@@ -3210,8 +3214,50 @@ const computeTune=(ch,phys,gameMode)=>{
   }
   // ARB Bias on AUTO grows the budget as MECH's target does, when the step needs more bar than
   // AUTO's natural roll gives; ROLL/SHARE/BASIC keep the user's budget and 1-WHEEL its cap's.
-  // ARB Bias on AUTO: the centre stays where AUTO's own budget puts it, and the budget grows for the step.
+  // A bar pinned at the 1-click floor or the lim.arb ceiling on its own shifts the roll balance the
+  // split (B, rF) was solved for: the re-solve below, as a function so ARB Bias can find the balance
+  // its bias-0 centre really prints (arbBiasCentreT). null when nothing is out of range, or outside
+  // Forza; else the clicks {arbF, arbR} and the pinned pair in roll stiffness {preF, preR}.
+  // keepFirst: MECH/CO-SOLVE (see below). cF0/cR0: the unpinned clicks, kept when B leaves no room.
+  const arbPinOf=(Bb,rFb,keepFirst,cF0,cR0)=>{
+    if(physUnits||!(Bb>0))return null;
+    const scF=arbClickRsOf(ch,'F'),scR=arbClickRsOf(ch,'R');
+    const wantF=Bb*(1-rFb),wantR=Bb*rFb;
+    const uF=wantF/scF,uR=wantR/scR;
+    const out=u=>u>lim.arb?u/lim.arb:u<1?1/Math.max(u,1e-9):1;
+    if(!(out(uF)>1||out(uR)>1))return null;
+    const B=(rsSpR+wantR)/(rsSp+wantF+wantR);
+    const pin=u=>Math.max(1,Math.min(lim.arb,u));
+    const toClk=rs=>Math.round(Math.max(1,Math.min(lim.arb,rs))*10)/10;
+    // [F, R] in raw clicks: pin one bar, re-solve the other (unchanged when B leaves no room).
+    const viaF=()=>{const F=pin(uF)*scF;return[F/scF,B<1?((B*(rsSp+F)-rsSpR)/(1-B))/scR:cR0];};
+    const viaR=()=>{const R=pin(uR)*scR;return[B>0?((rsSpR+R)/B-rsSp-R)/scF:cF0,R/scR];};
+    const fits=p=>p.every(u=>u>=1-1e-9&&u<=lim.arb+1e-9);
+    // The furthest-out bar is the one to pin, except where its partner's re-solve leaves the
+    // range and pinning the partner instead would hold the balance. A bias pushing the split
+    // against the springs' own proportion does that at a small budget: the bar the split
+    // starves is not the one the balance needs on the floor. Not MECH/CO-SOLVE: their split
+    // leans as far toward the Balance Target as the budget allows, so B is a compromise short
+    // of it, and a first choice that cannot hold B lands past it, toward the target — closer
+    // than holding B would.
+    const first=out(uF)>=out(uR)?viaF():viaR(),second=out(uF)>=out(uR)?viaR():viaF();
+    const p=fits(first)||!fits(second)||keepFirst?first:second;
+    return{arbF:toClk(p[0]),arbR:toClk(p[1]),preF:pin(p[0])*scF,preR:pin(p[1])*scR};
+  };
+  // ARB Bias's centre: the roll-stiffness balance its bias-0 split really prints at the budget in use
+  // (before AUTO grows it for the step), the click re-solve included. Where that split is past a
+  // bar's stop and the re-solve can't hold it (CANCEL at a high Rear Multiplier: front on its
+  // ceiling, rear on its floor), the print sits away from the split, and a step measured from the
+  // split would ask for less than bias 0 already gives. 1-WHEEL works its centre out per budget.
   const arbBiasCentreB=rsAbBudget;
+  const arbBiasCentreT=arbBiasOn?(()=>{
+    const B0=arbBiasCentreB,rF0=arbSplitOf(B0,arbSplitBase).rF;
+    const pp=arbPinOf(B0,rF0,false,0,0);
+    const f=pp?pp.preF:B0*(1-rF0),r=pp?pp.preR:B0*rF0;
+    return{f,r,t:rsSp+f+r>0?(rsSpR+r)/(rsSp+f+r):rsSpR/rsSp};
+  })():null;
+  if(arbBiasOn&&arbMode!=='wheel')arbSplit={...arbSplit,t0:arbBiasCentreT.t};
+  // ARB Bias on AUTO: the centre stays where AUTO's own budget puts it, and the budget grows for the step.
   if(arbBiasOn&&arbMode==='auto'){const a=arbBiasAutoOf(rsAbBudget,arbSplit);rsAbBudget=a.B;arbSplit=a.split;}
   // The split itself, at the budget as it now stands: one copy (arbSplitOf), which the 1-WHEEL cap
   // above also asked at every budget it tried.
@@ -3251,32 +3297,8 @@ const computeTune=(ch,phys,gameMode)=>{
     // would not do it, since the springs' share doesn't scale with the bars. Total bar
     // stiffness moves instead, and ROLL/SHARE report that through their own flags. Forza only:
     // physical modes have no ceiling, and the zero floor only binds on a negative budget.
-    if(!physUnits&&rsAbBudget>0){
-      const scF=arbClickRsOf(ch,'F'),scR=arbClickRsOf(ch,'R');
-      const wantF=rsAbBudget*(1-rF),wantR=rsAbBudget*rF;
-      const uF=wantF/scF,uR=wantR/scR;
-      const out=u=>u>lim.arb?u/lim.arb:u<1?1/Math.max(u,1e-9):1;
-      if(out(uF)>1||out(uR)>1){
-        const B=(rsSpR+wantR)/(rsSp+wantF+wantR);
-        const pin=u=>Math.max(1,Math.min(lim.arb,u));
-        const toClk=rs=>Math.round(Math.max(1,Math.min(lim.arb,rs))*10)/10;
-        // [F, R] in raw clicks: pin one bar, re-solve the other (unchanged when B leaves no room).
-        const viaF=()=>{const F=pin(uF)*scF;return[F/scF,B<1?((B*(rsSp+F)-rsSpR)/(1-B))/scR:arbR];};
-        const viaR=()=>{const R=pin(uR)*scR;return[B>0?((rsSpR+R)/B-rsSp-R)/scF:arbF,R/scR];};
-        const fits=p=>p.every(u=>u>=1-1e-9&&u<=lim.arb+1e-9);
-        // The furthest-out bar is the one to pin, except where its partner's re-solve leaves the
-        // range and pinning the partner instead would hold the balance. A bias pushing the split
-        // against the springs' own proportion does that at a small budget: the bar the split
-        // starves is not the one the balance needs on the floor. Not MECH/CO-SOLVE: their split
-        // leans as far toward the Balance Target as the budget allows, so B is a compromise short
-        // of it, and a first choice that cannot hold B lands past it, toward the target — closer
-        // than holding B would.
-        const first=out(uF)>=out(uR)?viaF():viaR(),second=out(uF)>=out(uR)?viaR():viaF();
-        const p=fits(first)||!fits(second)||_rsBalK!==null?first:second;
-        arbF=toClk(p[0]);arbR=toClk(p[1]);
-        arbPreF=pin(p[0])*scF;arbPreR=pin(p[1])*scR;
-      }
-    }
+    const pp=arbPinOf(rsAbBudget,rF,_rsBalK!==null,arbF,arbR);
+    if(pp){arbF=pp.arbF;arbR=pp.arbR;arbPreF=pp.preF;arbPreR=pp.preR;}
   }
   // Physical modes snap the SOLVED budget to BeamNG's Anti-Roll Spring Rate grid, so rsAbF/rsAbR
   // below carry the snapped stiffness into mechBalance/bTot/arbShare. The grid is on BeamNG's
@@ -3366,14 +3388,14 @@ const computeTune=(ch,phys,gameMode)=>{
   // which the solvers above don't model — solveTune closes that gap for the target-seeking modes.
   // Physical modes stay suspension-only. Both add the tyre-width and MEASURE NAT BAL corrections.
   const mechBalance=mechDisplayOf(ch,rsKf,rsKr,physUnits);
-  // ARB Bias: the balance it asks for, its centre (the bias-0 split at arbBiasCentreB, the budget before
-  // AUTO grew it for the step, unrounded) moved
+  // ARB Bias: the balance it asks for, its centre (arbBiasCentreT, the bias-0 print at the budget
+  // before AUTO grew it for the step, unrounded) moved
   // by bias × ARB_BIAS_GAIN, and whether the bars could give it. Judged on the pair before rounding
   // (arbPreF/arbPreR), within 0.001, so only a real limit flags: the budget, a bar's floor or
   // ceiling, or the split running out at 0 or 1. Null/false at bias 0.
   const arbBiasWant=arbBiasOn?(()=>{
-    const B0=arbBiasCentreB,rF0=arbSplitOf(B0,arbSplitBase).rF;
-    return mechDisplayOf(ch,rsSpF+B0*(1-rF0),rsSpR+B0*rF0,physUnits)+arbBias*ARB_BIAS_GAIN;
+    const c=arbBiasCentreT;
+    return mechDisplayOf(ch,rsSpF+c.f,rsSpR+c.r,physUnits)+arbBias*ARB_BIAS_GAIN;
   })():null;
   const arbBiasClamped=arbBiasWant!=null
     &&Math.abs(mechDisplayOf(ch,rsSpF+Math.max(0,arbPreF),rsSpR+Math.max(0,arbPreR),physUnits)-arbBiasWant)>0.001;
@@ -3473,7 +3495,9 @@ const solveTune=(ch,fe,gameMode,build,ph)=>{
     const{best,bestErr}=secant(first,clampBalTarget(fe.arbBalTarget),tgt=>runFe({...fe,arbBalTarget:tgt}),
       r=>r.tune.mechBalance-wantOf(r.tune),clampBalTarget);
     const clamped=(fe.arbMode??'auto')!=='man'&&(fe.arbBalMode==='mech'||fe.arbBalMode==='coSolve')&&bestErr>0.01;
-    return{physics:best.physics,tune:{...best.tune,mechBalClamped:clamped},target:wantOf(best.tune)};
+    // A Balance Target owns the balance here (Ride Balance MECH under an ARB Bias mode): the bias still
+    // moves the bar split, but the springs carry the balance back, so there is no step to judge.
+    return{physics:best.physics,tune:{...best.tune,mechBalClamped:clamped,arbBiasWant:null,arbBiasClamped:false},target:wantOf(best.tune)};
   }
   // ARB Bias: correct the bars' roll-stiffness step (arbBiasCorr) until the displayed balance makes
   // the step from its centre (tune.arbBiasWant). arbBiasClamped comes from the run kept, which judges
