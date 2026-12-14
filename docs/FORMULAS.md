@@ -49,6 +49,11 @@ const bDampBias = -(tune.zetaF - tune.zetaR) * 16 / effectiveAvgZeta;
 // more front rebound → understeer (−)
 ```
 
+- Damping Bias moves the ratio `zR/zF` by `2^(−dampingBias/50)` from the Damping Balance Mode's
+  own centre, in every mode (stored sign, + = FRONT). STANDARD's centre is 1 (equal ζ): FRONT
+  reference `zR = anchor / 2^(b/50)`, REAR `zF = anchor × 2^(b/50)`, SHARED `√` of it each way
+  (`splitDampZetas`). Until 2026-12 STANDARD was linear (`× (1 ± b/100)`).
+
 - `zetaF > zetaR` (front damped harder than rear) → **negative** → understeer.
 - `zetaR > zetaF` (rear damped harder than front) → **positive** → oversteer.
 - This is the formula that governs the Damping Bias slider: right

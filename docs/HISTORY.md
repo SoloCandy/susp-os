@@ -11,6 +11,56 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — ARB Bias is a Mech Balance step, the same in every mode, and CANCEL no longer jumps off 0 (December 2026)
+
+ARB Bias moved the bar split 0.4 points a step. What that did to the balance depended on the mode and
+the bar budget: from ±0.03 to ±0.20 at the ends, ~30% weaker per step near the centre, and next to
+nothing on a car whose AUTO bars were small. Under NEUTRAL CANCEL with AUTO stiffness it also broke:
+CANCEL grew the budget only at bias 0, so one step either way dropped it back. With the Rear
+Multiplier at 1.6, the centre read 0.480 and one step toward UNDERSTEER read 0.594, with no flag. Now
+each step moves the Mech Balance 0.002 from the mode's own centre (`ARB_BIAS_GAIN`), ±0.10 at the
+ends, in every mode and game.
+
+- **The bars are solved for the step** (`arbSplitOf` kind `'bias'`). AUTO grows its budget when a step
+  needs it, with the centre held at AUTO's own budget, and CANCEL keeps its growth at any bias. In
+  Forza, `solveTune` corrects the step (`arbBiasCorr`, MECH's secant) so the *displayed* balance,
+  which counts the tyres, moves the full step.
+- **A step the bars can't make now says so**: `tune.arbBiasClamped`, 'ARB Bias step not reached' on
+  the ARB card. The CANCEL chip no longer has to cover it.
+- **Old tunes are reinterpreted.** Stored `arbBias` (codec id 8) keeps its number and takes the new
+  reading, with no migration; most move further than they did.
+- **The factory presets were refit** to print the same Mech Balance: STREET −10 → −1, RALLY −15 → −6.5,
+  DRIFT +20 → +5, OFFROAD −20 → −18. The TYPICAL bands were converted on each build's preset.
+- **The AUTO offset line** read 'held by Balance Target' for any growth, CANCEL's included. It now
+  names the cause: 'raised for Balance Target', 'raised for NEUTRAL CANCEL' or 'raised for ARB Bias'.
+- **Mode suggestions** (SAME ↔ OPPOSITE, CANCEL) match on the Mech Balance now, not the split.
+- The "Into 1-WHEEL % under NEUTRAL CANCEL with ARB Bias off centre" known issue is gone with the jump.
+- **Brake Bias says when it is held.** A shift past 40–68% stopped on the stop silently; the readout now
+  adds `· HELD` (`brakeBiasHeld`), as the diff's held locks do.
+
+## Changed — Damping Bias moves STANDARD by a ratio, and says when SYNC/HYBRID stop it (December 2026)
+
+STANDARD was the one Damping Balance Mode whose bias was linear: the non-reference axle swung
+`× (1 ± bias/100)`, ×0.5–1.5 on the FRONT reference, while TIME SYNC, HYBRID and EQUAL FORCE moved
+their split by 2^(bias/50), ×0.5–2. The same slider position meant a different change depending
+on the mode, and on STANDARD each step was a smaller share the softer the other axle got. Now
+every mode moves the front/rear ζ ratio by 2^(displayed/50) from its own centre (`splitDampZetas`).
+
+- **Old tunes are reinterpreted.** Stored `dampingBias` (codec id 33) and `bumpDampingBias` (87) keep
+  their numbers and take the new reading; there is no migration. A tune at stored 18 on STANDARD
+  had the rear at ×0.82 and now has it at ×0.78.
+- **The factory presets were refitted** so they print what they did: stored `-50·log2(1 − old/100)`.
+  DRIFT went from 18 to 14.32, and its rear rebound is still 82% of the front's.
+- **TIME SYNC and HYBRID were silent at critical damping.** `rateToZeta` holds an axle at 100%, so
+  past it the bias moved nothing and nothing said so. `dampBiasShort` now compares the ratio the
+  split gave with the one the bias asked for, against the same mode's bias-0 ratio; `dampClamp`
+  reads `'crit'` and DAMPERS warns, only when the bias pushes the held axle firmer. An axle at 100%
+  from the Hz mismatch alone (at bias 0, or with a bias easing it off) is the springs' doing, not the
+  bias's, and is not flagged.
+- Two tests pinned the linear numbers: `tests-suggest.js` (EQUAL FORCE's match on the 60%-front car
+  is stored −19 now, not −30) and `tests-dna.js` (its rebound ζ dropped to 55 so STANDARD at −40
+  stays under SYNC's 100%).
+
 ## Changed — the beginner guide's first run: game and car before the preset, a drive step, no warnings on ★ STREET (December 2026)
 
 A first-run walkthrough with storage cleared turned up six problems, all in the first minutes:

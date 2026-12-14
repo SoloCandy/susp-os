@@ -498,15 +498,27 @@ const autoReachBudget=(K,rsSpF,rsSpR,budget)=>{
 // cap is judged on the split the bars will really get. s comes from computeTune's arbSplit:
 //   mech    MECH and CO-SOLVE: the split whose total roll stiffness lands on the target ratio
 //           K = Kr/Kf, clamped to [0,1]. mech:true tells computeTune the split followed the target.
-//   equal   NEUTRAL EQUAL ROLL: the springs' own proportion (rsAbF/rsSpF = rsAbR/rsSpR), ARB Bias on top.
+//   equal   NEUTRAL EQUAL ROLL: the springs' own proportion (rsAbF/rsSpF = rsAbR/rsSpR).
 //   cancel  NEUTRAL CANCEL: the split whose bars cancel the springs' term in the balance bar
-//           (bAb = −bSp), which both share a denominator, so it is one linear equation; ARB Bias then
-//           moves off it. cancelOutOfReach: with Bias centred, the budget can't reach that split.
+//           (bAb = −bSp), which both share a denominator, so it is one linear equation.
+//           cancelOutOfReach: the budget can't reach that split.
 //   fixed   WEIGHT, CHASSIS: rFixed whatever the budget.
+//   bias    ARB Bias on WEIGHT, CHASSIS or NEUTRAL: `base` is that mode's own spec at bias 0, and the
+//           split is MECH's at the roll-stiffness balance base gives at this budget, moved by d
+//           (arbBiasTargetOf). So the bias steps the balance the same way in every mode, from the
+//           mode's own centre, at any budget; with no budget it is base's answer. t0, when set, fixes
+//           that centre's roll-stiffness balance: AUTO's is the bias-0 split at AUTO's own budget, and
+//           the budget AUTO then grows for the step must not move it. 1-WHEEL leaves it unset, its
+//           centre worked out at each budget the cap tries.
 // No budget (B ≤ 0) splits at rFixed in every mode, as the inline version did.
 const arbSplitOf=(B,s)=>{
   const{kind,rsSpF,rsSpR,rFixed}=s;
   const none={rF:rFixed,cancelOutOfReach:false,mech:false};
+  if(kind==='bias'){
+    if(!(B>0))return{...arbSplitOf(B,s.base),cancelOutOfReach:false,mech:false};
+    const K=arbBiasTargetOf(B,s);
+    return{rF:Math.max(0,Math.min(1,(K*(rsSpF+B)-rsSpR)/(B*(1+K)))),cancelOutOfReach:false,mech:false};
+  }
   if(kind==='mech'){
     if(!(B>0))return none;
     return{rF:Math.max(0,Math.min(1,(s.K*(rsSpF+B)-rsSpR)/(B*(1+s.K)))),cancelOutOfReach:false,mech:true};
@@ -514,19 +526,48 @@ const arbSplitOf=(B,s)=>{
   if(kind==='equal'){
     const rsSp=rsSpF+rsSpR;
     if(!(B>0&&rsSp>0))return none;
-    return{rF:Math.max(0,Math.min(1,rsSpR/rsSp+s.bias*0.01)),cancelOutOfReach:false,mech:false};
+    return{rF:rsSpR/rsSp,cancelOutOfReach:false,mech:false};
   }
   if(kind==='cancel'){
     if(!(B>0))return none;
     const rsSp=rsSpF+rsSpR;
     const rsAbF_target=s.nf0*(rsSp+B)-rsSpF;
     const rF0u=1-(rsAbF_target/B);
-    // Only a failure with ARB Bias centred: off centre the user has steered away from exact cancel.
-    const cancelOutOfReach=s.bias===0&&(rF0u<-1e-9||rF0u>1+1e-9);
-    const rF0=Math.max(0,Math.min(1,rF0u));
-    return{rF:Math.max(0,Math.min(1,rF0+s.bias*0.01)),cancelOutOfReach,mech:false}; // ARB Bias shifts away from the solved centre — full range at the extremes
+    const cancelOutOfReach=rF0u<-1e-9||rF0u>1+1e-9;
+    return{rF:Math.max(0,Math.min(1,rF0u)),cancelOutOfReach,mech:false};
   }
   return none;
+};
+// ARB Bias: Mech Balance per step of the slider, ±0.10 at ±50, in the DISPLAYED balance (tune.mechBalance).
+// computeTune shifts the roll-stiffness balance by bias × gain; in the Forza modes the tyre in series
+// compresses that on screen, and solveTune's arbBiasCorr secant makes up the difference. It replaced
+// 0.4 points of bar split per step, which moved the balance anything from ±0.03 to ±0.2 depending on
+// the mode and the budget (docs/HISTORY.md).
+const ARB_BIAS_GAIN=0.002;
+// The 'bias' kind's target, as MECH's K = Kr/Kf: the roll-stiffness balance the bias-0 split (s.base)
+// gives at budget B, moved by s.d, kept inside (0,1).
+const arbBiasTargetOf=(B,s)=>{
+  const{rsSpF,rsSpR}=s,rsSp=rsSpF+rsSpR;
+  const t0=s.t0??(()=>{const rF0=arbSplitOf(B,s.base).rF;return(rsSpR+B*rF0)/(rsSp+B);})();
+  const t=Math.max(0.001,Math.min(0.999,t0+s.d));
+  return t/(1-t);
+};
+// AUTO under ARB Bias: the 'bias' spec s with its centre fixed at AUTO's own budget B (t0; computeTune
+// passes its own, the bias-0 print, which mechSpringSplit's first guess leaves to this), and the
+// budget grown, as MECH's is, until the step is in reach (autoReachBudget, capped at the springs' own
+// roll stiffness). One copy, for computeTune and mechSpringSplit's first guess.
+const arbBiasAutoOf=(B,s)=>{
+  const rsSp=s.rsSpF+s.rsSpR,rF0=arbSplitOf(B,s.base).rF;
+  const sp=s.t0!=null?s:{...s,t0:rsSp+B>0?(s.rsSpR+B*rF0)/(rsSp+B):s.rsSpR/rsSp};
+  return{B:autoReachBudget(arbBiasTargetOf(B,sp),s.rsSpF,s.rsSpR,B),split:sp};
+};
+// The Mech Balance a pair of axle roll stiffnesses shows: Forza's tyre-series display, or the
+// suspension's own split in a physical mode, each with the tyre-width and MEASURE NAT BAL offsets.
+// computeTune's mechBalance, and the ARB Bias centre it measures steps from.
+const mechDisplayOf=(ch,rsKf,rsKr,physUnits)=>{
+  const rsBalance=rsKf+rsKr>0?rsKr/(rsKf+rsKr):1-ch.frontBias/100;
+  return Math.max(0,Math.min(1,physUnits?rsBalance+tireCorrOf(ch)+natOffsetOf(ch)
+    :displayRsBalance(ch,rsKf,rsKr)+tireCorrOf(ch)+displayNatOffsetOf(ch)));
 };
 // ARB Stiffness 1-WHEEL %: the bar budget priced in single-wheel bump rather than roll. One wheel
 // moving z twists an axle's bar through half the roll differential, adding rsAb/t² to that wheel's
@@ -534,8 +575,9 @@ const arbSplitOf=(B,s)=>{
 // one-wheel hit sees Hz·√(1+r). The budget is a CAP: the largest B whose split under the active
 // Balance Mode (arbSplitOf) keeps rsAbF ≤ 2r·rsSpF and rsAbR ≤ 2r·rsSpR, so the Balance Mode still
 // decides the split and the cap only decides how much there is to split. "Largest" is the first
-// crossing (every budget below it obeys the cap too): under NEUTRAL CANCEL with ARB Bias one bar can
-// shrink as B grows, so the budgets that obey the cap need not be one interval. A scan over
+// crossing (every budget below it obeys the cap too): where the split moves with the budget (ARB Bias
+// on WEIGHT or CHASSIS, whose centre does) one bar could shrink as B grows, so the budgets that obey
+// the cap need not be one interval. A scan over
 // [0, 2r·rsSp] (the bars' sum can't pass the caps' sum) finds the first failing step, and a bisection
 // closes it. bind names the axle(s) on their cap: 'F', 'R', 'both' (EQUAL ROLL with Bias centred,
 // whose split is the springs' own), or null with no budget. docs/PHYSICS.md "ARB 1-WHEEL: one-wheel coupling".
@@ -1207,6 +1249,11 @@ const resolveFeEffective=(ch,fe,build,ph)=>{
 const neutralCancelOf=fe=>(fe.arbMode??'auto')!=='man'&&fe.arbBalMode==='neutral'&&!fe.arbNeutralEqual;
 const hasBalTargetSolve=fe=>((fe.arbMode??'auto')!=='man'&&(fe.arbBalMode==='mech'||fe.arbBalMode==='coSolve'))
   ||(fe.rearHzMode??'flatRide')==='mech';
+// ARB Bias's own pass in solveTune: the bars step the roll-stiffness balance, and in Forza the tyre in
+// series shrinks that step on screen, so solveTune corrects it (fe.arbBiasCorr) until the displayed
+// Mech Balance lands on tune.arbBiasWant. The modes the slider shows under, off centre, bars not typed.
+const hasArbBiasSolve=fe=>(fe.arbMode??'auto')!=='man'&&['weight','chassis','neutral'].includes(fe.arbBalMode??'weight')
+  &&(fe.arbBias??0)!==0;
 // rideStiffness now stores Hz directly (HZ_MIN–HZ_MAX).
 // Old saves/shares stored integers 0–100 — detect and auto-migrate.
 // Single source of truth for the spring-frequency operating band. Change here to
@@ -1497,17 +1544,34 @@ const floorDampPair=({zF,zR})=>{
   return{zF:c(zF),zR:c(zR)};
 };
 // One anchor ζ → a clamped front/rear pair under any of the four Damping Balance Modes, with the
-// bias in its STORED sign (fe.dampingBias / fe.bumpDampingBias: + = FRONT). STANDARD holds the
-// Ride Reference axle at the anchor and swings the other by percentage (SHARED: half each way);
-// the other three go through balModeZetas with biasMult = 2^(displayed/50). feelToPhysics and
+// bias in its STORED sign (fe.dampingBias / fe.bumpDampingBias: + = FRONT). Every mode moves the
+// front/rear ratio by the same rule: the other axle × 2^(displayed/50), so ±50 doubles or halves it
+// and each step is the same proportion. STANDARD holds the Ride Reference axle at the anchor and
+// scales the other (SHARED: √ each way); the other three go through balModeZetas with that
+// biasMult. STANDARD once swung the other axle linearly by percentage, ×0.5–1.5 (see
+// docs/HISTORY.md). feelToPhysics and
 // computeTune both split rebound and bump through this, so the two strokes can run different
 // modes (BUMP BALANCE) without either copy of the solve drifting from the other.
 const splitDampZetas=(mode,rideRef,mF,fHz,mR,rHz,anchor,storedBias)=>{
   const b=Math.max(-50,Math.min(50,storedBias??0));
   if(mode!=='standard')return floorDampPair(balModeZetas(mode,rideRef,mF,fHz,mR,rHz,anchor,Math.pow(2,-b/50)));
-  if(rideRef==='rear')  return floorDampPair({zF:anchor*(1+b/100),zR:anchor});
-  if(rideRef==='shared')return floorDampPair({zF:anchor*(1+b/200),zR:anchor*(1-b/200)});
-  return floorDampPair({zF:anchor,zR:anchor*(1-b/100)});
+  const m=Math.pow(2,b/50);
+  if(rideRef==='rear')  return floorDampPair({zF:anchor*m,zR:anchor});
+  if(rideRef==='shared')return floorDampPair({zF:anchor*Math.sqrt(m),zR:anchor/Math.sqrt(m)});
+  return floorDampPair({zF:anchor,zR:anchor/m});
+};
+// True when the Damping/Bump Bias asked for a front/rear ratio the split could not give, which only
+// SYNC and HYBRID can do: rateToZeta holds an axle at critical damping (100%), so past it the bias
+// stops moving that axle without a word. Flagged only when the bias itself is held: at this bias an
+// axle sits on 100% and the bias pushes that axle firmer (stored + = FRONT), and the ratio misses
+// the same mode's bias-0 ratio × 2^(−bias/50) by more than 0.01 in log2 (0.7%). An axle at 100% from
+// a Hz mismatch alone, at bias 0 or with a bias easing it off the stop, is not the bias's doing.
+const dampBiasShort=(mode,rideRef,mF,fHz,mR,rHz,anchor,storedBias)=>{
+  const b=Math.max(-50,Math.min(50,storedBias??0));
+  if(!b||(mode!=='sync'&&mode!=='hybrid'))return false;
+  const zOf=x=>splitDampZetas(mode,rideRef,mF,fHz,mR,rHz,anchor,x),z=zOf(b),z0=zOf(0);
+  const held=b>0?z.zF>=100-1e-6:z.zR>=100-1e-6;
+  return held&&Math.abs(Math.log2((z.zR/z.zF)/(z0.zR/z0.zF))+b/50)>0.01;
 };
 // BUMP BALANCE: 'same' (default) splits bump with the rebound mode and Damping Bias, as before
 // it existed; any of the four modes gives bump its own mode and its own Bump Bias. Resolves to
@@ -2265,15 +2329,15 @@ const mechSpringSplit=(ch,fe,arbBalModeEarly,hzPairFor)=>{
   // needs no spring correction. See resolveCoSolveSpringShare for the full rationale.
   const natOffset=natOffsetOf(ch);
   const rsBalTgt=Math.max(0.05,Math.min(0.95,arbBalTgt-tireCorrOf(ch)-natOffset));
-  // barRear and p are read exactly as computeTune splits and sizes the bars: arbBalance (weight %,
-  // or natRsOf under CHASSIS, mirrored by OPPOSITE and moved by ARB Bias) and each Stiffness Mode's
-  // budget. This used to assume the geometric natural split, no CHASSIS dilution and no ROLL/BASIC
+  // barRear and p are read exactly as computeTune splits and sizes the bars at ARB Bias 0: arbBalance
+  // (weight %, or natRsOf under CHASSIS, mirrored by OPPOSITE) and each Stiffness Mode's budget. ARB
+  // Bias is a step on the combined balance (biasStep below), not a change to barRear. This used to assume the geometric natural split, no CHASSIS dilution and no ROLL/BASIC
   // budget, which left this first pass up to 0.2 off for solveTune's secant to close where it could.
   const dilutes=arbBalModeEarly==='weight'||arbBalModeEarly==='manual'||arbBalModeEarly==='chassis';
-  const opp=!!fe.arbSplitOpposite,bias=(fe.arbBias??0)*0.4;
+  const opp=!!fe.arbSplitOpposite;
   const natPct=natRsOf(ch)*100;
   const barRear=Math.max(20,Math.min(80,(arbBalModeEarly==='chassis'?(opp?100-natPct:natPct)
-    :(opp?ch.frontBias:100-ch.frontBias))+bias))/100;
+    :(opp?ch.frontBias:100-ch.frontBias))))/100;
   // The rear/front Hz ratio that puts the springs alone at a rear fraction eff.
   const ratioOf=eff=>Math.sqrt(eff/(1-eff)*V/W);
   const arbMode=fe.arbMode??'auto',rm=rollMomentOf(ch);
@@ -2297,10 +2361,19 @@ const mechSpringSplit=(ch,fe,arbBalModeEarly,hzPairFor)=>{
   // extended to ROLL) diverges once the bars carry most of the roll stiffness — ROLL ° on soft
   // springs — and sends the rear Hz back down as the target rises. Through hzPairFor, so the caller's band clamp flattens the curve exactly
   // where its own clamp will bite, and an unreachable target ends on the bracket.
+  // ARB Bias steps that combined balance (computeTune's 'bias' split, with AUTO's centre and grown
+  // budget from the same arbBiasAutoOf), so with a bias the bars are solved as computeTune solves them.
+  const biasStep=(fe.arbBias??0)*ARB_BIAS_GAIN+(fe.arbBiasCorr??0);
   const balOf=mult=>{
     const hz=hzPairFor(mult),p=Math.min(0.99,shareOf(hz));
     const rsF=axleRollStiffness(hz[0],m_m.front,ch.trackF),rsR=axleRollStiffness(hz[1],m_m.rear,ch.trackR);
-    return(1-p)*rsR/(rsF+rsR)+p*barRear;
+    if(!biasStep)return(1-p)*rsR/(rsF+rsR)+p*barRear;
+    const rsSp=rsF+rsR;
+    let sp={kind:'bias',base:{kind:'fixed',rFixed:barRear,rsSpF:rsF,rsSpR:rsR},d:biasStep,rsSpF:rsF,rsSpR:rsR,rFixed:barRear};
+    let B=p/(1-p)*rsSp;
+    if(arbMode==='auto'){const a=arbBiasAutoOf(B,sp);B=a.B;sp=a.split;}
+    const rF=arbSplitOf(B,sp).rF;
+    return(rsR+B*rF)/(rsSp+B);
   };
   let lo=Math.log(ratioOf(0.05)),hi=Math.log(ratioOf(0.95));
   for(let i=0;i<40;i++){const mid=(lo+hi)/2;if(balOf(Math.exp(mid))<rsBalTgt)lo=mid;else hi=mid;}
@@ -2531,7 +2604,7 @@ const feelToPhysics=(ch,fe)=>{
   const dampingMode=(m=>m==='landing'&&!hasRh?'independent':m)(fe.dampingMode??'ratio');
   // Damping Balance Mode — four peer modes stored directly in dampBalMode: 'standard',
   // 'sync' (TIME SYNC), 'hybrid' (mean of TIME SYNC and EQUAL FORCE), 'neutral' (EQUAL FORCE). STANDARD biases
-  // the anchor ζ directly by percentage (Hz-agnostic). SYNC (formerly the "Settle Sync" toggle)
+  // the anchor ζ by 2^(bias/50) (Hz-agnostic). SYNC (formerly the "Settle Sync" toggle)
   // solves so both axles finish settling at the same time (Hz-aware, ignores corner mass).
   // NEUTRAL solves so both axles push the same actual damping FORCE (Hz- and mass-aware) —
   // see forceZetas. One Damping Bias slider drives the F/R split in all three; only the
@@ -2608,7 +2681,8 @@ const feelToPhysics=(ch,fe)=>{
   // front-heavy ARB split, reinforcing its natural tendency. OPPOSITE mirrors around 50%
   // instead, so the bars counteract the weight distribution rather than follow it.
   const arbSplitOpposite=!!fe.arbSplitOpposite;
-  const arbBalance=Math.max(20,Math.min(80,(arbSplitOpposite?ch.frontBias:(100-ch.frontBias))+fe.arbBias*0.4));
+  // ARB Bias is not in it: computeTune steps the balance from this split (ARB_BIAS_GAIN).
+  const arbBalance=Math.max(20,Math.min(80,arbSplitOpposite?ch.frontBias:(100-ch.frontBias)));
   const arbMode=fe.arbMode??'auto';
   // arbTargetRoll is only consumed by the roll-mode solver in computeTune.
   // The else branch is never used — pass a harmless 0 so the field is defined.
@@ -2625,7 +2699,7 @@ const feelToPhysics=(ch,fe)=>{
   // set rearHzClamped spuriously. mechBalClamped covers coSolve limits instead.
   if(arbBalModeEarly==='coSolve') rearHzClamped=false;
   return{frontHz,rearHz,rearHzClamped,rearHzMode,rideRef:uiRideRef,reboundZeta,baseZeta,bumpZeta,zetaF,zetaR,bumpZetaF,bumpZetaR,dampingMode,
-    landingPct,landingDrop,dampBalMode,dampCharMode,dampingBias:fe.dampingBias??0,bumpBalMode,bumpDampingBias:fe.bumpDampingBias??0,bumpRatioVal,arbBalance,arbBias:fe.arbBias??0,arbTargetRoll,arbMode,arbShareMan,arbBasicMan,arbWheelMan,arbAutoOffset:clampAutoOffset(fe.arbAutoOffset),arbBalTarget,arbBalMode,arbSplitOpposite,arbNeutralEqual:!!fe.arbNeutralEqual,springShare,springShareAuto:fe.springShareAuto!==false,arbManF:fe.arbManF,arbManR:fe.arbManR};
+    landingPct,landingDrop,dampBalMode,dampCharMode,dampingBias:fe.dampingBias??0,bumpBalMode,bumpDampingBias:fe.bumpDampingBias??0,bumpRatioVal,arbBalance,arbBias:fe.arbBias??0,arbBiasCorr:fe.arbBiasCorr??0,arbTargetRoll,arbMode,arbShareMan,arbBasicMan,arbWheelMan,arbAutoOffset:clampAutoOffset(fe.arbAutoOffset),arbBalTarget,arbBalMode,arbSplitOpposite,arbNeutralEqual:!!fe.arbNeutralEqual,springShare,springShareAuto:fe.springShareAuto!==false,arbManF:fe.arbManF,arbManR:fe.arbManR};
 };
 
 // RIDE REF. switch: the fe that puts the slider on axle `to` without moving the car. Hands the
@@ -2934,6 +3008,10 @@ const computeTune=(ch,phys,gameMode)=>{
   // every other BUMP BALANCE caught it. See docs/HISTORY.md.
   const ownBump=phys.bumpBalMode??null,bumpMode=ownBump??phys.dampBalMode;
   const bumpLinked=!ownBump&&phys.dampingMode==='ratio';
+  // Did the bias ask for more than SYNC/HYBRID could give (dampBiasShort)? Same inputs as the splits
+  // below; EQUAL CATCH's bump works in catches, not a ζ ratio, so it never asks.
+  const rebShort=dampBiasShort(phys.dampBalMode,phys.rideRef,m.front,fHz,m.rear,effectiveRHz,phys.baseZeta,phys.dampingBias??0);
+  let bmpShort=false;
   if(phys.dampBalMode!=='standard'){
     const{zF,zR}=splitDampZetas(phys.dampBalMode,phys.rideRef,m.front,fHz,m.rear,effectiveRHz,phys.baseZeta,phys.dampingBias??0);
     zetaF=zF;zetaR=zR;
@@ -2954,6 +3032,8 @@ const computeTune=(ch,phys,gameMode)=>{
       : bumpMode==='catch'
       ? catchZetas(phys.rideRef,fHz,effectiveRHz,ch,phys.landingDrop,phys.bumpDampingBias??0,catchFloorOf(gameMode,fHz,effectiveRHz,m))
       : splitDampZetas(bumpMode,phys.rideRef,m.front,fHz,m.rear,effectiveRHz,bumpZ,ownBump?(phys.bumpDampingBias??0):(phys.dampingBias??0));
+    bmpShort=!bumpLinked&&bumpMode!=='catch'
+      &&dampBiasShort(bumpMode,phys.rideRef,m.front,fHz,m.rear,effectiveRHz,bumpZ,ownBump?(phys.bumpDampingBias??0):(phys.dampingBias??0));
     bumpZetaF=Math.max(DAMP_ZETA_FLOOR,Math.min(200,bumpSplit.zF));
     bumpZetaR=Math.max(DAMP_ZETA_FLOOR,Math.min(200,bumpSplit.zR));
   }
@@ -3018,11 +3098,13 @@ const computeTune=(ch,phys,gameMode)=>{
   const rebR=clampDamp(rawRebR,rebScale);
   const bumpF=clampDamp(rawBmpF,bmpScale);
   const bumpR=clampDamp(rawBmpR,bmpScale);
-  const dampingClamped=rebScale!==1||bmpScale!==1||bmpCeil;
   // Which bound each stroke was scaled to fit, so the output warning can say which way to move:
   // 'ceil' = scaled down to lim.damping, 'floor' = scaled up off the 1-click floor, null = untouched.
+  // 'crit' = in range, but SYNC/HYBRID held an axle at critical damping short of what the bias asked
+  // (dampBiasShort); a click-range side outranks it, being the one the game itself enforces.
   const clampSide=s=>s<1?'ceil':s>1?'floor':null;
-  const dampClamp={reb:clampSide(rebScale),bmp:bmpCeil?'ceil':clampSide(bmpScale)};
+  const dampClamp={reb:clampSide(rebScale)??(rebShort?'crit':null),bmp:(bmpCeil?'ceil':clampSide(bmpScale))??(bmpShort?'crit':null)};
+  const dampingClamped=rebScale!==1||bmpScale!==1||bmpCeil||dampClamp.reb==='crit'||dampClamp.bmp==='crit';
   // Back-calculate ζ from the final, clamped/rounded click values rather than trust the
   // pre-clamp target — same treatment computeTune already gives ARB (rsAbF/rsAbR are
   // recomputed from the clamped click values, not the pre-clamp roll-stiffness target, "so the
@@ -3051,8 +3133,9 @@ const computeTune=(ch,phys,gameMode)=>{
   // bars' job), mirrored by OPPOSITE, and does not depend on the budget. It is the PRO-only mode that
   // honours a MEASURE NAT BAL reading; WEIGHT stays on raw frontBias so BEG/INT output is unaffected
   // (docs/HISTORY.md). WEIGHT, and every mode with no budget to split, splits at arbBalance.
-  const arbSplit=(()=>{
-    const base={rsSpF,rsSpR,bias:arbBias,nf0:ch.frontBias/100,rFixed:arbBalance/100};
+  // This is each mode's split at ARB Bias 0, its centre; the bias wraps it below.
+  const arbSplitBase=(()=>{
+    const base={rsSpF,rsSpR,nf0:ch.frontBias/100,rFixed:arbBalance/100};
     if(arbBalMode==='mech'||arbBalMode==='coSolve'){
       const _mechTgt=Math.max(0.001,Math.min(0.999,arbBalTarget-tireCorr-natOffset));
       return{...base,kind:'mech',K:_mechTgt/(1-_mechTgt)};
@@ -3060,10 +3143,17 @@ const computeTune=(ch,phys,gameMode)=>{
     if(arbBalMode==='neutral')return{...base,kind:arbNeutralEqual?'equal':'cancel'};
     if(arbBalMode==='chassis'){
       const natPct=natRsOf(ch)*100;
-      return{...base,kind:'fixed',rFixed:Math.max(0,Math.min(1,Math.max(20,Math.min(80,(arbSplitOpposite?(100-natPct):natPct)+arbBias*0.4))/100))};
+      return{...base,kind:'fixed',rFixed:Math.max(0,Math.min(1,Math.max(20,Math.min(80,arbSplitOpposite?(100-natPct):natPct))/100))};
     }
     return{...base,kind:'fixed'};
   })();
+  // ARB Bias steps the balance by ARB_BIAS_GAIN per step from that centre, in roll-stiffness space
+  // ('bias' in arbSplitOf), plus solveTune's arbBiasCorr, which makes the Forza display (tyre in series)
+  // land on the step. Only the modes the slider shows under: MECH and CO-SOLVE have a target instead.
+  const arbBiasOn=arbBias!==0&&arbMode!=='man'&&['weight','manual','chassis','neutral'].includes(arbBalMode);
+  let arbSplit=arbBiasOn
+    ?{kind:'bias',base:arbSplitBase,d:arbBias*ARB_BIAS_GAIN+(phys.arbBiasCorr??0),rsSpF,rsSpR,rFixed:arbSplitBase.rFixed,nf0:arbSplitBase.nf0}
+    :arbSplitBase;
   // 1-WHEEL %: the largest budget the split above keeps under the one-wheel cap (arbCapBudget). r = 0
   // gives 0, which takes the vanishing-budget path below exactly as SHARE 0% does.
   const wheelCap=arbMode==='wheel'?arbCapBudget(arbWheelMan/100,arbSplit):null;
@@ -3099,13 +3189,12 @@ const computeTune=(ch,phys,gameMode)=>{
     // the rest with a budget that could not carry it, and resolveCoSolveSpringShare's Auto Spring
     // Share simulates this same grown budget.
     rsAbBudget=autoReachBudget(arbSplit.K,rsSpF,rsSpR,rsAbBudget);
-  } else if(arbBalMode==='neutral'&&!arbNeutralEqual&&arbMode==='auto'&&arbBias===0){
-    // NEUTRAL CANCEL only expands the budget when ARB Bias is centred (0) — that's the only case where
-    // "achieve exact cancellation" is actually the goal. The moment ARB Bias is nonzero,
-    // the user has already chosen to move the split away from that exact-cancel point, so
-    // inflating the budget to reach it first (only to immediately shift off it) just leaves
-    // both ends oversized — the classic "ARB Bias pushed to OVERSTEER (once labelled REAR HEAVY) + high Rear Multiplier
-    // makes both F and R read MAX" bug. Skip the expansion whenever bias is doing the steering.
+  } else if(arbBalMode==='neutral'&&!arbNeutralEqual&&arbMode==='auto'){
+    // NEUTRAL CANCEL grows the budget for its centre, the cancelling split, whatever ARB Bias is, so the
+    // bias steps from the same budget it does at 0. It once grew only at bias 0, which put a cliff
+    // either side of 0: one step off it dropped the budget and moved the balance up to 0.16 toward
+    // oversteer whichever way the slider went (docs/HISTORY.md). The bias's own growth below
+    // (autoReachBudget, capped at the springs) is what keeps both bars off MAX at ±50.
     // AUTO's natural-roll ARB budget can be too small (or force too extreme a split) to
     // fully cancel the springs' bias. Expand the budget just past the point where the
     // exact cancelling split becomes achievable. ROLL/SHARE budgets are explicit user
@@ -3123,6 +3212,53 @@ const computeTune=(ch,phys,gameMode)=>{
     // produce. Beyond this cap we accept a partial (clipped) cancellation instead.
     if(bReq!=null&&bReq>rsAbBudget) rsAbBudget=Math.min(bReq*1.01,rsSp);
   }
+  // ARB Bias on AUTO grows the budget as MECH's target does, when the step needs more bar than
+  // AUTO's natural roll gives; ROLL/SHARE/BASIC keep the user's budget and 1-WHEEL its cap's.
+  // A bar pinned at the 1-click floor or the lim.arb ceiling on its own shifts the roll balance the
+  // split (B, rF) was solved for: the re-solve below, as a function so ARB Bias can find the balance
+  // its bias-0 centre really prints (arbBiasCentreT). null when nothing is out of range, or outside
+  // Forza; else the clicks {arbF, arbR} and the pinned pair in roll stiffness {preF, preR}.
+  // keepFirst: MECH/CO-SOLVE (see below). cF0/cR0: the unpinned clicks, kept when B leaves no room.
+  const arbPinOf=(Bb,rFb,keepFirst,cF0,cR0)=>{
+    if(physUnits||!(Bb>0))return null;
+    const scF=arbClickRsOf(ch,'F'),scR=arbClickRsOf(ch,'R');
+    const wantF=Bb*(1-rFb),wantR=Bb*rFb;
+    const uF=wantF/scF,uR=wantR/scR;
+    const out=u=>u>lim.arb?u/lim.arb:u<1?1/Math.max(u,1e-9):1;
+    if(!(out(uF)>1||out(uR)>1))return null;
+    const B=(rsSpR+wantR)/(rsSp+wantF+wantR);
+    const pin=u=>Math.max(1,Math.min(lim.arb,u));
+    const toClk=rs=>Math.round(Math.max(1,Math.min(lim.arb,rs))*10)/10;
+    // [F, R] in raw clicks: pin one bar, re-solve the other (unchanged when B leaves no room).
+    const viaF=()=>{const F=pin(uF)*scF;return[F/scF,B<1?((B*(rsSp+F)-rsSpR)/(1-B))/scR:cR0];};
+    const viaR=()=>{const R=pin(uR)*scR;return[B>0?((rsSpR+R)/B-rsSp-R)/scF:cF0,R/scR];};
+    const fits=p=>p.every(u=>u>=1-1e-9&&u<=lim.arb+1e-9);
+    // The furthest-out bar is the one to pin, except where its partner's re-solve leaves the
+    // range and pinning the partner instead would hold the balance. A bias pushing the split
+    // against the springs' own proportion does that at a small budget: the bar the split
+    // starves is not the one the balance needs on the floor. Not MECH/CO-SOLVE: their split
+    // leans as far toward the Balance Target as the budget allows, so B is a compromise short
+    // of it, and a first choice that cannot hold B lands past it, toward the target — closer
+    // than holding B would.
+    const first=out(uF)>=out(uR)?viaF():viaR(),second=out(uF)>=out(uR)?viaR():viaF();
+    const p=fits(first)||!fits(second)||keepFirst?first:second;
+    return{arbF:toClk(p[0]),arbR:toClk(p[1]),preF:pin(p[0])*scF,preR:pin(p[1])*scR};
+  };
+  // ARB Bias's centre: the roll-stiffness balance its bias-0 split really prints at the budget in use
+  // (before AUTO grows it for the step), the click re-solve included. Where that split is past a
+  // bar's stop and the re-solve can't hold it (CANCEL at a high Rear Multiplier: front on its
+  // ceiling, rear on its floor), the print sits away from the split, and a step measured from the
+  // split would ask for less than bias 0 already gives. 1-WHEEL works its centre out per budget.
+  const arbBiasCentreB=rsAbBudget;
+  const arbBiasCentreT=arbBiasOn?(()=>{
+    const B0=arbBiasCentreB,rF0=arbSplitOf(B0,arbSplitBase).rF;
+    const pp=arbPinOf(B0,rF0,false,0,0);
+    const f=pp?pp.preF:B0*(1-rF0),r=pp?pp.preR:B0*rF0;
+    return{f,r,t:rsSp+f+r>0?(rsSpR+r)/(rsSp+f+r):rsSpR/rsSp};
+  })():null;
+  if(arbBiasOn&&arbMode!=='wheel')arbSplit={...arbSplit,t0:arbBiasCentreT.t};
+  // ARB Bias on AUTO: the centre stays where AUTO's own budget puts it, and the budget grows for the step.
+  if(arbBiasOn&&arbMode==='auto'){const a=arbBiasAutoOf(rsAbBudget,arbSplit);rsAbBudget=a.B;arbSplit=a.split;}
   // The split itself, at the budget as it now stands: one copy (arbSplitOf), which the 1-WHEEL cap
   // above also asked at every budget it tried.
   const _split=arbSplitOf(rsAbBudget,arbSplit);
@@ -3141,6 +3277,9 @@ const computeTune=(ch,phys,gameMode)=>{
     ? rs=>Math.max(0,rs)
     : (rs,axle)=>{const v=Math.min(lim.arb,Math.max(1,rs/arbClickRsOf(ch,axle)));return Math.round(v*10)/10;};
   let arbF,arbR;
+  // The bar pair the solve settled on before rounding, in roll stiffness, held inside the click range:
+  // what arbBiasClamped judges, so a 0.1-click or grid rounding is never read as the bias falling short.
+  let arbPreF=rsAbBudget*(1-rF),arbPreR=rsAbBudget*rF;
   if(arbMode==='man'){
     // Manual mode: use user-input ARB values directly (Stiffness Mode MAN — bypasses the
     // budget/split system entirely, which is why it lives here rather than in Balance Mode).
@@ -3158,31 +3297,8 @@ const computeTune=(ch,phys,gameMode)=>{
     // would not do it, since the springs' share doesn't scale with the bars. Total bar
     // stiffness moves instead, and ROLL/SHARE report that through their own flags. Forza only:
     // physical modes have no ceiling, and the zero floor only binds on a negative budget.
-    if(!physUnits&&rsAbBudget>0){
-      const scF=arbClickRsOf(ch,'F'),scR=arbClickRsOf(ch,'R');
-      const wantF=rsAbBudget*(1-rF),wantR=rsAbBudget*rF;
-      const uF=wantF/scF,uR=wantR/scR;
-      const out=u=>u>lim.arb?u/lim.arb:u<1?1/Math.max(u,1e-9):1;
-      if(out(uF)>1||out(uR)>1){
-        const B=(rsSpR+wantR)/(rsSp+wantF+wantR);
-        const pin=u=>Math.max(1,Math.min(lim.arb,u));
-        const toClk=rs=>Math.round(Math.max(1,Math.min(lim.arb,rs))*10)/10;
-        // [F, R] in raw clicks: pin one bar, re-solve the other (unchanged when B leaves no room).
-        const viaF=()=>{const F=pin(uF)*scF;return[F/scF,B<1?((B*(rsSp+F)-rsSpR)/(1-B))/scR:arbR];};
-        const viaR=()=>{const R=pin(uR)*scR;return[B>0?((rsSpR+R)/B-rsSp-R)/scF:arbF,R/scR];};
-        const fits=p=>p.every(u=>u>=1-1e-9&&u<=lim.arb+1e-9);
-        // The furthest-out bar is the one to pin, except where its partner's re-solve leaves the
-        // range and pinning the partner instead would hold the balance. A bias pushing the split
-        // against the springs' own proportion does that at a small budget: the bar the split
-        // starves is not the one the balance needs on the floor. Not MECH/CO-SOLVE: their split
-        // leans as far toward the Balance Target as the budget allows, so B is a compromise short
-        // of it, and a first choice that cannot hold B lands past it, toward the target — closer
-        // than holding B would.
-        const first=out(uF)>=out(uR)?viaF():viaR(),second=out(uF)>=out(uR)?viaR():viaF();
-        const p=fits(first)||!fits(second)||_rsBalK!==null?first:second;
-        arbF=toClk(p[0]);arbR=toClk(p[1]);
-      }
-    }
+    const pp=arbPinOf(rsAbBudget,rF,_rsBalK!==null,arbF,arbR);
+    if(pp){arbF=pp.arbF;arbR=pp.arbR;arbPreF=pp.preF;arbPreR=pp.preR;}
   }
   // Physical modes snap the SOLVED budget to BeamNG's Anti-Roll Spring Rate grid, so rsAbF/rsAbR
   // below carry the snapped stiffness into mechBalance/bTot/arbShare. The grid is on BeamNG's
@@ -3271,8 +3387,18 @@ const computeTune=(ch,phys,gameMode)=>{
   // What Forza displays: in the Forza modes each tyre sits in series with its axle (displayRsBalance),
   // which the solvers above don't model — solveTune closes that gap for the target-seeking modes.
   // Physical modes stay suspension-only. Both add the tyre-width and MEASURE NAT BAL corrections.
-  const mechBalance=Math.max(0,Math.min(1,physUnits?rsBalance+tireCorr+natOffset
-    :displayRsBalance(ch,rsKf,rsKr)+tireCorr+displayNatOffsetOf(ch)));
+  const mechBalance=mechDisplayOf(ch,rsKf,rsKr,physUnits);
+  // ARB Bias: the balance it asks for, its centre (arbBiasCentreT, the bias-0 print at the budget
+  // before AUTO grew it for the step, unrounded) moved
+  // by bias × ARB_BIAS_GAIN, and whether the bars could give it. Judged on the pair before rounding
+  // (arbPreF/arbPreR), within 0.001, so only a real limit flags: the budget, a bar's floor or
+  // ceiling, or the split running out at 0 or 1. Null/false at bias 0.
+  const arbBiasWant=arbBiasOn?(()=>{
+    const c=arbBiasCentreT;
+    return mechDisplayOf(ch,rsSpF+c.f,rsSpR+c.r,physUnits)+arbBias*ARB_BIAS_GAIN;
+  })():null;
+  const arbBiasClamped=arbBiasWant!=null
+    &&Math.abs(mechDisplayOf(ch,rsSpF+Math.max(0,arbPreF),rsSpR+Math.max(0,arbPreR),physUnits)-arbBiasWant)>0.001;
   // Physical at-limit balance from the LLT model. The grip model wants the REAL car's split, and
   // rsBalance is model space, so the measured offset goes back on (natRsOf does the same).
   const gripBalance=balanceFromRsBal(ch,rsBalance+natOffset);
@@ -3314,14 +3440,14 @@ const computeTune=(ch,phys,gameMode)=>{
          rebF:r1(rebF),rebR:r1(rebR),
          bumpF:r1(bumpF),bumpR:r1(bumpR),
          arbF,arbR,
-         fHz,rHz:effectiveRHz,rHzTarget,settleF,settleR,rollDeg,rollTarget:arbTargetRoll,rollClamped,shareClamped,arbShareTol,mechBalClamped,neutralClamped,neutralClampEnd,dampingClamped,dampClamp,
+         fHz,rHz:effectiveRHz,rHzTarget,settleF,settleR,rollDeg,rollTarget:arbTargetRoll,rollClamped,shareClamped,arbShareTol,mechBalClamped,arbBiasWant,arbBiasClamped,neutralClamped,neutralClampEnd,dampingClamped,dampClamp,
          arbShare:arbShareOut,
          bSp,bAb,bTot,bChassis,mechBalance,gripBalance,
          rsSpF,rsSpR,rsAbF,rsAbR,
          arbBudget:rsAbBudget, // the bar budget the split solved against, before click rounding and pinning (switchSeed)
          arbSplitRF:rF,        // and that split's rear fraction (switchSeed's 1-WHEEL seed)
          arbWheel,
-         arbAutoBudget,arbAutoHeld:arbMode==='auto'&&rsAbBudget>autoBudgetPre, // AUTO's own budget, and whether a Balance Target grew it
+         arbAutoBudget,arbAutoHeld:arbMode==='auto'&&rsAbBudget>autoBudgetPre, // AUTO's own budget, and whether a Balance Target, CANCEL or ARB Bias grew it
          balArbSplit:(arbBalMode==='mech'||arbBalMode==='coSolve'||arbBalMode==='neutral'||arbBalMode==='chassis')?Math.round(rF*100):null,
          zetaF,zetaR,bumpZetaF,bumpZetaR,
          coSolveAutoS,coSolveSpCorr,coSolveAbCorr,coSolveLiftRisk};
@@ -3341,30 +3467,49 @@ const computeTune=(ch,phys,gameMode)=>{
 // modes' neutral has no stiffness term. `build` is dr.buildType, which RANGE's band needs; `ph` is
 // PHASE's brake and drive inputs (see phaseInOf).
 const solveTune=(ch,fe,gameMode,build,ph)=>{
-  const run=tgt=>{const f=tgt==null?fe:{...fe,arbBalTarget:tgt};const physics=feelToPhysics(ch,f);
-    return{physics,tune:computeTune(ch,physics,gameMode)};};
-  const first=run(null);
-  if(fe.arbBalTarget==null||!hasBalTargetSolve(fe))return first;
-  const anchored=balTargetAnchoredMode(fe)&&!isPhysical(gameMode);
-  const wantOf=anchored?t=>balTargetAnchoredOf(ch,fe,gameMode,build,rollKOf(t),ph)
-    :(w=>()=>w)(clampBalTarget(fe.arbBalTarget));
-  const errOf=r=>r.tune.mechBalance-wantOf(r.tune);
-  let best=first,bestErr=Math.abs(errOf(first));
-  let x0=clampBalTarget(fe.arbBalTarget),y0=errOf(first),x1=clampBalTarget(x0-y0);
-  for(let i=0;i<8&&bestErr>0.0005;i++){
-    const r=run(x1),y1=errOf(r);
-    if(Math.abs(y1)<bestErr){best=r;bestErr=Math.abs(y1);}
-    // A flat step means both runs sat where a clamp holds the result (Hz band, bar limits). That
-    // can be a stretch the target lies beyond rather than a wall, so step on, doubling, instead of
-    // giving up: a first guess that landed rear Hz on HZ_MIN used to end the search right there.
-    // best only ever improves, so walking into a real wall costs runs, not accuracy.
-    const flat=Math.abs(y1-y0)<1e-9;
-    const x2=clampBalTarget(flat?x1-Math.sign(y1)*Math.max(2*Math.abs(x1-x0),0.01):x1-y1*(x1-x0)/(y1-y0));
-    if(x2===x1)break;
-    x0=x1;y0=y1;x1=x2;
+  const runFe=f=>{const physics=feelToPhysics(ch,f);return{physics,tune:computeTune(ch,physics,gameMode)};};
+  // The secant both passes share: from the first run at x0, step the internal input x (via run) until
+  // errOf reaches 0.0005, 8 runs at most, keeping the best. A flat step means both runs sat where a
+  // clamp holds the result (Hz band, bar limits). That can be a stretch the target lies beyond rather
+  // than a wall, so step on, doubling, instead of giving up: a first guess that landed rear Hz on
+  // HZ_MIN used to end the search right there. best only ever improves, so walking into a real wall
+  // costs runs, not accuracy.
+  const secant=(first,x0,run,errOf,clampX)=>{
+    let best=first,bestErr=Math.abs(errOf(first));
+    let y0=errOf(first),x1=clampX(x0-y0);
+    for(let i=0;i<8&&bestErr>0.0005;i++){
+      const r=run(x1),y1=errOf(r);
+      if(Math.abs(y1)<bestErr){best=r;bestErr=Math.abs(y1);}
+      const flat=Math.abs(y1-y0)<1e-9;
+      const x2=clampX(flat?x1-Math.sign(y1)*Math.max(2*Math.abs(x1-x0),0.01):x1-y1*(x1-x0)/(y1-y0));
+      if(x2===x1)break;
+      x0=x1;y0=y1;x1=x2;
+    }
+    return{best,bestErr};
+  };
+  const first=runFe(fe);
+  if(fe.arbBalTarget!=null&&hasBalTargetSolve(fe)){
+    const anchored=balTargetAnchoredMode(fe)&&!isPhysical(gameMode);
+    const wantOf=anchored?t=>balTargetAnchoredOf(ch,fe,gameMode,build,rollKOf(t),ph)
+      :(w=>()=>w)(clampBalTarget(fe.arbBalTarget));
+    const{best,bestErr}=secant(first,clampBalTarget(fe.arbBalTarget),tgt=>runFe({...fe,arbBalTarget:tgt}),
+      r=>r.tune.mechBalance-wantOf(r.tune),clampBalTarget);
+    const clamped=(fe.arbMode??'auto')!=='man'&&(fe.arbBalMode==='mech'||fe.arbBalMode==='coSolve')&&bestErr>0.01;
+    // A Balance Target owns the balance here (Ride Balance MECH under an ARB Bias mode): the bias still
+    // moves the bar split, but the springs carry the balance back, so there is no step to judge.
+    return{physics:best.physics,tune:{...best.tune,mechBalClamped:clamped,arbBiasWant:null,arbBiasClamped:false},target:wantOf(best.tune)};
   }
-  const clamped=(fe.arbMode??'auto')!=='man'&&(fe.arbBalMode==='mech'||fe.arbBalMode==='coSolve')&&bestErr>0.01;
-  return{physics:best.physics,tune:{...best.tune,mechBalClamped:clamped},target:wantOf(best.tune)};
+  // ARB Bias: correct the bars' roll-stiffness step (arbBiasCorr) until the displayed balance makes
+  // the step from its centre (tune.arbBiasWant). arbBiasClamped comes from the run kept, which judges
+  // its own unrounded bars against the same want. ±0.3 is past any tyre squeeze. Forza only: BeamNG's
+  // display is the roll-stiffness balance plus fixed offsets, so its one pass already lands, and a
+  // secant there would only chase the 1000 N/m bar grid.
+  if(!isPhysical(gameMode)&&hasArbBiasSolve(fe)&&first.tune.arbBiasWant!=null){
+    const{best}=secant(first,0,c=>runFe({...fe,arbBiasCorr:c}),
+      r=>r.tune.mechBalance-(r.tune.arbBiasWant??r.tune.mechBalance),c=>Math.max(-0.3,Math.min(0.3,c)));
+    return best;
+  }
+  return first;
 };
 // Forza's alignment inputs, read off the in-game tuning menu (Horizon and Motorsport alike):
 // camber and toe −5.0..+5.0°, caster 1.0..7.0°, all in 0.1° steps. MANUAL takes this full span.
@@ -3943,8 +4088,11 @@ const BUILD_TYPICAL={
   hzMult:      {src:'C presets 1.15 / 1.05 / 0.92 / 1.30 / 1.05 / 1.00, DNA 0.96–1.225; DRAG E',
                 street:[1.05,1.20],track:[0.98,1.12],race:[0.90,1.05],drift:[1.15,1.35],rally:[0.98,1.10],offroad:[0.95,1.08],drag:[0.85,1.00]},
   // ARB Bias under WEIGHT and CHASSIS only, and BEG's Balance (which is WEIGHT's ARB Bias).
-  arbBias:     {src:'D order from BALANCE_BAND_MARGINS (OFFROAD < RALLY < STREET < TRACK = RACE < DRIFT), numbers E',
-                street:[-20,0],track:[-10,10],race:[-10,10],drift:[10,40],rally:[-25,-5],offroad:[-30,-10],drag:null},
+  // Converted when ARB Bias became a Mech Balance step: each edge is the new bias giving the old
+  // edge's balance change on that build's preset (DEF_CH, AUTO, Horizon), rounded outward. The old
+  // step was small on most builds, so the bands are narrow; OFFROAD's was nearly the new one.
+  arbBias:     {src:'D order from BALANCE_BAND_MARGINS (OFFROAD < RALLY < STREET < TRACK = RACE < DRIFT), numbers E, converted to the 0.002 step on each preset',
+                street:[-2,0],track:[-1,1],race:[-1,1],drift:[3,10],rally:[-10,-2],offroad:[-26,-8],drag:null},
   arbShare:    {src:'C default 15, RALLY 8, X COUNTRY 5, DNA 4.5–12.5; E',
                 street:[10,20],track:[10,25],race:[5,20],drift:[10,25],rally:[5,12],offroad:[0,8],drag:null},
   // Target Roll Angle has no slider: its band goes in its hint.
@@ -3967,7 +4115,7 @@ const BUILD_TYPICAL={
   bumpZeta:    {src:'D rebound band × bump ratio band, rounded inward',
                 street:[15,30],track:[20,38],race:[30,50],drift:[20,35],rally:[16,30],offroad:[10,22],drag:[15,30]},
   // Damping Bias as drawn (+ = REAR); Bump Bias takes the same band.
-  dampBias:    {src:'C presets 0 / −5 / −10 / −18 / +5 / −5, DNA −10..+10; DRAG R',
+  dampBias:    {src:'C presets 0 / −3.7 / −7.6 / −14.32 / +3.52 / −3.7, DNA −10..+10; DRAG R',
                 street:[-10,5],track:[-10,5],race:[-15,0],drift:[-20,10],rally:[0,10],offroad:[-10,5],drag:[10,30]},
   // Drop under LANDING.
   landingPct:  {src:'E (default 75)',
@@ -4275,7 +4423,8 @@ const applyDNA=(ch,fe,dr,dnaRaw)=>{
      cause:e=>{const r=e.fe.rideStiffness*work.pitchRatio;
        return r>HZ_MAX||r<HZ_MIN?'rear axle outside the Hz band':'spring rate snapping';}},
     {id:'damping',axes:['reboundZeta','bumpRatio'],own:'reboundZeta',cands:['reboundZeta','platformHz'],
-     cause:e=>e.tune.dampingClamped?'damper click range':'damper rounding'},
+     cause:e=>{const c=e.tune.dampClamp??{};
+       return c.reb==='crit'||c.bmp==='crit'?'critical damping':e.tune.dampingClamped?'damper click range':'damper rounding';}},
     // Platform is the only other lever: bars add a fixed stiffness per click while springs scale
     // with Hz, so a softer platform raises the share the bars can reach and a stiffer one lowers it.
     {id:'share',axes:['arbShare'],cands:['arbShare','platformHz'],
@@ -4614,8 +4763,9 @@ const solvedOf=(ctx,nfe)=>{
   const{ch,buildType,phaseIn}=ctx,gm=nfe.gameMode??DEF_FE.gameMode;
   return solveTune(ch,resolveFeEffective(ch,nfe,buildType,phaseIn),gm,buildType,phaseIn).tune;
 };
-// ARB Bias (and Beginner's Balance). The output is the bar split's rear fraction before click
-// rounding (tune.arbSplitRF), the quantity the bias moves. About 25 solves a candidate. Not offered
+// ARB Bias (and Beginner's Balance). The output is the Mech Balance shown (tune.mechBalance), the
+// quantity the bias moves (ARB_BIAS_GAIN); it was the bar split's rear fraction while the bias moved
+// that instead. About 25 solves a candidate. Not offered
 // while the bars have almost no budget (the split then moves nothing) or under MAN.
 const arbSuggestion=(ctx,tier)=>{
   const{fe,physics:ph,tune}=ctx,u=fe.arbBias??0,m=fe.arbBalMode??'weight',lim=SUGGEST_LIM.arb;
@@ -4631,9 +4781,9 @@ const arbSuggestion=(ctx,tier)=>{
     ...(!beg&&m==='weight'&&Math.max(r,1/r)>=1.25&&(r-1)*u<0?[{key:'cancel',label:'NEUTRAL · CANCEL',
      why:SUGGEST_WHY.cancel,base:{arbBalMode:'neutral',arbNeutralEqual:false}}]:[]),
   ];
-  const y=tune.arbSplitRF;
+  const y=tune.mechBalance;
   for(const c of cands){
-    const f=b=>solvedOf(ctx,{...fe,...c.base,arbBias:b}).arbSplitRF;
+    const f=b=>solvedOf(ctx,{...fe,...c.base,arbBias:b}).mechBalance;
     const b=bisectFor(f,y,-50,50);
     if(b==null||!suggestFits(u,b,lim))continue;
     return{setting:'arb',user:u,mode:`${m}|${opp}`,group:'fe',key:c.key,label:c.label,why:c.why,
@@ -5979,7 +6129,7 @@ const MODE_GUIDE={
   'arb.splitDir':{
     def:'same',
     decides:'Under WEIGHT and CHASSIS, which way the bar split leans from the car\'s balance: with it (SAME) or against it (OPPOSITE). WEIGHT reads that balance from the weight split, CHASSIS from the car\'s measured natural balance.',
-    whyMode:'This is the bigger of the two moves under WEIGHT and CHASSIS. On a 60%-front car SAME and OPPOSITE are 20 points of bar split apart, as far as ARB Bias reaches either way, and the gap grows the further the car is from 50/50. Pick the direction first; ARB Bias trims from it.',
+    whyMode:'This is the bigger of the two moves under WEIGHT and CHASSIS. On a 60%-front car SAME and OPPOSITE sit about 0.04 Mech Balance apart, some 20 steps of ARB Bias, and the gap grows the further the car is from 50/50. Pick the direction first; ARB Bias trims from it.',
     cols:['Direction','A front-heavy car gets','A rear-heavy car gets','Best when'],
     rows:{
       same:['the stiffer bar at the front','the stiffer bar at the rear','the car\'s own balance is what you want'],
@@ -6204,9 +6354,9 @@ const MODE_GUIDE={
     },
     options:{
       standard:{
-        line:'The simple choice: the other axle swings a set percentage off the anchor with Damping Bias.',
-        pick:'the springs are close front to rear, or you want Damping Bias to read as a plain percentage.',
-        feel:'at 0 bias both axles run the same ζ. With a stiffer rear spring the rear then settles first, so it takes its load sooner at turn-in and the car rotates a little more readily; with a stiffer front, the reverse. Damping Bias raises or lowers the other axle by a set percentage.',
+        line:'The simple choice: Damping Bias scales the other axle off the anchor, up to 2× at ±50.',
+        pick:'the springs are close front to rear, or you want Damping Bias to set the front/rear ratio directly.',
+        feel:'at 0 bias both axles run the same ζ. With a stiffer rear spring the rear then settles first, so it takes its load sooner at turn-in and the car rotates a little more readily; with a stiffer front, the reverse. Damping Bias scales the other axle, up to 2× at ±50.',
         use:'every build to start; the presets; Beginner, which always runs it.',
         avoid:'the front and rear springs differ a lot and you want the ends to settle together (TIME SYNC).',
       },
@@ -6274,7 +6424,7 @@ const MODE_GUIDE={
     cols:['Mode','Equal at 0 Bump Bias','Best when'],
     rows:{
       same:['whatever rebound\'s mode makes equal','one choice for both strokes'],
-      standard:['bump ζ','a plain percentage for bump'],
+      standard:['bump ζ','a plain ratio for bump'],
       sync:['bump settle time','both ends rising over a bump together'],
       hybrid:['halfway between time and force','neither extreme feels right'],
       neutral:['bump force','one end kicks over kerbs'],
@@ -6289,8 +6439,8 @@ const MODE_GUIDE={
         avoid:'a car that jumps and should land level (EQUAL CATCH, under LANDING), or one end kicks over kerbs while rebound feels right (EQUAL FORCE for bump).',
       },
       standard:{
-        line:'The simple choice for bump: the other axle\'s bump swings a set percentage off the anchor with Bump Bias.',
-        pick:'you want bump split as a plain percentage, apart from rebound.',
+        line:'The simple choice for bump: Bump Bias scales the other axle\'s bump off the anchor, up to 2× at ±50.',
+        pick:'you want bump split by a plain ratio, apart from rebound.',
         feel:'at 0 Bump Bias both axles run the same bump ζ. Firming the front\'s bump makes the nose take kerbs harder and sharpens turn-in; firming the rear\'s makes the rear react sooner to a bump and can make it hop.',
         use:'rebound on TIME SYNC or EQUAL FORCE with bump split by hand.',
         avoid:'you have no reason to split bump differently from rebound (SAME).',
@@ -7301,31 +7451,31 @@ const PRESET_SAVES=(()=>{
   return{
     1:{name:'STREET',
        fe:fe({rideStiffness:2.20,rearHzMult:1.15,reboundZeta:45,bumpRatio:52,
-              arbAutoOffset:0,arbBias:-10}),
+              arbAutoOffset:0,arbBias:-1}),
        dr:{...DEF_DR,buildType:'street',diffType:'race',diffBiasExit:-10,diffBiasEntry:10}},
     2:{name:'TRACK',
-       fe:fe({rideStiffness:2.50,rearHzMult:1.05,reboundZeta:45,bumpRatio:58,dampingBias:5,
+       fe:fe({rideStiffness:2.50,rearHzMult:1.05,reboundZeta:45,bumpRatio:58,dampingBias:3.7,
               arbAutoOffset:-10,arbBias:0}),
        dr:{...DEF_DR,buildType:'track',diffType:'race',diffBiasExit:5,diffBiasEntry:0}},
     3:{name:'RALLY',
-       fe:fe({rideStiffness:1.55,rearHzMult:1.05,reboundZeta:58,bumpRatio:38,dampingBias:-5,
-              arbAutoOffset:15,arbBias:-15}),
+       fe:fe({rideStiffness:1.55,rearHzMult:1.05,reboundZeta:58,bumpRatio:38,dampingBias:-3.52,
+              arbAutoOffset:15,arbBias:-6.5}),
        dr:{...DEF_DR,buildType:'rally',diffType:'rally',diffBiasExit:-5,diffBiasEntry:-15}},
     4:{name:'DRIFT',
-       fe:fe({rideStiffness:1.80,rearHzMult:1.30,reboundZeta:60,bumpRatio:40,dampingBias:18,
-              arbAutoOffset:0,arbBias:20}),
+       fe:fe({rideStiffness:1.80,rearHzMult:1.30,reboundZeta:60,bumpRatio:40,dampingBias:14.32,
+              arbAutoOffset:0,arbBias:5}),
        dr:{...DEF_DR,buildType:'drift',diffType:'drift',
            diffBiasExit:{FWD:20,RWD:0,AWD:20},diffBiasEntry:-18}},
     5:{name:'RACE',
-       fe:fe({rideStiffness:3.20,rearHzMult:0.92,reboundZeta:65,bumpRatio:64,dampingBias:10,
+       fe:fe({rideStiffness:3.20,rearHzMult:0.92,reboundZeta:65,bumpRatio:64,dampingBias:7.6,
               arbAutoOffset:-30,arbBias:0}),
        dr:{...DEF_DR,buildType:'race',diffType:'race',diffBiasExit:10,diffBiasEntry:-5}},
     6:{name:'OFFROAD',
-       fe:fe({rideStiffness:0.90,rearHzMult:1.00,reboundZeta:45,bumpRatio:38,dampingBias:5,
-              arbAutoOffset:35,arbBias:-20}),
+       fe:fe({rideStiffness:0.90,rearHzMult:1.00,reboundZeta:45,bumpRatio:38,dampingBias:3.7,
+              arbAutoOffset:35,arbBias:-18}),
        dr:{...DEF_DR,buildType:'offroad',diffType:'offroad'}},
     7:{name:'DRAG',
-       fe:fe({rideStiffness:1.80,rearHzMult:0.92,reboundZeta:45,bumpRatio:50,dampingBias:-15,
+       fe:fe({rideStiffness:1.80,rearHzMult:0.92,reboundZeta:45,bumpRatio:50,dampingBias:-10.08,
               arbAutoOffset:0,arbBias:0}),
        dr:{...DEF_DR,buildType:'drag',diffType:'race',diffBiasExit:-10,diffBiasEntry:0}},
   };
@@ -12798,19 +12948,19 @@ const GLOSSARY=[
     {id:'stiffness-mode',term:'Stiffness Mode',tier:'intermediate',def:"Stiffness Mode sets how much total anti-roll bar stiffness the solver hands out, before Balance Mode splits it front to rear. AUTO aims the bars at a roll target taken from the chassis: its natural roll, the roll it would have on equal 2.5 Hz springs and no bars, blended half-and-half with the roll your springs alone give. Stiffer springs get softer bars, softer springs stiffer ones, up to half the total roll stiffness. The bars' share depends on how stiff your springs are against that 2.5 Hz natural, not on the car's weight, CG height or track widths, which move the natural roll and the springs' roll together: a taller CG or a narrower track rolls more rather than getting more bar. AUTO Offset moves the target. A Mech Balance Target can still raise the bars past it. BASIC sets an overall level, SHARE % a fixed fraction of roll stiffness, ROLL ° a target body roll. 1-WHEEL % prices the bars in a one-wheel bump instead of roll: it caps them by how much they stiffen one wheel against its springs, for rough or loose surfaces. Switching modes starts the new control from the car as it stands, so the bars do not jump.\n\nMAN takes front and rear values directly and bypasses the budget and the split, which is why Balance Mode and ARB Bias are hidden while it is on. It takes clicks up to the game mode's limit (65 in Horizon, 40 in Motorsport); in BeamNG it takes the anti-roll spring rate in N/m with no ceiling, stored as roll stiffness, so a track-width or ARB Motion Ratio change moves the number shown.",see:['balance-mode','auto-offset','arb-share','target-roll','arb-basic','one-wheel-coupling','arb-motion-ratio']},
     {id:'arb-basic',term:'ARB Stiffness (BASIC)',tier:'intermediate',short:'ARB Stiffness',def:"ARB Stiffness is the overall anti-roll bar level set directly in Stiffness Mode BASIC: roughly 1 click at 0% up to the game mode's click limit at 100%, per axle at an even front/rear split. It defaults to 50%; switching into BASIC starts it near the level of the bars already on the car. Unlike SHARE %, it does not scale with spring rate, so moving the springs leaves the level alone. Balance Mode still splits it, and unequal track widths keep the clicks per side off the exact percentage.\n\nBeamNG has no click ceiling to scale against, so BASIC is not offered there and a BASIC tune falls back to AUTO.\n\n[PRO] When MECH or CO-SOLVE cannot reach the Mech Balance Target under BASIC, raising ARB Stiffness gives the bars a larger budget to split.",see:['stiffness-mode','arb-share','arb']},
     {id:'arb-share',term:'ARB Share (SHARE %)',tier:'intermediate',short:'ARB Share',def:"ARB Share is the fraction of total roll stiffness the anti-roll bars supply, set directly in Stiffness Mode SHARE %. 0% leaves all roll resistance to the springs; the TYPICAL bracket under the slider shows where the build picked usually sits. The slider runs 0–80% (default 15%), and switching into SHARE % starts it at the car's current share. Higher means stiffer bars relative to the springs and more abrupt load transfer. Because the bar budget is a share of the total, stiffening the springs stiffens the bars with them, unlike BASIC.\n\n[PRO] When MECH or CO-SOLVE cannot reach the Mech Balance Target under SHARE %, raising the share gives the bars a larger budget to split.",see:['stiffness-mode','roll-stiffness','arb-basic']},
-    {id:'auto-offset',term:'AUTO Offset',tier:'intermediate',def:"AUTO Offset moves the roll target Stiffness Mode AUTO aims the bars at. That target starts from the chassis's natural roll, the roll it would have on equal 2.5 Hz springs and no bars, and meets your springs halfway: the roll they alone would give pulls it half the way, and the bars make up the rest. So stiffer springs get softer bars and softer springs stiffer ones, while the bars carry up to half the roll stiffness. 0% (the default) is that blend as it stands. The slider reads + for less roll and more bar, so the stiffer end is on the right, from −50% to +75%; inside the tune and in share codes the number is stored the other way round, − for more bar (−75% to +50%). Springs at the natural (2.5 Hz) or stiffer leave AUTO no bar at 0%, so the bars rest on their floor until the slider moves right of 0. The line under the slider shows the target roll beside the natural. Switching into AUTO starts the offset at the bars already on the car. Neither the 2.5 Hz reference nor the 0% default has been checked in game yet.\n\n[PRO] Under MECH or CO-SOLVE a Mech Balance Target can need more bar than the offset gives. The bars then grow to reach it, and the line reads 'held by Balance Target': moving the offset toward less bar changes nothing until the target needs less.",see:['stiffness-mode','target-roll','arb-share']},
+    {id:'auto-offset',term:'AUTO Offset',tier:'intermediate',def:"AUTO Offset moves the roll target Stiffness Mode AUTO aims the bars at. That target starts from the chassis's natural roll, the roll it would have on equal 2.5 Hz springs and no bars, and meets your springs halfway: the roll they alone would give pulls it half the way, and the bars make up the rest. So stiffer springs get softer bars and softer springs stiffer ones, while the bars carry up to half the roll stiffness. 0% (the default) is that blend as it stands. The slider reads + for less roll and more bar, so the stiffer end is on the right, from −50% to +75%; inside the tune and in share codes the number is stored the other way round, − for more bar (−75% to +50%). Springs at the natural (2.5 Hz) or stiffer leave AUTO no bar at 0%, so the bars rest on their floor until the slider moves right of 0. The line under the slider shows the target roll beside the natural. Switching into AUTO starts the offset at the bars already on the car. Neither the 2.5 Hz reference nor the 0% default has been checked in game yet.\n\n[PRO] Under MECH or CO-SOLVE a Mech Balance Target can need more bar than the offset gives. The bars then grow to reach it, and the line reads 'raised for Balance Target': moving the offset toward less bar changes nothing until the target needs less.",see:['stiffness-mode','target-roll','arb-share']},
     {id:'target-roll',term:'Target Roll Angle (ROLL °)',tier:'intermediate',short:'Target Roll Angle',def:"Target Roll Angle is the body roll, in degrees at 1g of cornering, that Stiffness Mode ROLL ° solves the anti-roll bars to allow. Low values around 0.5–1° mean stiff bars and flat cornering; high values around 3–5° mean soft bars that let the suspension articulate over rough ground. It runs 0.3–5.0° in 0.01° steps, and switching into ROLL ° starts it at the car's current roll.\n\nThe bars only add to what the springs give. If the springs alone already roll less than the target, the bars cannot loosen it further; if the bars reach the game's click ceiling first, the car rolls more than asked. Either way the ANTI-ROLL BARS card reports the roll achieved and which way to move the springs.\n\n[PRO] When MECH or CO-SOLVE cannot reach the Mech Balance Target under ROLL °, a lower Target Roll Angle gives the bars a larger budget to split.",see:['stiffness-mode','roll-stiffness']},
     {id:'one-wheel-coupling',term:'One-Wheel Coupling (1-WHEEL %)',tier:'intermediate',short:'One-Wheel Coupling',def:"One-Wheel Coupling is what Stiffness Mode 1-WHEEL % sets: how much an anti-roll bar stiffens one wheel hitting a bump on its own. A bar does nothing when both wheels rise together, but when one rises alone it twists and pushes back. On each axle that extra stiffness, as a fraction of the springs', is r = bar ÷ (2 × springs), both in roll stiffness. The wheel then rides a bump at its spring frequency × √(1 + r): r = 10% makes a one-wheel hit about 5% stiffer than the springs alone.\n\nThe slider is a cap, 0–50% (default 10%). The bar budget is the largest whose Balance Mode split keeps both axles at or under it, and the line under the slider says which axle reaches it first (BOTH under NEUTRAL EQUAL ROLL), the roll share that leaves, and each axle's one-wheel Hz. Gravel wants roughly 5–10%, tarmac up to about 30%; a street tune with bars at 15% of roll stiffness sits near 9%. 0% takes the bars to their floor, like SHARE % at 0. Switching into 1-WHEEL % starts at the larger axle's r, so the bars do not move.\n\nIt is a rate ratio, not a model of the surface: it holds the body still, leaves the other wheel on the ground and ignores the tyre, as the ride Hz does, and says nothing about grip. Read r as a budget for compliance, not a prediction of how a road will feel. In Horizon and Motorsport a 1-click bar can already be stiffer than a small cap; the line and a warning then say FLOOR.\n\n[PRO] Under MECH or CO-SOLVE the cap is a ceiling: a Mech Balance Target does not grow the bars past it, as it grows AUTO's. When the cap stops the target, the warning names the 1-WHEEL % that would reach it.",see:['stiffness-mode','arb','arb-share','balance-mode']},
     {id:'balance-mode',term:'Balance Mode',tier:'intermediate',def:"Balance Mode sets how the anti-roll bar stiffness from Stiffness Mode is split front to rear — the lever that moves handling balance most directly. WEIGHT follows the car's weight distribution. NEUTRAL works from the springs instead: CANCEL solves the bars to cancel the springs' effect on the balance bar, EQUAL ROLL splits them in the springs' own proportion. ARB Bias then nudges either split. Balance Mode is hidden while Stiffness Mode is MAN, since MAN sets both bars directly.\n\n[PRO] CHASSIS is WEIGHT anchored on the car's natural mech balance instead of raw weight %. MECH solves the bar split alone to hit the Mech Balance Target; CO-SOLVE moves rear spring Hz and the bar split together toward it and hides RIDE BALANCE, since it solves rear Hz itself. MECH and CO-SOLVE set the split themselves, so ARB Bias is not shown. A target the car cannot reach within the game's limits is flagged.",see:['bal-weight','bal-neutral','bal-chassis','bal-mech','bal-cosolve','arb-bias']},
-    {id:'bal-weight',term:'WEIGHT (Balance Mode)',tier:'intermediate',def:"WEIGHT splits the anti-roll bars by the car's raw weight distribution. With the default SAME split direction the front bar's share matches the front weight %, so a front-heavy car gets a front-heavy split that reinforces its natural tendency; OPPOSITE mirrors it. ARB Bias moves the split up to 20 points either way at its ends, and the result stays between 20% and 80% front. It is the default, the mode Beginner always runs, and the right choice before you have entered real geometry or measured anything in-game.\n\nWEIGHT does not look at the springs, so a stiffer rear spring still shifts the balance on top of whatever the bars do. NEUTRAL is the mode that accounts for them.",see:['balance-mode','split-direction','arb-bias','bal-neutral']},
+    {id:'bal-weight',term:'WEIGHT (Balance Mode)',tier:'intermediate',def:"WEIGHT splits the anti-roll bars by the car's raw weight distribution. With the default SAME split direction the front bar's share matches the front weight %, so a front-heavy car gets a front-heavy split that reinforces its natural tendency; OPPOSITE mirrors it. ARB Bias moves the Mech Balance from there, ±0.10 at its ends; the mode's own split stays between 20% and 80% front. It is the default, the mode Beginner always runs, and the right choice before you have entered real geometry or measured anything in-game.\n\nWEIGHT does not look at the springs, so a stiffer rear spring still shifts the balance on top of whatever the bars do. NEUTRAL is the mode that accounts for them.",see:['balance-mode','split-direction','arb-bias','bal-neutral']},
     {id:'split-direction',term:'Split Direction (SAME / OPPOSITE)',tier:'intermediate',short:'Split Direction',def:"Split Direction sets whether the anti-roll bar split follows the reference balance or mirrors it. SAME, the default, tracks it directly, so a front-heavy car gets a front-heavy bar split that reinforces its natural tendency. OPPOSITE mirrors the split around 50/50, so the bars counteract that tendency instead of following it. ARB Bias still nudges from whichever baseline this picks. It applies to WEIGHT, whose reference is raw weight %.\n\n[PRO] It applies the same way to CHASSIS, whose reference is the calibrated natural balance.",see:['bal-weight','bal-chassis','arb-bias']},
     {id:'bal-neutral',term:'NEUTRAL (Balance Mode)',tier:'intermediate',def:"NEUTRAL splits the anti-roll bars with reference to the springs rather than the weight, by one of two methods. CANCEL, the default, solves the split so the bars exactly cancel the springs' contribution to the handling balance bar; the readout shows SPRINGS → ARB and the NET left over. EQUAL ROLL splits the bars in the springs' own front/rear proportion, so each axle's bar carries the same share of that axle's roll stiffness: the bars add stiffness without moving the springs' balance, shown as ARB ROLL % F / R. It is also the only split under which front and rear can match in both ride and roll damping.\n\nARB Bias moves either point by up to 50 points at its ends, so under CANCEL it can swing the bars to front-only or rear-only. Under AUTO stiffness with ARB Bias at 0, CANCEL may enlarge the bar budget, up to the springs' own roll stiffness, to reach an exact cancel; past that it cancels only partly. A bar pinned at the game's click floor or ceiling is flagged: ARB MAXED under CANCEL, ARB AT LIMIT under EQUAL ROLL.\n\n[PRO] CANCEL hides RIDE BALANCE MECH: the bars would cancel every spring move it made toward the Mech Balance Target. Picking CANCEL with MECH on switches it to MULTIPLIER at the current ratio. EQUAL ROLL keeps MECH.",see:['balance-mode','arb-bias','damper-table']},
-    {id:'bal-chassis',term:'CHASSIS (Balance Mode)',tier:'pro',def:"CHASSIS is WEIGHT's formula anchored on the car's natural mech balance instead of raw weight %: the track-width-corrected geometry estimate, or your MEASURE NAT BAL reading once one is set. Use it once you have entered real geometry or measured the car in-game; it is the balance mode that carries a MEASURE NAT BAL reading into the bar split without a target. Split Direction and ARB Bias work as in WEIGHT: SAME follows the natural balance, OPPOSITE mirrors it, bias moves up to 20 points at the ends, and the split stays between 20% and 80%. With bias centred it matches the calibrated natural balance.\n\nIt does not solve toward the Mech Balance Target; MECH, CO-SOLVE and RIDE BALANCE MECH do.",see:['bal-weight','natural-balance','split-direction','arb-bias']},
+    {id:'bal-chassis',term:'CHASSIS (Balance Mode)',tier:'pro',def:"CHASSIS is WEIGHT's formula anchored on the car's natural mech balance instead of raw weight %: the track-width-corrected geometry estimate, or your MEASURE NAT BAL reading once one is set. Use it once you have entered real geometry or measured the car in-game; it is the balance mode that carries a MEASURE NAT BAL reading into the bar split without a target. Split Direction and ARB Bias work as in WEIGHT: SAME follows the natural balance, OPPOSITE mirrors it, bias moves the Mech Balance ±0.10 at the ends, and the centre split stays between 20% and 80%. With bias centred it matches the calibrated natural balance.\n\nIt does not solve toward the Mech Balance Target; MECH, CO-SOLVE and RIDE BALANCE MECH do.",see:['bal-weight','natural-balance','split-direction','arb-bias']},
     {id:'bal-mech',term:'MECH (Balance Mode)',tier:'pro',def:"MECH solves the anti-roll bar split alone to hit your Mech Balance Target exactly as Forza displays it, leaving spring rates untouched; the solved split shows as ARB SPLIT F / R. It is the most direct way to reach a specific target, at the cost of whatever bar stiffness that demands.\n\nUnder AUTO stiffness it may enlarge the bar budget, up to the springs' own roll stiffness, when the natural budget cannot reach the target; ROLL °, SHARE % and BASIC budgets stay as you set them, and 1-WHEEL %'s is a ceiling it does not cross (the card then names the 1-WHEEL % that would reach). If the target is still out of reach, the ANTI-ROLL BARS card names the bar at its floor or ceiling and the fix: change the rear/front spring ratio, set RIDE BALANCE to MECH so the springs aim at the target too, or give the bars more budget (a lower Target Roll Angle, a higher ARB Share or a higher ARB Stiffness).",see:['mech-balance-target','bal-cosolve','hz-mode','mech-balance']},
     {id:'bal-cosolve',term:'CO-SOLVE (Balance Mode)',tier:'pro',def:"CO-SOLVE moves rear spring Hz and the anti-roll bar split together to reach the Mech Balance Target as Forza displays it, so neither has to travel as far alone. Spring Share sets how much of the correction each carries. Readouts show ARB SPLIT, SOLVED REAR Hz, and the spring and bar corrections, SPR CORR and ARB CORR.\n\nBecause it solves rear Hz itself, RIDE BALANCE is hidden; RIDE REF. still works, with the stiffness slider inverted so it keeps controlling the axle you chose. If the solve leaves the rear springs well stiffer than the front, the SPRINGS card warns of inside-rear wheel lift. A target still out of reach is flagged on the ANTI-ROLL BARS card, which suggests raising Spring Share, turning AUTO off first if it is on, to move more of the correction into the springs.",see:['spring-share','bal-mech','mech-balance-target','ride-ref']},
     {id:'spring-share',term:'Spring Share',tier:'pro',def:"Spring Share, in CO-SOLVE, is how much of the balance correction comes from rear spring stiffness rather than the anti-roll bar split, from ARB ONLY (0%) to SPRING ONLY (100%); the readout gives the bars' part. Higher puts more of the work on the springs, leaving the bar split less to correct; lower does the reverse.\n\nAUTO, the default and the right choice for most builds, searches for the share at which the springs and the bars are equally close to their limits, counting a bar that would need less than the game's 1-click minimum as strained too. Turning AUTO off starts the manual slider at the share AUTO had found, so nothing jumps.",see:['bal-cosolve','mech-balance-target']},
-    {id:'arb-bias',term:'ARB Bias',tier:'intermediate',def:"ARB Bias nudges the front/rear anti-roll bar split away from the point Balance Mode picks. Left, toward UNDERSTEER, adds front bar stiffness; right, toward OVERSTEER, adds rear bar stiffness for more rotation. Centre leaves the mode's own split: the weight balance under WEIGHT, the springs-cancelling point under NEUTRAL CANCEL, the springs' own proportion under NEUTRAL EQUAL ROLL. The readout shows the resulting F / R split.\n\nIts reach depends on the mode: up to 20 points at the ends under WEIGHT, but up to 50 under NEUTRAL, where the extremes can reach a front-only or rear-only split. It is hidden while Stiffness Mode is MAN. In Beginner the Balance slider drives it.\n\n[PRO] Under CHASSIS, centre matches the calibrated natural mech balance (geometry, or your MEASURE NAT BAL reading) and the reach is 20 points, as in WEIGHT. MECH and CO-SOLVE set the split themselves and do not show it.",see:['balance-mode','balance-slider','understeer','oversteer']},
-    {id:'balance-slider',term:'Balance Slider',tier:'beginner',def:"The Balance slider moves Beginner's handling balance from where the car sits on its own. Centre, YOUR CAR, is the car as its weight makes it, so the readout is relative: MORE UNDERSTEER, AS THE CAR (within 5 of centre) or MORE OVERSTEER. Right stiffens the rear for more rotation; left stiffens the front for stability on corner entry. ★ marks the build's factory preset.\n\nIt moves two things together: the front/rear anti-roll bar split, by up to 20 points at its ends, and the rear-to-front spring frequency ratio, by up to 12%, from whatever ratio is already set, such as a loaded preset's. The same position always gives the same ratio, and centre puts it back.\n\nBalance Mode under it picks how the bars split at centre: KEEP MY CAR with the weight (the car keeps its character), COUNTER MY CAR against it (a nose-heavy car turns more like a balanced one). On stiff springs automatic bars shrink to their minimum, so the choice greys out and the springs carry Balance.\n\n[INT] Beginner always runs ARB Balance Mode WEIGHT and RIDE BALANCE MULTIPLIER; this slider is WEIGHT's ARB Bias plus the MULTIPLIER ratio, and Balance Mode is Split Direction (SAME / OPPOSITE).",see:['mech-balance','natural-balance','understeer','oversteer','arb-bias','bal-weight']},
+    {id:'arb-bias',term:'ARB Bias',tier:'intermediate',def:"ARB Bias moves the Mech Balance away from where Balance Mode puts it, by changing the front/rear anti-roll bar split. Left, toward UNDERSTEER, adds front bar stiffness; right, toward OVERSTEER, adds rear bar stiffness for more rotation. Centre leaves the mode's own split: the weight balance under WEIGHT, the springs-cancelling point under NEUTRAL CANCEL, the springs' own proportion under NEUTRAL EQUAL ROLL. The readout shows the resulting F / R split.\n\nEach step moves the Mech Balance 0.002, so ±0.10 at the ends in every mode, from the mode's own centre. Under AUTO the bars grow when a step needs more than AUTO gives them; ROLL, SHARE, BASIC and 1-WHEEL keep the stiffness you set, and when the bars can't reach the step the slider says so. It is hidden while Stiffness Mode is MAN. In Beginner the Balance slider drives it.\n\n[PRO] Under CHASSIS, centre matches the calibrated natural mech balance (geometry, or your MEASURE NAT BAL reading). MECH and CO-SOLVE set the split themselves and do not show it.",see:['balance-mode','balance-slider','understeer','oversteer']},
+    {id:'balance-slider',term:'Balance Slider',tier:'beginner',def:"The Balance slider moves Beginner's handling balance from where the car sits on its own. Centre, YOUR CAR, is the car as its weight makes it, so the readout is relative: MORE UNDERSTEER, AS THE CAR (within 5 of centre) or MORE OVERSTEER. Right stiffens the rear for more rotation; left stiffens the front for stability on corner entry. ★ marks the build's factory preset.\n\nIt moves two things together: the anti-roll bars, by up to 0.10 Mech Balance at its ends, and the rear-to-front spring frequency ratio, by up to 12%, from whatever ratio is already set, such as a loaded preset's. The same position always gives the same ratio, and centre puts it back.\n\nBalance Mode under it picks how the bars split at centre: KEEP MY CAR with the weight (the car keeps its character), COUNTER MY CAR against it (a nose-heavy car turns more like a balanced one). On stiff springs automatic bars shrink to their minimum, so the choice greys out and the springs carry Balance.\n\n[INT] Beginner always runs ARB Balance Mode WEIGHT and RIDE BALANCE MULTIPLIER; this slider is WEIGHT's ARB Bias plus the MULTIPLIER ratio, and Balance Mode is Split Direction (SAME / OPPOSITE).",see:['mech-balance','natural-balance','understeer','oversteer','arb-bias','bal-weight']},
   ]},
   {group:'Ride & Springs',terms:[
     {id:'hz',term:'Hz (Ride Frequency)',tier:'beginner',def:"Ride frequency, in Hz, is how many times per second a corner would bounce if pushed down and released — spring stiffness measured against the weight it carries. Higher Hz means a stiffer spring, faster response and more body control, at the cost of compliance over bumps. Working in Hz rather than spring rate means the same number gives the same feel on a light or a heavy car. Street cars usually run 1.0–1.8 Hz (the app's SOFT and ROAD bands); track cars 1.8–2.6 Hz (FIRM into RACE). The bands split at 1.2, 1.8 and 2.5 Hz, and the app works between 0.5 and 6.0 Hz.\n\n[INT] Each axle has its own Hz: RIDE REF. picks the axle the stiffness slider sets and RIDE BALANCE derives the other. A higher rear-to-front ratio adds rear roll stiffness and leans toward oversteer; a lower one leans toward understeer.",see:['ride-stiffness','spring-rate','corner-mass','hz-mode']},
@@ -14461,6 +14611,10 @@ function App(){
   // BRAKES' ENTRY Centre; ENTRY's is solved from the tune further down (brakeBias).
   const brakeBiasSet=uiMode==='beginner'?recBrakeBias:brakesStock?null
     :Math.max(BRAKE_BIAS_MIN,Math.min(BRAKE_BIAS_MAX,brakeCentre-(dr.brakeBiasShift??0)));
+  // The shift asks for a bias past BRAKE_BIAS_MIN..MAX and the readout sits on the stop: the slider
+  // says so (· HELD), as the diff's held locks do, so the last of the shift isn't silently dropped.
+  const brakeBiasHeld=uiMode!=='beginner'&&!brakesStock&&!brakeEntry&&(()=>{
+    const want=brakeCentre-(dr.brakeBiasShift??0);return want<BRAKE_BIAS_MIN-1e-9||want>BRAKE_BIAS_MAX+1e-9;})();
   // PHASE Balance Target's inputs (phaseInOf). Built ahead of the solve, from nothing the tune
   // decides: the brake bias above, or under ENTRY Centre its BRK target itself (the solved bias
   // depends on the tune, so reading it here would loop), and the drive split computeDiff will use.
@@ -15038,14 +15192,20 @@ function App(){
     // Catch row shows how much), so it is not a warning: the solve wanted less than the game can do.
     // EQUAL CATCH's bump is never scaled, so "keeping its front/rear ratio" would be false: an axle it
     // capped at the ceiling falls short of the drop, and the LANDING warning names it.
-    const clamped=[['reb','rebound'],['bmp','bump']].filter(([k])=>cl[k]&&!(k==='bmp'&&(ownBump==='catch'||(cl[k]==='floor'&&mode==='landing'))));
+    const clamped=[['reb','rebound'],['bmp','bump']].filter(([k])=>cl[k]&&cl[k]!=='crit'&&!(k==='bmp'&&(ownBump==='catch'||(cl[k]==='floor'&&mode==='landing'))));
+    // 'crit': in range, but TIME SYNC/HYBRID held an axle at critical damping short of the bias
+    // (dampBiasShort), so the last of the bias did nothing. Named by the slider that asked.
+    const crits=[...new Map([['reb',balMode,'Damping Bias'],['bmp',ownBump??balMode,ownBump?'Bump Bias':'Damping Bias']]
+      .filter(([k])=>cl[k]==='crit').map(([,md,sl])=>[sl,md])).entries()];
+    const critText=crits.map(([sl,md])=>`${sl} asks for more than critical damping (100% ζ) on one axle, which ${NAME[md]} won't go past, so the last of it does nothing. Move it back toward centre, or use STANDARD to go further.`).join(' ');
     const where=d=>d==='ceil'?`down to the ${lim.damping}-click ceiling`:'up off the 1-click floor';
     const levers=[...new Set(clamped.map(([k])=>lever(k,cl[k])))];
-    const clampWarn=tune.dampingClamped&&clamped.length?<>
-      Dampers scaled to fit within 1–{lim.damping} clicks: {clamped.map(([k,n])=>`${n} ${where(cl[k])}`).join(', ')}, {clamped.length>1?'each ':''}keeping
-      its front/rear ratio. {levers.join(' and ').replace(/^./,c=>c.toUpperCase())} to restore the character. <TermLink id="output-warnings"/>
+    const clampWarn=tune.dampingClamped&&(clamped.length||crits.length)?<>
+      {clamped.length?<>Dampers scaled to fit within 1–{lim.damping} clicks: {clamped.map(([k,n])=>`${n} ${where(cl[k])}`).join(', ')}, {clamped.length>1?'each ':''}keeping
+      its front/rear ratio. {levers.join(' and ').replace(/^./,c=>c.toUpperCase())} to restore the character. </>:null}
+      {critText?critText+' ':null}<TermLink id="output-warnings"/>
     </>:null;
-    return{header,head,front:axle('f'),rear:axle('r'),landingWarn,clampWarn};
+    return{header,head,front:axle('f'),rear:axle('r'),landingWarn,clampWarn,clampCritOnly:!clamped.length&&crits.length>0};
   })();
   // Crossing between a click-scale mode and a physical-unit one changes what arbMan{F,R} MEAN, so
   // the game-mode selector carries them across (crossArbUnits) in the same update that changes
@@ -15431,6 +15591,17 @@ function App(){
           Mech balance target ({feEffective.arbBalTarget.toFixed(2)}) couldn't be reached —
           achieved {tune.mechBalance.toFixed(2)}.{mechReachNote({tune,target:feEffective.arbBalTarget,arbMode,arbBalMode,springShareAuto:fe.springShareAuto!==false,arbLim:physMode?null:lim.arb})} <TermLink id="output-warnings"/>
         </>,'#f97316'),
+        // ARB Bias's step (tune.arbBiasWant, its centre + bias × ARB_BIAS_GAIN) missed by more than half
+        // a step: a bar at its stop, or a budget the Stiffness Mode keeps that can't reach it.
+        ...W('arbbias',tune.arbBiasClamped&&tune.arbBiasWant!=null&&(()=>{
+          const stop=(v,s)=>v<=(physMode?0:1)?`${s} bar is at its floor`:!physMode&&v>=lim.arb?`${s} bar is at its ceiling`:null;
+          const pins=[stop(tune.arbF,'front'),stop(tune.arbR,'rear')].filter(Boolean);
+          const MODE_NAME={roll:'ROLL °',share:'SHARE %',basic:'BASIC',wheel:'1-WHEEL %'};
+          const why=pins.length?`The ${pins.join(' and the ')}.`
+            :MODE_NAME[arbMode]?`The bar stiffness ${MODE_NAME[arbMode]} sets can't reach it: raise it, or use AUTO.`
+            :"The bars can't reach it.";
+          return <>ARB Bias {(fe.arbBias??0)>0?'+':''}{fe.arbBias??0} asks for Mech Balance {tune.arbBiasWant.toFixed(3)} — achieved {tune.mechBalance.toFixed(3)}. {why} <TermLink id="output-warnings"/></>;
+        })(),'#f97316'),
         // Met, but only with a bar pinned: say which way the bars have run out (see mechReach).
         ...W('mechedge',mechReach&&!mechReach.missed&&<>
           Mech balance target ({mechReach.target.toFixed(2)}) is reached with the {mechReach.pins.map(x=>`${x.side} bar at its ${x.pin==='FLOOR'?'floor':'ceiling'}`).join(' and ')}: a {mechReach.higher?'higher':'lower'} target can't be. <TermLink id="output-warnings"/>
@@ -15440,14 +15611,15 @@ function App(){
         ...W('rearhz',hzClampNote&&<>{hzClampNote} <TermLink id="output-warnings"/></>),
         ...W('lift',liftWarn),
       ],
-      dampers:[...W('landing',dampView.landingWarn),...W('damp',dampView.clampWarn)],
+      dampers:[...W('landing',dampView.landingWarn),...W(dampView.clampCritOnly?'dampcrit':'damp',dampView.clampWarn)],
     };
   })();
   // The Forza output's warning summary: one short line per warning above the cards, since each
   // full warning sits at the foot of its own card and can be several screens down. Click → card.
   const OUT_WARN_TITLE={roll:'Roll target not reached',wheel:'One-wheel cap exceeded',mechbal:'Mech balance target not reached',
+    arbbias:'ARB Bias step not reached',
     rearhz:'Hz clamped to the band',lift:'Inside rear wheel can lift',landing:'Short of the landing drop',
-    damp:'Dampers scaled to fit the clicks'};
+    damp:'Dampers scaled to fit the clicks',dampcrit:'Damping Bias held at critical damping'};
   const outWarnSummary=[['arb','out.card.arb','ANTI-ROLL BARS'],['springs','out.card.springs','SPRINGS'],
     ['dampers','out.card.dampers','DAMPERS']]
     .flatMap(([g,hid,card])=>outWarns[g].map(w=>({...w,hid,card,title:OUT_WARN_TITLE[w.key]??'Warning'})));
@@ -17094,7 +17266,7 @@ function App(){
                 <div id="zone-balance" style={dim('balance')}>
                 <FeelSlider label="Balance" phase="MID" guide="beg.balance" value={balVal}
                   onChange={v=>{const c=Math.max(-50,Math.min(50,Math.round(v)));setFe(p=>{
-                    // WEIGHT's ARB Bias (±20 points of bar split at the ends), and the spring ratio
+                    // WEIGHT's ARB Bias (±0.10 Mech Balance at the ends), and the spring ratio
                     // through begBalMult. From wherever the multiplier sits (a loaded preset's ratio).
                     const prevC=p.arbBias??0;
                     const old=p.rearHzMode==='multiplier'?(p.rearHzMult??1.20):1.20;
@@ -17976,7 +18148,7 @@ function App(){
                   const tgt=rsSp+(tune.arbAutoBudget??0)>0?rm/(rsSp+(tune.arbAutoBudget??0))*deg:0,nat=rm/autoNatRs(ch)*deg;
                   return <div style={{fontSize:10,color:T_MUTED,marginTop:-6,marginBottom:10,fontFamily:VIS_MONO}}>
                     target {tgt.toFixed(2)}°/g · natural {nat.toFixed(2)}°
-                    {tune.arbAutoHeld&&<span style={{color:C_WARN}}> · held by Balance Target</span>}
+                    {tune.arbAutoHeld&&<span style={{color:C_WARN}}> · raised for {(fe.arbBalMode==='mech'||fe.arbBalMode==='coSolve')?'Balance Target':(fe.arbBias??0)!==0?'ARB Bias':'NEUTRAL CANCEL'}</span>}
                   </div>;
                 })()}</Hide>}
             {arbMode==='basic'&&!physMode&&
@@ -18165,7 +18337,8 @@ function App(){
             {arbMode!=='man'&&(arbBalMode==='weight'||arbBalMode==='neutral'||arbBalMode==='chassis')&&(()=>{
               const isNeutral=arbBalMode==='neutral';
               const isChassis=arbBalMode==='chassis';
-              const splitPct=(isNeutral||isChassis)?tune.balArbSplit:Math.round(physics.arbBalance/100*100);
+              // WEIGHT's split as solved: physics.arbBalance is its bias-0 centre, and ARB Bias moves it.
+              const splitPct=(isNeutral||isChassis)?tune.balArbSplit:Math.round((tune.arbSplitRF??physics.arbBalance/100)*100);
               return(<>
                 {isNeutral&&fe.arbNeutralEqual&&(()=>{
                   const pF=tune.rsSpF+tune.rsAbF>0?tune.rsAbF/(tune.rsSpF+tune.rsAbF)*100:0;
@@ -18204,12 +18377,12 @@ function App(){
                   // The band is WEIGHT's: CHASSIS's centre is near it, NEUTRAL's is somewhere else.
                   typical={isNeutral?null:typicalBand('arbBias')}
                   hint={isNeutral&&fe.arbNeutralEqual
-                    ?"Moves the ARB split off the springs' own proportion; centre leaves their balance untouched. UNDERSTEER = stiffer front bar. OVERSTEER = stiffer rear bar."
+                    ?"Moves the ARB split off the springs' own proportion; centre leaves their balance untouched. UNDERSTEER = stiffer front bar. OVERSTEER = stiffer rear bar. Each step is 0.002 Mech Balance, ±0.10 at the ends."
                     :isNeutral
-                    ?"Moves the ARB split off the point that cancels the springs; centre cancels their bias. UNDERSTEER = stiffer front bar. OVERSTEER = stiffer rear bar."
+                    ?"Moves the ARB split off the point that cancels the springs; centre cancels their bias. UNDERSTEER = stiffer front bar. OVERSTEER = stiffer rear bar. Each step is 0.002 Mech Balance, ±0.10 at the ends."
                     :isChassis
-                    ?"Moves the ARB split off the car's calibrated natural balance, which centre matches. UNDERSTEER = stiffer front bar. OVERSTEER = stiffer rear bar."
-                    :"Moves the ARB split off the car's weight balance, which centre matches. UNDERSTEER = stiffer front bar. OVERSTEER = stiffer rear bar."}
+                    ?"Moves the ARB split off the car's calibrated natural balance, which centre matches. UNDERSTEER = stiffer front bar. OVERSTEER = stiffer rear bar. Each step is 0.002 Mech Balance, ±0.10 at the ends."
+                    :"Moves the ARB split off the car's weight balance, which centre matches. UNDERSTEER = stiffer front bar. OVERSTEER = stiffer rear bar. Each step is 0.002 Mech Balance, ±0.10 at the ends."}
                   // BeamNG floors both bars at 0 N/m, and a split of nothing is not a split.
                   readout={physMode&&tune.arbF<=0&&tune.arbR<=0?'NO BARS':`F ${100-splitPct}% / R ${splitPct}%`} hintTerm="arb-bias"/>{suggestLine('arb')}</Hide>
               </>);
@@ -18534,7 +18707,7 @@ function App(){
                   })()} hintTerm="zeta"/></Hide> }
             <Hide id="dampers.balMode"><div style={{display:'flex',alignItems:'center',gap:4,marginBottom:3,marginTop:8}}>
               <span style={{fontSize:12,color:'#9ca3af'}}>Damping Balance Mode{bumpBalMode?' · Rebound':''}</span>
-              <Hint text={`How the anchor ζ becomes a front/rear split. STANDARD: bias by percentage. TIME SYNC: equal settle time. EQUAL FORCE: equal damping force. HYBRID: halfway between those two.${bumpBalMode?' BUMP BALANCE is set below, so this splits rebound only.':' Bump follows it unless BUMP BALANCE below says otherwise.'}`} term="damping-balance-mode"/>
+              <Hint text={`How the anchor ζ becomes a front/rear split. STANDARD: bias as a plain ratio. TIME SYNC: equal settle time. EQUAL FORCE: equal damping force. HYBRID: halfway between those two.${bumpBalMode?' BUMP BALANCE is set below, so this splits rebound only.':' Bump follows it unless BUMP BALANCE below says otherwise.'}`} term="damping-balance-mode"/>
             </div>
             {/* One row of four — was STANDARD/SYNC plus a SYNC METHOD sub-row. Ids unchanged
                 (codec indices are permanent). */}
@@ -18551,7 +18724,7 @@ function App(){
                 ?`HYBRID: centre sits halfway between TIME SYNC and EQUAL FORCE (anchored to ${anchor}). Left (FRONT) firms the front, right (REAR) the rear.`
                 :dampBalMode==='neutral'
                 ?`EQUAL FORCE: skews actual damping force front/rear; centre = equal force (anchored to ${anchor}). Left (FRONT) shifts force to the front, right (REAR) to the rear.`
-                :`Your Ride Reference axle holds the base ζ (anchored to ${anchor}); the other swings up to 50% at ±50 (SHARED: both share it). Firmer front leans understeer, firmer rear oversteer.`;
+                :`Your Ride Reference axle holds the base ζ (anchored to ${anchor}); the other scales up to 2× at ±50 (SHARED: √2 each way). Firmer front leans understeer, firmer rear oversteer.`;
               // No readout: the table below shows settle and force per axle for every mode.
               return(
                 <Hide id="dampers.bias"><FeelSlider label={<>{dnaDot('dampBias')}Damping Bias</>} value={-(fe.dampingBias??0)}
@@ -18701,7 +18874,7 @@ function App(){
                 ?`HYBRID: centre sits halfway between TIME SYNC and EQUAL FORCE for bump (anchored to ${anchor}). Left (FRONT) firms the front bump, right (REAR) the rear.`
                 :bumpBalMode==='neutral'
                 ?`EQUAL FORCE: skews bump damping force front/rear; centre = equal force (anchored to ${anchor}). Left (FRONT) shifts it to the front, right (REAR) to the rear.`
-                :`Your Ride Reference axle holds the bump anchor (${anchor}); the other swings up to 50% at ±50 (SHARED: both share it).`;
+                :`Your Ride Reference axle holds the bump anchor (${anchor}); the other scales up to 2× at ±50 (SHARED: √2 each way).`;
               return(
                 <Hide id="dampers.bumpBias"><FeelSlider label="Bump Bias" value={-(fe.bumpDampingBias??0)}
                   onChange={v=>pFe('bumpDampingBias')(-v)} min={-50} max={50} step={1}
@@ -18890,7 +19063,7 @@ function App(){
               hint={brakeGrip
                 ?`Shifts the GRIP brake bias (${gripBrakeBias}% front). LOOSE moves it rearward for more rotation on the brakes; STABLE forward for a steadier entry. Stays within 40-68%.`
                 :`Shifts the recommended brake bias (${recBrakeBias}% front). LOOSE moves it rearward for more rotation on the brakes; STABLE forward for a steadier entry. Stays within 40-68%.`}
-              readout={`${brakeBias}% F`} hintTerm="brake-balance"/>}{suggestLine('brake')}</Hide>}
+              readout={`${brakeBias}% F${brakeBiasHeld?' · HELD':''}`} hintTerm="brake-balance"/>}{suggestLine('brake')}</Hide>}
           </Sec></div>}
           </>,
           drivetrain:<>

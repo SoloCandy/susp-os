@@ -6,6 +6,9 @@
 // for the split at any budget. The existing modes must not move by a bit: tests-wheel.js re-solves
 // every row and compares the whole tune (a hash of it) and the printed tune. Re-running this on a
 // later ref makes a different fixture: don't, unless the existing modes' output is what you mean to pin.
+// Re-recorded since, on bias-consistency (2026-12), when ARB Bias became a Mech Balance step held on
+// Forza's display: every bias-0 row prints and hashes as before; the biased rows print the new step.
+// Made from the working tree, not a ref (the script reads git show; point src at the file instead).
 //
 //   node tests/fixtures/make-arb-golden.js <ref> > tests/fixtures/arb-golden.json
 //

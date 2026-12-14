@@ -768,12 +768,13 @@ Damping Balance Mode then does the exact same split from that one number:
 - **HYBRID** (stored as `hybrid`; a peer of the other three, not a sub-mode of TIME SYNC) — `balModeZetas` averages the `settleZetas` and
   `forceZetas` results per axle. Both hold the anchor axle at `refZeta`, so
   the mean does too.
-- **STANDARD** doesn't call either — it biases `baseZeta` directly by
-  percentage, independent of Hz or mass entirely, under either REBOUND MODE.
+- **STANDARD** doesn't call either — it biases `baseZeta` directly by the
+  ratio `m = 2^(dampingBias/50)`, independent of Hz or mass entirely, under either REBOUND MODE.
   The ride-reference axle (`rideRef`) holds `baseZeta` exactly regardless of
-  Damping Bias direction; the other axle swings by `dampingBias/100` (halved
-  to `dampingBias/200` per side under `rideRef==='shared'`, so neither axle
-  is a fixed anchor). Before this, the exact-anchor axle flipped with the
+  Damping Bias direction; the other axle is divided (FRONT ref.) or multiplied (REAR) by `m`
+  (`√m` each way under `rideRef==='shared'`, so neither axle is a fixed anchor), the same
+  2^(bias/50) the other three modes apply to their split. It was a linear `dampingBias/100`
+  swing until 2026-12 ([HISTORY.md](HISTORY.md)). Before this, the exact-anchor axle flipped with the
   Damping Bias slider's sign rather than following Ride Reference at all.
 
 Under SETTLE TIME, only TIME SYNC guarantees *both* axles hit the target time —
@@ -843,7 +844,7 @@ and `dampingBias`, under every BUMP MODE. Under BUMP RATIO the anchor is
 slider readout shows), so RATIO's shortcut of scaling the rebound pair applies only
 on SAME. Rebound is untouched: it is split by `dampBalMode` and `dampingBias` alone.
 
-`splitDampZetas` holds both cases, STANDARD's percentage swing included, so
+`splitDampZetas` holds both cases, STANDARD's 2^(bias/50) ratio included, so
 `feelToPhysics` and `computeTune` run one splitter for both strokes.
 **EQUAL CATCH** (`bumpBalMode:'catch'`, BUMP MODE → LANDING only) does not split an anchor
 at all. `catchZetas` runs `landingBumpZeta` once per axle, on that axle's own Hz and ride
@@ -1321,13 +1322,42 @@ for both methods. A bar at a limit whose partner held the balance doesn't count.
 - **EQUAL ROLL** fires when the held roll balance misses the one the split asked
   for, `(rsSpR + B·rF)/(rsSp + B)`, by more than half a 0.1-click step on each bar.
 - **CANCEL** fires on that same miss, and also when the budget can't reach the
-  cancelling split at all with ARB Bias centred (the unclamped split leaves 0–1),
-  or when there is no budget and the springs alone don't sit at NET 0. Off centre,
-  an unreachable cancel point isn't a miss: the bias has already steered away from it.
+  cancelling split at all (the unclamped split leaves 0–1), or when there is no budget
+  and the springs alone don't sit at NET 0. ARB Bias steps from that centre, and its
+  own miss is `arbBiasClamped` (below).
 
 `neutralClampEnd` names the limit for the chip: `'ceiling'` (ARB MAXED) when either
 bar sits at `lim.arb`, otherwise `'floor'` (ARB AT FLOOR). A floored bar is how a
 budget too small to cancel shows, SHARE 0% included.
+
+## ARB Bias: a Mech Balance step
+
+ARB Bias moves the Mech Balance by `ARB_BIAS_GAIN` (0.002) a step from the Balance Mode's own centre:
+WEIGHT, CHASSIS, NEUTRAL CANCEL and EQUAL ROLL, under every Stiffness Mode but MAN.
+
+1. **Centre.** The bias-0 split (`arbSplitOf` on the mode's own spec), at the budget in use. Its
+   roll-stiffness balance is `t0 = (rsSpR + B·rF0)/(rsSp + B)`. Under AUTO the centre is taken at
+   AUTO's own budget, CANCEL's growth included, and held there (`t0` on the spec, `arbBiasAutoOf`):
+   the growth below must not move what the step is measured from. The centre is what that split
+   prints, the click re-solve included (`arbPinOf`, `arbBiasCentreT`): where the split is past a
+   bar's stop and the re-solve can't hold it (CANCEL at a high Rear Multiplier), the print is the
+   centre, not the split.
+2. **Split.** `arbSplitOf` kind `'bias'` solves the split whose roll-stiffness balance is
+   `t0 + bias·gain + arbBiasCorr`, as MECH solves for its target (`K = t/(1−t)`), clamped to 0–1.
+3. **Budget.** AUTO grows it with `autoReachBudget` when the step needs more bar, as for MECH (capped at
+   the springs' roll stiffness, never both bars at MAX). ROLL °, SHARE %, BASIC and 1-WHEEL % keep theirs.
+4. **Forza's display.** Forza's Mech Balance counts each tyre as a spring in series, which shrinks the
+   step on screen, most on stiff cars. `solveTune` runs a secant over `arbBiasCorr` (the loop MECH's
+   Balance Target uses: 8 runs, 0.0005) until the displayed balance lands on `tune.arbBiasWant`, the
+   centre's display plus `bias·gain`. BeamNG's display is the roll-stiffness balance plus fixed
+   offsets, so its one pass lands and no secant runs.
+5. **Ride Balance MECH.** The rear springs solve the Balance Target, so `solveTune`'s Balance Target
+   pass clears `arbBiasWant` and the flag: the bias moves the split, the springs carry it back.
+6. **Flag.** `tune.arbBiasClamped` when the unrounded bars' display misses `arbBiasWant` by more than
+   0.001 (half a step): a bar at its stop or a budget that can't reach. The ARB card warns.
+
+The click floor and ceiling keep their re-solve (one bar pinned, the other holding the balance).
+1-WHEEL's cap works the centre out at each budget it tries, so it asks the same split at every one.
 
 ## ARB AUTO: natural roll
 
@@ -1414,10 +1444,10 @@ keeps both axles at `rsAb ≤ 2r·rsSp` (`arbCapBudget`). The Balance Mode still
 cap only decides how much there is to split; a sizing that forced the bars into the springs' split
 would fight every Balance Mode but EQUAL ROLL. The split comes from `arbSplitOf`, the one copy
 `computeTune` also uses. "Largest" means the first crossing: every smaller budget obeys the cap too.
-Under NEUTRAL CANCEL with ARB Bias one bar can shrink as `B` grows, so the budgets that obey the cap
-need not be one interval. The bars' sum can't pass the caps' sum, so `arbCapBudget` scans
+Where the split moves with the budget (ARB Bias, whose step is in balance, not split, and whose centre is worked out at each budget) one bar
+could shrink as `B` grows, so the budgets that obey the cap need not be one interval. The bars' sum can't pass the caps' sum, so `arbCapBudget` scans
 `[0, 2r·rsSp]` in `ARB_CAP_SCAN` (64) steps for the first one past a cap and bisects that step. A split
-fixed whatever the budget (WEIGHT, CHASSIS) has the closed form `B = 2r·min(rsSpF/(1−rF), rsSpR/rF)`.
+fixed whatever the budget (WEIGHT, CHASSIS with ARB Bias centred) has the closed form `B = 2r·min(rsSpF/(1−rF), rsSpR/rF)`.
 The readout names the binding axle: FRONT, REAR, or BOTH under EQUAL ROLL with ARB Bias centred, where
 the split is the springs' own and `B = 2r·rsSp` exactly.
 
