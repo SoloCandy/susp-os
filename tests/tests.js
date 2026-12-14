@@ -1290,6 +1290,24 @@ console.log('\nmirror vs app (reads index.html)');
   assertEq('splitFR: a rear fraction prints as the divide does', A.splitFR(0.52), 'F 48 · R 52');
   assertEq('splitFR: clamps outside 0..1', A.splitFR(1.2), 'F 0 · R 100');
 
+  // No factory preset loads with a DAMPERS flag on rebound (UNDERDAMPED below 40%, OVERDAMPED above
+  // 100%: the card's dampView rule). ★ STREET is the first tune a new user loads; at 30.3% it came up
+  // with two UNDERDAMPED warnings. Every layout, a spread of weight bias, every game, and both the
+  // preset as stored (INT, PRO) and as Beginner loads it (BEG_LOCK zeroes Damping Bias).
+  {
+    const P = new Function('DEF_FE', 'DEF_DR',
+      slice('const PRESET_SAVES=', '// LEGACY — the six factory presets') + 'return PRESET_SAVES;')(A.DEF_FE, A.DEF_DR);
+    const bad = [];
+    for (const p of Object.values(P)) for (const layout of ['FWD', 'RWD', 'AWD']) for (const frontBias of [40, 52, 62])
+      for (const game of ['horizon', 'motorsport', 'beamng']) for (const beg of [false, true]) {
+        const ch = { ...A.DEF_CH, layout, frontBias }, fe = { ...p.fe, gameMode: game, ...(beg ? { dampingBias: 0 } : {}) };
+        const dm = A.damperMetrics(A.solveTune(ch, A.resolveFeEffective(ch, fe), game).tune, ch);
+        for (const s of ['f', 'r']) if (dm.reb[s] < 40 || dm.reb[s] > 100)
+          bad.push(`${p.name} ${layout} ${frontBias}% ${game}${beg ? ' BEG' : ''} ${s} ${dm.reb[s].toFixed(1)}%`);
+      }
+    assertEq('every factory preset loads with rebound ζ 40–100% (no UNDERDAMPED / OVERDAMPED flag)', bad.slice(0, 6).join('; '), '');
+  }
+
   // The LANDING chart and WILL IT BOTTOM OUT?'s answer read one drop and one set of axles, so the
   // two cannot quote different peaks. Outside LANDING the drop is what the bump catches on the RIDE
   // REF. axle (landingSeedPct); inside it, LANDING's own physics.landingDrop.

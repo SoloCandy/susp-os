@@ -62,7 +62,7 @@ estimates in whole or part (E), or derived with low confidence (D), and are the 
 
 `tests-typical.js` fails if a row whose `src` marks it E, or low confidence, is missing from this
 table. The factory presets are chosen inside these bands (`tests-presets.js`), so an estimate
-here moves a preset too when it is corrected. The 70% Rebound ζ default sits above STREET's 30–60%;
+here moves a preset too when it is corrected. The 70% Rebound ζ default sits above STREET's 40–60%;
 that is left alone.
 
 ## Open — the MANUAL diff's FWD ranges are worked out, and two AWD edges miss by a point

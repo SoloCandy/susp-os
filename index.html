@@ -3956,8 +3956,9 @@ const BUILD_TYPICAL={
                 street:[30,55],track:[40,65],race:[55,85],drift:[40,70],rally:[15,40],offroad:[5,25],drag:null},
   arbWheel:    {src:'C docs/SLIDERS.md: default 10, gravel 5–10, tarmac up to 30; E',
                 street:[8,15],track:[12,25],race:[20,35],drift:[10,25],rally:[5,10],offroad:[2,8],drag:null},
-  reboundZeta: {src:'R; C presets 30.3 / 36.6 / 45.8 / 60 / 58 / 40.7, DNA 39–57.5',
-                street:[30,60],track:[40,60],race:[55,75],drift:[50,70],rally:[45,65],offroad:[30,50],drag:[30,60]},
+  // No band starts below 40: under 40% the DAMPERS card flags rebound UNDERDAMPED.
+  reboundZeta: {src:'R; C presets 30.3 / 36.6 / 45.8 / 60 / 58 / 40.7, DNA 39–57.5; floor 40, the UNDERDAMPED flag',
+                street:[40,60],track:[40,60],race:[55,75],drift:[50,70],rally:[45,65],offroad:[40,55],drag:[40,60]},
   settleTarget:{src:'C authored targets 0.55 / 0.40 / 0.25 / 1.00; E',
                 street:[0.50,0.90],track:[0.35,0.60],race:[0.20,0.40],drift:[0.35,0.60],rally:[0.50,0.80],offroad:[0.80,1.30],drag:[0.40,0.80]},
   bumpRatio:   {src:'C presets 52 / 58 / 64 / 40 / 38 / 38, DNA 39–63; DRAG E',
@@ -7277,9 +7278,11 @@ const spotCss=(spot,zones)=>{
 };
 
 // Every preset authors damping as rebound ζ (CHARACTER), never as a Settle Target: Beginner forces
-// dampCharMode:'zeta', so a SETTLE preset would fall back to DEF_FE's 70% there. STREET's 30.3 and
-// OFFROAD's 40.7 are what the old Settle Targets (0.55 s, 1.00 s) back-solved to; both sit inside
-// their bands and were kept.
+// dampCharMode:'zeta', so a SETTLE preset would fall back to DEF_FE's 70% there. STREET and OFFROAD
+// run 45%: they once kept 30.3 and 40.7, what the old Settle Targets (0.55 s, 1.00 s) back-solved
+// to, but under 40% the DAMPERS card flags rebound UNDERDAMPED, so the ★ preset a new user loads
+// first came up with two warnings (OFFROAD's 40.7 landed just under 40 on its rear). 45 is still
+// SOFT on the Damping slider; tests-presets.js checks no preset loads with a damper flag.
 //
 // One factory preset per build, named after it, every value inside its build's TYPICAL band
 // (BUILD_TYPICAL; tests-presets.js checks it). The same tune in every tier: ARB AUTO with an AUTO
@@ -7297,7 +7300,7 @@ const PRESET_SAVES=(()=>{
                 arbMode:'auto',arbBalMode:'weight',...o});
   return{
     1:{name:'STREET',
-       fe:fe({rideStiffness:2.20,rearHzMult:1.15,reboundZeta:30.3,bumpRatio:52,
+       fe:fe({rideStiffness:2.20,rearHzMult:1.15,reboundZeta:45,bumpRatio:52,
               arbAutoOffset:0,arbBias:-10}),
        dr:{...DEF_DR,buildType:'street',diffType:'race',diffBiasExit:-10,diffBiasEntry:10}},
     2:{name:'TRACK',
@@ -7318,7 +7321,7 @@ const PRESET_SAVES=(()=>{
               arbAutoOffset:-30,arbBias:0}),
        dr:{...DEF_DR,buildType:'race',diffType:'race',diffBiasExit:10,diffBiasEntry:-5}},
     6:{name:'OFFROAD',
-       fe:fe({rideStiffness:0.90,rearHzMult:1.00,reboundZeta:40.7,bumpRatio:38,dampingBias:5,
+       fe:fe({rideStiffness:0.90,rearHzMult:1.00,reboundZeta:45,bumpRatio:38,dampingBias:5,
               arbAutoOffset:35,arbBias:-20}),
        dr:{...DEF_DR,buildType:'offroad',diffType:'offroad'}},
     7:{name:'DRAG',
@@ -12343,42 +12346,42 @@ const TUTORIALS={
   beginner:[
     {title:'Welcome to SUSP.OS',
      focus:null,sidebar:'close',pathChoice:true,
-     body:'SUSP.OS works out suspension values from your car\'s stats and the handling you want. This guide gets you a working tune in a few steps, then shows how to refine it.'},
-    {title:'Choose Your Units',
-     focus:null,units:true,quick:true,
-     body:'Pick the units your game shows, especially for spring rate, so values here can be typed straight in. You can change them later with UNITS, in the header\'s game · level menu.',
+     body:'SUSP.OS works out suspension values from your car\'s stats and the handling you want. QUICK START gets you a working tune: your game, your car and a preset to start from. FULL TOUR does the same, then shows how to refine it.'},
+    {title:'Game & Units',
+     focus:null,units:true,game:true,quick:true,
+     body:'Pick the game you tune in: the results then follow its tuning menu and its limits. Then pick the units it shows, especially for spring rate, so values here can be typed straight in. Both can be changed later in the header\'s game · level menu.',
      glossary:['units']},
+    {title:'Layout & Build Type',
+     focus:['layout-build','build-type'],quick:true,
+     body:'Layout (FWD / RWD / AWD) is which wheels get power. Build type (Street / Track / Race / Drift / Rally / Offroad / Drag) is the car\'s intended use, and shifts the alignment, brake balance and diff toward it.',
+     glossary:['layout','build-type']},
+    {title:'Weight & Front Bias',
+     focus:['weight'],quick:true,
+     body:'Enter the car\'s total weight and front weight bias from the car selection screen, not the tuning menu. Almost every calculation starts from these two numbers.',
+     bng:'Enter the car\'s total weight and front weight bias for this configuration. Almost every calculation starts from these two numbers.',
+     glossary:['weight','front-weight-bias']},
     {title:'Load a Preset',
      focus:['garage'],spot:['garage.factory'],sidebar:'close',quick:true,
-     task:{text:'Load any FACTORY preset.',check:(fe,snap)=>fe!==snap},
-     body:'Pick a preset under FACTORY in the garage and load it; there is one per build type, and ★ marks the one for yours. The results panel then holds a full tune, and the next steps fit it to your car.',
+     task:{text:'Load a FACTORY preset (★ is your build\'s).',check:(fe,snap)=>fe!==snap},
+     body:'Now a starting tune: under FACTORY in the garage, load the preset marked ★, the one for the build you picked. The results panel then holds a full tune worked out for your car; your layout and weight stay as entered. Loading another build\'s preset switches the build to it.',
      glossary:['factory-presets']},
     {title:'Getting Around',
      focus:['toolbar'],spot:['tb.undo','tb.share','tb.reset'],
      body:'The header holds everything around the tune. INPUTS shows or hides this sidebar (on a phone, INPUTS and TUNE are tabs along the bottom); ↩ ↪ undo and redo. The game · level chip sets game, level and units; SHARE moves tunes by code or link; ⋯ holds CHECK and ⟲ RESET (never your saves); ? reopens this guide or the glossary. Tap an ⓘ for a hint.',
      glossary:['undo-reset','share-code']},
-    {title:'Layout & Build Type',
-     focus:['layout-build','build-type'],
-     body:'Layout (FWD / RWD / AWD) is which wheels get power. Build type (Street / Track / Race / Drift / Rally / Offroad / Drag) is the car\'s intended use, and shifts the alignment, brake balance and diff toward it.',
-     glossary:['layout','build-type']},
-    {title:'Weight & Front Bias',
-     focus:['weight'],
-     body:'Enter the car\'s total weight and front weight bias from the car selection screen, not the tuning menu. Almost every calculation starts from these two numbers.',
-     bng:'Enter the car\'s total weight and front weight bias for this configuration. Almost every calculation starts from these two numbers.',
-     glossary:['weight','front-weight-bias']},
     {title:'Stiffness',
      focus:['ride-stiffness'],
      task:{text:'Drag Stiffness and watch the category change.',check:(fe,snap)=>fe.rideStiffness!==snap.rideStiffness},
      body:'How stiff the springs are. Softer soaks up bumps and leans more; stiffer leans less and reacts quicker, and wants a smooth surface. ★ marks your build\'s preset and the TYPICAL bracket is where that build usually sits; click ★ to jump to it, or the bracket to move just inside it.',
      glossary:['ride-stiffness']},
     {title:'Balance',
-     focus:['balance'],quick:true,
+     focus:['balance','balance-bar'],anchor:'balance',sidebar:'open',quick:true,
      task:{text:'Move the Balance slider and watch the Handling Balance bar move with it.',check:(fe,snap)=>(fe.arbBias??0)!==(snap.arbBias??0)},
      body:'Centre, YOUR CAR, is the car as its weight makes it. Right turns in and rotates more; left is steadier. KEEP MY CAR splits the bars with the weight, so the car keeps its character; COUNTER MY CAR leans them against the heavy end.',
      glossary:['balance-slider']},
     {title:'Compare & Each End',
      focus:['balance'],
-     body:'Two toggles explain the choices as you make them. COMPARE ▸, under Balance Mode and Build, sets the options side by side: what each feels like and when to pick it. EACH END ▸, under each slider, says what each end does and when another control is the better tool. Both stay open until closed.',
+     body:'Two toggles explain the choices as you make them. COMPARE ▸, under Build and under KEEP MY CAR / COUNTER MY CAR, sets the options side by side: what each feels like and when to pick it. EACH END ▸, under each slider, says what each end does and when another control is the better tool. Both stay open until closed.',
      glossary:['balance-phases']},
     {title:'Damping',
      focus:['character'],
@@ -12389,9 +12392,9 @@ const TUTORIALS={
      body:'How the car behaves on power out of a corner, through the differential. GRIP puts the power down cleanly; LOOSE lets the car rotate. USE ALL, under Build, sets all four sliders to the ★ marks at once.',
      glossary:['throttle']},
     {title:'Handling Balance Bar',
-     focus:['balance-bar'],spot:['bar.head','bar.main'],sidebar:'close',
-     body:'This bar shows your handling tendency: + toward oversteer, − toward understeer. The grey tick is the car on its own; springs and bars carry it to the white NET tick, the headline. Tap it for the breakdown, including brakes and diff; its ? GUIDE explains each part.',
-     glossary:['balance-bar','understeer','oversteer']},
+     focus:['balance-bar'],spot:['bar.head','bar.main','bar.response'],sidebar:'close',
+     body:'This bar shows your handling tendency: + toward oversteer, − toward understeer. The grey tick is the car on its own; springs and bars carry it to the white NET tick, the headline. Tap it for the breakdown, including brakes and diff; its ? GUIDE explains each part. RESPONSE, under it, rates how quickly the car reacts to steering, PLANTED to REACTIVE, whichever end lets go.',
+     glossary:['balance-bar','response']},
     {title:'Reading the Results',
      focus:['output'],spot:['out.card.arb','out.card.springs','out.card.dampers','out.card.align','out.card.brakes','out.card.diff','out.card.suspF','out.card.suspR','out.card.alignF','out.card.alignR','out.card.diffF','out.card.diffR','out.card.center'],sidebar:'close',quick:true,
      body:'The results panel holds the values to type into the game\'s tuning menu. The suspension cards follow your stiffness, balance and damping settings; ALIGNMENT, BRAKES and DIFFERENTIAL your layout and build type. Small figures beside a value, such as Hz and ζ (the damping ratio), show what it works out to. Amber means near the game\'s limit: soften your inputs slightly.',
@@ -12399,8 +12402,12 @@ const TUTORIALS={
      glossary:['output-cards']},
     {title:'Saving Your Own',
      focus:['garage'],spot:['garage.save'],sidebar:'close',
-     body:'Name the setup in the box at the top of the garage, then SAVE CHASSIS (the car: weight, bias, layout), SAVE BUILD (the tune) or SAVE CAR (both). Saves list below the FACTORY presets; loading one is undoable with ↩. Reopen this guide any time with GUIDE, under ? in the header (⋯ on a phone).',
+     body:'Name the setup in the box at the top of the garage, then SAVE CHASSIS (the car: weight, bias, layout), SAVE BUILD (the tune) or SAVE CAR (both). Saves list below the FACTORY presets; loading one is undoable with ↩.',
      glossary:['garage']},
+    {title:'Drive & Adjust',
+     focus:['ride-stiffness','balance','character','throttle'],quick:true,
+     body:'Type the results into the game\'s tuning menu and drive a road you know. Then change one thing at a time and type in what moves: Balance right if the front runs wide, left if the rear steps out; Stiffness softer if it skips over bumps, stiffer if it leans and wallows; Damping toward FASTEST SETTLE if it keeps bouncing after a bump. Reopen this guide any time with GUIDE, under ? in the header (⋯ on a phone).',
+     glossary:['understeer','oversteer']},
   ],
   intermediate:[
     {title:'Welcome — Intermediate Mode',
@@ -12673,7 +12680,7 @@ const TUTORIALS={
 // The line on each tier guide's last card, so every tour ends the same way: DONE closes it,
 // with no popup after.
 const TUT_END_NOTE={
-  beginner:'🔓 INT is unlocked: switch to INT in the header\'s game · level menu for more controls.',
+  beginner:'🔓 When you want more controls, INT is unlocked: switch to it in the header\'s game · level menu.',
   intermediate:'🔓 PRO is unlocked: switch to PRO in the header\'s game · level menu for every control.',
   pro:'That\'s everything PRO adds. Reopen this guide any time with GUIDE, under ? in the header (⋯ on a phone).',
 };
@@ -13088,7 +13095,7 @@ const UnitsPicker=({units,setUnits,physical=false})=>{
   );})}
 </>);};
 
-const TutorialPanel=({mode,step,quick=false,onQuick,onNext,onPrev,onClose,onDone,zoom=1,units,setUnits,appState,notice,shown,endNote,game})=>{
+const TutorialPanel=({mode,step,quick=false,onQuick,onNext,onPrev,onClose,onDone,zoom=1,units,setUnits,appState,notice,shown,endNote,game,setGame})=>{
   const steps=tutSteps(mode,quick);
   const t=steps[step];
   // shown: which steps this car and tier run (a step's skip); App's NEXT / PREV step over the
@@ -13226,7 +13233,9 @@ const TutorialPanel=({mode,step,quick=false,onQuick,onNext,onPrev,onClose,onDone
       // not just the first — a step spotlighting two stacked controls would otherwise place
       // the card over the second one.
       const spots=spotEls();
-      const keys=mode==='balance'?['balance-bar']:(t?.focus??[focusKey]);
+      // A step's anchor picks one zone to place by when the others are lit only to be watched
+      // (BEG's Balance lights the bar too: placed by both, the card sat on the bar).
+      const keys=mode==='balance'?['balance-bar']:t?.anchor?[t.anchor]:(t?.focus??[focusKey]);
       // Only the part of a spot its scroller and the screen show: one running on below the fold
       // (the card says so) mustn't take the room the card needs.
       const vhRaw=(window.visualViewport&&window.visualViewport.height)||window.innerHeight;
@@ -13469,7 +13478,13 @@ const TutorialPanel=({mode,step,quick=false,onQuick,onNext,onPrev,onClose,onDone
           {isLast&&endNote&&<div data-tut-end style={{marginTop:10,color:'#4ade80'}}>{endNote}</div>}
           {absentOn&&t.absent&&<div data-tut-absent style={{marginTop:10,padding:'6px 8px',border:'1px solid #78350f',
                borderRadius:2,color:'#fbbf24',background:'#1c1206'}}>{t.absent.text}</div>}
-          {t.units&&units&&<div style={{marginTop:10}}><UnitsPicker units={units} setUnits={setUnits}/></div>}
+          {/* A game:true step (BEG's Game & Units) picks the game first: the units it offers, and the
+              tune, follow it. The same switch as the header's GAME row. */}
+          {t.game&&setGame&&<div data-tut-game style={{marginTop:10,display:'flex',gap:3}}>
+            {GAME_MODE_DEC.map(m=><button key={m} className={`tbtn${game===m?' on':''}`} style={{fontSize:10,flex:1,minWidth:0,padding:'5px 2px',letterSpacing:0.5}}
+              aria-pressed={game===m} onClick={()=>setGame(m)}>{GAME_MODE_LABEL[m]}</button>)}
+          </div>}
+          {t.units&&units&&<div style={{marginTop:10}}><UnitsPicker units={units} setUnits={setUnits} physical={isPhysical(game)}/></div>}
           {task&&<div data-tut-task={taskDone?'done':'pending'}
                style={{marginTop:10,padding:'6px 8px',border:'1px solid '+(taskDone?'#166534':'#312e81'),
                  borderRadius:2,display:'flex',gap:8,alignItems:'flex-start',
@@ -16392,9 +16407,11 @@ function App(){
             onClick={()=>{close();setShowUnits(true);}}/>
   </>;
   const moreItems=close=><>
-            <Hide id="tbDna"><MenuItem label="DNA" tag={uiMode==='pro'?null:'PRO'}
+            {/* Not while the beginner guide runs: its Getting Around step opens this menu, and a PRO
+                item is no part of a first tour. */}
+            {tutMode!=='beginner'&&<Hide id="tbDna"><MenuItem label="DNA" tag={uiMode==='pro'?null:'PRO'}
               note={uiMode==='pro'?'Build a tune from handling targets; your saved DNAs.':'Build a tune from handling targets. Opens with a switch to PRO.'}
-              onClick={()=>{close();setShowDnaModal(true);}}/></Hide>
+              onClick={()=>{close();setShowDnaModal(true);}}/></Hide>}
             <Hide id="tbCheck"><MenuItem label="CHECK" note="Tune Check: read back an existing tune, or measure the game."
               onClick={()=>{close();setShowChecker(true);}}/></Hide>
             {/* The sidebar's section controls (they were its SECTIONS row). INT / PRO only: BEG
@@ -16876,7 +16893,7 @@ function App(){
         onClose={closeTut}
         onDone={finishTut}
         shown={tutShown} endNote={TUT_END_NOTE[tutMode]}
-        zoom={effZoom} units={units} setUnits={setUnits} appState={fe} notice={tutNotice} game={fe.gameMode}/>}
+        zoom={effZoom} units={units} setUnits={setUnits} appState={fe} notice={tutNotice} game={fe.gameMode} setGame={switchGameMode}/>}
       {balTutOpen&&<TutorialPanel mode='balance' step={balTutStep} game={fe.gameMode}
         onNext={()=>setBalTutStep(s=>Math.min(s+1,(TUTORIALS.balance?.length??1)-1))}
         onPrev={()=>setBalTutStep(s=>Math.max(s-1,0))}
@@ -17128,7 +17145,7 @@ function App(){
                     can bring a MANUAL diff in at BEG, whose typed locks then apply and EXIT doesn't. */}
                 {dr.diffManual&&<div style={noteSt}>Diff set by hand in Pro.</div>}
                 {!sportDiff&&entryVal!==0&&<div data-beg-entry style={noteSt}>
-                  Entry lock {entryVal>0?'+':'−'}{Math.abs(entryVal)} {entryVal<0?'STABLE':'LOOSE'}, set in Intermediate or by a preset.</div>}
+                  Off throttle into corners the diff is also set, to {entryVal>0?'+':'−'}{Math.abs(entryVal)} ({entryVal<0?'steadier':'looser'}): INT has a slider for it.</div>}
                 </div>
               </div>
             );

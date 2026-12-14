@@ -163,7 +163,7 @@ that line now sits on the guide's last card instead (`TUT_END_NOTE`).
 Props: `mode`, `step`, `onNext`, `onPrev`, `onClose`, `onDone`, `zoom`, `game` (the game
 mode, which picks a step's `bng` text), and —
 tier guides only — `quick` / `onQuick` for the QUICK START path, `units` /
-`setUnits` for the units step, `appState` (the live `fe`) for step tasks and `absent`
+`setUnits` for the units step, `setGame` (`switchGameMode`) for its game row, `appState` (the live `fe`) for step tasks and `absent`
 notes, `notice` for the locked-tier redirect message (step 0 only; see Tier gating),
 `shown` (which steps this car runs) and `endNote` (the last card's `TUT_END_NOTE` line).
 
@@ -264,7 +264,9 @@ Each step is an object in its guide's array:
 | `focus` | yes (may be `null`) | Array of zone keys to spotlight. `null` = info step, nothing spotlit. |
 | `spot` | no | Array of part ids to light inside the focused zones: `HIDE_ITEMS` ids (`arb.bias`, `out.card.springs`, `bar.response`) or `SPOT_MARKS` ids (`tb.share`, `bal.tip`, `garage.save`). Each must sit in a zone the step focuses (the balance guide: `balance-bar`) and render in the guide's tier (the Layouts guide: INT's); ids that don't render right now (another mode, layout or game) are skipped. List the most important first. See [Spots](#spots-single-controls-cards-and-bar-parts). |
 | `sidebar` | no | `'open'` or `'close'` forces the sidebar. |
-| `units` | no | `true` embeds the units picker. |
+| `anchor` | no | One of the step's `focus` zones to place the card by, when another is lit only to be watched (BEG's Balance lights `balance-bar` too). Without it the card is placed by every focused zone, or by the spots when any are on screen. |
+| `units` | no | `true` embeds the units picker (spring rate off in BeamNG, as in the UNITS modal). |
+| `game` | no | `true` embeds a game row (HORIZON / MOTORSPORT / BEAMNG) above it, the header's GAME switch. BEG's Game & Units. |
 | `quick` | no | `true` puts the step on the QUICK START path. `tutSteps(mode, quick)` filters on it — the quick path is a view over the same array, never a copy. |
 | `pathChoice` | no | `true` swaps NEXT for QUICK START / FULL TOUR on this card. |
 | `skip` | no | `st => boolean`, with `st` = `{ch, fe, dr, al}`. True drops the step for this car: NEXT and PREV step over it, the count and progress bar leave it out, and a guide opened or resumed on it moves to the next shown step. INT's AWD Centre Diff skips off AWD; PRO's Calibrating with the Game skips in BeamNG. |
@@ -386,20 +388,21 @@ every step title of its guide, in order; `tests-sections.js` checks every spot i
 
 | # | Title | Spotlight | Spots | Sidebar | Covers | Quick |
 |---|---|---|---|---|---|---|
-| 1 | Welcome to SUSP.OS | — | | close | What the app does; a working tune comes first, refinement after. | |
-| 2 | Choose Your Units | — | | | Embedded units picker; match the game's spring units. | ✓ |
-| 3 | Load a Preset | `garage` | `garage.factory` | close | Load the FACTORY preset for the car's class (★ = build type) so every later step has results to show. | ✓ |
-| 4 | Getting Around | `toolbar` | `tb.undo`, `tb.share`, `tb.reset` | | A map of the header: INPUTS (a tab on a phone), ↩ / ↪, the game · level chip, SHARE, ⋯ (CHECK, ⟲ RESET), ?; ⓘ hints. Holds ⋯ open for `tb.reset`. Took over the old Output Toolbar step. | |
-| 5 | Layout & Build Type | `layout-build`, `build-type` | | | Drive layout and build type and what they drive. | |
-| 6 | Weight & Front Bias | `weight` | | | Where the numbers come from (`bng`: no Forza screen named). | |
+| 1 | Welcome to SUSP.OS | — | | close | What the app does; QUICK START is a working tune (game, car, preset), FULL TOUR adds the refining. | |
+| 2 | Game & Units | — | | | Embedded game picker (`game`), the header's GAME switch, then the units picker (`units`; spring rate off in BeamNG). The game comes first so the tune and units follow it from the start. | ✓ |
+| 3 | Layout & Build Type | `layout-build`, `build-type` | | | Drive layout and build type and what they drive. On the quick path: the build decides which preset is ★. | ✓ |
+| 4 | Weight & Front Bias | `weight` | | | Where the numbers come from (`bng`: no Forza screen named). On the quick path, so its tune is for the user's car, not the default one. | ✓ |
+| 5 | Load a Preset | `garage` | `garage.factory` | close | Load the ★ FACTORY preset for the build just picked; the car (layout, weight) stays as entered. After the car steps, so ★ means something when it is read. | ✓ |
+| 6 | Getting Around | `toolbar` | `tb.undo`, `tb.share`, `tb.reset` | | A map of the header: INPUTS (a tab on a phone), ↩ / ↪, the game · level chip, SHARE, ⋯ (CHECK, ⟲ RESET), ?; ⓘ hints. Holds ⋯ open for `tb.reset`; the PRO-only DNA item is left out of ⋯ while this guide runs. Took over the old Output Toolbar step. | |
 | 7 | Stiffness | `ride-stiffness` | | | SOFT ↔ STIFF; the ★ build point and the TYPICAL bracket. | |
-| 8 | Balance | `balance` | | | Relative to the car (YOUR CAR at centre); KEEP MY CAR / COUNTER MY CAR. | ✓ |
-| 9 | Compare & Each End | `balance` | | | The two toggles that explain a choice: COMPARE ▸ (Balance Mode, Build) and EACH END ▸ (each slider); both stay open until closed. | |
+| 8 | Balance | `balance`, `balance-bar` | | open | Relative to the car (YOUR CAR at centre); KEEP MY CAR / COUNTER MY CAR. The bar is lit too: its task says to watch it. `sidebar:'open'`, since a `balance-bar` focus otherwise closes the sidebar. | ✓ |
+| 9 | Compare & Each End | `balance` | | | The two toggles that explain a choice: COMPARE ▸ (Build, KEEP MY CAR / COUNTER MY CAR) and EACH END ▸ (each slider); both stay open until closed. | |
 | 10 | Damping | `character` | | | SOFT ↔ FIRM rebound damping; the centre settles fastest. | |
 | 11 | Throttle | `throttle` | | | GRIP ↔ LOOSE on power, through the diff; USE ALL. | |
-| 12 | Handling Balance Bar | `balance-bar` | `bar.head`, `bar.main` | close | Sign; CAR tick, NET headline; tap to expand; its ? GUIDE. | |
+| 12 | Handling Balance Bar | `balance-bar` | `bar.head`, `bar.main`, `bar.response` | close | Sign; CAR tick, NET headline; tap to expand; its ? GUIDE; the RESPONSE bar under it. | |
 | 13 | Reading the Results | `output` | every card: `out.card.arb` / `.springs` / `.dampers` / `.align` / `.brakes` / `.diff` / `.suspF` / `.suspR` / `.alignF` / `.alignR` / `.diffF` / `.diffR` / `.center` | close | All six cards and what each follows; the figures beside a value; amber = near a game limit. `bng`: BeamNG's grouping, units, no click limits, % alignment sliders. Took over Alignment, Brakes & Diff. | ✓ |
-| 14 | Saving Your Own | `garage` | `garage.save` | close | SAVE CHASSIS / BUILD / CAR once the tune is worth keeping; GUIDE reopens the guide. | |
+| 14 | Saving Your Own | `garage` | `garage.save` | close | SAVE CHASSIS / BUILD / CAR once the tune is worth keeping. | |
+| 15 | Drive & Adjust | `ride-stiffness`, `balance`, `character`, `throttle` | | | The loop the app is for: type the results in, drive, change one slider at a time by symptom; GUIDE reopens the guide. Last, so both paths end on driving rather than on the next tier. | ✓ |
 
 ### Intermediate <!--@tutorial intermediate-->
 
@@ -515,35 +518,35 @@ reworded, added, removed or moved step fails the run until this section is updat
 
 #### 1. Welcome to SUSP.OS
 
-> SUSP.OS works out suspension values from your car's stats and the handling you want. This guide gets you a working tune in a few steps, then shows how to refine it.
+> SUSP.OS works out suspension values from your car's stats and the handling you want. QUICK START gets you a working tune: your game, your car and a preset to start from. FULL TOUR does the same, then shows how to refine it.
 
-#### 2. Choose Your Units
+#### 2. Game & Units
 
-> Pick the units your game shows, especially for spring rate, so values here can be typed straight in. You can change them later with UNITS, in the header's game · level menu.
+> Pick the game you tune in: the results then follow its tuning menu and its limits. Then pick the units it shows, especially for spring rate, so values here can be typed straight in. Both can be changed later in the header's game · level menu.
 
-#### 3. Load a Preset
-
-> Pick a preset under FACTORY in the garage and load it; there is one per build type, and ★ marks the one for yours. The results panel then holds a full tune, and the next steps fit it to your car.
-
-TRY IT task (ticks when the check passes):
-
-> Load any FACTORY preset.
-
-#### 4. Getting Around
-
-> The header holds everything around the tune. INPUTS shows or hides this sidebar (on a phone, INPUTS and TUNE are tabs along the bottom); ↩ ↪ undo and redo. The game · level chip sets game, level and units; SHARE moves tunes by code or link; ⋯ holds CHECK and ⟲ RESET (never your saves); ? reopens this guide or the glossary. Tap an ⓘ for a hint.
-
-#### 5. Layout & Build Type
+#### 3. Layout & Build Type
 
 > Layout (FWD / RWD / AWD) is which wheels get power. Build type (Street / Track / Race / Drift / Rally / Offroad / Drag) is the car's intended use, and shifts the alignment, brake balance and diff toward it.
 
-#### 6. Weight & Front Bias
+#### 4. Weight & Front Bias
 
 > Enter the car's total weight and front weight bias from the car selection screen, not the tuning menu. Almost every calculation starts from these two numbers.
 
 In BeamNG (`bng`):
 
 > Enter the car's total weight and front weight bias for this configuration. Almost every calculation starts from these two numbers.
+
+#### 5. Load a Preset
+
+> Now a starting tune: under FACTORY in the garage, load the preset marked ★, the one for the build you picked. The results panel then holds a full tune worked out for your car; your layout and weight stay as entered. Loading another build's preset switches the build to it.
+
+TRY IT task (ticks when the check passes):
+
+> Load a FACTORY preset (★ is your build's).
+
+#### 6. Getting Around
+
+> The header holds everything around the tune. INPUTS shows or hides this sidebar (on a phone, INPUTS and TUNE are tabs along the bottom); ↩ ↪ undo and redo. The game · level chip sets game, level and units; SHARE moves tunes by code or link; ⋯ holds CHECK and ⟲ RESET (never your saves); ? reopens this guide or the glossary. Tap an ⓘ for a hint.
 
 #### 7. Stiffness
 
@@ -563,7 +566,7 @@ TRY IT task (ticks when the check passes):
 
 #### 9. Compare & Each End
 
-> Two toggles explain the choices as you make them. COMPARE ▸, under Balance Mode and Build, sets the options side by side: what each feels like and when to pick it. EACH END ▸, under each slider, says what each end does and when another control is the better tool. Both stay open until closed.
+> Two toggles explain the choices as you make them. COMPARE ▸, under Build and under KEEP MY CAR / COUNTER MY CAR, sets the options side by side: what each feels like and when to pick it. EACH END ▸, under each slider, says what each end does and when another control is the better tool. Both stay open until closed.
 
 #### 10. Damping
 
@@ -575,7 +578,7 @@ TRY IT task (ticks when the check passes):
 
 #### 12. Handling Balance Bar
 
-> This bar shows your handling tendency: + toward oversteer, − toward understeer. The grey tick is the car on its own; springs and bars carry it to the white NET tick, the headline. Tap it for the breakdown, including brakes and diff; its ? GUIDE explains each part.
+> This bar shows your handling tendency: + toward oversteer, − toward understeer. The grey tick is the car on its own; springs and bars carry it to the white NET tick, the headline. Tap it for the breakdown, including brakes and diff; its ? GUIDE explains each part. RESPONSE, under it, rates how quickly the car reacts to steering, PLANTED to REACTIVE, whichever end lets go.
 
 #### 13. Reading the Results
 
@@ -587,7 +590,11 @@ In BeamNG (`bng`):
 
 #### 14. Saving Your Own
 
-> Name the setup in the box at the top of the garage, then SAVE CHASSIS (the car: weight, bias, layout), SAVE BUILD (the tune) or SAVE CAR (both). Saves list below the FACTORY presets; loading one is undoable with ↩. Reopen this guide any time with GUIDE, under ? in the header (⋯ on a phone).
+> Name the setup in the box at the top of the garage, then SAVE CHASSIS (the car: weight, bias, layout), SAVE BUILD (the tune) or SAVE CAR (both). Saves list below the FACTORY presets; loading one is undoable with ↩.
+
+#### 15. Drive & Adjust
+
+> Type the results into the game's tuning menu and drive a road you know. Then change one thing at a time and type in what moves: Balance right if the front runs wide, left if the rear steps out; Stiffness softer if it skips over bumps, stiffer if it leans and wallows; Damping toward FASTEST SETTLE if it keeps bouncing after a bump. Reopen this guide any time with GUIDE, under ? in the header (⋯ on a phone).
 
 ### Intermediate <!--@steptext intermediate-->
 
@@ -934,7 +941,7 @@ START OVER and RESUME AT STEP {n}:
 **Last card of a tier guide** — a green line under the body of the DONE card
 (`TUT_END_NOTE`), on the full and quick paths alike:
 
-> 🔓 INT is unlocked: switch to INT in the header's game · level menu for more controls.
+> 🔓 When you want more controls, INT is unlocked: switch to it in the header's game · level menu.
 
 > 🔓 PRO is unlocked: switch to PRO in the header's game · level menu for every control.
 

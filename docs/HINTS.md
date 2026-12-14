@@ -2765,9 +2765,10 @@ stiffness: stiff springs leave them at their minimum, and moving the split chang
 
 Notes under Throttle: with a MANUAL diff (the tier switch clears it, but a share code or garage
 load can bring one in at BEG) the slider is locked, reading SET IN PRO, over *Diff set by hand in Pro.*; and
-when the diff's entry lock is not 0 on a diff that has one:
+when the diff's entry lock is not 0 on a diff that has one (Beginner has no slider for it, so the
+note says what it is rather than naming the field):
 
-> Entry lock {±n} {STABLE|LOOSE}, set in Intermediate or by a preset.
+> Off throttle into corners the diff is also set, to {±n} ({steadier|looser}): INT has a slider for it.
 
 **Switching into Beginner**, when its simple modes (`BEG_LOCK`) changed anything, a dismissable
 note at the top names what (`BEG_LOCK_LABEL`):
