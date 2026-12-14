@@ -9,7 +9,8 @@
 //
 // 1. Golden — the four roll-priced modes and MAN under every Balance Mode print bit-identically to
 //    the commit before this mode (tests/fixtures/arb-golden.json): pulling the split out of
-//    computeTune (arbSplitOf) must move nothing.
+//    computeTune (arbSplitOf) must move nothing. Re-recorded when ARB Bias became a Mech Balance
+//    step, with every bias-0 row printing as before (make-arb-golden.js says how).
 // 2. r per axle from solved values, and the derivation's calibration points.
 // 3. The cap — binds FRONT, REAR or BOTH; at B_cap every axle is under it and just past it the
 //    reported axle breaks it; closed form = scan; monotone in r.
@@ -66,13 +67,16 @@ const W = new Function('localStorage',
 // A split context as computeTune's arbSplit builds it, for the pure tests.
 const SPLITS = [];
 for (const [rsSpF, rsSpR] of [[60000, 50000], [40000, 70000], [90000, 30000]]) {
-  for (const rF of [0, 0.3, 0.5, 0.8, 1]) SPLITS.push({ kind: 'fixed', rsSpF, rsSpR, rFixed: rF, bias: 0, nf0: 0.5 });
-  for (const bias of [-20, 0, 20]) SPLITS.push({ kind: 'equal', rsSpF, rsSpR, rFixed: 0.45, bias, nf0: 0.5 });
-  for (const bias of [-30, 0, 30]) for (const nf0 of [0.45, 0.58])
-    SPLITS.push({ kind: 'cancel', rsSpF, rsSpR, rFixed: 1 - nf0, bias, nf0 });
-  for (const K of [0.6, 1, 1.6]) SPLITS.push({ kind: 'mech', rsSpF, rsSpR, rFixed: 0.45, bias: 0, nf0: 0.5, K });
+  for (const rF of [0, 0.3, 0.5, 0.8, 1]) SPLITS.push({ kind: 'fixed', rsSpF, rsSpR, rFixed: rF, nf0: 0.5 });
+  SPLITS.push({ kind: 'equal', rsSpF, rsSpR, rFixed: 0.45, nf0: 0.5 });
+  for (const nf0 of [0.45, 0.58]) SPLITS.push({ kind: 'cancel', rsSpF, rsSpR, rFixed: 1 - nf0, nf0 });
+  for (const K of [0.6, 1, 1.6]) SPLITS.push({ kind: 'mech', rsSpF, rsSpR, rFixed: 0.45, nf0: 0.5, K });
+  // ARB Bias wraps a mode's bias-0 spec and steps its balance by d (roll-stiffness space).
+  for (const base of [{ kind: 'fixed', rFixed: 0.45 }, { kind: 'equal', rFixed: 0.45 }, { kind: 'cancel', rFixed: 0.42, nf0: 0.58 }])
+    for (const d of [-0.06, 0.06])
+      SPLITS.push({ kind: 'bias', rsSpF, rsSpR, rFixed: base.rFixed, d, base: { ...base, rsSpF, rsSpR, nf0: base.nf0 ?? 0.5 } });
 }
-const label = s => `${s.kind} F${s.rsSpF / 1000}k R${s.rsSpR / 1000}k${s.kind === 'fixed' ? ` rF ${s.rFixed}` : ''}${s.kind === 'mech' ? ` K ${s.K}` : ` bias ${s.bias}`}${s.kind === 'cancel' ? ` nf0 ${s.nf0}` : ''}`;
+const label = s => `${s.kind}${s.kind === 'bias' ? `(${s.base.kind}) d ${s.d}` : ''} F${s.rsSpF / 1000}k R${s.rsSpR / 1000}k${s.kind === 'fixed' ? ` rF ${s.rFixed}` : ''}${s.kind === 'mech' ? ` K ${s.K}` : ''}${s.kind === 'cancel' ? ` nf0 ${s.nf0}` : ''}`;
 const bars = (B, s) => { const rF = W.arbSplitOf(B, s).rF; return [B * (1 - rF), B * rF]; };
 const RS = [0.02, 0.05, 0.1, 0.2, 0.3, 0.5];
 
@@ -107,12 +111,12 @@ t('a fixed split has the closed form B = 2r·min(rsSpF/(1−rF), rsSpR/rF)', () 
   }
 });
 t('EQUAL ROLL with ARB Bias centred binds BOTH at B = 2r·rsSp; off centre one axle binds', () => {
-  for (const s of SPLITS.filter(x => x.kind === 'equal')) for (const r of RS) {
+  for (const s of SPLITS.filter(x => x.kind === 'equal' || (x.kind === 'bias' && x.base.kind === 'equal'))) for (const r of RS) {
     const { B, bind } = W.arbCapBudget(r, s), rsSp = s.rsSpF + s.rsSpR;
-    if (s.bias === 0) {
+    if (s.kind === 'equal') {
       ok(bind === 'both', `${label(s)} r ${r}: bind ${bind}`);
       ok(Math.abs(B - 2 * r * rsSp) <= 1e-9 * rsSp, `${label(s)} r ${r}: B ${B} vs ${2 * r * rsSp}`);
-    } else ok(bind === (s.bias > 0 ? 'R' : 'F'), `${label(s)} r ${r}: bias ${s.bias} binds ${bind}`);
+    } else ok(bind === (s.d > 0 ? 'R' : 'F'), `${label(s)} r ${r}: binds ${bind}`);
   }
 });
 t('each axle binds in turn across the cases (F, R and BOTH all occur)', () => {
@@ -260,7 +264,6 @@ t('switching AUTO / SHARE % / ROLL ° / BASIC → 1-WHEEL % keeps the printed tu
       const patch = W.switchSeed('arb.wheel', { ch: s0.ch, fe: s0.fe, buildType: undefined, phaseIn: null, su: suOf(game), physics: s0.physics, tune: s0.tune });
       ok(patch.arbMode === 'wheel' && typeof patch.arbWheelMan === 'number', `${game} ${cn} ${bn} ${arbMode}: patch ${JSON.stringify(patch)}`);
       if (patch.arbWheelMan >= 50) continue;                                      // the slider's stop
-      if ((bo.arbBias ?? 0) !== 0 && bo.arbBalMode === 'neutral' && !bo.arbNeutralEqual) continue; // CANCEL + Bias: KNOWN_ISSUES.md
       const s1 = solve(co, { ...s0.fe, ...patch });
       ran.n++;
       if (s1.key === s0.key) continue;
@@ -287,7 +290,9 @@ t('the seed is the larger axle\'s r (the binding one under the cap)', () => {
   const patch = W.switchSeed('arb.wheel', { ch: s0.ch, fe: s0.fe, buildType: undefined, phaseIn: null, su: suOf('horizon'), physics: s0.physics, tune: s0.tune });
   const B = s0.tune.arbBudget, rF = s0.tune.arbSplitRF;
   const want = 100 * Math.max(B * (1 - rF) / (2 * s0.tune.rsSpF), B * rF / (2 * s0.tune.rsSpR));
-  ok(Math.abs(patch.arbWheelMan - want) < 0.01, `seed ${patch.arbWheelMan} vs max-axle ${want}`);
+  // switchSeed keeps the fewest decimals that still print the same tune, so the seed may sit up to half
+  // a 0.1 step off the exact r.
+  ok(Math.abs(patch.arbWheelMan - want) <= 0.05 + 1e-9, `seed ${patch.arbWheelMan} vs max-axle ${want}`);
 });
 t('codec: the mode (arbMode index 6) and id 126 arbWheelMan round-trip; an old code repairs to 10%', () => {
   const f = W.CODEC_FIELDS.find(x => x.id === 126);

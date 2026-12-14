@@ -696,10 +696,14 @@ t('CANCEL\'s chip judges the cancel, and names the limit it hit', () => {
   const none = solve({}, { arbMode: 'share', arbShareMan: 0, arbBalMode: 'neutral' }, 'horizon').tune;
   if (!none.neutralClamped || none.neutralClampEnd !== 'floor')
     throw new Error(`SHARE 0%: neutralClamped ${none.neutralClamped}, end ${none.neutralClampEnd}`);
-  // A big budget pushed hard by ARB Bias runs a bar into the ceiling.
-  const max = solve({}, { arbMode: 'roll', arbTargetRollMan: 1.0, arbBalMode: 'neutral', arbBias: -40 }, 'horizon').tune;
+  // A big budget on lopsided springs runs a bar into the ceiling before it cancels them. ARB Bias
+  // once pushed the split 40 points to get here; it now steps the balance (ARB_BIAS_GAIN), and a
+  // bias the bars can't follow raises its own flag, arbBiasClamped.
+  const max = solve({}, { arbMode: 'roll', arbTargetRollMan: 0.5, rearHzMode: 'multiplier', rearHzMult: 2.0, arbBalMode: 'neutral' }, 'horizon').tune;
   if (!max.neutralClamped || max.neutralClampEnd !== 'ceiling')
-    throw new Error(`ROLL 1.0° bias −40: neutralClamped ${max.neutralClamped}, end ${max.neutralClampEnd}`);
+    throw new Error(`ROLL 0.5° ×2.0: neutralClamped ${max.neutralClamped}, end ${max.neutralClampEnd}`);
+  const pushed = solve({}, { arbMode: 'roll', arbTargetRollMan: 0.5, rearHzMode: 'multiplier', rearHzMult: 1.6, arbBalMode: 'neutral', arbBias: -40 }, 'horizon').tune;
+  if (!pushed.arbBiasClamped) throw new Error('ROLL 0.5° ×1.6 bias −40: a bar on the ceiling, but arbBiasClamped is false');
 });
 t('no discontinuity where the bar budget reaches zero', () => {
   // The ROLL target that springs alone meet (the no-budget roll with the bars taken back out),

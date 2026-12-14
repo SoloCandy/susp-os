@@ -1415,10 +1415,10 @@ keeps both axles at `rsAb ≤ 2r·rsSp` (`arbCapBudget`). The Balance Mode still
 cap only decides how much there is to split; a sizing that forced the bars into the springs' split
 would fight every Balance Mode but EQUAL ROLL. The split comes from `arbSplitOf`, the one copy
 `computeTune` also uses. "Largest" means the first crossing: every smaller budget obeys the cap too.
-Under NEUTRAL CANCEL with ARB Bias one bar can shrink as `B` grows, so the budgets that obey the cap
-need not be one interval. The bars' sum can't pass the caps' sum, so `arbCapBudget` scans
+Where the split moves with the budget (ARB Bias on WEIGHT or CHASSIS, whose bias-0 centre does) one bar
+could shrink as `B` grows, so the budgets that obey the cap need not be one interval. The bars' sum can't pass the caps' sum, so `arbCapBudget` scans
 `[0, 2r·rsSp]` in `ARB_CAP_SCAN` (64) steps for the first one past a cap and bisects that step. A split
-fixed whatever the budget (WEIGHT, CHASSIS) has the closed form `B = 2r·min(rsSpF/(1−rF), rsSpR/rF)`.
+fixed whatever the budget (WEIGHT, CHASSIS at ARB Bias 0) has the closed form `B = 2r·min(rsSpF/(1−rF), rsSpR/rF)`.
 The readout names the binding axle: FRONT, REAR, or BOTH under EQUAL ROLL with ARB Bias centred, where
 the split is the springs' own and `B = 2r·rsSp` exactly.
 

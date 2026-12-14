@@ -229,7 +229,8 @@ t('MECH and CO-SOLVE on AUTO widen the bar budget far enough to reach a target t
   assert(!ct.mechBalClamped, `CO-SOLVE S0: clamped at ${ct.mechBalance}`);
   near(ct.mechBalance, 0.45, 0.01, 'CO-SOLVE S0 landed');
   // Auto Spring Share must judge the budget computeTune will use, so both call the one helper.
-  assert((src.match(/autoReachBudget\(/g) || []).length === 2, 'computeTune and resolveCoSolveSpringShare share autoReachBudget');
+  // The third call is ARB Bias's growth on AUTO, which reuses the same helper.
+  assert((src.match(/autoReachBudget\(/g) || []).length === 3, 'computeTune (MECH/CO-SOLVE and ARB Bias) and resolveCoSolveSpringShare share autoReachBudget');
 });
 
 t('gripNeutralOf: in BeamNG (physical) it is the grip-neutral split plus the tyre term', () => {

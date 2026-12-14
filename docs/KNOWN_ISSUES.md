@@ -360,8 +360,9 @@ Horizon and Motorsport the 1-click floor can sit above a small cap on a light or
 and a warning say FLOOR, and the bar stays at 1 click.
 
 The largest budget under the cap is found by a 64-step scan of `[0, 2r·rsSp]` and a bisection
-(`arbCapBudget`). Under NEUTRAL CANCEL with ARB Bias a stretch over the cap narrower than one scan step
-(1/64 of that range) could be stepped across; the overshoot would be under a step's worth of bar.
+(`arbCapBudget`). Where the split moves with the budget (ARB Bias on WEIGHT or CHASSIS) a stretch over
+the cap narrower than one scan step (1/64 of that range) could be stepped across; the overshoot would be
+under a step's worth of bar.
 
 ## Open — GRIP TARGET misses the game's grip-neutral, by a different amount on each car
 
@@ -764,9 +765,6 @@ modes and ride references). These cases move anyway, by construction:
   or CO-SOLVE's rear spring 1 lb/in. The balance stays within MECH's 0.01, and a target the old mode
   reached is still reached (`tests-wheel.js`). A wider search for a seed that holds found one for
   about 60% of these and was left out.
-- **Into 1-WHEEL % under NEUTRAL CANCEL with ARB Bias off centre.** There one bar can shrink as the
-  budget grows, so the largest budget whose every smaller one obeys the cap can stop short of the one
-  the seed was read at.
 - **An ARB mode from MAN.** MAN's two bars are typed; BASIC, ROLL °, SHARE % and 1-WHEEL % size a budget and
   let Balance Mode split it. The seed carries MAN's total, so the split moves to wherever Balance
   Mode puts it.

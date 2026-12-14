@@ -23,7 +23,7 @@ const M = new Function(
   slice('const DEF_CH=', 'const BRAKE_BIAS_SCALE=') + '\n' +
   slice('const GAME_MODE_ENC=', 'const CODEC_FIELDS=') + '\n' +
   slice('const KG_TO_LB=', 'const arbRowMeta=') +
-  '\nreturn{DEF_CH,DEF_FE,solveTune,resolveFeEffective,splitDampZetas,' +
+  '\nreturn{DEF_CH,DEF_FE,solveTune,resolveFeEffective,splitDampZetas,limitsOf,' +
   "dampBiasShort:typeof dampBiasShort!=='undefined'?dampBiasShort:null," +
   "ARB_BIAS_GAIN:typeof ARB_BIAS_GAIN!=='undefined'?ARB_BIAS_GAIN:null};"
 )();
@@ -77,6 +77,93 @@ t('crit only from bias: no flag at bias 0, even with an axle held at 100%', () =
 t('hybrid crit: HYBRID at displayed +50 is flagged', () => {
   const { tune } = solve({ dampBalMode: 'hybrid', reboundZeta: 95, dampingBias: -50 });
   ok(tune.dampClamp.reb === 'crit', `dampClamp.reb ${tune.dampClamp.reb}`);
+});
+
+console.log('\nARB Bias: a Mech Balance step from the mode\'s centre');
+
+const GAIN = M.ARB_BIAS_GAIN;
+const CHS = [{}, { frontBias: 62 }, { frontBias: 44 }];
+const MODES = {
+  weight: { arbBalMode: 'weight' }, chassis: { arbBalMode: 'chassis' },
+  cancel: { arbBalMode: 'neutral' }, equal: { arbBalMode: 'neutral', arbNeutralEqual: true },
+};
+const STIFF = { auto: { arbMode: 'auto' }, share25: { arbMode: 'share', arbShareMan: 25 } };
+const arbSolve = (over, fe, gm) => {
+  const ch = { ...M.DEF_CH, ...over };
+  return M.solveTune(ch, M.resolveFeEffective(ch, { ...M.DEF_FE, gameMode: gm, ...fe }), gm).tune;
+};
+// BeamNG snaps each bar to a 1000 N/m grid, about 0.004 of balance per step on these cars, and two
+// prints (bias b and bias 0) each round both bars: they can disagree by up to a step on each.
+const GRID = 0.008;
+
+t('ARB_BIAS_GAIN is 0.002 per step', () => ok(GAIN === 0.002, `ARB_BIAS_GAIN ${GAIN}`));
+
+t('beamng step: mech(b) − mech(0) = b × gain, or flagged', () => {
+  const bad = [];
+  for (const over of CHS) for (const [mk, mo] of Object.entries(MODES)) for (const [sk, so] of Object.entries(STIFF)) {
+    const m0 = arbSolve(over, { ...mo, ...so, arbBias: 0 }, 'beamng').mechBalance;
+    for (const b of [-30, -10, 10, 30]) {
+      const tb = arbSolve(over, { ...mo, ...so, arbBias: b }, 'beamng');
+      if (!(Math.abs(tb.mechBalance - m0 - b * GAIN) <= GRID || tb.arbBiasClamped === true))
+        bad.push(`${JSON.stringify(over)} ${mk}/${sk} b=${b}: Δ ${(tb.mechBalance - m0).toFixed(4)}`);
+    }
+  }
+  ok(!bad.length, bad.slice(0, 6).join('; '));
+});
+
+t('cancel continuity: CANCEL + AUTO never jumps off 0 (Review Focus 1)', () => {
+  const bad = [];
+  for (const rearHzMult of [1.0, 1.2, 1.4, 1.6, 1.8]) {
+    const m = b => arbSolve({}, { arbBalMode: 'neutral', arbMode: 'auto', rearHzMode: 'multiplier', rearHzMult, arbBias: b }, 'beamng').mechBalance;
+    const m0 = m(0), up = m(1) - m0, dn = m(-1) - m0;
+    if (Math.abs(up) > 2 * GAIN + GRID || Math.abs(dn) > 2 * GAIN + GRID || up < -1e-9 || dn > 1e-9)
+      bad.push(`×${rearHzMult}: +1 ${up.toFixed(4)}, −1 ${dn.toFixed(4)}`);
+  }
+  ok(!bad.length, bad.join('; '));
+});
+
+t('monotone: more bias never moves the balance toward understeer', () => {
+  const bad = [];
+  for (const over of CHS) for (const [mk, mo] of Object.entries(MODES)) for (const [sk, so] of Object.entries(STIFF)) {
+    let prev = null;
+    for (let b = -50; b <= 50; b += 5) {
+      const m = arbSolve(over, { ...mo, ...so, arbBias: b }, 'beamng').mechBalance;
+      if (prev != null && m < prev - GRID) bad.push(`${JSON.stringify(over)} ${mk}/${sk} ${b - 5}→${b}: ${prev.toFixed(4)}→${m.toFixed(4)}`);
+      prev = m;
+    }
+  }
+  ok(!bad.length, bad.slice(0, 6).join('; '));
+});
+
+t('no double MAX: CANCEL + AUTO at ±50 never puts both bars on the ceiling (Review Focus 2)', () => {
+  const lim = M.limitsOf('horizon').arb;
+  for (const b of [-50, 50]) {
+    const tb = arbSolve({}, { arbBalMode: 'neutral', arbMode: 'auto', rearHzMode: 'multiplier', rearHzMult: 1.6, arbBias: b }, 'horizon');
+    ok(!(tb.arbF >= lim && tb.arbR >= lim), `b=${b}: arbF ${tb.arbF}, arbR ${tb.arbR} (ceiling ${lim})`);
+  }
+});
+
+t('tiny budget: SHARE 5% at ±50 flags, stays finite, moves the right way (Review Focus 4)', () => {
+  const fe = { arbBalMode: 'weight', arbMode: 'share', arbShareMan: 5 };
+  const m0 = arbSolve({}, { ...fe, arbBias: 0 }, 'beamng').mechBalance;
+  for (const b of [-50, 50]) {
+    const tb = arbSolve({}, { ...fe, arbBias: b }, 'beamng');
+    ok(tb.arbBiasClamped === true, `b=${b}: arbBiasClamped ${tb.arbBiasClamped}`);
+    ok(Number.isFinite(tb.mechBalance), `b=${b}: mechBalance ${tb.mechBalance}`);
+    ok(Math.sign(tb.mechBalance - m0) === Math.sign(b), `b=${b}: moved ${(tb.mechBalance - m0).toFixed(4)}`);
+  }
+});
+
+// Recorded at bias 0 on the commit before ARB Bias changed: [game, mode, stiffness, chassis, arbF, arbR, mechBalance].
+const CENTRE = [["horizon","weight","auto",0,15,14.4,0.526012],["horizon","weight","auto",1,18.7,11.9,0.436986],["horizon","weight","auto",2,12.2,16.2,0.595281],["horizon","weight","share25",0,16.7,16,0.524453],["horizon","weight","share25",1,19.2,12.3,0.436946],["horizon","weight","share25",2,14.5,19.2,0.59258],["horizon","chassis","auto",0,15.3,14.1,0.524267],["horizon","chassis","auto",1,19,11.7,0.435555],["horizon","chassis","auto",2,12.5,15.9,0.593496],["horizon","chassis","share25",0,17,15.7,0.522764],["horizon","chassis","share25",1,19.5,12,0.43521],["horizon","chassis","share25",2,14.8,18.8,0.590688],["horizon","cancel","auto",0,22.8,6.3,0.480118],["horizon","cancel","auto",1,26.1,4.3,0.392707],["horizon","cancel","auto",2,19.9,8.2,0.54967],["horizon","cancel","share25",0,24.5,7.9,0.480027],["horizon","cancel","share25",1,26.6,4.6,0.392699],["horizon","cancel","share25",2,22.2,11.2,0.549246],["horizon","equal","auto",0,12.7,16.9,0.539934],["horizon","equal","auto",1,16.4,14.4,0.451011],["horizon","equal","auto",2,10.1,18.5,0.608266],["horizon","equal","share25",0,14.1,18.7,0.539396],["horizon","equal","share25",1,16.8,14.8,0.45112],["horizon","equal","share25",2,11.9,21.8,0.607406],["motorsport","weight","auto",0,15,14.4,0.526012],["motorsport","weight","auto",1,18.7,11.9,0.436986],["motorsport","weight","auto",2,12.2,16.2,0.595281],["motorsport","weight","share25",0,16.7,16,0.524453],["motorsport","weight","share25",1,19.2,12.3,0.436946],["motorsport","weight","share25",2,14.5,19.2,0.59258],["motorsport","chassis","auto",0,15.3,14.1,0.524267],["motorsport","chassis","auto",1,19,11.7,0.435555],["motorsport","chassis","auto",2,12.5,15.9,0.593496],["motorsport","chassis","share25",0,17,15.7,0.522764],["motorsport","chassis","share25",1,19.5,12,0.43521],["motorsport","chassis","share25",2,14.8,18.8,0.590688],["motorsport","cancel","auto",0,22.8,6.3,0.480118],["motorsport","cancel","auto",1,26.1,4.3,0.392707],["motorsport","cancel","auto",2,19.9,8.2,0.54967],["motorsport","cancel","share25",0,24.5,7.9,0.480027],["motorsport","cancel","share25",1,26.6,4.6,0.392699],["motorsport","cancel","share25",2,22.2,11.2,0.549246],["motorsport","equal","auto",0,12.7,16.9,0.539934],["motorsport","equal","auto",1,16.4,14.4,0.451011],["motorsport","equal","auto",2,10.1,18.5,0.608266],["motorsport","equal","share25",0,14.1,18.7,0.539396],["motorsport","equal","share25",1,16.8,14.8,0.45112],["motorsport","equal","share25",2,11.9,21.8,0.607406],["beamng","weight","auto",0,19220,18483.2,0.544672],["beamng","weight","auto",1,24025,15017.6,0.440529],["beamng","weight","auto",2,15616.25,19638.4,0.621675],["beamng","weight","share25",0,21622.5,19638.4,0.539952],["beamng","weight","share25",1,25226.25,15017.6,0.437246],["beamng","weight","share25",2,19220,24259.2,0.61881],["beamng","chassis","auto",0,20421.25,17328,0.537399],["beamng","chassis","auto",1,25226.25,15017.6,0.437246],["beamng","chassis","auto",2,15616.25,19638.4,0.621675],["beamng","chassis","share25",0,21622.5,19638.4,0.539952],["beamng","chassis","share25",1,25226.25,15017.6,0.437246],["beamng","chassis","share25",2,19220,23104,0.616228],["beamng","cancel","auto",0,30031.25,8086.4,0.479368],["beamng","cancel","auto",1,33635,5776,0.381875],["beamng","cancel","auto",2,26427.5,10396.8,0.559786],["beamng","cancel","share25",0,31232.5,10396.8,0.483141],["beamng","cancel","share25",1,34836.25,5776,0.379036],["beamng","cancel","share25",2,28830,13862.4,0.560843],["beamng","equal","auto",0,16817.5,20793.6,0.559229],["beamng","equal","auto",1,21622.5,18483.2,0.459143],["beamng","equal","auto",2,13213.75,23104,0.638716],["beamng","equal","share25",0,18018.75,23104,0.561321],["beamng","equal","share25",1,21622.5,18483.2,0.459143],["beamng","equal","share25",2,15616.25,27724.8,0.639503]];
+t('centre unchanged: bias 0 prints what it did', () => {
+  const bad = [];
+  for (const [gm, mk, sk, ci, f, r, mb] of CENTRE) {
+    const tb = arbSolve(CHS[ci], { ...MODES[mk], ...STIFF[sk], arbBias: 0 }, gm);
+    if (Math.abs(tb.arbF - f) > 1e-3 || Math.abs(tb.arbR - r) > 1e-3 || Math.abs(tb.mechBalance - mb) > 1e-5)
+      bad.push(`${gm} ${mk}/${sk} ch${ci}: ${tb.arbF}/${tb.arbR}/${tb.mechBalance.toFixed(5)} vs ${f}/${r}/${mb}`);
+  }
+  ok(!bad.length, bad.slice(0, 6).join('; '));
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

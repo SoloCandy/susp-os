@@ -77,11 +77,13 @@ check('suggestFits: at least min out, the new bias within near and at most half 
 console.log('\nARB Bias (and Beginner Balance)');
 
 const ARB_CASES = [
-  // [car, fe, expected key, expected at (±1)] — the spec's solver evidence, and the reverse pair
-  ['front-engine RWD, 60% front', { arbBias: 50 }, 'opposite', 0],
-  ['mid-engine, 44%', { arbBias: -25 }, 'opposite', 5],
-  ['front-engine RWD, 60% front', { arbBias: -50, arbSplitOpposite: true }, 'same', 0],
-  ['mid-engine, 44%', { arbBias: 25, arbSplitOpposite: true }, 'same', -5],
+  // [car, fe, expected key, expected at (±1)], and the reverse pair. ARB Bias steps the Mech Balance
+  // (ARB_BIAS_GAIN), so a bias matches the other mode where the two balances meet: on the 60% car
+  // OPPOSITE sits about 19 steps rear of SAME, on the 44% car 11 steps front.
+  ['front-engine RWD, 60% front', { arbBias: 25 }, 'opposite', -1],
+  ['mid-engine, 44%', { arbBias: -20 }, 'opposite', -6],
+  ['front-engine RWD, 60% front', { arbBias: -25, arbSplitOpposite: true }, 'same', 1],
+  ['mid-engine, 44%', { arbBias: 20, arbSplitOpposite: true }, 'same', 5],
 ];
 for (const [car, fe, key, at] of ARB_CASES) {
   check(`${car}, ${fe.arbSplitOpposite ? 'OPPOSITE' : 'SAME'} ${fe.arbBias > 0 ? '+' : ''}${fe.arbBias} → ${key.toUpperCase()} at ${at}, tune held`, () => {
@@ -91,7 +93,7 @@ for (const [car, fe, key, at] of ARB_CASES) {
   });
 }
 
-check('FWD hatch, 63%: SAME +50 matches OPPOSITE only at −15, past ±10, so nothing', () => {
+check('FWD hatch, 63%: SAME +50 matches OPPOSITE only past ±10, so nothing', () => {
   const s = M.arbSuggestion(ctxOf(CARS['FWD hatch, 63%'], { ...BASE, arbBias: 50 }), 'intermediate');
   return s == null || `got ${desc(s)}`;
 });
@@ -114,13 +116,13 @@ check('SAME −50 at an ordinary ratio (×1.15) never offers CANCEL, on any car'
 });
 
 check('Beginner reads KEEP MY CAR / COUNTER MY CAR, in the label and the why, and never CANCEL', () => {
-  const a = M.arbSuggestion(ctxOf(CARS['mid-engine, 44%'], { ...BASE, arbBias: -25 }), 'beginner');
-  const b = M.arbSuggestion(ctxOf(CARS['mid-engine, 44%'], { ...BASE, arbBias: 25, arbSplitOpposite: true }), 'beginner');
+  const a = M.arbSuggestion(ctxOf(CARS['mid-engine, 44%'], { ...BASE, arbBias: -20 }), 'beginner');
+  const b = M.arbSuggestion(ctxOf(CARS['mid-engine, 44%'], { ...BASE, arbBias: 20, arbSplitOpposite: true }), 'beginner');
   // the CANCEL case above, where only CANCEL matches in INT
   const c = M.arbSuggestion(ctxOf({ layout: 'RWD', frontBias: 44 }, { ...BASE, rearHzMult: 0.75, arbBias: 50 }), 'beginner');
   const bad = [];
-  if (a?.label !== 'COUNTER MY CAR') bad.push(`SAME −25: ${desc(a)}`);
-  if (b?.label !== 'KEEP MY CAR') bad.push(`OPPOSITE +25: ${desc(b)}`);
+  if (a?.label !== 'COUNTER MY CAR') bad.push(`SAME −20: ${desc(a)}`);
+  if (b?.label !== 'KEEP MY CAR') bad.push(`OPPOSITE +20: ${desc(b)}`);
   if (/OPPOSITE/.test(a?.why ?? '') || /OPPOSITE/.test(b?.why ?? '')) bad.push(`why names OPPOSITE: ${b?.why}`);
   if (c) bad.push(`offered ${desc(c)}`);
   return bad.length === 0 || bad.join('; ');
