@@ -11,6 +11,36 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — the beginner guide's first run: game and car before the preset, a drive step, no warnings on ★ STREET (December 2026)
+
+A first-run walkthrough with storage cleared turned up six problems, all in the first minutes:
+
+- **QUICK START tuned the default car.** Its steps were Units, Load a Preset, Balance and Reading the
+  Results, so it never asked for layout, build or weight, which the guide itself calls the numbers
+  almost everything starts from. A quick start ended on a tune for a 3200 lb, 52% RWD car. Layout &
+  Build Type and Weight & Front Bias are now `quick:true`.
+- **No step asked for the game.** The app opens in Horizon and the Units step spoke of BeamNG's N/m
+  without offering it, so a BeamNG player read Forza clicks until they found the chip. The step is now
+  Game & Units, with a game row (`game:true`) above the units.
+- **The preset came before the car.** Load a Preset was step 3, layout and weight steps 5 and 6, so
+  "★ marks the one for yours" was read before there was a build. The car steps now come first, the
+  sidebar's own order (your car, what it's for, feel).
+- **★ STREET loaded with two ⚠ UNDERDAMPED flags.** Its 30.3% rebound ζ, kept from an old Settle Target,
+  sat under the DAMPERS card's 40% line, and the Damping slider called it BOUNCY. OFFROAD's 40.7% landed
+  just under 40 on its rear. Both run 45% now (still SOFT); no Rebound ζ TYPICAL band starts below 40,
+  so the bracket can't point into the flag; `tests.js` loads every preset on every layout and game and
+  fails on a rebound flag.
+- **The Balance step said to watch a bar it dimmed.** Its focus was the slider alone, so the Handling
+  Balance bar sat at 12% opacity while the task said to watch it move. It focuses both now.
+- **The tour ended on the next tier, not on driving.** A last step, Drive & Adjust, says to type the
+  tune in, drive, and change one slider at a time by symptom; the INT line on the last card follows it.
+
+Smaller, same pass: the Handling Balance Bar step names the RESPONSE bar under it; the ⋯ menu leaves out
+the PRO-only DNA item while the beginner guide runs (Getting Around holds it open); Beginner's Throttle
+note says what the entry lock does instead of naming a field Beginner can't see; Compare & Each End
+names KEEP MY CAR / COUNTER MY CAR, which Beginner shows, instead of "Balance Mode", which it doesn't.
+Choose Your Units was renamed, so a saved resume point on it falls back to its step index.
+
 ## Fixed — EQUAL CATCH lands level at the game's own damper floor (December 2026)
 
 Under BUMP MODE → LANDING with BUMP BALANCE → EQUAL CATCH, stiffer springs need less bump to catch the

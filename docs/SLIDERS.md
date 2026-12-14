@@ -193,7 +193,7 @@ band inside its slider's range.
 | `autoOffset` | AUTO Offset (%, stored sign) | −10..10 | −20..0 | −40..−15 | −20..10 | 0..30 | 20..50 | — |
 | `arbBasic` | ARB Stiffness, BASIC (%) | 30..55 | 40..65 | 55..85 | 40..70 | 15..40 | 5..25 | — |
 | `arbWheel` | One-Wheel Coupling (%) | 8..15 | 12..25 | 20..35 | 10..25 | 5..10 | 2..8 | — |
-| `reboundZeta` | Rebound ζ (%), BEG Damping (through `begDampV`) | 30..60 | 40..60 | 55..75 | 50..70 | 45..65 | 30..50 | 30..60 |
+| `reboundZeta` | Rebound ζ (%), BEG Damping (through `begDampV`) | 40..60 | 40..60 | 55..75 | 50..70 | 45..65 | 40..55 | 40..60 |
 | `settleTarget` | Settle Target (s) | 0.5..0.9 | 0.35..0.6 | 0.2..0.4 | 0.35..0.6 | 0.5..0.8 | 0.8..1.3 | 0.4..0.8 |
 | `bumpRatio` | Bump Ratio (%) | 45..60 | 50..65 | 55..70 | 38..50 | 35..48 | 30..45 | 40..60 |
 | `bumpZeta` | Bump ζ, INDEPENDENT (%) | 15..30 | 20..38 | 30..50 | 20..35 | 16..30 | 10..22 | 15..30 |

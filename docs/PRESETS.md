@@ -59,8 +59,10 @@ TRACK runs −10%, RACE −30%. The loose-surface builds run positive offsets (R
 
 Damping is authored as rebound ζ, never as a Settle Target: Beginner forces CHARACTER mode, so a
 SETTLE preset would fall back to `DEF_FE`'s 70% there. Four presets did exactly that until they
-were converted — see [HISTORY.md](HISTORY.md). STREET's 30.3% and OFFROAD's 40.7% are what their
-old Settle Targets back-solved to; both are inside their bands and were kept.
+were converted — see [HISTORY.md](HISTORY.md). STREET and OFFROAD run 45%: they kept 30.3% and
+40.7%, what their old Settle Targets back-solved to, until the DAMPERS card's UNDERDAMPED flag
+(rebound below 40%) turned out to greet everyone who loaded ★ STREET first. No Rebound ζ band starts
+below 40% now, and `tests.js` checks every preset loads with no rebound flag, on every layout and game.
 
 **EXIT is stored as intent.** `diffBiasExit` in a preset is what the EXIT slider should read
 (right = more rotation), not the stored field. `loadPreset` converts it for the car's layout —
@@ -72,12 +74,12 @@ Each column is the value as its slider reads it; the stored field is in brackets
 
 | # | Name | Build | Diff Type | Ride Stiffness | Rear Mult | Rebound ζ | Bump Ratio | Damping Bias | AUTO Offset | ARB Bias | EXIT | ENTRY |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | STREET | street | race | 2.20 Hz | 1.15× | 30.3% | 52% | 0 | 0% | −10 | −10 GRIP | −10 STABLE (`+10`) |
+| 1 | STREET | street | race | 2.20 Hz | 1.15× | 45% | 52% | 0 | 0% | −10 | −10 GRIP | −10 STABLE (`+10`) |
 | 2 | TRACK | track | race | 2.50 Hz | 1.05× | 45% | 58% | −5 FRONT (`5`) | −10% | 0 | +5 | 0 |
 | 3 | RALLY | rally | rally | 1.55 Hz | 1.05× | 58% | 38% | +5 REAR (`−5`) | +15% | −15 | −5 | +15 LOOSE (`−15`) |
 | 4 | DRIFT | drift | drift | 1.80 Hz | 1.30× | 60% | 40% | −18 FRONT (`18`) | 0% | +20 | FWD/AWD +20, RWD 0 | +18 LOOSE (`−18`) |
 | 5 | RACE | race | race | 3.20 Hz | 0.92× | 65% | 64% | −10 FRONT (`10`) | −30% | 0 | +10 | +5 LOOSE (`−5`) |
-| 6 | OFFROAD | offroad | offroad | 0.90 Hz | 1.00× | 40.7% | 38% | −5 FRONT (`5`) | +35% | −20 | 0 | 0 |
+| 6 | OFFROAD | offroad | offroad | 0.90 Hz | 1.00× | 45% | 38% | −5 FRONT (`5`) | +35% | −20 | 0 | 0 |
 | 7 | DRAG | drag | race | 1.80 Hz | 0.92× | 45% | 50% | +15 REAR (`−15`) | 0% | 0 | −10 GRIP | 0 |
 
 What changed in the rebuild, slot by slot:
