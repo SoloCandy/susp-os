@@ -3063,8 +3063,10 @@ rest; `{unit}` is "clicks" on Forza and, on BeamNG:
 > Moves AUTO's roll target, the chassis's natural roll (equal 2.5 Hz springs, no bars) blended half-and-half with your springs' own. Right (+) = less roll, more bar; left (−) = more roll, less bar. Stiffer springs get softer bars either way.
 
 Under the slider, a mono line: `target N.NN°/g · natural N.NN°`, AUTO's own target (its budget before
-any Balance Target growth) and the chassis's natural roll, plus `· held by Balance Target` in the
-warning colour while a target holds the bars above it (`tune.arbAutoHeld`).
+any growth) and the chassis's natural roll, plus `· raised for Balance Target` in the warning colour
+while something holds the bars above it (`tune.arbAutoHeld`): `Balance Target` under MECH or
+CO-SOLVE, `ARB Bias` when the bias steps past what AUTO's budget reaches, `NEUTRAL CANCEL` for CANCEL's
+own growth.
 
 **Target Roll Angle** (ROLL °):
 

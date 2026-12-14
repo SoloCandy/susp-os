@@ -753,8 +753,8 @@ modes and ride references). These cases move anyway, by construction:
   a switch into AUTO from bars carrying more than that has no offset to hold them.
 - **Into AUTO under a Balance Target AUTO's budget can't reach.** A target under MECH, CO-SOLVE or
   NEUTRAL CANCEL grows AUTO's budget and no other mode's (`autoReachBudget`), so a switch into AUTO
-  from bars short of the target lands on the grown budget, and the offset line reads 'held by
-  Balance Target'.
+  from bars short of the target lands on the grown budget, and the offset line reads 'raised for
+  NEUTRAL CANCEL' (or 'raised for Balance Target').
 - **SETTLE TIME from a rebound ζ above 100%.** A settle time names two ζ roots and the back-solve
   takes the underdamped one, clamped at 100%; see the Settle Target row in
   [SLIDERS.md](SLIDERS.md).
@@ -765,6 +765,13 @@ modes and ride references). These cases move anyway, by construction:
   or CO-SOLVE's rear spring 1 lb/in. The balance stays within MECH's 0.01, and a target the old mode
   reached is still reached (`tests-wheel.js`). A wider search for a seed that holds found one for
   about 60% of these and was left out.
+- **Into 1-WHEEL % with ARB Bias off centre.** In Forza, ARB Bias runs its own secant in `solveTune`
+  (`arbBiasCorr`) so the step holds on the displayed Mech Balance. It can stop a bar step away by
+  another path, as MECH's does: the balance stays within one 0.1-click step on two bars (0.006), and a
+  bias the old mode met is still met (`tests-wheel.js`). From AUTO where the budget grew for the step
+  (the offset line reads 'raised for ARB Bias'), the two land further apart: AUTO measures the step
+  from the bias-0 split at AUTO's own budget, 1-WHEEL from the bias-0 split at its cap. Under 5% of
+  the switches the test runs.
 - **An ARB mode from MAN.** MAN's two bars are typed; BASIC, ROLL °, SHARE % and 1-WHEEL % size a budget and
   let Balance Mode split it. The seed carries MAN's total, so the split moves to wherever Balance
   Mode puts it.

@@ -166,5 +166,40 @@ t('centre unchanged: bias 0 prints what it did', () => {
   ok(!bad.length, bad.slice(0, 6).join('; '));
 });
 
+console.log('\nARB Bias: the step holds in the Mech Balance Forza displays');
+
+// One 0.1-click step on two bars, in balance.
+const CLICK = 0.006;
+// The flag excuses a miss only where the bars really can't follow: a bar on its 1-click floor or the
+// game's ceiling. A flag anywhere else would be the flag hiding the tyre squeeze, so it fails, and at
+// least half the cases must hold the step unflagged for the check to mean anything.
+const stepCheck = (gm, extra, chs = CHS, biases = [-30, -10, 10, 30]) => {
+  const bad = [], lim = M.limitsOf(gm).arb;
+  let n = 0, flagged = 0;
+  for (const over of chs) for (const [mk, mo] of Object.entries(MODES)) for (const [sk, so] of Object.entries(STIFF)) {
+    const m0 = arbSolve(over, { ...mo, ...so, ...extra, arbBias: 0 }, gm).mechBalance;
+    for (const b of biases) {
+      const tb = arbSolve(over, { ...mo, ...so, ...extra, arbBias: b }, gm);
+      n++; if (tb.arbBiasClamped === true) flagged++;
+      if (tb.arbBiasClamped === true && !(Math.min(tb.arbF, tb.arbR) <= 1 || Math.max(tb.arbF, tb.arbR) >= lim))
+        bad.push(`${gm} ${JSON.stringify(over)} ${mk}/${sk} b=${b}: flagged with bars ${tb.arbF}/${tb.arbR} off every limit`);
+      if (!(Math.abs(tb.mechBalance - m0 - b * GAIN) <= CLICK || tb.arbBiasClamped === true))
+        bad.push(`${gm} ${JSON.stringify(over)} ${mk}/${sk} b=${b}: Δ ${(tb.mechBalance - m0).toFixed(4)}`);
+    }
+  }
+  if (flagged > n / 2) bad.push(`${gm}: ${flagged} of ${n} flagged`);
+  return bad;
+};
+
+t('horizon step: mech(b) − mech(0) = b × gain in Horizon and Motorsport, or flagged', () => {
+  const bad = [...stepCheck('horizon', {}), ...stepCheck('motorsport', {})];
+  ok(!bad.length, `${bad.length}: ${bad.slice(0, 6).join('; ')}`);
+});
+
+t('stiff horizon step: holds where the tyre squeeze is largest (Review Focus 3)', () => {
+  const bad = stepCheck('horizon', { rideStiffness: 3.2 });
+  ok(!bad.length, `${bad.length}: ${bad.slice(0, 6).join('; ')}`);
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

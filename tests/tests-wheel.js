@@ -279,10 +279,22 @@ t('switching AUTO / SHARE % / ROLL ° / BASIC → 1-WHEEL % keeps the printed tu
           `${game} ${cn} ${bn} ${rn} ${arbMode}: balance ${s0.tune.mechBalance} → ${s1.tune.mechBalance}, clamped ${s0.tune.mechBalClamped} → ${s1.tune.mechBalClamped}`);
         ran.target++; continue;
       }
+      // ARB Bias off centre runs its own secant (arbBiasCorr) toward the step, so it too can stop a bar
+      // step away by another path: the balance stays within one 0.1-click step on two bars (0.006) and a
+      // bias the old mode met is still met. Where AUTO grew its budget for the step, AUTO's centre is the
+      // bias-0 split at AUTO's own budget and 1-WHEEL's is at its cap, so the two land apart
+      // (KNOWN_ISSUES.md); those are counted, not judged.
+      if ((bo.arbBias ?? 0) !== 0) {
+        if (arbMode === 'auto' && s0.tune.arbAutoHeld) { ran.autoGrew = (ran.autoGrew ?? 0) + 1; continue; }
+        ok((!s1.tune.arbBiasClamped || s0.tune.arbBiasClamped) && Math.abs(s1.tune.mechBalance - s0.tune.mechBalance) <= 0.006,
+          `${game} ${cn} ${bn} ${rn} ${arbMode}: balance ${s0.tune.mechBalance} → ${s1.tune.mechBalance}, clamped ${s0.tune.arbBiasClamped} → ${s1.tune.arbBiasClamped}`);
+        ran.target++; continue;
+      }
       bad.push(`${game} ${cn} ${bn} ${rn} ${arbMode} → ${patch.arbWheelMan}: ${s0.key} → ${s1.key}`);
     }
   ok(ran.n > 300, `only ${ran.n} switches ran`);
   ok(ran.target < 0.25 * ran.n, `${ran.target} of ${ran.n} moved within a Balance Target's tolerance`);
+  ok((ran.autoGrew ?? 0) < 0.05 * ran.n, `${ran.autoGrew} of ${ran.n} AUTO switches had grown the budget for ARB Bias`);
   ok(!bad.length, `${bad.length} moved: ${bad.slice(0, 3).join(' | ')}`);
 });
 t('the seed is the larger axle\'s r (the binding one under the cap)', () => {

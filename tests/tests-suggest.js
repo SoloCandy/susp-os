@@ -80,10 +80,11 @@ const ARB_CASES = [
   // [car, fe, expected key, expected at (±1)], and the reverse pair. ARB Bias steps the Mech Balance
   // (ARB_BIAS_GAIN), so a bias matches the other mode where the two balances meet: on the 60% car
   // OPPOSITE sits about 19 steps rear of SAME, on the 44% car 11 steps front.
-  ['front-engine RWD, 60% front', { arbBias: 25 }, 'opposite', -1],
-  ['mid-engine, 44%', { arbBias: -20 }, 'opposite', -6],
-  ['front-engine RWD, 60% front', { arbBias: -25, arbSplitOpposite: true }, 'same', 1],
-  ['mid-engine, 44%', { arbBias: 20, arbSplitOpposite: true }, 'same', 5],
+  // The step holds in Forza's display too (solveTune's ARB Bias pass), so these read straight off it.
+  ['front-engine RWD, 60% front', { arbBias: 25 }, 'opposite', 6],
+  ['mid-engine, 44%', { arbBias: -20 }, 'opposite', -9],
+  ['front-engine RWD, 60% front', { arbBias: -25, arbSplitOpposite: true }, 'same', -6],
+  ['mid-engine, 44%', { arbBias: 20, arbSplitOpposite: true }, 'same', 9],
 ];
 for (const [car, fe, key, at] of ARB_CASES) {
   check(`${car}, ${fe.arbSplitOpposite ? 'OPPOSITE' : 'SAME'} ${fe.arbBias > 0 ? '+' : ''}${fe.arbBias} → ${key.toUpperCase()} at ${at}, tune held`, () => {
@@ -98,8 +99,9 @@ check('FWD hatch, 63%: SAME +50 matches OPPOSITE only past ±10, so nothing', ()
   return s == null || `got ${desc(s)}`;
 });
 
+// CANCEL's centre sits about 36 steps rear of SAME's here, so SAME +40 is CANCEL at about +4.
 check('stiffer front springs (×0.75) with the bias pushed rear → NEUTRAL · CANCEL, tune held', () => {
-  const ctx = ctxOf({ layout: 'RWD', frontBias: 44 }, { ...BASE, rearHzMult: 0.75, arbBias: 50 });
+  const ctx = ctxOf({ layout: 'RWD', frontBias: 44 }, { ...BASE, rearHzMult: 0.75, arbBias: 40 });
   const s = M.arbSuggestion(ctx, 'intermediate');
   if (!s || s.key !== 'cancel') return `got ${desc(s)}`;
   return (s.patch.arbBalMode === 'neutral' && s.patch.arbNeutralEqual === false && s.moves === 0 && keeps(ctx, s))
