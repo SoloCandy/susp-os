@@ -75,12 +75,12 @@ Each column is the value as its slider reads it; the stored field is in brackets
 | # | Name | Build | Diff Type | Ride Stiffness | Rear Mult | Rebound ζ | Bump Ratio | Damping Bias | AUTO Offset | ARB Bias | EXIT | ENTRY |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | STREET | street | race | 2.20 Hz | 1.15× | 45% | 52% | 0 | 0% | −10 | −10 GRIP | −10 STABLE (`+10`) |
-| 2 | TRACK | track | race | 2.50 Hz | 1.05× | 45% | 58% | −5 FRONT (`5`) | −10% | 0 | +5 | 0 |
-| 3 | RALLY | rally | rally | 1.55 Hz | 1.05× | 58% | 38% | +5 REAR (`−5`) | +15% | −15 | −5 | +15 LOOSE (`−15`) |
-| 4 | DRIFT | drift | drift | 1.80 Hz | 1.30× | 60% | 40% | −18 FRONT (`18`) | 0% | +20 | FWD/AWD +20, RWD 0 | +18 LOOSE (`−18`) |
-| 5 | RACE | race | race | 3.20 Hz | 0.92× | 65% | 64% | −10 FRONT (`10`) | −30% | 0 | +10 | +5 LOOSE (`−5`) |
-| 6 | OFFROAD | offroad | offroad | 0.90 Hz | 1.00× | 45% | 38% | −5 FRONT (`5`) | +35% | −20 | 0 | 0 |
-| 7 | DRAG | drag | race | 1.80 Hz | 0.92× | 45% | 50% | +15 REAR (`−15`) | 0% | 0 | −10 GRIP | 0 |
+| 2 | TRACK | track | race | 2.50 Hz | 1.05× | 45% | 58% | −3.7 FRONT (`3.7`) | −10% | 0 | +5 | 0 |
+| 3 | RALLY | rally | rally | 1.55 Hz | 1.05× | 58% | 38% | +3.52 REAR (`−3.52`) | +15% | −15 | −5 | +15 LOOSE (`−15`) |
+| 4 | DRIFT | drift | drift | 1.80 Hz | 1.30× | 60% | 40% | −14.32 FRONT (`14.32`) | 0% | +20 | FWD/AWD +20, RWD 0 | +18 LOOSE (`−18`) |
+| 5 | RACE | race | race | 3.20 Hz | 0.92× | 65% | 64% | −7.6 FRONT (`7.6`) | −30% | 0 | +10 | +5 LOOSE (`−5`) |
+| 6 | OFFROAD | offroad | offroad | 0.90 Hz | 1.00× | 45% | 38% | −3.7 FRONT (`3.7`) | +35% | −20 | 0 | 0 |
+| 7 | DRAG | drag | race | 1.80 Hz | 0.92× | 45% | 50% | +10.08 REAR (`−10.08`) | 0% | 0 | −10 GRIP | 0 |
 
 What changed in the rebuild, slot by slot:
 
@@ -120,7 +120,11 @@ What changed in the rebuild, slot by slot:
   of rear to front spring frequency.
 - **Damping Bias** — the slider reads `-dampingBias` in *every* mode (`value={-(fe.dampingBias??0)}`,
   `leftLabel="FRONT"` / `rightLabel="REAR"`), so a stored `dampingBias:18` reads as **−18, FRONT**
-  and stiffens the front (`zetaF = baseZeta*(1+dampingBias/100)`). The negation is a display
+  and leaves the front firmer. Every preset is STANDARD with a FRONT reference, so the rear is
+  `baseZeta / 2^(dampingBias/50)`. The stored values were refitted in 2026-12 when STANDARD moved to
+  that rule from the linear `× (1 − dampingBias/100)`, so each preset prints the dampers it did:
+  `-50·log2(1 − old/100)` to two decimals, 5 → 3.7, −5 → −3.52, 10 → 7.6, 18 → 14.32, −15 → −10.08.
+  The negation is a display
   convention only: `9eca491` swapped the slider's end labels and negated the value in the same edit,
   so the physical side a stored value lands on never changed. See [SLIDERS.md](SLIDERS.md).
 - **AUTO Offset** — `fe.arbAutoOffset` in its stored sign: negative asks for less roll, so stiffer

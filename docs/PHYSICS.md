@@ -768,12 +768,13 @@ Damping Balance Mode then does the exact same split from that one number:
 - **HYBRID** (stored as `hybrid`; a peer of the other three, not a sub-mode of TIME SYNC) — `balModeZetas` averages the `settleZetas` and
   `forceZetas` results per axle. Both hold the anchor axle at `refZeta`, so
   the mean does too.
-- **STANDARD** doesn't call either — it biases `baseZeta` directly by
-  percentage, independent of Hz or mass entirely, under either REBOUND MODE.
+- **STANDARD** doesn't call either — it biases `baseZeta` directly by the
+  ratio `m = 2^(dampingBias/50)`, independent of Hz or mass entirely, under either REBOUND MODE.
   The ride-reference axle (`rideRef`) holds `baseZeta` exactly regardless of
-  Damping Bias direction; the other axle swings by `dampingBias/100` (halved
-  to `dampingBias/200` per side under `rideRef==='shared'`, so neither axle
-  is a fixed anchor). Before this, the exact-anchor axle flipped with the
+  Damping Bias direction; the other axle is divided (FRONT ref.) or multiplied (REAR) by `m`
+  (`√m` each way under `rideRef==='shared'`, so neither axle is a fixed anchor), the same
+  2^(bias/50) the other three modes apply to their split. It was a linear `dampingBias/100`
+  swing until 2026-12 ([HISTORY.md](HISTORY.md)). Before this, the exact-anchor axle flipped with the
   Damping Bias slider's sign rather than following Ride Reference at all.
 
 Under SETTLE TIME, only TIME SYNC guarantees *both* axles hit the target time —
@@ -843,7 +844,7 @@ and `dampingBias`, under every BUMP MODE. Under BUMP RATIO the anchor is
 slider readout shows), so RATIO's shortcut of scaling the rebound pair applies only
 on SAME. Rebound is untouched: it is split by `dampBalMode` and `dampingBias` alone.
 
-`splitDampZetas` holds both cases, STANDARD's percentage swing included, so
+`splitDampZetas` holds both cases, STANDARD's 2^(bias/50) ratio included, so
 `feelToPhysics` and `computeTune` run one splitter for both strokes.
 **EQUAL CATCH** (`bumpBalMode:'catch'`, BUMP MODE → LANDING only) does not split an anchor
 at all. `catchZetas` runs `landingBumpZeta` once per axle, on that axle's own Hz and ride

@@ -113,7 +113,7 @@ value needs no bump (see "Extending an enum").
 | 30 | fe | rearHzMode | enum (`REAR_HZ_MODE_ENC/DEC`) |
 | 31 | fe | rearHzMan | raw number — up to 6 decimals (rarely unrounded) when seeded by a mode switch (`switchSeed`) |
 | 32 | fe | rearHzMult | raw number — up to 6 decimals (rarely unrounded) when seeded by a mode switch (`switchSeed`) |
-| 33 | fe | dampingBias | raw number |
+| 33 | fe | dampingBias | raw number. Under STANDARD it moves the non-reference axle by 2^(value/50) (every other mode already did); until 2026-12 STANDARD read it as a linear `× (1 ± value/100)`. Old codes keep the number and take the new reading, with no migration ([HISTORY.md](HISTORY.md)) |
 | 34 | tyre F | width | tyre sub-field, default 265 |
 | 35 | tyre R | width | tyre sub-field, default 265 |
 | 36 | tyre F | aspectRatio | tyre sub-field, default 35 |
@@ -162,7 +162,7 @@ value needs no bump (see "Extending an enum").
 | 83 | dr | brakeEntryTarget | raw number — ENTRY Centre's ENTRY BRK target, grip-margin %, + = looser |
 | 85 | meta | carries | raw number — bitmask of the groups the sender ticked under INCLUDE (`CARRY_BIT`: ch 1, fe 2, dr 4); omitted when all three were. See note |
 | 86 | fe | bumpBalMode | enum (`BUMP_BAL_MODE_ENC/DEC`) — BUMP BALANCE; `same` (0, the default) follows the rebound's `dampBalMode`. See note |
-| 87 | fe | bumpDampingBias | raw number — Bump Bias, −50..+50, stored sign as id 33 (+ = FRONT); read only when id 86 is not `same` |
+| 87 | fe | bumpDampingBias | raw number — Bump Bias, −50..+50, stored sign as id 33 (+ = FRONT), and the same 2^(value/50) reading under STANDARD; read only when id 86 is not `same` |
 | 88 | fe | phaseExitG | raw number — PHASE Balance Target's EXIT Load, g; read only in PHASE (id 53 = 4) |
 | 89 | dr | brakeStock | bool — BRAKES on STOCK (no race brakes): the brakes leave every calculation; INT+ only, see note |
 | 90 | ch | measuredArbClickR | raw number — MEASURE ARB's rear click scale; absent/null = same as id 74, see note |

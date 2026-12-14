@@ -172,10 +172,12 @@ check('CO-SOLVE: a suggested mode keeps the damping split, on the solved rear Hz
   return (bad.length === 0 && found >= 4) || bad.join('; ') || `only ${found} found`;
 });
 
-check('front reference: stored −30 → EQUAL FORCE at 0; stored +20 → TIME SYNC', () => {
-  const a = M.dampSuggestion(ctxOf(CARS['front-engine RWD, 60% front'], { ...BASE, dampingBias: -30 }), 'reb');
+// STANDARD's ratio is 2^(stored/50) (docs/FORMULAS.md), so EQUAL FORCE's 1.3× on this car is stored
+// −19; under the old linear rule it was −30. −20 is the nearest a suggestion fires (SUGGEST_LIM.damp).
+check('front reference: stored −20 → EQUAL FORCE at 1; stored +20 → TIME SYNC', () => {
+  const a = M.dampSuggestion(ctxOf(CARS['front-engine RWD, 60% front'], { ...BASE, dampingBias: -20 }), 'reb');
   const b = M.dampSuggestion(ctxOf(CARS['front-engine RWD, 60% front'], { ...BASE, dampingBias: 20 }), 'reb');
-  return (a?.key === 'neutral' && Math.abs(a.at) < 1 && b?.key === 'sync') || `${desc(a)}; ${desc(b)}`;
+  return (a?.key === 'neutral' && Math.abs(a.at) <= 1 && b?.key === 'sync') || `${desc(a)}; ${desc(b)}`;
 });
 
 check('Bump Bias: own STANDARD → TIME SYNC, writing bump fields only; SAME offers nothing', () => {

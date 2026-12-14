@@ -1497,17 +1497,31 @@ const floorDampPair=({zF,zR})=>{
   return{zF:c(zF),zR:c(zR)};
 };
 // One anchor ζ → a clamped front/rear pair under any of the four Damping Balance Modes, with the
-// bias in its STORED sign (fe.dampingBias / fe.bumpDampingBias: + = FRONT). STANDARD holds the
-// Ride Reference axle at the anchor and swings the other by percentage (SHARED: half each way);
-// the other three go through balModeZetas with biasMult = 2^(displayed/50). feelToPhysics and
+// bias in its STORED sign (fe.dampingBias / fe.bumpDampingBias: + = FRONT). Every mode moves the
+// front/rear ratio by the same rule: the other axle × 2^(displayed/50), so ±50 doubles or halves it
+// and each step is the same proportion. STANDARD holds the Ride Reference axle at the anchor and
+// scales the other (SHARED: √ each way); the other three go through balModeZetas with that
+// biasMult. STANDARD once swung the other axle linearly by percentage, ×0.5–1.5 (see
+// docs/HISTORY.md). feelToPhysics and
 // computeTune both split rebound and bump through this, so the two strokes can run different
 // modes (BUMP BALANCE) without either copy of the solve drifting from the other.
 const splitDampZetas=(mode,rideRef,mF,fHz,mR,rHz,anchor,storedBias)=>{
   const b=Math.max(-50,Math.min(50,storedBias??0));
   if(mode!=='standard')return floorDampPair(balModeZetas(mode,rideRef,mF,fHz,mR,rHz,anchor,Math.pow(2,-b/50)));
-  if(rideRef==='rear')  return floorDampPair({zF:anchor*(1+b/100),zR:anchor});
-  if(rideRef==='shared')return floorDampPair({zF:anchor*(1+b/200),zR:anchor*(1-b/200)});
-  return floorDampPair({zF:anchor,zR:anchor*(1-b/100)});
+  const m=Math.pow(2,b/50);
+  if(rideRef==='rear')  return floorDampPair({zF:anchor*m,zR:anchor});
+  if(rideRef==='shared')return floorDampPair({zF:anchor*Math.sqrt(m),zR:anchor/Math.sqrt(m)});
+  return floorDampPair({zF:anchor,zR:anchor/m});
+};
+// True when the Damping/Bump Bias asked for a front/rear ratio the split could not give, which only
+// SYNC and HYBRID can do: rateToZeta holds an axle at critical damping (100%), so past it the bias
+// stops moving that axle without a word. Measured against the same mode's bias-0 ratio, so an axle
+// already held at 100% at bias 0 (a Hz mismatch, not the bias) is not flagged. 0.01 in log2 is 0.7%.
+const dampBiasShort=(mode,rideRef,mF,fHz,mR,rHz,anchor,storedBias)=>{
+  const b=Math.max(-50,Math.min(50,storedBias??0));
+  if(!b||(mode!=='sync'&&mode!=='hybrid'))return false;
+  const r=x=>{const z=splitDampZetas(mode,rideRef,mF,fHz,mR,rHz,anchor,x);return z.zR/z.zF;};
+  return Math.abs(Math.log2(r(b)/r(0))+b/50)>0.01;
 };
 // BUMP BALANCE: 'same' (default) splits bump with the rebound mode and Damping Bias, as before
 // it existed; any of the four modes gives bump its own mode and its own Bump Bias. Resolves to
@@ -2531,7 +2545,7 @@ const feelToPhysics=(ch,fe)=>{
   const dampingMode=(m=>m==='landing'&&!hasRh?'independent':m)(fe.dampingMode??'ratio');
   // Damping Balance Mode — four peer modes stored directly in dampBalMode: 'standard',
   // 'sync' (TIME SYNC), 'hybrid' (mean of TIME SYNC and EQUAL FORCE), 'neutral' (EQUAL FORCE). STANDARD biases
-  // the anchor ζ directly by percentage (Hz-agnostic). SYNC (formerly the "Settle Sync" toggle)
+  // the anchor ζ by 2^(bias/50) (Hz-agnostic). SYNC (formerly the "Settle Sync" toggle)
   // solves so both axles finish settling at the same time (Hz-aware, ignores corner mass).
   // NEUTRAL solves so both axles push the same actual damping FORCE (Hz- and mass-aware) —
   // see forceZetas. One Damping Bias slider drives the F/R split in all three; only the
@@ -2934,6 +2948,10 @@ const computeTune=(ch,phys,gameMode)=>{
   // every other BUMP BALANCE caught it. See docs/HISTORY.md.
   const ownBump=phys.bumpBalMode??null,bumpMode=ownBump??phys.dampBalMode;
   const bumpLinked=!ownBump&&phys.dampingMode==='ratio';
+  // Did the bias ask for more than SYNC/HYBRID could give (dampBiasShort)? Same inputs as the splits
+  // below; EQUAL CATCH's bump works in catches, not a ζ ratio, so it never asks.
+  const rebShort=dampBiasShort(phys.dampBalMode,phys.rideRef,m.front,fHz,m.rear,effectiveRHz,phys.baseZeta,phys.dampingBias??0);
+  let bmpShort=false;
   if(phys.dampBalMode!=='standard'){
     const{zF,zR}=splitDampZetas(phys.dampBalMode,phys.rideRef,m.front,fHz,m.rear,effectiveRHz,phys.baseZeta,phys.dampingBias??0);
     zetaF=zF;zetaR=zR;
@@ -2954,6 +2972,8 @@ const computeTune=(ch,phys,gameMode)=>{
       : bumpMode==='catch'
       ? catchZetas(phys.rideRef,fHz,effectiveRHz,ch,phys.landingDrop,phys.bumpDampingBias??0,catchFloorOf(gameMode,fHz,effectiveRHz,m))
       : splitDampZetas(bumpMode,phys.rideRef,m.front,fHz,m.rear,effectiveRHz,bumpZ,ownBump?(phys.bumpDampingBias??0):(phys.dampingBias??0));
+    bmpShort=!bumpLinked&&bumpMode!=='catch'
+      &&dampBiasShort(bumpMode,phys.rideRef,m.front,fHz,m.rear,effectiveRHz,bumpZ,ownBump?(phys.bumpDampingBias??0):(phys.dampingBias??0));
     bumpZetaF=Math.max(DAMP_ZETA_FLOOR,Math.min(200,bumpSplit.zF));
     bumpZetaR=Math.max(DAMP_ZETA_FLOOR,Math.min(200,bumpSplit.zR));
   }
@@ -3018,11 +3038,13 @@ const computeTune=(ch,phys,gameMode)=>{
   const rebR=clampDamp(rawRebR,rebScale);
   const bumpF=clampDamp(rawBmpF,bmpScale);
   const bumpR=clampDamp(rawBmpR,bmpScale);
-  const dampingClamped=rebScale!==1||bmpScale!==1||bmpCeil;
   // Which bound each stroke was scaled to fit, so the output warning can say which way to move:
   // 'ceil' = scaled down to lim.damping, 'floor' = scaled up off the 1-click floor, null = untouched.
+  // 'crit' = in range, but SYNC/HYBRID held an axle at critical damping short of what the bias asked
+  // (dampBiasShort); a click-range side outranks it, being the one the game itself enforces.
   const clampSide=s=>s<1?'ceil':s>1?'floor':null;
-  const dampClamp={reb:clampSide(rebScale),bmp:bmpCeil?'ceil':clampSide(bmpScale)};
+  const dampClamp={reb:clampSide(rebScale)??(rebShort?'crit':null),bmp:(bmpCeil?'ceil':clampSide(bmpScale))??(bmpShort?'crit':null)};
+  const dampingClamped=rebScale!==1||bmpScale!==1||bmpCeil||dampClamp.reb==='crit'||dampClamp.bmp==='crit';
   // Back-calculate ζ from the final, clamped/rounded click values rather than trust the
   // pre-clamp target — same treatment computeTune already gives ARB (rsAbF/rsAbR are
   // recomputed from the clamped click values, not the pre-clamp roll-stiffness target, "so the
@@ -3967,7 +3989,7 @@ const BUILD_TYPICAL={
   bumpZeta:    {src:'D rebound band × bump ratio band, rounded inward',
                 street:[15,30],track:[20,38],race:[30,50],drift:[20,35],rally:[16,30],offroad:[10,22],drag:[15,30]},
   // Damping Bias as drawn (+ = REAR); Bump Bias takes the same band.
-  dampBias:    {src:'C presets 0 / −5 / −10 / −18 / +5 / −5, DNA −10..+10; DRAG R',
+  dampBias:    {src:'C presets 0 / −3.7 / −7.6 / −14.32 / +3.52 / −3.7, DNA −10..+10; DRAG R',
                 street:[-10,5],track:[-10,5],race:[-15,0],drift:[-20,10],rally:[0,10],offroad:[-10,5],drag:[10,30]},
   // Drop under LANDING.
   landingPct:  {src:'E (default 75)',
@@ -4275,7 +4297,8 @@ const applyDNA=(ch,fe,dr,dnaRaw)=>{
      cause:e=>{const r=e.fe.rideStiffness*work.pitchRatio;
        return r>HZ_MAX||r<HZ_MIN?'rear axle outside the Hz band':'spring rate snapping';}},
     {id:'damping',axes:['reboundZeta','bumpRatio'],own:'reboundZeta',cands:['reboundZeta','platformHz'],
-     cause:e=>e.tune.dampingClamped?'damper click range':'damper rounding'},
+     cause:e=>{const c=e.tune.dampClamp??{};
+       return c.reb==='crit'||c.bmp==='crit'?'critical damping':e.tune.dampingClamped?'damper click range':'damper rounding';}},
     // Platform is the only other lever: bars add a fixed stiffness per click while springs scale
     // with Hz, so a softer platform raises the share the bars can reach and a stiffer one lowers it.
     {id:'share',axes:['arbShare'],cands:['arbShare','platformHz'],
@@ -6204,9 +6227,9 @@ const MODE_GUIDE={
     },
     options:{
       standard:{
-        line:'The simple choice: the other axle swings a set percentage off the anchor with Damping Bias.',
-        pick:'the springs are close front to rear, or you want Damping Bias to read as a plain percentage.',
-        feel:'at 0 bias both axles run the same ζ. With a stiffer rear spring the rear then settles first, so it takes its load sooner at turn-in and the car rotates a little more readily; with a stiffer front, the reverse. Damping Bias raises or lowers the other axle by a set percentage.',
+        line:'The simple choice: Damping Bias scales the other axle off the anchor, up to 2× at ±50.',
+        pick:'the springs are close front to rear, or you want Damping Bias to set the front/rear ratio directly.',
+        feel:'at 0 bias both axles run the same ζ. With a stiffer rear spring the rear then settles first, so it takes its load sooner at turn-in and the car rotates a little more readily; with a stiffer front, the reverse. Damping Bias scales the other axle, up to 2× at ±50.',
         use:'every build to start; the presets; Beginner, which always runs it.',
         avoid:'the front and rear springs differ a lot and you want the ends to settle together (TIME SYNC).',
       },
@@ -6274,7 +6297,7 @@ const MODE_GUIDE={
     cols:['Mode','Equal at 0 Bump Bias','Best when'],
     rows:{
       same:['whatever rebound\'s mode makes equal','one choice for both strokes'],
-      standard:['bump ζ','a plain percentage for bump'],
+      standard:['bump ζ','a plain ratio for bump'],
       sync:['bump settle time','both ends rising over a bump together'],
       hybrid:['halfway between time and force','neither extreme feels right'],
       neutral:['bump force','one end kicks over kerbs'],
@@ -6289,8 +6312,8 @@ const MODE_GUIDE={
         avoid:'a car that jumps and should land level (EQUAL CATCH, under LANDING), or one end kicks over kerbs while rebound feels right (EQUAL FORCE for bump).',
       },
       standard:{
-        line:'The simple choice for bump: the other axle\'s bump swings a set percentage off the anchor with Bump Bias.',
-        pick:'you want bump split as a plain percentage, apart from rebound.',
+        line:'The simple choice for bump: Bump Bias scales the other axle\'s bump off the anchor, up to 2× at ±50.',
+        pick:'you want bump split by a plain ratio, apart from rebound.',
         feel:'at 0 Bump Bias both axles run the same bump ζ. Firming the front\'s bump makes the nose take kerbs harder and sharpens turn-in; firming the rear\'s makes the rear react sooner to a bump and can make it hop.',
         use:'rebound on TIME SYNC or EQUAL FORCE with bump split by hand.',
         avoid:'you have no reason to split bump differently from rebound (SAME).',
@@ -7304,28 +7327,28 @@ const PRESET_SAVES=(()=>{
               arbAutoOffset:0,arbBias:-10}),
        dr:{...DEF_DR,buildType:'street',diffType:'race',diffBiasExit:-10,diffBiasEntry:10}},
     2:{name:'TRACK',
-       fe:fe({rideStiffness:2.50,rearHzMult:1.05,reboundZeta:45,bumpRatio:58,dampingBias:5,
+       fe:fe({rideStiffness:2.50,rearHzMult:1.05,reboundZeta:45,bumpRatio:58,dampingBias:3.7,
               arbAutoOffset:-10,arbBias:0}),
        dr:{...DEF_DR,buildType:'track',diffType:'race',diffBiasExit:5,diffBiasEntry:0}},
     3:{name:'RALLY',
-       fe:fe({rideStiffness:1.55,rearHzMult:1.05,reboundZeta:58,bumpRatio:38,dampingBias:-5,
+       fe:fe({rideStiffness:1.55,rearHzMult:1.05,reboundZeta:58,bumpRatio:38,dampingBias:-3.52,
               arbAutoOffset:15,arbBias:-15}),
        dr:{...DEF_DR,buildType:'rally',diffType:'rally',diffBiasExit:-5,diffBiasEntry:-15}},
     4:{name:'DRIFT',
-       fe:fe({rideStiffness:1.80,rearHzMult:1.30,reboundZeta:60,bumpRatio:40,dampingBias:18,
+       fe:fe({rideStiffness:1.80,rearHzMult:1.30,reboundZeta:60,bumpRatio:40,dampingBias:14.32,
               arbAutoOffset:0,arbBias:20}),
        dr:{...DEF_DR,buildType:'drift',diffType:'drift',
            diffBiasExit:{FWD:20,RWD:0,AWD:20},diffBiasEntry:-18}},
     5:{name:'RACE',
-       fe:fe({rideStiffness:3.20,rearHzMult:0.92,reboundZeta:65,bumpRatio:64,dampingBias:10,
+       fe:fe({rideStiffness:3.20,rearHzMult:0.92,reboundZeta:65,bumpRatio:64,dampingBias:7.6,
               arbAutoOffset:-30,arbBias:0}),
        dr:{...DEF_DR,buildType:'race',diffType:'race',diffBiasExit:10,diffBiasEntry:-5}},
     6:{name:'OFFROAD',
-       fe:fe({rideStiffness:0.90,rearHzMult:1.00,reboundZeta:45,bumpRatio:38,dampingBias:5,
+       fe:fe({rideStiffness:0.90,rearHzMult:1.00,reboundZeta:45,bumpRatio:38,dampingBias:3.7,
               arbAutoOffset:35,arbBias:-20}),
        dr:{...DEF_DR,buildType:'offroad',diffType:'offroad'}},
     7:{name:'DRAG',
-       fe:fe({rideStiffness:1.80,rearHzMult:0.92,reboundZeta:45,bumpRatio:50,dampingBias:-15,
+       fe:fe({rideStiffness:1.80,rearHzMult:0.92,reboundZeta:45,bumpRatio:50,dampingBias:-10.08,
               arbAutoOffset:0,arbBias:0}),
        dr:{...DEF_DR,buildType:'drag',diffType:'race',diffBiasExit:-10,diffBiasEntry:0}},
   };
@@ -15038,14 +15061,20 @@ function App(){
     // Catch row shows how much), so it is not a warning: the solve wanted less than the game can do.
     // EQUAL CATCH's bump is never scaled, so "keeping its front/rear ratio" would be false: an axle it
     // capped at the ceiling falls short of the drop, and the LANDING warning names it.
-    const clamped=[['reb','rebound'],['bmp','bump']].filter(([k])=>cl[k]&&!(k==='bmp'&&(ownBump==='catch'||(cl[k]==='floor'&&mode==='landing'))));
+    const clamped=[['reb','rebound'],['bmp','bump']].filter(([k])=>cl[k]&&cl[k]!=='crit'&&!(k==='bmp'&&(ownBump==='catch'||(cl[k]==='floor'&&mode==='landing'))));
+    // 'crit': in range, but TIME SYNC/HYBRID held an axle at critical damping short of the bias
+    // (dampBiasShort), so the last of the bias did nothing. Named by the slider that asked.
+    const crits=[...new Map([['reb',balMode,'Damping Bias'],['bmp',ownBump??balMode,ownBump?'Bump Bias':'Damping Bias']]
+      .filter(([k])=>cl[k]==='crit').map(([,md,sl])=>[sl,md])).entries()];
+    const critText=crits.map(([sl,md])=>`${sl} asks for more than critical damping (100% ζ) on one axle, which ${NAME[md]} won't go past, so the last of it does nothing. Move it back toward centre, or use STANDARD to go further.`).join(' ');
     const where=d=>d==='ceil'?`down to the ${lim.damping}-click ceiling`:'up off the 1-click floor';
     const levers=[...new Set(clamped.map(([k])=>lever(k,cl[k])))];
-    const clampWarn=tune.dampingClamped&&clamped.length?<>
-      Dampers scaled to fit within 1–{lim.damping} clicks: {clamped.map(([k,n])=>`${n} ${where(cl[k])}`).join(', ')}, {clamped.length>1?'each ':''}keeping
-      its front/rear ratio. {levers.join(' and ').replace(/^./,c=>c.toUpperCase())} to restore the character. <TermLink id="output-warnings"/>
+    const clampWarn=tune.dampingClamped&&(clamped.length||crits.length)?<>
+      {clamped.length?<>Dampers scaled to fit within 1–{lim.damping} clicks: {clamped.map(([k,n])=>`${n} ${where(cl[k])}`).join(', ')}, {clamped.length>1?'each ':''}keeping
+      its front/rear ratio. {levers.join(' and ').replace(/^./,c=>c.toUpperCase())} to restore the character. </>:null}
+      {critText?critText+' ':null}<TermLink id="output-warnings"/>
     </>:null;
-    return{header,head,front:axle('f'),rear:axle('r'),landingWarn,clampWarn};
+    return{header,head,front:axle('f'),rear:axle('r'),landingWarn,clampWarn,clampCritOnly:!clamped.length&&crits.length>0};
   })();
   // Crossing between a click-scale mode and a physical-unit one changes what arbMan{F,R} MEAN, so
   // the game-mode selector carries them across (crossArbUnits) in the same update that changes
@@ -15440,14 +15469,14 @@ function App(){
         ...W('rearhz',hzClampNote&&<>{hzClampNote} <TermLink id="output-warnings"/></>),
         ...W('lift',liftWarn),
       ],
-      dampers:[...W('landing',dampView.landingWarn),...W('damp',dampView.clampWarn)],
+      dampers:[...W('landing',dampView.landingWarn),...W(dampView.clampCritOnly?'dampcrit':'damp',dampView.clampWarn)],
     };
   })();
   // The Forza output's warning summary: one short line per warning above the cards, since each
   // full warning sits at the foot of its own card and can be several screens down. Click → card.
   const OUT_WARN_TITLE={roll:'Roll target not reached',wheel:'One-wheel cap exceeded',mechbal:'Mech balance target not reached',
     rearhz:'Hz clamped to the band',lift:'Inside rear wheel can lift',landing:'Short of the landing drop',
-    damp:'Dampers scaled to fit the clicks'};
+    damp:'Dampers scaled to fit the clicks',dampcrit:'Damping Bias held at critical damping'};
   const outWarnSummary=[['arb','out.card.arb','ANTI-ROLL BARS'],['springs','out.card.springs','SPRINGS'],
     ['dampers','out.card.dampers','DAMPERS']]
     .flatMap(([g,hid,card])=>outWarns[g].map(w=>({...w,hid,card,title:OUT_WARN_TITLE[w.key]??'Warning'})));
@@ -18534,7 +18563,7 @@ function App(){
                   })()} hintTerm="zeta"/></Hide> }
             <Hide id="dampers.balMode"><div style={{display:'flex',alignItems:'center',gap:4,marginBottom:3,marginTop:8}}>
               <span style={{fontSize:12,color:'#9ca3af'}}>Damping Balance Mode{bumpBalMode?' · Rebound':''}</span>
-              <Hint text={`How the anchor ζ becomes a front/rear split. STANDARD: bias by percentage. TIME SYNC: equal settle time. EQUAL FORCE: equal damping force. HYBRID: halfway between those two.${bumpBalMode?' BUMP BALANCE is set below, so this splits rebound only.':' Bump follows it unless BUMP BALANCE below says otherwise.'}`} term="damping-balance-mode"/>
+              <Hint text={`How the anchor ζ becomes a front/rear split. STANDARD: bias as a plain ratio. TIME SYNC: equal settle time. EQUAL FORCE: equal damping force. HYBRID: halfway between those two.${bumpBalMode?' BUMP BALANCE is set below, so this splits rebound only.':' Bump follows it unless BUMP BALANCE below says otherwise.'}`} term="damping-balance-mode"/>
             </div>
             {/* One row of four — was STANDARD/SYNC plus a SYNC METHOD sub-row. Ids unchanged
                 (codec indices are permanent). */}
@@ -18551,7 +18580,7 @@ function App(){
                 ?`HYBRID: centre sits halfway between TIME SYNC and EQUAL FORCE (anchored to ${anchor}). Left (FRONT) firms the front, right (REAR) the rear.`
                 :dampBalMode==='neutral'
                 ?`EQUAL FORCE: skews actual damping force front/rear; centre = equal force (anchored to ${anchor}). Left (FRONT) shifts force to the front, right (REAR) to the rear.`
-                :`Your Ride Reference axle holds the base ζ (anchored to ${anchor}); the other swings up to 50% at ±50 (SHARED: both share it). Firmer front leans understeer, firmer rear oversteer.`;
+                :`Your Ride Reference axle holds the base ζ (anchored to ${anchor}); the other scales up to 2× at ±50 (SHARED: √2 each way). Firmer front leans understeer, firmer rear oversteer.`;
               // No readout: the table below shows settle and force per axle for every mode.
               return(
                 <Hide id="dampers.bias"><FeelSlider label={<>{dnaDot('dampBias')}Damping Bias</>} value={-(fe.dampingBias??0)}
@@ -18701,7 +18730,7 @@ function App(){
                 ?`HYBRID: centre sits halfway between TIME SYNC and EQUAL FORCE for bump (anchored to ${anchor}). Left (FRONT) firms the front bump, right (REAR) the rear.`
                 :bumpBalMode==='neutral'
                 ?`EQUAL FORCE: skews bump damping force front/rear; centre = equal force (anchored to ${anchor}). Left (FRONT) shifts it to the front, right (REAR) to the rear.`
-                :`Your Ride Reference axle holds the bump anchor (${anchor}); the other swings up to 50% at ±50 (SHARED: both share it).`;
+                :`Your Ride Reference axle holds the bump anchor (${anchor}); the other scales up to 2× at ±50 (SHARED: √2 each way).`;
               return(
                 <Hide id="dampers.bumpBias"><FeelSlider label="Bump Bias" value={-(fe.bumpDampingBias??0)}
                   onChange={v=>pFe('bumpDampingBias')(-v)} min={-50} max={50} step={1}

@@ -180,7 +180,7 @@ to `resolveFeEffective`/`solveTune` only while PHASE is the mode (`phaseInLive`)
 Supporting: `rsToHz`/`hzToRs`, `flatRideRearHz`, `flatRideSharedHz`,
 `solveSpring`, `solveDampRaw`, `settleZetas`/`forceZetas`/`balModeZetas`
 (Damping Balance Mode's front/rear split — `balModeZetas` is the by-mode
-dispatcher; `splitDampZetas` wraps it with STANDARD's percentage swing and the clamp,
+dispatcher; `splitDampZetas` wraps it with STANDARD's 2^(bias/50) ratio and the clamp, `dampBiasShort` beside it flags a SYNC/HYBRID split held at critical damping short of its bias,
 `floorDampPair`, which lifts both axles together off the 1% floor (`DAMP_ZETA_FLOOR`, every ζ setting's, LANDING's included) so the split survives,
 and is called once per stroke: the rebound anchor, then the bump anchor unless RATIO
 bump on SAME just scales the rebound pair. `ownBumpBalMode` resolves BUMP BALANCE,

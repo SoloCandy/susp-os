@@ -11,6 +11,28 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — Damping Bias moves STANDARD by a ratio, and says when SYNC/HYBRID stop it (December 2026)
+
+STANDARD was the one Damping Balance Mode whose bias was linear: the non-reference axle swung
+`× (1 ± bias/100)`, ×0.5–1.5 on the FRONT reference, while TIME SYNC, HYBRID and EQUAL FORCE moved
+their split by 2^(bias/50), ×0.5–2. The same slider position meant a different change depending
+on the mode, and on STANDARD each step was a smaller share the softer the other axle got. Now
+every mode moves the front/rear ζ ratio by 2^(displayed/50) from its own centre (`splitDampZetas`).
+
+- **Old tunes are reinterpreted.** Stored `dampingBias` (codec id 33) and `bumpDampingBias` (87) keep
+  their numbers and take the new reading; there is no migration. A tune at stored 18 on STANDARD
+  had the rear at ×0.82 and now has it at ×0.78.
+- **The factory presets were refitted** so they print what they did: stored `-50·log2(1 − old/100)`.
+  DRIFT went from 18 to 14.32, and its rear rebound is still 82% of the front's.
+- **TIME SYNC and HYBRID were silent at critical damping.** `rateToZeta` holds an axle at 100%, so
+  past it the bias moved nothing and nothing said so. `dampBiasShort` now compares the ratio the
+  split gave with the one the bias asked for, against the same mode's bias-0 ratio; `dampClamp`
+  reads `'crit'` and DAMPERS warns. An axle already at 100% at bias 0 is the springs' doing, not the
+  bias's, and is not flagged.
+- Two tests pinned the linear numbers: `tests-suggest.js` (EQUAL FORCE's match on the 60%-front car
+  is stored −19 now, not −30) and `tests-dna.js` (its rebound ζ dropped to 55 so STANDARD at −40
+  stays under SYNC's 100%).
+
 ## Changed — the beginner guide's first run: game and car before the preset, a drive step, no warnings on ★ STREET (December 2026)
 
 A first-run walkthrough with storage cleared turned up six problems, all in the first minutes:

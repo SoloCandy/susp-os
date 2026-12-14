@@ -1127,7 +1127,7 @@ Don't use when:
 
 STANDARD (default):
 
-> The simple choice: the other axle swings a set percentage off the anchor with Damping Bias.
+> The simple choice: Damping Bias scales the other axle off the anchor, up to 2× at ±50.
 
 TIME SYNC:
 
@@ -1162,11 +1162,11 @@ The table (rows for the options the selector offers):
 
 Pick this if:
 
-> the springs are close front to rear, or you want Damping Bias to read as a plain percentage.
+> the springs are close front to rear, or you want Damping Bias to set the front/rear ratio directly.
 
 Feels like:
 
-> at 0 bias both axles run the same ζ. With a stiffer rear spring the rear then settles first, so it takes its load sooner at turn-in and the car rotates a little more readily; with a stiffer front, the reverse. Damping Bias raises or lowers the other axle by a set percentage.
+> at 0 bias both axles run the same ζ. With a stiffer rear spring the rear then settles first, so it takes its load sooner at turn-in and the car rotates a little more readily; with a stiffer front, the reverse. Damping Bias scales the other axle, up to 2× at ±50.
 
 Typical use:
 
@@ -1326,7 +1326,7 @@ SAME (default):
 
 STANDARD:
 
-> The simple choice for bump: the other axle's bump swings a set percentage off the anchor with Bump Bias.
+> The simple choice for bump: Bump Bias scales the other axle's bump off the anchor, up to 2× at ±50.
 
 TIME SYNC:
 
@@ -1357,7 +1357,7 @@ The table (rows for the options the selector offers):
 | Mode | Equal at 0 Bump Bias | Best when |
 |---|---|---|
 | SAME | whatever rebound's mode makes equal | one choice for both strokes |
-| STANDARD | bump ζ | a plain percentage for bump |
+| STANDARD | bump ζ | a plain ratio for bump |
 | TIME SYNC | bump settle time | both ends rising over a bump together |
 | HYBRID | halfway between time and force | neither extreme feels right |
 | EQUAL FORCE | bump force | one end kicks over kerbs |
@@ -1385,7 +1385,7 @@ Don't use when:
 
 Pick this if:
 
-> you want bump split as a plain percentage, apart from rebound.
+> you want bump split by a plain ratio, apart from rebound.
 
 Feels like:
 
@@ -3197,7 +3197,7 @@ FRONT:
 
 **DAMPING BALANCE MODE:**
 
-> How the anchor ζ becomes a front/rear split. STANDARD: bias by percentage. TIME SYNC: equal settle time. EQUAL FORCE: equal damping force. HYBRID: halfway between those two.{tail}
+> How the anchor ζ becomes a front/rear split. STANDARD: bias as a plain ratio. TIME SYNC: equal settle time. EQUAL FORCE: equal damping force. HYBRID: halfway between those two.{tail}
 
 `{tail}` depends on BUMP BALANCE. On SAME:
 
@@ -3216,7 +3216,7 @@ Settle Target" under SETTLE TIME and "Rebound ζ" under CHARACTER:
 
 > EQUAL FORCE: skews actual damping force front/rear; centre = equal force (anchored to {anchor}). Left (FRONT) shifts force to the front, right (REAR) to the rear.
 
-> Your Ride Reference axle holds the base ζ (anchored to {anchor}); the other swings up to 50% at ±50 (SHARED: both share it). Firmer front leans understeer, firmer rear oversteer.
+> Your Ride Reference axle holds the base ζ (anchored to {anchor}); the other scales up to 2× at ±50 (SHARED: √2 each way). Firmer front leans understeer, firmer rear oversteer.
 
 **BUMP MODE** — INDEPENDENT, LANDING, then BUMP RATIO:
 
@@ -3255,7 +3255,7 @@ BUMP MODE's line and COMPARE section are under the [mode guide](#mode-guide-beg-
 
 > EQUAL FORCE: skews bump damping force front/rear; centre = equal force (anchored to {anchor}). Left (FRONT) shifts it to the front, right (REAR) to the rear.
 
-> Your Ride Reference axle holds the bump anchor ({anchor}); the other swings up to 50% at ±50 (SHARED: both share it).
+> Your Ride Reference axle holds the bump anchor ({anchor}); the other scales up to 2× at ±50 (SHARED: √2 each way).
 
 ---
 
@@ -3528,7 +3528,11 @@ box, each with → USE, were removed; their hide ids are retired (`HIDE_RETIRED`
 **Warning summary** — above the cards, whenever any card carries a warning: a count, then one
 line per warning naming its card, clicking through to it. Titles by warning: Roll target not
 reached, Mech balance target not reached, Hz clamped to the band, Inside rear wheel can lift,
-Short of the landing drop, Dampers scaled to fit the clicks.
+Short of the landing drop, Dampers scaled to fit the clicks, and Damping Bias held at critical damping
+(a stroke whose TIME SYNC or HYBRID split stopped an axle at 100% ζ short of what its bias asked, with no
+click-range clamp; `dampClamp` `'crit'`). That last warning reads, at the foot of DAMPERS:
+
+> {Damping Bias|Bump Bias} asks for more than critical damping (100% ζ) on one axle, which {TIME SYNC|HYBRID} won't go past, so the last of it does nothing. Move it back toward centre, or use STANDARD to go further.
 
 > ⚠ {n} WARNING{S} — details at the foot of each card
 

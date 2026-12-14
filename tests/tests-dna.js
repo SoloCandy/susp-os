@@ -485,10 +485,12 @@ t('a compiled tune reads back as the DNA that produced it', () => {
 t('dampBias inverts the ζ split whatever damper-balance mode set it', () => {
   // STANDARD holds the same front ζ as SYNC under a FRONT reference but swings the rear its own
   // way, so the read-back has to derive the bias from the zetas, not copy the stored field.
+  // Rebound ζ 55 keeps STANDARD's rear under 100% at stored −40 (×2^0.8 = 96%): SYNC holds an axle
+  // at critical damping, so a split past it has no SYNC bias to read back (dnaReadBack's comment).
   for (const mode of MODES) for (const bias of [-40, -15, 0, 15, 40]) {
     const ch = chOf({}), dr = drOf();
     const fe = feOf(mode, { rideRef: 'front', rideStiffMode: 'hz', rideStiffness: 2.2,
-      rearHzMode: 'multiplier', rearHzMult: 1.1, dampCharMode: 'zeta', reboundZeta: 70,
+      rearHzMode: 'multiplier', rearHzMult: 1.1, dampCharMode: 'zeta', reboundZeta: 55,
       dampingMode: 'ratio', bumpRatio: 56, dampBalMode: 'standard', dampingBias: bias });
     const tune = M.computeTune(ch, M.feelToPhysics(ch, M.resolveFeEffective(ch, fe)), mode);
     assert(M.measureDNA(ch, tune, fe, dr).dampBias === null, 'STANDARD should read null');
