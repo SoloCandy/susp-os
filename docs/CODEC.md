@@ -88,7 +88,7 @@ value needs no bump (see "Extending an enum").
 | 5 | ch | trackF | raw number |
 | 6 | ch | trackR | raw number |
 | 7 | fe | rideStiffness | raw number |
-| 8 | fe | arbBias | raw number |
+| 8 | fe | arbBias | raw number. A Mech Balance step of 0.002 per unit from the Balance Mode's centre (`ARB_BIAS_GAIN`); until 2026-12 it was 0.4 points of bar split per unit. Old codes keep the number and take the new reading, with no migration ([HISTORY.md](HISTORY.md)) |
 | 9 | fe | targetSpeed | raw number |
 | 10 | fe | gameMode | enum (`GAME_MODE_ENC/DEC`) — `beamng:2` appended; see note below |
 | 11 | fe | dampingMode | enum (`DAMPING_MODE_ENC/DEC`) |

@@ -602,7 +602,7 @@ COMPARE ▸ opens, under WHAT THIS DECIDES:
 
 Under PICK THIS FIRST:
 
-> This is the bigger of the two moves under WEIGHT and CHASSIS. On a 60%-front car SAME and OPPOSITE are 20 points of bar split apart, as far as ARB Bias reaches either way, and the gap grows the further the car is from 50/50. Pick the direction first; ARB Bias trims from it.
+> This is the bigger of the two moves under WEIGHT and CHASSIS. On a 60%-front car SAME and OPPOSITE sit about 0.04 Mech Balance apart, some 20 steps of ARB Bias, and the gap grows the further the car is from 50/50. Pick the direction first; ARB Bias trims from it.
 
 The table (rows for the options the selector offers):
 
@@ -2967,6 +2967,10 @@ With Centre on GRIP (PRO), `{grip}` is `gripBrakeBias`:
 
 > Shifts the GRIP brake bias ({grip}% front). LOOSE moves it rearward for more rotation on the brakes; STABLE forward for a steadier entry. Stays within 40-68%.
 
+The readout is `{bias}% F`, with `· HELD` added when the centre minus the shift lands outside 40–68%
+and the bias sits on the stop instead (`brakeBiasHeld`), as the diff's hint says `held to` for a
+clamped lock.
+
 **ENTRY BRK** (PRO, under the Centre toggle) — the ENTRY phase's BRK term, signed, coloured
 neutral / oversteer / understeer as in the expanded panel; `{entry g}` is `ENTRY_G`, `{ideal}` the
 rounded `idealBias`:
@@ -3117,13 +3121,13 @@ when an axle's 1-click bar is already past the cap (`tune.arbWheel.floor`).
 
 **ARB Bias** — NEUTRAL with EQUAL ROLL, NEUTRAL with CANCEL, CHASSIS, then WEIGHT:
 
-> Moves the ARB split off the springs' own proportion; centre leaves their balance untouched. UNDERSTEER = stiffer front bar. OVERSTEER = stiffer rear bar.
+> Moves the ARB split off the springs' own proportion; centre leaves their balance untouched. UNDERSTEER = stiffer front bar. OVERSTEER = stiffer rear bar. Each step is 0.002 Mech Balance, ±0.10 at the ends.
 
-> Moves the ARB split off the point that cancels the springs; centre cancels their bias. UNDERSTEER = stiffer front bar. OVERSTEER = stiffer rear bar.
+> Moves the ARB split off the point that cancels the springs; centre cancels their bias. UNDERSTEER = stiffer front bar. OVERSTEER = stiffer rear bar. Each step is 0.002 Mech Balance, ±0.10 at the ends.
 
-> Moves the ARB split off the car's calibrated natural balance, which centre matches. UNDERSTEER = stiffer front bar. OVERSTEER = stiffer rear bar.
+> Moves the ARB split off the car's calibrated natural balance, which centre matches. UNDERSTEER = stiffer front bar. OVERSTEER = stiffer rear bar. Each step is 0.002 Mech Balance, ±0.10 at the ends.
 
-> Moves the ARB split off the car's weight balance, which centre matches. UNDERSTEER = stiffer front bar. OVERSTEER = stiffer rear bar.
+> Moves the ARB split off the car's weight balance, which centre matches. UNDERSTEER = stiffer front bar. OVERSTEER = stiffer rear bar. Each step is 0.002 Mech Balance, ±0.10 at the ends.
 
 ---
 
@@ -3529,12 +3533,20 @@ box, each with → USE, were removed; their hide ids are retired (`HIDE_RETIRED`
 
 **Warning summary** — above the cards, whenever any card carries a warning: a count, then one
 line per warning naming its card, clicking through to it. Titles by warning: Roll target not
-reached, Mech balance target not reached, Hz clamped to the band, Inside rear wheel can lift,
+reached, Mech balance target not reached, ARB Bias step not reached, Hz clamped to the band, Inside rear wheel can lift,
 Short of the landing drop, Dampers scaled to fit the clicks, and Damping Bias held at critical damping
 (a stroke whose TIME SYNC or HYBRID split stopped an axle at 100% ζ short of what its bias asked, with no
 click-range clamp; `dampClamp` `'crit'`). That last warning reads, at the foot of DAMPERS:
 
 > {Damping Bias|Bump Bias} asks for more than critical damping (100% ζ) on one axle, which {TIME SYNC|HYBRID} won't go past, so the last of it does nothing. Move it back toward centre, or use STANDARD to go further.
+
+ARB Bias step not reached (`tune.arbBiasClamped`: the displayed Mech Balance misses the bias's step,
+its centre + bias × 0.002, by more than 0.001) reads, at the foot of ANTI-ROLL BARS, with the first
+cause that applies: `The {front|rear} bar is at its {floor|ceiling}.` (both named when both are),
+then `The bar stiffness {ROLL °|SHARE %|BASIC|1-WHEEL %} sets can't reach it: raise it, or use AUTO.`,
+then `The bars can't reach it.`
+
+> ARB Bias {±n} asks for Mech Balance {want} — achieved {got}. {cause}
 
 > ⚠ {n} WARNING{S} — details at the foot of each card
 

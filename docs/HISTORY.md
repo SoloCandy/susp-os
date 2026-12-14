@@ -11,6 +11,33 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — ARB Bias is a Mech Balance step, the same in every mode, and CANCEL no longer jumps off 0 (December 2026)
+
+ARB Bias moved the bar split 0.4 points a step. What that did to the balance depended on the mode and
+the bar budget: from ±0.03 to ±0.20 at the ends, ~30% weaker per step near the centre, and next to
+nothing on a car whose AUTO bars were small. Under NEUTRAL CANCEL with AUTO stiffness it also broke:
+CANCEL grew the budget only at bias 0, so one step either way dropped it back. With the Rear
+Multiplier at 1.6, the centre read 0.480 and one step toward UNDERSTEER read 0.594, with no flag. Now
+each step moves the Mech Balance 0.002 from the mode's own centre (`ARB_BIAS_GAIN`), ±0.10 at the
+ends, in every mode and game.
+
+- **The bars are solved for the step** (`arbSplitOf` kind `'bias'`). AUTO grows its budget when a step
+  needs it, with the centre held at AUTO's own budget, and CANCEL keeps its growth at any bias. In
+  Forza, `solveTune` corrects the step (`arbBiasCorr`, MECH's secant) so the *displayed* balance,
+  which counts the tyres, moves the full step.
+- **A step the bars can't make now says so**: `tune.arbBiasClamped`, 'ARB Bias step not reached' on
+  the ARB card. The CANCEL chip no longer has to cover it.
+- **Old tunes are reinterpreted.** Stored `arbBias` (codec id 8) keeps its number and takes the new
+  reading, with no migration; most move further than they did.
+- **The factory presets were refit** to print the same Mech Balance: STREET −10 → −1, RALLY −15 → −6.5,
+  DRIFT +20 → +5, OFFROAD −20 → −18. The TYPICAL bands were converted on each build's preset.
+- **The AUTO offset line** read 'held by Balance Target' for any growth, CANCEL's included. It now
+  names the cause: 'raised for Balance Target', 'raised for NEUTRAL CANCEL' or 'raised for ARB Bias'.
+- **Mode suggestions** (SAME ↔ OPPOSITE, CANCEL) match on the Mech Balance now, not the split.
+- The "Into 1-WHEEL % under NEUTRAL CANCEL with ARB Bias off centre" known issue is gone with the jump.
+- **Brake Bias says when it is held.** A shift past 40–68% stopped on the stop silently; the readout now
+  adds `· HELD` (`brakeBiasHeld`), as the diff's held locks do.
+
 ## Changed — Damping Bias moves STANDARD by a ratio, and says when SYNC/HYBRID stop it (December 2026)
 
 STANDARD was the one Damping Balance Mode whose bias was linear: the non-reference axle swung

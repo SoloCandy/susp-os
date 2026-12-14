@@ -41,7 +41,7 @@ estimates in whole or part (E), or derived with low confidence (D), and are the 
 |---|---|---|
 | `hz` | Ride / Rear / Avg Stiffness, BEG Stiffness | The centres follow the presets; every width, and all of DRAG, is E. The bands are front-reference figures (the presets are), drawn unchanged when Ride Ref. is REAR or SHARED |
 | `hzMult` | Rear / Front Multiplier, F/R Ratio | DRAG's band |
-| `arbBias` | ARB Bias (WEIGHT, CHASSIS), BEG Balance | Every number. Only the order (OFFROAD < RALLY < STREET < TRACK < DRIFT) comes from `BALANCE_BAND_MARGINS`. Under CHASSIS the band is WEIGHT's, drawn about a different centre |
+| `arbBias` | ARB Bias (WEIGHT, CHASSIS), BEG Balance | Every number. Only the order (OFFROAD < RALLY < STREET < TRACK < DRIFT) comes from `BALANCE_BAND_MARGINS`. Converted to the 0.002 Mech Balance step in 2026-12 on each build's preset, so they inherit the old step's unevenness: STREET's and TRACK's are a step or two wide. Under CHASSIS the band is WEIGHT's, drawn about a different centre |
 | `arbShare` | ARB Share | The widths around the code's defaults |
 | `arbRoll` | Target Roll Angle (in its hint) | The widths around the code's defaults |
 | `autoOffset` | AUTO Offset | Every number; the default is 0 |
@@ -360,7 +360,7 @@ Horizon and Motorsport the 1-click floor can sit above a small cap on a light or
 and a warning say FLOOR, and the bar stays at 1 click.
 
 The largest budget under the cap is found by a 64-step scan of `[0, 2r·rsSp]` and a bisection
-(`arbCapBudget`). Where the split moves with the budget (ARB Bias on WEIGHT or CHASSIS) a stretch over
+(`arbCapBudget`). Where the split moves with the budget (ARB Bias off centre, in any mode) a stretch over
 the cap narrower than one scan step (1/64 of that range) could be stepped across; the overshoot would be
 under a step's worth of bar.
 

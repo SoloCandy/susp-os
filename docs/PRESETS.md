@@ -74,12 +74,12 @@ Each column is the value as its slider reads it; the stored field is in brackets
 
 | # | Name | Build | Diff Type | Ride Stiffness | Rear Mult | Rebound ζ | Bump Ratio | Damping Bias | AUTO Offset | ARB Bias | EXIT | ENTRY |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | STREET | street | race | 2.20 Hz | 1.15× | 45% | 52% | 0 | 0% | −10 | −10 GRIP | −10 STABLE (`+10`) |
+| 1 | STREET | street | race | 2.20 Hz | 1.15× | 45% | 52% | 0 | 0% | −1 | −10 GRIP | −10 STABLE (`+10`) |
 | 2 | TRACK | track | race | 2.50 Hz | 1.05× | 45% | 58% | −3.7 FRONT (`3.7`) | −10% | 0 | +5 | 0 |
-| 3 | RALLY | rally | rally | 1.55 Hz | 1.05× | 58% | 38% | +3.52 REAR (`−3.52`) | +15% | −15 | −5 | +15 LOOSE (`−15`) |
-| 4 | DRIFT | drift | drift | 1.80 Hz | 1.30× | 60% | 40% | −14.32 FRONT (`14.32`) | 0% | +20 | FWD/AWD +20, RWD 0 | +18 LOOSE (`−18`) |
+| 3 | RALLY | rally | rally | 1.55 Hz | 1.05× | 58% | 38% | +3.52 REAR (`−3.52`) | +15% | −6.5 | −5 | +15 LOOSE (`−15`) |
+| 4 | DRIFT | drift | drift | 1.80 Hz | 1.30× | 60% | 40% | −14.32 FRONT (`14.32`) | 0% | +5 | FWD/AWD +20, RWD 0 | +18 LOOSE (`−18`) |
 | 5 | RACE | race | race | 3.20 Hz | 0.92× | 65% | 64% | −7.6 FRONT (`7.6`) | −30% | 0 | +10 | +5 LOOSE (`−5`) |
-| 6 | OFFROAD | offroad | offroad | 0.90 Hz | 1.00× | 45% | 38% | −3.7 FRONT (`3.7`) | +35% | −20 | 0 | 0 |
+| 6 | OFFROAD | offroad | offroad | 0.90 Hz | 1.00× | 45% | 38% | −3.7 FRONT (`3.7`) | +35% | −18 | 0 | 0 |
 | 7 | DRAG | drag | race | 1.80 Hz | 0.92× | 45% | 50% | +10.08 REAR (`−10.08`) | 0% | 0 | −10 GRIP | 0 |
 
 What changed in the rebuild, slot by slot:
@@ -88,13 +88,19 @@ What changed in the rebuild, slot by slot:
   target was out of reach at its own spring rate, so both bars sat on the floor.
 - **RACE** (was MOTORSPT, which stored a TRACK build) — Rebound ζ 45.8 → 65% (RACE's band is
   55–75%); ARB ROLL 0.8° → AUTO −30%; build TRACK → RACE.
-- **RALLY** — ARB SHARE 8% → AUTO +15%; ARB Bias 0 → −15.
+- **RALLY** — ARB SHARE 8% → AUTO +15%; ARB Bias 0 → −15 (−6.5 since 2026-12, below).
 - **DRIFT** — EXIT +22 → 0 on RWD (the rear accel lock already sits at `DRIFT_LOCK_MAX`, so it did
   nothing) and +20 on FWD/AWD; its MANUAL locks (`diffRearAccel` 65, `diffRearDecel` 15), unused
-  under AUTO, are gone; ARB Bias 0 → +20.
-- **OFFROAD** (was X COUNTRY) — ARB SHARE 5% → AUTO +35%; ARB Bias 0 → −20.
-- **STREET** — ARB Bias 0 → −10; the rest unchanged.
+  under AUTO, are gone; ARB Bias 0 → +20 (+5 since 2026-12, below).
+- **OFFROAD** (was X COUNTRY) — ARB SHARE 5% → AUTO +35%; ARB Bias 0 → −20 (−18 since 2026-12, below).
+- **STREET** — ARB Bias 0 → −10 (−1 since 2026-12, below); the rest unchanged.
 - **DRAG** — new. DRAG's ★ used to point at TRACK.
+
+**ARB Bias refit (2026-12).** ARB Bias became a Mech Balance step of 0.002 a unit (it was 0.4 points
+of bar split, which moved the balance far less on most presets). Each preset's value was refit, to
+0.5, to the one that prints the same Mech Balance on the default car in Horizon, its bars within a
+click: STREET −10 → −1, RALLY −15 → −6.5, DRIFT +20 → +5, OFFROAD −20 → −18 (`tests-bias.js`,
+"presets hold their tune"). OFFROAD barely moves because its old step was already near the new one.
 
 > **STREET's bars halved when AUTO moved to the natural roll.** On the default car its 2.20 Hz
 > front and 1.15× rear sit just under AUTO's 2.5 Hz reference, so at offset 0 the bars carry

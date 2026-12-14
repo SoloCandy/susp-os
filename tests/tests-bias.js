@@ -22,8 +22,9 @@ const M = new Function(
   slice('// ── colour meanings ──', 'const KG_TO_LB=') + '\n' +
   slice('const DEF_CH=', 'const BRAKE_BIAS_SCALE=') + '\n' +
   slice('const GAME_MODE_ENC=', 'const CODEC_FIELDS=') + '\n' +
-  slice('const KG_TO_LB=', 'const arbRowMeta=') +
-  '\nreturn{DEF_CH,DEF_FE,solveTune,resolveFeEffective,splitDampZetas,limitsOf,' +
+  slice('const KG_TO_LB=', 'const arbRowMeta=') + '\n' +
+  slice('const PRESET_SAVES=', 'const PRESET_DESC') +
+  '\nreturn{DEF_CH,DEF_FE,PRESET_SAVES,solveTune,resolveFeEffective,splitDampZetas,limitsOf,' +
   "dampBiasShort:typeof dampBiasShort!=='undefined'?dampBiasShort:null," +
   "ARB_BIAS_GAIN:typeof ARB_BIAS_GAIN!=='undefined'?ARB_BIAS_GAIN:null};"
 )();
@@ -199,6 +200,37 @@ t('horizon step: mech(b) − mech(0) = b × gain in Horizon and Motorsport, or f
 t('stiff horizon step: holds where the tyre squeeze is largest (Review Focus 3)', () => {
   const bad = stepCheck('horizon', { rideStiffness: 3.2 });
   ok(!bad.length, `${bad.length}: ${bad.slice(0, 6).join('; ')}`);
+});
+
+console.log('\nPresets keep their tune');
+
+// Each factory preset on DEF_CH in Horizon, as it printed on the commit before this change (7dae340,
+// docs only over 6616bf5): ARB Bias's stored values were refit so the new step lands where the old
+// one did, and Damping Bias's in Task 1. The bars may land one 0.1 click apart (the bias is refit to
+// 0.5, a 0.001 balance step); the Mech Balance holds to 0.01 and the dampers exactly.
+const PRESET_T0 = {
+  STREET: { arbF: 4.8, arbR: 3.9, mech: 0.5178, rebF: 6.3, rebR: 6.7 },
+  TRACK: { arbF: 7.6, arbR: 7.3, mech: 0.4889, rebF: 7.2, rebR: 6.6 },
+  RALLY: { arbF: 14.1, arbR: 10.6, mech: 0.4755, rebF: 5.8, rebR: 5.9 },
+  DRIFT: { arbF: 10.2, arbR: 13.5, mech: 0.5624, rebF: 6.9, rebR: 6.8 },
+  RACE: { arbF: 20.4, arbR: 19.6, mech: 0.4558, rebF: 13.3, rebR: 10.2 },
+  OFFROAD: { arbF: 12.7, arbR: 8.8, mech: 0.4398, rebF: 2.6, rebR: 2.3 },
+  DRAG: { arbF: 18, arbR: 17.3, mech: 0.4534, rebF: 5.2, rebR: 5.1 },
+};
+t('presets hold their tune: bars within a click, Mech Balance to 0.01, rebound exact', () => {
+  const bad = [];
+  for (const p of Object.values(M.PRESET_SAVES)) {
+    const w = PRESET_T0[p.name];
+    ok(w, `no recorded tune for ${p.name}`);
+    const fe = { ...p.fe, gameMode: 'horizon' }, bt = p.dr?.buildType;
+    const tn = M.solveTune(M.DEF_CH, M.resolveFeEffective(M.DEF_CH, fe, bt), 'horizon', bt).tune;
+    const d = [];
+    for (const k of ['arbF', 'arbR']) if (Math.abs(tn[k] - w[k]) > 0.1 + 1e-9) d.push(`${k} ${w[k]}→${tn[k]}`);
+    if (Math.abs(tn.mechBalance - w.mech) > 0.01) d.push(`mech ${w.mech}→${tn.mechBalance.toFixed(4)}`);
+    for (const k of ['rebF', 'rebR']) if (tn[k] !== w[k]) d.push(`${k} ${w[k]}→${tn[k]}`);
+    if (d.length) bad.push(`${p.name} (arbBias ${p.fe.arbBias}): ${d.join(' ')}`);
+  }
+  ok(!bad.length, bad.join('; '));
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);
