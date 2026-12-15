@@ -5123,6 +5123,110 @@ const matchRideBal=(ctx,T)=>{
   }
   return out;
 };
+// DAMPERS. A value v of `field` scaled so read(solve) = want: ζ is proportional to its anchor until
+// an axle reaches a floor or critical damping, so one solve and a rescale land it (a second solve is
+// the scorer's). dp decimals, clamped to [lo, hi].
+const matchScale=(ctx,base,field,v0,want,read,lo,hi,dp)=>{
+  const cl=v=>+Math.max(lo,Math.min(hi,v)).toFixed(dp);
+  const v=cl(v0),g=read(matchSolve(ctx.ch,{...ctx.fe,...base,[field]:v},ctx.dr,ctx.ph));
+  return g>0&&Number.isFinite(want)?cl(v*want/g):v;
+};
+// The anchor's own axle: the RIDE REF. one (SHARED: the geometric mean, which STANDARD splits about).
+// Fitting there, not on the front axle, keeps an axle that a split holds at critical damping from
+// making every anchor read the same.
+const matchRefZeta=(ref,zF,zR)=>ref==='rear'?zR:ref==='shared'?Math.sqrt(zF*zR):zF;
+// The rebound anchor that puts the reference axle on the sender's rebound ζ for it (T.rebZeta front,
+// × T.rebRatio rear) under `base`, written in the rebound mode `mode` (CHARACTER: ζ; SETTLE TIME: the
+// settle time of that ζ on SETTLE's own reference Hz).
+const matchReboundAnchor=(ctx,base,mode,T)=>{
+  const ref=ctx.fe.rideRef??'front',want=matchRefZeta(ref,T.rebZeta,T.rebZeta*T.rebRatio);
+  const z=matchScale(ctx,{...base,dampCharMode:'zeta'},'reboundZeta',want,want,
+    r=>matchRefZeta(ref,r.tune.zetaF,r.tune.zetaR),DAMP_ZETA_FLOOR,200,1);
+  if(mode!=='settle')return{dampCharMode:'zeta',reboundZeta:z};
+  const ph=matchSolve(ctx.ch,{...ctx.fe,...base,dampCharMode:'zeta',reboundZeta:z},ctx.dr,ctx.ph).physics;
+  return matchSeed('damp.settle',{baseZeta:ph.baseZeta,rideRef:ph.rideRef,frontHz:ph.frontHz,rearHz:ph.rearHz});
+};
+// The bump anchor that puts the reference axle on the sender's bump ζ for it, under `base`, in bump
+// mode `mode`. LANDING solves its bump from the drop, so it has no anchor to rescale here: null.
+const matchBumpAnchor=(ctx,base,mode,T)=>{
+  const ref=ctx.fe.rideRef??'front',want=matchRefZeta(ref,T.bumpZeta,T.bumpZeta*T.bumpRatio);
+  const read=r=>matchRefZeta(ref,r.tune.bumpZetaF,r.tune.bumpZetaR);
+  if(mode==='ratio')return{dampingMode:'ratio',bumpRatio:matchScale(ctx,{...base,dampingMode:'ratio'},'bumpRatio',
+    100*T.bumpZeta/Math.max(1e-9,T.rebZeta),want,read,1,100,1)};
+  if(mode==='independent')return{dampingMode:'independent',bumpZeta:matchScale(ctx,{...base,dampingMode:'independent'},'bumpZeta',
+    want,want,read,1,115,1)};
+  return null;
+};
+// Rebound: CHARACTER and SETTLE TIME, scored on the front rebound ζ.
+const matchRebound=(ctx,T)=>{
+  const off=offeredOf(ctx),out=[];
+  for(const k of['zeta','settle'])if(off('dampers.reboundMode',k,{dampCharMode:k}))
+    out.push({key:k,patch:matchReboundAnchor(ctx,{},k,T)});
+  return out;
+};
+// A Damping/Bump Bias (stored sign, + = FRONT) giving rear ÷ front = ratio under mode k. STANDARD is
+// closed form: the other axle × 2^(displayed/50) whichever axle is the reference, so ratio =
+// 2^(−stored/50). The others go through splitDampZetas on the solve's Hz and corner masses, as the
+// mode suggestions do (dampSuggestion), and land on the nearer end when ratio is past their reach.
+const matchDampBias=(k,ratio,{ch,physics,tune},anchor)=>{
+  const cl=b=>Math.max(-50,Math.min(50,Math.round(b)));
+  if(!(ratio>0))return 0;
+  if(k==='standard')return cl(-50*Math.log2(ratio));
+  const mc=cornerMasses(ch),rHz=tune.rHzTarget??tune.rHz;
+  const f=b=>{const z=splitDampZetas(k,physics.rideRef,mc.front,physics.frontHz,mc.rear,rHz,anchor,b);return z.zF>0?z.zR/z.zF:1;};
+  const b=bisectFor(f,ratio,-50,50,16);
+  if(b!=null)return cl(b);
+  return Math.abs(f(-50)-ratio)<Math.abs(f(50)-ratio)?-50:50;
+};
+const DAMP_BAL_KEYS=['standard','sync','hybrid','neutral'];
+// Damping Balance: each mode's bias for the sender's rear ÷ front rebound split, with the rebound
+// anchor refitted in the rebound mode in force so the front axle stays on its target: scored on both.
+const matchDampBal=(ctx,T)=>{
+  const{ch,fe,dr,ph}=ctx,off=offeredOf(ctx),out=[];
+  const run=matchSolve(ch,fe,dr,ph),mode=fe.dampCharMode==='settle'?'settle':'zeta';
+  for(const k of DAMP_BAL_KEYS){
+    if(!off('dampers.balMode',k,{dampBalMode:k}))continue;
+    const b=matchDampBias(k,T.rebRatio,{ch,...run},run.physics.baseZeta);
+    const base={dampBalMode:k,dampingBias:b};
+    out.push({key:k,patch:{...base,...matchReboundAnchor(ctx,base,mode,T)},keys:['rebZeta','rebRatio'],
+      ...(Math.abs(b)===50?{hint:MATCH_CAUSE.bias}:{})});
+  }
+  return out;
+};
+// Bump Mode: BUMP RATIO, INDEPENDENT and LANDING (ride heights), scored on the front bump ζ. LANDING
+// is searched over its drop (10–600 %, whole steps).
+const matchBumpMode=(ctx,T)=>{
+  const{ch,fe,dr,ph}=ctx,off=offeredOf(ctx),out=[];
+  for(const k of['ratio','independent'])if(off('dampers.bumpMode',k,{dampingMode:k}))
+    out.push({key:k,patch:matchBumpAnchor(ctx,{},k,T)});
+  if(hasRideHeights(ch)&&off('dampers.bumpMode','landing',{dampingMode:'landing'})){
+    const f=p=>matchSolve(ch,{...fe,dampingMode:'landing',landingPct:p},dr,ph).tune.bumpZetaF;
+    const p=bisectFor(f,T.bumpZeta,10,600,12);
+    out.push({key:'landing',patch:{dampingMode:'landing',landingPct:Math.round(p??fe.landingPct??75)},
+      ...(p==null?{hint:MATCH_CAUSE.mode}:{})});
+  }
+  return out;
+};
+// Bump Balance: SAME follows the rebound split (scored only); the four modes take their own Bump
+// Bias as Damping Balance does; EQUAL CATCH (LANDING with ride heights) is searched on its solve.
+// The bump anchor is refitted in the bump mode in force, so the front bump ζ stays on its target.
+const BUMP_BAL_KEYS=['same','standard','sync','hybrid','neutral','catch'];
+const matchBumpBal=(ctx,T)=>{
+  const{ch,fe,dr,ph}=ctx,off=offeredOf(ctx),out=[];
+  const run=matchSolve(ch,fe,dr,ph),mode=fe.dampingMode??'ratio';
+  for(const k of BUMP_BAL_KEYS){
+    if(!off('dampers.bumpBalMode',k,{bumpBalMode:k}))continue;
+    if(k==='catch'&&!(mode==='landing'&&hasRideHeights(ch)))continue;
+    let b=0;
+    if(k==='catch')b=matchBiasFor(ctx,{bumpBalMode:'catch'},'bumpDampingBias',Math.log2(T.bumpRatio),
+      r=>Math.log2(r.tune.bumpZetaR/r.tune.bumpZetaF));
+    else if(k!=='same')b=matchDampBias(k,T.bumpRatio,{ch,...run},run.physics.bumpZeta);
+    const base={bumpBalMode:k,...(k==='same'?{}:{bumpDampingBias:b})};
+    const a=matchBumpAnchor(ctx,base,mode,T);
+    out.push({key:k,patch:{...base,...(a??{})},keys:['bumpZeta','bumpRatio'],...(Math.abs(b)===50?{hint:MATCH_CAUSE.bias}:{})});
+  }
+  return out;
+};
 // ARB Balance. The option key is mode.variant, as the selector and the control under it pick it.
 const balKeyOf=fe=>{
   const m=fe.arbBalMode??'weight';

@@ -296,5 +296,55 @@ t('MECH, SHARED and FLAT RIDE keep the front Hz on a REAR reader', () => {
   }
 });
 
+section('DAMPERS');
+const DAMP_SENDERS = [
+  ['default', {}, {}],
+  ['heavy SYNC rear-ref beamng', { weight: 4400, frontBias: 58 }, { gameMode: 'beamng', rideRef: 'rear', dampBalMode: 'sync', dampingBias: 10 }],
+  ['light STANDARD settle', { weight: 2200, frontBias: 44 }, { dampCharMode: 'settle', settleTarget: 0.45, dampBalMode: 'standard', dampingBias: -12 }],
+];
+for (const [n, c, f] of DAMP_SENDERS) t(`damp self-match: ${n}`, () => {
+  need('matchRebound', 'matchDampBal');
+  const s = solve(c, f), T = M.targetsOf(s.ch, s.tune, s.fe), ctx = withOwn(ctxOf(s), s.fe, s.fe);
+  const reb = M.matchRebound(ctx, T);
+  const z = reb.find(o => o.key === 'zeta'), st = reb.find(o => o.key === 'settle');
+  near(z.patch.reboundZeta, M.switchSeed('damp.zeta', seedCtx(s)).reboundZeta, 0.6, 'reboundZeta');
+  near(st.patch.settleTarget, M.switchSeed('damp.settle', seedCtx(s)).settleTarget, 0.006, 'settleTarget');
+  for (const o of scored(ctx, reb, T, ['rebZeta'])) assert(o.fit !== 'miss', `${o.key} ${JSON.stringify(o.miss)}`);
+  const own = s.fe.dampBalMode ?? 'standard';
+  const bal = scored(ctx, M.matchDampBal(ctx, T), T, ['rebRatio']);
+  const mine = bal.find(o => o.key === own);
+  assert(mine && mine.fit === 'ok', `own ${own}: ${showFit(bal)}`);
+  for (const o of bal) assert(o.fit === 'ok' || o.cause, `${o.key} ${o.fit} without a cause`);
+});
+t('standard inverse: STANDARD\'s bias reproduces the rebound split on three cars', () => {
+  need('matchDampBal');
+  const snd = solve({}, { dampBalMode: 'sync', dampingBias: 15 }), T = M.targetsOf(snd.ch, snd.tune, snd.fe);
+  for (const c of [{}, { weight: 4000, frontBias: 58 }, { weight: 2400, frontBias: 45 }]) {
+    const rd = solve(c, {}), ctx = withOwn(ctxOf(rd), rd.fe, snd.fe);
+    const o = M.matchDampBal(ctx, T).find(x => x.key === 'standard');
+    const r = M.scoreOption(ctx, o.patch, T, o.keys ?? ['rebRatio']);
+    assert(r.fit !== 'miss', `${JSON.stringify(c)}: ${r.fit} ${JSON.stringify(r.miss)} ${JSON.stringify(o.patch)}`);
+  }
+});
+t('bump: each mode reaches the sender\'s front bump ζ on its own car', () => {
+  need('matchBumpMode', 'matchBumpBal');
+  const s = solve(RH, { dampingMode: 'independent', bumpZeta: 45 }), T = M.targetsOf(s.ch, s.tune, s.fe), ctx = withOwn(ctxOf(s), s.fe, s.fe);
+  const r = scored(ctx, M.matchBumpMode(ctx, T), T, ['bumpZeta']);
+  assert(['ratio', 'independent', 'landing'].every(k => r.some(o => o.key === k)), showFit(r));
+  for (const o of r) assert(o.fit !== 'miss' || o.cause, `${o.key} miss without cause`);
+  for (const k of ['ratio', 'independent']) assert(r.find(o => o.key === k).fit !== 'miss', showFit(r));
+  const b = scored(ctx, M.matchBumpBal(ctx, T), T, ['bumpRatio']);
+  assert(b.find(o => o.key === 'same').fit === 'ok', showFit(b));
+});
+t('catch needs LANDING and ride heights', () => {
+  need('matchBumpBal');
+  const s = solve({}, { dampingMode: 'landing' }), T = M.targetsOf(s.ch, s.tune, s.fe);
+  assert(!M.matchBumpBal(withOwn(ctxOf(s), s.fe, s.fe), T).some(o => o.key === 'catch'), 'catch without ride heights');
+  const s2 = solve(RH, { dampingMode: 'ratio' }), T2 = M.targetsOf(s2.ch, s2.tune, s2.fe);
+  assert(!M.matchBumpBal(withOwn(ctxOf(s2), s2.fe, s2.fe), T2).some(o => o.key === 'catch'), 'catch without LANDING');
+  const s3 = solve(RH, { dampingMode: 'landing' }), T3 = M.targetsOf(s3.ch, s3.tune, s3.fe);
+  assert(M.matchBumpBal(withOwn(ctxOf(s3), s3.fe, s3.fe), T3).some(o => o.key === 'catch'), 'catch missing with LANDING + ride heights');
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
