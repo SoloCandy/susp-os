@@ -5005,9 +5005,10 @@ const causeOf=(k,{physics,tune},gameMode)=>{
   return MATCH_CAUSE.mode;
 };
 // A candidate: ctx's fe with `patch`, solved on ctx's chassis and game, against the targets T on
-// `keys`. fit is the worst key's; cause names the worst key's reason, null when every key fits (✓).
+// `keys`. fit is the worst key's; cause names the worst key's reason, null when every key fits (✓);
+// hint stands in for the generic "outside this mode's reach" when the option knows better.
 // ctx: {ch, fe, dr, ph}.
-const scoreOption=(ctx,patch,T,keys)=>{
+const scoreOption=(ctx,patch,T,keys,hint=null)=>{
   const fe={...ctx.fe,...patch},gm=fe.gameMode??DEF_FE.gameMode;
   const run=matchSolve(ctx.ch,fe,ctx.dr,ctx.ph),got=targetsOf(ctx.ch,run.tune,fe),tol=matchTolerances(run.tune,gm);
   const RANK={ok:0,near:1,miss:2};
@@ -5020,8 +5021,81 @@ const scoreOption=(ctx,patch,T,keys)=>{
     if(RANK[f]>RANK[fit])fit=f;
     if(f!=='ok'&&err>worstErr){worstErr=err;worst=k;}
   }
-  return{tune:run.tune,physics:run.physics,fit,miss,cause:worst==null?null:causeOf(worst,run,gm),worst};
+  const c=worst==null?null:causeOf(worst,run,gm);
+  return{tune:run.tune,physics:run.physics,fit,miss,cause:c===MATCH_CAUSE.mode&&hint?hint:c,worst};
 };
+// ── Share mode matching: the selectors ──
+// Each matchX(ctx,T) returns [{key, patch, keys?, hint?}]: one option per choice the selector offers
+// here (ctx.offered(controlId, value, patch), buildModeOffered in App, with `patch` in force so a
+// control drawn only under one mode, like NEUTRAL's method, is asked in that mode), its fe patch set
+// so the reader's car hits T, the target keys it is scored on when they differ from its selector's,
+// and hint: the cause to name if it misses and the solve's own flags say nothing (a bias at its end). ctx is
+// {ch, fe, dr, ph, tier, offered}: the reader's chassis, the fe the options patch (the reader's
+// tune with the code's ticked parts and the picks above already in it), drivetrain and PHASE inputs.
+const offeredOf=ctx=>ctx.offered??(()=>true);
+// A bias slider (whole steps, ±50) set so read(solve) = want: a secant from 0 through 20, then one
+// correction. Both bias controls step their quantity linearly (ARB_BIAS_GAIN, 2^(bias/50) on a log
+// reading), so this lands in three or four solves where a bisection took fourteen. Lands on the end
+// nearer the target when the target is past it; the scorer then names the miss.
+const matchBiasFor=(ctx,base,field,want,read)=>{
+  const f=b=>read(matchSolve(ctx.ch,{...ctx.fe,...base,[field]:b},ctx.dr,ctx.ph));
+  const cl=b=>Math.max(-50,Math.min(50,Math.round(b)));
+  const f0=f(0),slope=(f(20)-f0)/20;
+  if(!(Math.abs(slope)>1e-12)||!Number.isFinite(want))return 0;
+  const b=cl((want-f0)/slope);
+  if(b===0)return 0;
+  const b2=cl(b+(want-f(b))/slope);
+  return b2;
+};
+// ARB Balance. The option key is mode.variant, as the selector and the control under it pick it.
+const balKeyOf=fe=>{
+  const m=fe.arbBalMode??'weight';
+  if(m==='weight'||m==='chassis')return`${m}.${fe.arbSplitOpposite?'opposite':'same'}`;
+  if(m==='neutral')return`neutral.${fe.arbNeutralEqual?'equal':'cancel'}`;
+  return m==='mech'||m==='coSolve'?`${m}.${balTargetModeOf(fe)}`:m;
+};
+const BAL_TARGET_VARIANTS=['natural','range','grip','phase','abs'];
+const matchArbBal=(ctx,T)=>{
+  const{ch,dr,ph}=ctx,fe=ctx.fe,gm=fe.gameMode??DEF_FE.gameMode,off=offeredOf(ctx),out=[];
+  const K0=rollKOf(matchSolve(ch,fe,dr,ph).tune);
+  // What the displayed Mech Balance must read: grip-neutral on this car at this stiffness, plus
+  // the sender's offset from it.
+  const wantAt=K=>gripNeutralOf(ch,gm,K)+T.balOffset;
+  for(const m of['weight','chassis','neutral']){
+    if(!off('arb.balMode',m))continue;
+    const vs=m==='neutral'?[['cancel',{arbNeutralEqual:false}],['equal',{arbNeutralEqual:true}]]
+      :[['same',{arbSplitOpposite:false}],['opposite',{arbSplitOpposite:true}]];
+    for(const[v,vp]of vs){
+      const base={arbBalMode:m,...vp};
+      if(!off(m==='neutral'?'arb.neutralMethod':'arb.splitDir',v,base))continue;
+      const b=matchBiasFor(ctx,base,'arbBias',wantAt(K0),r=>r.tune.mechBalance);
+      out.push({key:`${m}.${v}`,patch:{...base,arbBias:b},...(Math.abs(b)===50?{hint:MATCH_CAUSE.bias}:{})});
+    }
+  }
+  const pin=v=>roundBalStep(clampBalTarget(v));
+  for(const m of['mech','coSolve']){
+    if(!off('arb.balMode',m))continue;
+    for(const v of BAL_TARGET_VARIANTS){
+      const base={arbBalMode:m,arbBalTargetMode:v,arbBias:0};
+      if(!off('balance.targetMode',v,base))continue;
+      // The target IS the setting: the sender's offset re-expressed against this mode's anchor on
+      // this car. K moves with the split, so write it at K0, solve, and write it again at that K.
+      const at=K=>{
+        const want=clampBalTarget(wantAt(K));
+        if(v==='natural')return{arbBalTarget:roundBalStep(want-natDisplayOf(ch,gm))};
+        if(v==='abs')return{arbBalAbs:pin(want)};
+        const a=balTargetAnchorOf(ch,v,gm,dr?.buildType,K,phaseInOf(ch,{...fe,...base},ph));
+        return Number.isFinite(a)?{arbBalDelta:roundBalStep(Math.max(-0.20,Math.min(0.20,want-a)))}:null;
+      };
+      const p0=at(K0);
+      if(!p0)continue;
+      const p1=at(rollKOf(matchSolve(ch,{...fe,...base,...p0},dr,ph).tune));
+      out.push({key:`${m}.${v}`,patch:{...base,...p1},...(m==='coSolve'?{keys:['balOffset','hzRatio']}:{})});
+    }
+  }
+  return out;
+};
+
 
 // NOTE: arrays fall through to `parsed` verbatim — there is deliberately no
 // per-element merging. Array-valued persisted keys (the GARAGE entry list) therefore

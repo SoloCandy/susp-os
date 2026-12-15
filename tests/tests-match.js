@@ -30,7 +30,9 @@ const slice = (a, b) => {
 };
 const has = name => new RegExp(`\\b(const|let|function)\\s+${name}\\b`).test(src);
 const MATCH_NAMES = ['MATCH_KEYS', 'MATCH_NEAR', 'targetsOf', 'matchTolerances', 'fitOf', 'matchSolve',
-  'senderPhOf', 'scoreOption', 'seedSpecOf'];
+  'senderPhOf', 'scoreOption', 'seedSpecOf', 'balKeyOf', 'matchArbBal', 'matchArbStiff', 'matchRideStiff', 'matchRideBal',
+  'matchRebound', 'matchDampBal', 'matchBumpMode', 'matchBumpBal', 'MATCH_SELECTORS', 'MATCH_COPY', 'matchCode',
+  'defaultPicks', 'mergeMatched'];
 
 let solves = 0;
 const M = new Function('countSolve',
@@ -42,10 +44,13 @@ const M = new Function('countSolve',
   'const _solveTune=solveTune;solveTune=(...a)=>{countSolve();return _solveTune(...a);};\n' +
   (src.includes('// ── Share mode matching ──') ? slice('// ── Share mode matching ──', 'const mergeDefaults=') + '\n' : '') +
   slice('const DNA_ARCHETYPES=', 'const Hint=') + '\n' +
+  // HIDE_OPTS, heldFields and buildModeOffered: which options a selector offers, as the UI draws it.
+  slice('// ── Section visibility', '// Every preset authors damping') + '\n' +
   slice('const CODEC_FIELDS=', 'const sanitizeTune=') + '\n' +
   slice('const sanitizeTune=', '\nconst useTwoTap') + '\n' +
   'return{DEF_CH,DEF_FE,DEF_DR,CARRY_BIT,encodeTune,decodeTune,sanitizeTune,mergeTune,carriedSel,crossArbUnits,' +
   'solveTune,resolveFeEffective,printedTuneKey,springUnit,switchSeed,HZ_MAX,gripNeutralOf,rollKOf,isPhysical,' +
+  'buildModeOffered,balTargetModeOf,limitsOf,' +
   MATCH_NAMES.map(n => `${n}:typeof ${n}==='undefined'?undefined:${n}`).join(',') + '};'
 )(() => { solves++; });
 
@@ -130,6 +135,62 @@ t('fitOf: within tolerance ok, within the near band near, else miss', () => {
   assert(M.fitOf(-0.012, 0.005, 0.05) === 'near', 'near by floor');
   assert(M.fitOf(0.06, 0.005, 0.05) === 'miss', 'miss');
   assert(M.fitOf(0.25, 0.1, 0.05) === 'near', 'near by 3× tolerance');
+});
+
+// A selector's context on a car: the fe the options patch, and what the selector offers there.
+const ctxOf = (s, tier = 'pro') => ({ ch: s.ch, fe: s.fe, dr: s.dr, ph: null, tier,
+  offered: (g, v, p = {}) => M.buildModeOffered(g, v, { ch: s.ch, fe: { ...s.fe, ...p }, dr: s.dr }, tier, s.fe.gameMode) });
+const scored = (ctx, opts, T, keys) => opts.map(o => ({ ...o, ...M.scoreOption(ctx, o.patch, T, o.keys ?? keys, o.hint) }));
+const showFit = r => r.map(o => `${o.key}:${o.fit}${o.cause ? '(' + o.cause + ')' : ''}`).join(' ');
+
+section('ARB Balance');
+const BAL_SENDERS = [
+  ['weight', { arbBalMode: 'weight', arbBias: 12 }],
+  ['weight opposite', { arbBalMode: 'weight', arbSplitOpposite: true, arbBias: -8 }],
+  ['chassis', { arbBalMode: 'chassis', arbBias: 5 }],
+  ['neutral cancel', { arbBalMode: 'neutral', arbBias: 10 }],
+  ['neutral equal', { arbBalMode: 'neutral', arbNeutralEqual: true }],
+  ['mech grip', { arbBalMode: 'mech', arbBalTargetMode: 'grip', arbBalDelta: 0.03 }],
+  ['mech natural', { arbBalMode: 'mech', arbBalTargetMode: 'natural', arbBalTarget: 0.02 }],
+  ['mech range', { arbBalMode: 'mech', arbBalTargetMode: 'range', arbBalDelta: -0.02 }],
+  ['coSolve abs', { arbBalMode: 'coSolve', arbBalTargetMode: 'abs', arbBalAbs: 0.55 }],
+];
+for (const [n, f] of BAL_SENDERS) t(`arb bal self-match: ${n}`, () => {
+  need('matchArbBal', 'balKeyOf');
+  const s = solve({}, f), T = M.targetsOf(s.ch, s.tune, s.fe), ctx = ctxOf(s);
+  const r = scored(ctx, M.matchArbBal(ctx, T), T, ['balOffset']);
+  const own = r.find(o => o.key === M.balKeyOf(s.fe));
+  assert(own, `no option ${M.balKeyOf(s.fe)} in ${r.map(o => o.key)}`);
+  assert(own.fit === 'ok', `own mode ${own.key}: ${own.fit} ${JSON.stringify(own.miss)}`);
+  for (const o of r) assert(o.fit === 'ok' || o.cause, `${o.key} ${o.fit} without a cause`);
+});
+t('arb bal cross chassis: nose-heavy sender, tail-heavy reader', () => {
+  need('matchArbBal');
+  const snd = solve({ frontBias: 56 }, { arbBalMode: 'mech', arbBalTargetMode: 'grip', arbBalDelta: 0.04 }), T = M.targetsOf(snd.ch, snd.tune, snd.fe);
+  const rd = solve({ frontBias: 47 }, {}), ctx = ctxOf(rd);
+  const r = scored(ctx, M.matchArbBal(ctx, T), T, ['balOffset']);
+  for (const o of r) {
+    assert(o.fit !== 'ok' || Math.abs(o.miss.balOffset) <= 0.01 + 1e-9, `${o.key} ok but missed ${o.miss.balOffset}`);
+    assert(o.fit === 'ok' || o.cause, `${o.key} ${o.fit} without a cause`);
+  }
+  assert(r.some(o => o.key.startsWith('neutral.')), 'NEUTRAL not offered: ' + showFit(r));
+  for (const k of ['mech.grip', 'mech.abs', 'weight.same']) {
+    const o = r.find(x => x.key === k);
+    assert(o && o.fit === 'ok', `${k} should reach: ${showFit(r)}`);
+  }
+});
+t('arb bal tiers: INT is offered no PRO balance modes', () => {
+  need('matchArbBal');
+  const s = solve({}, {}), T = M.targetsOf(s.ch, s.tune, s.fe);
+  const keys = M.matchArbBal(ctxOf(s, 'intermediate'), T).map(o => o.key);
+  assert(['weight.same', 'weight.opposite', 'neutral.cancel', 'neutral.equal'].every(k => keys.includes(k)), 'keys ' + keys);
+  assert(!keys.some(k => /^(chassis|mech|coSolve)\./.test(k)), 'PRO keys at INT: ' + keys);
+});
+t('arb bal CO-SOLVE options are scored on the spring ratio too', () => {
+  need('matchArbBal');
+  const s = solve({}, {}), T = M.targetsOf(s.ch, s.tune, s.fe);
+  const co = M.matchArbBal(ctxOf(s), T).filter(o => o.key.startsWith('coSolve.'));
+  assert(co.length && co.every(o => (o.keys ?? []).includes('hzRatio')), JSON.stringify(co.map(o => o.keys)));
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);
