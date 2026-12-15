@@ -5047,6 +5047,40 @@ const matchBiasFor=(ctx,base,field,want,read)=>{
   const b2=cl(b+(want-f(b))/slope);
   return b2;
 };
+// A seed value rounded for the box: one decimal past the fewest the mode's seed shows (minDp), which
+// any of these boxes accepts. switchSeed holds the printed tune to find its decimals, which costs a
+// solve a digit; one extra digit is inside every target's tolerance here, and the scorer judges it.
+const matchSeed=(to,src)=>{
+  const spec=seedSpecOf(to,src);
+  if(!spec)return null;
+  if(spec.v==null)return spec.mk();
+  const f=10**((spec.minDp??0)+1),dir=spec.dir??0;
+  const x=spec.v*f,v=(dir>0?Math.ceil(x-1e-6):dir<0?Math.floor(x+1e-6):Math.round(x))/f;
+  return spec.mk(v);
+};
+// ARB Stiffness: the bar share becomes a bar budget on the reader's springs, B = rsSp·s/(100−s),
+// and each mode's closed form (seedSpecOf) is fed it. MAN splits B as the ARB Balance in force
+// splits it (arbSplitRF) and writes it in the reader's game units: clicks or roll stiffness.
+// Scored on the share alone, so it does not depend on the ARB Balance pick below it.
+const ARB_STIFF_KEYS=['auto','roll','share','wheel','basic'];
+const matchArbStiff=(ctx,T)=>{
+  const{ch,fe,dr,ph}=ctx,off=offeredOf(ctx),gm=fe.gameMode??DEF_FE.gameMode,out=[];
+  // Read under AUTO when the fe in force is MAN: MAN has no budget or split of its own to read.
+  const tune=matchSolve(ch,{...fe,arbMode:fe.arbMode==='man'?'auto':fe.arbMode},dr,ph).tune,rsSp=tune.rsSpF+tune.rsSpR;
+  const sh=Math.max(0,Math.min(95,T.arbShare)),B=rsSp*sh/(100-sh);
+  const src={ch,fe,man:false,B,rsSp,tune};
+  for(const k of ARB_STIFF_KEYS){
+    if(!off('arb.mode',k,{arbMode:k}))continue;
+    const patch=matchSeed('arb.'+k,src);
+    if(patch)out.push({key:k,patch});
+  }
+  if(off('arb.mode','man',{arbMode:'man'})){
+    const q=tune.arbSplitRF??0.5,phys=isPhysical(gm),lim=limitsOf(gm).arb;
+    const unit=(rs,ax)=>phys?Math.round(rs):Math.max(1,Math.min(lim,Math.round(rs/arbClickRsOf(ch,ax)*10)/10));
+    out.push({key:'man',patch:{arbMode:'man',arbManF:unit(B*(1-q),'F'),arbManR:unit(B*q,'R')}});
+  }
+  return out;
+};
 // ARB Balance. The option key is mode.variant, as the selector and the control under it pick it.
 const balKeyOf=fe=>{
   const m=fe.arbBalMode??'weight';

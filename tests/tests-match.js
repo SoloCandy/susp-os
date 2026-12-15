@@ -193,5 +193,51 @@ t('arb bal CO-SOLVE options are scored on the spring ratio too', () => {
   assert(co.length && co.every(o => (o.keys ?? []).includes('hzRatio')), JSON.stringify(co.map(o => o.keys)));
 });
 
+section('ARB Stiffness');
+const STIFF_SENDERS = [
+  ['default AUTO', {}, {}],
+  ['heavy SHARE beamng', { weight: 4400, frontBias: 60 }, { gameMode: 'beamng', arbMode: 'share', arbShareMan: 31 }],
+  ['light ROLL', { weight: 2200, frontBias: 42 }, { arbMode: 'roll', arbTargetRollMan: 1.4 }],
+];
+for (const [n, c, f] of STIFF_SENDERS) t(`arb stiff self-match: ${n}`, () => {
+  need('matchArbStiff');
+  const s = solve(c, f), T = M.targetsOf(s.ch, s.tune, s.fe), ctx = ctxOf(s);
+  const opts = M.matchArbStiff(ctx, T);
+  assert(opts.length >= 4, 'options ' + opts.map(o => o.key));
+  const phys = M.isPhysical(s.fe.gameMode);
+  for (const o of opts) {
+    if (o.key === 'man') continue;
+    const mine = solve(c, { ...f, ...o.patch }).tune, seed = solve(c, { ...f, ...M.switchSeed('arb.' + o.key, seedCtx(s)) }).tune;
+    const click = phys ? 0.01 * Math.max(1, seed.rsAbF + seed.rsAbR) : 0.1 + 1e-9;
+    near(mine.arbF, seed.arbF, click, `${o.key} front bar`);
+    near(mine.arbR, seed.arbR, click, `${o.key} rear bar`);
+  }
+  const sc = scored(ctx, opts, T, ['arbShare']);
+  for (const o of sc) assert(o.fit !== 'miss', `${o.key} missed its own car: ${JSON.stringify(o.miss)} ${o.cause}`);
+});
+t('share to budget: SHARE % carries the bar share straight across', () => {
+  need('matchArbStiff');
+  const s = solve({}, {}), T = { ...M.targetsOf(s.ch, s.tune, s.fe), arbShare: 38 };
+  const o = M.matchArbStiff(ctxOf(s), T).find(x => x.key === 'share');
+  near(o.patch.arbShareMan, 38, 0.05, 'arbShareMan');
+});
+t('ceiling miss: a share the bars cannot reach names the ceiling', () => {
+  need('matchArbStiff');
+  const s = solve({}, { rideStiffness: 1.2 }), T = { ...M.targetsOf(s.ch, s.tune, s.fe), arbShare: 80 };
+  const ctx = ctxOf(s), r = scored(ctx, M.matchArbStiff(ctx, T), T, ['arbShare']);
+  const o = r.find(x => x.key === 'share');
+  assert(o.fit === 'miss', `share fit ${o.fit} ${JSON.stringify(o.miss)}`);
+  assert(o.cause === 'bars at the ceiling', 'cause ' + o.cause);
+});
+t('MAN bars land in the reader\'s units', () => {
+  need('matchArbStiff');
+  for (const g of ['horizon', 'beamng']) {
+    const s = solve({}, { gameMode: g }), T = M.targetsOf(s.ch, s.tune, s.fe);
+    const o = M.matchArbStiff(ctxOf(s), T).find(x => x.key === 'man');
+    const r = solve({}, { gameMode: g, ...o.patch }).tune;
+    near(r.arbShare, T.arbShare, g === 'beamng' ? 0.5 : 1.5, `${g} MAN share`);
+  }
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
