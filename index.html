@@ -4644,6 +4644,65 @@ const printSeeded=(ctx,patch)=>{
 // solved against (tune.arbBudget), so the new mode re-solves the same pair before click rounding.
 // Seeded from the bars that came out instead, a pair sitting on a 0.05-click tie re-rounded the
 // other way (rear 9.9 → 9.8) even with the value unrounded. MAN has no budget: its bars are it.
+//
+// seedSpecOf holds the closed forms: the exact value v of mode `to`'s control, the fewest decimals
+// minDp the box may show, mk(v) → the fe patch, and dir (hzStopDir) — from `src`, not the live
+// solve. switchSeed feeds it the live solve; LOAD CODE's matching (matchCode) feeds it a code's
+// targets, so the two can never disagree about what a mode needs to land on a value. src:
+//   {ch, fe, man, B, rsSp, tune, baseZeta, rideRef, frontHz, rearHz}
+// B is the bar budget, rsSp the springs' roll stiffness; man says the bars are MAN, whose pair
+// (tune.rsAbF/R) is the budget itself; tune supplies rsSpF/R and arbSplitRF for 1-WHEEL. v is null
+// when the mode has nothing to seed (BASIC on a car with no click scale); mk() is then the patch.
+const seedSpecOf=(to,src)=>{
+  const{ch,fe,man,B,rsSp,tune,baseZeta,rideRef,frontHz,rearHz}=src;
+  switch(to){
+    case'arb.auto':
+      // The offset at which AUTO's own budget is B (autoOffsetFor). Under MECH or CO-SOLVE a
+      // target can still grow it past B, as it grows any AUTO budget.
+      return{v:clampAutoOffset(autoOffsetFor(ch,rsSp,B)),minDp:0,mk:c=>({arbMode:'auto',arbAutoOffset:c})};
+    case'arb.roll':
+      return{v:Math.max(0.3,Math.min(5.0,rsSp+B>0?rollMomentOf(ch)/(rsSp+B)*180/Math.PI:5.0)),minDp:2,
+        mk:c=>({arbMode:'roll',arbTargetRollMan:c})};
+    case'arb.share':
+      return{v:Math.max(0,Math.min(80,rsSp+B>0?100*B/(rsSp+B):0)),minDp:0,mk:c=>({arbMode:'share',arbShareMan:c})};
+    case'arb.wheel':{
+      // The larger axle's r = rsAb/(2·rsSp): at that r the axle carrying more bar for its springs sits
+      // exactly on the one-wheel cap and the other under it, so the cap's budget is B again and the
+      // split re-solves the same pair. The smaller r would cap B short of it on every car whose axles
+      // differ. Read at the budget's own split before click rounding (arbSplitRF), as the other ARB
+      // seeds read B; MAN has no budget, so its bars are it.
+      const q=tune.arbSplitRF??0.5;
+      const rf=wheelCouplingOf(man?tune.rsAbF:B*(1-q),tune.rsSpF),rr=wheelCouplingOf(man?tune.rsAbR:B*q,tune.rsSpR);
+      return{v:Math.max(0,Math.min(50,100*Math.max(rf,rr))),minDp:0,mk:c=>({arbMode:'wheel',arbWheelMan:c})};
+    }
+    case'arb.basic':{
+      // BASIC's own budget, (kF+kR)·(1+(ceil-1)·pct/100) with k = arbClickRsOf, inverted. BASIC is
+      // hidden in the physical modes, so lim.arb is defined wherever this runs.
+      const C=arbClickRsOf(ch,'F')+arbClickRsOf(ch,'R'),ceil=limitsOf(fe.gameMode).arb??ARB_UTIL_REF;
+      if(C<=0||ceil<=1)return{v:null,mk:()=>({arbMode:'basic'})};
+      return{v:Math.max(0,Math.min(100,100*(B/C-1)/(ceil-1))),minDp:0,mk:c=>({arbMode:'basic',arbBasicMan:c})};
+    }
+    case'damp.settle':
+      // The ζ in force (the typed one under CHARACTER), timed on the Hz SETTLE TIME's own back-solve
+      // uses: pre-CO-SOLVE physics Hz on the ride-reference axle. Clamped to the slider's 0.10–1.50s;
+      // ζ above 100% reads as its underdamped twin, since settle time alone can't tell the two roots
+      // apart (rateToZeta), so those switches move by design.
+      return{v:Math.max(0.10,Math.min(SETTLE_TARGET_MAX,settleTimeFromZeta(baseZeta,settleRefHz(rideRef,frontHz,rearHz)))),minDp:2,
+        mk:c=>({dampCharMode:'settle',settleTarget:c})};
+    case'damp.zeta':
+      return{v:Math.max(DAMP_ZETA_FLOOR,Math.min(200,baseZeta)),minDp:0,mk:c=>({dampCharMode:'zeta',reboundZeta:c})};
+    case'hz.independent':
+      // INDEPENDENT sets the derived axle, so it is seeded with the Hz that axle is on.
+      return{v:clampHz(rideRef==='rear'?frontHz:rearHz),minDp:2,mk:c=>({rearHzMode:'independent',rearHzMan:c})};
+    case'hz.multiplier':
+      // Rear ÷ front, which is what the multiplier is on every ride ref. holdHzMult's fixed 0.0001
+      // grid wasn't always enough: under NEUTRAL the bars follow the spring split closely, and
+      // 0.0001 of ratio moved a bar 8.6 → 8.5. Rounded outward when the derived axle is on a stop.
+      return{v:Math.max(0.5,Math.min(3,frontHz>0?rearHz/frontHz:1.2)),minDp:2,
+        mk:c=>({rearHzMode:'multiplier',rearHzMult:c}),dir:hzStopDir(rideRef,frontHz,rearHz)};
+  }
+  return null;
+};
 const switchSeed=(to,ctx)=>{
   const{ch,fe,physics:ph,tune}=ctx;
   // The seed holds the tune on screen if any value can. Where none can (the switches
@@ -4656,54 +4715,11 @@ const switchSeed=(to,ctx)=>{
     const exact=print(v);
     return mk(holdSeed(v,c=>print(c)===exact,minDp,dir));
   };
-  const B=ph.arbMode==='man'?tune.rsAbF+tune.rsAbR:tune.arbBudget,rsSp=tune.rsSpF+tune.rsSpR;
-  switch(to){
-    case'arb.auto':
-      // The offset at which AUTO's own budget is B (autoOffsetFor). Under MECH or CO-SOLVE a
-      // target can still grow it past B, as it grows any AUTO budget.
-      return hold(clampAutoOffset(autoOffsetFor(ch,rsSp,B)),0,c=>({arbMode:'auto',arbAutoOffset:c}));
-    case'arb.roll':
-      return hold(Math.max(0.3,Math.min(5.0,rsSp+B>0?rollMomentOf(ch)/(rsSp+B)*180/Math.PI:5.0)),2,
-        c=>({arbMode:'roll',arbTargetRollMan:c}));
-    case'arb.share':
-      return hold(Math.max(0,Math.min(80,rsSp+B>0?100*B/(rsSp+B):0)),0,c=>({arbMode:'share',arbShareMan:c}));
-    case'arb.wheel':{
-      // The larger axle's r = rsAb/(2·rsSp): at that r the axle carrying more bar for its springs sits
-      // exactly on the one-wheel cap and the other under it, so the cap's budget is B again and the
-      // split re-solves the same pair. The smaller r would cap B short of it on every car whose axles
-      // differ. Read at the budget's own split before click rounding (arbSplitRF), as the other ARB
-      // seeds read B; MAN has no budget, so its bars are it.
-      const man=ph.arbMode==='man',q=tune.arbSplitRF??0.5;
-      const rf=wheelCouplingOf(man?tune.rsAbF:B*(1-q),tune.rsSpF),rr=wheelCouplingOf(man?tune.rsAbR:B*q,tune.rsSpR);
-      return hold(Math.max(0,Math.min(50,100*Math.max(rf,rr))),0,c=>({arbMode:'wheel',arbWheelMan:c}));
-    }
-    case'arb.basic':{
-      // BASIC's own budget, (kF+kR)·(1+(ceil-1)·pct/100) with k = arbClickRsOf, inverted. BASIC is
-      // hidden in the physical modes, so lim.arb is defined wherever this runs.
-      const C=arbClickRsOf(ch,'F')+arbClickRsOf(ch,'R'),ceil=limitsOf(fe.gameMode).arb??ARB_UTIL_REF;
-      if(C<=0||ceil<=1)return{arbMode:'basic'};
-      return hold(Math.max(0,Math.min(100,100*(B/C-1)/(ceil-1))),0,c=>({arbMode:'basic',arbBasicMan:c}));
-    }
-    case'damp.settle':
-      // The ζ in force (the typed one under CHARACTER), timed on the Hz SETTLE TIME's own back-solve
-      // uses: pre-CO-SOLVE physics Hz on the ride-reference axle. Clamped to the slider's 0.10–1.50s;
-      // ζ above 100% reads as its underdamped twin, since settle time alone can't tell the two roots
-      // apart (rateToZeta), so those switches move by design.
-      return hold(Math.max(0.10,Math.min(SETTLE_TARGET_MAX,settleTimeFromZeta(ph.baseZeta,settleRefHz(ph.rideRef,ph.frontHz,ph.rearHz)))),2,
-        c=>({dampCharMode:'settle',settleTarget:c}));
-    case'damp.zeta':
-      return hold(Math.max(DAMP_ZETA_FLOOR,Math.min(200,ph.baseZeta)),0,c=>({dampCharMode:'zeta',reboundZeta:c}));
-    case'hz.independent':
-      // INDEPENDENT sets the derived axle, so it is seeded with the Hz that axle is on.
-      return hold(clampHz(ph.rideRef==='rear'?ph.frontHz:ph.rearHz),2,c=>({rearHzMode:'independent',rearHzMan:c}));
-    case'hz.multiplier':
-      // Rear ÷ front, which is what the multiplier is on every ride ref. holdHzMult's fixed 0.0001
-      // grid wasn't always enough: under NEUTRAL the bars follow the spring split closely, and
-      // 0.0001 of ratio moved a bar 8.6 → 8.5. Rounded outward when the derived axle is on a stop.
-      return hold(Math.max(0.5,Math.min(3,ph.frontHz>0?ph.rearHz/ph.frontHz:1.2)),2,
-        c=>({rearHzMode:'multiplier',rearHzMult:c}),hzStopDir(ph.rideRef,ph.frontHz,ph.rearHz));
-  }
-  return{};
+  const man=ph.arbMode==='man';
+  const spec=seedSpecOf(to,{ch,fe,man,B:man?tune.rsAbF+tune.rsAbR:tune.arbBudget,rsSp:tune.rsSpF+tune.rsSpR,tune,
+    baseZeta:ph.baseZeta,rideRef:ph.rideRef,frontHz:ph.frontHz,rearHz:ph.rearHz});
+  if(!spec)return{};
+  return spec.v==null?spec.mk():hold(spec.v,spec.minDp,spec.mk,spec.dir??0);
 };
 // ── Mode suggestions ──
 // When a bias is doing by hand what another mode does by itself, a faint line under the bias
@@ -4898,6 +4914,113 @@ const checkToWheel=(ch,spr,dmp)=>{
 const checkArbRs=(ch,ax,menu)=>{
   const track=ax==='F'?ch.trackF:ch.trackR;
   return Math.max(0,jbActual(menu,jbAdj(ch,'Arb',ax)))*track*track*mrDiv(ch?.[`arbMotionRatio${ax}`])/2;
+};
+
+// ── Share mode matching ──
+// LOAD CODE takes a code's SPRINGS, ARB and DAMPERS in any mode that can carry them to the reader's
+// car (docs/CODEC.md "Parts", docs/HINTS.md "LOAD CODE matching"). The code's tune is solved on the
+// code's own chassis, in its own game, and read as targets — what the tune DID: front Hz, rear ÷
+// front Hz, the bars' share of roll stiffness, the balance offset from grip-neutral, rebound and bump
+// ζ and their rear ÷ front splits. Each option of each selector is then set so the reader's chassis,
+// in the reader's game, hits them, and is scored by solving it there. Pure, no React; outside the
+// helper's extract regions, which end at arbRowMeta. tests-match.js covers it.
+//
+// The targets. measureDNA's outcome reading, copied rather than called so the DNA core can go.
+const MATCH_KEYS=['fHz','hzRatio','arbShare','balOffset','rebZeta','rebRatio','bumpZeta','bumpRatio'];
+const targetsOf=(ch,tune,fe)=>({
+  fHz:tune.fHz,
+  hzRatio:tune.rHz/tune.fHz,
+  arbShare:tune.arbShare,
+  // Same scale as gripBalTarget: both carry the tyre-width and MEASURE NAT BAL corrections.
+  balOffset:tune.mechBalance-gripNeutralOf(ch,fe.gameMode??DEF_FE.gameMode,rollKOf(tune)),
+  rebZeta:tune.zetaF,
+  rebRatio:tune.zetaR/tune.zetaF,
+  bumpZeta:tune.bumpZetaF,
+  bumpRatio:tune.bumpZetaR/tune.bumpZetaF,
+});
+// How far a solved value may sit from its target and still count as hit (✓): half of one
+// quantisation step of whatever produced it, as dnaTolerances reasons (copied for the same reason).
+const matchTolerances=(tune,gameMode)=>{
+  const phys=isPhysical(gameMode);
+  const hzRel=lbIn=>phys?(PHYS_SNAP.spring/2)/(2*lbIn*LB_IN_TO_NM):0;   // ΔHz/Hz = ½·Δk/k
+  const dHalf=phys?PHYS_SNAP.damp/2:0.05,rel=v=>dHalf/Math.max(1e-9,v);
+  const relF=hzRel(tune.springF),relR=hzRel(tune.springR);
+  return{
+    fHz:0.005+tune.fHz*relF+1e-9,
+    hzRatio:(tune.rHz/tune.fHz)*(relF+relR)+1e-6,
+    arbShare:tune.arbShareTol,
+    balOffset:0.01,
+    rebZeta:tune.zetaF*rel(tune.rebF)+1e-6,
+    rebRatio:(tune.zetaR/tune.zetaF)*(rel(tune.rebF)+rel(tune.rebR))+1e-6,
+    bumpZeta:tune.bumpZetaF*rel(tune.bumpF)+1e-6,
+    bumpRatio:(tune.bumpZetaR/tune.bumpZetaF)*(rel(tune.bumpF)+rel(tune.bumpR))+1e-6,
+  };
+};
+// ~ ("near"): within 3 × the tolerance, or this floor, whichever is wider. In targetsOf's units.
+const MATCH_NEAR={fHz:0.05,hzRatio:0.02,arbShare:2,balOffset:0.02,rebZeta:2,rebRatio:0.03,bumpZeta:2,bumpRatio:0.03};
+const fitOf=(miss,tol,near)=>{
+  const a=Math.abs(miss);
+  return!(a<=Infinity)?'miss':a<=tol?'ok':a<=Math.max(3*tol,near)?'near':'miss';
+};
+// One solve, the way App solves: {physics, tune}.
+const matchSolve=(ch,fe,dr,ph)=>{
+  const gm=fe.gameMode??DEF_FE.gameMode,b=dr?.buildType??DEF_DR.buildType;
+  return solveTune(ch,resolveFeEffective(ch,fe,b,ph),gm,b,ph);
+};
+// The PHASE inputs the sender's tune is solved with. A code carries no solved brake bias, so only
+// what it states: the drive split from its DRIVETRAIN, and the ENTRY Centre's BRK when that is the
+// brake centre. Without DRIVETRAIN, none — the brakes at the ENTRY ideal, as DNA solves (phaseInOf).
+const senderPhOf=(ch,fe,dr,carriesDr)=>{
+  if(!carriesDr||!dr)return null;
+  const d={...DEF_DR,...dr};
+  return{driveF:driveFrontOf({layout:ch.layout,center:awdCenterOf(ch,d,fe.gameMode??DEF_FE.gameMode)}),
+    ...(d.brakeCentre==='entry'?{brk:d.brakeEntryTarget??0}:{})};
+};
+// Why a candidate missed, from the solve's own flags (docs/HINTS.md quotes each).
+const MATCH_CAUSE={
+  rearHz:'rear Hz at its limit',frontHz:'front Hz at its limit',
+  barsCeil:'bars at the ceiling',barsFloor:'bars at the floor',bars:'bars at their limit',
+  roll:'roll target out of reach',balance:'no setting reaches it',bias:'bias at its end',
+  neutral:'NEUTRAL cannot hold the split',damp:'damper at its limit',mode:"outside this mode's reach",
+};
+const causeOf=(k,{physics,tune},gameMode)=>{
+  if(k==='fHz'||k==='hzRatio'){
+    if(physics?.rearHzClamped)return MATCH_CAUSE.rearHz;
+    if(tune.fHz<=HZ_MIN+1e-6||tune.fHz>=HZ_MAX-1e-6)return MATCH_CAUSE.frontHz;
+  }
+  if(k==='arbShare'||k==='balOffset'){
+    const ceil=limitsOf(gameMode).arb;
+    if(tune.shareClamped||tune.rollClamped&&k==='arbShare'){
+      if(ceil==null)return MATCH_CAUSE.bars;
+      return tune.arbF>=ceil||tune.arbR>=ceil?MATCH_CAUSE.barsCeil:MATCH_CAUSE.barsFloor;
+    }
+    if(k==='arbShare'&&tune.rollClamped)return MATCH_CAUSE.roll;
+    if(k==='balOffset'){
+      if(tune.mechBalClamped)return MATCH_CAUSE.balance;
+      if(tune.arbBiasClamped)return MATCH_CAUSE.bias;
+      if(tune.neutralClamped)return MATCH_CAUSE.neutral;
+    }
+  }
+  if(k.startsWith('reb')||k.startsWith('bump')){if(tune.dampingClamped)return MATCH_CAUSE.damp;}
+  return MATCH_CAUSE.mode;
+};
+// A candidate: ctx's fe with `patch`, solved on ctx's chassis and game, against the targets T on
+// `keys`. fit is the worst key's; cause names the worst key's reason, null when every key fits (✓).
+// ctx: {ch, fe, dr, ph}.
+const scoreOption=(ctx,patch,T,keys)=>{
+  const fe={...ctx.fe,...patch},gm=fe.gameMode??DEF_FE.gameMode;
+  const run=matchSolve(ctx.ch,fe,ctx.dr,ctx.ph),got=targetsOf(ctx.ch,run.tune,fe),tol=matchTolerances(run.tune,gm);
+  const RANK={ok:0,near:1,miss:2};
+  let fit='ok',worst=null,worstErr=-1;
+  const miss={};
+  for(const k of keys){
+    const d=got[k]-T[k];
+    miss[k]=Number.isFinite(d)?d:Infinity;
+    const f=fitOf(d,tol[k],MATCH_NEAR[k]),err=Number.isFinite(d)?Math.abs(d)/Math.max(1e-9,tol[k]):Infinity;
+    if(RANK[f]>RANK[fit])fit=f;
+    if(f!=='ok'&&err>worstErr){worstErr=err;worst=k;}
+  }
+  return{tune:run.tune,physics:run.physics,fit,miss,cause:worst==null?null:causeOf(worst,run,gm),worst};
 };
 
 // NOTE: arrays fall through to `parsed` verbatim — there is deliberately no

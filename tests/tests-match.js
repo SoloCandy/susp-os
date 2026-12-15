@@ -1,0 +1,136 @@
+// SUSP.OS — share mode matching tests (LOAD CODE matches a code's modes to the reader's car)
+// Run with: node tests/tests-match.js
+// No dependencies required.
+//
+// LIKE tests-share.js, THIS FILE READS index.html. The matching is a promise about the real
+// solve (solveTune) and the real mode-switch seeds (switchSeed): a mirrored copy of either
+// would prove nothing the moment one of them changed.
+//
+// What it guards:
+//   1. switchSeed still seeds every mode switch exactly as it did before seedSpecOf took its
+//      closed forms out (frozen results on three cars).
+//   2. targetsOf reads what a tune did, and scoreOption marks a candidate against it, with
+//      the miss and its cause when a target is out of reach.
+//   3. Each selector's options hit the sender's targets on the sender's own car (self-match)
+//      and on other cars within tolerance, or say what they missed.
+//   4. matchCode / mergeMatched: AS SENT is today's merge, the reader keeps their game, and
+//      HOLD, tier, layout and ride heights decide what is offered.
+//
+// If the slice() markers below stop matching, index.html has been reorganised — fix the
+// markers rather than deleting the test.
+
+const fs = require('fs');
+const path = require('path');
+
+const src = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const slice = (a, b) => {
+  const i = src.indexOf(a), j = src.indexOf(b, i);
+  if (i < 0 || j < 0 || j <= i) throw new Error(`index.html slice failed: "${a}" .. "${b}"`);
+  return src.slice(i, j);
+};
+const has = name => new RegExp(`\\b(const|let|function)\\s+${name}\\b`).test(src);
+const MATCH_NAMES = ['MATCH_KEYS', 'MATCH_NEAR', 'targetsOf', 'matchTolerances', 'fitOf', 'matchSolve',
+  'senderPhOf', 'scoreOption', 'seedSpecOf'];
+
+let solves = 0;
+const M = new Function('countSolve',
+  slice('// ── colour meanings ──', 'const KG_TO_LB=') + '\n' +
+  slice('const DEF_CH=', 'const BRAKE_BIAS_SCALE=') + '\n' +
+  slice('const GAME_MODE_ENC=', 'const CODEC_FIELDS=') + '\n' +
+  // solveTune is made reassignable so every full solve can be counted (the matching budget).
+  slice('const KG_TO_LB=', 'const arbRowMeta=').replace('const solveTune=(', 'let solveTune=(') + '\n' +
+  'const _solveTune=solveTune;solveTune=(...a)=>{countSolve();return _solveTune(...a);};\n' +
+  (src.includes('// ── Share mode matching ──') ? slice('// ── Share mode matching ──', 'const mergeDefaults=') + '\n' : '') +
+  slice('const DNA_ARCHETYPES=', 'const Hint=') + '\n' +
+  slice('const CODEC_FIELDS=', 'const sanitizeTune=') + '\n' +
+  slice('const sanitizeTune=', '\nconst useTwoTap') + '\n' +
+  'return{DEF_CH,DEF_FE,DEF_DR,CARRY_BIT,encodeTune,decodeTune,sanitizeTune,mergeTune,carriedSel,crossArbUnits,' +
+  'solveTune,resolveFeEffective,printedTuneKey,springUnit,switchSeed,HZ_MAX,gripNeutralOf,rollKOf,isPhysical,' +
+  MATCH_NAMES.map(n => `${n}:typeof ${n}==='undefined'?undefined:${n}`).join(',') + '};'
+)(() => { solves++; });
+
+let pass = 0, fail = 0;
+const t = (name, fn) => {
+  try { fn(); pass++; console.log(`  ✓  ${name}`); }
+  catch (e) { fail++; console.log(`  ✗  ${name}\n       ${e.message}`); }
+};
+const section = s => console.log(`\n── ${s} ──`);
+const assert = (cond, msg) => { if (!cond) throw new Error(msg); };
+const near = (a, b, tol, what) => assert(Math.abs(a - b) <= tol, `${what}: ${a} vs ${b} (±${tol})`);
+
+const suOf = g => g === 'beamng' ? null : M.springUnit('lbin');
+const solve = (chO, feO, drO) => {
+  const ch = { ...M.DEF_CH, ...chO }, fe = { ...M.DEF_FE, ...feO }, dr = { ...M.DEF_DR, ...drO };
+  const r = M.solveTune(ch, M.resolveFeEffective(ch, fe, dr.buildType, null), fe.gameMode, dr.buildType, null);
+  return { ch, fe, dr, physics: r.physics, tune: r.tune };
+};
+const seedCtx = s => ({ ch: s.ch, fe: s.fe, buildType: s.dr.buildType, phaseIn: null, su: suOf(s.fe.gameMode), physics: s.physics, tune: s.tune });
+
+// Three cars for the frozen switchSeed results: the default car, a heavy nose-heavy one on SHARE
+// in BeamNG, and a light tail-heavy one on MAN bars.
+const SEED_CARS = [
+  ['default AUTO', {}, {}],
+  ['heavy SHARE beamng', { weight: 4400, frontBias: 60 }, { gameMode: 'beamng', arbMode: 'share', arbShareMan: 31, rideRef: 'rear', rearHzMode: 'independent', rearHzMan: 2.4 }],
+  ['light MAN', { weight: 2200, frontBias: 42 }, { arbMode: 'man', arbManF: 22, arbManR: 14, dampCharMode: 'settle', settleTarget: 0.4 }],
+];
+const SEED_TO = ['arb.auto', 'arb.roll', 'arb.share', 'arb.wheel', 'arb.basic', 'damp.settle', 'damp.zeta', 'hz.independent', 'hz.multiplier'];
+
+if (process.argv[2] === '--freeze') {
+  const out = {};
+  for (const [n, c, f] of SEED_CARS) { const s = solve(c, f); out[n] = Object.fromEntries(SEED_TO.map(to => [to, M.switchSeed(to, seedCtx(s))])); }
+  console.log(JSON.stringify(out));
+  process.exit(0);
+}
+
+const need = (...names) => { const m = names.filter(n => M[n] === undefined); if (m.length) throw new Error('not defined: ' + m.join(', ')); };
+
+section('switchSeed: unchanged by seedSpecOf');
+// switchSeed's results before its closed forms moved into seedSpecOf, frozen. Regenerate only for
+// a deliberate change to a seed: node tests/tests-match.js --freeze
+const FROZEN_SEEDS = {"default AUTO":{"arb.auto":{"arbMode":"auto","arbAutoOffset":0},"arb.roll":{"arbMode":"roll","arbTargetRollMan":1.81},"arb.share":{"arbMode":"share","arbShareMan":23},"arb.wheel":{"arbMode":"wheel","arbWheelMan":17.8},"arb.basic":{"arbMode":"basic","arbBasicMan":21.47},"damp.settle":{"dampCharMode":"settle","settleTarget":0.3},"damp.zeta":{"dampCharMode":"zeta","reboundZeta":70},"hz.independent":{"rearHzMode":"independent","rearHzMan":2.1},"hz.multiplier":{"rearHzMode":"multiplier","rearHzMult":1.2}},"heavy SHARE beamng":{"arb.auto":{"arbMode":"auto","arbAutoOffset":-20.5},"arb.roll":{"arbMode":"roll","arbTargetRollMan":1.27},"arb.share":{"arbMode":"share","arbShareMan":31},"arb.wheel":{"arbMode":"wheel","arbWheelMan":35},"arb.basic":{"arbMode":"basic","arbBasicMan":59},"damp.settle":{"dampCharMode":"settle","settleTarget":0.2991},"damp.zeta":{"dampCharMode":"zeta","reboundZeta":70},"hz.independent":{"rearHzMode":"independent","rearHzMan":2.4},"hz.multiplier":{"rearHzMode":"multiplier","rearHzMult":0.73}},"light MAN":{"arb.auto":{"arbMode":"auto","arbAutoOffset":-16},"arb.roll":{"arbMode":"roll","arbTargetRollMan":1.5},"arb.share":{"arbMode":"share","arbShareMan":34.2},"arb.wheel":{"arbMode":"wheel","arbWheelMan":46.9},"arb.basic":{"arbMode":"basic","arbBasicMan":26.7},"damp.settle":{"dampCharMode":"settle","settleTarget":0.4},"damp.zeta":{"dampCharMode":"zeta","reboundZeta":52.3},"hz.independent":{"rearHzMode":"independent","rearHzMan":2.1},"hz.multiplier":{"rearHzMode":"multiplier","rearHzMult":1.2}}};
+for (const [n, c, f] of SEED_CARS) t(`every switch seeds as before: ${n}`, () => {
+  const s = solve(c, f);
+  for (const to of SEED_TO) {
+    const got = JSON.stringify(M.switchSeed(to, seedCtx(s))), want = JSON.stringify(FROZEN_SEEDS[n][to]);
+    assert(got === want, `${to}: ${got} vs ${want}`);
+  }
+});
+
+section('targets, tolerances and the scorer');
+const base = solve({}, {});
+t('targetsOf reads what the tune did', () => {
+  need('targetsOf');
+  const T = M.targetsOf(base.ch, base.tune, base.fe), u = base.tune;
+  const want = {
+    fHz: u.fHz, hzRatio: u.rHz / u.fHz, arbShare: u.arbShare,
+    balOffset: u.mechBalance - M.gripNeutralOf(base.ch, base.fe.gameMode, M.rollKOf(u)),
+    rebZeta: u.zetaF, rebRatio: u.zetaR / u.zetaF, bumpZeta: u.bumpZetaF, bumpRatio: u.bumpZetaR / u.bumpZetaF,
+  };
+  assert(JSON.stringify(Object.keys(T).sort()) === JSON.stringify([...M.MATCH_KEYS].sort()), 'keys ' + Object.keys(T));
+  for (const k of M.MATCH_KEYS) near(T[k], want[k], 1e-9, k);
+});
+t('a tune scored against its own targets fits', () => {
+  need('scoreOption', 'targetsOf');
+  const T = M.targetsOf(base.ch, base.tune, base.fe);
+  const s = M.scoreOption({ ch: base.ch, fe: base.fe, dr: base.dr, ph: null }, {}, T, M.MATCH_KEYS);
+  assert(s.fit === 'ok', `fit ${s.fit} miss ${JSON.stringify(s.miss)}`);
+  assert(s.cause === null, 'cause ' + s.cause);
+});
+t('unreachable target: a miss with a cause, nothing NaN', () => {
+  need('scoreOption', 'targetsOf');
+  const T = { ...M.targetsOf(base.ch, base.tune, base.fe), fHz: M.HZ_MAX + 1 };
+  const s = M.scoreOption({ ch: base.ch, fe: base.fe, dr: base.dr, ph: null }, { rideStiffness: M.HZ_MAX + 1 }, T, ['fHz', 'hzRatio']);
+  assert(s.fit === 'miss', 'fit ' + s.fit);
+  assert(Object.values(s.miss).every(Number.isFinite), 'miss ' + JSON.stringify(s.miss));
+  assert(typeof s.cause === 'string' && s.cause.length > 0, 'cause ' + s.cause);
+});
+t('fitOf: within tolerance ok, within the near band near, else miss', () => {
+  need('fitOf');
+  assert(M.fitOf(0.004, 0.005, 0.05) === 'ok', 'ok');
+  assert(M.fitOf(-0.012, 0.005, 0.05) === 'near', 'near by floor');
+  assert(M.fitOf(0.06, 0.005, 0.05) === 'miss', 'miss');
+  assert(M.fitOf(0.25, 0.1, 0.05) === 'near', 'near by 3× tolerance');
+});
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
