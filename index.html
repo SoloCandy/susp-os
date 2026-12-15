@@ -5081,6 +5081,48 @@ const matchArbStiff=(ctx,T)=>{
   }
   return out;
 };
+// SPRINGS. The Hz Ride Stiffness sets is the RIDE REF. axle's (SHARED: the mean of the two), and the
+// ride-height BOTTOM G's reads on that axle (SHARED: the mean height), as App's BOTTOM G effect does.
+const matchRefHz=(ref,fHz,ratio)=>ref==='rear'?fHz*ratio:ref==='shared'?fHz*(1+ratio)/2:fHz;
+const matchRefRhM=(ch,ref)=>ref==='rear'?ch.rideHeightR:ref==='shared'?(ch.rideHeightF+ch.rideHeightR)/2:ch.rideHeightF;
+// Ride Stiffness at hz on axle ref. Under BOTTOM G's the g goes with it: App re-solves rideStiffness
+// from rideBottomG (bottomGStep), so a patch writing only the Hz would be undone.
+const matchStiffPatch=(ch,fe,ref,hz)=>{
+  const h=clampHz(hz),g=(fe.rideStiffMode??'hz')==='bottomG'&&hasRideHeights(ch);
+  return{rideRef:ref,rideStiffness:hzToRs(h),...(g?{rideBottomG:+bottomGOf(h,matchRefRhM(ch,ref)).toFixed(3)}:{})};
+};
+// Ride Stiffness: HZ and BOTTOM G's on the reader's own RIDE REF. (ctx.own), scored on front Hz.
+// BOTTOM G's needs ride heights; its g is closed form (bottomGOf is hzOfBottomG's exact inverse).
+const matchRideStiff=(ctx,T)=>{
+  const{ch,fe}=ctx,off=offeredOf(ctx),ref=(ctx.own??fe).rideRef??'front',out=[];
+  const hz=matchRefHz(ref,T.fHz,T.hzRatio);
+  if(off('ride.stiffMode','hz',{rideStiffMode:'hz'}))
+    out.push({key:'hz',patch:{rideStiffMode:'hz',...matchStiffPatch(ch,{...fe,rideStiffMode:'hz'},ref,hz)}});
+  if(hasRideHeights(ch)&&off('ride.stiffMode','bottomG',{rideStiffMode:'bottomG'}))
+    out.push({key:'bottomG',patch:{rideStiffMode:'bottomG',...matchStiffPatch(ch,{...fe,rideStiffMode:'bottomG'},ref,hz)}});
+  return out;
+};
+// Ride Balance, on the RIDE REF. in force (ctx.fe, after the Ride Stiffness pick). MULTIPLIER and
+// INDEPENDENT are switchSeed's closed forms on the target Hz pair. MECH, SHARED and FLAT RIDE pick
+// their own ratio, which is scored, not set: off a FRONT reference the Ride Stiffness is searched so
+// the front Hz still lands on its target. FLAT RIDE keeps the sender's speed when the sender ran it.
+const RIDE_BAL_KEYS=['multiplier','independent','mech','shared','flatRide'];
+const matchRideBal=(ctx,T)=>{
+  const{ch,fe,dr,ph}=ctx,off=offeredOf(ctx),ref=fe.rideRef??'front',out=[];
+  const src={frontHz:T.fHz,rearHz:T.fHz*T.hzRatio,rideRef:ref};
+  for(const k of RIDE_BAL_KEYS){
+    if(!off('ride.hzMode',k,{rearHzMode:k}))continue;
+    if(k==='shared'&&!hasRideHeights(ch))continue;
+    if(k==='multiplier'||k==='independent'){out.push({key:k,patch:matchSeed('hz.'+k,src)});continue;}
+    const sent=ctx.sent??fe;
+    const base={rearHzMode:k,...(k==='flatRide'?{targetSpeed:sent.rearHzMode==='flatRide'?sent.targetSpeed:(ctx.own??fe).targetSpeed}:{})};
+    if(ref==='front'){out.push({key:k,patch:base});continue;}
+    const f=hz=>matchSolve(ch,{...fe,...base,...matchStiffPatch(ch,fe,ref,hz)},dr,ph).tune.fHz;
+    const hz=bisectFor(f,T.fHz,HZ_MIN,HZ_MAX,12);
+    out.push({key:k,patch:{...base,...(hz==null?{}:matchStiffPatch(ch,fe,ref,hz))}});
+  }
+  return out;
+};
 // ARB Balance. The option key is mode.variant, as the selector and the control under it pick it.
 const balKeyOf=fe=>{
   const m=fe.arbBalMode??'weight';

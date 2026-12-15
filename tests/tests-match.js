@@ -50,7 +50,7 @@ const M = new Function('countSolve',
   slice('const sanitizeTune=', '\nconst useTwoTap') + '\n' +
   'return{DEF_CH,DEF_FE,DEF_DR,CARRY_BIT,encodeTune,decodeTune,sanitizeTune,mergeTune,carriedSel,crossArbUnits,' +
   'solveTune,resolveFeEffective,printedTuneKey,springUnit,switchSeed,HZ_MAX,gripNeutralOf,rollKOf,isPhysical,' +
-  'buildModeOffered,balTargetModeOf,limitsOf,' +
+  'buildModeOffered,balTargetModeOf,limitsOf,hasRideHeights,bottomGOf,hzOfBottomG,' +
   MATCH_NAMES.map(n => `${n}:typeof ${n}==='undefined'?undefined:${n}`).join(',') + '};'
 )(() => { solves++; });
 
@@ -236,6 +236,63 @@ t('MAN bars land in the reader\'s units', () => {
     const o = M.matchArbStiff(ctxOf(s), T).find(x => x.key === 'man');
     const r = solve({}, { gameMode: g, ...o.patch }).tune;
     near(r.arbShare, T.arbShare, g === 'beamng' ? 0.5 : 1.5, `${g} MAN share`);
+  }
+});
+
+section('SPRINGS');
+const RH = { rideHeightF: 0.132, rideHeightR: 0.132 };
+// ctx with the reader's own fe (own) and the code's (sent): SPRINGS options keep the reader's Ride Ref.
+const withOwn = (ctx, own, sent) => ({ ...ctx, own, sent });
+t('ride self-match: MULTIPLIER and INDEPENDENT equal the mode switch', () => {
+  need('matchRideBal');
+  for (const [c, f] of [[{}, {}], [{ weight: 4400 }, { rideRef: 'rear', rearHzMode: 'independent', rearHzMan: 2.4 }]]) {
+    const s = solve(c, f), T = M.targetsOf(s.ch, s.tune, s.fe), ctx = withOwn(ctxOf(s), s.fe, s.fe);
+    const opts = M.matchRideBal(ctx, T);
+    for (const k of ['multiplier', 'independent']) {
+      const o = opts.find(x => x.key === k), seed = M.switchSeed('hz.' + k, seedCtx(s));
+      assert(o, `no ${k}: ${opts.map(x => x.key)}`);
+      const fld = k === 'multiplier' ? 'rearHzMult' : 'rearHzMan';
+      near(o.patch[fld], seed[fld], 0.006, `${k} ${fld}`);
+    }
+    for (const o of scored(ctx, opts, T, ['fHz', 'hzRatio'])) assert(o.fit !== 'miss' || o.cause, `${o.key} miss without cause`);
+  }
+});
+t('ride ref kept: a reader on REAR gets rear Hz in Ride Stiffness', () => {
+  need('matchRideStiff');
+  const snd = solve({}, {}), T = M.targetsOf(snd.ch, snd.tune, snd.fe);
+  const rd = solve({}, { rideRef: 'front' }), own = { ...rd.fe, rideRef: 'rear' };
+  const o = M.matchRideStiff(withOwn(ctxOf(rd), own, snd.fe), T).find(x => x.key === 'hz');
+  assert(o.patch.rideRef === 'rear', 'rideRef ' + o.patch.rideRef);
+  near(o.patch.rideStiffness, T.fHz * T.hzRatio, 0.0011, 'rideStiffness');
+});
+t('bottomG needs ride heights, and hits the front Hz when it has them', () => {
+  need('matchRideStiff', 'matchRideBal');
+  const snd = solve(RH, {}), T = M.targetsOf(snd.ch, snd.tune, snd.fe);
+  const no = solve({}, {}), ctxNo = withOwn(ctxOf(no), no.fe, snd.fe);
+  assert(!M.matchRideStiff(ctxNo, T).some(o => o.key === 'bottomG'), 'bottomG without ride heights');
+  assert(!M.matchRideBal(ctxNo, T).some(o => o.key === 'shared'), 'shared without ride heights');
+  const yes = solve(RH, {}), ctx = withOwn(ctxOf(yes), yes.fe, snd.fe);
+  const o = M.matchRideStiff(ctx, T).find(x => x.key === 'bottomG');
+  assert(o, 'no bottomG with ride heights');
+  const r = M.scoreOption(ctx, o.patch, T, ['fHz']);
+  assert(r.fit === 'ok', `bottomG ${r.fit} ${JSON.stringify(r.miss)} ${JSON.stringify(o.patch)}`);
+});
+t('flatRide scored: sets the mode (and the sender\'s speed) and has a fit', () => {
+  need('matchRideBal');
+  const snd = solve({}, { rearHzMode: 'flatRide', targetSpeed: 90 }), T = M.targetsOf(snd.ch, snd.tune, snd.fe);
+  const rd = solve({ weight: 2800 }, {}), ctx = withOwn(ctxOf(rd), rd.fe, snd.fe);
+  const o = M.matchRideBal(ctx, T).find(x => x.key === 'flatRide');
+  assert(o && o.patch.rearHzMode === 'flatRide' && o.patch.targetSpeed === 90, JSON.stringify(o?.patch));
+  const r = M.scoreOption(ctx, o.patch, T, ['fHz', 'hzRatio']);
+  assert(['ok', 'near', 'miss'].includes(r.fit) && Object.values(r.miss).every(Number.isFinite), JSON.stringify(r.miss));
+});
+t('MECH, SHARED and FLAT RIDE keep the front Hz on a REAR reader', () => {
+  need('matchRideBal');
+  const snd = solve(RH, {}), T = M.targetsOf(snd.ch, snd.tune, snd.fe);
+  const rd = solve(RH, { rideRef: 'rear' }), ctx = withOwn(ctxOf(rd), rd.fe, snd.fe);
+  for (const o of M.matchRideBal(ctx, T).filter(x => ['mech', 'flatRide'].includes(x.key))) {
+    const r = M.scoreOption(ctx, o.patch, T, ['fHz']);
+    assert(r.fit !== 'miss', `${o.key} front Hz ${r.fit} ${JSON.stringify(r.miss)}`);
   }
 });
 
