@@ -1321,6 +1321,31 @@ check('every HINTS.md quote is still in index.html', () => {
   return miss.length === 0 || `${miss.length} quoted text not found:\n       ${miss.join('\n       ')}`;
 });
 
+// ── LOAD CODE matching: MATCH_COPY and MATCH_CAUSE against HINTS.md ──
+// Every word the picker prints from these two tables is quoted in HINTS.md's "LOAD CODE matching"
+// section, placeholders ({tier}, {option}, …) and all. Read as data, as MODE_GUIDE is.
+const MATCH_TEXT = (() => {
+  const read = name => {
+    const i = SRC.indexOf(`const ${name}={`), j = SRC.indexOf('\n};', i);
+    if (i < 0 || j < 0) return null;
+    return new Function(`return ${SRC.slice(SRC.indexOf('{', i), j + 2)};`)();
+  };
+  return { MATCH_COPY: read('MATCH_COPY'), MATCH_CAUSE: read('MATCH_CAUSE') };
+})();
+check('HINTS.md "LOAD CODE matching" quotes every MATCH_COPY and MATCH_CAUSE text', () => {
+  const md = doc['HINTS.md'];
+  if (!md) return 'docs/HINTS.md missing';
+  const i = md.indexOf('## LOAD CODE matching');
+  if (i < 0) return 'HINTS.md has no "## LOAD CODE matching" section';
+  const sec = md.slice(i, (j => j < 0 ? md.length : j)(md.indexOf('\n## ', i + 4)));
+  const miss = [];
+  for (const [name, t] of Object.entries(MATCH_TEXT)) {
+    if (!t) { miss.push(`${name} not found in index.html`); continue; }
+    for (const [k, v] of Object.entries(t)) if (!sec.includes(v)) miss.push(`${name}.${k}: "${v}"`);
+  }
+  return miss.length === 0 || `${miss.length} not quoted:\n       ${miss.join('\n       ')}`;
+});
+
 // ── the mode guide: MODE_GUIDE against HINTS.md ──
 // MODE_GUIDE is not in ANCHORS: its tables are markdown tables in HINTS.md, not quotes (a quote
 // must match the source as one run of text, and a table row's cells are separate strings). So the

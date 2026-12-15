@@ -11,6 +11,24 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — LOAD CODE matches modes to your car, and you keep your game (December 2026)
+
+LOAD CODE took a code's SPRINGS, ARB and DAMPERS as their raw settings: the sender's modes with
+the sender's numbers, which on another car do something else (a +10 NEUTRAL bias on a 56%-front car
+is not +10 on a 47% one). Now each mode selector in those parts is a row in the picker: AS SENT,
+then every option the reader can run, each solved to do on the reader's car what the tune did on
+the sender's, with a ✓ / ~ / ✗ fit. Picking a mode the reader can't run (a PRO mode at INT, a
+ride-height mode without ride heights) falls back to the closest that fits.
+
+**The reader keeps their game.** SPRINGS used to bring the sender's `gameMode`, so a BeamNG code
+read in Horizon switched the reader to BeamNG. It now does so only when CHASSIS is ticked too, and
+the code's hand-set bars arrive converted into the reader's units. That retires the `arbUnitClash`
+warning ("Taking ARB without SPRINGS …"), which caught the one combination where the bars arrived in
+the wrong units and asked the reader to tick SPRINGS as well; that is now the merge's job
+(`matchIncoming`). The measured case it guarded: a BeamNG MAN code at 25947 / 24952 taken as ARB
+alone into Horizon printed 65 / 65, the ceiling. `mergeTune` itself is unchanged (see
+KNOWN_ISSUES.md, "the ARB share part is not self-describing").
+
 ## Changed — SHARE always writes the chassis (December 2026)
 
 COPY CODE had three INCLUDE ticks: CHASSIS, FEEL and DRIVETRAIN. The CHASSIS tick is gone and every

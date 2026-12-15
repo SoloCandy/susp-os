@@ -357,7 +357,7 @@ const readerOf = s => ({ ch: s.ch, fe: s.fe, dr: s.dr });
 const run = (p, reader, { sel = ALL, picks = {}, tier = 'pro', held = [], hidden = [], cache } = {}) =>
   M.matchCode({ sender: p.tune, carries: p.carries, reader, sel: { ...sel }, picks, tier, held, hidden, phReader: null, cache: cache ?? new Map() });
 const selOf = (m, id) => m.selectors.find(x => x.id === id);
-const optOf = (m, id, k) => selOf(m, id)?.options.find(o => o.key === k);
+const optOf = (m, id, k) => selOf(m, id)?.options.find(o => !o.asSent && o.key === k);
 const allPicks = (m, k) => Object.fromEntries(m.selectors.map(x => [x.id, k]));
 
 t('as sent equals today: every pick AS SENT, reader in the sender\'s game', () => {
@@ -413,6 +413,14 @@ t('owner code self-match: on its own chassis every AS SENT fits', () => {
     const a = x.options.find(o => o.asSent);
     assert(a.available && a.fit === 'ok', `${x.id}: ${a.available} ${a.fit} ${JSON.stringify(a.miss)} ${a.cause}`);
   }
+});
+t('owner code self-match: a search that any value satisfies keeps the sender\'s value', () => {
+  // The owner's LANDING 100%: below ~100% the front bump ζ sits on the damper's floor, so every
+  // drop from 10% to 100% hits it. The LANDING option keeps the sender's 100%, not the search's end.
+  need('matchCode');
+  const p = stage(OWNER), cur = readerOf(solve({}, {})), sel = { ...ALL, ch: true };
+  const o = optOf(run(p, cur, { sel }), 'dampers.bumpMode', 'landing');
+  assert(o && o.patch.landingPct === 100, `LANDING drop ${o && o.patch.landingPct}`);
 });
 t('cross grid: every fit is within tolerance or names its cause', () => {
   need('matchCode');

@@ -485,6 +485,29 @@ effects) and could demand a tier the reader cannot reach — see id 77 above. It
 in the picker as a line of text, which is the same "shown, never applied" contract the
 field has always had.
 
+### Matching — what LOAD CODE does with SPRINGS, ARB and DAMPERS
+
+The parts still decide *which fields* are taken. For a code with id 85's `ch` and `fe` bits, LOAD
+CODE also decides *which mode* each taken part lands in (`matchCode` / `mergeMatched`, under
+`── Share mode matching ──`): it solves the code on the sender's chassis, reads what the tune did
+(front Hz, Hz ratio, bar share, balance offset, ζ and splits), and lists every mode the reader can
+run, set to hit those on the reader's car. Each pick other than AS SENT is a patch applied after
+`mergeTune`, in dependency order; with every pick AS SENT the result is `mergeTune`'s, except for
+the game rule:
+
+- **The reader keeps their game** unless CHASSIS and SPRINGS are both ticked (then the sender's car
+  arrives as sent, game included). The code's MAN bars (ids 46/47) are converted from the sender's
+  game into the reader's with `crossArbUnits`, on the chassis the bars land on (the code's when
+  CHASSIS is ticked, the reader's otherwise). This applies to every code, old ones included.
+- **A code without the `ch` bit is an old code:** no matching, the plain picker (a garage COPY CODE
+  of a build-only entry, or any code from before SHARE always wrote the chassis). Without `fe`, or
+  at Beginner, there is nothing to match either.
+
+Nothing about the match is in the code or stored: it is worked out on read, from fields every code
+already has. `mergeTune` itself is unchanged, because the BeamNG helper's `solveCode` relies on
+SPRINGS bringing `gameMode` with it. The picker's words are in
+[HINTS.md](HINTS.md#load-code-matching).
+
 ## Integrity — the `~` checksum
 
 A code has no length marker, `atob` accepts unpadded input, and unknown or broken pairs
@@ -603,11 +626,12 @@ value above its real 40-click limit. See [HISTORY.md](HISTORY.md).
 
 **A consequence worth knowing when editing `SHARE_PARTS`:** `gameMode` rides with
 `ride` and ids 46/47 ride with `arb`, so the ARB part is not self-describing —
-taking it alone from a code written in a different kind of mode imports numbers in
-the wrong units. The split is unchanged; the LOAD CODE picker warns on the exact
-combination that bites (`arbUnitClash`), which is an incoming `arbMode` of `man`
-plus a physicality mismatch plus `arb` ticked without `ride`. If you move either
-field between parts, that guard is what to revisit. See
+taking it alone from a code written in a different kind of mode would import numbers
+in the wrong units. The split is unchanged; LOAD CODE lands the code in the reader's
+game first and converts the code's MAN bars with `crossArbUnits` (`matchIncoming`,
+see [Matching](#matching--what-load-code-does-with-springs-arb-and-dampers)), so the
+combination that bit (the `arbUnitClash` warning) no longer arises in the picker. If
+you move either field between parts, that conversion is what to revisit. See
 [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 **Enum indices are as permanent as ids.** Renumbering `GAME_MODE_DEC` would
