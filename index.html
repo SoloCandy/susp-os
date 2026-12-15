@@ -5352,6 +5352,14 @@ const matchIncoming=(cur,incoming,sel)=>{
   const ch={...DEF_CH,...(sel?.ch?incoming.ch:cur.ch)};
   return{...incoming,fe:crossArbUnits({...incoming.fe,gameMode:gm},ch,incoming.fe.gameMode)};
 };
+// The PHASE inputs on the car the code lands on, as App builds them after APPLY: the drive split
+// from the merged layout and centre diff; under ENTRY Centre the merged BRK target; otherwise the
+// reader's own brake bias (App's, which needs App state, and which DRIVETRAIN may move slightly).
+const matchPhOf=(ch,dr,game,phReader)=>{
+  const d={...DEF_DR,...dr},driveF=driveFrontOf({layout:ch.layout,center:awdCenterOf(ch,d,game)});
+  if(d.brakeCentre==='entry')return{brk:d.brakeEntryTarget??0,driveF};
+  return{...(phReader?.brakeBias!=null?{brakeBias:phReader.brakeBias}:{}),driveF};
+};
 // LOAD CODE's matching. sender/reader are {ch,fe,dr}; carries the code's id 85 mask; sel the ticks as
 // they apply (carriedSel); picks {selectorId: key | 'asSent'}; held / hidden the active layout's ids
 // (heldHere / hiddenHere); phReader App's PHASE inputs; cache a Map kept while the code and the
@@ -5374,18 +5382,23 @@ const matchCode=({sender,carries,reader,sel,picks={},tier,held=[],hidden=[],phRe
   }
   const T=out.targets=cache.get(tKey);
   const merged=mergeTune(reader,matchIncoming(reader,{ch:sCh,fe:sFe,dr:sDr},sel),sel);
-  const ch={...DEF_CH,...merged.ch},dr={...DEF_DR,...merged.dr},game=merged.fe.gameMode??DEF_FE.gameMode;
-  const heldFe=new Set(heldFields(held,tier).fe),hid=new Set(hidden);
+  // Held fields are scored as APPLY leaves them: the reader's own (commit keeps them), and no
+  // option's patch writes one.
+  const hf=heldFields(held,tier),keep=(g,a)=>{const o={...a};for(const k of hf[g])if(reader[g]&&k in reader[g])o[k]=reader[g][k];return o;};
+  const ch=keep('ch',{...DEF_CH,...merged.ch}),dr=keep('dr',{...DEF_DR,...merged.dr}),game=merged.fe.gameMode??DEF_FE.gameMode;
+  const heldFe=new Set(hf.fe),hid=new Set(hidden);
+  const unheld=p=>Object.fromEntries(Object.entries(p).filter(([k])=>!heldFe.has(k)));
+  const ph=matchPhOf(ch,dr,game,phReader);
   const own={...DEF_FE,...reader.fe};
-  let fe={...DEF_FE,...merged.fe};
-  const above=[];
+  let fe=keep('fe',{...DEF_FE,...merged.fe});
+  const above=[],heldKey=[...hf.ch,...hf.fe,...hf.dr].sort().join(',');
   for(const S of MATCH_SELECTORS){
     if(!sel?.[S.part])continue;
     if(heldFe.has(S.modeKey)){out.selectors.push({id:S.id,part:S.part,held:true,closest:null,options:[]});continue;}
     const st={ch,fe,dr};
-    const ctx={ch,fe,dr,ph:phReader,tier,own,sent:sFe,
+    const ctx={ch,fe,dr,ph,tier,own,sent:sFe,
       offered:(g,v,p={})=>buildModeOffered(g,v,{ch,fe:{...fe,...p},dr},tier,game)};
-    const key=JSON.stringify([S.id,above,sel,tier,game]);
+    const key=JSON.stringify([S.id,above,sel,tier,game,heldKey]);
     let options=cache.get(key);
     if(!options){
       out.computed.push(S.id);
@@ -5393,8 +5406,8 @@ const matchCode=({sender,carries,reader,sel,picks={},tier,held=[],hidden=[],phRe
       const why=matchUnavailable(S.id,sentKey,{ch,fe,dr},tier,game);
       const asSent={key:sentKey,asSent:true,available:!why,reason:why,patch:{},
         ...scoreOption(ctx,{},T,S.keys)};
-      options=[asSent,...S.solve(ctx,T).map(o=>({...o,asSent:false,available:true,reason:null,
-        ...scoreOption(ctx,o.patch,T,o.keys??S.keys,o.why)}))];
+      options=[asSent,...S.solve(ctx,T).map(o=>({...o,patch:unheld(o.patch),asSent:false,available:true,reason:null}))
+        .map(o=>({...o,...scoreOption(ctx,o.patch,T,o.keys??S.keys,o.why)}))];
       // The tune and physics are dropped: the picker shows fits, and the cache would hold every solve.
       options=options.map(({tune,physics,...o})=>o);
       cache.set(key,options);
@@ -5410,6 +5423,17 @@ const matchCode=({sender,carries,reader,sel,picks={},tier,held=[],hidden=[],phRe
     const chosen=pick&&pick!=='asSent'?opts.find(o=>!o.asSent&&o.key===pick):null;
     if(chosen)fe={...fe,...chosen.patch};
     above.push([S.id,pick]);
+  }
+  // A pick writes fields the rows above it were scored without (a CO-SOLVE balance moves the rear
+  // Hz, any balance the bar share), so each picked option above the last pick that patches
+  // anything is re-scored on the tune APPLY takes. Its other options keep the fits they had.
+  const live=out.selectors.filter(x=>!x.held),pickedOf=x=>x.options.find(o=>out.picks[x.id]==='asSent'?o.asSent:!o.asSent&&o.key===out.picks[x.id]);
+  const last=live.reduce((n,x,i)=>Object.keys(pickedOf(x)?.patch??{}).length?i:n,-1);
+  const fin={ch,fe,dr,ph};
+  for(const x of live.slice(0,Math.max(0,last))){
+    const o=pickedOf(x);if(!o)continue;
+    const S=MATCH_SELECTORS.find(y=>y.id===x.id),{tune,physics,...sc}=scoreOption(fin,{},T,o.keys??S.keys,o.why);
+    x.options=x.options.map(y=>y===o?{...y,...sc}:y);
   }
   return out;
 };

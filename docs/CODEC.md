@@ -500,8 +500,13 @@ the game rule:
   game into the reader's with `crossArbUnits`, on the chassis the bars land on (the code's when
   CHASSIS is ticked, the reader's otherwise). This applies to every code, old ones included.
 - **A code without the `ch` bit is an old code:** no matching, the plain picker (a garage COPY CODE
-  of a build-only entry, or any code from before SHARE always wrote the chassis). Without `fe`, or
-  at Beginner, there is nothing to match either.
+  of a build-only entry, or a SHARE code from before SHARE always wrote the chassis whose CHASSIS
+  was unticked). Without `fe`, or at Beginner, there is nothing to match either.
+- **A code with no id 85 at all is matched.** Mask 7 is written as no id 85, so today's code with
+  FEEL and DRIVETRAIN ticked has none, and neither has a v1–v4 code from before id 85. The two
+  cannot be told apart, and both carry their chassis. A code from before id 85 whose sender
+  unticked CHASSIS carries the default chassis and is matched on it; its AS SENT, the default
+  pick, is still exactly the code.
 
 Nothing about the match is in the code or stored: it is worked out on read, from fields every code
 already has. `mergeTune` itself is unchanged, because the BeamNG helper's `solveCode` relies on

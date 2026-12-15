@@ -4185,7 +4185,10 @@ game and chassis offer, each with what it sets in your units and its fit:
 
 A ~ shows its reason the same way. ARB BALANCE lists every split under each mode
 (`WEIGHT · SAME`, `NEUTRAL · EQUAL ROLL`, `MECH · GRIP`, …); STIFFNESS's MAN bars are in your units.
-Each row is solved with the picks above it in force, so a pick re-solves only the rows below it.
+Each row is solved with the picks above it in force, so a pick re-solves only the rows below it;
+the picked option of each row above is then re-scored on the tune APPLY takes, since a balance pick
+moves the bar share and a CO-SOLVE pick the rear Hz. Fields HOLD keeps are scored as kept, and no
+option writes one.
 
 The pick starts on AS SENT. Where you can't run the code's option, AS SENT is greyed with the reason
 and the closest option you have is picked instead (the best fit, then the smallest miss, then your
@@ -4220,8 +4223,9 @@ for the rest. The code's own options are labelled `AS SENT` + the option:
 
 > AS SENT
 
-A code without the chassis bit (a garage COPY CODE of a build-only entry, or any code from before
-December 2026) loads as before, with this line under THIS CODE CARRIES and no rows:
+A code without the chassis bit (a garage COPY CODE of a build-only entry, or a SHARE code from
+before December 2026 whose CHASSIS was unticked) loads as before, with this line under THIS CODE
+CARRIES and no rows:
 
 > Old code — no chassis attached, so modes can't be matched to your car.
 

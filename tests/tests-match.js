@@ -50,7 +50,7 @@ const M = new Function('countSolve',
   slice('const sanitizeTune=', '\nconst useTwoTap') + '\n' +
   'return{DEF_CH,DEF_FE,DEF_DR,CARRY_BIT,encodeTune,decodeTune,sanitizeTune,mergeTune,carriedSel,crossArbUnits,' +
   'solveTune,resolveFeEffective,printedTuneKey,springUnit,switchSeed,HZ_MAX,gripNeutralOf,rollKOf,isPhysical,' +
-  'buildModeOffered,balTargetModeOf,limitsOf,hasRideHeights,bottomGOf,hzOfBottomG,carriesOf,partCarried,heldFields,' +
+  'buildModeOffered,balTargetModeOf,limitsOf,hasRideHeights,bottomGOf,hzOfBottomG,carriesOf,partCarried,heldFields,driveFrontOf,awdCenterOf,' +
   MATCH_NAMES.map(n => `${n}:typeof ${n}==='undefined'?undefined:${n}`).join(',') + '};'
 )(() => { solves++; });
 
@@ -354,8 +354,24 @@ const stage = code => { const d = M.decodeTune(code); return { tune: M.sanitizeT
 const codeOf = (s, carries = M.CARRY_BIT.ch | M.CARRY_BIT.fe | M.CARRY_BIT.dr) => M.encodeTune(s.ch, s.fe, s.dr, 'pro', carries);
 const ALL = { ch: false, ride: true, damp: true, arb: true, dr: true, align: true };
 const readerOf = s => ({ ch: s.ch, fe: s.fe, dr: s.dr });
-const run = (p, reader, { sel = ALL, picks = {}, tier = 'pro', held = [], hidden = [], cache } = {}) =>
-  M.matchCode({ sender: p.tune, carries: p.carries, reader, sel: { ...sel }, picks, tier, held, hidden, phReader: null, cache: cache ?? new Map() });
+const run = (p, reader, { sel = ALL, picks = {}, tier = 'pro', held = [], hidden = [], cache, ph = null } = {}) =>
+  M.matchCode({ sender: p.tune, carries: p.carries, reader, sel: { ...sel }, picks, tier, held, hidden, phReader: ph, cache: cache ?? new Map() });
+// What the tune APPLY commits does on the reader's car: mergeMatched, then the held fields kept
+// as commit keeps them, solved with the PHASE inputs App builds from the car it lands on.
+const appliedTargets = (cur, p, sel, picks, m, held = []) => {
+  const out = M.mergeMatched(cur, p.tune, sel, picks, m), hf = M.heldFields(held, 'pro');
+  const keep = (g, a) => { const o = { ...a }; for (const f of hf[g]) o[f] = cur[g][f]; return o; };
+  const ch = keep('ch', { ...M.DEF_CH, ...out.ch }), fe = keep('fe', out.fe), dr = keep('dr', { ...M.DEF_DR, ...out.dr });
+  const ph = { driveF: M.driveFrontOf({ layout: ch.layout, center: M.awdCenterOf(ch, dr, fe.gameMode) }) };
+  return M.targetsOf(ch, M.matchSolve(ch, fe, dr, ph).tune, fe);
+};
+// The picked option's shown value of target k, and what APPLY delivers, agree.
+const shownVsApplied = (m, id, k, got, tol, label) => {
+  const x = selOf(m, id), pick = m.picks[id];
+  const o = x.options.find(o => pick === 'asSent' ? o.asSent : !o.asSent && o.key === pick);
+  const shown = m.targets[k] + o.miss[k];
+  assert(Math.abs(shown - got[k]) <= tol, `${label}: ${id} pick ${pick} shows ${k} ${shown.toFixed(4)}, APPLY gives ${got[k].toFixed(4)}`);
+};
 const selOf = (m, id) => m.selectors.find(x => x.id === id);
 const optOf = (m, id, k) => selOf(m, id)?.options.find(o => !o.asSent && o.key === k);
 const allPicks = (m, k) => Object.fromEntries(m.selectors.map(x => [x.id, k]));
@@ -448,6 +464,62 @@ t('pick change rescores dependents only', () => {
   const m2 = run(p, cur, { cache, picks: { 'ride.hzMode': 'independent', 'dampers.balMode': 'standard' } });
   assert(['arb.mode', 'arb.balMode', 'dampers.reboundMode'].every(id => m2.computed.includes(id)), 'after a SPRINGS pick: ' + m2.computed);
   assert(m2.picks['dampers.balMode'] === 'standard', 'a lower pick was dropped');
+});
+t('held fields: what a held section keeps is what the rows below are scored on', () => {
+  // The code runs 3.2 Hz ×1.3 with SHARE 30%; the reader holds SPRINGS at 1.8 Hz ×1.0. ARB STIFFNESS
+  // must be scored on the reader's springs, which APPLY keeps, not the code's.
+  need('matchCode');
+  const p = stage(codeOf(solve({}, { rideStiffness: 3.2, rearHzMode: 'multiplier', rearHzMult: 1.3, arbMode: 'share', arbShareMan: 30 })));
+  const cur = readerOf(solve({}, { rideStiffness: 1.8, rearHzMode: 'multiplier', rearHzMult: 1.0 }));
+  for (const held of [['ride'], ['arb.share']]) {
+    const m = run(p, cur, { held });
+    for (const o of selOf(m, 'arb.mode').options) {
+      if (!o.available) continue;
+      const picks = { ...m.picks, 'arb.mode': o.asSent ? 'asSent' : o.key };
+      const m2 = run(p, cur, { held, picks });
+      shownVsApplied(m2, 'arb.mode', 'arbShare', appliedTargets(cur, p, ALL, m2.picks, m2, held), 0.5, `held ${held}`);
+    }
+  }
+});
+t('PHASE inputs: with CHASSIS ticked, PHASE is solved on the drive split the car lands with', () => {
+  // An AWD sender on MECH · PHASE, read by a RWD car (App's phaseIn: driveF 0) with CHASSIS ticked:
+  // AS SENT lands the sender's car as sent, so it fits.
+  need('matchCode');
+  const p = stage(codeOf(solve({ layout: 'AWD', weight: 3300, frontBias: 55 }, { arbBalMode: 'mech', arbBalTargetMode: 'phase', arbBalDelta: 0.02 })));
+  const cur = readerOf(solve({ layout: 'RWD' }, {})), sel = { ...ALL, ch: true };
+  const m = run(p, cur, { sel, ph: { driveF: 0 } });
+  const a = selOf(m, 'arb.balMode').options.find(o => o.asSent);
+  assert(a.fit === 'ok', `AS SENT ${a.key} ${a.fit} ${JSON.stringify(a.miss)}`);
+  shownVsApplied(m, 'arb.balMode', 'balOffset', appliedTargets(cur, p, sel, m.picks, m), 0.005, 'PHASE');
+});
+t('lower picks: a balance pick re-scores the picked rows above it', () => {
+  // Sender on Ride MECH + MECH · GRIP; the reader picks ARB BALANCE CO-SOLVE · GRIP (or WEIGHT).
+  // RIDE BALANCE and ARB STIFFNESS show what APPLY then gives, not what they gave before the pick.
+  need('matchCode');
+  const p = stage(codeOf(solve({ weight: 3000, frontBias: 52 }, { rearHzMode: 'mech', arbBalMode: 'mech', arbBalTargetMode: 'grip', arbBalDelta: 0.03 })));
+  const cur = readerOf(solve({ weight: 3600, frontBias: 56 }, {})), cache = new Map();
+  for (const pick of ['coSolve.grip', 'weight.same']) {
+    const m = run(p, cur, { picks: { 'arb.balMode': pick }, cache });
+    assert(m.picks['arb.balMode'] === pick, `pick ${pick} not kept: ${m.picks['arb.balMode']}`);
+    const got = appliedTargets(cur, p, ALL, m.picks, m);
+    shownVsApplied(m, 'ride.hzMode', 'hzRatio', got, 0.005, pick);
+    shownVsApplied(m, 'arb.mode', 'arbShare', got, 0.5, pick);
+  }
+});
+t('codes from before id 85 (v1–v4, no carries) carry their chassis and are matched; AS SENT is today\'s merge', () => {
+  // A whole-tune code writes no id 85 (mask 7 is the default), today's included, so a code without it
+  // cannot be told from one written before id 85. Both carry their chassis and are matched.
+  need('matchCode', 'mergeMatched');
+  const cur = readerOf(solve({ weight: 3000 }, {}));
+  for (const v of [1, 2, 3, 4]) {
+    const code = Buffer.from(Buffer.from(M.encodeTune({ ...M.DEF_CH, weight: 3800, frontBias: 57 }, { ...M.DEF_FE, dampingMode: 'landing' }, M.DEF_DR), 'base64')
+      .toString('latin1').replace(/^\d+\|/, `${v}|`), 'latin1').toString('base64');
+    let p, m;
+    try { p = stage(code); m = run(p, cur); } catch (e) { throw new Error(`v${v} threw: ${e.message}`); }
+    assert(m.status === 'matched', `v${v} status ${m.status}`);
+    const out = M.mergeMatched(cur, p.tune, ALL, allPicks(m, 'asSent'), m);
+    assert(JSON.stringify(out) === JSON.stringify(M.mergeTune(cur, p.tune, ALL)), `v${v} AS SENT differs from mergeTune`);
+  }
 });
 t('old codes: no chassis bit is an old code, and nothing throws', () => {
   need('matchCode');
