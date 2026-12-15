@@ -5368,7 +5368,8 @@ const matchPhOf=(ch,dr,game,phReader)=>{
 //   selectors [{id, part, held, closest, options:[{key, asSent, available, reason, hidden, patch,
 //     fit, miss, err, cause}]}] for the ticked SPRINGS / ARB / DAMPERS parts, AS SENT first;
 //   picks every selector's pick, the given one where it still stands, else its default;
-//   computed the selectors solved on this call (the rest came from cache).
+//   computed the selectors solved on this call (the rest came from cache);
+//   fe the tune the picks add up to, held fields kept (matched only).
 const matchCode=({sender,carries,reader,sel,picks={},tier,held=[],hidden=[],phReader=null,cache=new Map()})=>{
   const c=carriesOf(carries),out={status:'matched',targets:null,selectors:[],picks:{},computed:[]};
   if(tier==='beginner'){out.status='beginner';return out;}
@@ -5435,7 +5436,17 @@ const matchCode=({sender,carries,reader,sel,picks={},tier,held=[],hidden=[],phRe
     const S=MATCH_SELECTORS.find(y=>y.id===x.id),{tune,physics,...sc}=scoreOption(fin,{},T,o.keys??S.keys,o.why);
     x.options=x.options.map(y=>y===o?{...y,...sc}:y);
   }
+  // The tune the picks add up to, held fields kept: what the picked options print (matchOptionFe).
+  out.fe=fe;
   return out;
+};
+// The fe an option's printed values are read from: for the picked option, the tune APPLY takes
+// (a pick below may rewrite the row's own fields, as a balance pick refits the rebound anchor);
+// for the others, the code as it lands (sentFe) with the option's patch.
+const matchOptionFe=(match,x,o,sentFe)=>{
+  const pick=match.picks?.[x.id];
+  if(match.fe&&(pick==='asSent'?o.asSent:!o.asSent&&o.key===pick))return match.fe;
+  return o.asSent?sentFe:{...sentFe,...o.patch};
 };
 // How the picker names an option: the selector's own label (HIDE_OPTS), and for ARB Balance the
 // control under it too ('NEUTRAL · EQUAL ROLL', 'MECH · GRIP').
@@ -20462,7 +20473,7 @@ function App(){
                           <span style={{width:isMobile?64:96,flexShrink:0,color:'#94a3b8',paddingTop:2}}>{title}</span>
                           <div style={{flex:1,minWidth:0}}>
                             {shown.map(o=>{
-                              const f=o.asSent?sentFe:{...sentFe,...o.patch};
+                              const f=matchOptionFe(match,x,o,sentFe);
                               const[mk,col]=FIT_MARK[o.fit]??FIT_MARK.miss;
                               // What a ~ or ✗ reached on its worst target, and why it stopped there.
                               const w=o.worst,reach=o.fit==='ok'||!w?'':`${matchKeyText(w,T[w]+o.miss[w])}${o.cause?` (${o.cause})`:''}`;

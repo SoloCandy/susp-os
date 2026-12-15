@@ -32,7 +32,7 @@ const has = name => new RegExp(`\\b(const|let|function)\\s+${name}\\b`).test(src
 const MATCH_NAMES = ['MATCH_KEYS', 'MATCH_NEAR', 'targetsOf', 'matchTolerances', 'fitOf', 'matchSolve',
   'senderPhOf', 'scoreOption', 'seedSpecOf', 'balKeyOf', 'matchArbBal', 'matchArbStiff', 'matchRideStiff', 'matchRideBal',
   'matchRebound', 'matchDampBal', 'matchBumpMode', 'matchBumpBal', 'MATCH_SELECTORS', 'MATCH_COPY', 'matchCode',
-  'defaultPicks', 'mergeMatched', 'MATCH_SOLVE_BUDGET'];
+  'defaultPicks', 'mergeMatched', 'MATCH_SOLVE_BUDGET', 'matchOptionFe', 'matchValueText'];
 
 let solves = 0;
 const M = new Function('countSolve',
@@ -42,6 +42,8 @@ const M = new Function('countSolve',
   // solveTune is made reassignable so every full solve can be counted (the matching budget).
   slice('const KG_TO_LB=', 'const arbRowMeta=').replace('const solveTune=(', 'let solveTune=(') + '\n' +
   'const _solveTune=solveTune;solveTune=(...a)=>{countSolve();return _solveTune(...a);};\n' +
+  // fmtSigned (a one-liner far below) prints the picker's signed values (matchValueText).
+  slice('const fmtSigned=', '\n') + '\n' +
   (src.includes('// ── Share mode matching ──') ? slice('// ── Share mode matching ──', 'const mergeDefaults=') + '\n' : '') +
   slice('const DNA_ARCHETYPES=', 'const Hint=') + '\n' +
   // HIDE_OPTS, heldFields and buildModeOffered: which options a selector offers, as the UI draws it.
@@ -504,6 +506,22 @@ t('lower picks: a balance pick re-scores the picked rows above it', () => {
     const got = appliedTargets(cur, p, ALL, m.picks, m);
     shownVsApplied(m, 'ride.hzMode', 'hzRatio', got, 0.005, pick);
     shownVsApplied(m, 'arb.mode', 'arbShare', got, 0.5, pick);
+  }
+});
+t('lower picks: a picked row above prints the values APPLY writes', () => {
+  // The owner's code. On the default car, DAMPERS BALANCE STANDARD refits the rebound anchor
+  // (SETTLE 0.30 s → 0.32 s); with CHASSIS ticked, RIDE BALANCE MECH rewrites the stiffness
+  // (BOTTOM G's 3.63 g → 2.63 g). The picked AS SENT above prints what APPLY writes.
+  need('matchCode', 'mergeMatched', 'matchOptionFe', 'matchValueText');
+  const p = stage(OWNER), cur = readerOf(solve({}, {}));
+  for (const [ch, pickId, pick, rowId] of [[false, 'dampers.balMode', 'standard', 'dampers.reboundMode'], [true, 'ride.hzMode', 'mech', 'ride.stiffMode']]) {
+    const sel = { ...ALL, ch }, m = run(p, cur, { sel, picks: { [pickId]: pick } });
+    assert(m.picks[pickId] === pick, `${pick} not kept`);
+    const out = M.mergeMatched(cur, p.tune, sel, m.picks, m), x = selOf(m, rowId);
+    const o = x.options.find(o => m.picks[x.id] === 'asSent' ? o.asSent : !o.asSent && o.key === m.picks[x.id]);
+    const sentFe = M.mergeTune(cur, p.tune, sel).fe, gm = out.fe.gameMode;
+    const shown = M.matchValueText(x.id, o.key, M.matchOptionFe(m, x, o, sentFe), gm), applied = M.matchValueText(x.id, o.key, out.fe, gm);
+    assert(shown === applied, `${pick}: ${rowId} ${o.key} prints ${shown}, APPLY writes ${applied}`);
   }
 });
 t('codes from before id 85 (v1–v4, no carries) carry their chassis and are matched; AS SENT is today\'s merge', () => {

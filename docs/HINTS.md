@@ -4186,8 +4186,8 @@ game and chassis offer, each with what it sets in your units and its fit:
 A ~ shows its reason the same way. ARB BALANCE lists every split under each mode
 (`WEIGHT · SAME`, `NEUTRAL · EQUAL ROLL`, `MECH · GRIP`, …); STIFFNESS's MAN bars are in your units.
 Each row is solved with the picks above it in force, so a pick re-solves only the rows below it;
-the picked option of each row above is then re-scored on the tune APPLY takes, since a balance pick
-moves the bar share and a CO-SOLVE pick the rear Hz. Fields HOLD keeps are scored as kept, and no
+the picked option of each row above is then re-scored and printed from the tune APPLY takes, since a
+balance pick moves the bar share, a CO-SOLVE pick the rear Hz, a damping split the rebound anchor. Fields HOLD keeps are scored as kept, and no
 option writes one.
 
 The pick starts on AS SENT. Where you can't run the code's option, AS SENT is greyed with the reason
