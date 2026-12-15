@@ -4063,7 +4063,7 @@ past the game's span, `alignSpan`: Forza's menu, never in BeamNG; `{list}` is e.
 
 > Past the game's range: {list}. Switching to AUTO and share codes land there.
 
-**SHARE → INCLUDE:** DRIVETRAIN's sub-line is `Build type · diff · brakes · alignment`. With
+**SHARE → INCLUDE:** two ticks, FEEL and DRIVETRAIN; the chassis always goes, so there is no CHASSIS tick. DRIVETRAIN's sub-line is `Build type · diff · brakes · alignment`. With
 DRIVETRAIN ticked and the same condition, an amber line under the boxes:
 
 > The alignment travels as AUTO + offsets, held to the game's range: {list}.
@@ -4157,7 +4157,7 @@ The mode picker is four tabs (COPY CODE, LOAD CODE, BACKUP, RESTORE); the primar
 CODE and LOAD CODE gets the full width, with the others in a row below. The description under the
 tabs — SHARE, LOAD, BACKUP, RESTORE:
 
-> A code for the current tune. COPY LINK puts the same code in a URL that opens SUSP.OS ready to load. Garage entries are not included.
+> A code for the current tune, always with its chassis. COPY LINK puts the same code in a URL that opens SUSP.OS ready to load. Garage entries are not included.
 
 > Paste a code or link, then READ CODE. Nothing changes until APPLY SELECTED, and only ticked parts are taken. TO GARAGE saves the result as a new entry instead.
 

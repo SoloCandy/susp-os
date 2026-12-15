@@ -11,6 +11,16 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — SHARE always writes the chassis (December 2026)
+
+COPY CODE had three INCLUDE ticks: CHASSIS, FEEL and DRIVETRAIN. The CHASSIS tick is gone and every
+SHARE code carries the sender's chassis (id 85's `ch` bit always set). The chassis is the reference
+LOAD CODE needs to read what the sender's tune *did* — its Hz, bar share, balance offset and damping
+ratios — so it can match modes to the reader's car. With the chassis always in, a SHARE code can no
+longer be empty, and the "Tick at least one part." line went with it. The garage's COPY CODE is
+unchanged: a build-only entry still has no chassis to send, and its code loads as an old one. Nothing
+in the codec changed; id 85 already described a code without the chassis.
+
 ## Changed — ARB Bias is a Mech Balance step, the same in every mode, and CANCEL no longer jumps off 0 (December 2026)
 
 ARB Bias moved the bar split 0.4 points a step. What that did to the balance depended on the mode and

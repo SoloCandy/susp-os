@@ -305,7 +305,10 @@ kept even while 86 is `same`, so switching back to a mode restores the bias the 
 had set. Both live in the `damp` part.
 
 Id 85 is the second `meta` field: which groups the sender ticked under INCLUDE on COPY
-CODE, as a `CARRY_BIT` mask (`ch` 1, `fe` 2, `dr` 4). `encodeTune` always writes all
+CODE, as a `CARRY_BIT` mask (`ch` 1, `fe` 2, `dr` 4). SHARE's COPY CODE always sets the `ch`
+bit: the chassis is the reference LOAD CODE solves the sender's tune on, to match modes to the
+reader's car, so INCLUDE offers only FEEL and DRIVETRAIN. A code without the `ch` bit (written
+before that, or by a garage entry with no chassis) loads as an old code, with no matching. `encodeTune` always writes all
 three groups, filling an unticked one with its defaults, so before id 85 a reader could
 not tell "the sender left FEEL out" from "the sender's FEEL is the default one" — and
 LOAD CODE opens with every part ticked, so APPLY reset the reader's own values to
@@ -321,8 +324,8 @@ before it did. `carriesOf` reads anything that is not an integer 0–7 as 7. On 
 CODE, `carriedSel(importSel, carries)` is the selection APPLY, TO GARAGE and the ARB
 units warning use: a part the code does not carry is shown disabled ("Not in this
 code") and counts as unticked. `importSel` itself is never moved, so the next code that
-does carry the part gets the reader's tick back. COPY CODE and COPY LINK are disabled
-when nothing is ticked.
+does carry the part gets the reader's tick back. A SHARE code is never empty, since the
+chassis always goes.
 
 `decodeTune` returns `meta` as a fourth key beside `ch`/`fe`/`dr`. `sanitizeTune`
 takes only the three tune groups, so the extra key is inert for callers that do not
