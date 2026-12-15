@@ -338,5 +338,10 @@ the link, and cannot restage an old code over edits made since. The part ticks
 across a load, but a fresh page starts with every part ticked. See
 [CODEC.md](CODEC.md#parts--how-a-decoded-code-is-applied).
 
+LOAD CODE's matching stores nothing either. The picks (`matchPicks`) and the phone's
+SHOW ALL rows (`matchShowAll`) are component state that resets whenever a code is
+staged, and `matchCode`'s cache lives in a ref for as long as the staged code and the
+tune stand still. No key, garage entry or code field records a match.
+
 Nothing changes on disk until APPLY SELECTED (which writes the live tune through
 the usual persisted keys) or TO GARAGE (which writes one new garage entry).

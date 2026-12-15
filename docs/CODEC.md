@@ -305,7 +305,10 @@ kept even while 86 is `same`, so switching back to a mode restores the bias the 
 had set. Both live in the `damp` part.
 
 Id 85 is the second `meta` field: which groups the sender ticked under INCLUDE on COPY
-CODE, as a `CARRY_BIT` mask (`ch` 1, `fe` 2, `dr` 4). `encodeTune` always writes all
+CODE, as a `CARRY_BIT` mask (`ch` 1, `fe` 2, `dr` 4). SHARE's COPY CODE always sets the `ch`
+bit: the chassis is the reference LOAD CODE solves the sender's tune on, to match modes to the
+reader's car, so INCLUDE offers only FEEL and DRIVETRAIN. A code without the `ch` bit (written
+before that, or by a garage entry with no chassis) loads as an old code, with no matching. `encodeTune` always writes all
 three groups, filling an unticked one with its defaults, so before id 85 a reader could
 not tell "the sender left FEEL out" from "the sender's FEEL is the default one" — and
 LOAD CODE opens with every part ticked, so APPLY reset the reader's own values to
@@ -321,8 +324,8 @@ before it did. `carriesOf` reads anything that is not an integer 0–7 as 7. On 
 CODE, `carriedSel(importSel, carries)` is the selection APPLY, TO GARAGE and the ARB
 units warning use: a part the code does not carry is shown disabled ("Not in this
 code") and counts as unticked. `importSel` itself is never moved, so the next code that
-does carry the part gets the reader's tick back. COPY CODE and COPY LINK are disabled
-when nothing is ticked.
+does carry the part gets the reader's tick back. A SHARE code is never empty, since the
+chassis always goes.
 
 `decodeTune` returns `meta` as a fourth key beside `ch`/`fe`/`dr`. `sanitizeTune`
 takes only the three tune groups, so the extra key is inert for callers that do not
@@ -482,6 +485,34 @@ effects) and could demand a tier the reader cannot reach — see id 77 above. It
 in the picker as a line of text, which is the same "shown, never applied" contract the
 field has always had.
 
+### Matching — what LOAD CODE does with SPRINGS, ARB and DAMPERS
+
+The parts still decide *which fields* are taken. For a code with id 85's `ch` and `fe` bits, LOAD
+CODE also decides *which mode* each taken part lands in (`matchCode` / `mergeMatched`, under
+`── Share mode matching ──`): it solves the code on the sender's chassis, reads what the tune did
+(front Hz, Hz ratio, bar share, balance offset, ζ and splits), and lists every mode the reader can
+run, set to hit those on the reader's car. Each pick other than AS SENT is a patch applied after
+`mergeTune`, in dependency order; with every pick AS SENT the result is `mergeTune`'s, except for
+the game rule:
+
+- **The reader keeps their game** unless CHASSIS and SPRINGS are both ticked (then the sender's car
+  arrives as sent, game included). The code's MAN bars (ids 46/47) are converted from the sender's
+  game into the reader's with `crossArbUnits`, on the chassis the bars land on (the code's when
+  CHASSIS is ticked, the reader's otherwise). This applies to every code, old ones included.
+- **A code without the `ch` bit is an old code:** no matching, the plain picker (a garage COPY CODE
+  of a build-only entry, or a SHARE code from before SHARE always wrote the chassis whose CHASSIS
+  was unticked). Without `fe`, or at Beginner, there is nothing to match either.
+- **A code with no id 85 at all is matched.** Mask 7 is written as no id 85, so today's code with
+  FEEL and DRIVETRAIN ticked has none, and neither has a v1–v4 code from before id 85. The two
+  cannot be told apart, and both carry their chassis. A code from before id 85 whose sender
+  unticked CHASSIS carries the default chassis and is matched on it; its AS SENT, the default
+  pick, is still exactly the code.
+
+Nothing about the match is in the code or stored: it is worked out on read, from fields every code
+already has. `mergeTune` itself is unchanged, because the BeamNG helper's `solveCode` relies on
+SPRINGS bringing `gameMode` with it. The picker's words are in
+[HINTS.md](HINTS.md#load-code-matching).
+
 ## Integrity — the `~` checksum
 
 A code has no length marker, `atob` accepts unpadded input, and unknown or broken pairs
@@ -600,11 +631,12 @@ value above its real 40-click limit. See [HISTORY.md](HISTORY.md).
 
 **A consequence worth knowing when editing `SHARE_PARTS`:** `gameMode` rides with
 `ride` and ids 46/47 ride with `arb`, so the ARB part is not self-describing —
-taking it alone from a code written in a different kind of mode imports numbers in
-the wrong units. The split is unchanged; the LOAD CODE picker warns on the exact
-combination that bites (`arbUnitClash`), which is an incoming `arbMode` of `man`
-plus a physicality mismatch plus `arb` ticked without `ride`. If you move either
-field between parts, that guard is what to revisit. See
+taking it alone from a code written in a different kind of mode would import numbers
+in the wrong units. The split is unchanged; LOAD CODE lands the code in the reader's
+game first and converts the code's MAN bars with `crossArbUnits` (`matchIncoming`,
+see [Matching](#matching--what-load-code-does-with-springs-arb-and-dampers)), so the
+combination that bit (the `arbUnitClash` warning) no longer arises in the picker. If
+you move either field between parts, that conversion is what to revisit. See
 [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 **Enum indices are as permanent as ids.** Renumbering `GAME_MODE_DEC` would

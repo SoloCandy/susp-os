@@ -299,6 +299,15 @@ the **mode-suggestion finders** right after it (`arbSuggestion`, `dampSuggestion
 the output the user's bias gives, by `bisectFor` on the solver or closed-form, and `suggestSeed`
 holds USE's patch to the printed tune as `switchSeed` does; App's suggestion effect runs them 300 ms
 after the last change and `suggestLine` draws `ModeSuggest`; HINTS.md "Mode suggestions"),
+the **share mode matching** after those (under `── Share mode matching ──`, `── Share mode
+matching: the selectors ──` and `── Share mode matching: the picker ──`, just before
+`mergeDefaults` and outside the BeamNG helper's sliced regions: `targetsOf` reads what a tune
+did, `scoreOption` marks a candidate ✓ / ~ / ✗ against it with `MATCH_CAUSE`'s reason, one
+`match*` solver per selector writes each option's patch, `MATCH_SELECTORS` orders them,
+`matchCode` runs them for LOAD CODE, `mergeMatched` is the merge APPLY and TO GARAGE take, and
+`matchIncoming` keeps the reader's game; `MATCH_COPY` is the picker's words, quoted in HINTS.md
+"LOAD CODE matching"; `switchSeed`'s closed forms come from `seedSpecOf`, shared with the
+matchers),
 `settleRefHz` (the Hz SETTLE TIME times rebound on, shared by the back-solve and its seed) and
 `bottomGStep` (BOTTOM G's one decision per fire — resolve, mirror or stay dormant
 — which App's effect only feeds and applies; pure so `tests-ride.js` can drive
@@ -1383,6 +1392,14 @@ OPPOSITE 0 on a 60%-front car, SAME −25 → OPPOSITE +5 at 44%), USE's patch k
 Beginner's labels, and the line's placement under every bias slider. It cannot say whether a
 suggested mode is the better choice on a real car.
 
+**`tests-match.js` reads `index.html` the same way** and drives LOAD CODE's matching on the
+real solver: `switchSeed` unchanged by the `seedSpecOf` split (frozen results), `targetsOf` and
+`scoreOption`, each selector's options self-matching on the sender's own car and hitting or
+naming their miss on other cars, and `matchCode` / `mergeMatched` (AS SENT equal to today's
+merge, the reader keeping their game, MAN bars crossing games, HOLD, tier, layout and ride
+heights, a pick re-solving only the rows below it, and `MATCH_SOLVE_BUDGET`). It cannot show the
+picker; `smoke.mjs` opens it from a link in three tiers and on a phone.
+
 **`tests-beginner.js` reads `index.html` the same way** and covers the Beginner panel's mappings:
 Balance's spring ratio (`begBalMult`) the same at a position by any path and restored at centre;
 Damping's reach holding every Rebound ζ band and preset, with each ★ landing on its own ζ; Throttle
@@ -1445,3 +1462,6 @@ non-trivial edit:
    `begDampV`/`begDampZ`), `BEG_LOCK`, `switchTier`, or the EXIT slider.
 18. `node tests/tests-suggest.js` after touching the mode-suggestion finders, `SUGGEST_LIM`, a bias
    slider or its balance mode's solve, `printedTuneKey`, or `ModeSuggest`.
+19. `node tests/tests-match.js` after touching anything under `── Share mode matching`,
+   `switchSeed` / `seedSpecOf`, a mode's solve, `buildModeOffered`, `HIDE_OPTS`, `heldFields`,
+   `mergeTune` or `crossArbUnits`. Then open a code in LOAD CODE at INT and PRO, and on a phone.

@@ -1239,5 +1239,19 @@ section('AWD split: a stored tune from before diffCenterOfs');
   });
 }
 
+section('SHARE always writes the chassis');
+{
+  const modal = slice('{/* DATA MODAL', '{/* LOAD CODE */}');
+  t('the INCLUDE list has no CHASSIS row', () =>
+    assert(!/\{key:'ch',label:'CHASSIS'/.test(modal), 'a CHASSIS tick is still offered'));
+  t('the code always carries the chassis bit', () =>
+    assert(/const shareCarries=CARRY_BIT\.ch\|/.test(modal), 'shareCarries does not start from CARRY_BIT.ch'));
+  t('a chassis + FEEL code offers the chassis and not the drivetrain', () => {
+    const c = M.decodeTune(M.encodeTune(M.DEF_CH, M.DEF_FE, M.DEF_DR, 'pro', M.CARRY_BIT.ch | M.CARRY_BIT.fe)).meta.carries;
+    assert(M.partCarried(c, 'ch') === true, 'chassis not carried');
+    assert(M.partCarried(c, 'dr') === false, 'drivetrain carried');
+  });
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

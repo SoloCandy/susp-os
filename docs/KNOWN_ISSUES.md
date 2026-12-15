@@ -205,121 +205,32 @@ History holds the tune (`ch`, `fe`, `dr`, `al`) and the DNA link, nothing else:
 
 ---
 
-## Limitation — the ARB share part is not self-describing, and is guarded rather than fixed
+## Limitation — the ARB share part is not self-describing; LOAD CODE converts, `mergeTune` alone does not
 
 `SHARE_PARTS` puts `gameMode` in the **`ride`** part (labelled SPRINGS) and
 `arbManF`/`arbManR` in the **`arb`** part. Those two ids are the only ones in the
 codec whose *units* depend on `gameMode` — clicks in a click mode, roll stiffness
-in a physical one (see [CODEC.md](CODEC.md) ids 46/47). So a part that claims to be
-independently applicable carries values that cannot be interpreted without a
-different part.
+in a physical one (see [CODEC.md](CODEC.md) ids 46/47). So the ARB part carries
+values that cannot be read without another part.
 
-Ticking **only ARB** from a BeamNG code while in a Forza mode (or the reverse)
-imports numbers in the wrong units. Measured, default chassis, their tune BeamNG
-MAN at 25947/24952, mine HORIZON, only `arb` ticked:
+The LOAD CODE picker no longer meets this: `mergeMatched` lands the code in the
+reader's game first and converts the code's MAN bars with `crossArbUnits` on the
+chassis they land on (`matchIncoming`), unless CHASSIS and SPRINGS are both ticked.
+APPLY SELECTED and TO GARAGE both take that merge. Until December 2026 the picker
+only warned (`arbUnitClash`); see [HISTORY.md](HISTORY.md).
 
-```
-my gameMode after merge : horizon      (unchanged — gameMode rides with `ride`)
-my arbMode  after merge : man
-my arbManF  after merge : 25947        (ceiling is 65)
-resulting ARB clicks    : 65 65        (computeTune clamps the output)
-```
-
-**Severity is display, not output.** `computeTune` clamps to `lim.arb` on the way
-out, so the tune the user takes into the game is a legal 65 clicks — maximum bar,
-not a wild number. What is wrong is the MAN entry field, which shows 25947 under a
-`/ 65` maximum, and the fact that the user asked for the sender's bars and silently
-got "maximum" instead.
-
-**The harm is confined to an incoming `arbMode` of MAN**, which is narrower than it
-first looks. `computeTune` reads `arbManF`/`arbManR` only in its MAN branch, so under
-any other stiffness mode the wrong-unit pair rides along inert and the solver
-recomputes bars from the intent fields. Measured, same BeamNG code, only `arb`
-ticked, varying the sender's `arbMode`:
-
-| incoming `arbMode` | `arbManF` after merge | ARB output |
-|---|---|---|
-| `man` | 25947 | **65 / 65** (pinned at the ceiling) |
-| `auto` | 25947 | 9.9 / 9.5 |
-| `share` | 25947 | 8.8 / 8.5 |
-| `roll` | 25947 | 15.4 / 14.7 |
-
-Nor is the inert value a landmine: the MAN button reseeds `arbManF`/`arbManR` from
-the solved, already-clamped output, so switching to MAN afterwards overwrites it.
-
-So the whole condition is `arb` ticked **and** `ride` not ticked **and** the
-incoming `arbMode` is `man` **and** the two modes differ in physicality. That is
-narrow enough that a check on it would essentially never fire spuriously, which is
-what makes the warn and refuse options below cheap.
-
-**This became visible by fixing a worse bug.** Until `sanitizeTune` learned about
-`gameMode` (see [HISTORY.md](HISTORY.md)), the value was crushed to 65 before the
-merge ever ran, so the cross-part case landed on a legal number by accident. The
-old behaviour was not better — it destroyed the value on *every* path, including
-the all-parts one — but it did mask this.
-
-Nothing warns. The LOAD CODE staging panel summarises the `arb` part as
-`arbMode · bias · spring share` and has no cross-part check; `partDiffers` compares
-keys within one part and cannot see that a *different* part changes what this one
-means.
-
-### What ships: a warning, not a fix
-
-The staging panel detects the exact combination and says what it would cost
-(`arbUnitClash` in the LOAD CODE picker) — see [HISTORY.md](HISTORY.md). That
-leaves the split itself in place, which is why this entry stays: the structural
-problem is still true, it is merely no longer silent.
-
-Warning was chosen over the three structural options below because the output is
-clamped to something legal either way, and because this picker's ticks are
-deliberately independent — a cross-part refusal would be the first control here
-that overrides the reader. The same reasoning the app already applies to MEASURE's
-A/B spread and RESTORE's replace counts: state the consequence, let the user
-decide.
-
-### The options that were rejected
-
-Each is a decision about what a share part promises, not a bug fix:
-
-- **Move `arbManF`/`arbManR` into `ride`.** Makes the unit and its meaning
-  inseparable, which is correct in principle. But it puts ARB values in the part
-  labelled SPRINGS, so a reader ticking SPRINGS to take someone's ride frequency
-  silently takes their bars too — trading a rare cross-unit case for a common
-  surprising one. It also breaks the property that each part maps onto a sidebar
-  section, which is what makes the tick list legible.
-- **Convert in `mergeTune`** when the incoming and current `gameMode` differ in
-  physicality, using the same per-axle `arbClickRsOf(ch, axle)` the game-mode selector uses
-  (`crossArbUnits`). Keeps the
-  parts where they are and is invisible when it is not needed. `mergeTune` can do
-  this: it holds both chassis objects and `SHARE_PARTS` orders `ch` before `arb`, so
-  `out.ch` is already final when the ARB keys are copied. The real objection is
-  *which* chassis that is. `arbScaleOf` is a per-car calibration (MEASURE ARB), so
-  the conversion is only right when the `ch` part is ticked too — otherwise it
-  converts the sender's bars using the reader's click scale and is quietly wrong by
-  whatever those two differ by. `mergeTune` does convert in the *reverse* case,
-  SPRINGS without ARB, because there the bars are the reader's own on the reader's
-  car and the conversion is exactly what the game-mode selector would do; that is
-  the one semantic step in an otherwise plain key copy, and it never touches a key
-  the reader ticked.
-- **Refuse the combination**: disable the ARB tick, with a reason, when the staged
-  code's `gameMode` differs in physicality from the current one and `ride` is not
-  also ticked. Smallest change, no silent conversion, and it makes the dependency
-  visible rather than handling it. But it is the first cross-part constraint in a
-  UI whose whole premise is that the ticks are independent.
-- **Warn and allow.** Same detection, no restriction. Cheapest, and consistent with
-  how the app treats the A/B spread in MEASURE — say what looks wrong, let the user
-  decide.
-
-The last two share the detection that shipped, so switching from warning to
-refusing is a change of what that detection does, not new work. None of the three
-is obviously right, and all of them touch the promise the LOAD CODE panel makes,
-which is why the non-structural option went first.
-
-`tests-share.js` pins what `mergeTune` does across modes (**MAN ARB units across a
-game-mode change**: ARB without SPRINGS arrives unconverted), but the guard that
-shipped lives in the picker's JSX rather than in `mergeTune`, so it is out of reach
-of a module-level suite. It is verified in the browser across all four terms of the
-condition — see [HISTORY.md](HISTORY.md).
+**`mergeTune` on its own still copies the ARB part's keys as they are.** Taking
+`arb` without `ride` through it, across a click/physical boundary, lands the
+sender's bars in the wrong units (a BeamNG MAN 25947 read as Horizon clicks prints
+65 / 65, the ceiling). It is left that way on purpose: the conversion needs to
+know which chassis the bars land on and which game the reader stays in, which is
+the picker's decision, and the BeamNG helper's `solveCode` calls `mergeTune` with
+SPRINGS ticked and relies on `gameMode` coming with it. A new caller of
+`mergeTune` that can take ARB without SPRINGS should go through `matchIncoming`
+first. `mergeTune` does convert in the reverse case, SPRINGS without ARB, because
+there the bars are the reader's own on the reader's car, exactly what the game-mode
+selector does. `tests-share.js` pins both directions; `tests-match.js` pins the
+picker's conversion (**man bars cross games**).
 
 ---
 

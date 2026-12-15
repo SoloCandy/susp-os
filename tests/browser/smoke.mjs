@@ -81,13 +81,21 @@ const cases = [
   { tier: 'intermediate', game: 'beamng', viewport: DESKTOP, ch: { layout: 'AWD' },
     dr: { buildType: 'track', diffType: 'race' }, diffOut: 'beamng',
     name: 'intermediate · beamng · AWD centre card: Base Torque Split only' },
+  // LOAD CODE matching: the owner's PRO Horizon code opened as a link stages in LOAD CODE. PRO and
+  // INT list each ticked part's selectors with AS SENT and the other options, and APPLY works;
+  // Beginner keeps the plain picker. The phone shows the short list with SHOW ALL.
+  ...[['pro', 'horizon', DESKTOP], ['intermediate', 'beamng', DESKTOP], ['pro', 'horizon', PHONE], ['beginner', 'horizon', DESKTOP]]
+    .map(([tier, game, viewport]) => ({ tier, game, viewport, seen: true, loadCode: true,
+      name: `${tier} · ${game} · ${viewport === PHONE ? 'phone' : 'desktop'} · LOAD CODE matches modes` })),
 ];
+// The owner's code (PRO, Horizon), as in tests-match.js.
+const OWNER = 'NHx+MXRjZXNkZXwxOjMyNzR8Mjo0M3wzOjIuNjV8NDowLjQ2MzgwNXw3OjIuMjI2fDg6MTB8OTo2MHwxMToyfDE0OjF8Mjg6NzR8MzA6MHwzMzotNXwzNDoyMzV8MzU6MzM1fDM2OjQ1fDM4OjMwfDQxOjR8NDQ6MXw1MDowLjN8NTE6MXw4OToxfDEyNDoxMDB8NjA6MXw2MTowLjU2fDYyOjF8NjM6MXwxMjM6My42MzMwMjYzMDg1MjAxMDk1fDY1OjAuMTMyMDc5OTk5OTk5OTk5OTh8NjY6MC4xMzIwNzk5OTk5OTk5OTk5OHw2NzoxfDcyOjIuMDd8NzM6MXw3NDo2MDd8NzU6MC41Nnw3NjoyLjA3fDc4OjAuNTg4NzU3Nzc5NjM0NjcwN3w3NzoyfDg2OjV8ODc6LTV8MTI4OjA=';
 
 class NeverRendered extends Error {
   constructor(shown) { super(`page never rendered #zone-output${shown ? `. Page shows: ${shown}` : ''}`); }
 }
 
-async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null, diffOut = null, seen = false }) {
+async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null, diffOut = null, seen = false, loadCode = false }) {
   const page = await browser.newPage({ viewport });
   const errors = [];
   page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
@@ -108,13 +116,46 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
 
   const problems = [];
   try {
-    await page.goto(PAGE);
+    await page.goto(loadCode ? `${PAGE}#t=${encodeURIComponent(OWNER)}` : PAGE);
     await page.waitForSelector('#zone-output', { state: 'attached', timeout: 15000 })
       .catch(async () => {
         // The page's own load-failure screen names the cause (e.g. a Babel syntax error).
         const shown = await page.innerText('body').catch(() => '');
         throw new NeverRendered(shown.replace(/\s+/g, ' ').trim().slice(0, 300));
       });
+
+    // The link opened SHARE on LOAD CODE with the code staged. Checked first, before the sidebar
+    // sections are opened behind the dialog.
+    if (loadCode) {
+      await page.waitForTimeout(400);
+      const count = q => page.evaluate(q => document.querySelectorAll(q).length, q);
+      if (tier === 'beginner') {
+        if (await count('[data-match-sel]')) problems.push('Beginner shows matched selectors');
+      } else {
+        const bal = '[data-match-sel="arb.balMode"]';
+        if (!(await count(bal))) problems.push('no ARB Balance selector in LOAD CODE');
+        else {
+          if (!(await count(`${bal} [data-match-opt][data-as-sent]`))) problems.push('ARB Balance has no AS SENT row');
+          if (viewport === PHONE) {
+            const before = await count(`${bal} [data-match-opt]`);
+            if (!(await count(`${bal} [data-match-showall]`))) problems.push('no SHOW ALL on the phone');
+            else {
+              await page.evaluate(q => document.querySelector(`${q} [data-match-showall]`).click(), bal);
+              await page.waitForTimeout(100);
+              if (!((await count(`${bal} [data-match-opt]`)) > before)) problems.push('SHOW ALL showed nothing more');
+            }
+          }
+          if ((await count(`${bal} [data-match-opt]`)) < 4) problems.push('ARB Balance lists fewer than four options');
+          // Pick another option, then apply: one undo step and no error.
+          await page.evaluate(q => document.querySelector(`${q} [data-match-opt]:not([data-as-sent]):not([data-unavailable]) input`)?.click(), bal);
+          await page.waitForTimeout(150);
+        }
+      }
+      const apply = await page.$('button >> text=/^APPLY SELECTED$/');
+      if (!apply) problems.push('no APPLY SELECTED');
+      else { await apply.evaluate(e => e.click()); await page.waitForTimeout(300); }
+      if (await page.$('button >> text=/^APPLY SELECTED$/')) problems.push('LOAD CODE still open after APPLY');
+    }
 
     if (viewport === DESKTOP) {
       const present = await page.$$eval('[id^=zone-]', els => els.map(e => e.id));

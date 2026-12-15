@@ -4644,6 +4644,65 @@ const printSeeded=(ctx,patch)=>{
 // solved against (tune.arbBudget), so the new mode re-solves the same pair before click rounding.
 // Seeded from the bars that came out instead, a pair sitting on a 0.05-click tie re-rounded the
 // other way (rear 9.9 → 9.8) even with the value unrounded. MAN has no budget: its bars are it.
+//
+// seedSpecOf holds the closed forms: the exact value v of mode `to`'s control, the fewest decimals
+// minDp the box may show, mk(v) → the fe patch, and dir (hzStopDir) — from `src`, not the live
+// solve. switchSeed feeds it the live solve; LOAD CODE's matching (matchCode) feeds it a code's
+// targets, so the two can never disagree about what a mode needs to land on a value. src:
+//   {ch, fe, man, B, rsSp, tune, baseZeta, rideRef, frontHz, rearHz}
+// B is the bar budget, rsSp the springs' roll stiffness; man says the bars are MAN, whose pair
+// (tune.rsAbF/R) is the budget itself; tune supplies rsSpF/R and arbSplitRF for 1-WHEEL. v is null
+// when the mode has nothing to seed (BASIC on a car with no click scale); mk() is then the patch.
+const seedSpecOf=(to,src)=>{
+  const{ch,fe,man,B,rsSp,tune,baseZeta,rideRef,frontHz,rearHz}=src;
+  switch(to){
+    case'arb.auto':
+      // The offset at which AUTO's own budget is B (autoOffsetFor). Under MECH or CO-SOLVE a
+      // target can still grow it past B, as it grows any AUTO budget.
+      return{v:clampAutoOffset(autoOffsetFor(ch,rsSp,B)),minDp:0,mk:c=>({arbMode:'auto',arbAutoOffset:c})};
+    case'arb.roll':
+      return{v:Math.max(0.3,Math.min(5.0,rsSp+B>0?rollMomentOf(ch)/(rsSp+B)*180/Math.PI:5.0)),minDp:2,
+        mk:c=>({arbMode:'roll',arbTargetRollMan:c})};
+    case'arb.share':
+      return{v:Math.max(0,Math.min(80,rsSp+B>0?100*B/(rsSp+B):0)),minDp:0,mk:c=>({arbMode:'share',arbShareMan:c})};
+    case'arb.wheel':{
+      // The larger axle's r = rsAb/(2·rsSp): at that r the axle carrying more bar for its springs sits
+      // exactly on the one-wheel cap and the other under it, so the cap's budget is B again and the
+      // split re-solves the same pair. The smaller r would cap B short of it on every car whose axles
+      // differ. Read at the budget's own split before click rounding (arbSplitRF), as the other ARB
+      // seeds read B; MAN has no budget, so its bars are it.
+      const q=tune.arbSplitRF??0.5;
+      const rf=wheelCouplingOf(man?tune.rsAbF:B*(1-q),tune.rsSpF),rr=wheelCouplingOf(man?tune.rsAbR:B*q,tune.rsSpR);
+      return{v:Math.max(0,Math.min(50,100*Math.max(rf,rr))),minDp:0,mk:c=>({arbMode:'wheel',arbWheelMan:c})};
+    }
+    case'arb.basic':{
+      // BASIC's own budget, (kF+kR)·(1+(ceil-1)·pct/100) with k = arbClickRsOf, inverted. BASIC is
+      // hidden in the physical modes, so lim.arb is defined wherever this runs.
+      const C=arbClickRsOf(ch,'F')+arbClickRsOf(ch,'R'),ceil=limitsOf(fe.gameMode).arb??ARB_UTIL_REF;
+      if(C<=0||ceil<=1)return{v:null,mk:()=>({arbMode:'basic'})};
+      return{v:Math.max(0,Math.min(100,100*(B/C-1)/(ceil-1))),minDp:0,mk:c=>({arbMode:'basic',arbBasicMan:c})};
+    }
+    case'damp.settle':
+      // The ζ in force (the typed one under CHARACTER), timed on the Hz SETTLE TIME's own back-solve
+      // uses: pre-CO-SOLVE physics Hz on the ride-reference axle. Clamped to the slider's 0.10–1.50s;
+      // ζ above 100% reads as its underdamped twin, since settle time alone can't tell the two roots
+      // apart (rateToZeta), so those switches move by design.
+      return{v:Math.max(0.10,Math.min(SETTLE_TARGET_MAX,settleTimeFromZeta(baseZeta,settleRefHz(rideRef,frontHz,rearHz)))),minDp:2,
+        mk:c=>({dampCharMode:'settle',settleTarget:c})};
+    case'damp.zeta':
+      return{v:Math.max(DAMP_ZETA_FLOOR,Math.min(200,baseZeta)),minDp:0,mk:c=>({dampCharMode:'zeta',reboundZeta:c})};
+    case'hz.independent':
+      // INDEPENDENT sets the derived axle, so it is seeded with the Hz that axle is on.
+      return{v:clampHz(rideRef==='rear'?frontHz:rearHz),minDp:2,mk:c=>({rearHzMode:'independent',rearHzMan:c})};
+    case'hz.multiplier':
+      // Rear ÷ front, which is what the multiplier is on every ride ref. holdHzMult's fixed 0.0001
+      // grid wasn't always enough: under NEUTRAL the bars follow the spring split closely, and
+      // 0.0001 of ratio moved a bar 8.6 → 8.5. Rounded outward when the derived axle is on a stop.
+      return{v:Math.max(0.5,Math.min(3,frontHz>0?rearHz/frontHz:1.2)),minDp:2,
+        mk:c=>({rearHzMode:'multiplier',rearHzMult:c}),dir:hzStopDir(rideRef,frontHz,rearHz)};
+  }
+  return null;
+};
 const switchSeed=(to,ctx)=>{
   const{ch,fe,physics:ph,tune}=ctx;
   // The seed holds the tune on screen if any value can. Where none can (the switches
@@ -4656,54 +4715,11 @@ const switchSeed=(to,ctx)=>{
     const exact=print(v);
     return mk(holdSeed(v,c=>print(c)===exact,minDp,dir));
   };
-  const B=ph.arbMode==='man'?tune.rsAbF+tune.rsAbR:tune.arbBudget,rsSp=tune.rsSpF+tune.rsSpR;
-  switch(to){
-    case'arb.auto':
-      // The offset at which AUTO's own budget is B (autoOffsetFor). Under MECH or CO-SOLVE a
-      // target can still grow it past B, as it grows any AUTO budget.
-      return hold(clampAutoOffset(autoOffsetFor(ch,rsSp,B)),0,c=>({arbMode:'auto',arbAutoOffset:c}));
-    case'arb.roll':
-      return hold(Math.max(0.3,Math.min(5.0,rsSp+B>0?rollMomentOf(ch)/(rsSp+B)*180/Math.PI:5.0)),2,
-        c=>({arbMode:'roll',arbTargetRollMan:c}));
-    case'arb.share':
-      return hold(Math.max(0,Math.min(80,rsSp+B>0?100*B/(rsSp+B):0)),0,c=>({arbMode:'share',arbShareMan:c}));
-    case'arb.wheel':{
-      // The larger axle's r = rsAb/(2·rsSp): at that r the axle carrying more bar for its springs sits
-      // exactly on the one-wheel cap and the other under it, so the cap's budget is B again and the
-      // split re-solves the same pair. The smaller r would cap B short of it on every car whose axles
-      // differ. Read at the budget's own split before click rounding (arbSplitRF), as the other ARB
-      // seeds read B; MAN has no budget, so its bars are it.
-      const man=ph.arbMode==='man',q=tune.arbSplitRF??0.5;
-      const rf=wheelCouplingOf(man?tune.rsAbF:B*(1-q),tune.rsSpF),rr=wheelCouplingOf(man?tune.rsAbR:B*q,tune.rsSpR);
-      return hold(Math.max(0,Math.min(50,100*Math.max(rf,rr))),0,c=>({arbMode:'wheel',arbWheelMan:c}));
-    }
-    case'arb.basic':{
-      // BASIC's own budget, (kF+kR)·(1+(ceil-1)·pct/100) with k = arbClickRsOf, inverted. BASIC is
-      // hidden in the physical modes, so lim.arb is defined wherever this runs.
-      const C=arbClickRsOf(ch,'F')+arbClickRsOf(ch,'R'),ceil=limitsOf(fe.gameMode).arb??ARB_UTIL_REF;
-      if(C<=0||ceil<=1)return{arbMode:'basic'};
-      return hold(Math.max(0,Math.min(100,100*(B/C-1)/(ceil-1))),0,c=>({arbMode:'basic',arbBasicMan:c}));
-    }
-    case'damp.settle':
-      // The ζ in force (the typed one under CHARACTER), timed on the Hz SETTLE TIME's own back-solve
-      // uses: pre-CO-SOLVE physics Hz on the ride-reference axle. Clamped to the slider's 0.10–1.50s;
-      // ζ above 100% reads as its underdamped twin, since settle time alone can't tell the two roots
-      // apart (rateToZeta), so those switches move by design.
-      return hold(Math.max(0.10,Math.min(SETTLE_TARGET_MAX,settleTimeFromZeta(ph.baseZeta,settleRefHz(ph.rideRef,ph.frontHz,ph.rearHz)))),2,
-        c=>({dampCharMode:'settle',settleTarget:c}));
-    case'damp.zeta':
-      return hold(Math.max(DAMP_ZETA_FLOOR,Math.min(200,ph.baseZeta)),0,c=>({dampCharMode:'zeta',reboundZeta:c}));
-    case'hz.independent':
-      // INDEPENDENT sets the derived axle, so it is seeded with the Hz that axle is on.
-      return hold(clampHz(ph.rideRef==='rear'?ph.frontHz:ph.rearHz),2,c=>({rearHzMode:'independent',rearHzMan:c}));
-    case'hz.multiplier':
-      // Rear ÷ front, which is what the multiplier is on every ride ref. holdHzMult's fixed 0.0001
-      // grid wasn't always enough: under NEUTRAL the bars follow the spring split closely, and
-      // 0.0001 of ratio moved a bar 8.6 → 8.5. Rounded outward when the derived axle is on a stop.
-      return hold(Math.max(0.5,Math.min(3,ph.frontHz>0?ph.rearHz/ph.frontHz:1.2)),2,
-        c=>({rearHzMode:'multiplier',rearHzMult:c}),hzStopDir(ph.rideRef,ph.frontHz,ph.rearHz));
-  }
-  return{};
+  const man=ph.arbMode==='man';
+  const spec=seedSpecOf(to,{ch,fe,man,B:man?tune.rsAbF+tune.rsAbR:tune.arbBudget,rsSp:tune.rsSpF+tune.rsSpR,tune,
+    baseZeta:ph.baseZeta,rideRef:ph.rideRef,frontHz:ph.frontHz,rearHz:ph.rearHz});
+  if(!spec)return{};
+  return spec.v==null?spec.mk():hold(spec.v,spec.minDp,spec.mk,spec.dir??0);
 };
 // ── Mode suggestions ──
 // When a bias is doing by hand what another mode does by itself, a faint line under the bias
@@ -4899,6 +4915,592 @@ const checkArbRs=(ch,ax,menu)=>{
   const track=ax==='F'?ch.trackF:ch.trackR;
   return Math.max(0,jbActual(menu,jbAdj(ch,'Arb',ax)))*track*track*mrDiv(ch?.[`arbMotionRatio${ax}`])/2;
 };
+
+// ── Share mode matching ──
+// LOAD CODE takes a code's SPRINGS, ARB and DAMPERS in any mode that can carry them to the reader's
+// car (docs/CODEC.md "Parts", docs/HINTS.md "LOAD CODE matching"). The code's tune is solved on the
+// code's own chassis, in its own game, and read as targets — what the tune DID: front Hz, rear ÷
+// front Hz, the bars' share of roll stiffness, the balance offset from grip-neutral, rebound and bump
+// ζ and their rear ÷ front splits. Each option of each selector is then set so the reader's chassis,
+// in the reader's game, hits them, and is scored by solving it there. Pure, no React; outside the
+// helper's extract regions, which end at arbRowMeta. tests-match.js covers it.
+//
+// The targets. measureDNA's outcome reading, copied rather than called so the DNA core can go.
+const MATCH_KEYS=['fHz','hzRatio','arbShare','balOffset','rebZeta','rebRatio','bumpZeta','bumpRatio'];
+const targetsOf=(ch,tune,fe)=>({
+  fHz:tune.fHz,
+  hzRatio:tune.rHz/tune.fHz,
+  arbShare:tune.arbShare,
+  // Same scale as gripBalTarget: both carry the tyre-width and MEASURE NAT BAL corrections.
+  balOffset:tune.mechBalance-gripNeutralOf(ch,fe.gameMode??DEF_FE.gameMode,rollKOf(tune)),
+  rebZeta:tune.zetaF,
+  rebRatio:tune.zetaR/tune.zetaF,
+  bumpZeta:tune.bumpZetaF,
+  bumpRatio:tune.bumpZetaR/tune.bumpZetaF,
+});
+// How far a solved value may sit from its target and still count as hit (✓): half of one
+// quantisation step of whatever produced it, as dnaTolerances reasons (copied for the same reason).
+const matchTolerances=(tune,gameMode)=>{
+  const phys=isPhysical(gameMode);
+  const hzRel=lbIn=>phys?(PHYS_SNAP.spring/2)/(2*lbIn*LB_IN_TO_NM):0;   // ΔHz/Hz = ½·Δk/k
+  const dHalf=phys?PHYS_SNAP.damp/2:0.05,rel=v=>dHalf/Math.max(1e-9,v);
+  const relF=hzRel(tune.springF),relR=hzRel(tune.springR);
+  return{
+    fHz:0.005+tune.fHz*relF+1e-9,
+    hzRatio:(tune.rHz/tune.fHz)*(relF+relR)+1e-6,
+    arbShare:tune.arbShareTol,
+    balOffset:0.01,
+    rebZeta:tune.zetaF*rel(tune.rebF)+1e-6,
+    rebRatio:(tune.zetaR/tune.zetaF)*(rel(tune.rebF)+rel(tune.rebR))+1e-6,
+    bumpZeta:tune.bumpZetaF*rel(tune.bumpF)+1e-6,
+    bumpRatio:(tune.bumpZetaR/tune.bumpZetaF)*(rel(tune.bumpF)+rel(tune.bumpR))+1e-6,
+  };
+};
+// ~ ("near"): within 3 × the tolerance, or this floor, whichever is wider. In targetsOf's units.
+const MATCH_NEAR={fHz:0.05,hzRatio:0.02,arbShare:2,balOffset:0.02,rebZeta:2,rebRatio:0.03,bumpZeta:2,bumpRatio:0.03};
+const fitOf=(miss,tol,near)=>{
+  const a=Math.abs(miss);
+  return!(a<=Infinity)?'miss':a<=tol?'ok':a<=Math.max(3*tol,near)?'near':'miss';
+};
+// One solve, the way App solves: {physics, tune}.
+const matchSolve=(ch,fe,dr,ph)=>{
+  const gm=fe.gameMode??DEF_FE.gameMode,b=dr?.buildType??DEF_DR.buildType;
+  return solveTune(ch,resolveFeEffective(ch,fe,b,ph),gm,b,ph);
+};
+// The PHASE inputs the sender's tune is solved with. A code carries no solved brake bias, so only
+// what it states: the drive split from its DRIVETRAIN, and the ENTRY Centre's BRK when that is the
+// brake centre. Without DRIVETRAIN, none — the brakes at the ENTRY ideal, as DNA solves (phaseInOf).
+const senderPhOf=(ch,fe,dr,carriesDr)=>{
+  if(!carriesDr||!dr)return null;
+  const d={...DEF_DR,...dr};
+  return{driveF:driveFrontOf({layout:ch.layout,center:awdCenterOf(ch,d,fe.gameMode??DEF_FE.gameMode)}),
+    ...(d.brakeCentre==='entry'?{brk:d.brakeEntryTarget??0}:{})};
+};
+// Why a candidate missed, from the solve's own flags (docs/HINTS.md quotes each).
+const MATCH_CAUSE={
+  rearHz:'rear Hz at its limit',frontHz:'front Hz at its limit',
+  barsCeil:'bars at the ceiling',barsFloor:'bars at the floor',bars:'bars at their limit',
+  roll:'roll target out of reach',balance:'no setting reaches it',bias:'bias at its end',
+  neutral:'NEUTRAL cannot hold the split',damp:'damper at its limit',mode:"outside this mode's reach",
+};
+const causeOf=(k,{physics,tune},gameMode)=>{
+  if(k==='fHz'||k==='hzRatio'){
+    if(physics?.rearHzClamped)return MATCH_CAUSE.rearHz;
+    if(tune.fHz<=HZ_MIN+1e-6||tune.fHz>=HZ_MAX-1e-6)return MATCH_CAUSE.frontHz;
+  }
+  if(k==='arbShare'||k==='balOffset'){
+    const ceil=limitsOf(gameMode).arb;
+    if(tune.shareClamped||tune.rollClamped&&k==='arbShare'){
+      if(ceil==null)return MATCH_CAUSE.bars;
+      return tune.arbF>=ceil||tune.arbR>=ceil?MATCH_CAUSE.barsCeil:MATCH_CAUSE.barsFloor;
+    }
+    if(k==='arbShare'&&tune.rollClamped)return MATCH_CAUSE.roll;
+    if(k==='balOffset'){
+      if(tune.mechBalClamped)return MATCH_CAUSE.balance;
+      if(tune.arbBiasClamped)return MATCH_CAUSE.bias;
+      if(tune.neutralClamped)return MATCH_CAUSE.neutral;
+    }
+  }
+  if(k.startsWith('reb')||k.startsWith('bump')){if(tune.dampingClamped)return MATCH_CAUSE.damp;}
+  return MATCH_CAUSE.mode;
+};
+// A candidate: ctx's fe with `patch`, solved on ctx's chassis and game, against the targets T on
+// `keys`. fit is the worst key's; cause names the worst key's reason, null when every key fits (✓);
+// why stands in for the generic "outside this mode's reach" when the option knows better.
+// ctx: {ch, fe, dr, ph}.
+const scoreOption=(ctx,patch,T,keys,why=null)=>{
+  const fe={...ctx.fe,...patch},gm=fe.gameMode??DEF_FE.gameMode;
+  const run=matchSolve(ctx.ch,fe,ctx.dr,ctx.ph),got=targetsOf(ctx.ch,run.tune,fe),tol=matchTolerances(run.tune,gm);
+  const RANK={ok:0,near:1,miss:2};
+  let fit='ok',worst=null,worstErr=-1,errSum=0;
+  const miss={};
+  for(const k of keys){
+    const d=got[k]-T[k];
+    miss[k]=Number.isFinite(d)?d:Infinity;
+    const f=fitOf(d,tol[k],MATCH_NEAR[k]),err=Number.isFinite(d)?Math.abs(d)/Math.max(1e-9,tol[k]):Infinity;
+    if(RANK[f]>RANK[fit])fit=f;
+    errSum+=err;
+    if(f!=='ok'&&err>worstErr){worstErr=err;worst=k;}
+  }
+  const c=worst==null?null:causeOf(worst,run,gm);
+  return{tune:run.tune,physics:run.physics,fit,miss,err:errSum,cause:c===MATCH_CAUSE.mode&&why?why:c,worst};
+};
+// ── Share mode matching: the selectors ──
+// Each matchX(ctx,T) returns [{key, patch, keys?, why?}]: one option per choice the selector offers
+// here (ctx.offered(controlId, value, patch), buildModeOffered in App, with `patch` in force so a
+// control drawn only under one mode, like NEUTRAL's method, is asked in that mode), its fe patch set
+// so the reader's car hits T, the target keys it is scored on when they differ from its selector's,
+// and why: the cause to name if it misses and the solve's own flags say nothing (a bias at its end). ctx is
+// {ch, fe, dr, ph, tier, offered}: the reader's chassis, the fe the options patch (the reader's
+// tune with the code's ticked parts and the picks above already in it), drivetrain and PHASE inputs.
+const offeredOf=ctx=>ctx.offered??(()=>true);
+// A bias slider (whole steps, ±50) set so read(solve) = want: a secant from 0 through 20, then one
+// correction. Both bias controls step their quantity linearly (ARB_BIAS_GAIN, 2^(bias/50) on a log
+// reading), so this lands in three or four solves where a bisection took fourteen. Lands on the end
+// nearer the target when the target is past it; the scorer then names the miss.
+const matchBiasFor=(ctx,base,field,want,read)=>{
+  const f=b=>read(matchSolve(ctx.ch,{...ctx.fe,...base,[field]:b},ctx.dr,ctx.ph));
+  const cl=b=>Math.max(-50,Math.min(50,Math.round(b)));
+  const f0=f(0),slope=(f(20)-f0)/20;
+  if(!(Math.abs(slope)>1e-12)||!Number.isFinite(want))return 0;
+  const b=cl((want-f0)/slope);
+  if(b===0)return 0;
+  const b2=cl(b+(want-f(b))/slope);
+  return b2;
+};
+// A seed value rounded for the box: one decimal past the fewest the mode's seed shows (minDp), which
+// any of these boxes accepts. switchSeed holds the printed tune to find its decimals, which costs a
+// solve a digit; one extra digit is inside every target's tolerance here, and the scorer judges it.
+const matchSeed=(to,src)=>{
+  const spec=seedSpecOf(to,src);
+  if(!spec)return null;
+  if(spec.v==null)return spec.mk();
+  const f=10**((spec.minDp??0)+1),dir=spec.dir??0;
+  const x=spec.v*f,v=(dir>0?Math.ceil(x-1e-6):dir<0?Math.floor(x+1e-6):Math.round(x))/f;
+  return spec.mk(v);
+};
+// ARB Stiffness: the bar share becomes a bar budget on the reader's springs, B = rsSp·s/(100−s),
+// and each mode's closed form (seedSpecOf) is fed it. MAN splits B as the ARB Balance in force
+// splits it (arbSplitRF) and writes it in the reader's game units: clicks or roll stiffness.
+// Scored on the share alone, so it does not depend on the ARB Balance pick below it.
+const ARB_STIFF_KEYS=['auto','roll','share','wheel','basic'];
+const matchArbStiff=(ctx,T)=>{
+  const{ch,fe,dr,ph}=ctx,off=offeredOf(ctx),gm=fe.gameMode??DEF_FE.gameMode,out=[];
+  // Read under AUTO when the fe in force is MAN: MAN has no budget or split of its own to read.
+  const tune=matchSolve(ch,{...fe,arbMode:fe.arbMode==='man'?'auto':fe.arbMode},dr,ph).tune,rsSp=tune.rsSpF+tune.rsSpR;
+  const sh=Math.max(0,Math.min(95,T.arbShare)),B=rsSp*sh/(100-sh);
+  const src={ch,fe,man:false,B,rsSp,tune};
+  for(const k of ARB_STIFF_KEYS){
+    if(!off('arb.mode',k,{arbMode:k}))continue;
+    const patch=matchSeed('arb.'+k,src);
+    if(patch)out.push({key:k,patch});
+  }
+  if(off('arb.mode','man',{arbMode:'man'})){
+    const q=tune.arbSplitRF??0.5,phys=isPhysical(gm),lim=limitsOf(gm).arb;
+    const unit=(rs,ax)=>phys?Math.round(rs):Math.max(1,Math.min(lim,Math.round(rs/arbClickRsOf(ch,ax)*10)/10));
+    out.push({key:'man',patch:{arbMode:'man',arbManF:unit(B*(1-q),'F'),arbManR:unit(B*q,'R')}});
+  }
+  return out;
+};
+// SPRINGS. The Hz Ride Stiffness sets is the RIDE REF. axle's (SHARED: the mean of the two), and the
+// ride-height BOTTOM G's reads on that axle (SHARED: the mean height), as App's BOTTOM G effect does.
+const matchRefHz=(ref,fHz,ratio)=>ref==='rear'?fHz*ratio:ref==='shared'?fHz*(1+ratio)/2:fHz;
+const matchRefRhM=(ch,ref)=>ref==='rear'?ch.rideHeightR:ref==='shared'?(ch.rideHeightF+ch.rideHeightR)/2:ch.rideHeightF;
+// Ride Stiffness at hz on axle ref. Under BOTTOM G's the g goes with it: App re-solves rideStiffness
+// from rideBottomG (bottomGStep), so a patch writing only the Hz would be undone.
+const matchStiffPatch=(ch,fe,ref,hz)=>{
+  const h=clampHz(hz),g=(fe.rideStiffMode??'hz')==='bottomG'&&hasRideHeights(ch);
+  return{rideRef:ref,rideStiffness:hzToRs(h),...(g?{rideBottomG:+bottomGOf(h,matchRefRhM(ch,ref)).toFixed(3)}:{})};
+};
+// Ride Stiffness: HZ and BOTTOM G's on the reader's own RIDE REF. (ctx.own), scored on front Hz.
+// BOTTOM G's needs ride heights; its g is closed form (bottomGOf is hzOfBottomG's exact inverse).
+const matchRideStiff=(ctx,T)=>{
+  const{ch,fe}=ctx,off=offeredOf(ctx),ref=(ctx.own??fe).rideRef??'front',out=[];
+  const hz=matchRefHz(ref,T.fHz,T.hzRatio);
+  if(off('ride.stiffMode','hz',{rideStiffMode:'hz'}))
+    out.push({key:'hz',patch:{rideStiffMode:'hz',...matchStiffPatch(ch,{...fe,rideStiffMode:'hz'},ref,hz)}});
+  if(hasRideHeights(ch)&&off('ride.stiffMode','bottomG',{rideStiffMode:'bottomG'}))
+    out.push({key:'bottomG',patch:{rideStiffMode:'bottomG',...matchStiffPatch(ch,{...fe,rideStiffMode:'bottomG'},ref,hz)}});
+  return out;
+};
+// Ride Balance, on the RIDE REF. in force (ctx.fe, after the Ride Stiffness pick). MULTIPLIER and
+// INDEPENDENT are switchSeed's closed forms on the target Hz pair. MECH, SHARED and FLAT RIDE pick
+// their own ratio, which is scored, not set: off a FRONT reference the Ride Stiffness is searched so
+// the front Hz still lands on its target. FLAT RIDE keeps the sender's speed when the sender ran it.
+const RIDE_BAL_KEYS=['multiplier','independent','mech','shared','flatRide'];
+const matchRideBal=(ctx,T)=>{
+  const{ch,fe,dr,ph}=ctx,off=offeredOf(ctx),ref=fe.rideRef??'front',out=[];
+  const src={frontHz:T.fHz,rearHz:T.fHz*T.hzRatio,rideRef:ref};
+  for(const k of RIDE_BAL_KEYS){
+    if(!off('ride.hzMode',k,{rearHzMode:k}))continue;
+    if(k==='shared'&&!hasRideHeights(ch))continue;
+    if(k==='multiplier'||k==='independent'){out.push({key:k,patch:matchSeed('hz.'+k,src)});continue;}
+    const sent=ctx.sent??fe;
+    const base={rearHzMode:k,...(k==='flatRide'?{targetSpeed:sent.rearHzMode==='flatRide'?sent.targetSpeed:(ctx.own??fe).targetSpeed}:{})};
+    if(ref==='front'){out.push({key:k,patch:base});continue;}
+    const f=hz=>matchSolve(ch,{...fe,...base,...matchStiffPatch(ch,fe,ref,hz)},dr,ph).tune.fHz;
+    const hz=bisectFor(f,T.fHz,HZ_MIN,HZ_MAX,12);
+    out.push({key:k,patch:{...base,...(hz==null?{}:matchStiffPatch(ch,fe,ref,hz))}});
+  }
+  return out;
+};
+// DAMPERS. A value v of `field` scaled so read(solve) = want: ζ is proportional to its anchor until
+// an axle reaches a floor or critical damping, so one solve and a rescale land it (a second solve is
+// the scorer's). dp decimals, clamped to [lo, hi].
+const matchScale=(ctx,base,field,v0,want,read,lo,hi,dp)=>{
+  const cl=v=>+Math.max(lo,Math.min(hi,v)).toFixed(dp);
+  const v=cl(v0),g=read(matchSolve(ctx.ch,{...ctx.fe,...base,[field]:v},ctx.dr,ctx.ph));
+  return g>0&&Number.isFinite(want)?cl(v*want/g):v;
+};
+// The anchor's own axle: the RIDE REF. one (SHARED: the geometric mean, which STANDARD splits about).
+// Fitting there, not on the front axle, keeps an axle that a split holds at critical damping from
+// making every anchor read the same.
+const matchRefZeta=(ref,zF,zR)=>ref==='rear'?zR:ref==='shared'?Math.sqrt(zF*zR):zF;
+// The rebound anchor that puts the reference axle on the sender's rebound ζ for it (T.rebZeta front,
+// × T.rebRatio rear) under `base`, written in the rebound mode `mode` (CHARACTER: ζ; SETTLE TIME: the
+// settle time of that ζ on SETTLE's own reference Hz).
+const matchReboundAnchor=(ctx,base,mode,T)=>{
+  const ref=ctx.fe.rideRef??'front',want=matchRefZeta(ref,T.rebZeta,T.rebZeta*T.rebRatio);
+  const z=matchScale(ctx,{...base,dampCharMode:'zeta'},'reboundZeta',want,want,
+    r=>matchRefZeta(ref,r.tune.zetaF,r.tune.zetaR),DAMP_ZETA_FLOOR,200,1);
+  if(mode!=='settle')return{dampCharMode:'zeta',reboundZeta:z};
+  const ph=matchSolve(ctx.ch,{...ctx.fe,...base,dampCharMode:'zeta',reboundZeta:z},ctx.dr,ctx.ph).physics;
+  return matchSeed('damp.settle',{baseZeta:ph.baseZeta,rideRef:ph.rideRef,frontHz:ph.frontHz,rearHz:ph.rearHz});
+};
+// The bump anchor that puts the reference axle on the sender's bump ζ for it, under `base`, in bump
+// mode `mode`. LANDING solves its bump from the drop, so it has no anchor to rescale here: null.
+const matchBumpAnchor=(ctx,base,mode,T)=>{
+  const ref=ctx.fe.rideRef??'front',want=matchRefZeta(ref,T.bumpZeta,T.bumpZeta*T.bumpRatio);
+  const read=r=>matchRefZeta(ref,r.tune.bumpZetaF,r.tune.bumpZetaR);
+  if(mode==='ratio')return{dampingMode:'ratio',bumpRatio:matchScale(ctx,{...base,dampingMode:'ratio'},'bumpRatio',
+    100*T.bumpZeta/Math.max(1e-9,T.rebZeta),want,read,1,100,1)};
+  if(mode==='independent')return{dampingMode:'independent',bumpZeta:matchScale(ctx,{...base,dampingMode:'independent'},'bumpZeta',
+    want,want,read,1,115,1)};
+  return null;
+};
+// Rebound: CHARACTER and SETTLE TIME, scored on the front rebound ζ.
+const matchRebound=(ctx,T)=>{
+  const off=offeredOf(ctx),out=[];
+  for(const k of['zeta','settle'])if(off('dampers.reboundMode',k,{dampCharMode:k}))
+    out.push({key:k,patch:matchReboundAnchor(ctx,{},k,T)});
+  return out;
+};
+// A Damping/Bump Bias (stored sign, + = FRONT) giving rear ÷ front = ratio under mode k. STANDARD is
+// closed form: the other axle × 2^(displayed/50) whichever axle is the reference, so ratio =
+// 2^(−stored/50). The others go through splitDampZetas on the solve's Hz and corner masses, as the
+// mode suggestions do (dampSuggestion), and land on the nearer end when ratio is past their reach.
+const matchDampBias=(k,ratio,{ch,physics,tune},anchor)=>{
+  const cl=b=>Math.max(-50,Math.min(50,Math.round(b)));
+  if(!(ratio>0))return 0;
+  if(k==='standard')return cl(-50*Math.log2(ratio));
+  const mc=cornerMasses(ch),rHz=tune.rHzTarget??tune.rHz;
+  const f=b=>{const z=splitDampZetas(k,physics.rideRef,mc.front,physics.frontHz,mc.rear,rHz,anchor,b);return z.zF>0?z.zR/z.zF:1;};
+  const b=bisectFor(f,ratio,-50,50,16);
+  if(b!=null)return cl(b);
+  return Math.abs(f(-50)-ratio)<Math.abs(f(50)-ratio)?-50:50;
+};
+const DAMP_BAL_KEYS=['standard','sync','hybrid','neutral'];
+// Damping Balance: each mode's bias for the sender's rear ÷ front rebound split, with the rebound
+// anchor refitted in the rebound mode in force so the front axle stays on its target: scored on both.
+const matchDampBal=(ctx,T)=>{
+  const{ch,fe,dr,ph}=ctx,off=offeredOf(ctx),out=[];
+  const run=matchSolve(ch,fe,dr,ph),mode=fe.dampCharMode==='settle'?'settle':'zeta';
+  for(const k of DAMP_BAL_KEYS){
+    if(!off('dampers.balMode',k,{dampBalMode:k}))continue;
+    const b=matchDampBias(k,T.rebRatio,{ch,...run},run.physics.baseZeta);
+    const base={dampBalMode:k,dampingBias:b};
+    out.push({key:k,patch:{...base,...matchReboundAnchor(ctx,base,mode,T)},keys:['rebZeta','rebRatio'],
+      ...(Math.abs(b)===50?{why:MATCH_CAUSE.bias}:{})});
+  }
+  return out;
+};
+// Bump Mode: BUMP RATIO, INDEPENDENT and LANDING (ride heights), scored on the front bump ζ. LANDING
+// is searched over its drop (10–600 %, whole steps).
+const matchBumpMode=(ctx,T)=>{
+  const{ch,fe,dr,ph}=ctx,off=offeredOf(ctx),out=[];
+  for(const k of['ratio','independent'])if(off('dampers.bumpMode',k,{dampingMode:k}))
+    out.push({key:k,patch:matchBumpAnchor(ctx,{},k,T)});
+  if(hasRideHeights(ch)&&off('dampers.bumpMode','landing',{dampingMode:'landing'})){
+    const f=p=>matchSolve(ch,{...fe,dampingMode:'landing',landingPct:p},dr,ph).tune.bumpZetaF;
+    // The sender's own drop first: below some drop the bump ζ sits on the damper's floor, so a
+    // range of drops all hit it, and the search alone would return its low end.
+    const p0=ctx.sent?.dampingMode==='landing'?ctx.sent.landingPct:fe.landingPct;
+    const p=Number.isFinite(p0)&&Math.abs(f(p0)-T.bumpZeta)<=1e-3*Math.max(1,T.bumpZeta)?p0:bisectFor(f,T.bumpZeta,10,600,12);
+    out.push({key:'landing',patch:{dampingMode:'landing',landingPct:Math.round(p??fe.landingPct??75)},
+      ...(p==null?{why:MATCH_CAUSE.mode}:{})});
+  }
+  return out;
+};
+// Bump Balance: SAME follows the rebound split (scored only); the four modes take their own Bump
+// Bias as Damping Balance does; EQUAL CATCH (LANDING with ride heights) is searched on its solve.
+// The bump anchor is refitted in the bump mode in force, so the front bump ζ stays on its target.
+const BUMP_BAL_KEYS=['same','standard','sync','hybrid','neutral','catch'];
+const matchBumpBal=(ctx,T)=>{
+  const{ch,fe,dr,ph}=ctx,off=offeredOf(ctx),out=[];
+  const run=matchSolve(ch,fe,dr,ph),mode=fe.dampingMode??'ratio';
+  for(const k of BUMP_BAL_KEYS){
+    if(!off('dampers.bumpBalMode',k,{bumpBalMode:k}))continue;
+    if(k==='catch'&&!(mode==='landing'&&hasRideHeights(ch)))continue;
+    let b=0;
+    if(k==='catch')b=matchBiasFor(ctx,{bumpBalMode:'catch'},'bumpDampingBias',Math.log2(T.bumpRatio),
+      r=>Math.log2(r.tune.bumpZetaR/r.tune.bumpZetaF));
+    else if(k!=='same')b=matchDampBias(k,T.bumpRatio,{ch,...run},run.physics.bumpZeta);
+    const base={bumpBalMode:k,...(k==='same'?{}:{bumpDampingBias:b})};
+    const a=matchBumpAnchor(ctx,base,mode,T);
+    out.push({key:k,patch:{...base,...(a??{})},keys:['bumpZeta','bumpRatio'],...(Math.abs(b)===50?{why:MATCH_CAUSE.bias}:{})});
+  }
+  return out;
+};
+// ARB Balance. The option key is mode.variant, as the selector and the control under it pick it.
+const balKeyOf=fe=>{
+  const m=fe.arbBalMode??'weight';
+  if(m==='weight'||m==='chassis')return`${m}.${fe.arbSplitOpposite?'opposite':'same'}`;
+  if(m==='neutral')return`neutral.${fe.arbNeutralEqual?'equal':'cancel'}`;
+  return m==='mech'||m==='coSolve'?`${m}.${balTargetModeOf(fe)}`:m;
+};
+const BAL_TARGET_VARIANTS=['natural','range','grip','phase','abs'];
+const matchArbBal=(ctx,T)=>{
+  const{ch,dr,ph}=ctx,fe=ctx.fe,gm=fe.gameMode??DEF_FE.gameMode,off=offeredOf(ctx),out=[];
+  const K0=rollKOf(matchSolve(ch,fe,dr,ph).tune);
+  // What the displayed Mech Balance must read: grip-neutral on this car at this stiffness, plus
+  // the sender's offset from it.
+  const wantAt=K=>gripNeutralOf(ch,gm,K)+T.balOffset;
+  for(const m of['weight','chassis','neutral']){
+    if(!off('arb.balMode',m))continue;
+    const vs=m==='neutral'?[['cancel',{arbNeutralEqual:false}],['equal',{arbNeutralEqual:true}]]
+      :[['same',{arbSplitOpposite:false}],['opposite',{arbSplitOpposite:true}]];
+    for(const[v,vp]of vs){
+      const base={arbBalMode:m,...vp};
+      if(!off(m==='neutral'?'arb.neutralMethod':'arb.splitDir',v,base))continue;
+      const b=matchBiasFor(ctx,base,'arbBias',wantAt(K0),r=>r.tune.mechBalance);
+      out.push({key:`${m}.${v}`,patch:{...base,arbBias:b},...(Math.abs(b)===50?{why:MATCH_CAUSE.bias}:{})});
+    }
+  }
+  const pin=v=>roundBalStep(clampBalTarget(v));
+  for(const m of['mech','coSolve']){
+    if(!off('arb.balMode',m))continue;
+    for(const v of BAL_TARGET_VARIANTS){
+      const base={arbBalMode:m,arbBalTargetMode:v,arbBias:0};
+      if(!off('balance.targetMode',v,base))continue;
+      // The target IS the setting: the sender's offset re-expressed against this mode's anchor on
+      // this car. K moves with the split, so write it at K0, solve, and write it again at that K.
+      const at=K=>{
+        const want=clampBalTarget(wantAt(K));
+        if(v==='natural')return{arbBalTarget:roundBalStep(want-natDisplayOf(ch,gm))};
+        if(v==='abs')return{arbBalAbs:pin(want)};
+        const a=balTargetAnchorOf(ch,v,gm,dr?.buildType,K,phaseInOf(ch,{...fe,...base},ph));
+        return Number.isFinite(a)?{arbBalDelta:roundBalStep(Math.max(-0.20,Math.min(0.20,want-a)))}:null;
+      };
+      const p0=at(K0);
+      if(!p0)continue;
+      const p1=at(rollKOf(matchSolve(ch,{...fe,...base,...p0},dr,ph).tune));
+      out.push({key:`${m}.${v}`,patch:{...base,...p1},...(m==='coSolve'?{keys:['balOffset','hzRatio']}:{})});
+    }
+  }
+  return out;
+};
+
+// ── Share mode matching: the picker ──
+// The selectors in dependency order: SPRINGS, then ARB (the bars split against the springs), then
+// DAMPERS (ζ against Hz). Each is solved and scored with the picks above it in force, so a pick
+// change re-solves only what sits below it. id is the HIDE_OPTS control; modeKey the fe field HOLD
+// is checked on; keys the targets its options are scored on unless an option names its own.
+const MATCH_SELECTORS=[
+  {id:'ride.stiffMode',title:'STIFFNESS',part:'ride',modeKey:'rideStiffMode',keys:['fHz'],solve:matchRideStiff},
+  {id:'ride.hzMode',title:'RIDE BALANCE',part:'ride',modeKey:'rearHzMode',keys:['fHz','hzRatio'],solve:matchRideBal},
+  {id:'arb.mode',title:'STIFFNESS',part:'arb',modeKey:'arbMode',keys:['arbShare'],solve:matchArbStiff},
+  {id:'arb.balMode',title:'BALANCE',part:'arb',modeKey:'arbBalMode',keys:['balOffset'],solve:matchArbBal},
+  {id:'dampers.reboundMode',title:'REBOUND',part:'damp',modeKey:'dampCharMode',keys:['rebZeta'],solve:matchRebound},
+  {id:'dampers.balMode',title:'BALANCE',part:'damp',modeKey:'dampBalMode',keys:['rebRatio'],solve:matchDampBal},
+  {id:'dampers.bumpMode',title:'BUMP',part:'damp',modeKey:'dampingMode',keys:['bumpZeta'],solve:matchBumpMode},
+  {id:'dampers.bumpBalMode',title:'BUMP BALANCE',part:'damp',modeKey:'bumpBalMode',keys:['bumpRatio'],solve:matchBumpBal},
+];
+// A full pass on a code is at most this many solves (tests-match.js holds it there): ~150 ms at the
+// cost a pass measured in Chromium at 4× CPU throttling, a mid-range phone's stand-in (December 2026:
+// the owner's code, 99 solves, 24 ms a full pass, so ~0.24 ms a solve; a DAMPERS re-pick 2 ms).
+const MATCH_SOLVE_BUDGET=600;
+// The picker's words (docs/HINTS.md, "LOAD CODE matching", quotes every one; tests-docs.js checks).
+const MATCH_COPY={
+  old:"Old code — no chassis attached, so modes can't be matched to your car.",
+  held:'held — not loaded',
+  hidden:'hidden in your layout',
+  needs:'needs {tier}',
+  rh:'needs ride heights',
+  game:'not in your game',
+  state:'not offered with your other picks',
+  closest:'closest you have: {option}',
+  picked:'picked for you',
+  asSent:'AS SENT',
+  showAll:'SHOW ALL',
+};
+// The option a tune is on, as matchCode keys it: a sub-control's value after a dot where the
+// selector's choice has one (ARB Balance), and the plain mode elsewhere.
+const matchKeyOf=(id,fe,ch)=>id==='arb.balMode'?balKeyOf(fe)
+  :id==='dampers.reboundMode'?(fe.dampCharMode==='settle'?'settle':'zeta')
+  :(BUILD_MODE_PICK[id]?.({ch,fe,dr:DEF_DR})??'');
+// The ARB Balance sub-control each variant sits under.
+const MATCH_SUB={weight:'arb.splitDir',chassis:'arb.splitDir',neutral:'arb.neutralMethod',mech:'balance.targetMode',coSolve:'balance.targetMode'};
+const MATCH_SUB_VALUE={same:'same',opposite:'opposite',cancel:'cancel',equal:'equal'};
+// Why an option (the sender's own, AS SENT) is not available to this reader, or null.
+const matchUnavailable=(id,key,st,tier,game)=>{
+  const[base,v]=key.split('.'),ids=[`${id}:${base}`,...(v&&MATCH_SUB[base]?[`${MATCH_SUB[base]}:${MATCH_SUB_VALUE[v]??v}`]:[])];
+  for(const k of ids)if(!hideIdApplies(k,tier,game)){
+    const t=['intermediate','pro'].find(x=>hideIdApplies(k,x,game));
+    return t?MATCH_COPY.needs.replace('{tier}',TIER_LABEL[t]):MATCH_COPY.game;
+  }
+  const rh=hasRideHeights(st.ch),needRh=(id==='ride.stiffMode'&&base==='bottomG')||(id==='ride.hzMode'&&base==='shared')
+    ||(id==='dampers.bumpMode'&&base==='landing')||(id==='dampers.bumpBalMode'&&base==='catch');
+  if(needRh&&!rh)return MATCH_COPY.rh;
+  if(!buildModeOffered(id,base,st,tier,game))return MATCH_COPY.state;
+  return null;
+};
+// The pick a selector falls back to: AS SENT when the reader can run it, else its closest option —
+// the best fit (✓, then ~, then ✗), then the smallest miss over tolerance, then the reader's own mode.
+const MATCH_RANK={ok:0,near:1,miss:2};
+const matchClosest=(sel,ownKey)=>{
+  const c=sel.options.filter(o=>!o.asSent&&o.available);
+  c.sort((a,b)=>MATCH_RANK[a.fit]-MATCH_RANK[b.fit]||(a.err??0)-(b.err??0)||(b.key===ownKey)-(a.key===ownKey));
+  return c[0]?.key??null;
+};
+const matchDefaultOf=sel=>sel.held?null:sel.options.find(o=>o.asSent)?.available?'asSent':sel.closest;
+const defaultPicks=match=>Object.fromEntries((match?.selectors??[]).map(x=>[x.id,matchDefaultOf(x)]));
+// The incoming tune as it lands on the reader: in the reader's game unless CHASSIS and SPRINGS are
+// both taken (the sender's car, as sent), with the code's MAN bars carried into the reader's units.
+const matchIncoming=(cur,incoming,sel)=>{
+  const gm=cur.fe?.gameMode??DEF_FE.gameMode;
+  if(sel?.ch&&sel?.ride||!incoming?.fe||incoming.fe.gameMode===gm)return incoming;
+  const ch={...DEF_CH,...(sel?.ch?incoming.ch:cur.ch)};
+  return{...incoming,fe:crossArbUnits({...incoming.fe,gameMode:gm},ch,incoming.fe.gameMode)};
+};
+// The PHASE inputs on the car the code lands on, as App builds them after APPLY: the drive split
+// from the merged layout and centre diff; under ENTRY Centre the merged BRK target; otherwise the
+// reader's own brake bias (App's, which needs App state, and which DRIVETRAIN may move slightly).
+const matchPhOf=(ch,dr,game,phReader)=>{
+  const d={...DEF_DR,...dr},driveF=driveFrontOf({layout:ch.layout,center:awdCenterOf(ch,d,game)});
+  if(d.brakeCentre==='entry')return{brk:d.brakeEntryTarget??0,driveF};
+  return{...(phReader?.brakeBias!=null?{brakeBias:phReader.brakeBias}:{}),driveF};
+};
+// LOAD CODE's matching. sender/reader are {ch,fe,dr}; carries the code's id 85 mask; sel the ticks as
+// they apply (carriedSel); picks {selectorId: key | 'asSent'}; held / hidden the active layout's ids
+// (heldHere / hiddenHere); phReader App's PHASE inputs; cache a Map kept while the code and the
+// reader's tune stand still. Returns {status, targets, selectors, picks, computed}:
+//   status 'beginner' | 'old' (no chassis bit) | 'noFeel' (no FEEL bit) | 'matched';
+//   selectors [{id, part, held, closest, options:[{key, asSent, available, reason, hidden, patch,
+//     fit, miss, err, cause}]}] for the ticked SPRINGS / ARB / DAMPERS parts, AS SENT first;
+//   picks every selector's pick, the given one where it still stands, else its default;
+//   computed the selectors solved on this call (the rest came from cache);
+//   fe the tune the picks add up to, held fields kept (matched only).
+const matchCode=({sender,carries,reader,sel,picks={},tier,held=[],hidden=[],phReader=null,cache=new Map()})=>{
+  const c=carriesOf(carries),out={status:'matched',targets:null,selectors:[],picks:{},computed:[]};
+  if(tier==='beginner'){out.status='beginner';return out;}
+  if(!(c&CARRY_BIT.ch)){out.status='old';return out;}
+  if(!(c&CARRY_BIT.fe)){out.status='noFeel';return out;}
+  const sCh={...DEF_CH,...sender.ch},sFe={...DEF_FE,...sender.fe},sDr={...DEF_DR,...sender.dr};
+  const tKey='T|'+(c&CARRY_BIT.dr);
+  if(!cache.has(tKey)){
+    const sRun=matchSolve(sCh,sFe,sDr,senderPhOf(sCh,sFe,sDr,!!(c&CARRY_BIT.dr)));
+    cache.set(tKey,targetsOf(sCh,sRun.tune,sFe));
+  }
+  const T=out.targets=cache.get(tKey);
+  const merged=mergeTune(reader,matchIncoming(reader,{ch:sCh,fe:sFe,dr:sDr},sel),sel);
+  // Held fields are scored as APPLY leaves them: the reader's own (commit keeps them), and no
+  // option's patch writes one.
+  const hf=heldFields(held,tier),keep=(g,a)=>{const o={...a};for(const k of hf[g])if(reader[g]&&k in reader[g])o[k]=reader[g][k];return o;};
+  const ch=keep('ch',{...DEF_CH,...merged.ch}),dr=keep('dr',{...DEF_DR,...merged.dr}),game=merged.fe.gameMode??DEF_FE.gameMode;
+  const heldFe=new Set(hf.fe),hid=new Set(hidden);
+  const unheld=p=>Object.fromEntries(Object.entries(p).filter(([k])=>!heldFe.has(k)));
+  const ph=matchPhOf(ch,dr,game,phReader);
+  const own={...DEF_FE,...reader.fe};
+  let fe=keep('fe',{...DEF_FE,...merged.fe});
+  const above=[],heldKey=[...hf.ch,...hf.fe,...hf.dr].sort().join(',');
+  for(const S of MATCH_SELECTORS){
+    if(!sel?.[S.part])continue;
+    if(heldFe.has(S.modeKey)){out.selectors.push({id:S.id,part:S.part,held:true,closest:null,options:[]});continue;}
+    const st={ch,fe,dr};
+    const ctx={ch,fe,dr,ph,tier,own,sent:sFe,
+      offered:(g,v,p={})=>buildModeOffered(g,v,{ch,fe:{...fe,...p},dr},tier,game)};
+    const key=JSON.stringify([S.id,above,sel,tier,game,heldKey]);
+    let options=cache.get(key);
+    if(!options){
+      out.computed.push(S.id);
+      const sentKey=matchKeyOf(S.id,sFe,sCh);
+      const why=matchUnavailable(S.id,sentKey,{ch,fe,dr},tier,game);
+      const asSent={key:sentKey,asSent:true,available:!why,reason:why,patch:{},
+        ...scoreOption(ctx,{},T,S.keys)};
+      options=[asSent,...S.solve(ctx,T).map(o=>({...o,patch:unheld(o.patch),asSent:false,available:true,reason:null}))
+        .map(o=>({...o,...scoreOption(ctx,o.patch,T,o.keys??S.keys,o.why)}))];
+      // The tune and physics are dropped: the picker shows fits, and the cache would hold every solve.
+      options=options.map(({tune,physics,...o})=>o);
+      cache.set(key,options);
+    }
+    const sub=k=>{const[b,v]=k.split('.');return v&&MATCH_SUB[b]?[`${MATCH_SUB[b]}:${MATCH_SUB_VALUE[v]??v}`]:[];};
+    const opts=options.map(o=>({...o,hidden:[`${S.id}:${o.key.split('.')[0]}`,...sub(o.key)].some(k=>hid.has(k))}));
+    const x={id:S.id,part:S.part,held:false,options:opts,closest:null};
+    x.closest=matchClosest(x,matchKeyOf(S.id,own,reader.ch));
+    const want=picks[S.id];
+    const pick=want&&opts.some(o=>(want==='asSent'?o.asSent:o.key===want&&!o.asSent)&&o.available)?want:matchDefaultOf(x);
+    out.picks[S.id]=pick;
+    out.selectors.push(x);
+    const chosen=pick&&pick!=='asSent'?opts.find(o=>!o.asSent&&o.key===pick):null;
+    if(chosen)fe={...fe,...chosen.patch};
+    above.push([S.id,pick]);
+  }
+  // A pick writes fields the rows above it were scored without (a CO-SOLVE balance moves the rear
+  // Hz, any balance the bar share), so each picked option above the last pick that patches
+  // anything is re-scored on the tune APPLY takes. Its other options keep the fits they had.
+  const live=out.selectors.filter(x=>!x.held),pickedOf=x=>x.options.find(o=>out.picks[x.id]==='asSent'?o.asSent:!o.asSent&&o.key===out.picks[x.id]);
+  const last=live.reduce((n,x,i)=>Object.keys(pickedOf(x)?.patch??{}).length?i:n,-1);
+  const fin={ch,fe,dr,ph};
+  for(const x of live.slice(0,Math.max(0,last))){
+    const o=pickedOf(x);if(!o)continue;
+    const S=MATCH_SELECTORS.find(y=>y.id===x.id),{tune,physics,...sc}=scoreOption(fin,{},T,o.keys??S.keys,o.why);
+    x.options=x.options.map(y=>y===o?{...y,...sc}:y);
+  }
+  // The tune the picks add up to, held fields kept: what the picked options print (matchOptionFe).
+  out.fe=fe;
+  return out;
+};
+// The fe an option's printed values are read from: for the picked option, the tune APPLY takes
+// (a pick below may rewrite the row's own fields, as a balance pick refits the rebound anchor);
+// for the others, the code as it lands (sentFe) with the option's patch.
+const matchOptionFe=(match,x,o,sentFe)=>{
+  const pick=match.picks?.[x.id];
+  if(match.fe&&(pick==='asSent'?o.asSent:!o.asSent&&o.key===pick))return match.fe;
+  return o.asSent?sentFe:{...sentFe,...o.patch};
+};
+// How the picker names an option: the selector's own label (HIDE_OPTS), and for ARB Balance the
+// control under it too ('NEUTRAL · EQUAL ROLL', 'MECH · GRIP').
+const matchOptLabel=(id,key)=>{
+  const[base,v]=String(key).split('.'),lab=(c,x)=>HIDE_OPTS[c]?.find(o=>o[0]===x)?.[1]??String(x).toUpperCase();
+  return lab(id,base)+(v&&MATCH_SUB[base]?' · '+lab(MATCH_SUB[base],MATCH_SUB_VALUE[v]??v):'');
+};
+// What an option sets, from the fe it lands on (f), in the reader's units. Damping and Bump Bias
+// read as their sliders do (displayed = −stored).
+const matchValueText=(id,key,f,gameMode)=>{
+  const base=String(key).split('.')[0],n=(v,d)=>Number.isFinite(v)?(+v).toFixed(d):'—',sg=(v,d=0)=>Number.isFinite(v)?fmtSigned(+v,d):'—';
+  switch(id){
+    case'ride.stiffMode':return base==='bottomG'?`${n(f.rideBottomG,2)} g`:`${n(f.rideStiffness,2)} Hz`;
+    case'ride.hzMode':return base==='multiplier'?`×${n(f.rearHzMult,2)}`:base==='independent'?`${n(f.rearHzMan,2)} Hz`
+      :base==='flatRide'?`${n(f.targetSpeed,0)} mph`:'';
+    case'arb.mode':return base==='auto'?`offset ${sg(f.arbAutoOffset)}`:base==='roll'?`${n(f.arbTargetRollMan,2)}°`
+      :base==='share'?`${n(f.arbShareMan,1)}%`:base==='wheel'?`${n(f.arbWheelMan,1)}%`:base==='basic'?`${n(f.arbBasicMan,1)}%`
+      :base==='man'?(isPhysical(gameMode)?`${n(f.arbManF,0)} / ${n(f.arbManR,0)}`:`${n(f.arbManF,1)} / ${n(f.arbManR,1)}`):'';
+    case'arb.balMode':{
+      if(['weight','chassis','neutral'].includes(base))return`bias ${sg(f.arbBias)}`;
+      const v=String(key).split('.')[1];
+      return v==='abs'?n(f.arbBalAbs,3):v==='natural'?`NAT ${sg(f.arbBalTarget,3)}`:sg(f.arbBalDelta,3);
+    }
+    case'dampers.reboundMode':return base==='settle'?`${n(f.settleTarget,2)} s`:`${n(f.reboundZeta,0)}% ζ`;
+    case'dampers.balMode':return`bias ${sg(-(f.dampingBias??0))}`;
+    case'dampers.bumpMode':return base==='landing'?`drop ${n(f.landingPct,0)}%`:base==='independent'?`${n(f.bumpZeta,0)}% ζ`:`${n(f.bumpRatio,0)}%`;
+    case'dampers.bumpBalMode':return base==='same'?'':`bias ${sg(-(f.bumpDampingBias??0))}`;
+  }
+  return'';
+};
+// A target, and a solved value of it, as the picker prints them.
+const MATCH_KEY_TEXT={
+  fHz:v=>`front ${v.toFixed(2)} Hz`,hzRatio:v=>`ratio ×${v.toFixed(2)}`,arbShare:v=>`share ${Math.round(v)}%`,
+  balOffset:v=>`${fmtSigned(v,2)} past grip-neutral`,rebZeta:v=>`rebound ${Math.round(v)}% ζ`,rebRatio:v=>`split ×${v.toFixed(2)}`,
+  bumpZeta:v=>`bump ${Math.round(v)}% ζ`,bumpRatio:v=>`bump split ×${v.toFixed(2)}`,
+};
+const matchKeyText=(k,v)=>Number.isFinite(v)?(MATCH_KEY_TEXT[k]?.(v)??String(v)):'—';
+// Each part's line of what the code's tune did on the sender's car.
+const MATCH_PART_KEYS={ride:['fHz','hzRatio'],arb:['arbShare','balOffset'],damp:['rebZeta','rebRatio','bumpZeta']};
+// The tune APPLY SELECTED and TO GARAGE take: mergeTune of the code as it lands on the reader
+// (matchIncoming), then each matched selector's pick, in dependency order. With every pick AS SENT
+// and the reader in the code's game it is exactly mergeTune. Nothing about the match is stored.
+const mergeMatched=(cur,incoming,sel,picks,match)=>{
+  let out=mergeTune(cur,matchIncoming(cur,incoming,sel),sel);
+  if(match?.status!=='matched')return out;
+  for(const x of match.selectors){
+    const k=picks?.[x.id]??match.picks?.[x.id];
+    if(x.held||!k||k==='asSent')continue;
+    const o=x.options.find(y=>!y.asSent&&y.key===k);
+    if(o)out={...out,fe:{...out.fe,...o.patch}};
+  }
+  return out;
+};
+
 
 // NOTE: arrays fall through to `parsed` verbatim — there is deliberately no
 // per-element merging. Array-valued persisted keys (the GARAGE entry list) therefore
@@ -12056,8 +12658,9 @@ const mergeTune=(current,incoming,parts)=>{
   }
   // `ride` carries gameMode, `arb` the bars. Taking the first without the second keeps the
   // reader's own bars, still in the reader's units, so they cross the boundary as the game-mode
-  // selector would carry them. The reverse (bars without their mode) is the arbUnitClash warning
-  // in the LOAD CODE picker: there the bars are the sender's, on a car this tune may not hold.
+  // selector would carry them. The LOAD CODE picker no longer reaches this with a game change: it
+  // lands the code in the reader's game first (matchIncoming), unless CHASSIS and SPRINGS are both
+  // taken. The helper's solveCode still relies on SPRINGS bringing gameMode here.
   if(parts?.ride&&!parts.arb)out.fe=crossArbUnits(out.fe,out.ch,current.fe?.gameMode);
   // A DRIVETRAIN from a code made before id 128: its 28 becomes a nudge on the car it lands on,
   // so it applies exactly that split and follows the car from here.
@@ -13053,7 +13656,7 @@ const GLOSSARY=[
     {id:'measure-arb-scale',term:'ARB SCALE SETUP',tier:'beginner',def:"Step 2 of Tune Check's MEASURE tab, Forza only. Forza scales its ARB slider differently per car; this finds what one click is worth on this one, so bar-driven balance lands where the game shows it. It unlocks once step 1 is set and is solved against it: keep step 1's springs, ride height and tyres, set the bars each of the four readings lists (front 1 with rear at the ceiling, both at the ceiling, rear 1 with front at the ceiling, both at half — one bar changes per step until the last) and type the Mech Balance Forza shows. Each box starts, greyed, on what the scale in use predicts for its row, refitted from your own readings once you have typed one, and counts only once you edit it. Enter moves to the next box, and the readings are kept until the browser tab closes, so closing the window between trips into the game loses nothing.\n\nThe four are fitted together. If one scale puts every reading within Forza's two-decimal rounding, both axles share it, because the readings cannot tell them apart. If not, the front and rear each get their own scale. Each reading shows FITS, or how far it sits OFF the fit, so you can see whether they agree. When no front/rear pair explains them, a warning names the reading that fits worst; if all four are typed as Forza showed them, the fit is still the best estimate. SCALE IN USE: MEASURED applies the result, DEFAULT returns to the shared 540. A reading no plausible bar fits shows CHECK.\n\nThe scale saves with the chassis and travels in its share code. If step 1 is re-taken or cleared, it reads RE-MEASURE and stays in use until you re-measure or pick DEFAULT. Changing Measure Hz after step 1 does not move the solve, which stays at step 1's Hz.",see:['arb-scale','measure-nat-bal','tune-check','arb']},
     {id:'dna',term:'Vehicle DNA',tier:'beginner',def:"A Vehicle DNA is a set of handling targets the app turns into a complete tune for the current car, so one character can move from car to car. Building and applying one is PRO; below PRO the DNA window only says so.\n\n[PRO] Nine axes: PLATFORM (front Hz), PITCH (rear ÷ front Hz), ARB SHARE (% of roll stiffness from bars), BALANCE (mech balance past grip-neutral, + toward oversteer), REBOUND ζ, BUMP RATIO, DAMP BIAS, DIFF EXIT, DIFF ENTRY. APPLY writes them through fixed modes (FRONT ride reference, Hz stiffness, MULTIPLIER, SHARE %, MECH balance on a GRIP target, CHARACTER, BUMP RATIO, TIME SYNC, AUTO diff), listed under SWITCHES when they change; it overwrites the tune once and ↩ undoes it.\n\n[PRO] The four archetypes (MOMENTUM, RALLY / B-ROAD, GT3, TAIL-HAPPY RWD) are hypotheses to tune in game, not calibration. MY DNA saves DNAs as garage entries (LOAD DNA fills the editor, it does not apply); CODE copies or pastes one DNA on its own code, separate from tune codes. Leaving PRO with a DNA applied changes the tune (BEG and INT cannot use MECH balance; BEG also loses TIME SYNC and damping bias) and removes the link, which returning to PRO does not restore.",see:['dna-priority','dna-match','grip-neutral','tune-check']},
     {id:'dna-priority',term:'DNA Priority & Slack',tier:'pro',short:'DNA priority',def:"How a Vehicle DNA resolves targets that the game's limits will not let it hit together. PRIORITY ranks the five axes that can give way (PLATFORM, BALANCE, ARB SHARE, PITCH, REBOUND ζ; BUMP RATIO rides with REBOUND ζ), most protected first. When an axis misses, APPLY tries moving less-protected axes, nearest clearing value first, and never breaks an axis ranked above the one it moves; if nothing clears the miss, the miss is accepted and reported. The setting axes (DAMP BIAS, DIFF EXIT, DIFF ENTRY) are written verbatim and always land.\n\nACCEPT ± is per-axis slack: how far an outcome axis may land from its target and still count as met, on top of the allowance for game rounding. 0 is a point target.\n\nON THIS CHASSIS previews every axis: ✓ on target (or within ± slack), moved to keep a higher-ranked axis, missed with the cause (such as the rear axle leaving the Hz band or bars at their limit), or not expressible with this diff (a SPORT diff has no ENTRY).",see:['dna','dna-match']},
-    {id:'share-code',term:'Share Code',tier:'beginner',def:"SHARE → COPY CODE turns the tune into a compact text code; COPY LINK wraps it in a URL that opens SUSP.OS with it staged. Include any of CHASSIS (weight, bias, tyres, geometry, layout, MEASURE readings), FEEL (ride, damping, ARB, balance) and DRIVETRAIN (build type, diff, brakes). Codes never carry garage entries, and always record the author's tier.\n\nLOAD CODE: paste a code or link, READ CODE to stage it; nothing moves until APPLY SELECTED. Parts are CHASSIS, SPRINGS (which also carries the game mode), DAMPERS, ARB and DRIVETRAIN, each marked same as yours or from the code; only ticked parts are taken, and the ticks persist. TO GARAGE saves the merged result as a new entry and leaves the tune alone. A shared link stages the same way.\n\nThe sender's tier is shown, never applied. Taking ARB without SPRINGS from a code whose bars were set by hand in a game with different ARB units warns you, since the numbers would mean another quantity: tick SPRINGS too. Applying feel or drivetrain parts removes a DNA link; APPLY is one undo step.",see:['backup','garage','game-mode','undo-reset']},
+    {id:'share-code',term:'Share Code',tier:'beginner',def:"SHARE → COPY CODE turns the tune into a compact text code; COPY LINK wraps it in a URL that opens SUSP.OS with it staged. Every code carries the CHASSIS (weight, bias, tyres, geometry, layout, MEASURE readings); FEEL (ride, damping, ARB, balance) and DRIVETRAIN (build type, diff, brakes) are ticks under INCLUDE. Codes never carry garage entries, and always record the author's tier.\n\nLOAD CODE: paste a code or link, READ CODE to stage it; nothing moves until APPLY SELECTED. Parts are CHASSIS, SPRINGS, DAMPERS, ARB and DRIVETRAIN, each marked same as yours or from the code; only ticked parts are taken, and the ticks persist. TO GARAGE saves the merged result as a new entry and leaves the tune alone. A shared link stages the same way.\n\nUnder SPRINGS, ARB and DAMPERS each mode is a row: AS SENT first, then every option you can run, each set to do on your car what the tune did on the sender's, marked ✓ (hits it), ~ (near) or ✗ (with what it reached and why). You keep your own game unless CHASSIS and SPRINGS are both ticked, and hand-set bars arrive in your units. A code with no chassis is an old code: no matching.\n\nThe sender's tier is shown, never applied. Applying feel or drivetrain parts removes a DNA link; APPLY is one undo step.",see:['backup','garage','game-mode','undo-reset']},
     {id:'backup',term:'Backup & Restore',tier:'beginner',def:"SHARE → BACKUP downloads your garage as suspos-data.json, by kind: CHASSIS, BUILDS, CARS and DNA. It never includes the current unsaved tune. The garage lives only in this browser, so a backup is how you move it to another device or browser, or keep a copy.\n\nRESTORE reads a backup, including files from before the garage was unified, and lists for each kind how many entries the file holds and how many of yours ticking it would replace; a summary gives the net result. Ticked kinds are replaced wholesale by the file's, unticked kinds are kept. A replaced entry cannot be recovered because the garage is outside undo, so RESTORE takes two taps; BACKUP first if you want to keep them. The current tune is not touched.",see:['garage','share-code','undo-reset']},
     {id:'garage',term:'Garage',tier:'beginner',def:"GARAGE (a drawer on desktop, a tab on a phone) holds everything you save. Name the setup, then SAVE CHASSIS (weight, bias, geometry, layout), SAVE BUILD (feel settings, diff and any applied DNA) or SAVE CAR (both). A car entry has separate LOAD CHASSIS and LOAD BUILD buttons, so one car's chassis can take another's tune; each load is one undo step. An entry's COPY CODE copies it as a share code.\n\nEntries carry notes (up to 2000 characters), your own tags, and automatic tags worked out when shown: layout, BALANCED, NOSE HEAVY or TAIL HEAVY (BALANCED within 2 points of 50% front), stiffness band, build type, diff type (RACE DIFF and so on) and MANUAL DIFF, the brakes (BRAKES LOOSE or BRAKES STABLE for a Brake Bias shift, GRIP BRAKES or ENTRY BRAKES for a PRO Centre, each shown only if the tier it was saved in applies it), DNA if a Vehicle DNA was applied, and that tier. All are searchable. Filter by kind and sort by RECENT, OLDEST, NAME A–Z or KIND. ↺ rewrites an entry from the current setup as CHASSIS, BUILD or BOTH (BOTH turns a chassis entry into a car). Deleting takes two taps and cannot be undone, since the garage is outside undo.",see:['factory-presets','backup','share-code','undo-reset']},
     {id:'factory-presets',term:'Factory Presets',tier:'beginner',def:"Seven read-only starting tunes under FACTORY in the garage, one per Build Type and named after it: STREET, TRACK, RALLY, DRIFT, RACE, OFFROAD and DRAG. Each one's settings sit inside its build's TYPICAL brackets. ★ FOR YOUR BUILD marks the one matching your Build Type. LOAD replaces the feel settings and drivetrain but never the chassis, so the preset fits your car's weight; the diff's EXIT is set for your layout, so a GRIP-leaning preset stays GRIP-leaning on a FWD car. It removes any DNA link and is one undo step. Presets are not garage entries, so they never appear in counts, search or backups.\n\nEvery preset uses automatic bar stiffness, a weight-based bar split, a rear-Hz multiplier and standard damping, so it loads the same tune at every tier, except that BEG sets Damping Bias to 0 because Beginner has no control for it. So in INT and PRO a selector's ◆ (Build-Mode Mark) can name a mode the preset doesn't load; COMPARE says which.",see:['garage','build-type','balance-slider','undo-reset']},
@@ -14231,12 +14834,23 @@ function App(){
   // Which parts of a loaded code get applied. The ticks are ALWAYS on screen and a load never
   // moves them: what the user set before pasting is what gets taken. See SHARE_PARTS.
   const[importSel,setImportSel]=useState(()=>Object.fromEntries(SHARE_PART_IDS.map(id=>[id,true])));
+  // LOAD CODE matching (matchCode): the reader's picks per selector ({} = every default) and the
+  // selectors a phone has opened with SHOW ALL. Both reset whenever a code is staged; neither is stored.
+  const[matchPicks,setMatchPicks]=useState({});
+  const[matchShowAll,setMatchShowAll]=useState({});
+  // matchCode's cache, kept while the staged code and the reader's tune stand still.
+  const matchCacheRef=useRef({deps:[],map:new Map()});
+  const matchCacheFor=(...deps)=>{
+    const c=matchCacheRef.current;
+    if(deps.length!==c.deps.length||deps.some((d,i)=>d!==c.deps[i]))matchCacheRef.current={deps,map:new Map()};
+    return matchCacheRef.current.map;
+  };
   // A pasted code or an opened link is STAGED, not applied: nothing on screen moves until
   // APPLY SELECTED. {tune:{ch,fe,dr} (sanitized), tier, from:'paste'|'link'}
   const[pending,setPending]=useState(null);
   const[importErr,setImportErr]=useState('');
   const[shareCopied,setShareCopied]=useState(false); // false | 'code' | 'link'
-  const[shareSel,setShareSel]=useState({ch:true,fe:true,dr:true});
+  const[shareSel,setShareSel]=useState({fe:true,dr:true});
   const[restoreData,setRestoreData]=useState(null);
   const[restoreErr,setRestoreErr]=useState('');
   const[restoreSel,setRestoreSel]=useState({chassis:true,build:true,car:true,dna:true});
@@ -14252,6 +14866,7 @@ function App(){
     try{
       const dec=decodeTune(clean);
       setPending({tune:sanitizeTune(dec),tier:tierOf(dec.meta?.tier),carries:carriesOf(dec.meta?.carries),from});
+      setMatchPicks({});setMatchShowAll({});
       setImportErr('');
       return true;
     }catch(e){
@@ -19693,11 +20308,12 @@ function App(){
             // Always carries the tier, regardless of which payloads are ticked: it describes
             // the session that authored the code, not any one of its three parts.
             // An unticked group still goes out as defaults; shareCarries (id 85) tells the reader
-            // those are not the sender's, so LOAD CODE doesn't offer them.
-            const shareCarries=(shareSel.ch?CARRY_BIT.ch:0)|(shareSel.fe?CARRY_BIT.fe:0)|(shareSel.dr?CARRY_BIT.dr:0);
-            const shareNone=shareCarries===0;
+            // those are not the sender's, so LOAD CODE doesn't offer them. The chassis always goes:
+            // it is the reference LOAD CODE solves the tune on to match modes to the reader's car
+            // (matchCode), so there is no CHASSIS tick and a code is never empty.
+            const shareCarries=CARRY_BIT.ch|(shareSel.fe?CARRY_BIT.fe:0)|(shareSel.dr?CARRY_BIT.dr:0);
             const sharePayload=encodeTune(
-              shareSel.ch?ch:DEF_CH,
+              ch,
               shareSel.fe?fe:DEF_FE,
               shareSel.dr?alignDrOut(autoAlign,dr):DEF_DR,
               uiMode,
@@ -19727,7 +20343,7 @@ function App(){
                          justifyContent:'center',background:'#000a'}}
                  onClick={e=>{if(e.target===e.currentTarget)close();}}>
               <div style={{background:'#0f172a',border:'1px solid #334155',borderRadius:4,
-                           padding:'20px 22px',width:340,maxWidth:'calc(100vw - 20px)',fontFamily:'var(--font-mono)',
+                           padding:'20px 22px',width:dataMode==='load'&&!isMobile?640:340,maxWidth:'calc(100vw - 20px)',fontFamily:'var(--font-mono)',
                            boxShadow:'0 8px 40px #000d',maxHeight:'88vh',display:'flex',flexDirection:'column'}}>
                 <div style={{fontSize:11,letterSpacing:2,color:'#94a3b8',marginBottom:12,flexShrink:0}}>SHARE</div>
                 {/* Title stays put; only this body scrolls. */}
@@ -19742,8 +20358,8 @@ function App(){
                 </div>
                 {(()=>{
                   const hints={
-                    share:'A code for the current tune. COPY LINK puts the same code in a URL that opens SUSP.OS ready to load. Garage entries are not included.',
-                    load:'Paste a code or link, then READ CODE. Nothing changes until APPLY SELECTED, and only ticked parts are taken. TO GARAGE saves the result as a new entry instead.',
+                    share:'A code for the current tune, always with its chassis. COPY LINK puts the same code in a URL that opens SUSP.OS ready to load. Garage entries are not included.',
+                    load:'Paste a code or link, then READ CODE. SPRINGS, ARB and DAMPERS list each mode matched to your car; pick one per row. Nothing changes until APPLY SELECTED, and only ticked parts are taken. TO GARAGE saves the result as a new entry instead.',
                     backup:'Downloads your garage entries as a JSON file. The unsaved current tune is not included.',
                     restore:'Loads garage entries from a backup file. Ticked kinds replace yours for good, so RESTORE takes two taps. The current tune is not touched.',
                   };
@@ -19754,16 +20370,13 @@ function App(){
                 {dataMode==='share'&&(<>
                   <div style={{fontSize:10,letterSpacing:2,color:T_MUTED,marginBottom:6}}>INCLUDE</div>
                   {[
-                    {key:'ch',label:'CHASSIS',sub:'Weight · bias · tyres · geometry · layout'},
                     {key:'fe',label:'FEEL',sub:'Ride · damping · ARB · balance'},
                     {key:'dr',label:'DRIVETRAIN',sub:'Build type · diff · brakes · alignment'},
                   ].map(({key,label,sub})=>chkRow(key,label,sub,shareSel[key],
                     e=>{setShareSel(s=>({...s,[key]:e.target.checked}));setShareCopied(false);}))}
                   {shareSel.dr&&alignReach.length>0&&<div style={{fontSize:10,color:C_WARN,margin:'6px 0 0',lineHeight:1.5}}>
                     The alignment travels as AUTO + offsets, held to the game's range: {alignReachText(alignReach,fe.gameMode)}.</div>}
-                  {shareNone&&<div style={{fontSize:10,color:'#f87171',margin:'6px 0 0',letterSpacing:0.5}}>
-                    Tick at least one part.</div>}
-                  <textarea readOnly value={shareNone?'':sharePayload} rows={3} onFocus={e=>e.target.select()}
+                  <textarea readOnly value={sharePayload} rows={3} onFocus={e=>e.target.select()}
                     style={{width:'100%',background:'#020617',border:'1px solid #1e293b',borderRadius:2,
                             padding:'6px 8px',fontSize:10,color:'#e2e8f0',outline:'none',resize:'none',
                             fontFamily:'var(--font-mono)',letterSpacing:0.5,marginTop:10,marginBottom:6,cursor:'text'}}/>
@@ -19773,10 +20386,10 @@ function App(){
                   {/* COPY CODE is the primary action and gets the full width; three equal buttons
                       wrapped in the old 280px card and gave no sign which one mattered. */}
                   <button className={`tbtn${shareCopied==='code'?' saved':' on'}`} style={{width:'100%',fontSize:10}}
-                    disabled={shareNone} onClick={doCopy}>{shareCopied==='code'?'COPIED':'COPY CODE'}</button>
+                    onClick={doCopy}>{shareCopied==='code'?'COPIED':'COPY CODE'}</button>
                   <div style={{display:'flex',gap:6,marginTop:6}}>
                     <button className={`tbtn${shareCopied==='link'?' saved':''}`} style={{flex:1,fontSize:10}}
-                      disabled={shareNone} onClick={doCopyLink}>{shareCopied==='link'?'COPIED':'COPY LINK'}</button>
+                      onClick={doCopyLink}>{shareCopied==='link'?'COPIED':'COPY LINK'}</button>
                     <button className="tbtn" style={{flex:1,fontSize:10}} onClick={close}>CLOSE</button>
                   </div>
                 </>)}
@@ -19811,29 +20424,17 @@ function App(){
                   // never moves, so the next code that does carry it gets the reader's tick back.
                   const sel=pending?carriedSel(importSel,pending.carries):importSel;
                   const none=!SHARE_PART_IDS.some(id=>sel[id]);
-                  // arbManF/arbManR are the only codec fields whose UNITS depend on another
-                  // part's field: clicks under a click-scale gameMode, roll stiffness under a
-                  // physical one, and gameMode rides with `ride` (see docs/CODEC.md ids 46/47).
-                  // So ARB without SPRINGS, across that boundary, copies numbers the receiving
-                  // mode reads as a different quantity.
-                  //
-                  // All four terms are needed, and together they almost never fire. computeTune
-                  // reads the MAN pair ONLY in its arbMode==='man' branch — under auto/roll/share
-                  // the pair rides along inert while the solver recomputes bars from the intent
-                  // fields, and the MAN button reseeds from the clamped output, so an inert value
-                  // never becomes live. Ticking `ride` too brings gameMode and the units agree.
-                  //
-                  // Warned, not blocked: the output is clamped to a legal value either way, and
-                  // the ticks in this picker are deliberately independent — a cross-part refusal
-                  // would be the first thing here that overrides the reader. Same choice MEASURE
-                  // makes with its A/B spread, which suggests rather than accuses.
-                  // See docs/KNOWN_ISSUES.md for the options that were weighed.
-                  const arbUnitClash=!!pending&&!!sel.arb&&!sel.ride
-                    &&pending.tune.fe.arbMode==='man'
-                    &&isPhysical(pending.tune.fe.gameMode)!==isPhysical(cur.fe.gameMode);
+                  // The code's SPRINGS, ARB and DAMPERS matched to this car (matchCode): each selector
+                  // lists AS SENT and the options this tier, game and chassis allow, set to hit
+                  // what the tune did on the sender's car. The reader keeps their game unless
+                  // CHASSIS and SPRINGS are both ticked, and the code's MAN bars arrive in the
+                  // reader's units (matchIncoming), so ARB without SPRINGS needs no warning now.
+                  const match=pending?matchCode({sender:pending.tune,carries:pending.carries,reader:cur,sel,
+                    picks:matchPicks,tier:uiMode,held:heldHere,hidden:hiddenHere,phReader:phaseIn,
+                    cache:matchCacheFor(pending,ch,fe,dr,phaseIn)}):null;
                   // Everything below works off one merge, so APPLY and TO GARAGE can never
-                  // disagree about what the ticks mean.
-                  const merged=pending?mergeTune(cur,pending.tune,sel):null;
+                  // disagree about what the ticks and picks mean.
+                  const merged=pending?mergeMatched(cur,pending.tune,sel,match?.picks,match):null;
                   const feTicked=!!(sel.ride||sel.damp||sel.arb);
                   const applyPending=()=>{
                     if(!merged||none)return;
@@ -19847,6 +20448,59 @@ function App(){
                     });
                     setPending(null);setImportCode('');
                     close();
+                  };
+                  // One part's selectors. A selector is a list of radio rows: the option (AS SENT
+                  // first), what it sets in your units, and how well it hits the sender's targets —
+                  // ✓ within half a step, ~ near, ✗ with what it reached and why. On a phone each
+                  // selector shows AS SENT, the closest option, your own mode and the pick, with
+                  // SHOW ALL for the rest.
+                  const FIT_MARK={ok:['✓',C_GOOD],near:['~',C_WARN],miss:['✗',C_ERR]};
+                  const sentFe=match?.status==='matched'?mergeTune(cur,matchIncoming(cur,pending.tune,sel),sel).fe:null;
+                  const matchPart=(part,sels)=>{
+                    const T=match.targets,tk=MATCH_PART_KEYS[part];
+                    return<div style={{margin:'2px 0 8px 24px',fontSize:10,letterSpacing:0.3}}>
+                      <div style={{color:T_MUTED,marginBottom:4}}>sender: {tk.map(k=>matchKeyText(k,T[k])).join(' · ')}</div>
+                      {sels.map(x=>{
+                        if(x.held)return<div key={x.id} data-match-sel={x.id} style={{display:'flex',gap:8,padding:'3px 0'}}>
+                          <span style={{width:96,flexShrink:0,color:'#94a3b8'}}>{x.title??MATCH_SELECTORS.find(S=>S.id===x.id)?.title}</span>
+                          <span style={{color:T_FAINT}}>{MATCH_COPY.held}</span></div>;
+                        const pick=match.picks[x.id],ownKey=matchKeyOf(x.id,fe,ch);
+                        const picked=o=>pick==='asSent'?o.asSent:!o.asSent&&o.key===pick;
+                        const short=isMobile&&!matchShowAll[x.id];
+                        const shown=short?x.options.filter(o=>o.asSent||picked(o)||o.key===x.closest||o.key===ownKey):x.options;
+                        const title=MATCH_SELECTORS.find(S=>S.id===x.id)?.title;
+                        return<div key={x.id} data-match-sel={x.id} style={{display:'flex',gap:8,padding:'3px 0',borderTop:'1px solid #1e293b'}}>
+                          <span style={{width:isMobile?64:96,flexShrink:0,color:'#94a3b8',paddingTop:2}}>{title}</span>
+                          <div style={{flex:1,minWidth:0}}>
+                            {shown.map(o=>{
+                              const f=matchOptionFe(match,x,o,sentFe);
+                              const[mk,col]=FIT_MARK[o.fit]??FIT_MARK.miss;
+                              // What a ~ or ✗ reached on its worst target, and why it stopped there.
+                              const w=o.worst,reach=o.fit==='ok'||!w?'':`${matchKeyText(w,T[w]+o.miss[w])}${o.cause?` (${o.cause})`:''}`;
+                              const closest=o.asSent&&!o.available&&x.closest?MATCH_COPY.closest.replace('{option}',matchOptLabel(x.id,x.closest)):'';
+                              const forYou=picked(o)&&!o.asSent&&!(x.id in matchPicks)?MATCH_COPY.picked:'';
+                              return<label key={(o.asSent?'sent:':'')+o.key} data-match-opt={o.key}
+                                {...(o.asSent?{'data-as-sent':''}:{})} {...(!o.available?{'data-unavailable':''}:{})}
+                                style={{display:'flex',flexWrap:'wrap',alignItems:'baseline',gap:'0 8px',padding:'2px 0',
+                                        cursor:o.available?'pointer':'default',opacity:o.available?1:0.45}}>
+                                <input type="radio" name={'match-'+x.id} checked={picked(o)} disabled={!o.available}
+                                  onChange={()=>setMatchPicks(m=>({...m,[x.id]:o.asSent?'asSent':o.key}))}
+                                  style={{accentColor:'#94a3b8',margin:0,alignSelf:'center'}}/>
+                                <span style={{color:'#e2e8f0',minWidth:isMobile?0:200}}>{o.asSent?`${MATCH_COPY.asSent} ${matchOptLabel(x.id,o.key)}`:matchOptLabel(x.id,o.key)}</span>
+                                <span style={{color:'#cbd5e1',minWidth:isMobile?0:84}}>{matchValueText(x.id,o.key,f,fe.gameMode)}</span>
+                                {o.available&&<span style={{color:col}}>{mk}{reach?' '+reach:''}</span>}
+                                {!o.available&&<span style={{color:C_WARN}}>{o.reason}{closest?` · ${closest}`:''}</span>}
+                                {o.hidden&&<span style={{color:T_FAINT}}>{MATCH_COPY.hidden}</span>}
+                                {forYou&&<span style={{color:'#818cf8'}}>{forYou}</span>}
+                              </label>;
+                            })}
+                            {short&&shown.length<x.options.length&&<button className="tbtn" data-match-showall
+                              style={{fontSize:9,padding:'1px 6px',marginTop:2}}
+                              onClick={()=>setMatchShowAll(m=>({...m,[x.id]:true}))}>{MATCH_COPY.showAll}</button>}
+                          </div>
+                        </div>;
+                      })}
+                    </div>;
                   };
                   return(<>
                   <textarea value={importCode} onChange={e=>{setImportCode(e.target.value);setImportErr('');}}
@@ -19866,29 +20520,23 @@ function App(){
                   {importErr&&<div style={{fontSize:10,color:'#f87171',marginBottom:8,letterSpacing:0.5}}>{importErr}</div>}
                   <div style={{fontSize:10,letterSpacing:2,color:T_MUTED,marginBottom:6}}>
                     {pending?'THIS CODE CARRIES':'PARTS A CODE MAY LOAD'}</div>
+                  {match?.status==='old'&&<div data-match-old style={{fontSize:10,color:T_MUTED,lineHeight:1.5,marginBottom:6,letterSpacing:0.3}}>
+                    {MATCH_COPY.old}</div>}
                   {SHARE_PARTS.filter(p=>p.applies!==false).map(p=>{
                     if(pending&&!partCarried(pending.carries,p.id))
                       return chkRow(p.id,p.label,
                         <span style={{color:T_FAINT}}>Not in this code — the sender left it out</span>,
                         false,()=>{},true);
                     const same=pending&&!partDiffers(cur,pending.tune,p.id);
-                    return chkRow(p.id,p.label,
+                    const row=chkRow(p.id,p.label,
                       <>{summary[p.id](src)}
                         <span style={{color:same?'#4ade80':T_FAINT,marginLeft:6}}>{'· '}
                           {pending?(same?'same as yours':'from the code'):'yours now'}</span></>,
                       !!importSel[p.id],e=>setImportSel(s=>({...s,[p.id]:e.target.checked})));
+                    const sels=match?.status==='matched'?match.selectors.filter(x=>x.part===p.id):[];
+                    if(!sels.length)return row;
+                    return<React.Fragment key={p.id}>{row}{matchPart(p.id,sels)}</React.Fragment>;
                   })}
-                  {arbUnitClash&&(()=>{
-                    const theirs=GAME_MODE_LABEL[pending.tune.fe.gameMode];
-                    const lands=isPhysical(cur.fe.gameMode)
-                      ?'sit far below anything that moves the car'
-                      :`pin both bars at the ${limitsOf(cur.fe.gameMode).arb}-click ceiling`;
-                    return<div style={{fontSize:10,color:C_WARN,lineHeight:1.5,marginTop:8,
-                                       letterSpacing:0.3}}>
-                      This code sets its bars by hand in {theirs}, whose ARB units differ from yours,
-                      so ARB without SPRINGS would {lands}. Tick SPRINGS too, or take the whole code.
-                    </div>;
-                  })()}
                   {/* Tier is recorded by the code and shown, never applied — it has no tick.
                       Applying a sender's tier would rewrite the tune being loaded (the BEG/INT
                       fallback effects) and can demand a tier the reader can't reach. */}
