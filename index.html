@@ -5006,30 +5006,31 @@ const causeOf=(k,{physics,tune},gameMode)=>{
 };
 // A candidate: ctx's fe with `patch`, solved on ctx's chassis and game, against the targets T on
 // `keys`. fit is the worst key's; cause names the worst key's reason, null when every key fits (✓);
-// hint stands in for the generic "outside this mode's reach" when the option knows better.
+// why stands in for the generic "outside this mode's reach" when the option knows better.
 // ctx: {ch, fe, dr, ph}.
-const scoreOption=(ctx,patch,T,keys,hint=null)=>{
+const scoreOption=(ctx,patch,T,keys,why=null)=>{
   const fe={...ctx.fe,...patch},gm=fe.gameMode??DEF_FE.gameMode;
   const run=matchSolve(ctx.ch,fe,ctx.dr,ctx.ph),got=targetsOf(ctx.ch,run.tune,fe),tol=matchTolerances(run.tune,gm);
   const RANK={ok:0,near:1,miss:2};
-  let fit='ok',worst=null,worstErr=-1;
+  let fit='ok',worst=null,worstErr=-1,errSum=0;
   const miss={};
   for(const k of keys){
     const d=got[k]-T[k];
     miss[k]=Number.isFinite(d)?d:Infinity;
     const f=fitOf(d,tol[k],MATCH_NEAR[k]),err=Number.isFinite(d)?Math.abs(d)/Math.max(1e-9,tol[k]):Infinity;
     if(RANK[f]>RANK[fit])fit=f;
+    errSum+=err;
     if(f!=='ok'&&err>worstErr){worstErr=err;worst=k;}
   }
   const c=worst==null?null:causeOf(worst,run,gm);
-  return{tune:run.tune,physics:run.physics,fit,miss,cause:c===MATCH_CAUSE.mode&&hint?hint:c,worst};
+  return{tune:run.tune,physics:run.physics,fit,miss,err:errSum,cause:c===MATCH_CAUSE.mode&&why?why:c,worst};
 };
 // ── Share mode matching: the selectors ──
-// Each matchX(ctx,T) returns [{key, patch, keys?, hint?}]: one option per choice the selector offers
+// Each matchX(ctx,T) returns [{key, patch, keys?, why?}]: one option per choice the selector offers
 // here (ctx.offered(controlId, value, patch), buildModeOffered in App, with `patch` in force so a
 // control drawn only under one mode, like NEUTRAL's method, is asked in that mode), its fe patch set
 // so the reader's car hits T, the target keys it is scored on when they differ from its selector's,
-// and hint: the cause to name if it misses and the solve's own flags say nothing (a bias at its end). ctx is
+// and why: the cause to name if it misses and the solve's own flags say nothing (a bias at its end). ctx is
 // {ch, fe, dr, ph, tier, offered}: the reader's chassis, the fe the options patch (the reader's
 // tune with the code's ticked parts and the picks above already in it), drivetrain and PHASE inputs.
 const offeredOf=ctx=>ctx.offered??(()=>true);
@@ -5189,7 +5190,7 @@ const matchDampBal=(ctx,T)=>{
     const b=matchDampBias(k,T.rebRatio,{ch,...run},run.physics.baseZeta);
     const base={dampBalMode:k,dampingBias:b};
     out.push({key:k,patch:{...base,...matchReboundAnchor(ctx,base,mode,T)},keys:['rebZeta','rebRatio'],
-      ...(Math.abs(b)===50?{hint:MATCH_CAUSE.bias}:{})});
+      ...(Math.abs(b)===50?{why:MATCH_CAUSE.bias}:{})});
   }
   return out;
 };
@@ -5203,7 +5204,7 @@ const matchBumpMode=(ctx,T)=>{
     const f=p=>matchSolve(ch,{...fe,dampingMode:'landing',landingPct:p},dr,ph).tune.bumpZetaF;
     const p=bisectFor(f,T.bumpZeta,10,600,12);
     out.push({key:'landing',patch:{dampingMode:'landing',landingPct:Math.round(p??fe.landingPct??75)},
-      ...(p==null?{hint:MATCH_CAUSE.mode}:{})});
+      ...(p==null?{why:MATCH_CAUSE.mode}:{})});
   }
   return out;
 };
@@ -5223,7 +5224,7 @@ const matchBumpBal=(ctx,T)=>{
     else if(k!=='same')b=matchDampBias(k,T.bumpRatio,{ch,...run},run.physics.bumpZeta);
     const base={bumpBalMode:k,...(k==='same'?{}:{bumpDampingBias:b})};
     const a=matchBumpAnchor(ctx,base,mode,T);
-    out.push({key:k,patch:{...base,...(a??{})},keys:['bumpZeta','bumpRatio'],...(Math.abs(b)===50?{hint:MATCH_CAUSE.bias}:{})});
+    out.push({key:k,patch:{...base,...(a??{})},keys:['bumpZeta','bumpRatio'],...(Math.abs(b)===50?{why:MATCH_CAUSE.bias}:{})});
   }
   return out;
 };
@@ -5249,7 +5250,7 @@ const matchArbBal=(ctx,T)=>{
       const base={arbBalMode:m,...vp};
       if(!off(m==='neutral'?'arb.neutralMethod':'arb.splitDir',v,base))continue;
       const b=matchBiasFor(ctx,base,'arbBias',wantAt(K0),r=>r.tune.mechBalance);
-      out.push({key:`${m}.${v}`,patch:{...base,arbBias:b},...(Math.abs(b)===50?{hint:MATCH_CAUSE.bias}:{})});
+      out.push({key:`${m}.${v}`,patch:{...base,arbBias:b},...(Math.abs(b)===50?{why:MATCH_CAUSE.bias}:{})});
     }
   }
   const pin=v=>roundBalStep(clampBalTarget(v));
@@ -5272,6 +5273,154 @@ const matchArbBal=(ctx,T)=>{
       const p1=at(rollKOf(matchSolve(ch,{...fe,...base,...p0},dr,ph).tune));
       out.push({key:`${m}.${v}`,patch:{...base,...p1},...(m==='coSolve'?{keys:['balOffset','hzRatio']}:{})});
     }
+  }
+  return out;
+};
+
+// ── Share mode matching: the picker ──
+// The selectors in dependency order: SPRINGS, then ARB (the bars split against the springs), then
+// DAMPERS (ζ against Hz). Each is solved and scored with the picks above it in force, so a pick
+// change re-solves only what sits below it. id is the HIDE_OPTS control; modeKey the fe field HOLD
+// is checked on; keys the targets its options are scored on unless an option names its own.
+const MATCH_SELECTORS=[
+  {id:'ride.stiffMode',part:'ride',modeKey:'rideStiffMode',keys:['fHz'],solve:matchRideStiff},
+  {id:'ride.hzMode',part:'ride',modeKey:'rearHzMode',keys:['fHz','hzRatio'],solve:matchRideBal},
+  {id:'arb.mode',part:'arb',modeKey:'arbMode',keys:['arbShare'],solve:matchArbStiff},
+  {id:'arb.balMode',part:'arb',modeKey:'arbBalMode',keys:['balOffset'],solve:matchArbBal},
+  {id:'dampers.reboundMode',part:'damp',modeKey:'dampCharMode',keys:['rebZeta'],solve:matchRebound},
+  {id:'dampers.balMode',part:'damp',modeKey:'dampBalMode',keys:['rebRatio'],solve:matchDampBal},
+  {id:'dampers.bumpMode',part:'damp',modeKey:'dampingMode',keys:['bumpZeta'],solve:matchBumpMode},
+  {id:'dampers.bumpBalMode',part:'damp',modeKey:'bumpBalMode',keys:['bumpRatio'],solve:matchBumpBal},
+];
+// A full pass on a code is at most this many solves (tests-match.js holds it there): ~150 ms at the
+// cost a pass measured in Chromium at 4× CPU throttling, a mid-range phone's stand-in (December 2026:
+// the owner's code, 99 solves, 24 ms a full pass, so ~0.24 ms a solve; a DAMPERS re-pick 2 ms).
+const MATCH_SOLVE_BUDGET=600;
+// The picker's words (docs/HINTS.md, "LOAD CODE matching", quotes every one; tests-docs.js checks).
+const MATCH_COPY={
+  old:"Old code — no chassis attached, so modes can't be matched to your car.",
+  held:'held — not loaded',
+  hidden:'hidden in your layout',
+  needs:'needs {tier}',
+  rh:'needs ride heights',
+  game:'not in your game',
+  state:'not offered with your other picks',
+  closest:'closest you have: {option}',
+  picked:'picked for you',
+  asSent:'AS SENT',
+  showAll:'SHOW ALL',
+};
+// The option a tune is on, as matchCode keys it: a sub-control's value after a dot where the
+// selector's choice has one (ARB Balance), and the plain mode elsewhere.
+const matchKeyOf=(id,fe,ch)=>id==='arb.balMode'?balKeyOf(fe)
+  :id==='dampers.reboundMode'?(fe.dampCharMode==='settle'?'settle':'zeta')
+  :(BUILD_MODE_PICK[id]?.({ch,fe,dr:DEF_DR})??'');
+// The ARB Balance sub-control each variant sits under.
+const MATCH_SUB={weight:'arb.splitDir',chassis:'arb.splitDir',neutral:'arb.neutralMethod',mech:'balance.targetMode',coSolve:'balance.targetMode'};
+const MATCH_SUB_VALUE={same:'same',opposite:'opposite',cancel:'cancel',equal:'equal'};
+// Why an option (the sender's own, AS SENT) is not available to this reader, or null.
+const matchUnavailable=(id,key,st,tier,game)=>{
+  const[base,v]=key.split('.'),ids=[`${id}:${base}`,...(v&&MATCH_SUB[base]?[`${MATCH_SUB[base]}:${MATCH_SUB_VALUE[v]??v}`]:[])];
+  for(const k of ids)if(!hideIdApplies(k,tier,game)){
+    const t=['intermediate','pro'].find(x=>hideIdApplies(k,x,game));
+    return t?MATCH_COPY.needs.replace('{tier}',TIER_LABEL[t]):MATCH_COPY.game;
+  }
+  const rh=hasRideHeights(st.ch),needRh=(id==='ride.stiffMode'&&base==='bottomG')||(id==='ride.hzMode'&&base==='shared')
+    ||(id==='dampers.bumpMode'&&base==='landing')||(id==='dampers.bumpBalMode'&&base==='catch');
+  if(needRh&&!rh)return MATCH_COPY.rh;
+  if(!buildModeOffered(id,base,st,tier,game))return MATCH_COPY.state;
+  return null;
+};
+// The pick a selector falls back to: AS SENT when the reader can run it, else its closest option —
+// the best fit (✓, then ~, then ✗), then the smallest miss over tolerance, then the reader's own mode.
+const MATCH_RANK={ok:0,near:1,miss:2};
+const matchClosest=(sel,ownKey)=>{
+  const c=sel.options.filter(o=>!o.asSent&&o.available);
+  c.sort((a,b)=>MATCH_RANK[a.fit]-MATCH_RANK[b.fit]||(a.err??0)-(b.err??0)||(b.key===ownKey)-(a.key===ownKey));
+  return c[0]?.key??null;
+};
+const matchDefaultOf=sel=>sel.held?null:sel.options.find(o=>o.asSent)?.available?'asSent':sel.closest;
+const defaultPicks=match=>Object.fromEntries((match?.selectors??[]).map(x=>[x.id,matchDefaultOf(x)]));
+// The incoming tune as it lands on the reader: in the reader's game unless CHASSIS and SPRINGS are
+// both taken (the sender's car, as sent), with the code's MAN bars carried into the reader's units.
+const matchIncoming=(cur,incoming,sel)=>{
+  const gm=cur.fe?.gameMode??DEF_FE.gameMode;
+  if(sel?.ch&&sel?.ride||!incoming?.fe||incoming.fe.gameMode===gm)return incoming;
+  const ch={...DEF_CH,...(sel?.ch?incoming.ch:cur.ch)};
+  return{...incoming,fe:crossArbUnits({...incoming.fe,gameMode:gm},ch,incoming.fe.gameMode)};
+};
+// LOAD CODE's matching. sender/reader are {ch,fe,dr}; carries the code's id 85 mask; sel the ticks as
+// they apply (carriedSel); picks {selectorId: key | 'asSent'}; held / hidden the active layout's ids
+// (heldHere / hiddenHere); phReader App's PHASE inputs; cache a Map kept while the code and the
+// reader's tune stand still. Returns {status, targets, selectors, picks, computed}:
+//   status 'beginner' | 'old' (no chassis bit) | 'noFeel' (no FEEL bit) | 'matched';
+//   selectors [{id, part, held, closest, options:[{key, asSent, available, reason, hidden, patch,
+//     fit, miss, err, cause}]}] for the ticked SPRINGS / ARB / DAMPERS parts, AS SENT first;
+//   picks every selector's pick, the given one where it still stands, else its default;
+//   computed the selectors solved on this call (the rest came from cache).
+const matchCode=({sender,carries,reader,sel,picks={},tier,held=[],hidden=[],phReader=null,cache=new Map()})=>{
+  const c=carriesOf(carries),out={status:'matched',targets:null,selectors:[],picks:{},computed:[]};
+  if(tier==='beginner'){out.status='beginner';return out;}
+  if(!(c&CARRY_BIT.ch)){out.status='old';return out;}
+  if(!(c&CARRY_BIT.fe)){out.status='noFeel';return out;}
+  const sCh={...DEF_CH,...sender.ch},sFe={...DEF_FE,...sender.fe},sDr={...DEF_DR,...sender.dr};
+  const tKey='T|'+(c&CARRY_BIT.dr);
+  if(!cache.has(tKey)){
+    const sRun=matchSolve(sCh,sFe,sDr,senderPhOf(sCh,sFe,sDr,!!(c&CARRY_BIT.dr)));
+    cache.set(tKey,targetsOf(sCh,sRun.tune,sFe));
+  }
+  const T=out.targets=cache.get(tKey);
+  const merged=mergeTune(reader,matchIncoming(reader,{ch:sCh,fe:sFe,dr:sDr},sel),sel);
+  const ch={...DEF_CH,...merged.ch},dr={...DEF_DR,...merged.dr},game=merged.fe.gameMode??DEF_FE.gameMode;
+  const heldFe=new Set(heldFields(held,tier).fe),hid=new Set(hidden);
+  const own={...DEF_FE,...reader.fe};
+  let fe={...DEF_FE,...merged.fe};
+  const above=[];
+  for(const S of MATCH_SELECTORS){
+    if(!sel?.[S.part])continue;
+    if(heldFe.has(S.modeKey)){out.selectors.push({id:S.id,part:S.part,held:true,closest:null,options:[]});continue;}
+    const st={ch,fe,dr};
+    const ctx={ch,fe,dr,ph:phReader,tier,own,sent:sFe,
+      offered:(g,v,p={})=>buildModeOffered(g,v,{ch,fe:{...fe,...p},dr},tier,game)};
+    const key=JSON.stringify([S.id,above,sel,tier,game]);
+    let options=cache.get(key);
+    if(!options){
+      out.computed.push(S.id);
+      const sentKey=matchKeyOf(S.id,sFe,sCh);
+      const why=matchUnavailable(S.id,sentKey,{ch,fe,dr},tier,game);
+      const asSent={key:sentKey,asSent:true,available:!why,reason:why,patch:{},
+        ...scoreOption(ctx,{},T,S.keys)};
+      options=[asSent,...S.solve(ctx,T).map(o=>({...o,asSent:false,available:true,reason:null,
+        ...scoreOption(ctx,o.patch,T,o.keys??S.keys,o.why)}))];
+      // The tune and physics are dropped: the picker shows fits, and the cache would hold every solve.
+      options=options.map(({tune,physics,worst,...o})=>o);
+      cache.set(key,options);
+    }
+    const sub=k=>{const[b,v]=k.split('.');return v&&MATCH_SUB[b]?[`${MATCH_SUB[b]}:${MATCH_SUB_VALUE[v]??v}`]:[];};
+    const opts=options.map(o=>({...o,hidden:[`${S.id}:${o.key.split('.')[0]}`,...sub(o.key)].some(k=>hid.has(k))}));
+    const x={id:S.id,part:S.part,held:false,options:opts,closest:null};
+    x.closest=matchClosest(x,matchKeyOf(S.id,own,reader.ch));
+    const want=picks[S.id];
+    const pick=want&&opts.some(o=>(want==='asSent'?o.asSent:o.key===want&&!o.asSent)&&o.available)?want:matchDefaultOf(x);
+    out.picks[S.id]=pick;
+    out.selectors.push(x);
+    const chosen=pick&&pick!=='asSent'?opts.find(o=>!o.asSent&&o.key===pick):null;
+    if(chosen)fe={...fe,...chosen.patch};
+    above.push([S.id,pick]);
+  }
+  return out;
+};
+// The tune APPLY SELECTED and TO GARAGE take: mergeTune of the code as it lands on the reader
+// (matchIncoming), then each matched selector's pick, in dependency order. With every pick AS SENT
+// and the reader in the code's game it is exactly mergeTune. Nothing about the match is stored.
+const mergeMatched=(cur,incoming,sel,picks,match)=>{
+  let out=mergeTune(cur,matchIncoming(cur,incoming,sel),sel);
+  if(match?.status!=='matched')return out;
+  for(const x of match.selectors){
+    const k=picks?.[x.id]??match.picks?.[x.id];
+    if(x.held||!k||k==='asSent')continue;
+    const o=x.options.find(y=>!y.asSent&&y.key===k);
+    if(o)out={...out,fe:{...out.fe,...o.patch}};
   }
   return out;
 };

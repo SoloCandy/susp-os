@@ -32,7 +32,7 @@ const has = name => new RegExp(`\\b(const|let|function)\\s+${name}\\b`).test(src
 const MATCH_NAMES = ['MATCH_KEYS', 'MATCH_NEAR', 'targetsOf', 'matchTolerances', 'fitOf', 'matchSolve',
   'senderPhOf', 'scoreOption', 'seedSpecOf', 'balKeyOf', 'matchArbBal', 'matchArbStiff', 'matchRideStiff', 'matchRideBal',
   'matchRebound', 'matchDampBal', 'matchBumpMode', 'matchBumpBal', 'MATCH_SELECTORS', 'MATCH_COPY', 'matchCode',
-  'defaultPicks', 'mergeMatched'];
+  'defaultPicks', 'mergeMatched', 'MATCH_SOLVE_BUDGET'];
 
 let solves = 0;
 const M = new Function('countSolve',
@@ -50,7 +50,7 @@ const M = new Function('countSolve',
   slice('const sanitizeTune=', '\nconst useTwoTap') + '\n' +
   'return{DEF_CH,DEF_FE,DEF_DR,CARRY_BIT,encodeTune,decodeTune,sanitizeTune,mergeTune,carriedSel,crossArbUnits,' +
   'solveTune,resolveFeEffective,printedTuneKey,springUnit,switchSeed,HZ_MAX,gripNeutralOf,rollKOf,isPhysical,' +
-  'buildModeOffered,balTargetModeOf,limitsOf,hasRideHeights,bottomGOf,hzOfBottomG,' +
+  'buildModeOffered,balTargetModeOf,limitsOf,hasRideHeights,bottomGOf,hzOfBottomG,carriesOf,partCarried,heldFields,' +
   MATCH_NAMES.map(n => `${n}:typeof ${n}==='undefined'?undefined:${n}`).join(',') + '};'
 )(() => { solves++; });
 
@@ -140,7 +140,7 @@ t('fitOf: within tolerance ok, within the near band near, else miss', () => {
 // A selector's context on a car: the fe the options patch, and what the selector offers there.
 const ctxOf = (s, tier = 'pro') => ({ ch: s.ch, fe: s.fe, dr: s.dr, ph: null, tier,
   offered: (g, v, p = {}) => M.buildModeOffered(g, v, { ch: s.ch, fe: { ...s.fe, ...p }, dr: s.dr }, tier, s.fe.gameMode) });
-const scored = (ctx, opts, T, keys) => opts.map(o => ({ ...o, ...M.scoreOption(ctx, o.patch, T, o.keys ?? keys, o.hint) }));
+const scored = (ctx, opts, T, keys) => opts.map(o => ({ ...o, ...M.scoreOption(ctx, o.patch, T, o.keys ?? keys, o.why) }));
 const showFit = r => r.map(o => `${o.key}:${o.fit}${o.cause ? '(' + o.cause + ')' : ''}`).join(' ');
 
 section('ARB Balance');
@@ -344,6 +344,149 @@ t('catch needs LANDING and ride heights', () => {
   assert(!M.matchBumpBal(withOwn(ctxOf(s2), s2.fe, s2.fe), T2).some(o => o.key === 'catch'), 'catch without LANDING');
   const s3 = solve(RH, { dampingMode: 'landing' }), T3 = M.targetsOf(s3.ch, s3.tune, s3.fe);
   assert(M.matchBumpBal(withOwn(ctxOf(s3), s3.fe, s3.fe), T3).some(o => o.key === 'catch'), 'catch missing with LANDING + ride heights');
+});
+
+section('matchCode and mergeMatched');
+// The owner's code (PRO, Horizon): BOTTOM G's, FLAT RIDE, RIDE REF REAR, NEUTRAL · EQUAL bias +10,
+// SETTLE 0.30 s, TIME SYNC −5, LANDING 100%, EQUAL CATCH −5, MEASURE NAT BAL 0.56 @ 2.07 Hz.
+const OWNER = 'NHx+MXRjZXNkZXwxOjMyNzR8Mjo0M3wzOjIuNjV8NDowLjQ2MzgwNXw3OjIuMjI2fDg6MTB8OTo2MHwxMToyfDE0OjF8Mjg6NzR8MzA6MHwzMzotNXwzNDoyMzV8MzU6MzM1fDM2OjQ1fDM4OjMwfDQxOjR8NDQ6MXw1MDowLjN8NTE6MXw4OToxfDEyNDoxMDB8NjA6MXw2MTowLjU2fDYyOjF8NjM6MXwxMjM6My42MzMwMjYzMDg1MjAxMDk1fDY1OjAuMTMyMDc5OTk5OTk5OTk5OTh8NjY6MC4xMzIwNzk5OTk5OTk5OTk5OHw2NzoxfDcyOjIuMDd8NzM6MXw3NDo2MDd8NzU6MC41Nnw3NjoyLjA3fDc4OjAuNTg4NzU3Nzc5NjM0NjcwN3w3NzoyfDg2OjV8ODc6LTV8MTI4OjA=';
+const stage = code => { const d = M.decodeTune(code); return { tune: M.sanitizeTune(d), carries: M.carriesOf(d.meta.carries), tier: d.meta.tier }; };
+const codeOf = (s, carries = M.CARRY_BIT.ch | M.CARRY_BIT.fe | M.CARRY_BIT.dr) => M.encodeTune(s.ch, s.fe, s.dr, 'pro', carries);
+const ALL = { ch: false, ride: true, damp: true, arb: true, dr: true, align: true };
+const readerOf = s => ({ ch: s.ch, fe: s.fe, dr: s.dr });
+const run = (p, reader, { sel = ALL, picks = {}, tier = 'pro', held = [], hidden = [], cache } = {}) =>
+  M.matchCode({ sender: p.tune, carries: p.carries, reader, sel: { ...sel }, picks, tier, held, hidden, phReader: null, cache: cache ?? new Map() });
+const selOf = (m, id) => m.selectors.find(x => x.id === id);
+const optOf = (m, id, k) => selOf(m, id)?.options.find(o => o.key === k);
+const allPicks = (m, k) => Object.fromEntries(m.selectors.map(x => [x.id, k]));
+
+t('as sent equals today: every pick AS SENT, reader in the sender\'s game', () => {
+  need('matchCode', 'mergeMatched');
+  const codes = [OWNER, codeOf(solve({ weight: 2900 }, { arbMode: 'share', arbShareMan: 30, dampBalMode: 'sync' })),
+    codeOf(solve({ frontBias: 58 }, { gameMode: 'beamng', arbBalMode: 'mech', arbBalTargetMode: 'grip' }))];
+  for (const c of codes) {
+    const p = stage(c), rd = solve({ weight: 3600 }, { gameMode: p.tune.fe.gameMode }), cur = readerOf(rd);
+    for (const sel of [ALL, { ...ALL, ch: true }, { ch: false, ride: false, damp: true, arb: true, dr: false, align: false }]) {
+      const m = run(p, cur, { sel });
+      const got = M.mergeMatched(cur, p.tune, sel, allPicks(m, 'asSent'), m), want = M.mergeTune(cur, p.tune, sel);
+      assert(JSON.stringify(got) === JSON.stringify(want), `differs for ${JSON.stringify(sel)}`);
+    }
+  }
+});
+t('reader keeps game: a BeamNG code read in Horizon stays Horizon unless CHASSIS and SPRINGS', () => {
+  need('mergeMatched', 'matchCode');
+  const p = stage(codeOf(solve({}, { gameMode: 'beamng' }))), cur = readerOf(solve({}, { gameMode: 'horizon' }));
+  const m = run(p, cur);
+  assert(M.mergeMatched(cur, p.tune, ALL, {}, m).fe.gameMode === 'horizon', 'took the sender\'s game');
+  const both = { ...ALL, ch: true };
+  assert(M.mergeMatched(cur, p.tune, both, {}, run(p, cur, { sel: both })).fe.gameMode === 'beamng', 'CHASSIS + SPRINGS kept the reader\'s game');
+});
+t('man bars cross games: Horizon MAN bars read in BeamNG with ARB and not SPRINGS', () => {
+  need('mergeMatched', 'matchCode');
+  const snd = solve({}, { arbMode: 'man', arbManF: 22, arbManR: 14 }), p = stage(codeOf(snd));
+  const cur = readerOf(solve({}, { gameMode: 'beamng' })), sel = { ...ALL, ride: false };
+  const out = M.mergeMatched(cur, p.tune, sel, {}, run(p, cur, { sel }));
+  assert(out.fe.gameMode === 'beamng', 'game ' + out.fe.gameMode);
+  const want = M.crossArbUnits({ ...p.tune.fe, gameMode: 'beamng' }, cur.ch, 'horizon');
+  assert(out.fe.arbManF === want.arbManF && out.fe.arbManR === want.arbManR, `bars ${out.fe.arbManF}/${out.fe.arbManR} vs ${want.arbManF}/${want.arbManR}`);
+  assert(out.fe.arbManF > 100, 'bars not converted to roll stiffness: ' + out.fe.arbManF);
+});
+t('owner code no ride heights: ride-height modes greyed, the closest picked, none applied', () => {
+  need('matchCode', 'defaultPicks', 'mergeMatched');
+  const p = stage(OWNER), cur = readerOf(solve({}, {}));
+  const m = run(p, cur);
+  for (const id of ['ride.stiffMode', 'dampers.bumpMode', 'dampers.bumpBalMode']) {
+    const a = selOf(m, id).options.find(o => o.asSent);
+    assert(a && a.available === false && a.reason === M.MATCH_COPY.rh, `${id} AS SENT: ${JSON.stringify(a && { av: a.available, r: a.reason })}`);
+    assert(m.picks[id] !== 'asSent', `${id} still picks AS SENT`);
+  }
+  const out = M.mergeMatched(cur, p.tune, ALL, m.picks, m);
+  assert(out.fe.rideStiffMode !== 'bottomG' && out.fe.dampingMode !== 'landing' && out.fe.bumpBalMode !== 'catch',
+    `applied ${out.fe.rideStiffMode}/${out.fe.dampingMode}/${out.fe.bumpBalMode}`);
+});
+t('owner code self-match: on its own chassis every AS SENT fits', () => {
+  need('matchCode');
+  const p = stage(OWNER), cur = readerOf(solve({}, {})), sel = { ...ALL, ch: true };
+  const m = run(p, cur, { sel });
+  assert(m.status === 'matched', 'status ' + m.status);
+  for (const x of m.selectors) {
+    const a = x.options.find(o => o.asSent);
+    assert(a.available && a.fit === 'ok', `${x.id}: ${a.available} ${a.fit} ${JSON.stringify(a.miss)} ${a.cause}`);
+  }
+});
+t('cross grid: every fit is within tolerance or names its cause', () => {
+  need('matchCode');
+  const CARS = [['light', { weight: 2200 }], ['heavy', { weight: 4400 }], ['nose', { frontBias: 60 }], ['tail', { frontBias: 42 }]];
+  for (const g of ['horizon', 'beamng']) for (const [sn, sc] of CARS) for (const [rn, rc] of CARS) {
+    if (sn === rn) continue;
+    const p = stage(codeOf(solve(sc, { gameMode: g, arbBalMode: 'mech', arbBalTargetMode: 'grip', arbBalDelta: 0.02 })));
+    const rg = g === 'horizon' ? 'beamng' : 'horizon', m = run(p, readerOf(solve(rc, { gameMode: rg })));
+    for (const x of m.selectors) for (const o of x.options) {
+      if (!o.available) continue;
+      assert(o.fit === 'ok' || o.cause, `${g}→${rg} ${sn}→${rn} ${x.id}:${o.key} ${o.fit} no cause`);
+      if (o.fit === 'ok') assert(Object.values(o.miss).every(Number.isFinite), `${x.id}:${o.key} ok with ${JSON.stringify(o.miss)}`);
+    }
+  }
+});
+t('pick change rescores dependents only', () => {
+  need('matchCode');
+  const p = stage(codeOf(solve({}, {}))), cur = readerOf(solve({ weight: 3000 }, {})), cache = new Map();
+  const m0 = run(p, cur, { cache });
+  assert(m0.computed.length === m0.selectors.length, 'first pass computed ' + m0.computed);
+  const m1 = run(p, cur, { cache, picks: { 'dampers.balMode': 'standard' } });
+  assert(!m1.computed.some(id => id.startsWith('ride.') || id.startsWith('arb.') || id === 'dampers.reboundMode' || id === 'dampers.balMode'),
+    'recomputed ' + m1.computed);
+  assert(m1.computed.includes('dampers.bumpMode'), 'bump not recomputed: ' + m1.computed);
+  const m2 = run(p, cur, { cache, picks: { 'ride.hzMode': 'independent', 'dampers.balMode': 'standard' } });
+  assert(['arb.mode', 'arb.balMode', 'dampers.reboundMode'].every(id => m2.computed.includes(id)), 'after a SPRINGS pick: ' + m2.computed);
+  assert(m2.picks['dampers.balMode'] === 'standard', 'a lower pick was dropped');
+});
+t('old codes: no chassis bit is an old code, and nothing throws', () => {
+  need('matchCode');
+  const cur = readerOf(solve({}, {}));
+  const p = stage(codeOf(solve({}, {}), M.CARRY_BIT.fe | M.CARRY_BIT.dr));
+  const m = run(p, cur);
+  assert(m.status === 'old' && m.selectors.length === 0, 'status ' + m.status);
+  const nf = run(stage(codeOf(solve({}, {}), M.CARRY_BIT.ch)), cur);
+  assert(nf.status === 'noFeel', 'status ' + nf.status);
+  assert(run(stage(OWNER), cur, { tier: 'beginner' }).status === 'beginner', 'beginner matched');
+  const out = M.mergeMatched(cur, p.tune, ALL, {}, m);
+  assert(out.fe.gameMode === cur.fe.gameMode, 'old code moved the game');
+});
+t('held and hidden: a held section lists nothing; a hidden option is listed and tagged', () => {
+  need('matchCode');
+  const p = stage(OWNER), cur = readerOf(solve({}, {}));
+  const m = run(p, cur, { held: ['arb'], hidden: ['arb.balMode:mech', 'dampers.balMode:standard'] });
+  for (const id of ['arb.mode', 'arb.balMode']) assert(selOf(m, id).held === true && selOf(m, id).options.length === 0, id + ' not held');
+  const st = optOf(m, 'dampers.balMode', 'standard');
+  assert(st && st.hidden === true, 'standard not tagged hidden');
+  assert(optOf(m, 'dampers.balMode', 'sync').hidden === false, 'sync tagged hidden');
+});
+t('int greys pro: a CO-SOLVE code at INT greys AS SENT and picks another', () => {
+  need('matchCode');
+  const p = stage(codeOf(solve({}, { arbBalMode: 'coSolve', arbBalTargetMode: 'grip' }))), cur = readerOf(solve({}, {}));
+  const m = run(p, cur, { tier: 'intermediate' });
+  const a = selOf(m, 'arb.balMode').options.find(o => o.asSent);
+  assert(a.available === false && a.reason === M.MATCH_COPY.needs.replace('{tier}', 'PRO'), JSON.stringify({ av: a.available, r: a.reason }));
+  assert(m.picks['arb.balMode'] && m.picks['arb.balMode'] !== 'asSent', 'pick ' + m.picks['arb.balMode']);
+  assert(selOf(m, 'arb.balMode').closest === m.picks['arb.balMode'], 'closest ' + selOf(m, 'arb.balMode').closest);
+});
+t('measure untouched: the reader\'s MEASURE readings stay unless CHASSIS is ticked', () => {
+  need('mergeMatched', 'matchCode');
+  const p = stage(OWNER), cur = readerOf(solve({ useMeasuredNatBal: false, measuredNatBal: null }, {}));
+  const out = M.mergeMatched(cur, p.tune, ALL, {}, run(p, cur));
+  assert(out.ch.useMeasuredNatBal === false && out.ch.measuredNatBal === null, 'MEASURE taken without CHASSIS');
+  const both = { ...ALL, ch: true }, o2 = M.mergeMatched(cur, p.tune, both, {}, run(p, cur, { sel: both }));
+  assert(o2.ch.measuredNatBal === 0.56, 'MEASURE not taken with CHASSIS');
+});
+t('solve budget: a full pass on the owner\'s code stays within MATCH_SOLVE_BUDGET', () => {
+  need('matchCode');
+  const p = stage(OWNER), cur = readerOf(solve({}, {}));
+  solves = 0;
+  run(p, cur);
+  assert(typeof M.MATCH_SOLVE_BUDGET === 'number', 'no MATCH_SOLVE_BUDGET');
+  assert(solves <= M.MATCH_SOLVE_BUDGET, `${solves} solves > ${M.MATCH_SOLVE_BUDGET}`);
+  console.log(`       (${solves} solves)`);
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);
