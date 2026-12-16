@@ -236,6 +236,19 @@ t('buildAsCode stages what the build holds', () => {
   assert(out.fe.rideStiffness === 2.4, 'the build arrives');
 });
 
+t('a build loaded through matching gets the same legacy fixes as a pasted code', () => {
+  // A v2 car entry from before dampBalMode still carries settleMode/settleBias; stageCode runs
+  // sanitizeTune, so the garage's staging must too, or APPLY drops TIME SYNC and its bias.
+  need('buildAsCode');
+  const fe = { rideStiffness: 2.4, settleMode: true, settleBias: 20 };
+  const c = M.buildAsCode(bld({ madeOn: { weight: 3100 }, fe }));
+  const ref = M.sanitizeTune({ ch: { ...M.DEF_CH, weight: 3100 }, fe: { ...M.DEF_FE, ...fe }, dr: { ...M.DEF_DR } });
+  assert(ref.fe.dampBalMode === 'sync', 'reference: sanitizeTune migrates settleMode (' + ref.fe.dampBalMode + ')');
+  assert(c.tune.fe.dampBalMode === 'sync' && c.tune.fe.dampingBias === ref.fe.dampingBias,
+    `staged ${c.tune.fe.dampBalMode}/${c.tune.fe.dampingBias}, sanitizeTune ${ref.fe.dampBalMode}/${ref.fe.dampingBias}`);
+  same(c.tune, ref, 'staged tune is the sanitized tune');
+});
+
 section('codes in and out');
 const dec = code => M.decodeTune(code);
 const carried = code => M.carriesOf(dec(code).meta?.carries);
@@ -343,6 +356,14 @@ t('restore never orphans', () => {
   assert(r2.records.every(r => r.kind !== 'build' || r.carId === null || r2.records.some(c => c.kind === 'car' && c.id === r.carId)), 'orphan: ' + JSON.stringify(r2.records.map(r => [r.id, r.carId])));
   const r3 = M.restoreInto(mine(), file, { cars: false, builds: true, dna: false }, 1);
   assert(r3.currentCarId === 1, 'current car dropped by a BUILDS restore');
+});
+t('restoring CARS replaces the builds filed in your cars too', () => {
+  // What the glossary and PERSISTENCE now say: CARS is cars plus their builds, as BACKUP counts it.
+  need('restoreInto');
+  const newer = rec(9, 'build', { carId: 1 });
+  const r = M.restoreInto([...mine(), newer], [rec(10, 'car')], { cars: true, builds: false, dna: false }, null);
+  assert(!r.records.some(x => x.id === 2 || x.id === 9), 'a build filed in a replaced car survived');
+  assert(r.records.some(x => x.id === 3), 'your generic build went');
 });
 t('restore keeps ids unique', () => {
   need('restoreInto');

@@ -336,9 +336,11 @@ replaces it.
 Restore replaces the **ticked groups** and keeps the rest (`restoreInto`). Replacing
 everything would silently delete the groups the user didn't tick. A group the file
 carries none of is not replaced even if its greyed-out box is still ticked — see
-[HISTORY.md](HISTORY.md). Nothing is left pointing at nothing: a kept build filed in
-a car the restore replaced moves to BUILDS, and the current car (`suspos_car_v1`) is
-cleared if it went.
+[HISTORY.md](HISTORY.md). A car's builds are in the CARS group, so restoring CARS
+replaces every car **and every build filed in one**, builds saved since the backup
+included; only BUILDS (builds in no car) survives an unticked BUILDS. Nothing is left
+pointing at nothing: a build whose car is missing anyway is refiled to BUILDS, and the
+current car (`suspos_car_v1`) is cleared if it went.
 
 Because it replaces and the garage is **outside undo history** (see
 [KNOWN_ISSUES.md](KNOWN_ISSUES.md)), the panel states the trade before it runs

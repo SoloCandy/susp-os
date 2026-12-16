@@ -91,6 +91,8 @@ const cases = [
   // a build made on another chassis loads through LOAD CODE's matching.
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, garage: 'v2', name: 'pro · horizon · desktop · garage v2 migrates into cars and builds' },
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, garage: 'v3', name: 'pro · horizon · desktop · a build from another car loads through matching' },
+  // ↩ after LOAD CAR puts back the car you were on, not only its chassis; ↪ loads it again.
+  { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, garage: 'undo', name: 'pro · horizon · desktop · undoing LOAD CAR puts back the car you were on' },
 ];
 const T0 = 1700000000000;
 const GARAGE_SEED = {
@@ -101,6 +103,9 @@ const GARAGE_SEED = {
     { id: T0, kind: 'car', name: 'Heavy', ch: { weight: 4400, frontBias: 58 }, tags: [], notes: '', createdAt: T0, updatedAt: T0 },
     { id: T0 + 1, kind: 'build', name: 'Heavy grip', carId: T0, madeOn: { weight: 4400, frontBias: 58 },
       fe: { rideStiffness: 2.6 }, dr: { buildType: 'track' }, tier: 'pro', tags: [], notes: '', createdAt: T0, updatedAt: T0 }] },
+  undo: { suspos_car_v1: T0, suspos_garage_v3: [
+    { id: T0, kind: 'car', name: 'Light', ch: { weight: 2800 }, tags: [], notes: '', createdAt: T0, updatedAt: T0 },
+    { id: T0 + 1, kind: 'car', name: 'Heavy', ch: { weight: 4400 }, tags: [], notes: '', createdAt: T0 + 1, updatedAt: T0 + 1 }] },
 };
 // The owner's code (PRO, Horizon), as in tests-match.js.
 const OWNER = 'NHx+MXRjZXNkZXwxOjMyNzR8Mjo0M3wzOjIuNjV8NDowLjQ2MzgwNXw3OjIuMjI2fDg6MTB8OTo2MHwxMToyfDE0OjF8Mjg6NzR8MzA6MHwzMzotNXwzNDoyMzV8MzU6MzM1fDM2OjQ1fDM4OjMwfDQxOjR8NDQ6MXw1MDowLjN8NTE6MXw4OToxfDEyNDoxMDB8NjA6MXw2MTowLjU2fDYyOjF8NjM6MXwxMjM6My42MzMwMjYzMDg1MjAxMDk1fDY1OjAuMTMyMDc5OTk5OTk5OTk5OTh8NjY6MC4xMzIwNzk5OTk5OTk5OTk5OHw2NzoxfDcyOjIuMDd8NzM6MXw3NDo2MDd8NzU6MC41Nnw3NjoyLjA3fDc4OjAuNTg4NzU3Nzc5NjM0NjcwN3w3NzoyfDg2OjV8ODc6LTV8MTI4OjA=';
@@ -180,8 +185,19 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
       const count = q => page.evaluate(q => document.querySelectorAll(q).length, q);
       await page.evaluate(() => document.querySelector('[title="Open your garage"]').click());
       await page.waitForTimeout(300);
-      if ((await count('[data-car]')) !== 1) problems.push(`garage shows ${await count('[data-car]')} cars, not 1`);
-      if (garage === 'v2') {
+      const cars = garage === 'undo' ? 2 : 1;
+      if ((await count('[data-car]')) !== cars) problems.push(`garage shows ${await count('[data-car]')} cars, not ${cars}`);
+      if (garage === 'undo') {
+        const current = () => page.evaluate(() => JSON.parse(localStorage.getItem('suspos_car_v1')));
+        const press = title => page.evaluate(t => [...document.querySelectorAll('button')].find(b => b.title.startsWith(t) && b.offsetParent)?.click(), title);
+        await page.evaluate(id => [...document.querySelectorAll(`[data-car="${id}"] button`)].find(b => b.textContent.trim() === 'LOAD CAR').click(), T0 + 1);
+        await page.waitForTimeout(300);
+        if ((await current()) !== T0 + 1) problems.push(`LOAD CAR did not make Heavy current (${await current()})`);
+        await press('Undo'); await page.waitForTimeout(300);
+        if ((await current()) !== T0) problems.push(`↩ after LOAD CAR left the current car at ${await current()}, not Light`);
+        await press('Redo'); await page.waitForTimeout(300);
+        if ((await current()) !== T0 + 1) problems.push(`↪ did not load Heavy again (${await current()})`);
+      } else if (garage === 'v2') {
         // Not the current car, so its folder starts closed.
         await page.evaluate(() => document.querySelector('[data-car] [data-car-folder]').click());
         await page.waitForTimeout(150);
