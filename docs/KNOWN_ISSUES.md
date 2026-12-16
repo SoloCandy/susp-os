@@ -615,10 +615,11 @@ Two relatives of this have no chassis to convert on at all, so the old % is kept
   travel to solve on, so `decodeTune` keeps its drop and marks it current (`schemaV`). Loading only
   its DAMPERS part onto a car with ride heights then reads that old % in the static model, and the
   bump comes out softer than the sender's would have on that car (the converted drop is larger).
-- **LOAD BUILD of a garage entry that has its own chassis, onto a different car.** The entry
-  converted on read against its own chassis (`migrateEntry`), which is what LOAD of the whole entry
-  prints, so its build brings that chassis' bump, not the bump its old % would have solved on the
-  live car. A build-only entry has no chassis and converts on the live car instead (`buildFeOnLoad`).
+- **A garage build with its own chassis (`madeOn`) converted against that chassis.** It converted
+  on read (`migrateEntry`), so its DAMPERS carry that chassis' bump. Loaded on the same chassis
+  that is exact; on another it goes through LOAD CODE's matching like a code, whose DAMPERS rows
+  re-solve the bump for the live car. A build with no `madeOn` (a v2 build-only entry) converts on
+  the live car instead (`buildFeOnLoad`).
 
 ## Limitation — EQUAL CATCH builds from before the static travel model move one axle's bump
 

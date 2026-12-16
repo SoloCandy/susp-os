@@ -87,7 +87,21 @@ const cases = [
   ...[['pro', 'horizon', DESKTOP], ['intermediate', 'beamng', DESKTOP], ['pro', 'horizon', PHONE], ['beginner', 'horizon', DESKTOP]]
     .map(([tier, game, viewport]) => ({ tier, game, viewport, seen: true, loadCode: true,
       name: `${tier} · ${game} · ${viewport === PHONE ? 'phone' : 'desktop'} · LOAD CODE matches modes` })),
+  // The car-folder garage: a v2 garage migrates into a car holding its build plus a generic build;
+  // a build made on another chassis loads through LOAD CODE's matching.
+  { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, garage: 'v2', name: 'pro · horizon · desktop · garage v2 migrates into cars and builds' },
+  { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, garage: 'v3', name: 'pro · horizon · desktop · a build from another car loads through matching' },
 ];
+const T0 = 1700000000000;
+const GARAGE_SEED = {
+  v2: { suspos_garage_v2: [
+    { id: T0, name: 'Supra', ch: { weight: 3300 }, fe: { rideStiffness: 2.4 }, dr: { buildType: 'track' }, createdAt: T0, updatedAt: T0 },
+    { id: T0 + 1, name: 'Generic', fe: { rideStiffness: 2.0 }, dr: { buildType: 'street' }, createdAt: T0 + 1, updatedAt: T0 + 1 }] },
+  v3: { suspos_car_v1: T0, suspos_garage_v3: [
+    { id: T0, kind: 'car', name: 'Heavy', ch: { weight: 4400, frontBias: 58 }, tags: [], notes: '', createdAt: T0, updatedAt: T0 },
+    { id: T0 + 1, kind: 'build', name: 'Heavy grip', carId: T0, madeOn: { weight: 4400, frontBias: 58 },
+      fe: { rideStiffness: 2.6 }, dr: { buildType: 'track' }, tier: 'pro', tags: [], notes: '', createdAt: T0, updatedAt: T0 }] },
+};
 // The owner's code (PRO, Horizon), as in tests-match.js.
 const OWNER = 'NHx+MXRjZXNkZXwxOjMyNzR8Mjo0M3wzOjIuNjV8NDowLjQ2MzgwNXw3OjIuMjI2fDg6MTB8OTo2MHwxMToyfDE0OjF8Mjg6NzR8MzA6MHwzMzotNXwzNDoyMzV8MzU6MzM1fDM2OjQ1fDM4OjMwfDQxOjR8NDQ6MXw1MDowLjN8NTE6MXw4OToxfDEyNDoxMDB8NjA6MXw2MTowLjU2fDYyOjF8NjM6MXwxMjM6My42MzMwMjYzMDg1MjAxMDk1fDY1OjAuMTMyMDc5OTk5OTk5OTk5OTh8NjY6MC4xMzIwNzk5OTk5OTk5OTk5OHw2NzoxfDcyOjIuMDd8NzM6MXw3NDo2MDd8NzU6MC41Nnw3NjoyLjA3fDc4OjAuNTg4NzU3Nzc5NjM0NjcwN3w3NzoyfDg2OjV8ODc6LTV8MTI4OjA=';
 
@@ -95,7 +109,7 @@ class NeverRendered extends Error {
   constructor(shown) { super(`page never rendered #zone-output${shown ? `. Page shows: ${shown}` : ''}`); }
 }
 
-async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null, diffOut = null, seen = false, loadCode = false }) {
+async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null, diffOut = null, seen = false, loadCode = false, garage = null }) {
   const page = await browser.newPage({ viewport });
   const errors = [];
   page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
@@ -105,14 +119,19 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
     errors.push(`console.error: ${m.text()}`);
   });
   // Seed the stored tier and game (usePersist merges a partial fe over DEF_FE).
-  await page.addInitScript(([t, g, f, c, d, s]) => {
+  await page.addInitScript(([t, g, f, c, d, s, gs]) => {
     // seen: the first-run tutorial marked done, so its panel doesn't lie over what a case clicks.
     if (s) localStorage.setItem('suspos_tutorial_seen_v1', JSON.stringify({ beginner: true, intermediate: true, pro: true }));
     localStorage.setItem('suspos_uimode_v1', JSON.stringify(t));
     localStorage.setItem('suspos_fe_v8', JSON.stringify({ gameMode: g, ...f }));
     if (c) localStorage.setItem('suspos_ch_v8', JSON.stringify({ schemaV: 2, ...c }));
     if (d) localStorage.setItem('suspos_dr_v8', JSON.stringify(d));
-  }, [tier, game, fe, ch, dr, seen]);
+    // Once only: a reload must find what the page wrote, not the seed again.
+    if (gs && !sessionStorage.getItem('smoke_seeded')) {
+      for (const [k, v] of Object.entries(gs)) localStorage.setItem(k, JSON.stringify(v));
+      sessionStorage.setItem('smoke_seeded', '1');
+    }
+  }, [tier, game, fe, ch, dr, seen, garage && GARAGE_SEED[garage]]);
 
   const problems = [];
   try {
@@ -155,6 +174,31 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
       if (!apply) problems.push('no APPLY SELECTED');
       else { await apply.evaluate(e => e.click()); await page.waitForTimeout(300); }
       if (await page.$('button >> text=/^APPLY SELECTED$/')) problems.push('LOAD CODE still open after APPLY');
+    }
+
+    if (garage) {
+      const count = q => page.evaluate(q => document.querySelectorAll(q).length, q);
+      await page.evaluate(() => document.querySelector('[title="Open your garage"]').click());
+      await page.waitForTimeout(300);
+      if ((await count('[data-car]')) !== 1) problems.push(`garage shows ${await count('[data-car]')} cars, not 1`);
+      if (garage === 'v2') {
+        // Not the current car, so its folder starts closed.
+        await page.evaluate(() => document.querySelector('[data-car] [data-car-folder]').click());
+        await page.waitForTimeout(150);
+        if ((await count('[data-car] [data-build-move]')) !== 1) problems.push('the migrated car does not hold its build');
+        if ((await count('[data-build-move]')) !== 2) problems.push('the generic build is not in BUILDS');
+      } else {
+        const load = await page.evaluateHandle(() => [...document.querySelectorAll('[data-car] button')].find(b => b.textContent.trim() === 'LOAD BUILD'));
+        if (!load.asElement()) problems.push('no LOAD BUILD on the car\'s build');
+        else {
+          await load.asElement().evaluate(e => e.click());
+          await page.waitForTimeout(400);
+          if (!(await count('[data-match-sel]'))) problems.push('a build from another chassis did not open LOAD CODE matching');
+          const apply = await page.$('button >> text=/^APPLY SELECTED$/');
+          if (!apply) problems.push('no APPLY SELECTED');
+          else { await apply.evaluate(e => e.click()); await page.waitForTimeout(300); }
+        }
+      }
     }
 
     if (viewport === DESKTOP) {

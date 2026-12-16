@@ -5935,8 +5935,19 @@ const garageReduce=(records,a,now)=>{
     default:return{records};
   }
 };
-// A car's chassis no longer matches the live one: the card says EDITED and offers UPDATE CAR.
-const carEdited=(car,liveCh)=>partDiffers({ch:car.ch},{ch:liveCh},'ch');
+// A car's chassis no longer matches the live one: the card says EDITED and offers UPDATE CAR. The
+// stored chassis is read as LOAD CAR applies it, over DEF_CH, so a field it was saved without
+// compares at its default rather than as a difference.
+const carEdited=(car,liveCh)=>partDiffers({ch:{...DEF_CH,...car.ch}},{ch:liveCh},'ch');
+
+// How LOAD loads a build: 'direct' (straight onto the live tune, as before) when it was made on
+// this chassis or carries none, 'match' (staged in SHARE → LOAD CODE, CHASSIS unticked, through
+// matching) when it was made on another — any chassis-part difference counts, a MEASURE reading
+// included, as it does for a share code.
+const buildLoadMode=(build,liveCh)=>obj(build?.madeOn)&&partDiffers({ch:liveCh},{ch:{...DEF_CH,...build.madeOn}},'ch')?'match':'direct';
+// A build as LOAD CODE's `pending` holds a decoded code: every part carried, the build's tier.
+const buildAsCode=build=>({tune:{ch:{...DEF_CH,...build.madeOn},fe:{...DEF_FE,...build.fe},dr:{...DEF_DR,...build.dr}},
+  carries:CARRY_ALL,tier:tierOf(build.tier)});
 
 // Auto-tags: DERIVED at render, never stored. Storing them would leave old entries
 // showing stale labels the moment a threshold is retuned. Each tag is only produced when
@@ -6061,7 +6072,6 @@ const entrySummary=(e,metric)=>{
 };
 
 const KIND_META={
-  chassis:{label:'CH', color:'#60a5fa'},
   build:  {label:'BLD',color:'#a78bfa'},
   car:    {label:'CAR',color:'#4ade80'},
   dna:    {label:'DNA',color:'#818cf8'},
@@ -13073,7 +13083,10 @@ const copyToClipboard=(text,onDone)=>{
 
 // One garage entry. Takes a props object rather than positional args — the old inline
 // card() helper had 7 positionals and this needs roughly twice that.
-const EntryCard=({entry,liveCh,liveDr,metricUnits,onLoadChassis,onLoadBuild,onLoadDna,onRewrite,onDelete,onRename,onNotes,onAddTag,onRemoveTag,allTags})=>{
+// One garage record: a car (its folder toggle, CURRENT, EDITED with UPDATE CAR, LOAD CAR), a build
+// (LOAD BUILD, MOVE), a saved DNA (LOAD DNA) or a corrupt record (delete only). A car's builds are
+// drawn under it by the panel, not here.
+const EntryCard=({entry,liveCh,liveDr,metricUnits,current,edited,folder,cars,onLoadCar,onUpdateCar,onLoadBuild,onMove,onLoadDna,onRewrite,onDelete,onRename,onNotes,onAddTag,onRemoveTag,allTags})=>{
   const kind=kindOf(entry);
   const km=KIND_META[kind];
   const[editing,setEditing]=useState(false);
@@ -13111,7 +13124,11 @@ const EntryCard=({entry,liveCh,liveDr,metricUnits,onLoadChassis,onLoadBuild,onLo
           :<span onClick={()=>{setDraft(entry.name);setEditing(true);}} title="Click to rename"
              style={{flex:1,minWidth:0,fontSize:11,color:'#cbd5e1',fontWeight:600,cursor:'text',
                      overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{entry.name}</span>}
+        {current&&<span style={{fontSize:10,letterSpacing:1,color:C_GOOD,flexShrink:0}}>CURRENT</span>}
         <span style={{fontSize:10,color:T_FAINT,flexShrink:0}}>{new Date(stampOf(entry)).toLocaleDateString()}</span>
+        {folder&&<button data-car-folder onClick={folder.onToggle} title={folder.open?'Hide its builds':'Show its builds'}
+          style={{background:'none',border:'none',cursor:'pointer',fontSize:10,lineHeight:1,
+                  padding:'0 2px',flexShrink:0,color:T_MUTED}}>{folder.open?'▾':'▸'} {folder.count}</button>}
         <button onClick={()=>setRwOpen(o=>!o)} title="Rewrite with current setup"
           style={{background:'none',border:'none',cursor:'pointer',fontSize:12,lineHeight:1,
                   padding:'0 2px',flexShrink:0,color:rwOpen?C_WARN:T_FAINT}}>↺</button>
@@ -13119,14 +13136,18 @@ const EntryCard=({entry,liveCh,liveDr,metricUnits,onLoadChassis,onLoadBuild,onLo
           style={{background:'none',border:'none',cursor:'pointer',fontSize:12,lineHeight:1,
                   padding:'0 2px',flexShrink:0,color:delPending?C_ERR:T_FAINT}}>{delPending?'✓':'×'}</button>
       </div>
-      {/* rewrite: explicit three-way, so promoting a chassis entry to a car is one click and
-          nothing has to guess which payloads the user meant to overwrite */}
-      {rwOpen&&<div style={{display:'flex',gap:3,alignItems:'center'}}>
+      {/* rewrite, confirmed with a second click: a car takes the live chassis, a build the live
+          tune (keeping its folder, made on the live chassis now), a DNA the editor's draft */}
+      {rwOpen&&kind!=='empty'&&<div style={{display:'flex',gap:3,alignItems:'center'}}>
         <span style={{fontSize:10,color:T_MUTED,letterSpacing:1,flexShrink:0}}>REWRITE</span>
-        {(kind==='dna'?[['dna','WITH EDITOR DNA']]:[['chassis','CHASSIS'],['build','BUILD'],['both','BOTH']]).map(([k,l])=>(
-          <button key={k} className="tbtn" style={{fontSize:10,padding:'2px 5px'}}
-            onClick={()=>{onRewrite(entry.id,k);setRwOpen(false);}}>{l}</button>
-        ))}
+        <button className="tbtn" style={{fontSize:10,padding:'2px 5px'}}
+          onClick={()=>{onRewrite(entry.id);setRwOpen(false);}}>
+          {kind==='dna'?'WITH EDITOR DNA':kind==='car'?'WITH LIVE CHASSIS':'WITH LIVE TUNE'}</button>
+      </div>}
+      {edited&&<div data-car-edited style={{display:'flex',gap:6,alignItems:'center',fontSize:10,color:C_WARN}}>
+        <span style={{flex:1,minWidth:0}}>EDITED — the live chassis differs from this car's.</span>
+        <button className="tbtn" style={{fontSize:10,padding:'2px 6px',flexShrink:0}}
+          onClick={()=>onUpdateCar(entry)}>UPDATE CAR</button>
       </div>}
       {kind!=='empty'&&<span style={{fontSize:10,color:T_MUTED}}>{entrySummary(entry.fe?{...entry,fe:entryCodeFe(entry,liveCh,liveDr)}:entry,metricUnits)}</span>}
       {kind==='empty'&&<span style={{fontSize:10,color:C_WARN}}>Corrupt entry — no data. Delete it.</span>}
@@ -13172,9 +13193,9 @@ const EntryCard=({entry,liveCh,liveDr,metricUnits,onLoadChassis,onLoadBuild,onLo
         <button className="tbtn" style={{flex:1,fontSize:10}} onClick={()=>onLoadDna(entry)}>LOAD DNA</button>
       </div>}
       {kind!=='empty'&&kind!=='dna'&&<div style={{display:'flex',gap:4}}>
-        {entry.ch&&<button className="tbtn" style={{flex:1,fontSize:10}}
-          onClick={()=>onLoadChassis(entry)}>LOAD CHASSIS</button>}
-        {(entry.fe||entry.dr)&&<button className="tbtn" style={{flex:1,fontSize:10}}
+        {kind==='car'&&<button className="tbtn" style={{flex:1,fontSize:10}}
+          onClick={()=>onLoadCar(entry)}>LOAD CAR</button>}
+        {kind==='build'&&<button className="tbtn" style={{flex:1,fontSize:10}}
           onClick={()=>onLoadBuild(entry)}>LOAD BUILD</button>}
         <button className={`tbtn${codeCopied?' saved':''}`} style={{flex:1,fontSize:10}}
           onClick={()=>copyToClipboard(
@@ -13187,6 +13208,13 @@ const EntryCard=({entry,liveCh,liveDr,metricUnits,onLoadChassis,onLoadBuild,onLo
               (entry.ch?CARRY_BIT.ch:0)|(entry.fe?CARRY_BIT.fe:0)|(entry.dr?CARRY_BIT.dr:0)),
             ()=>{setCodeCopied(true);setTimeout(()=>setCodeCopied(false),1500);}
           )}>{codeCopied?'COPIED':'COPY CODE'}</button>
+        {kind==='build'&&<select data-build-move value={entry.carId??''} title="Move this build to another car or to BUILDS"
+          onChange={e=>onMove(entry.id,e.target.value===''?null:Number(e.target.value))}
+          style={{flex:1,minWidth:0,background:'#020617',border:'1px solid #1e293b',borderRadius:2,
+                  padding:'2px 3px',fontSize:10,color:'#94a3b8',outline:'none',fontFamily:'inherit',cursor:'pointer'}}>
+          <option value="">IN BUILDS</option>
+          {(cars||[]).map(c=><option key={c.id} value={c.id}>IN {c.name}</option>)}
+        </select>}
       </div>}
     </div>
   );
@@ -13276,7 +13304,7 @@ const TUTORIALS={
      glossary:['output-cards']},
     {title:'Saving Your Own',
      focus:['garage'],spot:['garage.save'],sidebar:'close',
-     body:'Name the setup in the box at the top of the garage, then SAVE CHASSIS (the car: weight, bias, layout), SAVE BUILD (the tune) or SAVE CAR (both). Saves list below the FACTORY presets; loading one is undoable with ↩.',
+     body:'Name the setup in the box at the top of the garage, then SAVE CAR (this chassis, with the tune as its first build) or SAVE BUILD (the tune alone, into the car you\'re on). Saves list below the FACTORY presets; loading one is undoable with ↩.',
      glossary:['garage']},
     {title:'Drive & Adjust',
      focus:['ride-stiffness','balance','character','throttle'],quick:true,
@@ -13361,7 +13389,7 @@ const TUTORIALS={
      body:'LAYOUT…, under ⋯ (or ✎ after the section chips), picks what the sidebar, results and VISUALS show and in what order, pins controls to a MY CONTROLS section, and HOLDs settings so loads leave them alone. Each level and game keeps its own layout; hiding never changes the tune. The panel\'s ? GUIDE walks through it.'},
     {title:'Garage & Sharing',
      focus:['garage'],spot:['garage.save','garage.search','garage.list'],sidebar:'close',
-     body:'GARAGE (top right, or a tab on a phone) saves a CHASSIS, a BUILD or a whole CAR; LOAD CHASSIS and LOAD BUILD pair one car\'s chassis with another\'s tune, and ↩ undoes any load. Notes and tags are searchable under the save buttons. SHARE (under ⋯ on a phone) copies a tune as a code or link, loads one part by part, and backs up the garage.',
+     body:'GARAGE (top right, or a tab on a phone) keeps your cars, each a folder of its builds, and builds of their own under BUILDS. LOAD CAR loads a chassis and LOAD BUILD a tune; a build made on another car goes through LOAD CODE\'s matching, and ↩ undoes any load. Notes and tags are searchable under the save buttons. SHARE (under ⋯ on a phone) copies a tune as a code or link, loads one part by part, and backs up the garage.',
      glossary:['garage','share-code','backup']},
   ],
   pro:[
@@ -13779,7 +13807,7 @@ const GLOSSARY=[
     {id:'dna-priority',term:'DNA Priority & Slack',tier:'pro',short:'DNA priority',def:"How a Vehicle DNA resolves targets that the game's limits will not let it hit together. PRIORITY ranks the five axes that can give way (PLATFORM, BALANCE, ARB SHARE, PITCH, REBOUND ζ; BUMP RATIO rides with REBOUND ζ), most protected first. When an axis misses, APPLY tries moving less-protected axes, nearest clearing value first, and never breaks an axis ranked above the one it moves; if nothing clears the miss, the miss is accepted and reported. The setting axes (DAMP BIAS, DIFF EXIT, DIFF ENTRY) are written verbatim and always land.\n\nACCEPT ± is per-axis slack: how far an outcome axis may land from its target and still count as met, on top of the allowance for game rounding. 0 is a point target.\n\nON THIS CHASSIS previews every axis: ✓ on target (or within ± slack), moved to keep a higher-ranked axis, missed with the cause (such as the rear axle leaving the Hz band or bars at their limit), or not expressible with this diff (a SPORT diff has no ENTRY).",see:['dna','dna-match']},
     {id:'share-code',term:'Share Code',tier:'beginner',def:"SHARE → COPY CODE turns the tune into a compact text code; COPY LINK wraps it in a URL that opens SUSP.OS with it staged. Every code carries the CHASSIS (weight, bias, tyres, geometry, layout, MEASURE readings); FEEL (ride, damping, ARB, balance) and DRIVETRAIN (build type, diff, brakes) are ticks under INCLUDE. Codes never carry garage entries, and always record the author's tier.\n\nLOAD CODE: paste a code or link, READ CODE to stage it; nothing moves until APPLY SELECTED. Parts are CHASSIS, SPRINGS, DAMPERS, ARB and DRIVETRAIN, each marked same as yours or from the code; only ticked parts are taken, and the ticks persist. TO GARAGE saves the merged result as a new entry and leaves the tune alone. A shared link stages the same way.\n\nUnder SPRINGS, ARB and DAMPERS each mode is a row: AS SENT first, then every option you can run, each set to do on your car what the tune did on the sender's, marked ✓ (hits it), ~ (near) or ✗ (with what it reached and why). You keep your own game unless CHASSIS and SPRINGS are both ticked, and hand-set bars arrive in your units. A code with no chassis is an old code: no matching.\n\nThe sender's tier is shown, never applied. Applying feel or drivetrain parts removes a DNA link; APPLY is one undo step.",see:['backup','garage','game-mode','undo-reset']},
     {id:'backup',term:'Backup & Restore',tier:'beginner',def:"SHARE → BACKUP downloads your garage as suspos-data.json, by kind: CHASSIS, BUILDS, CARS and DNA. It never includes the current unsaved tune. The garage lives only in this browser, so a backup is how you move it to another device or browser, or keep a copy.\n\nRESTORE reads a backup, including files from before the garage was unified, and lists for each kind how many entries the file holds and how many of yours ticking it would replace; a summary gives the net result. Ticked kinds are replaced wholesale by the file's, unticked kinds are kept. A replaced entry cannot be recovered because the garage is outside undo, so RESTORE takes two taps; BACKUP first if you want to keep them. The current tune is not touched.",see:['garage','share-code','undo-reset']},
-    {id:'garage',term:'Garage',tier:'beginner',def:"GARAGE (a drawer on desktop, a tab on a phone) holds everything you save. Name the setup, then SAVE CHASSIS (weight, bias, geometry, layout), SAVE BUILD (feel settings, diff and any applied DNA) or SAVE CAR (both). A car entry has separate LOAD CHASSIS and LOAD BUILD buttons, so one car's chassis can take another's tune; each load is one undo step. An entry's COPY CODE copies it as a share code.\n\nEntries carry notes (up to 2000 characters), your own tags, and automatic tags worked out when shown: layout, BALANCED, NOSE HEAVY or TAIL HEAVY (BALANCED within 2 points of 50% front), stiffness band, build type, diff type (RACE DIFF and so on) and MANUAL DIFF, the brakes (BRAKES LOOSE or BRAKES STABLE for a Brake Bias shift, GRIP BRAKES or ENTRY BRAKES for a PRO Centre, each shown only if the tier it was saved in applies it), DNA if a Vehicle DNA was applied, and that tier. All are searchable. Filter by kind and sort by RECENT, OLDEST, NAME A–Z or KIND. ↺ rewrites an entry from the current setup as CHASSIS, BUILD or BOTH (BOTH turns a chassis entry into a car). Deleting takes two taps and cannot be undone, since the garage is outside undo.",see:['factory-presets','backup','share-code','undo-reset']},
+    {id:'garage',term:'Garage',tier:'beginner',def:"GARAGE (a drawer on desktop, a tab on a phone) holds everything you save, as cars and builds. A car is a folder: a name and a chassis (weight, bias, geometry, layout). A build is a tune (feel settings, diff and any applied DNA) that remembers the chassis it was made on, the way a share code carries its car. Name the setup, then SAVE CAR (a new car from this chassis, with the tune as its first build; it becomes the car you're on) or SAVE BUILD (the tune, filed in the car you're on, or under BUILDS when there is none). The line under the buttons says which.\n\nLOAD CAR loads a car's chassis and makes it the car you're on, marked CURRENT. Change that chassis and the card reads EDITED, with UPDATE CAR to save the change into it. LOAD BUILD loads a build straight on when it was made on this chassis. One made on another opens SHARE → LOAD CODE instead, with CHASSIS unticked so you keep your car and each mode matched to it, as for a pasted code. Each load is one undo step. A build's MOVE list files it in another car or under BUILDS; deleting a car keeps its builds, under BUILDS. An entry's COPY CODE copies it as a share code.\n\nEntries carry notes (up to 2000 characters), your own tags, and automatic tags worked out when shown: layout, BALANCED, NOSE HEAVY or TAIL HEAVY (BALANCED within 2 points of 50% front), stiffness band, build type, diff type (RACE DIFF and so on) and MANUAL DIFF, the brakes (BRAKES LOOSE or BRAKES STABLE for a Brake Bias shift, GRIP BRAKES or ENTRY BRAKES for a PRO Centre, each shown only if the tier it was saved in applies it), DNA if a Vehicle DNA was applied, and that tier. All are searchable, and a car is found by its builds' too. Filter by ALL, CARS or BUILDS and sort by RECENT, OLDEST or NAME A–Z. ↺ rewrites an entry from the current setup: a car with the live chassis, a build with the live tune (keeping its folder). Deleting takes two taps and cannot be undone, since the garage is outside undo.",see:['factory-presets','backup','share-code','undo-reset']},
     {id:'factory-presets',term:'Factory Presets',tier:'beginner',def:"Seven read-only starting tunes under FACTORY in the garage, one per Build Type and named after it: STREET, TRACK, RALLY, DRIFT, RACE, OFFROAD and DRAG. Each one's settings sit inside its build's TYPICAL brackets. ★ FOR YOUR BUILD marks the one matching your Build Type. LOAD replaces the feel settings and drivetrain but never the chassis, so the preset fits your car's weight; the diff's EXIT is set for your layout, so a GRIP-leaning preset stays GRIP-leaning on a FWD car. It removes any DNA link and is one undo step. Presets are not garage entries, so they never appear in counts, search or backups.\n\nEvery preset uses automatic bar stiffness, a weight-based bar split, a rear-Hz multiplier and standard damping, so it loads the same tune at every tier, except that BEG sets Damping Bias to 0 because Beginner has no control for it. So in INT and PRO a selector's ◆ (Build-Mode Mark) can name a mode the preset doesn't load; COMPARE says which.",see:['garage','build-type','balance-slider','undo-reset']},
     {id:'undo-reset',term:'Undo, Redo & Reset',tier:'beginner',def:"↩ and ↪ in the toolbar undo and redo tune changes; Ctrl+Z and Ctrl+Shift+Z (⌘ on Mac) do the same, while text fields keep their own undo. Each load, whether a preset, garage entry, share code, DNA APPLY or RESET, is one step, and the button's tooltip names what it will undo. Undo covers the chassis, feel, drivetrain, alignment and DNA link, but not the garage: deleting or restoring garage entries cannot be undone.\n\n⟲ RESET returns the tune (chassis, feel, drivetrain, alignment; brakes follow) to defaults and removes a DNA link, one ↩ away from being undone. It can also mark every tutorial unseen: each guide then opens again when you enter its tier, and INT and PRO lock until the guide before them is opened. Garage saves are never touched.",see:['garage','backup','factory-presets']},
     {id:'game-mode',term:'Game Mode',tier:'beginner',def:"The header selector for the game the tune is for: HORIZON, MOTORSPORT or BEAMNG. Horizon and Motorsport output Forza click values against each game's ceilings (Horizon: ARB 65, damping 20; Motorsport: 40 and 40), with amber warnings near them. BEAMNG outputs physical units with no ceiling and regroups the results to match BeamNG's menus. The game mode travels in a share code's SPRINGS part.\n\n[INT] Switching between clicks and physical units converts MAN bar values so they keep their meaning, and BASIC stiffness mode, a % of the click ceiling, is unavailable in BeamNG. Moving from Horizon to Motorsport clamps MAN bar values to the lower ceiling.",see:['beamng-output','output-cards','units','share-code']},
@@ -14508,8 +14536,14 @@ function App(){
   // here later gets its default for free. Search text is intentionally NOT persisted: a
   // search box that silently hides most of the garage after a reload, with the reason
   // scrolled out of view, is a bug factory.
-  const[garageUI,setGarageUI]=usePersist('suspos_garage_ui_v1',{filter:'all',sort:'recent'});
+  // Repaired: CHASSIS and KIND went with the car-folder garage, so a stored one reads as ALL / RECENT.
+  const[garageUI,setGarageUI]=usePersist('suspos_garage_ui_v1',{filter:'all',sort:'recent'},
+    v=>({...v,filter:['all','car','build'].includes(v?.filter)?v.filter:'all',
+            sort:['recent','oldest','name'].includes(v?.sort)?v.sort:'recent'}));
   const[garageSearch,setGarageSearch]=useState('');
+  // Which car folders are open, this session: {id: bool}. A car with no entry is open when it is
+  // the current car.
+  const[carOpen,setCarOpen]=useState({});
   // Vehicle DNA. `draft` is the DNA modal's editor; `applied` is the last APPLY — its name, the
   // axis targets, and what measureDNA read straight after, which is the baseline drift is judged
   // against. Cleared by anything that replaces the tune wholesale, and before leaving PRO.
@@ -16609,11 +16643,13 @@ function App(){
     garageDo(rec?.kind==='car'?{type:'deleteCar',id,currentCarId}:{type:'delete',id});
   };
   const garageRename=(id,name)=>garageDo({type:'rename',id,name});
+  const garageMove=(id,carId)=>garageDo({type:'moveBuild',id,carId});
   const garageNotes=(id,notes)=>garageDo({type:'notes',id,notes});
   const garageAddTag=(id,tag)=>garageDo({type:'addTag',id,tag});
   const garageRemoveTag=(id,tag)=>garageDo({type:'removeTag',id,tag});
   // Each load is one undo step (commit), labelled with the entry name for the ↩/↪ tooltips.
-  const garageLoadChassis=e=>{if(e.ch)commit(`load chassis ${e.name}`,()=>setCh({...DEF_CH,...e.ch}));};
+  // LOAD CAR: the car's chassis, one undo step, and it becomes the car you're on.
+  const garageLoadCar=car=>{if(car.ch){commit(`load car ${car.name}`,()=>setCh({...DEF_CH,...car.ch}));setCurrentCarId(car.id);}};
   // A build entry saved before dampBalMode existed still carries the legacy settleMode/
   // settleBias fields verbatim (same reason sanitizeTune/the mount-effect migration exist) —
   // a plain {...DEF_FE,...e.fe} spread doesn't migrate them, so route through the shared helper.
@@ -16631,34 +16667,56 @@ function App(){
     if(e.dr)setDr(p=>({...DEF_DR,...alignFieldsOf(p),...drCenterOfsOn(e.dr,ch)}));
     setDnaStore({...dnaStore,applied:e.dna??null});
   });};
+  // LOAD BUILD: straight onto the live tune when the build was made on this chassis (or carries
+  // none), as before; made on another, it is staged in SHARE → LOAD CODE as a code from the garage,
+  // CHASSIS unticked so you keep your car, and goes through matching like any pasted code. Neither
+  // changes the car you're on.
+  const garageLoadBuildRec=b=>{
+    if(buildLoadMode(b,ch)==='direct'){garageLoadBuild(b);return;}
+    setPending({...buildAsCode(b),from:'garage',name:b.name});
+    setMatchPicks({});setMatchShowAll({});
+    setImportSel(s=>({...s,ch:false}));
+    setImportCode('');setImportErr('');
+    setShowDataModal(true);setDataMode('load');
+  };
   const allTags=[...new Set(records.flatMap(e=>e.tags||[]))].sort();
   // filter by kind -> filter by text -> sort. Filtering first keeps the sort stable with
   // respect to what's actually visible.
   const garageEntries=records.filter(e=>e.kind!=='dna');
   const dnaEntries=records.filter(e=>e.kind==='dna').sort((a,b)=>stampOf(b)-stampOf(a));
-  const kindCounts=records.reduce((a,e)=>{a[e.kind]=(a[e.kind]||0)+1;return a;},{});
-  const garageList=(()=>{
+  const garageCars=records.filter(e=>e.kind==='car');
+  // A build whose car is gone (it shouldn't happen: deleting a car refiles its builds) shows in
+  // BUILDS rather than nowhere.
+  const genericBuilds=records.filter(e=>e.kind==='build'&&!garageCars.some(c=>c.id===e.carId));
+  // filter -> search -> sort. CARS: the cars, current first, each with its builds; BUILDS: the
+  // generic builds. A car matches a search on its own text or any of its builds' (then only the
+  // matching builds show, unless the car itself matched), and is opened while searching.
+  const garageView=(()=>{
     const q=garageSearch.trim().toLowerCase();
-    let out=garageUI.filter==='all'?garageEntries:garageEntries.filter(e=>kindOf(e)===garageUI.filter);
-    if(q)out=out.filter(e=>{
-      // derived auto-tag labels are searchable too — typing AWD or RACE or DRIFT filters
-      // instantly with no manual tagging effort, which is what earns the feature its place
-      const hay=[e.name,e.notes||'',...(e.tags||[]),...autoTagsOf(e).map(t=>t.label)].join(' ').toLowerCase();
-      return hay.includes(q);
-    });
-    // Precompute once per sort — stampOf falls back to Date.now() for timestamp-less entries,
-    // so calling it fresh inside the comparator would give the same entry a different value
+    // derived auto-tag labels are searchable too — typing AWD or RACE or DRIFT filters instantly
+    // with no manual tagging effort, which is what earns the feature its place
+    const hit=e=>!q||[e.name,e.notes||'',...(e.tags||[]),...autoTagsOf(e).map(t=>t.label)].join(' ').toLowerCase().includes(q);
+    // Precompute once per sort — stampOf falls back to Date.now() for timestamp-less records,
+    // so calling it fresh inside the comparator would give the same record a different value
     // on each comparison, an inconsistent comparator that can produce unstable ordering.
-    const stamp=new Map(out.map(e=>[e,stampOf(e)]));
+    const stamp=new Map(records.map(e=>[e,stampOf(e)]));
     const by={
       recent:(a,b)=>stamp.get(b)-stamp.get(a),
       oldest:(a,b)=>stamp.get(a)-stamp.get(b),
       name:(a,b)=>(a.name||'').toLowerCase().localeCompare((b.name||'').toLowerCase()),
-      kind:(a,b)=>{const o={car:0,build:1,dna:2,empty:3};
-        return (o[kindOf(a)]-o[kindOf(b)])||(stamp.get(b)-stamp.get(a));},
     };
-    return[...out].sort(by[garageUI.sort]||by.recent);
+    const sort=list=>[...list].sort(by[garageUI.sort]||by.recent);
+    const f=garageUI.filter;
+    const cars=f==='build'?[]:sort(garageCars).sort((a,b)=>(b.id===currentCarId)-(a.id===currentCarId)).flatMap(car=>{
+      const builds=sort(records.filter(e=>e.kind==='build'&&e.carId===car.id));
+      if(hit(car))return[{car,builds}];
+      const some=builds.filter(hit);
+      return some.length?[{car,builds:some}]:[];
+    });
+    return{cars,builds:f==='car'?[]:sort(genericBuilds.filter(hit)),
+      empty:f==='all'?records.filter(e=>e.kind==='empty'&&hit(e)):[]};
   })();
+  const garageShown=garageView.cars.length+garageView.builds.length+garageView.empty.length;
   const performGlobalReset=()=>{
     if(resetOpts.tune)commit('reset',()=>{
       setCh({...DEF_CH});
@@ -20642,6 +20700,10 @@ function App(){
                       }}>{pending?'RE-READ CODE':'READ CODE'}</button>
                   </div>
                   {importErr&&<div style={{fontSize:10,color:'#f87171',marginBottom:8,letterSpacing:0.5}}>{importErr}</div>}
+                  {/* A garage build made on another chassis, staged here by LOAD BUILD (garageLoadBuildRec). */}
+                  {pending?.from==='garage'&&<div data-from-garage style={{fontSize:10,color:'#94a3b8',lineHeight:1.5,marginBottom:8}}>
+                    From your garage: <span style={{color:'#e2e8f0'}}>{pending.name}</span>, made on another chassis.
+                    CHASSIS starts unticked so you keep yours; each mode below is matched to this car.</div>}
                   <div style={{fontSize:10,letterSpacing:2,color:T_MUTED,marginBottom:6}}>
                     {pending?'THIS CODE CARRIES':'PARTS A CODE MAY LOAD'}</div>
                   {match?.status==='old'&&<div data-match-old style={{fontSize:10,color:T_MUTED,lineHeight:1.5,marginBottom:6,letterSpacing:0.3}}>
@@ -21507,23 +21569,29 @@ function App(){
             {/* save row */}
             <div data-spot="garage.save" style={{padding:'8px 12px',borderBottom:'1px solid #0f172a',flexShrink:0}}>
               <input value={entryName} onChange={e=>setEntryName(e.target.value)}
-                placeholder="Name this entry…"
+                placeholder="Name this build or car…"
                 style={{width:'100%',background:'#0f172a',border:'1px solid #1e293b',borderRadius:2,
                         padding:'4px 7px',fontSize:11,color:'#e2e8f0',outline:'none',
                         fontFamily:'inherit',marginBottom:5}}/>
               <div style={{display:'flex',gap:4}}>
-                {[['chassis','SAVE CHASSIS'],['build','SAVE BUILD'],['both','SAVE CAR']].map(([k,l])=>(
+                {[['build','SAVE BUILD'],['both','SAVE CAR']].map(([k,l])=>(
                   <button key={k} className="tbtn" style={{flex:1,fontSize:10}}
                     onClick={()=>garageSave(k)}>{l}</button>
                 ))}
+              </div>
+              {/* Where SAVE BUILD goes, so it is never a guess: the car you're on, or BUILDS. */}
+              <div data-garage-dest style={{fontSize:10,color:T_MUTED,marginTop:4,lineHeight:1.4}}>
+                {currentCar
+                  ?<>SAVE BUILD goes into <span style={{color:'#cbd5e1'}}>{currentCar.name}</span>. SAVE CAR starts a new car.</>
+                  :'No car loaded: SAVE BUILD goes into BUILDS. SAVE CAR starts a car from this chassis.'}
               </div>
             </div>
             {/* filter / sort / search */}
             <div data-spot="garage.search" style={{padding:'7px 12px',borderBottom:'1px solid #0f172a',flexShrink:0,
                          display:'flex',flexDirection:'column',gap:5}}>
               <div style={{display:'flex',gap:3}}>
-                {[['all','ALL',garageEntries.length],['chassis','CHASSIS',kindCounts.chassis||0],
-                  ['build','BUILDS',kindCounts.build||0],['car','CARS',kindCounts.car||0]].map(([k,l,n])=>(
+                {[['all','ALL',garageEntries.length],['car','CARS',garageCars.length],
+                  ['build','BUILDS',genericBuilds.length]].map(([k,l,n])=>(
                   <button key={k} className={`tbtn${garageUI.filter===k?' on':''}`}
                     style={{flex:1,fontSize:10,padding:'3px 2px'}}
                     onClick={()=>setGarageUI(u=>({...u,filter:k}))}>{l} {n}</button>
@@ -21547,7 +21615,6 @@ function App(){
                   <option value="recent">RECENT</option>
                   <option value="oldest">OLDEST</option>
                   <option value="name">NAME A–Z</option>
-                  <option value="kind">KIND</option>
                 </select>
               </div>
             </div>
@@ -21589,25 +21656,59 @@ function App(){
               {/* three distinct empty states, each with an inline escape hatch — the failure
                   mode of a filter UI is a user who can't find their data and doesn't know why */}
               <div data-spot="garage.list">
-              {garageList.length===0
+              {garageShown===0
                 ?<div style={{fontSize:10,color:T_MUTED,textAlign:'center',padding:'20px 0',letterSpacing:1}}>
                    {garageEntries.length===0
-                     ?<>NO SAVED ENTRIES<div style={{fontSize:10,marginTop:6,letterSpacing:0}}>
-                        Name your setup above, then save it as a chassis, a build, or both. <TermLink id="garage"/></div></>
+                     ?<>NO SAVED CARS OR BUILDS<div style={{fontSize:10,marginTop:6,letterSpacing:0}}>
+                        Name your setup above, then SAVE CAR to keep this car and its tune, or SAVE BUILD for the tune alone. <TermLink id="garage"/></div></>
                      :garageSearch.trim()
                      ?<>NO MATCHES<div style={{marginTop:8}}>
                         <button className="tbtn" style={{fontSize:10}}
                           onClick={()=>setGarageSearch('')}>CLEAR SEARCH</button></div></>
-                     :<>NO {garageUI.filter.toUpperCase()} ENTRIES<div style={{marginTop:8}}>
+                     :<>{garageUI.filter==='car'?'NO CARS':'NO BUILDS'}<div style={{marginTop:8}}>
                         <button className="tbtn" style={{fontSize:10}}
                           onClick={()=>setGarageUI(u=>({...u,filter:'all'}))}>SHOW ALL</button></div></>}
                  </div>
-                :garageList.map(e=>(
-                   <EntryCard key={e.id} entry={e} liveCh={ch} liveDr={dr} metricUnits={mMass} allTags={allTags}
-                     onLoadChassis={garageLoadChassis} onLoadBuild={garageLoadBuild}
-                     onRewrite={garageRewrite} onDelete={garageDelete} onRename={garageRename}
-                     onNotes={garageNotes} onAddTag={garageAddTag} onRemoveTag={garageRemoveTag}/>
-                 ))}
+                :<>
+                  {garageView.cars.length>0&&<div style={{fontSize:10,letterSpacing:2,color:T_FAINT,marginBottom:5}}>CARS</div>}
+                  {garageView.cars.map(({car,builds})=>{
+                    const open=!!garageSearch.trim()||(carOpen[car.id]??car.id===currentCarId);
+                    const isCur=car.id===currentCarId;
+                    return(
+                      <div key={car.id} data-car={car.id}>
+                        <EntryCard entry={car} liveCh={ch} liveDr={dr} metricUnits={mMass} allTags={allTags}
+                          current={isCur} edited={isCur&&carEdited(car,ch)}
+                          folder={{open,count:builds.length,onToggle:()=>setCarOpen(o=>({...o,[car.id]:!open}))}}
+                          onLoadCar={garageLoadCar} onUpdateCar={c=>garageRewrite(c.id)}
+                          onRewrite={garageRewrite} onDelete={garageDelete} onRename={garageRename}
+                          onNotes={garageNotes} onAddTag={garageAddTag} onRemoveTag={garageRemoveTag}/>
+                        {open&&<div style={{marginLeft:10,paddingLeft:6,borderLeft:'1px solid #1e293b',marginBottom:6}}>
+                          {builds.length===0
+                            ?<div style={{fontSize:10,color:T_FAINT,padding:'2px 0 6px'}}>
+                               No builds yet. LOAD CAR, then SAVE BUILD files one here.</div>
+                            :builds.map(b=>(
+                              <EntryCard key={b.id} entry={b} liveCh={ch} liveDr={dr} metricUnits={mMass} allTags={allTags}
+                                cars={garageCars} onLoadBuild={garageLoadBuildRec} onMove={garageMove}
+                                onRewrite={garageRewrite} onDelete={garageDelete} onRename={garageRename}
+                                onNotes={garageNotes} onAddTag={garageAddTag} onRemoveTag={garageRemoveTag}/>
+                            ))}
+                        </div>}
+                      </div>
+                    );
+                  })}
+                  {garageView.builds.length>0&&<div style={{fontSize:10,letterSpacing:2,color:T_FAINT,margin:'8px 0 5px'}}>BUILDS</div>}
+                  {garageView.builds.map(b=>(
+                    <EntryCard key={b.id} entry={b} liveCh={ch} liveDr={dr} metricUnits={mMass} allTags={allTags}
+                      cars={garageCars} onLoadBuild={garageLoadBuildRec} onMove={garageMove}
+                      onRewrite={garageRewrite} onDelete={garageDelete} onRename={garageRename}
+                      onNotes={garageNotes} onAddTag={garageAddTag} onRemoveTag={garageRemoveTag}/>
+                  ))}
+                  {garageView.empty.map(e=>(
+                    <EntryCard key={e.id} entry={e} liveCh={ch} liveDr={dr} metricUnits={mMass} allTags={allTags}
+                      onRewrite={garageRewrite} onDelete={garageDelete} onRename={garageRename}
+                      onNotes={garageNotes} onAddTag={garageAddTag} onRemoveTag={garageRemoveTag}/>
+                  ))}
+                </>}
               </div>
             </div>
           </div>

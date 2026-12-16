@@ -623,7 +623,7 @@ The link only drives read-outs. What happens to it:
 |---|---|
 | APPLY | set to this DNA |
 | SAVE BUILD / SAVE CAR, and REWRITE of a build | copied onto the entry as `dna` (removed from the entry if there is no link) |
-| LOAD BUILD / LOAD CAR's build | replaced by the entry's `dna`, or cleared if it has none |
+| LOAD BUILD (straight on, made on this chassis) | replaced by the build's `dna`, or cleared if it has none. A build from another chassis goes through LOAD CODE instead (next row) |
 | Factory preset LOAD, LOAD CODE's APPLY SELECTED with any feel part (SPRINGS / DAMPERS / ARB) or DRIVETRAIN ticked, RESET of the tune | cleared |
 | Leaving PRO | a confirm first; SWITCH clears it (one undo step) |
 | ✕ on the sidebar DNA line | cleared, tune untouched (one undo step) |

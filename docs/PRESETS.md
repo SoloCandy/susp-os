@@ -21,9 +21,9 @@ treated as sticky, car-specific state that a preset shouldn't override (see
 
 That rule is now **structurally enforced**: presets are deliberately not garage
 entries, and each factory card exposes a single LOAD and no chassis button, so
-there is no affordance that could violate it. The user's own `car` entries are a
-separate concept with their own explicit LOAD CHASSIS / LOAD BUILD buttons — those
-*do* touch `ch`, which is the point of saving a car. See
+there is no affordance that could violate it. The user's own cars are a separate
+concept: LOAD CAR *does* touch `ch`, which is the point of saving a car, and a build
+made on another chassis loads through LOAD CODE with CHASSIS unticked. See
 [PERSISTENCE.md](PERSISTENCE.md) for the entry model.
 
 Loading a preset also keeps the game mode. Presets spread `DEF_FE`, so each one carries

@@ -11,6 +11,23 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — the garage holds cars, and a build remembers its car (December 2026)
+
+The garage was one list of entries, each a chassis, a build, or both (a "car"), and LOAD CHASSIS /
+LOAD BUILD paired one entry's chassis with another's tune. A build carried no chassis, so loading it
+onto a different car took its settings raw, as LOAD CODE once did. Now the garage holds **cars**
+(folders: a name and a chassis) and **builds**, each filed in a car or under BUILDS, and a build
+carries the chassis it was made on (`madeOn`), as a share code carries its car. LOAD BUILD of a build
+made on this chassis lands as before; one made on another is staged in LOAD CODE with CHASSIS
+unticked and goes through mode matching. The app remembers the car you're on (`suspos_car_v1`): SAVE
+BUILD files into it, and its card reads EDITED with UPDATE CAR when the live chassis changes. SAVE
+CHASSIS, the CHASSIS filter and the KIND sort went.
+
+The garage moved to `suspos_garage_v3`, migrated once from `suspos_garage_v2` (left as it was): a
+car entry became a car holding one build, a chassis-only entry an empty car, a build-only entry a
+build under BUILDS with no `madeOn`. The kind is stored now — a build carries a chassis too, so the
+payloads can no longer tell a car from a build. See PERSISTENCE.md, "The garage record".
+
 ## Changed — LOAD CODE matches modes to your car, and you keep your game (December 2026)
 
 LOAD CODE took a code's SPRINGS, ARB and DAMPERS as their raw settings: the sender's modes with

@@ -43,7 +43,7 @@ const M = new Function(
   slice('const CODEC_FIELDS=', 'const sanitizeTune=') + '\n' +
   slice('const sanitizeTune=', '\nconst useTwoTap') + '\n' +
   'return{DEF_CH,DEF_FE,DEF_DR,CARRY_BIT,encodeTune,decodeTune,sanitizeTune,mergeTune,mergeMatched,carriesOf,' +
-  'partDiffers,normalizeEntry,migrateEntry,kindOf,unifyLegacy,' +
+  'partDiffers,normalizeEntry,migrateEntry,kindOf,unifyLegacy,SHARE_PART_IDS,' +
   FOLDER_NAMES.map(n => `${n}:typeof ${n}==='undefined'?undefined:${n}`).join(',') + '};'
 )();
 
@@ -194,6 +194,13 @@ t('carEdited follows the chassis part', () => {
   assert(M.carEdited(car, { ...M.DEF_CH, weight: 3300 }) === false, 'equal reads edited');
   assert(M.carEdited(car, { ...M.DEF_CH, weight: 3301 }) === true, 'weight +1 reads unedited');
 });
+t('a car saved with fewer chassis fields reads as LOAD CAR leaves it', () => {
+  need('carEdited', 'buildLoadMode');
+  const car = { kind: 'car', ch: { weight: 3300 } };
+  assert(M.carEdited(car, { ...M.DEF_CH, weight: 3300 }) === false, 'just loaded, reads edited');
+  assert(M.buildLoadMode({ madeOn: { weight: 3300 }, fe: {}, dr: {} }, { ...M.DEF_CH, weight: 3300, frontBias: M.DEF_CH.frontBias + 4 }) === 'match',
+    'a chassis field the build left out is compared at its default');
+});
 t('nothing else changes the current car', () => {
   const r0 = saved(), carId = r0.currentCarId, b = r0.records.find(x => x.kind === 'build');
   const acts = [{ type: 'saveBuild', name: 'x', ch: CH, fe: FE, dr: DR, carId }, { type: 'updateCar', id: carId, ch: CH },
@@ -202,6 +209,31 @@ t('nothing else changes the current car', () => {
     { type: 'addTag', id: carId, tag: 't' }, { type: 'removeTag', id: carId, tag: 't' }, { type: 'add', records: [] }];
   const moved = acts.filter(a => 'currentCarId' in red(r0.records, a));
   assert(moved.length === 0, 'changed it: ' + moved.map(a => a.type));
+});
+
+section('loading a build');
+const liveCh = () => ({ ...M.DEF_CH, weight: 3300 });
+const bld = o => ({ id: 1, kind: 'build', name: 'b', carId: null, madeOn: liveCh(), fe: { ...M.DEF_FE, rideStiffness: 2.4 }, dr: { ...M.DEF_DR }, tier: 'pro', ...o });
+t('load decision follows the chassis part', () => {
+  need('buildLoadMode');
+  assert(M.buildLoadMode(bld(), liveCh()) === 'direct', 'same chassis');
+  assert(M.buildLoadMode(bld(), { ...liveCh(), weight: 3301 }) === 'match', 'weight +1');
+  assert(M.buildLoadMode(bld(), { ...liveCh(), useMeasuredNatBal: true, measuredNatBal: 51 }) === 'match', 'a MEASURE reading');
+  const b = bld(); delete b.madeOn;
+  assert(M.buildLoadMode(b, { ...liveCh(), weight: 2000 }) === 'direct', 'no madeOn');
+});
+t('buildAsCode stages what the build holds', () => {
+  need('buildAsCode');
+  const c = M.buildAsCode(bld({ madeOn: { weight: 3100 } }));
+  assert(c.tune.ch.weight === 3100 && c.tune.ch.wheelbase === M.DEF_CH.wheelbase, 'ch ' + c.tune.ch.weight);
+  assert(c.tune.fe.rideStiffness === 2.4 && c.tune.fe.targetSpeed === M.DEF_FE.targetSpeed, 'fe');
+  assert(c.tune.dr.buildType === M.DEF_DR.buildType, 'dr');
+  assert(c.carries === 7 && c.tier === 'pro', `carries ${c.carries} tier ${c.tier}`);
+  const cur = { ch: liveCh(), fe: { ...M.DEF_FE }, dr: { ...M.DEF_DR } };
+  const sel = { ...Object.fromEntries(M.SHARE_PART_IDS.map(id => [id, true])), ch: false };
+  const out = M.mergeMatched(cur, c.tune, sel, {}, null);
+  same(out.ch, cur.ch, 'CHASSIS unticked keeps the live chassis');
+  assert(out.fe.rideStiffness === 2.4, 'the build arrives');
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

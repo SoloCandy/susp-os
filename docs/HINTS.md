@@ -4151,6 +4151,36 @@ place of `{…}`, when it is the NAT BAL row's Hz that moved:
 
 ---
 
+## GARAGE
+
+The drawer's own guidance (cars, builds, the car you're on). Under the save buttons, where SAVE BUILD
+goes — with a current car, then without:
+
+> SAVE BUILD goes into {car}. SAVE CAR starts a new car.
+
+> No car loaded: SAVE BUILD goes into BUILDS. SAVE CAR starts a car from this chassis.
+
+On the current car's card when the live chassis no longer matches it, beside UPDATE CAR:
+
+> EDITED — the live chassis differs from this car's.
+
+An open car with no builds yet:
+
+> No builds yet. LOAD CAR, then SAVE BUILD files one here.
+
+The empty garage (NO SAVED CARS OR BUILDS):
+
+> Name your setup above, then SAVE CAR to keep this car and its tune, or SAVE BUILD for the tune alone.
+
+A filter with nothing in it reads NO CARS or NO BUILDS, with SHOW ALL. ↺ confirms with WITH LIVE
+CHASSIS (a car), WITH LIVE TUNE (a build) or WITH EDITOR DNA (a saved DNA). A build's MOVE list
+reads IN BUILDS and IN {car} for each car.
+
+LOAD BUILD of a build made on another chassis opens SHARE → LOAD CODE with this line above the
+parts:
+
+> From your garage: {build}, made on another chassis. CHASSIS starts unticked so you keep yours; each mode below is matched to this car.
+
 ## SHARE dialog
 
 The mode picker is four tabs (COPY CODE, LOAD CODE, BACKUP, RESTORE); the primary button of COPY
