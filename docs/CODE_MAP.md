@@ -851,7 +851,7 @@ SUSP.OS │ INPUTS VISUALS │ ··· │ HORIZON · PRO ▾ │ ↩ ↪ SHARE �
   CHECK (`tbCheck`), then in INT / PRO a SECTIONS group (LAYOUT…, COLLAPSE,
   EXPAND), then ⟲ RESET (`tb.reset`) — RESET away from undo. `actMenuForced`
   holds ⋯ open while a guide step spotlights one of those. In the edit view, hidden
-  `tbDna` / `tbCheck` show inside ⋯ with the usual HIDE / SHOW treatment.
+  `tbCheck` shows inside ⋯ with the usual HIDE / SHOW treatment.
 - **? menu:** GUIDE (`askTut`), GLOSSARY (`glossaryBridge.open`, focus returning to ?), then
   SOURCE — or ↻ RELOAD / ↓ DOWNLOAD while `useDeployCheck` reports a newer version, when ?
   also carries a green dot.
@@ -1110,7 +1110,8 @@ and the codec ids, `compileDNA`, `measureDNA`, `dnaTolerances`, `dnaEvaluate`, `
 them for the FACTORY BUILDS, for every saved DNA a garage or backup still holds
 (`dnaRecordAsBuild`), and for a `DNA-` code pasted into LOAD CODE (`dnaCodeAsPending`). Deleting the
 core breaks all three, and old DNAs and codes would arrive as corrupt records or errors.
-`dnaTolerances` also sizes LOAD CODE matching's tolerances. `tests-dna.js` exercises it.
+LOAD CODE matching does not call it: it keeps its own copies of `measureDNA`'s reading and
+`dnaTolerances`' formulas. `tests-dna.js` exercises it.
 
 **The CG check in `balanceEnvelope`** (`CG_EST_MIN`/`CG_EST_MAX`) — since CG Height lost its ceiling,
 `CG_EST_MAX` is `Infinity` and a ride-height estimate (a tyre radius plus a ride height) can't fall
