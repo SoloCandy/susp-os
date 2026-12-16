@@ -23,7 +23,9 @@ unticked and goes through mode matching. The app remembers the car you're on (`s
 BUILD files into it, and its card reads EDITED with UPDATE CAR when the live chassis changes. SAVE
 CHASSIS, the CHASSIS filter and the KIND sort went. Tune Check's DECODE gained SAVE TO GARAGE: the
 tune IMPORT TUNE would write, kept as a build (this car, a new car, or BUILDS) without touching the
-live tune. ↩ after LOAD CAR puts back the car you were on as well as its chassis.
+live tune. ↩ after LOAD CAR puts back the car you were on as well as its chassis, also between two
+cars with one chassis. A car's COPY CODE sends its newest build made on its chassis (or the chassis
+alone), and a build's layout and balance tags come from the chassis it was made on.
 
 The garage moved to `suspos_garage_v3`, migrated once from `suspos_garage_v2` (left as it was): a
 car entry became a car holding one build, a chassis-only entry an empty car, a build-only entry a

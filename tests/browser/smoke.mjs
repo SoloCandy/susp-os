@@ -105,7 +105,9 @@ const GARAGE_SEED = {
       fe: { rideStiffness: 2.6 }, dr: { buildType: 'track' }, tier: 'pro', tags: [], notes: '', createdAt: T0, updatedAt: T0 }] },
   undo: { suspos_car_v1: T0, suspos_garage_v3: [
     { id: T0, kind: 'car', name: 'Light', ch: { weight: 2800 }, tags: [], notes: '', createdAt: T0, updatedAt: T0 },
-    { id: T0 + 1, kind: 'car', name: 'Heavy', ch: { weight: 4400 }, tags: [], notes: '', createdAt: T0 + 1, updatedAt: T0 + 1 }] },
+    { id: T0 + 1, kind: 'car', name: 'Heavy', ch: { weight: 4400 }, tags: [], notes: '', createdAt: T0 + 1, updatedAt: T0 + 1 },
+    // Light's chassis under another name: SAVE CAR twice on one chassis makes such a pair.
+    { id: T0 + 2, kind: 'car', name: 'Light twin', ch: { weight: 2800 }, tags: [], notes: '', createdAt: T0 + 2, updatedAt: T0 + 2 }] },
 };
 // The owner's code (PRO, Horizon), as in tests-match.js.
 const OWNER = 'NHx+MXRjZXNkZXwxOjMyNzR8Mjo0M3wzOjIuNjV8NDowLjQ2MzgwNXw3OjIuMjI2fDg6MTB8OTo2MHwxMToyfDE0OjF8Mjg6NzR8MzA6MHwzMzotNXwzNDoyMzV8MzU6MzM1fDM2OjQ1fDM4OjMwfDQxOjR8NDQ6MXw1MDowLjN8NTE6MXw4OToxfDEyNDoxMDB8NjA6MXw2MTowLjU2fDYyOjF8NjM6MXwxMjM6My42MzMwMjYzMDg1MjAxMDk1fDY1OjAuMTMyMDc5OTk5OTk5OTk5OTh8NjY6MC4xMzIwNzk5OTk5OTk5OTk5OHw2NzoxfDcyOjIuMDd8NzM6MXw3NDo2MDd8NzU6MC41Nnw3NjoyLjA3fDc4OjAuNTg4NzU3Nzc5NjM0NjcwN3w3NzoyfDg2OjV8ODc6LTV8MTI4OjA=';
@@ -185,10 +187,11 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
       const count = q => page.evaluate(q => document.querySelectorAll(q).length, q);
       await page.evaluate(() => document.querySelector('[title="Open your garage"]').click());
       await page.waitForTimeout(300);
-      const cars = garage === 'undo' ? 2 : 1;
+      const cars = garage === 'undo' ? 3 : 1;
       if ((await count('[data-car]')) !== cars) problems.push(`garage shows ${await count('[data-car]')} cars, not ${cars}`);
       if (garage === 'undo') {
         const current = () => page.evaluate(() => JSON.parse(localStorage.getItem('suspos_car_v1')));
+        const loadCar = id => page.evaluate(id => [...document.querySelectorAll(`[data-car="${id}"] button`)].find(b => b.textContent.trim() === 'LOAD CAR').click(), id);
         const press = title => page.evaluate(t => [...document.querySelectorAll('button')].find(b => b.title.startsWith(t) && b.offsetParent)?.click(), title);
         await page.evaluate(id => [...document.querySelectorAll(`[data-car="${id}"] button`)].find(b => b.textContent.trim() === 'LOAD CAR').click(), T0 + 1);
         await page.waitForTimeout(300);
@@ -197,6 +200,13 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
         if ((await current()) !== T0) problems.push(`↩ after LOAD CAR left the current car at ${await current()}, not Light`);
         await press('Redo'); await page.waitForTimeout(300);
         if ((await current()) !== T0 + 1) problems.push(`↪ did not load Heavy again (${await current()})`);
+        // Between two cars with one chassis the step changes nothing but the car you're on.
+        await loadCar(T0); await page.waitForTimeout(300);
+        await loadCar(T0 + 2); await page.waitForTimeout(300);
+        await press('Undo'); await page.waitForTimeout(300);
+        if ((await current()) !== T0) problems.push(`↩ between same-chassis cars left the current car at ${await current()}, not Light`);
+        await press('Redo'); await page.waitForTimeout(300);
+        if ((await current()) !== T0 + 2) problems.push(`↪ between same-chassis cars did not go back to Light twin (${await current()})`);
       } else if (garage === 'v2') {
         // Not the current car, so its folder starts closed.
         await page.evaluate(() => document.querySelector('[data-car] [data-car-folder]').click());

@@ -57,6 +57,9 @@ section('payload gating');
 t('chassis-only entry gets no build, diff or brake tags', () => {
   eq(labels({ ch: { layout: 'AWD', frontBias: 50 } }), ['AWD', 'BALANCED']);
 });
+t('a build tags the chassis it was made on', () => {
+  eq(labels({ kind: 'build', madeOn: { layout: 'AWD', frontBias: 58 }, fe: { rideStiffness: 2.0 }, dr: { ...DEF_DR } }).slice(0, 2), ['AWD', 'NOSE HEAVY']);
+});
 t('build entry gets no layout/balance tag', () => {
   const l = labels(build({}));
   if (l.includes('RWD') || l.includes('BALANCED')) throw new Error(l.join(', '));

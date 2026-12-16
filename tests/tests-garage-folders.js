@@ -120,6 +120,15 @@ t('parseBackup reads v3, v2 and legacy files', () => {
   assert(M.parseBackup([]) === null && M.parseBackup({}) === null, 'junk not null');
 });
 
+t('a v3 backup with a damaged version still restores', () => {
+  need('parseBackup');
+  const records = [{ id: 1, kind: 'car', name: 'c', ch: { weight: 3000 } }];
+  for (const version of ['3', undefined, 4]) {
+    const got = M.parseBackup(version === undefined ? { records } : { version, records });
+    assert(Array.isArray(got) && got.length === 1 && got[0].kind === 'car', 'version ' + version + ': ' + JSON.stringify(got));
+  }
+});
+
 section('garage actions');
 const CH = { weight: 3300 }, FE = { rideStiffness: 2.4 }, DR = { buildType: 'track' };
 const T = 1800000000000;
@@ -270,14 +279,28 @@ t('a migrated build-only entry\'s code is an old code', () => {
 t('a car\'s code takes its newest build', () => {
   need('recordCode');
   const car = { id: 10, kind: 'car', name: 'c', ch: { ...liveCh(), weight: 3600 }, tier: 'pro' };
-  const old = bld({ id: 11, carId: 10, fe: { ...M.DEF_FE, rideStiffness: 2.0 }, updatedAt: 1 });
-  const nu = bld({ id: 12, carId: 10, fe: { ...M.DEF_FE, rideStiffness: 3.0 }, updatedAt: 2 });
+  const on = { ...liveCh(), weight: 3600 };
+  const old = bld({ id: 11, carId: 10, madeOn: on, fe: { ...M.DEF_FE, rideStiffness: 2.0 }, updatedAt: 1 });
+  const nu = bld({ id: 12, carId: 10, madeOn: on, fe: { ...M.DEF_FE, rideStiffness: 3.0 }, updatedAt: 2 });
   const other = bld({ id: 13, carId: 99, fe: { ...M.DEF_FE, rideStiffness: 4.0 }, updatedAt: 3 });
   const code = M.recordCode(car, [car, old, nu, other], liveCh(), M.DEF_DR);
   assert(carried(code) === 7 && dec(code).ch.weight === 3600, 'car chassis ' + dec(code).ch.weight);
   assert(Math.abs(dec(code).fe.rideStiffness - 3.0) < 1e-6, 'newest build ' + dec(code).fe.rideStiffness);
   const lone = M.recordCode(car, [car], liveCh(), M.DEF_DR);
   assert(carried(lone) === M.CARRY_BIT.ch, 'chassis alone carries ' + carried(lone));
+});
+t('a car\'s code never pairs its chassis with a build made on another', () => {
+  // After UPDATE CAR, or a MOVE of a build from elsewhere, the newest build may not be made on the
+  // car's chassis: sending it with the car's chassis would make the receiver match it wrongly.
+  need('recordCode');
+  const car = { id: 10, kind: 'car', name: 'c', ch: { ...liveCh(), weight: 3600 }, tier: 'pro' };
+  const mine = bld({ id: 11, carId: 10, madeOn: { ...liveCh(), weight: 3600 }, fe: { ...M.DEF_FE, rideStiffness: 2.0 }, updatedAt: 1 });
+  const before = bld({ id: 12, carId: 10, madeOn: { ...liveCh(), weight: 3100 }, fe: { ...M.DEF_FE, rideStiffness: 3.0 }, updatedAt: 2 });
+  const moved = bld({ id: 13, carId: 10, fe: { ...M.DEF_FE, rideStiffness: 4.0 }, updatedAt: 3 }); delete moved.madeOn;
+  const code = M.recordCode(car, [car, mine, before, moved], liveCh(), M.DEF_DR);
+  assert(Math.abs(dec(code).fe.rideStiffness - 2.0) < 1e-6, 'took a build made elsewhere: ' + dec(code).fe.rideStiffness);
+  const none = M.recordCode(car, [car, before, moved], liveCh(), M.DEF_DR);
+  assert(carried(none) === M.CARRY_BIT.ch && dec(none).ch.weight === 3600, 'no build on its chassis: chassis alone, carries ' + carried(none));
 });
 t('TO GARAGE with and without CHASSIS', () => {
   need('importAsRecords');
@@ -374,6 +397,19 @@ t('restore keeps ids unique', () => {
   const car = r.records.find(x => x.kind === 'car'), b = r.records.find(x => x.kind === 'build' && x.name === 'r4');
   assert(b.carId === car.id, `restored build points at ${b.carId}, its car is ${car.id}`);
   assert(r.records.some(x => x.id === 3 && x.kind === 'build'), 'your build 3 moved');
+});
+t('restore of a big garage stays fast', () => {
+  // Your 600 builds in BUILDS, BUILDS ticked, and a file whose builds are all filed in cars: each
+  // of your records asks "does the file have any BUILDS?" and gets no early answer.
+  need('restoreInto');
+  const yours = [...Array(600)].map((_, i) => rec(1e6 + i, 'build'));
+  const file = [...Array(20)].flatMap((_, c) => [rec(2e6 + c * 100, 'car'),
+    ...[...Array(30)].map((_, b) => rec(2e6 + c * 100 + b + 1, 'build', { carId: 2e6 + c * 100 }))]);
+  const t0 = Date.now();
+  const r = M.restoreInto(yours, file, { cars: false, builds: true, dna: false }, null);
+  const ms = Date.now() - t0;
+  assert(r.records.length === 600, 'records ' + r.records.length);
+  assert(ms < 40, `took ${ms} ms for 600 + 620 records`);
 });
 t('a kind the file has none of is never replaced', () => {
   need('restoreInto');

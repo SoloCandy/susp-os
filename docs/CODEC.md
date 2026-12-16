@@ -316,7 +316,10 @@ defaults and the picker labelled them "from the code". The garage's COPY CODE (`
 writes the mask from what the record holds. A build sends the chassis it was made on (`madeOn`)
 with all three bits, so a code from the garage is matched like one from SHARE; a build without
 `madeOn` (a v2 build-only entry) sends `fe` and `dr` only, an old code. A car sends its chassis
-with its newest build, all three bits, or its chassis alone (`ch` only) when it has no builds.
+with its newest build **made on that chassis** (`madeOn` equal to the car's `ch`), all three bits,
+or its chassis alone (`ch` only) when it has none: after UPDATE CAR, or a MOVE of a build from
+elsewhere, the newest build may be made on another chassis, and the receiver would match it as
+if it had been made on this one.
 Each payload is filled from its defaults first (`{...DEF_DR, ...build.dr}`), so a field the record
 predates goes out as its default (omitted) rather than as `id:undefined`.
 

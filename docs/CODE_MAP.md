@@ -1011,7 +1011,9 @@ The car you're on (`currentCarId`) is not in the snapshot, because SAVE CAR and 
 change it outside undo. A LOAD CAR step carries it instead: `garageLoadCar` maps the snapshot its
 step saves to the car you were on (`carStepsRef`, a WeakMap keyed by the snapshot object), and
 `undo`/`redo` call `restoreCarOf`, which sets that car again when the snapshot they restore is
-one of those (and marks the snapshot they leave, so the way back works).
+one of those (and marks the snapshot they leave, so the way back works). `makeHistory`'s `keep`
+predicate (the WeakMap's `has`) stops `close`, `undo` and `redo` from dropping such a step as a
+no-op: a LOAD CAR between two cars with one chassis leaves the snapshot unchanged.
 
 **Two kinds of setter, and which one to use matters.** `setCh`/`setFe`/`setDr`/
 `setAl` record: every user-facing call site uses them, including `pCh`/`pFe`/…

@@ -53,6 +53,21 @@ t('undo returns the state before a commit, redo returns the state after', () => 
   assert(h.canUndo && !h.canRedo, 'after redo: undo available, redo empty');
 });
 
+t('a kept step survives as a no-op: close, undo and redo leave it to restore', () => {
+  // LOAD CAR between two cars with one chassis changes nothing in the snapshot, only the car
+  // you're on, which App keeps beside it; the step must still be there for ↩ to put the car back.
+  const kept = new WeakSet();
+  const h = M.makeHistory(undefined, s => kept.has(s));
+  h.commit(render(1), 'edit');
+  const pre = render(2); kept.add(pre);
+  h.commit(pre, 'load car');
+  assert(!h.close(render(2)), 'close dropped the kept step');
+  const at = render(2);
+  assert(h.undo(at) === pre, 'undo skipped the kept step');
+  kept.add(at); // App marks the snapshot it leaves, so ↪ can take the car back too
+  assert(h.redo(render(2)) === at, 'redo skipped the kept step');
+});
+
 t('multi-step round trip lands on every state in order', () => {
   const h = M.makeHistory();
   h.commit(render(1), 'a'); h.commit(render(2), 'b'); h.commit(render(3), 'c');

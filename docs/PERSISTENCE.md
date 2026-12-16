@@ -321,8 +321,8 @@ BACKUP writes `suspos-data.json` (`backupOf`):
 { "version": 3, "records": [ … ] }
 ```
 
-RESTORE reads it through `parseBackup`: a `version: 3` file's records go through
-`normalizeRecord`. Anything older goes through the v2 path first (`parseBackupV2`),
+RESTORE reads it through `parseBackup`: a file with a `records` array goes through
+`normalizeRecord`, checked before `version` so a damaged version field still imports. Anything older goes through the v2 path first (`parseBackupV2`),
 then the migration (`migrateGarageV2`), exactly as a stored v2 garage does: a v2
 `{version, entries}` file (checked for `entries` before `version`, so a damaged
 version field still imports), or the pre-unification `{garage:[…], builds:[…]}`
