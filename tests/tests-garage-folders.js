@@ -236,5 +236,65 @@ t('buildAsCode stages what the build holds', () => {
   assert(out.fe.rideStiffness === 2.4, 'the build arrives');
 });
 
+section('codes in and out');
+const dec = code => M.decodeTune(code);
+const carried = code => M.carriesOf(dec(code).meta?.carries);
+t('a build\'s code carries the chassis it was made on', () => {
+  need('recordCode');
+  const b = bld({ madeOn: { ...liveCh(), weight: 3100 } });
+  const code = M.recordCode(b, [b], liveCh(), M.DEF_DR);
+  assert(carried(code) === 7, 'carries ' + carried(code));
+  assert(dec(code).ch.weight === 3100, 'ch.weight ' + dec(code).ch.weight);
+  assert(Math.abs(dec(code).fe.rideStiffness - 2.4) < 1e-6, 'fe');
+});
+t('a migrated build-only entry\'s code is an old code', () => {
+  need('recordCode');
+  const b = bld(); delete b.madeOn;
+  const code = M.recordCode(b, [b], { ...liveCh(), weight: 2000 }, M.DEF_DR);
+  assert((carried(code) & M.CARRY_BIT.ch) === 0, 'chassis bit set: ' + carried(code));
+  assert((carried(code) & M.CARRY_BIT.fe) && (carried(code) & M.CARRY_BIT.dr), 'fe/dr bits: ' + carried(code));
+});
+t('a car\'s code takes its newest build', () => {
+  need('recordCode');
+  const car = { id: 10, kind: 'car', name: 'c', ch: { ...liveCh(), weight: 3600 }, tier: 'pro' };
+  const old = bld({ id: 11, carId: 10, fe: { ...M.DEF_FE, rideStiffness: 2.0 }, updatedAt: 1 });
+  const nu = bld({ id: 12, carId: 10, fe: { ...M.DEF_FE, rideStiffness: 3.0 }, updatedAt: 2 });
+  const other = bld({ id: 13, carId: 99, fe: { ...M.DEF_FE, rideStiffness: 4.0 }, updatedAt: 3 });
+  const code = M.recordCode(car, [car, old, nu, other], liveCh(), M.DEF_DR);
+  assert(carried(code) === 7 && dec(code).ch.weight === 3600, 'car chassis ' + dec(code).ch.weight);
+  assert(Math.abs(dec(code).fe.rideStiffness - 3.0) < 1e-6, 'newest build ' + dec(code).fe.rideStiffness);
+  const lone = M.recordCode(car, [car], liveCh(), M.DEF_DR);
+  assert(carried(lone) === M.CARRY_BIT.ch, 'chassis alone carries ' + carried(lone));
+});
+t('TO GARAGE with and without CHASSIS', () => {
+  need('importAsRecords');
+  const merged = { ch: { ...liveCh(), weight: 3900 }, fe: { ...M.DEF_FE, rideStiffness: 2.2 }, dr: { ...M.DEF_DR } };
+  const sel = { ch: true, fe: true, dr: true };
+  const withCh = M.importAsRecords(merged, sel, 'pro', 'Imported x', T);
+  assert(withCh.length === 2, `${withCh.length} records`);
+  const car = withCh.find(r => r.kind === 'car'), b = withCh.find(r => r.kind === 'build');
+  assert(car && b && b.carId === car.id && car.id !== b.id, 'build not in its car');
+  assert(car.ch.weight === 3900 && b.madeOn.weight === 3900 && b.fe.rideStiffness === 2.2 && b.tier === 'pro' && b.name === 'Imported x', 'payload');
+  const without = M.importAsRecords(merged, { ...sel, ch: false }, null, 'Imported y', T);
+  assert(without.length === 1 && without[0].kind === 'build' && without[0].carId === null && without[0].madeOn.weight === 3900, JSON.stringify(without.map(r => [r.kind, r.carId])));
+  assert(!('tier' in without[0]), 'tier invented');
+  const chOnly = M.importAsRecords(merged, { ch: true, fe: false, dr: false }, null, 'z', T);
+  assert(chOnly.length === 1 && chOnly[0].kind === 'car', 'CHASSIS alone: ' + JSON.stringify(chOnly.map(r => r.kind)));
+  const r = red([], { type: 'add', records: withCh });
+  assert(!('currentCarId' in r) && r.records.length === 2, 'TO GARAGE changed the current car');
+});
+
+t('a car added with a taken id keeps its build', () => {
+  need('importAsRecords');
+  const have = [{ id: T, kind: 'build', name: 'mine', carId: null, fe: {}, dr: {}, tags: [], notes: '', createdAt: T, updatedAt: T }];
+  const merged = { ch: liveCh(), fe: { ...M.DEF_FE }, dr: { ...M.DEF_DR } };
+  const sel = { ch: true, fe: true, dr: true };
+  const out = red(have, { type: 'add', records: M.importAsRecords(merged, sel, null, 'x', T) }).records;
+  const car = out.find(r => r.kind === 'car'), b = out.find(r => r.kind === 'build' && r.name === 'x');
+  assert(new Set(out.map(r => r.id)).size === 3, 'ids ' + out.map(r => r.id));
+  assert(b.carId === car.id, `build points at ${b.carId}, its car is ${car.id}`);
+  assert(out.find(r => r.name === 'mine').id === T, 'the kept record moved');
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

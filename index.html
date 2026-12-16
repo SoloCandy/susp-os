@@ -5925,8 +5925,14 @@ const garageReduce=(records,a,now)=>{
       const out=records.filter(r=>r.id!==a.id).map(r=>r.kind==='build'&&r.carId===a.id?{...r,carId:null}:r);
       return a.currentCarId===a.id?{records:out,currentCarId:null}:{records:out};
     }
-    case'add':return{records:uniqueIds([...records,...(a.records||[]).map(normalizeRecord)]).slice(records.length)
-      .concat(records)};
+    case'add':{
+      // Ids bumped against the list (kept records first, so none of them moves), and a build that
+      // arrives with its car follows the car's new id.
+      const inc=(a.records||[]).map(normalizeRecord);
+      const fresh=uniqueIds([...records,...inc]).slice(records.length);
+      const moved=new Map(inc.map((r,i)=>[r.id,fresh[i].id]));
+      return{records:fresh.map(r=>r.kind==='build'&&moved.has(r.carId)?{...r,carId:moved.get(r.carId)}:r).concat(records)};
+    }
     case'delete':return{records:records.filter(r=>r.id!==a.id)};
     case'rename':return{records:stamp(a.id,r=>({...r,name:name(a.name)}))};
     case'notes':return{records:stamp(a.id,r=>({...r,notes:a.notes}))};
@@ -5948,6 +5954,35 @@ const buildLoadMode=(build,liveCh)=>obj(build?.madeOn)&&partDiffers({ch:liveCh},
 // A build as LOAD CODE's `pending` holds a decoded code: every part carried, the build's tier.
 const buildAsCode=build=>({tune:{ch:{...DEF_CH,...build.madeOn},fe:{...DEF_FE,...build.fe},dr:{...DEF_DR,...build.dr}},
   carries:CARRY_ALL,tier:tierOf(build.tier)});
+
+// COPY CODE of a garage record. A build sends the chassis it was made on, with the chassis bit, so
+// a code from the garage is matched like one from SHARE; a build without madeOn sends no chassis
+// (an old code: LOAD CODE takes its modes raw), its targets converted on the live chassis as its
+// LOAD BUILD would (entryCodeFe). A car sends its chassis with its newest build, or the chassis
+// alone. Defaults filled in, as LOAD does: a record saved before a field existed would otherwise
+// encode it as "id:undefined". diffCenterOfs null under the build's dr: a build from before it keeps
+// its own split in id 28 (no 128), not DEF_DR's REC.
+const recordCode=(rec,records,liveCh,liveDr)=>{
+  const enc=(ch,b,carries)=>encodeTune({...DEF_CH,...ch},{...DEF_FE,...entryCodeFe(b,{...DEF_CH,...ch},liveDr)},
+    {...DEF_DR,diffCenterOfs:null,...b.dr},b.tier??rec.tier,carries);
+  if(rec.kind==='build')return obj(rec.madeOn)?enc(rec.madeOn,{...rec,ch:rec.madeOn},CARRY_ALL)
+    :enc(liveCh,rec,CARRY_BIT.fe|CARRY_BIT.dr);
+  const newest=records.filter(r=>r.kind==='build'&&r.carId===rec.id).sort((a,b)=>stampOf(b)-stampOf(a))[0];
+  return newest?enc(rec.ch,{...newest,ch:rec.ch},CARRY_ALL)
+    :encodeTune({...DEF_CH,...rec.ch},{...DEF_FE},{...DEF_DR},rec.tier,CARRY_BIT.ch);
+};
+// LOAD CODE's TO GARAGE: the merged tune (exactly what APPLY SELECTED would leave) as records. sel is
+// {ch, fe, dr}: which groups had a part ticked. With CHASSIS ticked the code's chassis is a car you
+// didn't have: a new car, holding the build when a feel or drivetrain part was ticked too. Without,
+// a build under BUILDS. Either way the build is made on merged.ch, the chassis its matched modes
+// were solved for. tier is the sender's (id 77), or none. The current car is never changed.
+const importAsRecords=(merged,sel,tier,name,now)=>{
+  const meta={name,...(tierOf(tier)?{tier}:{}),tags:[],notes:'',createdAt:now,updatedAt:now};
+  const build=(id,carId)=>({...meta,id,kind:'build',carId,madeOn:{...merged.ch},fe:{...merged.fe},dr:{...merged.dr}});
+  const tune=sel.fe||sel.dr;
+  if(!sel.ch)return tune?[build(now,null)]:[];
+  return[{...meta,id:now,kind:'car',ch:{...merged.ch}},...(tune?[build(now+1,now)]:[])];
+};
 
 // Auto-tags: DERIVED at render, never stored. Storing them would leave old entries
 // showing stale labels the moment a threshold is retuned. Each tag is only produced when
@@ -13086,7 +13121,7 @@ const copyToClipboard=(text,onDone)=>{
 // One garage record: a car (its folder toggle, CURRENT, EDITED with UPDATE CAR, LOAD CAR), a build
 // (LOAD BUILD, MOVE), a saved DNA (LOAD DNA) or a corrupt record (delete only). A car's builds are
 // drawn under it by the panel, not here.
-const EntryCard=({entry,liveCh,liveDr,metricUnits,current,edited,folder,cars,onLoadCar,onUpdateCar,onLoadBuild,onMove,onLoadDna,onRewrite,onDelete,onRename,onNotes,onAddTag,onRemoveTag,allTags})=>{
+const EntryCard=({entry,liveCh,liveDr,metricUnits,current,edited,folder,cars,codeOf,onLoadCar,onUpdateCar,onLoadBuild,onMove,onLoadDna,onRewrite,onDelete,onRename,onNotes,onAddTag,onRemoveTag,allTags})=>{
   const kind=kindOf(entry);
   const km=KIND_META[kind];
   const[editing,setEditing]=useState(false);
@@ -13198,14 +13233,7 @@ const EntryCard=({entry,liveCh,liveDr,metricUnits,current,edited,folder,cars,onL
         {kind==='build'&&<button className="tbtn" style={{flex:1,fontSize:10}}
           onClick={()=>onLoadBuild(entry)}>LOAD BUILD</button>}
         <button className={`tbtn${codeCopied?' saved':''}`} style={{flex:1,fontSize:10}}
-          onClick={()=>copyToClipboard(
-            // A chassis-only or build-only entry fills the missing groups with defaults, so the
-            // code says which ones are real (id 85) — or LOAD CODE would offer the defaults.
-            // Defaults filled in, as LOAD does: an entry saved before a field existed would otherwise
-            // encode it as "id:undefined". diffCenterOfs null under the entry's dr: a build-only entry
-            // from before it keeps its own split in id 28 (no 128), not DEF_DR's REC.
-            encodeTune({...DEF_CH,...entry.ch},{...DEF_FE,...entryCodeFe(entry,liveCh,liveDr)},{...DEF_DR,diffCenterOfs:null,...entry.dr},entry.tier,
-              (entry.ch?CARRY_BIT.ch:0)|(entry.fe?CARRY_BIT.fe:0)|(entry.dr?CARRY_BIT.dr:0)),
+          onClick={()=>copyToClipboard(codeOf(entry),
             ()=>{setCodeCopied(true);setTimeout(()=>setCodeCopied(false),1500);}
           )}>{codeCopied?'COPIED':'COPY CODE'}</button>
         {kind==='build'&&<select data-build-move value={entry.carId??''} title="Move this build to another car or to BUILDS"
@@ -13805,7 +13833,7 @@ const GLOSSARY=[
     {id:'measure-arb-scale',term:'ARB SCALE SETUP',tier:'beginner',def:"Step 2 of Tune Check's MEASURE tab, Forza only. Forza scales its ARB slider differently per car; this finds what one click is worth on this one, so bar-driven balance lands where the game shows it. It unlocks once step 1 is set and is solved against it: keep step 1's springs, ride height and tyres, set the bars each of the four readings lists (front 1 with rear at the ceiling, both at the ceiling, rear 1 with front at the ceiling, both at half — one bar changes per step until the last) and type the Mech Balance Forza shows. Each box starts, greyed, on what the scale in use predicts for its row, refitted from your own readings once you have typed one, and counts only once you edit it. Enter moves to the next box, and the readings are kept until the browser tab closes, so closing the window between trips into the game loses nothing.\n\nThe four are fitted together. If one scale puts every reading within Forza's two-decimal rounding, both axles share it, because the readings cannot tell them apart. If not, the front and rear each get their own scale. Each reading shows FITS, or how far it sits OFF the fit, so you can see whether they agree. When no front/rear pair explains them, a warning names the reading that fits worst; if all four are typed as Forza showed them, the fit is still the best estimate. SCALE IN USE: MEASURED applies the result, DEFAULT returns to the shared 540. A reading no plausible bar fits shows CHECK.\n\nThe scale saves with the chassis and travels in its share code. If step 1 is re-taken or cleared, it reads RE-MEASURE and stays in use until you re-measure or pick DEFAULT. Changing Measure Hz after step 1 does not move the solve, which stays at step 1's Hz.",see:['arb-scale','measure-nat-bal','tune-check','arb']},
     {id:'dna',term:'Vehicle DNA',tier:'beginner',def:"A Vehicle DNA is a set of handling targets the app turns into a complete tune for the current car, so one character can move from car to car. Building and applying one is PRO; below PRO the DNA window only says so.\n\n[PRO] Nine axes: PLATFORM (front Hz), PITCH (rear ÷ front Hz), ARB SHARE (% of roll stiffness from bars), BALANCE (mech balance past grip-neutral, + toward oversteer), REBOUND ζ, BUMP RATIO, DAMP BIAS, DIFF EXIT, DIFF ENTRY. APPLY writes them through fixed modes (FRONT ride reference, Hz stiffness, MULTIPLIER, SHARE %, MECH balance on a GRIP target, CHARACTER, BUMP RATIO, TIME SYNC, AUTO diff), listed under SWITCHES when they change; it overwrites the tune once and ↩ undoes it.\n\n[PRO] The four archetypes (MOMENTUM, RALLY / B-ROAD, GT3, TAIL-HAPPY RWD) are hypotheses to tune in game, not calibration. MY DNA saves DNAs as garage entries (LOAD DNA fills the editor, it does not apply); CODE copies or pastes one DNA on its own code, separate from tune codes. Leaving PRO with a DNA applied changes the tune (BEG and INT cannot use MECH balance; BEG also loses TIME SYNC and damping bias) and removes the link, which returning to PRO does not restore.",see:['dna-priority','dna-match','grip-neutral','tune-check']},
     {id:'dna-priority',term:'DNA Priority & Slack',tier:'pro',short:'DNA priority',def:"How a Vehicle DNA resolves targets that the game's limits will not let it hit together. PRIORITY ranks the five axes that can give way (PLATFORM, BALANCE, ARB SHARE, PITCH, REBOUND ζ; BUMP RATIO rides with REBOUND ζ), most protected first. When an axis misses, APPLY tries moving less-protected axes, nearest clearing value first, and never breaks an axis ranked above the one it moves; if nothing clears the miss, the miss is accepted and reported. The setting axes (DAMP BIAS, DIFF EXIT, DIFF ENTRY) are written verbatim and always land.\n\nACCEPT ± is per-axis slack: how far an outcome axis may land from its target and still count as met, on top of the allowance for game rounding. 0 is a point target.\n\nON THIS CHASSIS previews every axis: ✓ on target (or within ± slack), moved to keep a higher-ranked axis, missed with the cause (such as the rear axle leaving the Hz band or bars at their limit), or not expressible with this diff (a SPORT diff has no ENTRY).",see:['dna','dna-match']},
-    {id:'share-code',term:'Share Code',tier:'beginner',def:"SHARE → COPY CODE turns the tune into a compact text code; COPY LINK wraps it in a URL that opens SUSP.OS with it staged. Every code carries the CHASSIS (weight, bias, tyres, geometry, layout, MEASURE readings); FEEL (ride, damping, ARB, balance) and DRIVETRAIN (build type, diff, brakes) are ticks under INCLUDE. Codes never carry garage entries, and always record the author's tier.\n\nLOAD CODE: paste a code or link, READ CODE to stage it; nothing moves until APPLY SELECTED. Parts are CHASSIS, SPRINGS, DAMPERS, ARB and DRIVETRAIN, each marked same as yours or from the code; only ticked parts are taken, and the ticks persist. TO GARAGE saves the merged result as a new entry and leaves the tune alone. A shared link stages the same way.\n\nUnder SPRINGS, ARB and DAMPERS each mode is a row: AS SENT first, then every option you can run, each set to do on your car what the tune did on the sender's, marked ✓ (hits it), ~ (near) or ✗ (with what it reached and why). You keep your own game unless CHASSIS and SPRINGS are both ticked, and hand-set bars arrive in your units. A code with no chassis is an old code: no matching.\n\nThe sender's tier is shown, never applied. Applying feel or drivetrain parts removes a DNA link; APPLY is one undo step.",see:['backup','garage','game-mode','undo-reset']},
+    {id:'share-code',term:'Share Code',tier:'beginner',def:"SHARE → COPY CODE turns the tune into a compact text code; COPY LINK wraps it in a URL that opens SUSP.OS with it staged. Every code carries the CHASSIS (weight, bias, tyres, geometry, layout, MEASURE readings); FEEL (ride, damping, ARB, balance) and DRIVETRAIN (build type, diff, brakes) are ticks under INCLUDE. Codes never carry the garage itself, and always record the author's tier.\n\nLOAD CODE: paste a code or link, READ CODE to stage it; nothing moves until APPLY SELECTED. Parts are CHASSIS, SPRINGS, DAMPERS, ARB and DRIVETRAIN, each marked same as yours or from the code; only ticked parts are taken, and the ticks persist. TO GARAGE saves the merged result into the garage and leaves the tune alone: with CHASSIS ticked as a new car holding the build, without it as a build under BUILDS. A shared link stages the same way.\n\nUnder SPRINGS, ARB and DAMPERS each mode is a row: AS SENT first, then every option you can run, each set to do on your car what the tune did on the sender's, marked ✓ (hits it), ~ (near) or ✗ (with what it reached and why). You keep your own game unless CHASSIS and SPRINGS are both ticked, and hand-set bars arrive in your units. A code with no chassis is an old code: no matching.\n\nThe sender's tier is shown, never applied. Applying feel or drivetrain parts removes a DNA link; APPLY is one undo step.",see:['backup','garage','game-mode','undo-reset']},
     {id:'backup',term:'Backup & Restore',tier:'beginner',def:"SHARE → BACKUP downloads your garage as suspos-data.json, by kind: CHASSIS, BUILDS, CARS and DNA. It never includes the current unsaved tune. The garage lives only in this browser, so a backup is how you move it to another device or browser, or keep a copy.\n\nRESTORE reads a backup, including files from before the garage was unified, and lists for each kind how many entries the file holds and how many of yours ticking it would replace; a summary gives the net result. Ticked kinds are replaced wholesale by the file's, unticked kinds are kept. A replaced entry cannot be recovered because the garage is outside undo, so RESTORE takes two taps; BACKUP first if you want to keep them. The current tune is not touched.",see:['garage','share-code','undo-reset']},
     {id:'garage',term:'Garage',tier:'beginner',def:"GARAGE (a drawer on desktop, a tab on a phone) holds everything you save, as cars and builds. A car is a folder: a name and a chassis (weight, bias, geometry, layout). A build is a tune (feel settings, diff and any applied DNA) that remembers the chassis it was made on, the way a share code carries its car. Name the setup, then SAVE CAR (a new car from this chassis, with the tune as its first build; it becomes the car you're on) or SAVE BUILD (the tune, filed in the car you're on, or under BUILDS when there is none). The line under the buttons says which.\n\nLOAD CAR loads a car's chassis and makes it the car you're on, marked CURRENT. Change that chassis and the card reads EDITED, with UPDATE CAR to save the change into it. LOAD BUILD loads a build straight on when it was made on this chassis. One made on another opens SHARE → LOAD CODE instead, with CHASSIS unticked so you keep your car and each mode matched to it, as for a pasted code. Each load is one undo step. A build's MOVE list files it in another car or under BUILDS; deleting a car keeps its builds, under BUILDS. An entry's COPY CODE copies it as a share code.\n\nEntries carry notes (up to 2000 characters), your own tags, and automatic tags worked out when shown: layout, BALANCED, NOSE HEAVY or TAIL HEAVY (BALANCED within 2 points of 50% front), stiffness band, build type, diff type (RACE DIFF and so on) and MANUAL DIFF, the brakes (BRAKES LOOSE or BRAKES STABLE for a Brake Bias shift, GRIP BRAKES or ENTRY BRAKES for a PRO Centre, each shown only if the tier it was saved in applies it), DNA if a Vehicle DNA was applied, and that tier. All are searchable, and a car is found by its builds' too. Filter by ALL, CARS or BUILDS and sort by RECENT, OLDEST or NAME A–Z. ↺ rewrites an entry from the current setup: a car with the live chassis, a build with the live tune (keeping its folder). Deleting takes two taps and cannot be undone, since the garage is outside undo.",see:['factory-presets','backup','share-code','undo-reset']},
     {id:'factory-presets',term:'Factory Presets',tier:'beginner',def:"Seven read-only starting tunes under FACTORY in the garage, one per Build Type and named after it: STREET, TRACK, RALLY, DRIFT, RACE, OFFROAD and DRAG. Each one's settings sit inside its build's TYPICAL brackets. ★ FOR YOUR BUILD marks the one matching your Build Type. LOAD replaces the feel settings and drivetrain but never the chassis, so the preset fits your car's weight; the diff's EXIT is set for your layout, so a GRIP-leaning preset stays GRIP-leaning on a FWD car. It removes any DNA link and is one undo step. Presets are not garage entries, so they never appear in counts, search or backups.\n\nEvery preset uses automatic bar stiffness, a weight-based bar split, a rear-Hz multiplier and standard damping, so it loads the same tune at every tier, except that BEG sets Damping Bias to 0 because Beginner has no control for it. So in INT and PRO a selector's ◆ (Build-Mode Mark) can name a mode the preset doesn't load; COMPARE says which.",see:['garage','build-type','balance-slider','undo-reset']},
@@ -16622,14 +16650,12 @@ function App(){
   // Imported straight into the garage, leaving the live ch/fe/dr untouched — the counterpart to
   // APPLY SELECTED in the LOAD CODE tab. Both take the same merge, so the build is exactly what
   // APPLY would have given you. tier is the SENDER's (id 77), or none for a code without one.
-  const garageImport=(ic,ife,idr,sel,tier)=>{
-    const now=Date.now(),name='Imported '+new Date(now).toLocaleDateString();
-    const meta={name,...(tierOf(tier)?{tier}:{}),createdAt:now,updatedAt:now};
-    garageDo({type:'add',records:[
-      ...(sel.ch?[{...meta,id:now,kind:'car',ch:{...DEF_CH,...ic}}]:[]),
-      ...((sel.fe||sel.dr)?[{...meta,id:now+1,kind:'build',carId:null,fe:{...DEF_FE,...ife},dr:{...DEF_DR,...idr}}]:[]),
-    ]});
+  const garageImport=(merged,sel,tier)=>{
+    const now=Date.now();
+    garageDo({type:'add',records:importAsRecords(merged,sel,tier,'Imported '+new Date(now).toLocaleDateString(),now)});
   };
+  // COPY CODE of a garage record (recordCode), on the live chassis for a build that carries none.
+  const garageCodeOf=rec=>recordCode(rec,records,ch,dr);
   // ↺ replaces a record's payload with the live one, and restamps the tier: a car takes the live
   // chassis, a build the live tune and the chassis it is now made on, a DNA the editor's draft.
   const garageRewrite=id=>{
@@ -20541,7 +20567,7 @@ function App(){
                 {(()=>{
                   const hints={
                     share:'A code for the current tune, always with its chassis. COPY LINK puts the same code in a URL that opens SUSP.OS ready to load. Garage entries are not included.',
-                    load:'Paste a code or link, then READ CODE. SPRINGS, ARB and DAMPERS list each mode matched to your car; pick one per row. Nothing changes until APPLY SELECTED, and only ticked parts are taken. TO GARAGE saves the result as a new entry instead.',
+                    load:'Paste a code or link, then READ CODE. SPRINGS, ARB and DAMPERS list each mode matched to your car; pick one per row. Nothing changes until APPLY SELECTED, and only ticked parts are taken. TO GARAGE saves the result into your garage instead.',
                     backup:'Downloads your garage entries as a JSON file. The unsaved current tune is not included.',
                     restore:'Loads garage entries from a backup file. Ticked kinds replace yours for good, so RESTORE takes two taps. The current tune is not touched.',
                   };
@@ -20749,8 +20775,7 @@ function App(){
                         // The entry is exactly what APPLY would have given you: your tune with
                         // the ticked parts taken from the code. Garage LOADS stay whole-tune.
                         if(!merged)return;
-                        garageImport(merged.ch,merged.fe,merged.dr,
-                          {ch:!!sel.ch,fe:feTicked,dr:!!sel.dr},pending.tier);
+                        garageImport(merged,{ch:!!sel.ch,fe:feTicked,dr:!!sel.dr},pending.tier);
                         setPending(null);setImportCode('');
                         close();
                       }}>TO GARAGE</button>
@@ -21679,7 +21704,7 @@ function App(){
                         <EntryCard entry={car} liveCh={ch} liveDr={dr} metricUnits={mMass} allTags={allTags}
                           current={isCur} edited={isCur&&carEdited(car,ch)}
                           folder={{open,count:builds.length,onToggle:()=>setCarOpen(o=>({...o,[car.id]:!open}))}}
-                          onLoadCar={garageLoadCar} onUpdateCar={c=>garageRewrite(c.id)}
+                          codeOf={garageCodeOf} onLoadCar={garageLoadCar} onUpdateCar={c=>garageRewrite(c.id)}
                           onRewrite={garageRewrite} onDelete={garageDelete} onRename={garageRename}
                           onNotes={garageNotes} onAddTag={garageAddTag} onRemoveTag={garageRemoveTag}/>
                         {open&&<div style={{marginLeft:10,paddingLeft:6,borderLeft:'1px solid #1e293b',marginBottom:6}}>
@@ -21688,7 +21713,7 @@ function App(){
                                No builds yet. LOAD CAR, then SAVE BUILD files one here.</div>
                             :builds.map(b=>(
                               <EntryCard key={b.id} entry={b} liveCh={ch} liveDr={dr} metricUnits={mMass} allTags={allTags}
-                                cars={garageCars} onLoadBuild={garageLoadBuildRec} onMove={garageMove}
+                                cars={garageCars} codeOf={garageCodeOf} onLoadBuild={garageLoadBuildRec} onMove={garageMove}
                                 onRewrite={garageRewrite} onDelete={garageDelete} onRename={garageRename}
                                 onNotes={garageNotes} onAddTag={garageAddTag} onRemoveTag={garageRemoveTag}/>
                             ))}
@@ -21699,7 +21724,7 @@ function App(){
                   {garageView.builds.length>0&&<div style={{fontSize:10,letterSpacing:2,color:T_FAINT,margin:'8px 0 5px'}}>BUILDS</div>}
                   {garageView.builds.map(b=>(
                     <EntryCard key={b.id} entry={b} liveCh={ch} liveDr={dr} metricUnits={mMass} allTags={allTags}
-                      cars={garageCars} onLoadBuild={garageLoadBuildRec} onMove={garageMove}
+                      cars={garageCars} codeOf={garageCodeOf} onLoadBuild={garageLoadBuildRec} onMove={garageMove}
                       onRewrite={garageRewrite} onDelete={garageDelete} onRename={garageRename}
                       onNotes={garageNotes} onAddTag={garageAddTag} onRemoveTag={garageRemoveTag}/>
                   ))}

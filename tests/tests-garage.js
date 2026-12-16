@@ -176,8 +176,9 @@ t('a saved DNA alone (kind dna) gets no DNA chip', () => {
     eq(G.autoCenterOf(awd, { ...G.DEF_DR, ...e.dr }), 72);
   });
   t('garage COPY CODE marks a pre-update entry legacy (diffCenterOfs null), so its code carries its own split', () => {
-    const i = src.indexOf("(entry.ch?CARRY_BIT.ch:0)"), line = src.slice(src.lastIndexOf('\n', src.lastIndexOf('\n', i) - 1), i);
-    assert(/\{\.\.\.DEF_DR,diffCenterOfs:null,\.\.\.entry\.dr\}/.test(line), `COPY CODE encodes: ${line.trim()}`);
+    // The garage's COPY CODE is recordCode (── GARAGE folders ──).
+    const i = src.indexOf('const recordCode='), body = src.slice(i, src.indexOf('\n};', i));
+    assert(i >= 0 && /\{\.\.\.DEF_DR,diffCenterOfs:null,\.\.\.b\.dr\}/.test(body), `COPY CODE encodes: ${body.slice(0, 300)}`);
   });
   t('a build-only entry is left for load time', () => {
     const b = G.migrateEntry({ id: 2, name: 'y', dr: { buildType: 'track', diffCenter: 72 } });

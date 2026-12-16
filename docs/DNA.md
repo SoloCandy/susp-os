@@ -580,7 +580,7 @@ damper clicks that is a few tenths of a bias point.
 | What | Where | Notes |
 |---|---|---|
 | The editor's draft and the last APPLY | `suspos_dna_v1` = `{ draft, applied }` | Object-valued, so `mergeDefaults` fills new fields for free |
-| Saved custom DNAs | garage entries carrying only `dna`, kind `'dna'` | Listed in the MY DNA drawer, not the main garage list; included in BACKUP/RESTORE |
+| Saved custom DNAs | garage records of kind `'dna'` | Listed in the MY DNA drawer, not the main garage list; included in BACKUP/RESTORE |
 | Which DNA a saved build came from | optional `dna` on a garage entry beside `fe`/`dr` | Not part of `kindOf` — a build with a `dna` is still a build |
 | Factory archetypes | `DNA_ARCHETYPES` constant | Buttons in the DNA modal |
 | Share codes | `encodeDNA`/`decodeDNA` — a separate codec, prefix `DNA-` | Its own version and ids; nothing threaded through `CODEC_FIELDS`. See [CODEC.md](CODEC.md#the-dna-codec--a-second-separate-code) |
