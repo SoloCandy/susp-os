@@ -75,7 +75,7 @@ Writes outside `usePersist` (the migration sentinels) are not tracked.
 | `suspos_garage_v1` | Legacy chassis-only Garage (`{id, name, ch, savedAt}`) — **read-only**, migration source | `[]` |
 | `suspos_builds_v1` | Legacy tune-only My Builds (`{id, name, fe, dr, savedAt}`) — **read-only**, migration source | `[]` |
 | `suspos_builds_migrated_v1` | Sentinel, not data — `suspos_saves_v9` → `suspos_builds_v1` migration has run | *(absent)* |
-| `suspos_garage_unified_v2` | Sentinel, not data — the `_v1` → `suspos_garage_v2` migration has run | *(absent)* |
+| `suspos_garage_unified_v2` | Sentinel, not data — the two `_v1` lists have been folded into the garage (now by the v3 migration effect, which sets it) | *(absent)* |
 
 ## Session-only (sessionStorage)
 
@@ -300,16 +300,18 @@ default and the parsed value are non-array objects, so an array-valued key gets
 This makes the "don't bump, adding a field is free" rule above **object-only**. For
 an array-valued key it is simply false: a new entry field is `undefined` on every
 previously stored element. The fix is a normalizer applied to everything entering
-the list (`normalizeEntry`, the single choke point for migration, legacy file
-import and v2 file import) — not a version bump, and not `??` defaulting scattered
-across every render site.
+the list (`normalizeRecord` for the garage today, as `normalizeEntry` was for v2: the
+single choke point for storage, migration and every backup file) — not a version bump,
+and not `??` defaulting scattered across every render site.
 
 `suspos_garage_v2` was still given a new version rather than reusing
 `suspos_garage_v1`, because that change was a *merge of two keys into one* — a case
 the rules above have no vocabulary for, and one where a partial merge would leave
 entries in an inconsistent state. The contrast with `suspos_garage_ui_v1`, which is
 object-valued and therefore does get free field defaulting, is the cleanest
-illustration of the distinction.
+illustration of the distinction. `suspos_garage_v3` was a new version for the same kind of
+reason: a v2 car entry becomes two records (a car and its build) and the kind became stored, a
+change of shape no normalizer on read can make in place without writing v2's own key.
 
 ## Backup file format
 
