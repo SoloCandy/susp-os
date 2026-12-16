@@ -131,7 +131,7 @@ t('a saved DNA alone (kind dna) gets no DNA chip', () => {
     slice('// ── GARAGE entry model ──', '// Auto-tags:') + '\n' +
     slice('const KG_TO_LB=', 'const arbRowMeta=') + '\n' + // the solve, for legacyLandingPct
     slice('const GAME_MODE_ENC=', 'const CODEC_FIELDS=') +
-    '\nreturn{normalizeEntry,parseBackup,migrateEntry,buildFeOnLoad,entryCodeFe,DEF_CH,DEF_FE,DEF_DR,RH_SCHEMA,FE_SCHEMA,autoCenterOf,' +
+    '\nreturn{normalizeEntry,parseBackup:parseBackupV2,migrateEntry,buildFeOnLoad,entryCodeFe,DEF_CH,DEF_FE,DEF_DR,RH_SCHEMA,FE_SCHEMA,autoCenterOf,' +
     'solveTune,resolveFeEffective,printedTuneKey,springUnit,bottomGStep,rsToHz,feelToPhysics};'
   )();
   // An entry as the app saved it before ride height could be not set: no schemaV, 130/120 mm.

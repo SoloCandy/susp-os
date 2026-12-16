@@ -65,6 +65,7 @@ Writes outside `usePersist` (the migration sentinels) are not tracked.
 | `suspos_tutorial_step_v1` | Legacy bare step indices (0-based) — **read-only**, seeds the `_v2` default once (`tutProgressFromV1`). Its indices count each guide as it stood then, named by title in the frozen `TUT_V1_TITLES`; a step since removed resumes at the next one still there | `{beginner:0, intermediate:0, pro:0}` |
 | `suspos_baltut_seen_v1` | Whether the Handling Balance bar's own guide has been opened (from its ? GUIDE button). Written, but nothing reads it to open the guide any more: it opened itself on the bar's first expand while this was `false` | `false` |
 | `suspos_onboard_v1` | Whether the first-run onboarding has been seen | `true` |
+| `suspos_garage_v3` | **The garage as cars and builds** (`GARAGE_V3_KEY`): records with a stored `kind` — see "The garage record" below. Not written yet: the app still reads and writes `suspos_garage_v2` until the car-folder garage lands | `[]` |
 | `suspos_garage_v2` | **The garage.** Unified entry list — see the entry shape below | `[]` |
 | `suspos_dna_v1` | Vehicle DNA: the DNA modal's `draft` and the last APPLY as `applied` (`{name, axes, achieved}`) — see [DNA.md](DNA.md) | `{draft: DNA_ARCHETYPES[0], applied: null}` |
 | `suspos_garage_ui_v1` | Garage panel filter + sort preference (`{filter, sort}`) — search text is deliberately not persisted | `{filter:'all', sort:'recent'}` |

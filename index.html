@@ -5704,6 +5704,8 @@ const makeHistory=(cap=HISTORY_CAP)=>{
 // from which payloads are present, never stored — a stored kind would desync the moment
 // an entry is rewritten with different data.
 const kindOf=e=>{
+  // A v3 garage record (── GARAGE folders ──) stores its kind; a v2 entry's is derived below.
+  if(GARAGE_KINDS.includes(e?.kind))return e.kind;
   const hasCh=!!e?.ch, hasBuild=!!(e?.fe||e?.dr);
   // A saved Vehicle DNA carries only `dna`. A `dna` beside fe/dr is a build's provenance and
   // doesn't change its kind.
@@ -5809,12 +5811,86 @@ const unifyLegacy=(garageArr,buildsArr)=>{
 // corrupted still imports — version is documentation and future dispatch, not a gate.
 // The legacy branch reuses unifyLegacy verbatim, so the old-file path is exercised by the
 // same code every existing user runs once at migration and therefore can't silently rot.
-const parseBackup=parsed=>{
+const parseBackupV2=parsed=>{
   if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))return null;
   if(Array.isArray(parsed.entries))return parsed.entries.map(normalizeEntry);           // v2
   if(Array.isArray(parsed.garage)||Array.isArray(parsed.builds))                        // v1
     return unifyLegacy(parsed.garage,parsed.builds);
   return null;
+};
+
+// ── GARAGE folders ──────────────────────────────────────────────────────────
+// The garage as cars and builds (docs/superpowers/specs/2026-12-15-car-folder-garage-design.md).
+// A car is a folder: a name and a chassis. A build is a tune (fe + dr) that carries the chassis it
+// was made on (madeOn), as a share code carries its car, and sits in a car's folder (carId) or in
+// BUILDS (carId null). The kind is stored: a build carries a chassis too, so it can't be derived.
+// Saved DNAs keep their shape (kind 'dna'); a corrupt entry is kept as a delete-only 'empty'.
+const GARAGE_V3_KEY='suspos_garage_v3';
+const GARAGE_KINDS=['car','build','dna','empty'];
+const obj=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
+// The one choke point for anything entering the v3 list (storage, migration, a backup file), as
+// normalizeEntry is for v2: fills the metadata, and converts a car's chassis, or a build's madeOn
+// with its fe and dr, through migrateEntry exactly as a v2 entry with a chassis converts.
+const normalizeRecord=raw=>{
+  const t=stampOf(raw??{});
+  const meta={
+    id:Number.isFinite(raw?.id)?raw.id:Date.now(),
+    name:(typeof raw?.name==='string'&&raw.name.trim())?raw.name:'Untitled',
+    ...(tierOf(raw?.tier)?{tier:raw.tier}:{}),
+    tags:Array.isArray(raw?.tags)?raw.tags.filter(x=>typeof x==='string'):[],
+    notes:typeof raw?.notes==='string'?raw.notes:'',
+    createdAt:Number.isFinite(raw?.createdAt)?raw.createdAt:t,
+    updatedAt:Number.isFinite(raw?.updatedAt)?raw.updatedAt:t,
+  };
+  const kind=GARAGE_KINDS.includes(raw?.kind)?raw.kind:'empty';
+  if(kind==='car'&&obj(raw.ch))return{...meta,kind,ch:migrateEntry({ch:raw.ch}).ch};
+  if(kind==='build'&&(obj(raw.fe)||obj(raw.dr))){
+    const carId=Number.isFinite(raw.carId)?raw.carId:null,dna=obj(raw.dna)?{dna:raw.dna}:{};
+    if(!obj(raw.madeOn))return{...meta,kind,carId,...(obj(raw.fe)?{fe:raw.fe}:{}),...(obj(raw.dr)?{dr:raw.dr}:{}),...dna};
+    const m=migrateEntry({ch:raw.madeOn,fe:obj(raw.fe)?raw.fe:undefined,dr:obj(raw.dr)?raw.dr:undefined});
+    return{...meta,kind,carId,madeOn:m.ch,...(m.fe?{fe:m.fe}:{}),...(m.dr?{dr:m.dr}:{}),...dna};
+  }
+  if(kind==='dna'&&obj(raw.dna))return{...meta,kind,dna:raw.dna};
+  return{...meta,kind:'empty'};
+};
+// v2 entries (suspos_garage_v2, or a v2 / legacy backup) as v3 records. A car entry becomes the car
+// (keeping the entry's id) and its one build, filed in it, madeOn its chassis; a chassis-only entry
+// a car with no builds; a build-only entry a generic build with no madeOn (it loads as before, with
+// no matching, like an old code). A new build's id is past every id in the list, so no car's moves.
+// Pure: the input is never changed, and the same input gives the same records.
+const migrateGarageV2=entries=>{
+  const list=(Array.isArray(entries)?entries:[]).filter(obj);
+  let next=Math.max(0,...list.map(e=>Number.isFinite(e.id)?e.id:0))+1;
+  return list.flatMap(raw=>{
+    const e=normalizeEntry(raw),k=kindOf(e);
+    const meta={id:e.id,name:e.name,...(e.tier?{tier:e.tier}:{}),tags:e.tags,notes:e.notes,createdAt:e.createdAt,updatedAt:e.updatedAt};
+    const build=madeOn=>({...meta,kind:'build',carId:null,...(madeOn?{madeOn}:{}),
+      ...(e.fe?{fe:e.fe}:{}),...(e.dr?{dr:e.dr}:{}),...(e.dna?{dna:e.dna}:{})});
+    if(k==='car')return[{...meta,kind:'car',ch:e.ch},{...build(e.ch),id:next++,carId:e.id}];
+    if(k==='chassis')return[{...meta,kind:'car',ch:e.ch}];
+    if(k==='build')return[build(null)];
+    if(k==='dna')return[{...meta,kind:'dna',dna:e.dna}];
+    return[{...meta,kind:'empty'}];
+  });
+};
+// Every id distinct: the first holder of an id keeps it, a later one moves up to the next id no
+// record holds.
+const uniqueIds=records=>{
+  const all=new Set(records.map(r=>r.id)),seen=new Set();
+  return records.map(r=>{
+    let id=r.id;
+    while(seen.has(id)||(id!==r.id&&all.has(id)))id++;
+    seen.add(id);
+    return id===r.id?r:{...r,id};
+  });
+};
+// A backup file as v3 records: {version:3, records}, a v2 {version, entries} file, or a legacy
+// {garage, builds} one through the migration. null for anything else.
+const parseBackup=parsed=>{
+  if(!obj(parsed))return null;
+  if(parsed.version===3&&Array.isArray(parsed.records))return uniqueIds(parsed.records.map(normalizeRecord));
+  const v2=parseBackupV2(parsed);
+  return v2?uniqueIds(migrateGarageV2(v2)):null;
 };
 
 // Auto-tags: DERIVED at render, never stored. Storing them would leave old entries
@@ -20623,7 +20699,7 @@ function App(){
                             try{
                               // accepts both the v2 {version,entries} shape and old
                               // {garage,builds} files; returns normalized entries or null
-                              const ents=parseBackup(JSON.parse(ev.target.result));
+                              const ents=parseBackupV2(JSON.parse(ev.target.result));
                               if(!ents)throw new Error();
                               setRestoreData(ents);
                               setRestoreSel({chassis:ents.some(e=>kindOf(e)==='chassis'),
