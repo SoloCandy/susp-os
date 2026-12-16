@@ -308,15 +308,25 @@ Id 85 is the second `meta` field: which groups the sender ticked under INCLUDE o
 CODE, as a `CARRY_BIT` mask (`ch` 1, `fe` 2, `dr` 4). SHARE's COPY CODE always sets the `ch`
 bit: the chassis is the reference LOAD CODE solves the sender's tune on, to match modes to the
 reader's car, so INCLUDE offers only FEEL and DRIVETRAIN. A code without the `ch` bit (written
-before that, or by a garage entry with no chassis) loads as an old code, with no matching. `encodeTune` always writes all
+before that, or by a garage build with no `madeOn`) loads as an old code, with no matching. `encodeTune` always writes all
 three groups, filling an unticked one with its defaults, so before id 85 a reader could
 not tell "the sender left FEEL out" from "the sender's FEEL is the default one" — and
 LOAD CODE opens with every part ticked, so APPLY reset the reader's own values to
-defaults and the picker labelled them "from the code". The garage's COPY CODE has the
-same shape: a chassis-only or build-only entry fills the missing groups with defaults,
-so it writes the mask from which payloads the entry has. Each payload it does have is also
-filled from its defaults first (`{...DEF_DR, ...entry.dr}`), so a field the entry predates goes
-out as its default (omitted) rather than as `id:undefined`.
+defaults and the picker labelled them "from the code". The garage's COPY CODE (`recordCode`)
+writes the mask from what the record holds. A build sends the chassis it was made on (`madeOn`)
+with all three bits, so a code from the garage is matched like one from SHARE; a build without
+`madeOn` (a v2 build-only entry) sends `fe` and `dr` only, an old code. A car sends its chassis
+with its newest build **made on that chassis** (`madeOn` equal to the car's `ch`), all three bits,
+or its chassis alone (`ch` only) when it has none: after UPDATE CAR, or a MOVE of a build from
+elsewhere, the newest build may be made on another chassis, and the receiver would match it as
+if it had been made on this one.
+Each payload is filled from its defaults first (`{...DEF_DR, ...build.dr}`), so a field the record
+predates goes out as its default (omitted) rather than as `id:undefined`.
+
+LOAD CODE's TO GARAGE saves the merged tune (what APPLY SELECTED would leave) into the garage
+(`importAsRecords`): with CHASSIS ticked, a new car from the code's chassis, holding the build when
+a feel or drivetrain part was ticked; without, a build under BUILDS. The build is made on the merged
+chassis — the one its matched modes were solved for. It never changes the car you're on.
 
 `DEF_META.carries` is `null`, meaning every group, and `encodeTune` writes `null` when
 the mask is 7. So a whole-tune code carries no id 85 and reads exactly as every code
@@ -500,7 +510,7 @@ the game rule:
   game into the reader's with `crossArbUnits`, on the chassis the bars land on (the code's when
   CHASSIS is ticked, the reader's otherwise). This applies to every code, old ones included.
 - **A code without the `ch` bit is an old code:** no matching, the plain picker (a garage COPY CODE
-  of a build-only entry, or a SHARE code from before SHARE always wrote the chassis whose CHASSIS
+  of a build with no `madeOn`, or a SHARE code from before SHARE always wrote the chassis whose CHASSIS
   was unticked). Without `fe`, or at Beginner, there is nothing to match either.
 - **A code with no id 85 at all is matched.** Mask 7 is written as no id 85, so today's code with
   FEEL and DRIVETRAIN ticked has none, and neither has a v1–v4 code from before id 85. The two

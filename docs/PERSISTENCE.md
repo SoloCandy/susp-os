@@ -17,8 +17,9 @@ repaired record rather than judging the stored one again.
 Several keys pass one. `suspos_fe_v8` passes `repairFe`, for `gameMode`, because that
 one key's bad value used to crash the app rather than fall through to a default —
 see [KNOWN_ISSUES.md](KNOWN_ISSUES.md) for the rest, which still have the hole.
-`suspos_ch_v8` passes `repairCh`, and `suspos_garage_v2` maps `migrateEntry` over its
-entries: both run the ride-height migration below. `repair` gets the stored value as a
+`suspos_ch_v8` passes `repairCh`, and `suspos_garage_v3` maps `normalizeRecord` over its
+records, which runs `migrateEntry` on a car's chassis and on a build's `madeOn`, `fe` and `dr`:
+both run the ride-height migration below. `repair` gets the stored value as a
 second argument, because `repairCh` must judge the record as stored: merged with `DEF_CH`
 it would carry `DEF_CH`'s `schemaV` and look current.
 `suspos_layouts_v1` passes `repairLayouts`, which drops unknown ids, renews duplicate or
@@ -65,14 +66,16 @@ Writes outside `usePersist` (the migration sentinels) are not tracked.
 | `suspos_tutorial_step_v1` | Legacy bare step indices (0-based) — **read-only**, seeds the `_v2` default once (`tutProgressFromV1`). Its indices count each guide as it stood then, named by title in the frozen `TUT_V1_TITLES`; a step since removed resumes at the next one still there | `{beginner:0, intermediate:0, pro:0}` |
 | `suspos_baltut_seen_v1` | Whether the Handling Balance bar's own guide has been opened (from its ? GUIDE button). Written, but nothing reads it to open the guide any more: it opened itself on the bar's first expand while this was `false` | `false` |
 | `suspos_onboard_v1` | Whether the first-run onboarding has been seen | `true` |
-| `suspos_garage_v2` | **The garage.** Unified entry list — see the entry shape below | `[]` |
+| `suspos_garage_v3` | **The garage** (`GARAGE_V3_KEY`): cars, builds and saved DNAs as records with a stored `kind` — see the record shapes below | `[]` |
+| `suspos_car_v1` | The current car: a car record's `id`, or `null`. Set by LOAD CAR, SAVE CAR and DECODE's NEW CAR; cleared when that car is deleted or a RESTORE drops it. SAVE BUILD files into it | `null` |
+| `suspos_garage_v2` | The garage before cars held builds (one list of entries, kind derived) — **read-only**, migration source for `suspos_garage_v3`; removed on a later load once v3 holds the garage (`dropGarageV2`) | `[]` |
 | `suspos_dna_v1` | Vehicle DNA: the DNA modal's `draft` and the last APPLY as `applied` (`{name, axes, achieved}`) — see [DNA.md](DNA.md) | `{draft: DNA_ARCHETYPES[0], applied: null}` |
-| `suspos_garage_ui_v1` | Garage panel filter + sort preference (`{filter, sort}`) — search text is deliberately not persisted | `{filter:'all', sort:'recent'}` |
+| `suspos_garage_ui_v1` | Garage panel filter + sort preference (`{filter, sort}`): filter `all` / `car` / `build`, sort `recent` / `oldest` / `name`. Repaired on read, so the retired CHASSIS filter and KIND sort read as `all` / `recent`. Search text is deliberately not persisted, and which car folders are open is session-only | `{filter:'all', sort:'recent'}` |
 | `suspos_visuals_ui_v1` | VISUALS layout preference: `{v, dock, pins}` — whether the wide-screen column is open, and the pinned group keys (`VIS_KEYS` members; `repairVisUI` drops anything else). `v: 2` marks pins of the question groups. A value without it holds the per-mechanism groups' keys and is migrated once through `VIS_PIN_MIGRATE` (`visRide` → lean and ride, `visDynamics` → ride and bottom, `visSag` → bottom, `visAlign` → tyre, `visLoad`/`visGrip` → grip); the mark is needed because `visRide` and `visGrip` are both old and new keys. The default (`VIS_UI_DEF`) carries no `v`: `usePersist` merges the stored value over its default before `repairVisUI` runs, so a `v: 2` default would mark every stored value as already migrated. The narrow-screen VISUALS view and which groups are open are session-only. Display only: not in share codes or the backup | `{dock:false, pins:[]}`, repaired to `v: 2` |
 | `suspos_garage_v1` | Legacy chassis-only Garage (`{id, name, ch, savedAt}`) — **read-only**, migration source | `[]` |
 | `suspos_builds_v1` | Legacy tune-only My Builds (`{id, name, fe, dr, savedAt}`) — **read-only**, migration source | `[]` |
 | `suspos_builds_migrated_v1` | Sentinel, not data — `suspos_saves_v9` → `suspos_builds_v1` migration has run | *(absent)* |
-| `suspos_garage_unified_v2` | Sentinel, not data — the `_v1` → `suspos_garage_v2` migration has run | *(absent)* |
+| `suspos_garage_unified_v2` | Sentinel, not data — the two `_v1` lists have been folded into the garage (now by the v3 migration effect, which sets it) | *(absent)* |
 
 ## Session-only (sessionStorage)
 
@@ -115,47 +118,51 @@ Don't bump for:
   handles this (existing users get the new default automatically).
 - Removing a field — the extra key just sits unused in storage, harmless.
 
-## The garage entry — what travels with what
+## The garage record — what travels with what
 
-One list holds every saved thing. An entry carries any combination of payloads:
+One list holds every saved thing, as records whose `kind` is **stored**. (In `suspos_garage_v2`
+it was derived from the payloads present; a build now carries a chassis too, `madeOn`, so the
+payloads can no longer tell a car from a build.)
 
 ```js
-{ id, name, ch?, fe?, dr?, dna?, tier?, tags:[], notes:'', createdAt, updatedAt }
+car   { id, kind:'car',   name, ch, tier?, tags:[], notes:'', createdAt, updatedAt }
+build { id, kind:'build', name, carId, madeOn?, fe, dr, dna?, tier?, tags:[], notes:'', createdAt, updatedAt }
+dna   { id, kind:'dna',   name, dna, tags:[], notes:'', createdAt, updatedAt }
+empty { id, kind:'empty', name, tags:[], notes:'', createdAt, updatedAt }
 ```
 
-`tier` is the complexity tier (`beginner`/`intermediate`/`pro`) the entry was saved
+| Kind | What it is |
+|---|---|
+| `car` | A folder: a name and a chassis. Its builds are the build records whose `carId` is its `id` |
+| `build` | A tune (`fe` + `dr`). `carId` is the car it is filed in, or `null` for BUILDS. `madeOn` is the chassis it was made on, the way a share code carries its car |
+| `dna` | A saved DNA (a `sanitizeDNA` shape) — shown in the DNA modal's MY DNA drawer, not the main list |
+| `empty` | A corrupt record, kept so it can be deleted rather than dropped unseen |
+
+`madeOn` is stamped from the live chassis on SAVE BUILD, SAVE CAR and ↺, and from the code's
+chassis on TO GARAGE. A build migrated from a v2 build-only entry has none, and loads as it
+always did. Deleting a car keeps its builds: they move to BUILDS (`carId` null) with their
+`madeOn`. Every change is one `garageReduce` step (see [CODE_MAP.md](CODE_MAP.md)); a new
+record's id is the first free id from the save's timestamp (`freshId`), so a car and its
+first build never share one.
+
+`tier` is the complexity tier (`beginner`/`intermediate`/`pro`) the record was saved
 in, shown as a `… TIER` chip on the card. It is stamped on save and re-stamped on
 rewrite (the payload is being replaced, so the old tier would describe contents that
-are gone). An entry imported from a share code carries the *sender's* tier, not the
-importer's. It is omitted, not defaulted, when unknown — entries saved before the
+are gone). A record imported from a share code carries the *sender's* tier, not the
+importer's. It is omitted, not defaulted, when unknown — records saved before the
 field existed show no chip rather than claiming a tier nobody chose. Unlike `notes`
 and `tags` it **is** a codec field (id 77), since it describes the tune's authoring
 rather than this device's filing of it. Nothing ever applies it; see
 [CODEC.md](CODEC.md).
 
-Absent payloads are **omitted**, not stored as `null`. The entry's *kind* is
-**derived** from which payloads are present (`kindOf`), never stored — a stored
-kind would desync the moment an entry is rewritten:
+Absent payloads are **omitted**, not stored as `null` (`carId` excepted: `null` is BUILDS).
+Save and load are full generic spreads (`{...ch}` / `{...DEF_CH,...car.ch}`, and the same for
+`fe`/`dr`), so **any new `ch`/`fe`/`dr` field automatically travels with the garage with no
+save/load code change**. A field still only needs to live in the right one of `ch` / `fe` / `dr`.
 
-| Kind | Payloads | Load buttons |
-|---|---|---|
-| `chassis` | `ch` | LOAD CHASSIS |
-| `build` | `fe` + `dr` | LOAD BUILD |
-| `car` | `ch` + `fe` + `dr` | both, separately |
-| `dna` | `dna` only | LOAD DNA — shown in the DNA modal's MY DNA drawer, not the main list |
-| `empty` | none | none — corrupt entry, delete only |
-
-Save and load are still full generic spreads (`{...ch}` / `{...DEF_CH,...e.ch}`,
-and the same for `fe`/`dr`), so **any new `ch`/`fe`/`dr` field automatically
-travels with garage entries with no save/load code change** — the property the old
-two-list split existed to provide, preserved. Only the *grouping* changed: a field
-still only needs to live in the right one of `ch` / `fe` / `dr`.
-
-`dna` means two things by position. Beside `fe`/`dr` it is the Vehicle DNA a build was
-stamped from (the `applied` shape of `suspos_dna_v1`) and plays no part in `kindOf`; an
-entry without it — every entry saved before DNA existed — loads as "no DNA". Alone it is
-a saved DNA (a `sanitizeDNA` shape), kind `dna`. See
-[DNA.md](DNA.md).
+`dna` means two things by kind. On a build it is the Vehicle DNA the build was stamped from
+(the `applied` shape of `suspos_dna_v1`); a build without it — every build saved before DNA
+existed — loads as "no DNA". On a `dna` record it is the saved DNA itself. See [DNA.md](DNA.md).
 
 ### Auto-tags
 
@@ -187,7 +194,7 @@ a second copy of those would drift. `tests-garage.js` covers the gating.
 `notes` and `tags` are per-device metadata and deliberately **not** codec fields —
 see [CODEC.md](CODEC.md)'s excluded-fields section.
 
-**Alignment travels with the build.** It lives in `dr`, so a BUILD or CAR entry carries the
+**Alignment travels with the build.** It lives in `dr`, so a build carries the
 mode, the MANUAL values and the intent offsets, and LOAD BUILD restores them exactly. SAVE and
 OVERWRITE write the offsets translated from MANUAL beside it (`alignDrOut`), so the entry's COPY
 CODE carries the alignment as intent; see [CODEC.md](CODEC.md) ids 91–95. Entries saved before
@@ -196,10 +203,29 @@ the move have no alignment fields, so LOAD BUILD keeps the live alignment for th
 
 ### Migration chain
 
-`suspos_saves_v9` → `suspos_builds_v1` → `suspos_garage_v2`
+`suspos_saves_v9` → `suspos_builds_v1` → `suspos_garage_v2` → `suspos_garage_v3`
 
 Each link is a mount-once effect guarded by its own sentinel, wrapped in
-`try/catch`, and **never deletes the source key**. The two `_v1` keys now have no
+`try/catch`, and **never deletes the source key** — except the last. The last two links run as one
+effect, guarded by the v3 key itself: it migrates only while `suspos_garage_v3` is absent, and
+writes it even when the garage is empty, so a reload or a second tab changes nothing.
+`suspos_garage_v2` is read and never written again, and on a **later** load, once v3 is there and
+reads back as a list holding the garage, it is removed (`dropGarageV2`): kept, it would store the
+whole garage twice, and nothing could ever free it. It stays while v3 is empty and v2 still holds
+entries — more likely a lost write (two tabs racing the first conversion) than a garage you
+emptied — or while v3 doesn't read back as a list.
+
+`migrateGarageV2` turns each v2 entry into records, in order:
+
+| v2 entry | Becomes |
+|---|---|
+| car (`ch` + `fe` + `dr`) | a car (the entry's `id`) and one build filed in it, `madeOn` its chassis, with a new id past every id in the list; name, tier, tags, notes and dates copied to both |
+| chassis only | a car with no builds |
+| build only | a build in BUILDS with no `madeOn` |
+| dna | a `dna` record |
+| empty | an `empty` record |
+
+Then `uniqueIds` gives any repeated id the next free one, the first holder keeping it. The two `_v1` keys now have no
 UI and no React binding — the unified migration's two `getItem` calls are their
 *only* remaining readers. They look like dead keys to a search-based audit;
 removing them (or that effect) silently loses every saved chassis and build for
@@ -215,7 +241,7 @@ their pre-migration values while localStorage is already current.
 Ride height can be not set (`null`, `DEF_CH`'s default). A chassis record (`ch`) carries
 `schemaV`, written with the migration's result, so each record migrates exactly once
 wherever it comes from: persisted state (`repairCh`, which reads the stored `suspos_fe_v8`
-for the modes), each garage entry on read (`migrateEntry`) and on import (`normalizeEntry`,
+for the modes), each garage record on read and on import (`normalizeRecord` → `migrateEntry`,
 so a backup from before the change migrates as it lands), and share codes (codec v1, see
 [CODEC.md](CODEC.md)). A record without `schemaV` predates the change (`migrateStoredCh`,
 then `migrateRideHeights`):
@@ -232,7 +258,7 @@ then `migrateRideHeights`):
 - `cgHeightSet` (local, no codec id) is set for MANUAL: that CG was chosen, so CG Height
   Source → ESTIMATE never overwrites it.
 
-A garage entry migrates against its own `fe` (`DEF_FE` for a chassis-only entry).
+A garage record migrates against its own `fe`: a build's chassis is its `madeOn`, a car's (which has no `fe`) migrates against `DEF_FE`.
 
 ### Travel targets: fe's own version (`fe.schemaV`)
 
@@ -252,11 +278,11 @@ never `DEF_FE`'s. Where it happens:
   not the one merged with `DEF_FE`, whose `schemaV` would mark it current, and converts against
   the stored chassis (`storedCh`, migrated as `repairCh` leaves it) and drivetrain. It cannot key
   on `ch.schemaV`: `usePersist` writes the migrated chassis back before `fe` is read.
-- **A garage entry with a chassis**: `migrateEntry`, on read and on import (`normalizeEntry`),
-  against the entry's own migrated chassis. Only the converted keys and `schemaV` are written:
+- **A build with `madeOn`** (and a car): `migrateEntry`, on read and on import (`normalizeRecord`),
+  against the record's own migrated chassis. Only the converted keys and `schemaV` are written:
   the entry keeps the keys it was saved with. LOAD BUILD of such an entry onto a different car
   keeps that converted bump ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
-- **A build-only entry** (an `fe` with no `ch`) has no ride heights to convert on, so it stays
+- **A build without `madeOn`** (a v2 build-only entry) has no ride heights to convert on, so it stays
   unversioned in the garage and converts as it loads (`garageLoadBuild` → `buildFeOnLoad`),
   against the live chassis it lands on. That prints what it printed there before. Its COPY CODE
 and card summary convert the same way, on the live chassis (`entryCodeFe`), so a v3 code never
@@ -278,53 +304,64 @@ default and the parsed value are non-array objects, so an array-valued key gets
 This makes the "don't bump, adding a field is free" rule above **object-only**. For
 an array-valued key it is simply false: a new entry field is `undefined` on every
 previously stored element. The fix is a normalizer applied to everything entering
-the list (`normalizeEntry`, the single choke point for migration, legacy file
-import and v2 file import) — not a version bump, and not `??` defaulting scattered
-across every render site.
+the list (`normalizeRecord` for the garage today, as `normalizeEntry` was for v2: the
+single choke point for storage, migration and every backup file) — not a version bump,
+and not `??` defaulting scattered across every render site.
 
 `suspos_garage_v2` was still given a new version rather than reusing
 `suspos_garage_v1`, because that change was a *merge of two keys into one* — a case
 the rules above have no vocabulary for, and one where a partial merge would leave
 entries in an inconsistent state. The contrast with `suspos_garage_ui_v1`, which is
 object-valued and therefore does get free field defaulting, is the cleanest
-illustration of the distinction.
+illustration of the distinction. `suspos_garage_v3` was a new version for the same kind of
+reason: a v2 car entry becomes two records (a car and its build) and the kind became stored, a
+change of shape no normalizer on read can make in place without writing v2's own key.
 
 ## Backup file format
 
-BACKUP writes `suspos-data.json`:
+BACKUP writes `suspos-data.json` (`backupOf`):
 
 ```json
-{ "version": 2, "entries": [ … ] }
+{ "version": 3, "records": [ … ] }
 ```
 
-RESTORE checks for `entries` **before** looking at `version`, then falls back to
-sniffing the pre-unification `{garage:[…], builds:[…]}` shape (which had no version
-field at all) and running it through the same merge the localStorage migration
-uses. So `version` is documentation and future dispatch, not a load-bearing gate,
-and a v2 file with a damaged version field still imports.
+RESTORE reads it through `parseBackup`: a file with a `records` array goes through
+`normalizeRecord`, checked before `version` so a damaged version field still imports. Anything older goes through the v2 path first (`parseBackupV2`),
+then the migration (`migrateGarageV2`), exactly as a stored v2 garage does: a v2
+`{version, entries}` file (checked for `entries` before `version`, so a damaged
+version field still imports), or the pre-unification `{garage:[…], builds:[…]}`
+shape, which had no version field at all. Ids are then made unique (`uniqueIds`).
 
-Restore replaces the **selected kinds** and keeps the rest. The old behaviour
-replaced one whole list and left the other alone; with a single list, replacing
-everything would silently delete the kinds the user didn't tick. A kind the file
+Both work in three groups (`garageGroupOf`, `GARAGE_GROUPS`): **CARS** (every car
+and the builds filed in it), **BUILDS** (builds in no car) and **DNA**. A corrupt
+`empty` record is in none, so it never goes into a file and a RESTORE never
+replaces it.
+
+Restore replaces the **ticked groups** and keeps the rest (`restoreInto`). Replacing
+everything would silently delete the groups the user didn't tick. A group the file
 carries none of is not replaced even if its greyed-out box is still ticked — see
-[HISTORY.md](HISTORY.md).
+[HISTORY.md](HISTORY.md). A car's builds are in the CARS group, so restoring CARS
+replaces every car **and every build filed in one**, builds saved since the backup
+included; only BUILDS (builds in no car) survives an unticked BUILDS. Nothing is left
+pointing at nothing: a build whose car is missing anyway is refiled to BUILDS, and the
+current car (`suspos_car_v1`) is cleared if it went.
 
 Because it replaces and the garage is **outside undo history** (see
 [KNOWN_ISSUES.md](KNOWN_ISSUES.md)), the panel states the trade before it runs
-rather than after: each row carries the file's count for that kind and how many of
+rather than after: each row carries the file's count for that group and how many of
 yours it replaces, amber on the rows that actually drop something; a summary line
 gives the net garage size, what came from the file, and what was kept; and RESTORE
-itself is a two-tap `ConfirmBtn`. One `chosen(kind)` predicate drives both the
-printed counts and the entries actually dropped, so the summary cannot describe a
-different restore than the one that runs.
+itself is a two-tap `ConfirmBtn`. The counts and `restoreInto` read the same rule
+(a ticked group the file has any of), so the summary cannot describe a different
+restore than the one that runs.
 
-Incoming ids are deduped against the entries being kept by bumping on collision —
-the same approach `unifyLegacy` uses for legacy imports, but against the live
-garage rather than a second legacy list. Entries are normalised by `parseBackup`
-on the way in; writing to `suspos_garage_v2` directly bypasses that and can crash
-the garage cards, which is worth knowing before hand-editing the key.
+Incoming ids are bumped on collision against the records being kept, and a build
+that arrives with its car follows the car's new id (`arrivingIn`, which TO GARAGE
+and a saved DNA use too). Writing to `suspos_garage_v3` directly bypasses
+`normalizeRecord` until the next reload, which is worth knowing before hand-editing
+the key.
 
-The backup holds garage entries only. UI and tutorial state (`suspos_uimode_v1`,
+The backup holds the garage only. UI and tutorial state (`suspos_uimode_v1`,
 `suspos_tutorial_seen_v1`, `suspos_tutorial_step_v2`, `suspos_layouts_v1`, …) is per-device and
 deliberately not included. Layouts have their own file, the layout panel's EXPORT ALL.
 

@@ -156,6 +156,25 @@ shared with every other GitHub Pages project on that account. The banner also ca
 entries are unsaved — the whole list since the first refusal is. A pre-save size check in
 `garageSave` and a `maxLength` on notes would prevent the common cases.
 
+## Limitation — a tab still on the previous version keeps saving to the old garage
+
+The car-folder garage moved to `suspos_garage_v3`, migrated once from `suspos_garage_v2` on the
+first load of the new version (guarded by the v3 key, so it never runs again). A second tab left
+open on the previous version through that update still reads and writes `suspos_garage_v2`, so
+what it saves afterwards never reaches the new garage. Reloading that tab fixes it from then on.
+The saves it made in between sit in `suspos_garage_v2` only until the new version's next load,
+which removes that key once the new garage holds it (`dropGarageV2`, so the garage isn't stored
+twice); a BACKUP from the old tab before reloading restores them into the new garage (RESTORE
+migrates v2 files). Not handled because it needs two tabs across a deploy, and merging the two
+lists again would risk duplicating everything.
+
+## Decided — DECODE's SAVE TO GARAGE keeps the decoded values where layout HOLDs would not
+
+IMPORT TUNE goes through `commit`, so a held section keeps its value on the live tune. SAVE TO
+GARAGE saves the decoded tune itself, holds aside: the holds apply again when the build is loaded,
+so a held value is still kept then. The cost: with holds on, the saved build is not the tune
+IMPORT TUNE would have left on screen.
+
 ## Open — an out-of-reach ENTRY brake target shows only in the sidebar
 
 Under BRAKES Centre ENTRY, `entryBrakeBiasFor` stops the bias at 40% or 68% when the
@@ -615,10 +634,11 @@ Two relatives of this have no chassis to convert on at all, so the old % is kept
   travel to solve on, so `decodeTune` keeps its drop and marks it current (`schemaV`). Loading only
   its DAMPERS part onto a car with ride heights then reads that old % in the static model, and the
   bump comes out softer than the sender's would have on that car (the converted drop is larger).
-- **LOAD BUILD of a garage entry that has its own chassis, onto a different car.** The entry
-  converted on read against its own chassis (`migrateEntry`), which is what LOAD of the whole entry
-  prints, so its build brings that chassis' bump, not the bump its old % would have solved on the
-  live car. A build-only entry has no chassis and converts on the live car instead (`buildFeOnLoad`).
+- **A garage build with its own chassis (`madeOn`) converted against that chassis.** It converted
+  on read (`migrateEntry`), so its DAMPERS carry that chassis' bump. Loaded on the same chassis
+  that is exact; on another it goes through LOAD CODE's matching like a code, whose DAMPERS rows
+  re-solve the bump for the live car. A build with no `madeOn` (a v2 build-only entry) converts on
+  the live car instead (`buildFeOnLoad`).
 
 ## Limitation — EQUAL CATCH builds from before the static travel model move one axle's bump
 
@@ -1399,10 +1419,10 @@ whether rejecting should be silent, and what a rejected value costs a user mid-t
 — so it wants deciding rather than implementing on the way past. `repairFe` is
 deliberately the narrow version: one key, because one key was dangerous.
 
-Related but separate: writing entries straight into `suspos_garage_v2` bypasses
-`parseBackup`'s `normalizeEntry` and crashes the garage cards. That one is
-expected — see [PERSISTENCE.md](PERSISTENCE.md) — and is a reason not to hand-edit
-the key, not a hole in rehydration.
+Related but separate: writing records straight into `suspos_garage_v3` from a running
+page bypasses `normalizeRecord` until the next reload and can crash the garage cards.
+That one is expected — see [PERSISTENCE.md](PERSISTENCE.md) — and is a reason not to
+hand-edit the key, not a hole in rehydration.
 
 ## Open — mode suggestions' thresholds outside the ±50 sliders, and CANCEL's ratio, are judgement
 

@@ -580,7 +580,7 @@ damper clicks that is a few tenths of a bias point.
 | What | Where | Notes |
 |---|---|---|
 | The editor's draft and the last APPLY | `suspos_dna_v1` = `{ draft, applied }` | Object-valued, so `mergeDefaults` fills new fields for free |
-| Saved custom DNAs | garage entries carrying only `dna`, kind `'dna'` | Listed in the MY DNA drawer, not the main garage list; included in BACKUP/RESTORE |
+| Saved custom DNAs | garage records of kind `'dna'` | Listed in the MY DNA drawer, not the main garage list; included in BACKUP/RESTORE |
 | Which DNA a saved build came from | optional `dna` on a garage entry beside `fe`/`dr` | Not part of `kindOf` — a build with a `dna` is still a build |
 | Factory archetypes | `DNA_ARCHETYPES` constant | Buttons in the DNA modal |
 | Share codes | `encodeDNA`/`decodeDNA` — a separate codec, prefix `DNA-` | Its own version and ids; nothing threaded through `CODEC_FIELDS`. See [CODEC.md](CODEC.md#the-dna-codec--a-second-separate-code) |
@@ -623,7 +623,7 @@ The link only drives read-outs. What happens to it:
 |---|---|
 | APPLY | set to this DNA |
 | SAVE BUILD / SAVE CAR, and REWRITE of a build | copied onto the entry as `dna` (removed from the entry if there is no link) |
-| LOAD BUILD / LOAD CAR's build | replaced by the entry's `dna`, or cleared if it has none |
+| LOAD BUILD (straight on, made on this chassis) | replaced by the build's `dna`, or cleared if it has none. A build from another chassis goes through LOAD CODE instead (next row) |
 | Factory preset LOAD, LOAD CODE's APPLY SELECTED with any feel part (SPRINGS / DAMPERS / ARB) or DRIVETRAIN ticked, RESET of the tune | cleared |
 | Leaving PRO | a confirm first; SWITCH clears it (one undo step) |
 | ✕ on the sidebar DNA line | cleared, tune untouched (one undo step) |

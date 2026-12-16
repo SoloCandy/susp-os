@@ -57,6 +57,9 @@ section('payload gating');
 t('chassis-only entry gets no build, diff or brake tags', () => {
   eq(labels({ ch: { layout: 'AWD', frontBias: 50 } }), ['AWD', 'BALANCED']);
 });
+t('a build tags the chassis it was made on', () => {
+  eq(labels({ kind: 'build', madeOn: { layout: 'AWD', frontBias: 58 }, fe: { rideStiffness: 2.0 }, dr: { ...DEF_DR } }).slice(0, 2), ['AWD', 'NOSE HEAVY']);
+});
 t('build entry gets no layout/balance tag', () => {
   const l = labels(build({}));
   if (l.includes('RWD') || l.includes('BALANCED')) throw new Error(l.join(', '));
@@ -131,7 +134,7 @@ t('a saved DNA alone (kind dna) gets no DNA chip', () => {
     slice('// ── GARAGE entry model ──', '// Auto-tags:') + '\n' +
     slice('const KG_TO_LB=', 'const arbRowMeta=') + '\n' + // the solve, for legacyLandingPct
     slice('const GAME_MODE_ENC=', 'const CODEC_FIELDS=') +
-    '\nreturn{normalizeEntry,parseBackup,migrateEntry,buildFeOnLoad,entryCodeFe,DEF_CH,DEF_FE,DEF_DR,RH_SCHEMA,FE_SCHEMA,autoCenterOf,' +
+    '\nreturn{normalizeEntry,parseBackup:parseBackupV2,migrateEntry,buildFeOnLoad,entryCodeFe,DEF_CH,DEF_FE,DEF_DR,RH_SCHEMA,FE_SCHEMA,autoCenterOf,' +
     'solveTune,resolveFeEffective,printedTuneKey,springUnit,bottomGStep,rsToHz,feelToPhysics};'
   )();
   // An entry as the app saved it before ride height could be not set: no schemaV, 130/120 mm.
@@ -176,8 +179,9 @@ t('a saved DNA alone (kind dna) gets no DNA chip', () => {
     eq(G.autoCenterOf(awd, { ...G.DEF_DR, ...e.dr }), 72);
   });
   t('garage COPY CODE marks a pre-update entry legacy (diffCenterOfs null), so its code carries its own split', () => {
-    const i = src.indexOf("(entry.ch?CARRY_BIT.ch:0)"), line = src.slice(src.lastIndexOf('\n', src.lastIndexOf('\n', i) - 1), i);
-    assert(/\{\.\.\.DEF_DR,diffCenterOfs:null,\.\.\.entry\.dr\}/.test(line), `COPY CODE encodes: ${line.trim()}`);
+    // The garage's COPY CODE is recordCode (── GARAGE folders ──).
+    const i = src.indexOf('const recordCode='), body = src.slice(i, src.indexOf('\n};', i));
+    assert(i >= 0 && /\{\.\.\.DEF_DR,diffCenterOfs:null,\.\.\.b\.dr\}/.test(body), `COPY CODE encodes: ${body.slice(0, 300)}`);
   });
   t('a build-only entry is left for load time', () => {
     const b = G.migrateEntry({ id: 2, name: 'y', dr: { buildType: 'track', diffCenter: 72 } });

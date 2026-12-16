@@ -4042,12 +4042,18 @@ been (with a START OVER button under it, which puts every field back to its stoc
 
 > Enter the tune's numbers as the game prints them. What you type is kept until the browser tab closes; START OVER puts every field back to its stock figure.
 
-**DECODE — the destination line** under the import buttons, with IMPORT AS DNA
+**DECODE — the destination line** above the three destinations, with IMPORT AS DNA
 available (PRO), then without it:
 
-> Two destinations. IMPORT TUNE keeps the numbers; IMPORT AS DNA keeps the handling.
+> Three destinations. IMPORT TUNE puts the numbers on this car; SAVE TO GARAGE keeps them as a build for later; IMPORT AS DNA keeps the handling.
 
-> IMPORT TUNE writes these numbers onto this car. IMPORT AS DNA needs PRO.
+> IMPORT TUNE puts these numbers on this car; SAVE TO GARAGE keeps them as a build for later. IMPORT AS DNA needs PRO.
+
+**SAVE TO GARAGE** (every tier) sits between IMPORT TUNE and IMPORT AS DNA: a name box (placeholder
+`Decoded {date}`), a destination list — THIS CAR · {car}, or THIS CAR · none loaded, so BUILDS;
+NEW CAR; BUILDS — and the button, which reads SAVED ✓ for a moment after. Its line:
+
+> Keeps the numbers for later: the same tune IMPORT TUNE would write, saved as a build made on this car. NEW CAR also saves this chassis as a car and makes it yours.
 
 **STEP 2 · DECODED TUNE** — until a step 1 value is typed, the chip reads NEEDS STEP 1 and the card says
 (with a DECODE THE EXAMPLE NUMBERS button under it):
@@ -4151,6 +4157,36 @@ place of `{…}`, when it is the NAT BAL row's Hz that moved:
 
 ---
 
+## GARAGE
+
+The drawer's own guidance (cars, builds, the car you're on). Under the save buttons, where SAVE BUILD
+goes — with a current car, then without:
+
+> SAVE BUILD goes into {car}. SAVE CAR starts a new car.
+
+> No car loaded: SAVE BUILD goes into BUILDS. SAVE CAR starts a car from this chassis.
+
+On the current car's card when the live chassis no longer matches it, beside UPDATE CAR:
+
+> EDITED — the live chassis differs from this car's.
+
+An open car with no builds yet:
+
+> No builds yet. LOAD CAR, then SAVE BUILD files one here.
+
+The empty garage (NO SAVED CARS OR BUILDS):
+
+> Name your setup above, then SAVE CAR to keep this car and its tune, or SAVE BUILD for the tune alone.
+
+A filter with nothing in it reads NO CARS or NO BUILDS, with SHOW ALL. ↺ confirms with WITH LIVE
+CHASSIS (a car), WITH LIVE TUNE (a build) or WITH EDITOR DNA (a saved DNA). A build's MOVE list
+reads IN BUILDS and IN {car} for each car.
+
+LOAD BUILD of a build made on another chassis opens SHARE → LOAD CODE with this line above the
+parts:
+
+> From your garage: {build}, made on another chassis. CHASSIS starts unticked so you keep yours; each mode below is matched to this car.
+
 ## SHARE dialog
 
 The mode picker is four tabs (COPY CODE, LOAD CODE, BACKUP, RESTORE); the primary button of COPY
@@ -4159,11 +4195,11 @@ tabs — SHARE, LOAD, BACKUP, RESTORE:
 
 > A code for the current tune, always with its chassis. COPY LINK puts the same code in a URL that opens SUSP.OS ready to load. Garage entries are not included.
 
-> Paste a code or link, then READ CODE. SPRINGS, ARB and DAMPERS list each mode matched to your car; pick one per row. Nothing changes until APPLY SELECTED, and only ticked parts are taken. TO GARAGE saves the result as a new entry instead.
+> Paste a code or link, then READ CODE. SPRINGS, ARB and DAMPERS list each mode matched to your car; pick one per row. Nothing changes until APPLY SELECTED, and only ticked parts are taken. TO GARAGE saves the result into your garage instead.
 
 > Downloads your garage entries as a JSON file. The unsaved current tune is not included.
 
-> Loads garage entries from a backup file. Ticked kinds replace yours for good, so RESTORE takes two taps. The current tune is not touched.
+> Loads garage entries from a backup file. Ticked groups replace yours for good, so RESTORE takes two taps. The current tune is not touched.
 
 ## LOAD CODE matching
 

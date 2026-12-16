@@ -401,7 +401,7 @@ every step title of its guide, in order; `tests-sections.js` checks every spot i
 | 11 | Throttle | `throttle` | | | GRIP ↔ LOOSE on power, through the diff; USE ALL. | |
 | 12 | Handling Balance Bar | `balance-bar` | `bar.head`, `bar.main`, `bar.response` | close | Sign; CAR tick, NET headline; tap to expand; its ? GUIDE; the RESPONSE bar under it. | |
 | 13 | Reading the Results | `output` | every card: `out.card.arb` / `.springs` / `.dampers` / `.align` / `.brakes` / `.diff` / `.suspF` / `.suspR` / `.alignF` / `.alignR` / `.diffF` / `.diffR` / `.center` | close | All six cards and what each follows; the figures beside a value; amber = near a game limit. `bng`: BeamNG's grouping, units, no click limits, % alignment sliders. Took over Alignment, Brakes & Diff. | ✓ |
-| 14 | Saving Your Own | `garage` | `garage.save` | close | SAVE CHASSIS / BUILD / CAR once the tune is worth keeping. | |
+| 14 | Saving Your Own | `garage` | `garage.save` | close | SAVE CAR / SAVE BUILD once the tune is worth keeping. | |
 | 15 | Drive & Adjust | `ride-stiffness`, `balance`, `character`, `throttle` | | | The loop the app is for: type the results in, drive, change one slider at a time by symptom; GUIDE reopens the guide. Last, so both paths end on driving rather than on the next tier. | ✓ |
 
 ### Intermediate <!--@tutorial intermediate-->
@@ -429,7 +429,7 @@ Welcome card and live in the glossary.
 | 15 | Handling Balance Bar | `balance-bar` | `bar.head` / `.main` / `.legend` | close | The three-phase headline in words; the CAR tick, SPR, ARB and ALIGN, the MID tick; tap for the rows. |
 | 16 | Entry & Exit Lanes | `balance-bar` | `bar.lanes` | close | The ENTRY / EXIT lanes INT adds, off MID, toe included; where each ends is that phase. |
 | 17 | Make It Yours | `toolbar` | `tb.layout` | | LAYOUT… under ⋯ (or ✎ on the jump bar): what shows, order, MY CONTROLS, HOLD; per level and game; points to the panel's own ? GUIDE (the [Layouts guide](#layouts-guide)). Holds ⋯ open. |
-| 18 | Garage & Sharing | `garage` | `garage.save` / `.search` / `.list` | close | CHASSIS / BUILD / CAR saves, LOAD CHASSIS / LOAD BUILD, notes and tags, and SHARE (codes, part-by-part loading, garage backup). One step where there were three. |
+| 18 | Garage & Sharing | `garage` | `garage.save` / `.search` / `.list` | close | Cars as folders of builds, BUILDS, LOAD CAR / LOAD BUILD (another car's build through matching), notes and tags, and SHARE (codes, part-by-part loading, garage backup). One step where there were three. |
 
 ### Pro <!--@tutorial pro-->
 
@@ -590,7 +590,7 @@ In BeamNG (`bng`):
 
 #### 14. Saving Your Own
 
-> Name the setup in the box at the top of the garage, then SAVE CHASSIS (the car: weight, bias, layout), SAVE BUILD (the tune) or SAVE CAR (both). Saves list below the FACTORY presets; loading one is undoable with ↩.
+> Name the setup in the box at the top of the garage, then SAVE CAR (this chassis, with the tune as its first build) or SAVE BUILD (the tune alone, into the car you're on). Saves list below the FACTORY presets; loading one is undoable with ↩.
 
 #### 15. Drive & Adjust
 
@@ -696,7 +696,7 @@ In BeamNG (`bng`):
 
 #### 18. Garage & Sharing
 
-> GARAGE (top right, or a tab on a phone) saves a CHASSIS, a BUILD or a whole CAR; LOAD CHASSIS and LOAD BUILD pair one car's chassis with another's tune, and ↩ undoes any load. Notes and tags are searchable under the save buttons. SHARE (under ⋯ on a phone) copies a tune as a code or link, loads one part by part, and backs up the garage.
+> GARAGE (top right, or a tab on a phone) keeps your cars, each a folder of its builds, and builds of their own under BUILDS. LOAD CAR loads a chassis and LOAD BUILD a tune; a build made on another car goes through LOAD CODE's matching, and ↩ undoes any load. Notes and tags are searchable under the save buttons. SHARE (under ⋯ on a phone) copies a tune as a code or link, loads one part by part, and backs up the garage.
 
 ### Pro <!--@steptext pro-->
 

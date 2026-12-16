@@ -105,7 +105,15 @@ The source runs top to bottom in this order:
 4. **Persistence primitives** — `mergeDefaults`, `usePersist`, then `GITHUB_MARK`, `LIVE_URL`,
    `DOWNLOAD_URL`, `appSourceOf` and `useDeployCheck` under a `── Deploy check ──`
    banner, then the undo / redo core
-   `makeHistory` under its own `── Undo / redo history ──` banner (pure, no React).
+   `makeHistory` under its own `── Undo / redo history ──` banner (pure, no React), then the
+   garage: the v2 entry model (`── GARAGE entry model ──`: `kindOf`, `migrateEntry`,
+   `normalizeEntry`, `unifyLegacy`, `parseBackupV2`), kept as the migration source, and the
+   car-folder garage (`── GARAGE folders ──`: `GARAGE_V3_KEY`, `normalizeRecord`,
+   `migrateGarageV2`, `uniqueIds`, `parseBackup`, `freshId`, `arrivingIn`, `garageReduce`,
+   `carEdited`, `buildLoadMode`, `buildAsCode`, `recordCode`, `importAsRecords`,
+   `decodeSaveAction`, `GARAGE_GROUPS`, `garageGroupOf`, `backupOf`, `restoreInto`), all
+   pure; then `autoTagsOf`. App holds the records and `currentCarId` and changes them only
+   through `garageDo` → `garageReduce`.
 5. **Shared components** — see the table below.
 6. **Codec** — `CODEC_FIELDS`, `encodeTune`, `decodeTune`, `sanitizeTune`.
 7. **Tutorial and glossary content** — the `TUTORIALS` object, then `GLOSSARY` and its
@@ -379,7 +387,7 @@ and `requestMode` wire it to the DNA modal (`showDnaModal`), the sidebar DNA lin
 | `HandlingVerdict` | expanded handling-balance panel, **BEG and INT**. In INT it takes `alignBal` (`alignBalanceOf`: CAMBER, TOE F, TOE R rows, sized like DAMP) and `phases` (`intPhase`, the three figures at its top); its `total` is INT's MID, BEG's `bNet`. Its dominant-contributor tips name only controls the tier can see: BEG gets the Balance slider (and, for diff, where the lock comes from), INT gets ARB Bias, Damping Bias, the RIDE multiplier and EXIT/ENTRY. It has no brakes row when BRAKES is on STOCK (a null `bBrakeEntry`). The brakes tip explains the BRAKES card's computed bias, which every tier shows, and deliberately does not tell the user to move it — the bar and the card use different neutral points ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)). `GroupSection` is called as a function, not rendered as `<GroupSection/>`: a component defined in the body remounts its rows (and their ⓘ) on every `App` render ([HISTORY.md](HISTORY.md)) |
 | `mechReachNote` | a plain helper, not a component: the cause-and-fix sentence the `mechBalClamped` warning in `outWarns` ends with (Forza ARB card and BeamNG warnings list). It works out which bar is at its ceiling or floor from `tune.arbF`/`arbR` against `lim.arb`, and names the fix for the active stiffness mode and CO-SOLVE's Spring Share |
 | `PhaseVerdict` | expanded handling-balance panel, **PRO**: tips, then ENTRY / MID / EXIT / TRANSIENT rows from `phaseMargins`, with alignment's TOE F / TOE R / CAMBER as direction-only `DirSeg` rows. `PhaseHeadline` (with `balWord`, `PHASE_STRONG`, `PTS_NEUTRAL`, `PTS_STRONG`) is the INT/PRO bar header: the three phases in words. `PHASE_NEUTRAL` (±1%), `signOf` and `fmtPct` sit beside it. `App` computes `phase` only when `uiMode==='pro'`, and the headline, stacked bar and ENTRY/MID/EXIT strip all switch on it being non-null. Its `Seg` (a `BiasSeg` at the phase scale) is module-level, just above it, for the same reason as `HandlingVerdict`'s `GroupSection` |
-| `EntryCard` | one garage entry inside the GARAGE drawer |
+| `EntryCard` | one garage record inside the GARAGE drawer: a car (folder toggle, CURRENT, EDITED with UPDATE CAR, LOAD CAR), a build (LOAD BUILD, MOVE), a saved DNA, or a corrupt record. The drawer draws a car's builds under its card |
 | `CheckerModal` | TUNE CHECK (DECODE / MEASURE). **The overlay has no backdrop-click close, unlike every other modal — that is deliberate, not a missing handler:** MEASURE's two ARB readings are component state taken one at a time with a trip into the game between them, and a stray click on the dim margin used to discard them silently. ✕ is the only way out. They stay component state rather than lifting to `App` because `probeHz` re-seeds per car from `ch.measuredNatBalHz` on open and `App` has no car identity to re-seed against; instead the work in progress — DECODE's typed tune, step 2's readings, and a Measure Hz moved before step 1 is saved — is mirrored to sessionStorage through `ckSessGet`/`ckSessSet`, each keyed so it only comes back where it still applies (keys in [PERSISTENCE.md](PERSISTENCE.md)). Because closing the window no longer resets DECODE, step 1 carries a **START OVER** button (`decodeStartOver`) once anything is entered: without it an alignment typed for one tune stayed `ckAlEntered` and rode along on the next tune's IMPORT TUNE until the browser tab closed. MEASURE is one column of two numbered steps — `STEP 1 · NAT BAL SETUP`, then the optional `STEP 2 · ARB SCALE SETUP`, which is locked until step 1 has a reading because `solveArbScale` needs it. Every reading is a row in a table laid out as the trip into the game — what to set, the box for what the game shows, and a status from one vocabulary, `fitStatus` (NOT SET / SET / FITS / OFF ±n, plus RETAKE and CHECK set by the caller). Step 1's table holds every reading taken with the bars at 1: the NAT BAL row, whose one Hz box across both axles *is* Measure Hz (`probeHz`, wheel-stepped), then in Forza modes (`tyreOk`) the two optional **SPRING SPLITS** rows, each with its own front and rear spring-rate `NumBox` in the UNITS spring unit, at the decimals the NAT BAL row prints its rates at (`splitDp`, so 0.1 lb/in), wheel-stepped live by the unit's step and held to the rates of `HZ_MIN`/`HZ_MAX` rounded inward, editable per car because a car's spring range decides what it can reach. The state is the rate, in lb/in (`splitLbin`, seeded from the stored row's Hz or `TYRE_SPLIT_DEF` snapped to the printed rate), and `splitHz` derives the Hz the fit and the stored row use from it on the corner mass. Holding the rate keeps a typed rate through a weight edit in DECODE; a read row instead follows its stored Hz through one (an effect keyed on the corner masses' values), since its reading is stored as Hz. The Hz sits under each rate, a status under each reading. Four columns, and the `.ck-reads` CSS narrows the boxes inside both steps' tables, because three boxes and a row tag a row is a phone's width and `.num` is 80 px everywhere. Split reading boxes are disabled until NAT BAL is typed, since the fit needs it. A reading is stored with the Hz it was typed at (`setNat`, `setSplitBal`) and the fits use those, so moving a row's Hz afterwards clears nothing: the row reads RETAKE (`arbHzMismatch` for NAT BAL, `splitRetake` for a split, judged on the printed rates rather than raw Hz, which a row stored from the old Hz boxes or in another unit doesn't round-trip to) and one note under the table says the reading stays in use until a new one is typed. That replaced an `arbHzMismatch` paragraph in each step and a split Hz edit that cleared its row, where one wheel notch threw a reading away. Seeds: NAT BAL's is `natEst` (the display at the live Measure Hz, bars at 1), a split's is `splitExpect` — one tyre's answer, so an untaken split's status is instead the range every plausible tyre gives (`splitBand`, from `splitBandOf`), a read split outside it by more than the rounding is CHECK (`splitBad`), and a line under the split rows prints `tyreSplitSdOf` for their Hz as set — step 2's is `arbExpect` (`arbProbeBalOf` at `arbSolveHz`, with `arbPartialScaleOf`'s one-scale fit of the readings typed so far once there are any, else the scale in use). Step 2's boxes are `seedOnFocus`: focusing one — a click, or Enter's hand-off from the row above — enters its seed, since after a reading or two the rest usually match it; Escape in the box unsets it again. NAT BAL and the splits keep the edited-only rule. NAT BAL's box is `commitOnEdit`, so retaking it at a new Measure Hz commits even when the number is the same. Enter in any reading box (a `data-ck-read` wrapper) moves to the next enabled one down the tab — NAT BAL, the splits, then step 2 — through `ckProbeRef` and `focusNextRead`; NumBox hands `onEnter` its input because the box has already blurred by then. Step 1 ends in an **IN USE** block: the natural (`measuredNatBalOf`, three decimals once splits refine it) and, in Forza modes, the tyre (`tyreHzOf`, with the fit's 1σ in the note under it, dropped on a misfit), with CLEAR SPLITS (`TYRE_SPLITS_CLEARED`) and CLEAR; step 1's CLEAR and the sidebar's ✕ both write `NAT_BAL_CLEARED`, which drops the splits with the reading. The intro (`CkIntro`) names only what the game has: BeamNG has neither splits nor step 2. Step 2's note prints step 1's springs at `arbSolveHz`. `arbReads` is mirrored to sessionStorage (`suspos_ck_arb_reads_v1`, see [PERSISTENCE.md](PERSISTENCE.md)), keyed to the step-1 reading, so closing the window mid-set no longer loses it. Each step's `Card` `headerRight` carries its own state chip (NOT SET / SET n / DEFAULT n / RE-MEASURE n) — step 1's goes amber on `natBalStale` and step 2's on `arbScaleStale`, so both steps flag a reading the chassis has moved out from under, and step 1's amber block also says the ARB scale below rests on it. The module-scope `CkPhase` / `CkChip` / `CkNote` / `CkWarn` / `CkIntro` helpers exist so both steps — and both **tabs** — share one rhythm: what to set, then what to type back. (They were local to this block until DECODE became numbered steps too.) Step 2 ends in a **SCALE IN USE** toggle (`DEFAULT 540` / `MEASURED n`) rather than APPLY/RESET buttons — `DEFAULT` nulls the stored reading to hold `sanitizeTune`'s flag-off-means-null invariant, and `MEASURED` is disabled until `arbCanMeasure` (a fresh set of readings, or a scale already applied). MEASURED writes `measuredArbPatch`: the scale, the NAT BAL it was fitted on, and `measuredArbTyreHz`. Once in use it **follows its readings**: an effect keyed on `autoSig` (step 2's readings, NAT BAL, and the split readings with their Hz) re-stores the patch after an edit made in the window, when all four readings are in and the scale's own NAT BAL is still the one in use. It never fires on open — `autoSigRef` starts at the opening signature — so a car opened on readings that now fit differently shows the "readings above now give n" line and waits for the tap. Without it, taking the splits after step 2, the order with fewest spring changes, always ended on an amber RE-MEASURE. `arbSolveHz` anchors both solves to `ch.measuredNatBalHz`, never the live `probeHz`. A stale scale whose NAT BAL was cleared renders a `USE DEFAULT` button inside the locked branch — without it that state has no way back to the default, since every other route to the toggle needs step 1. DECODE is the same two-numbered-step column: `STEP 1 · TUNE INPUTS` (mass, then alignment, bars, springs, damping, each under its own `CkPhase`; the owner's order) then `STEP 2 · DECODED TUNE`. Step 2 renders **nothing** — no readouts, no buttons — until `ckEntered`, which the `pS`/`pD`/`pA` setters flip on the first spring/damper/ARB edit; the mass fields do not flip it, since they write to `ch` and are shared with the sidebar. Without that gate the seeded stock figures (`ckSpr` 400/300 lb/in and friends, needed because `Field` requires a number) decoded on open and read as a real tune. Step 1's optional ALIGNMENT block, right after the mass, (`alignOk`: INT+ and a Forza mode) with its own gate, `ckAlEntered`: IMPORT TUNE calls `onImportTune(feFn, drFn)` with `decodedFe` only if the suspension was entered and `decodedDr` (MANUAL alignment) only if the alignment was, and App applies both in one `commit`, so an alignment never drags the seed springs in or the reverse. Step 2 renders once either gate is open, in the same order: alignment, then bars, Hz and damping ratios under a SUSPENSION phase when both are present. DECODE's two buttons share one `decodedFe` patch and stack under a **WHERE IT GOES** phase, each with its own line of what it keeps and what it touches: IMPORT TUNE writes the patch to the tune, IMPORT AS DNA (PRO, `onImportDna`) reads it back into the DNA editor without touching this car. `decodedFe` anchors ζ and bump on the **front** axle because it writes `rideRef:'front'` and STANDARD's exact-anchor axle follows Ride Reference — the two have to move together, and once didn't ([HISTORY.md](HISTORY.md)) |
 | `GlossaryModal` | glossary lookup (GLOSSARY under the header's ?, or ⋯ on a phone). zIndex 1100, above every other modal, the ⓘ tooltip and the tutorial card. Opens on ALL. Each group is split by `TierRule`s into BEGINNER, INTERMEDIATE and PRO sections, entries in `GLOSSARY` order inside each. A BEG / INT / PRO chip filters with one of two scopes: ONLY (the default) shows that tier's own entries, then an "ADDED AT …" section holding just the paragraphs that tier adds to lower-tier entries (`data-glossary-add`, title links to the whole entry); UP TO shows every entry at or below the tier and hides `[INT] `/`[PRO] ` paragraphs above it. Filter and scope are session state, not persisted, and search runs inside them. `focus` (a `GLOSSARY` id) scrolls to and flashes that entry on open; SEE buttons jump the same way, widening the filter or clearing the search when either hides the target. Scrolls by `offsetTop` inside its own scroller, never `scrollIntoView` (it can move the page behind on mobile). Escape closes it from a capture-phase document listener, so nothing underneath sees the key. `App` owns the wiring: `glossaryBridge.open(id,{from,keyboard})` sets `glossaryFocus` and re-keys the modal per focus, and on close focus returns to `from` only when the link was used from the keyboard. The box has a fixed height so the search field never moves. Group headers (`data-glossary-group-hdr`) are sticky and a section strip (`data-glossary-goto`) jumps between them; a search replaces the groups with one ranked list (name hits, then text hits) with a hit count and `<mark>` highlights. SEE chips and ADDED-AT titles push onto a Back stack (`data-glossary-back`, Backspace or Alt+←); with the stack empty, BACK on a modal opened at an entry closes it. ONLY / UP TO pressed under ALL apply to the reader's own tier |
 | the data modal | SHARE (COPY CODE / COPY LINK) / LOAD CODE / BACKUP / RESTORE (inline in `App`, not a component). LOAD CODE stages into `pending` and applies through `mergeTune` — see the share-parts suite below. RESTORE stages too, in its own way: one `chosen(kind)` predicate drives both the per-row counts it prints (`3 restored, replacing your 1 entry`, amber where something of yours drops) and the entries actually dropped, so the summary can never describe a different restore than the one that runs. It is the only action that replaces entries the garage cannot undo, hence the net-effect box and the two-tap `ConfirmBtn` |
@@ -780,7 +788,7 @@ VISUALS' hidden groups and charts through `LayoutCtx` and leaves the sidebar's l
 controls (`holdable`: a `LAYOUT_SECS` section other than MY CONTROLS, or a control in one with
 `fields`), independent of `hidden`: a setting can be hidden, held, both or neither. Everything in
 the active layout's list valid in this tier (`heldHere`) keeps its value through every
-`commit()`: apply DNA, a FACTORY preset, LOAD BUILD / CHASSIS, LOAD CODE, CHECK's import and ⟲
+`commit()`: apply DNA, a FACTORY preset, LOAD BUILD / LOAD CAR, LOAD CODE, CHECK's import and ⟲
 RESET all go through it. `heldItems(held, tier)` expands a held section to its controls with
 fields in this tier, and `heldFields(held, tier)` turns the list into `{ch, fe, dr}` keys: a held
 section's own fields plus every item's, which is how a held ANTI-ROLL BARS holds `arbManF` /
@@ -999,6 +1007,14 @@ whole-state snapshots `{ch, fe, dr, al, dnaApplied}`. App drives it from the
 header's action group, or the phone header's); Ctrl/⌘+Z undoes, Ctrl/⌘+Shift+Z and Ctrl+Y redo, except while a text field
 has focus (the browser's own text undo wins there).
 
+The car you're on (`currentCarId`) is not in the snapshot, because SAVE CAR and deleting a car
+change it outside undo. A LOAD CAR step carries it instead: `garageLoadCar` maps the snapshot its
+step saves to the car you were on (`carStepsRef`, a WeakMap keyed by the snapshot object), and
+`undo`/`redo` call `restoreCarOf`, which sets that car again when the snapshot they restore is
+one of those (and marks the snapshot they leave, so the way back works). `makeHistory`'s `keep`
+predicate (the WeakMap's `has`) stops `close`, `undo` and `redo` from dropping such a step as a
+no-op: a LOAD CAR between two cars with one chassis leaves the snapshot unchanged.
+
 **Two kinds of setter, and which one to use matters.** `setCh`/`setFe`/`setDr`/
 `setAl` record: every user-facing call site uses them, including `pCh`/`pFe`/…
 and props passed to components. `setChRaw`/`setFeRaw`/`setDrRaw`/`setAlRaw` bypass
@@ -1010,7 +1026,7 @@ same recorded update, because an effect on `physMode` cannot tell a switch from 
 used a recording setter would open a step of its own whenever it fires, and would
 empty the redo stack right after an undo.
 
-**Steps.** A discrete action — factory preset LOAD, LOAD CHASSIS/BUILD, share-code
+**Steps.** A discrete action — factory preset LOAD, LOAD CAR / LOAD BUILD, share-code
 OVERWRITE, CHECK's import, DNA APPLY, removing the DNA link, RESET of the tune —
 calls `commit(label, fn)` and is exactly one labelled step. Anything else is a
 *burst*: the first recorded change saves the state before it, and the burst ends
@@ -1048,11 +1064,14 @@ requires it — the stale key is simply ignored).
 `suspos_ch_v8`, `suspos_fe_v8`, `suspos_dr_v8` (+ `suspos_al_v2`, read-only, `migrateLegacyAl`),
 `suspos_units_v2` (+ `suspos_units_v1`, read-only), `suspos_uimode_v1`, `suspos_zoom_v1` (read-only now),
 `suspos_tutorial_seen_v1`, `suspos_tutorial_step_v2` (+ `suspos_tutorial_step_v1`, read-only), `suspos_baltut_seen_v1`, `suspos_onboard_v1`,
-`suspos_garage_v2`, `suspos_garage_ui_v1`.
+`suspos_garage_v3`, `suspos_car_v1`, `suspos_garage_ui_v1`.
 
-Special ones — a three-deep migration chain plus its two sentinels:
+Special ones — a four-deep migration chain plus its two sentinels:
 
 - **`suspos_saves_v9`** — read-only legacy preset slots. Never written.
+- **`suspos_garage_v2`** — the garage before cars held builds. Read-only: the v3
+  migration effect reads it once, while `suspos_garage_v3` is absent, and nothing writes it. On a
+  later load, once v3 reads back holding the garage, the same effect removes it (`dropGarageV2`).
 - **`suspos_builds_v1`** and **`suspos_garage_v1`** — read-only legacy save
   lists. No UI, no React binding; the unified migration's two `getItem` calls
   are their only readers.
@@ -1178,8 +1197,16 @@ and build for anyone who hasn't opened the app since the unification. Same for
 the two sentinels — clearing one causes its migration to run a second time.
 
 **`suspos_saves_v9`** — first link of the same chain
-(`suspos_saves_v9` → `suspos_builds_v1` → `suspos_garage_v2`). Removing the middle
-link breaks the tail for users who skipped a version.
+(`suspos_saves_v9` → `suspos_builds_v1` → `suspos_garage_v2` → `suspos_garage_v3`). Removing
+a middle link breaks the tail for users who skipped a version. `suspos_garage_v2` is now the
+third such link: no React binding, read once by the v3 migration effect, never written, and
+removed on a later load once v3 holds the garage (`dropGarageV2`), so it isn't stored twice. It is
+the one link that deletes its source: the earlier ones are small, and v2 is the whole garage.
+
+**`parseBackupV2`, `normalizeEntry`, `migrateEntry`, `unifyLegacy`, `kindOf`'s derived kinds** —
+the v2 entry model. The garage no longer stores v2 entries, but the v3 migration and RESTORE of
+a v2 or legacy `suspos-data.json` read through them (`migrateGarageV2`), and `migrateEntry` is
+the chassis conversion `normalizeRecord` runs. They are not dead.
 
 **`ch.motionRatioF` / `motionRatioR`** — read by nothing in the physics layer, only
 by `springOut`/`dampOut` at the display boundary. That is intentional, not an
@@ -1345,6 +1372,13 @@ property rather than an anecdote. It also covers `balanceEnvelope`. Writing it f
 a live bug on its first run — `mechBalanceLLT` reversing direction past inside-wheel
 lift, since fixed with a transfer cap; see [HISTORY.md](HISTORY.md). Its monotonicity
 test carries **no** exemption for the lifted region, and must not be given one again.
+
+**`tests-garage-folders.js` reads `index.html` the same way** and covers the car-folder
+garage's pure rules under `── GARAGE folders ──`: the v2 → v3 migration (every entry survives,
+ids unique, idempotent), backup parsing of every file age, each `garageReduce` action
+(including that only SAVE CAR and deleting the current car move `currentCarId`), the LOAD BUILD
+decision, COPY CODE and TO GARAGE, DECODE's destinations, and BACKUP / RESTORE by group (never
+an orphaned build). The panel itself is covered by two smoke cases (`tests/browser/smoke.mjs`).
 
 **`tests-garage.js` reads `index.html` the same way** and covers `autoTagsOf`: which
 chip each payload produces, and the BRAKES chips' tier gating (STOCK BRAKES replaces the
