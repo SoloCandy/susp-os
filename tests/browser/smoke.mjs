@@ -93,6 +93,8 @@ const cases = [
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, garage: 'v3', name: 'pro · horizon · desktop · a build from another car loads through matching' },
   // ↩ after LOAD CAR puts back the car you were on, not only its chassis; ↪ loads it again.
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, garage: 'undo', name: 'pro · horizon · desktop · undoing LOAD CAR puts back the car you were on' },
+  // DNA is retired: a saved DNA becomes a build under BUILDS, its original kept aside.
+  { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, garage: 'dna', name: 'pro · horizon · desktop · saved DNAs become builds' },
 ];
 const T0 = 1700000000000;
 const GARAGE_SEED = {
@@ -103,6 +105,11 @@ const GARAGE_SEED = {
     { id: T0, kind: 'car', name: 'Heavy', ch: { weight: 4400, frontBias: 58 }, tags: [], notes: '', createdAt: T0, updatedAt: T0 },
     { id: T0 + 1, kind: 'build', name: 'Heavy grip', carId: T0, madeOn: { weight: 4400, frontBias: 58 },
       fe: { rideStiffness: 2.6 }, dr: { buildType: 'track' }, tier: 'pro', tags: [], notes: '', createdAt: T0, updatedAt: T0 }] },
+  dna: { suspos_garage_v3: [
+    { id: T0, kind: 'car', name: 'Supra', ch: { weight: 3300 }, tags: [], notes: '', createdAt: T0, updatedAt: T0 },
+    { id: T0 + 1, kind: 'dna', name: 'My DNA', tags: ['mine'], notes: 'kept', createdAt: T0 + 1, updatedAt: T0 + 1,
+      dna: { v: 2, name: 'My DNA', axes: { platformHz: 2.8, pitchRatio: 1.1, arbShare: 7.5, balanceOffset: -0.0075, reboundZeta: 39,
+        bumpRatio: 55, dampBias: 5, diffExit: 10, diffEntry: 0 } } }] },
   undo: { suspos_car_v1: T0, suspos_garage_v3: [
     { id: T0, kind: 'car', name: 'Light', ch: { weight: 2800 }, tags: [], notes: '', createdAt: T0, updatedAt: T0 },
     { id: T0 + 1, kind: 'car', name: 'Heavy', ch: { weight: 4400 }, tags: [], notes: '', createdAt: T0 + 1, updatedAt: T0 + 1 },
@@ -189,7 +196,22 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
       await page.waitForTimeout(300);
       const cars = garage === 'undo' ? 3 : 1;
       if ((await count('[data-car]')) !== cars) problems.push(`garage shows ${await count('[data-car]')} cars, not ${cars}`);
-      if (garage === 'undo') {
+      if (garage === 'dna') {
+        const state = () => page.evaluate(() => ({
+          garage: JSON.parse(localStorage.getItem('suspos_garage_v3')).map(r => [r.id, r.kind, r.name]),
+          retired: JSON.parse(localStorage.getItem('suspos_dna_retired_v1') ?? 'null'),
+          card: [...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'LOAD BUILD'
+            && b.closest('[data-build-move]') === null && (b.parentElement?.closest('div')?.parentElement?.innerText ?? '').includes('My DNA')),
+        }));
+        const a = await state();
+        const conv = a.garage.find(x => x[0] === T0 + 1);
+        if (!conv || conv[1] !== 'build') problems.push(`the saved DNA did not become a build: ${JSON.stringify(a.garage)}`);
+        if (!Array.isArray(a.retired) || a.retired.length !== 1 || a.retired[0].kind !== 'dna') problems.push(`original DNA not kept aside: ${JSON.stringify(a.retired)?.slice(0, 120)}`);
+        if (!(await page.evaluate(() => document.body.innerText.includes('My DNA')))) problems.push('no My DNA card in the garage');
+        await page.reload(); await page.waitForSelector('#zone-output', { state: 'attached', timeout: 15000 }); await page.waitForTimeout(500);
+        const b = await state();
+        if (JSON.stringify(b.garage) !== JSON.stringify(a.garage) || JSON.stringify(b.retired) !== JSON.stringify(a.retired)) problems.push('a reload changed the converted garage or the kept originals');
+      } else if (garage === 'undo') {
         const current = () => page.evaluate(() => JSON.parse(localStorage.getItem('suspos_car_v1')));
         const loadCar = id => page.evaluate(id => [...document.querySelectorAll(`[data-car="${id}"] button`)].find(b => b.textContent.trim() === 'LOAD CAR').click(), id);
         const press = title => page.evaluate(t => [...document.querySelectorAll('button')].find(b => b.title.startsWith(t) && b.offsetParent)?.click(), title);

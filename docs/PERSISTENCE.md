@@ -69,6 +69,7 @@ Writes outside `usePersist` (the migration sentinels) are not tracked.
 | `suspos_garage_v3` | **The garage** (`GARAGE_V3_KEY`): cars, builds and saved DNAs as records with a stored `kind` — see the record shapes below | `[]` |
 | `suspos_car_v1` | The current car: a car record's `id`, or `null`. Set by LOAD CAR, SAVE CAR and DECODE's NEW CAR; cleared when that car is deleted or a RESTORE drops it. SAVE BUILD files into it | `null` |
 | `suspos_garage_v2` | The garage before cars held builds (one list of entries, kind derived) — **read-only**, migration source for `suspos_garage_v3`; removed on a later load once v3 holds the garage (`dropGarageV2`) | `[]` |
+| `suspos_dna_retired_v1` | The saved DNAs the garage held when Vehicle DNA was retired, **as they were** (records of kind `'dna'`), written before they were converted into builds (`dnaRetireStep`); `[]` when there were none. Its presence means the conversion has run; a DNA met later (a tab still on an older version, a refused garage write) is converted then and its original added. Never read back by the app: it is the kept copy | *(absent)* |
 | `suspos_dna_v1` | Vehicle DNA: the DNA modal's `draft` and the last APPLY as `applied` (`{name, axes, achieved}`) — see [DNA.md](DNA.md) | `{draft: DNA_ARCHETYPES[0], applied: null}` |
 | `suspos_garage_ui_v1` | Garage panel filter + sort preference (`{filter, sort}`): filter `all` / `car` / `build`, sort `recent` / `oldest` / `name`. Repaired on read, so the retired CHASSIS filter and KIND sort read as `all` / `recent`. Search text is deliberately not persisted, and which car folders are open is session-only | `{filter:'all', sort:'recent'}` |
 | `suspos_visuals_ui_v1` | VISUALS layout preference: `{v, dock, pins}` — whether the wide-screen column is open, and the pinned group keys (`VIS_KEYS` members; `repairVisUI` drops anything else). `v: 2` marks pins of the question groups. A value without it holds the per-mechanism groups' keys and is migrated once through `VIS_PIN_MIGRATE` (`visRide` → lean and ride, `visDynamics` → ride and bottom, `visSag` → bottom, `visAlign` → tyre, `visLoad`/`visGrip` → grip); the mark is needed because `visRide` and `visGrip` are both old and new keys. The default (`VIS_UI_DEF`) carries no `v`: `usePersist` merges the stored value over its default before `repairVisUI` runs, so a `v: 2` default would mark every stored value as already migrated. The narrow-screen VISUALS view and which groups are open are session-only. Display only: not in share codes or the backup | `{dock:false, pins:[]}`, repaired to `v: 2` |
@@ -333,10 +334,11 @@ then the migration (`migrateGarageV2`), exactly as a stored v2 garage does: a v2
 version field still imports), or the pre-unification `{garage:[…], builds:[…]}`
 shape, which had no version field at all. Ids are then made unique (`uniqueIds`).
 
-Both work in three groups (`garageGroupOf`, `GARAGE_GROUPS`): **CARS** (every car
-and the builds filed in it), **BUILDS** (builds in no car) and **DNA**. A corrupt
-`empty` record is in none, so it never goes into a file and a RESTORE never
-replaces it.
+Both work in two groups (`garageGroupOf`, `GARAGE_GROUPS`): **CARS** (every car
+and the builds filed in it) and **BUILDS** (builds in no car). A corrupt `empty`
+record is in none, so it never goes into a file and a RESTORE never replaces it. A
+saved DNA in a file arrives as a build under BUILDS (`parseBackup` converts it), so
+it restores with BUILDS. (A third group, DNA, went with Vehicle DNA.)
 
 Restore replaces the **ticked groups** and keeps the rest (`restoreInto`). Replacing
 everything would silently delete the groups the user didn't tick. A group the file

@@ -29,7 +29,7 @@ const slice = (a, b) => {
 const FOLDER_NAMES = ['normalizeRecord', 'migrateGarageV2', 'uniqueIds', 'parseBackup', 'GARAGE_V3_KEY',
   'garageReduce', 'carEdited', 'buildLoadMode', 'buildAsCode', 'recordCode', 'importAsRecords',
   'decodeSaveAction', 'backupOf', 'restoreInto', 'garageGroupOf', 'dropGarageV2',
-  'dnaAsBuild', 'dnaRecordAsBuild'];
+  'dnaAsBuild', 'dnaRecordAsBuild', 'convertSavedDna', 'GARAGE_GROUPS', 'dnaRetireStep'];
 
 const M = new Function(
   slice('// ── colour meanings ──', 'const KG_TO_LB=') + '\n' +
@@ -371,15 +371,15 @@ section('BACKUP and RESTORE');
 const rec = (id, kind, o = {}) => ({ id, kind, name: 'r' + id, tags: [], notes: '', createdAt: id, updatedAt: id,
   ...(kind === 'car' ? { ch: liveCh() } : kind === 'build' ? { carId: null, madeOn: liveCh(), fe: {}, dr: {} } : kind === 'dna' ? { dna: { name: 'd', axes: {} } } : {}), ...o });
 const mine = () => [rec(1, 'car'), rec(2, 'build', { carId: 1 }), rec(3, 'build'), rec(4, 'dna'), rec(5, 'empty')];
-const ALL3 = { cars: true, builds: true, dna: true };
+const ALL3 = { cars: true, builds: true };
 t('backup groups by folder', () => {
   need('backupOf');
   const ids = sel => M.backupOf(mine(), sel).records.map(r => r.id);
   assert(M.backupOf(mine(), ALL3).version === 3, 'version');
-  same(ids({ cars: true, builds: false, dna: false }), [1, 2], 'CARS carries a car and its builds');
-  same(ids({ cars: false, builds: true, dna: false }), [3], 'BUILDS: the generic ones');
-  same(ids({ cars: false, builds: false, dna: true }), [4], 'DNA');
-  same(ids(ALL3), [1, 2, 3, 4], 'an empty record never travels');
+  same(ids({ cars: true, builds: false }), [1, 2], 'CARS carries a car and its builds');
+  same(ids({ cars: false, builds: true }), [3], 'BUILDS: the generic ones');
+  same(ids(ALL3), [1, 2, 3], 'an empty record, or a stray DNA, never travels');
+  same(M.GARAGE_GROUPS.map(g => g.key), ['cars', 'builds'], 'two groups: DNA is retired');
 });
 t('restore never orphans', () => {
   need('restoreInto');
@@ -429,9 +429,9 @@ t('restore of a big garage stays fast', () => {
 });
 t('a kind the file has none of is never replaced', () => {
   need('restoreInto');
-  const r = M.restoreInto(mine(), [rec(20, 'dna')], ALL3, 1);
-  assert(r.records.some(x => x.id === 1) && r.records.some(x => x.id === 3) && r.currentCarId === 1, 'your cars or builds went');
-  assert(!r.records.some(x => x.id === 4) && r.records.some(x => x.id === 20), 'DNA not replaced');
+  const r = M.restoreInto(mine(), [rec(20, 'build')], ALL3, 1);
+  assert(r.records.some(x => x.id === 1) && r.records.some(x => x.id === 2) && r.currentCarId === 1, 'your cars went');
+  assert(!r.records.some(x => x.id === 3) && r.records.some(x => x.id === 20), 'BUILDS not replaced');
 });
 
 t('BACKUP and RESTORE ticks are always the group keys', () => {
@@ -473,6 +473,46 @@ t('a backup\'s DNAs read as builds', () => {
   assert(v3.length === 1 && v3[0].kind === 'build' && v3[0].name === 'd', 'v3 ' + JSON.stringify(v3.map(r => r.kind)));
   const v2 = M.parseBackup({ version: 2, entries: [{ id: 3, name: 'd', dna: M.DNA_ARCHETYPES[0] }] });
   assert(v2.length === 1 && v2[0].kind === 'build', 'v2 ' + JSON.stringify(v2.map(r => r.kind)));
+});
+t('saved DNAs convert once and the originals are kept', () => {
+  need('convertSavedDna');
+  const d = { id: 4, kind: 'dna', name: 'My DNA', dna: M.DNA_ARCHETYPES[1], tags: [], notes: '', createdAt: 4, updatedAt: 4 };
+  const car = { id: 1, kind: 'car', name: 'c', ch: liveCh(), tags: [], notes: '', createdAt: 1, updatedAt: 1 };
+  const b = { id: 9, kind: 'build', name: 'b', carId: null, fe: {}, dr: {}, tags: [], notes: '', createdAt: 9, updatedAt: 9 };
+  const out = M.convertSavedDna([car, d, b]);
+  same(out.records.map(r => [r.id, r.kind]), [[1, 'car'], [4, 'build'], [9, 'build']], 'order and ids');
+  same(out.retired, [d], 'the original, as it was');
+  same(out.records[0], car, 'others untouched'); same(out.records[2], b, 'others untouched');
+  const again = M.convertSavedDna(out.records);
+  same(again.retired, [], 'nothing left to convert');
+  same(again.records, out.records, 'a second run changes nothing');
+});
+t('a DNA met after the conversion converts too, its original kept', () => {
+  // dnaRetireStep(garage list, kept originals or null when suspos_dna_retired_v1 is absent) →
+  // {records: the list to write or null, kept: the originals to write or null}.
+  need('dnaRetireStep');
+  const d1 = { id: 4, kind: 'dna', name: 'A', dna: M.DNA_ARCHETYPES[0] }, d2 = { id: 5, kind: 'dna', name: 'B', dna: M.DNA_ARCHETYPES[1] };
+  const car = { id: 1, kind: 'car', name: 'c', ch: liveCh() };
+  const first = M.dnaRetireStep([car, d1], null);
+  assert(first.records && first.records[1].kind === 'build', 'first run converts');
+  same(first.kept, [d1], 'first run keeps the original');
+  const again = M.dnaRetireStep(first.records, first.kept);
+  assert(again.records === null && again.kept === null, 'a second run writes nothing: ' + JSON.stringify(again).slice(0, 120));
+  const none = M.dnaRetireStep([car], null);
+  assert(none.records === null, 'no DNAs: no garage write'); same(none.kept, [], 'the guard is written even with none');
+  const later = M.dnaRetireStep([car, d2], [d1]);
+  assert(later.records && later.records[1].kind === 'build', 'an old tab\'s later DNA converts');
+  same(later.kept, [d1, d2], 'its original joins the kept ones');
+  const retry = M.dnaRetireStep([car, d1], [d1]);
+  assert(retry.records && retry.kept === null, 'a garage write that failed is retried, originals not duplicated');
+});
+t('a backup\'s DNAs restore as builds', () => {
+  need('restoreInto');
+  const file = M.parseBackup({ version: 3, records: [{ id: 30, kind: 'dna', name: 'shared', dna: M.DNA_ARCHETYPES[0] }] });
+  const off = M.restoreInto(mine(), file, { cars: true, builds: false }, null);
+  assert(!off.records.some(x => x.name === 'shared') && off.records.some(x => x.id === 3), 'BUILDS unticked still took it, or dropped yours');
+  const on = M.restoreInto(mine(), file, { cars: false, builds: true }, null);
+  assert(on.records.some(x => x.name === 'shared' && x.kind === 'build' && x.carId === null), 'not restored as a build');
 });
 t('a build forgets the DNA it came from', () => {
   const b = M.normalizeRecord({ id: 1, kind: 'build', fe: {}, dr: {}, dna: { name: 'x' } });
