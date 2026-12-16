@@ -4160,11 +4160,13 @@ const typicalOf=(key,build,layout)=>{
   const b=BUILD_TYPICAL[key]?.[build??'street'];
   return b==null?null:Array.isArray(b)?b:b[layout??'RWD']??null;
 };
-// ── Vehicle DNA ─────────────────────────────────────────────────────────────
-// A chassis-portable handling personality: axis TARGETS, compiled into ordinary fe/dr fields in
-// PRO's target modes, never a change to feelToPhysics/computeTune. Pure functions only: App's DNA
-// modal, sidebar link and DNA MATCH card call them, and tests-dna.js exercises them directly.
-// docs/DNA.md is the spec and carries the reasoning behind every mode choice below.
+// ── DNA converter (retired DNA) ──────────────────────────────────────────────
+// Vehicle DNA (a chassis-portable handling personality: axis TARGETS, compiled into ordinary fe/dr
+// fields in PRO's target modes) is retired. What is left exists only to convert: the archetypes
+// into FACTORY BUILDS, saved DNAs into builds, and pasted DNA- codes in LOAD CODE — each through
+// dnaAsBuild (── GARAGE folders ──), which runs applyDNA on the default car. Keep it while any of
+// those can still arrive (docs/CODE_MAP.md, intentionally-retained legacy). Pure functions only;
+// tests-dna.js exercises them directly. docs/DNA.md says what became of DNA.
 
 // Each range is the sanitizeTune clamp of the field the axis compiles into, so a compiled patch is
 // always a sanitizeTune fixed point (tests-dna.js asserts it). Defaults match DEF_FE; they are
@@ -4226,7 +4228,9 @@ const sanitizeDNA=raw=>{
 };
 
 // ── DNA share codes ─────────────────────────────────────────────────────────
-// A DNA travels on its OWN code, not in CODEC_FIELDS. A DNA is not a tune: threading a DNA group
+// Read-only now: DNA is retired, so no DNA code is written any more, but one pasted into LOAD CODE
+// is read (decodeDNA) and converted. Its ids stay retired, never reused.
+// A DNA travelled on its OWN code, not in CODEC_FIELDS. A DNA is not a tune: threading a DNA group
 // through DEF_GROUPS/encodeTune/decodeTune/sanitizeTune would spend permanent tune-codec ids on an
 // object no solver reads, and tune ids can never be reused (see docs/CODEC.md). A separate table
 // with its own prefix, its own version and its own ids costs nothing on that side — and it is the
@@ -4252,23 +4256,6 @@ const DNA_CODEC_IDS={platformHz:1,pitchRatio:2,arbShare:3,balanceOffset:4,reboun
 const DNA_CODEC_NAME=10;                 // encodeURIComponent'd, so it cannot contain | or :
 const DNA_CODEC_KEEP=11;                 // DNA_YIELDABLE indices in keep order, one digit each
 const DNA_CODEC_SLACK=20;                // an axis's slack id is its axis id + this
-
-const encodeDNA=raw=>{
-  const d=sanitizeDNA(raw);
-  const parts=[DNA_CODEC_VERSION];
-  if(d.name&&d.name!=='Untitled')parts.push(`${DNA_CODEC_NAME}:${encodeURIComponent(d.name)}`);
-  for(const[k,id]of Object.entries(DNA_CODEC_IDS)){
-    if(Math.abs(d.axes[k]-DNA_AXES[k].def)>1e-9)parts.push(`${id}:${d.axes[k]}`);
-    const sl=d.slack[k];
-    if(sl>0)parts.push(`${id+DNA_CODEC_SLACK}:${sl}`);
-  }
-  const keep=d.keep.map(k=>DNA_YIELDABLE.indexOf(k)).join('');
-  if(keep!==DNA_YIELDABLE.map((_,i)=>i).join(''))parts.push(`${DNA_CODEC_KEEP}:${keep}`);
-  // `~sum` as the SECOND pair, exactly as the tune codec does it and for the same reason: a cut
-  // can't take the checksum with it. Not an id — it describes the string, not the DNA.
-  const[ver,...pairs]=parts;
-  return DNA_CODE_PREFIX+btoa([ver,'~'+codecSum(pairs.join('|')),...pairs].join('|'));
-};
 
 // Returns a sanitizeDNA shape, so every downstream reader gets the same object a saved DNA is.
 const decodeDNA=code=>{
@@ -4345,29 +4332,6 @@ const measureDNA=(ch,tune,fe,dr)=>({
   // Sport has no decel lock in-game, so ENTRY is inexpressible there, not merely different.
   diffEntry:dr.diffManual||diffTypeOf(dr,fe.gameMode)==='sport'?null:dnaNeg(dr.diffBiasEntry??0),
 });
-
-// measureDNA turned into a DNA you can edit and apply — what TUNE CHECK's IMPORT AS DNA button
-// and any future "make a DNA out of this" path go through. Two things a plain reading can't do:
-//   * A setting axis that reads null (the tune is in a mode where that field means something
-//     else) falls back to `from`, the axes already in the editor. Inventing a number the tune
-//     never stated would be worse than leaving the draft's value alone.
-//   * The damper split is converted rather than dropped. dampBias is only defined under SYNC, so
-//     invert settleZetas' front-reference solve — rate(zR)·rHz = rate(zF)·fHz·biasMult with
-//     biasMult = 2^(bias/50) — to get the bias that reproduces THIS tune's front/rear ζ split
-//     whatever mode produced it. That inverts SYNC's own forward formula exactly, except where
-//     rateToZeta clamped an axle at critical damping; the range clamp below absorbs the rest.
-// Everything is clamped to DNA_AXES, so the result is a sanitizeDNA fixed point.
-const dnaReadBack=(ch,fe,dr,tune,from)=>{
-  const m=measureDNA(ch,tune,fe,dr);
-  const rF=dampRate(tune.zetaF),rR=dampRate(tune.zetaR);
-  const biasMult=(rF>0&&rR>0&&tune.fHz>0&&tune.rHz>0)?(rR*tune.rHz)/(rF*tune.fHz):1;
-  return Object.fromEntries(Object.entries(DNA_AXES).map(([k,{min,max,def}])=>{
-    const v=k==='dampBias'?50*Math.log2(biasMult):m[k];
-    return[k,(typeof v==='number'&&isFinite(v))
-      ?Math.max(min,Math.min(max,v))
-      :(from?.[k]??def)];
-  }));
-};
 
 // How far a measured axis may sit from its target and still count as hit. Each allowance is half
 // of one quantisation step of whatever produced the number, so rounding the game imposes is never
@@ -5639,7 +5603,7 @@ const useDeployCheck=()=>{
 
 // ── Undo / redo history ─────────────────────────────────────────────────────
 // Pure core, no React — App owns one instance in a ref and drives it (see "Undo / redo wiring").
-// An entry is a whole-state snapshot {ch,fe,dr,dnaApplied} plus the label of the action that
+// An entry is a whole-state snapshot {ch,fe,dr} plus the label of the action that
 // moved away from it. Whole snapshots rather than diffs: a few KB each, and a restore can never
 // reassemble a state that didn't exist.
 //
@@ -5827,9 +5791,9 @@ const parseBackupV2=parsed=>{
 // A car is a folder: a name and a chassis. A build is a tune (fe + dr) that carries the chassis it
 // was made on (madeOn), as a share code carries its car, and sits in a car's folder (carId) or in
 // BUILDS (carId null). The kind is stored: a build carries a chassis too, so it can't be derived.
-// Saved DNAs keep their shape (kind 'dna'); a corrupt entry is kept as a delete-only 'empty'.
+// A saved DNA (the retired kind 'dna') reads as a build; a corrupt entry is kept as a delete-only 'empty'.
 const GARAGE_V3_KEY='suspos_garage_v3';
-const GARAGE_KINDS=['car','build','dna','empty'];
+const GARAGE_KINDS=['car','build','empty'];
 const obj=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
 // The one choke point for anything entering the v3 list (storage, migration, a backup file), as
 // normalizeEntry is for v2: fills the metadata, and converts a car's chassis, or a build's madeOn
@@ -5848,12 +5812,14 @@ const normalizeRecord=raw=>{
   const kind=GARAGE_KINDS.includes(raw?.kind)?raw.kind:'empty';
   if(kind==='car'&&obj(raw.ch))return{...meta,kind,ch:migrateEntry({ch:raw.ch}).ch};
   if(kind==='build'&&(obj(raw.fe)||obj(raw.dr))){
-    const carId=Number.isFinite(raw.carId)?raw.carId:null,dna=obj(raw.dna)?{dna:raw.dna}:{};
-    if(!obj(raw.madeOn))return{...meta,kind,carId,...(obj(raw.fe)?{fe:raw.fe}:{}),...(obj(raw.dr)?{dr:raw.dr}:{}),...dna};
+    // A build's old `dna` field (the Vehicle DNA it came from) is dropped: DNA is retired.
+    const carId=Number.isFinite(raw.carId)?raw.carId:null;
+    if(!obj(raw.madeOn))return{...meta,kind,carId,...(obj(raw.fe)?{fe:raw.fe}:{}),...(obj(raw.dr)?{dr:raw.dr}:{})};
     const m=migrateEntry({ch:raw.madeOn,fe:obj(raw.fe)?raw.fe:undefined,dr:obj(raw.dr)?raw.dr:undefined});
-    return{...meta,kind,carId,madeOn:m.ch,...(m.fe?{fe:m.fe}:{}),...(m.dr?{dr:m.dr}:{}),...dna};
+    return{...meta,kind,carId,madeOn:m.ch,...(m.fe?{fe:m.fe}:{}),...(m.dr?{dr:m.dr}:{})};
   }
-  if(kind==='dna'&&obj(raw.dna))return{...meta,kind,dna:raw.dna};
+  // A saved Vehicle DNA (the retired kind 'dna') reads as a build made on the default car.
+  if(raw?.kind==='dna')return obj(raw.dna)?dnaRecordAsBuild(raw):{...meta,kind:'empty'};
   return{...meta,kind:'empty'};
 };
 // v2 entries (suspos_garage_v2, or a v2 / legacy backup) as v3 records. A car entry becomes the car
@@ -5892,9 +5858,11 @@ const uniqueIds=records=>{
 const parseBackup=parsed=>{
   if(!obj(parsed))return null;
   // records before version, as v2 checks entries first: a damaged version field still imports.
-  if(Array.isArray(parsed.records))return uniqueIds(parsed.records.map(normalizeRecord));
+  // A saved Vehicle DNA in the file arrives as a build (dnaRecordAsBuild): DNA is retired.
+  const noDna=list=>list.map(r=>r.kind==='dna'?dnaRecordAsBuild(r):r);
+  if(Array.isArray(parsed.records))return uniqueIds(noDna(parsed.records.map(normalizeRecord)));
   const v2=parseBackupV2(parsed);
-  return v2?uniqueIds(migrateGarageV2(v2)):null;
+  return v2?uniqueIds(noDna(migrateGarageV2(v2))):null;
 };
 
 // Every garage action, as one pure step: (records, action, now) → {records, currentCarId?}.
@@ -5931,7 +5899,7 @@ const garageReduce=(records,a,now)=>{
   const name=n=>(typeof n==='string'&&n.trim())?n.trim():'Untitled';
   const meta=(id,n,tier)=>({id,name:name(n),...(tierOf(tier)?{tier}:{}),tags:[],notes:'',createdAt:now,updatedAt:now});
   const build=(list,carId)=>normalizeRecord({...meta(freshId(list,now),a.name,a.tier),kind:'build',carId:carId??null,
-    madeOn:{...a.ch},fe:{...a.fe},dr:{...a.dr},...(a.dna?{dna:a.dna}:{})});
+    madeOn:{...a.ch},fe:{...a.fe},dr:{...a.dr}});
   switch(a.type){
     case'saveBuild':return{records:[build(records,a.carId),...records]};
     case'saveCar':{
@@ -5942,9 +5910,8 @@ const garageReduce=(records,a,now)=>{
     case'updateCar':return{records:stamp(a.id,r=>({...r,ch:{...a.ch},...(tierOf(a.tier)?{tier:a.tier}:{})}))};
     case'rewriteBuild':return{records:stamp(a.id,r=>{
       const{dna:_d,...rest}=r;
-      return{...rest,madeOn:{...a.ch},fe:{...a.fe},dr:{...a.dr},...(a.dna?{dna:a.dna}:{}),...(tierOf(a.tier)?{tier:a.tier}:{})};
+      return{...rest,madeOn:{...a.ch},fe:{...a.fe},dr:{...a.dr},...(tierOf(a.tier)?{tier:a.tier}:{})};
     })};
-    case'rewriteDna':return{records:stamp(a.id,r=>({...r,dna:a.dna}))};
     case'moveBuild':return{records:stamp(a.id,r=>({...r,carId:a.carId??null}))};
     case'deleteCar':{
       // Its builds are kept, moved to BUILDS with the chassis they were made on: deleting a folder
@@ -5969,8 +5936,12 @@ const carEdited=(car,liveCh)=>partDiffers({ch:{...DEF_CH,...car.ch}},{ch:liveCh}
 // How LOAD loads a build: 'direct' (straight onto the live tune, as before) when it was made on
 // this chassis or carries none, 'match' (staged in SHARE → LOAD CODE, CHASSIS unticked, through
 // matching) when it was made on another — any chassis-part difference counts, a MEASURE reading
-// included, as it does for a share code.
-const buildLoadMode=(build,liveCh)=>obj(build?.madeOn)&&partDiffers({ch:liveCh},{ch:{...DEF_CH,...build.madeOn}},'ch')?'match':'direct';
+// included, as it does for a share code. A build made in another game (liveGame, the live
+// fe.gameMode) is matched too, so you keep your game, as with a code: a straight load would carry the
+// build's game over (a FACTORY BUILD, made in DEF_FE's game, would switch BeamNG to Horizon).
+const buildLoadMode=(build,liveCh,liveGame)=>obj(build?.madeOn)
+  &&(partDiffers({ch:liveCh},{ch:{...DEF_CH,...build.madeOn}},'ch')
+    ||(liveGame!=null&&build.fe?.gameMode!=null&&build.fe.gameMode!==liveGame))?'match':'direct';
 // A build as LOAD CODE's `pending` holds a decoded code: every part carried, the build's tier.
 // Through sanitizeTune, as stageCode does for a pasted code: a build split from an old v2 car entry
 // can still carry fields it converts (settleMode/settleBias, for one).
@@ -6001,6 +5972,62 @@ const recordCode=(rec,records,liveCh,liveDr)=>{
 // didn't have: a new car, holding the build when a feel or drivetrain part was ticked too. Without,
 // a build under BUILDS. Either way the build is made on merged.ch, the chassis its matched modes
 // were solved for. tier is the sender's (id 77), or none. The current car is never changed.
+// ── Retired Vehicle DNA, as builds ──
+// A DNA (handling targets, no chassis) becomes a build made on the default car: applyDNA solves it
+// on DEF_CH, and that chassis goes with it as madeOn, so on any other car the build loads through
+// LOAD CODE's matching, which reads what the tune does on DEF_CH and hits it on yours. The DNA
+// archetypes were authored on DEF_CH, so they land as written. Used for the factory builds, saved
+// DNAs, backups and pasted DNA- codes.
+const dnaAsBuild=dna=>{
+  const r=applyDNA(DEF_CH,DEF_FE,DEF_DR,dna);
+  return{fe:r.fe,dr:r.dr,madeOn:{...DEF_CH}};
+};
+// A saved DNA record as a build under BUILDS: its name, notes, tags and dates kept, tier PRO (the
+// only tier DNA had, and its modes are PRO's).
+const dnaRecordAsBuild=rec=>{
+  const{dna:_d,...rest}=rec??{};
+  return normalizeRecord({...rest,kind:'build',carId:null,tier:'pro',...dnaAsBuild(rec?.dna)});
+};
+
+// The DNA archetypes as FACTORY BUILDS in the garage: computed (like the presets, never garage
+// entries, never in a backup), made on the default car so they load through matching elsewhere.
+const FACTORY_BUILD_DESC={
+  'MOMENTUM':'Firm and flat · near-neutral · carries speed',
+  'RALLY / B-ROAD':'Soft and supple · leans to grip · steady over bumps',
+  'GT3':'Very firm · flat · leans to grip',
+  'TAIL-HAPPY RWD':'Medium springs · leans to oversteer · rotates on the throttle',
+};
+const factoryBuilds=()=>DNA_ARCHETYPES.map(a=>({id:'factory:'+a.name,kind:'build',name:a.name,
+  desc:FACTORY_BUILD_DESC[a.name]??'',carId:null,tier:'pro',...dnaAsBuild(a)}));
+
+// A pasted DNA- code (DNA is retired): read, converted into a build made on the default car, and
+// staged in LOAD CODE like a garage build, so its modes are matched to the live car. A damaged code
+// throws decodeDNA's own codec error. Any case and stray whitespace in the prefix are accepted.
+const isDnaCode=code=>/^dna-/i.test(String(code??'').replace(/\s/g,''));
+const dnaCodeAsPending=code=>{
+  const clean=String(code??'').replace(/\s/g,'').replace(/^dna-/i,DNA_CODE_PREFIX);
+  const dna=decodeDNA(clean);
+  return{...buildAsCode({...dnaAsBuild(dna),tier:'pro'}),from:'dna',name:dna.name};
+};
+
+// The garage's saved DNAs as builds, in place (same order, same ids), and the originals as they
+// were, for App to keep aside (suspos_dna_retired_v1) before it writes the converted list.
+const convertSavedDna=records=>({
+  records:records.map(r=>r?.kind==='dna'?dnaRecordAsBuild(r):r),
+  retired:records.filter(r=>r?.kind==='dna'),
+});
+// One load's step, from the stored garage list and the kept originals (null while
+// suspos_dna_retired_v1 is absent): the list to write (null when no DNA was found) and the originals
+// to write (null when nothing new). The key is written even when there is nothing to keep, as the
+// sign this has run. A DNA met later — a tab still on an older version saving one, or a garage
+// write that failed — converts too, its original added once.
+const dnaRetireStep=(list,kept)=>{
+  const{records,retired}=convertSavedDna(list);
+  const known=new Set((kept??[]).map(r=>r?.id));
+  const add=retired.filter(r=>!known.has(r.id));
+  return{records:retired.length?records:null,kept:kept===null||add.length?[...(kept??[]),...add]:null};
+};
+
 const importAsRecords=(merged,sel,tier,name,now)=>{
   const meta={name,...(tierOf(tier)?{tier}:{}),tags:[],notes:'',createdAt:now,updatedAt:now};
   const build=(id,carId)=>({...meta,id,kind:'build',carId,madeOn:{...merged.ch},fe:{...merged.fe},dr:{...merged.dr}});
@@ -6015,20 +6042,19 @@ const importAsRecords=(merged,sel,tier,name,now)=>{
 const decodeSaveAction=(dest,currentCarId,p)=>dest==='new'?{type:'saveCar',...p}
   :{type:'saveBuild',...p,carId:dest==='car'?currentCarId??null:null};
 
-// BACKUP and RESTORE work in three groups: CARS (every car and the builds filed in it), BUILDS
-// (builds in no car) and DNA. A corrupt ('empty') record is in none, so it never travels and a
-// RESTORE never replaces it.
+// BACKUP and RESTORE work in two groups: CARS (every car and the builds filed in it) and BUILDS
+// (builds in no car). A corrupt ('empty') record is in none, so it never travels and a RESTORE never
+// replaces it; neither is a stray saved DNA (they convert into builds on load and in parseBackup).
 // groupOfIn(list) is the lookup for every record of one list (its car ids gathered once);
 // garageGroupOf is the one-off form.
 const groupOfIn=list=>{
   const cars=new Set(list.filter(c=>c.kind==='car').map(c=>c.id));
-  return r=>r.kind==='car'?'cars':r.kind==='dna'?'dna':r.kind==='build'?(cars.has(r.carId)?'cars':'builds'):null;
+  return r=>r.kind==='car'?'cars':r.kind==='build'?(cars.has(r.carId)?'cars':'builds'):null;
 };
 const garageGroupOf=(r,list)=>groupOfIn(list)(r);
 const GARAGE_GROUPS=[
   {key:'cars',  label:'CARS',  what:'Your cars and the builds in them'},
   {key:'builds',label:'BUILDS',what:'Builds in no car'},
-  {key:'dna',   label:'DNA',   what:'Saved handling DNAs'},
 ];
 // Every group ticked: BACKUP's and RESTORE's starting ticks.
 const allGroups=()=>Object.fromEntries(GARAGE_GROUPS.map(({key})=>[key,true]));
@@ -6097,9 +6123,8 @@ const autoTagsOf=e=>{
       }
     }
   }
-  // Provenance last, after the tune's own descriptors: the DNA a build was stamped from,
-  // then the tier — absent entirely on pre-tier entries rather than guessed.
-  if(e?.dna&&(e.fe||e.dr))out.push({label:'DNA',color:'#818cf8'});
+  // The tier last, after the tune's own descriptors — absent entirely on pre-tier entries rather
+  // than guessed. (A DNA chip, for the Vehicle DNA a build came from, went with DNA.)
   if(tierOf(e?.tier))out.push({label:TIER_LABEL[e.tier]+' TIER',color:'#818cf8'});
   return out;
 };
@@ -6128,10 +6153,6 @@ const legacyUnits=()=>{
 // ignored the units setting entirely. Wheelbase stays in metres in both unit systems,
 // matching how it's displayed everywhere else in the app.
 const entrySummary=(e,metric)=>{
-  if(e?.dna&&!e.ch&&!e.fe&&!e.dr){
-    const a=sanitizeDNA(e.dna).axes;
-    return['platformHz','arbShare','balanceOffset','reboundZeta'].map(k=>dnaFmt(k,a[k])).join(' · ');
-  }
   // A build's chassis is the one it was made on (filled from DEF_CH: madeOn may be partial).
   const ch=e?.ch??(e?.kind==='build'&&obj(e.madeOn)?{...DEF_CH,...e.madeOn}:null);
   const bits=[];
@@ -6178,7 +6199,6 @@ const entrySummary=(e,metric)=>{
 const KIND_META={
   build:  {label:'BLD',color:'#a78bfa'},
   car:    {label:'CAR',color:'#4ade80'},
-  dna:    {label:'DNA',color:'#818cf8'},
   empty:  {label:'⚠',  color:C_WARN},
 };
 
@@ -6502,7 +6522,6 @@ const sectionKeysOf=key=>{
 const LAYOUT_GAMES=['horizon','motorsport','beamng'];
 const GAMES_FORZA=['horizon','motorsport'],GAMES_BNG=['beamng'];
 const HIDE_ITEMS=[
-  {id:'tbDna',   sec:'toolbar', label:'DNA'},
   {id:'tbCheck', sec:'toolbar', label:'CHECK'},
   // CHASSIS
   {id:'chassis.layout',          sec:'chassis', label:'Layout', fields:['ch',['layout']]},
@@ -6618,7 +6637,6 @@ const HIDE_ITEMS=[
   {id:'drive.manAccel',          sec:'drivetrain', label:'Accel Lock (MANUAL)', tiers:['pro'], fields:['dr',['diffAccel']],      live:st=>!!st.dr.diffManual&&st.ch.layout!=='AWD'},
   {id:'drive.manDecel',          sec:'drivetrain', label:'Decel Lock (MANUAL)', tiers:['pro'], fields:['dr',['diffDecel']],      live:st=>!!st.dr.diffManual&&st.ch.layout!=='AWD'&&diffTypeOf(st.dr,st.fe.gameMode)!=='sport'},
   // VISUALS: display only.
-  {id:'visuals.dna',             sec:'visuals', label:'DNA MATCH'},
   {id:'visuals.q.lean',          sec:'visuals', label:'WHICH WAY WILL IT LEAN?'},
   {id:'visuals.q.lean.split',    sec:'visuals', label:'ROLL SPLIT'},
   {id:'visuals.q.lean.arb',      sec:'visuals', label:'ARB track'},
@@ -6690,14 +6708,15 @@ const HIDE_BY_ID=Object.fromEntries(HIDE_ITEMS.map(it=>[it.id,it]));
 // Retired HIDE_ITEMS ids: a stored layout may still hold one, so none is ever reused. A layout that
 // hid one drops it on repair (repairHidden's unknown-id filter): what it hid is gone. The DIFFERENTIAL
 // card's RECOMMENDED diff-type and centre-split boxes left the output; the ◆ on DIFF TYPE and POWER
-// SPLIT's REC mark carry them (docs/HISTORY.md).
-const HIDE_RETIRED=['out.diff.rec','out.diff.recCenter'];
+// SPLIT's REC mark carry them (docs/HISTORY.md). tbDna (the toolbar's DNA item) and visuals.dna
+// (DNA MATCH) went with Vehicle DNA.
+const HIDE_RETIRED=['out.diff.rec','out.diff.recCenter','tbDna','visuals.dna'];
 // VISUALS groups, one per tuning question (docs/VISUALS.md). These keys are `open` keys and the
 // stored pins. They replaced the per-mechanism groups (RIDE · ROLL · DAMPING, DYNAMICS, SAG,
 // ALIGNMENT, LOAD TRANSFER, GRIP USE), whose hide ids and pin keys carry over through the two maps
 // below: a hidden old group becomes its parts' new ids, since no new group holds the same set.
 // Old ids are retired, never reused: the new ones live under visuals.q.*.
-const VIS_KEYS=['visDna','visLean','visGrip','visRide','visBottom','visTyre'];
+const VIS_KEYS=['visLean','visGrip','visRide','visBottom','visTyre'];
 const VIS_HIDE_MIGRATE={
   'visuals.ride':['visuals.q.lean.split','visuals.q.lean.arb','visuals.q.ride.hz','visuals.q.ride.damp'],
   'visuals.ride.split':['visuals.q.lean.split'],'visuals.ride.arb':['visuals.q.lean.arb'],
@@ -6711,7 +6730,8 @@ const VIS_HIDE_MIGRATE={
   'visuals.load.foreAft':['visuals.q.grip.foreAft'],
   'visuals.grip':['visuals.q.grip.use','visuals.q.grip.notes'],'visuals.grip.notes':['visuals.q.grip.notes'],
 };
-const VIS_PIN_MIGRATE={visDna:['visDna'],visRide:['visLean','visRide'],visDynamics:['visRide','visBottom'],
+// A stored DNA MATCH pin (retired with Vehicle DNA) maps to itself and repairVisUI drops it.
+const VIS_PIN_MIGRATE={visRide:['visLean','visRide'],visDynamics:['visRide','visBottom'],
   visSag:['visBottom'],visAlign:['visTyre'],visLoad:['visGrip'],visGrip:['visGrip']};
 const migrateVisHidden=ids=>[...new Set(ids.flatMap(k=>VIS_HIDE_MIGRATE[k]??[k]))];
 // suspos_visuals_ui_v1. visRide and visGrip are both old and new keys, so a value is migrated only
@@ -6876,7 +6896,7 @@ const MODE_GUIDE={
         line:'Pick this if the bars should carry a set share of the roll stiffness, scaling with the springs.',
         pick:'you want bars and springs to keep the same proportion as you retune.',
         feel:'stiffer springs get stiffer bars. A higher share moves load across the car faster: crisper turn-in and a flatter car, but more skittish over one-wheel bumps and kerbs, where the bar ties the wheels together. A lower share lets the springs do the work: softer over bumps, slower to settle into a corner.',
-        use:'TRACK and RACE tunes where bars and springs rise together; DNA builds, which compile to it.',
+        use:'TRACK and RACE tunes where bars and springs rise together; the factory builds, which compile to it.',
         avoid:'rough surfaces (1-WHEEL % caps what matters there), and when you don\'t have a share in mind (AUTO picks one).',
       },
       wheel:{
@@ -7934,7 +7954,7 @@ const hideIdValid=(k,t)=>SECTION_VIS.some(s=>s.key===k&&s.tiers.includes(t))
 // Retired VISUALS ids migrate before the validity filter would drop them (VIS_HIDE_MIGRATE).
 const repairHidden=v=>Object.fromEntries(Object.keys(DEF_HIDDEN).map(t=>[t,
   Array.isArray(v?.[t])?migrateVisHidden(v[t].filter(k=>typeof k==='string')).filter(k=>hideIdValid(k,t)):[]]));
-// HOLD: the settings a layout's held list keeps through every commit (loads, DNA, codes,
+// HOLD: the settings a layout's held list keeps through every commit (loads, codes,
 // RESET), as {ch,fe,dr} key lists. A held section holds its own fields and those of every
 // item in it, so a held ANTI-ROLL BARS holds arbManF / arbManR, which its RESET doesn't own.
 // An item holds its fields. live() is not consulted: holding a value its mode isn't using is
@@ -8119,9 +8139,9 @@ const secSubset=a=>Array.isArray(a)?[...new Set(a.filter(k=>LAYOUT_SECS.includes
 // the balance bar or VISUALS).
 const pinnable=id=>{const s=HIDE_BY_ID[id]?.sec;return!!s&&s!=='mine'&&LAYOUT_SECS.includes(s);};
 // HOLD's tooltips: the panel's HOLD row, and a sidebar header's HELD / n HELD tag.
-const HOLD_TIP="HOLD keeps a section's or control's value through presets, garage loads, LOAD CODE, DNA and RESET, shown or hidden.";
-const HELD_SEC_TIP="Held: loads, codes, DNA and RESET keep this section's values";
-const HELD_CTRL_TIP="Held controls (marked with a bar): loads, codes, DNA and RESET keep their values";
+const HOLD_TIP="HOLD keeps a section's or control's value through presets, garage loads, LOAD CODE and RESET, shown or hidden.";
+const HELD_SEC_TIP="Held: loads, codes and RESET keep this section's values";
+const HELD_CTRL_TIP="Held controls (marked with a bar): loads, codes and RESET keep their values";
 // HOLD: an input section (not MY CONTROLS), or a control in one that stores a setting.
 const holdable=id=>id!=='mine'&&LAYOUT_SECS.includes(id)
   ?HIDE_ITEMS.some(it=>it.sec===id&&it.fields)||!!SECTION_VIS.find(s=>s.key===id)?.fields
@@ -8411,9 +8431,9 @@ const BEG_LOCK={arbBalMode:'weight',springShare:50,rearHzMode:'multiplier',dampC
 const BEG_LOCK_LABEL={arbBalMode:'ARB Balance Mode',rearHzMode:'Ride Balance',dampCharMode:'Rebound Mode',
   dampBalMode:'Damping Balance Mode',dampingBias:'Damping Bias',bumpBalMode:'Bump Balance',bumpDampingBias:'Bump Bias'};
 const begLockChanges=fe=>Object.keys(BEG_LOCK_LABEL).filter(k=>(fe?.[k]??DEF_FE[k])!==BEG_LOCK[k]);
-// Vehicle DNA factory archetypes — seeds in docs/DNA.md. These are hypotheses to tune in-game, not
-// calibration. Retuning one later never moves a DNA someone has saved, because a saved DNA is a copy
-// of axis values. arbShare seeds are chosen to be reachable on every synthetic chassis in
+// Vehicle DNA factory archetypes, now the FACTORY BUILDS (factoryBuilds) — seeds in docs/DNA.md.
+// These are hypotheses to tune in-game, not calibration. Retuning one later never moves a build
+// someone has saved, because a saved build holds its own numbers. arbShare seeds are chosen to be reachable on every synthetic chassis in
 // Motorsport, whose 40-click bars are the tightest ceiling; see docs/DNA.md before raising one.
 const DNA_ARCHETYPES=[
   {v:2,name:'MOMENTUM',
@@ -8434,42 +8454,6 @@ const DNA_ARCHETYPES=[
    slack:{},keep:['balanceOffset','arbShare','reboundZeta','platformHz','pitchRatio']},
 ];
 
-// Presentation for the DNA modal, the sidebar marks and the VISUALS match card, in the
-// order they render. `step` is fine enough to hit every archetype seed exactly.
-// `scale` is display only: BALANCE is stored as a mech-balance fraction (−0.0075) but read as
-// points of it (−0.75 pt), so its seeds need two decimals instead of four. `ends` name the
-// slider's two directions, as the sidebar control the axis compiles onto names them. The setting
-// axes are sidebar slider positions, so their unit is that slider's points.
-const DNA_AXIS_UI=[
-  {k:'platformHz',   label:'PLATFORM',   unit:' Hz',step:0.01,  dp:2},
-  {k:'pitchRatio',   label:'PITCH',      unit:'×',  step:0.005, dp:3},
-  {k:'arbShare',     label:'ARB SHARE',  unit:'%',  step:0.5,   dp:1},
-  {k:'balanceOffset',label:'BALANCE',    unit:' pt',step:0.0025,dp:2,signed:true,scale:100,ends:['US','OS']},
-  {k:'reboundZeta',  label:'REBOUND ζ',  unit:'%',  step:0.5,   dp:1},
-  {k:'bumpRatio',    label:'BUMP RATIO', unit:'%',  step:1,     dp:0},
-  {k:'dampBias',     label:'DAMP BIAS',  unit:' pt',step:1,     dp:0,signed:true,ends:['FRONT','REAR']},
-  {k:'diffExit',     label:'DIFF EXIT',  unit:' pt',step:1,     dp:0,signed:true,ends:['GRIP','LOOSE']},
-  {k:'diffEntry',    label:'DIFF ENTRY', unit:' pt',step:1,     dp:0,signed:true,ends:['STABLE','LOOSE']},
-];
-const dnaFmt=(k,v)=>{
-  if(v==null||!isFinite(v))return'—';
-  const u=DNA_AXIS_UI.find(a=>a.k===k),x=v*(u.scale??1);
-  return(u.signed&&x>0?'+':'')+x.toFixed(u.dp)+u.unit;
-};
-// A width, not a position: never takes the +/- a signed axis puts on a value, because it already
-// follows a "±".
-const dnaFmtWidth=(k,v)=>{
-  const u=DNA_AXIS_UI.find(a=>a.k===k);
-  return Math.abs(v*(u.scale??1)).toFixed(u.dp)+u.unit;
-};
-// The modes compileDNA forces. The editor lists the ones that differ before APPLY, because the
-// user may have chosen the current ones on purpose.
-const DNA_MODE_FIELDS=[
-  ['fe','rideRef','RIDE REF'],['fe','rideStiffMode','STIFFNESS'],['fe','rearHzMode','REAR HZ'],
-  ['fe','arbMode','ARB'],['fe','arbBalMode','ARB BALANCE'],['fe','arbBalTargetMode','BAL TARGET'],
-  ['fe','dampCharMode','DAMP CHARACTER'],['fe','dampingMode','BUMP'],['fe','dampBalMode','DAMP BALANCE'],
-  ['fe','bumpBalMode','BUMP BALANCE'],['dr','diffManual','DIFF MANUAL'],
-];
 
 // pad: a 4px lead, for an ⓘ that follows its label's text directly rather than sitting in a
 // flex row whose gap already spaces it.
@@ -9135,9 +9119,9 @@ const SliderTrack=({value,min,max,step,onChange,scale=null,locked=false,bands=nu
   </>);
 };
 
-// A label's text, for the box's and slider's accessible name: a label is often a fragment with a
-// DNA dot in front of the words (dnaDot), which is aria-hidden and left out here. Before this,
-// those sliders and their boxes had no name at all (Rebound ζ, Damping Bias, Exit, Entry, …).
+// A label's text, for the box's and slider's accessible name: a label may be a fragment, and any
+// aria-hidden part of it (a decorative mark) is left out. Before this, fragment-labelled sliders and
+// their boxes had no name at all.
 const labelText=node=>{
   const walk=n=>n==null||typeof n==='boolean'?'':typeof n==='string'||typeof n==='number'?String(n)
     :Array.isArray(n)?n.map(walk).join(''):n.props&&!n.props['aria-hidden']?walk(n.props.children):'';
@@ -9270,11 +9254,6 @@ const visTyreAnswer=(dynF,dynR,tgtF,tgtR,atLimit,terrain=false)=>{
   if(terrain)return{text:`TERRAIN · F ${alignFmt(dynF)}° at roll`,warn};
   if(eF<=0.25&&eR<=0.25)return{text:'ON TARGET',warn};
   return{text:eR>eF?`R ${eR.toFixed(1)}° OFF`:`F ${eF.toFixed(1)}° OFF`,warn};
-};
-// DNA MATCH: how many axes have drifted since APPLY.
-const visDnaAnswer=rows=>{
-  const n=rows.filter(r=>r.drift).length;
-  return n?{text:`${n} CHANGED`,warn:true}:{text:'ALL MATCH',warn:false};
 };
 
 // ── VISUALS: ride · roll · damping tracks ──────────────────────────────────
@@ -9888,7 +9867,7 @@ const LayoutPanel=({store,setStore,tier,game,active,hidden,toggle,showAll,change
   const holdBtn=id=>{const own=active.held.includes(id),bySec=!own&&heldSec(id),on=own||bySec;return(
     <button type="button" aria-pressed={on} disabled={bySec} onClick={()=>toggleHold(id)}
       aria-label={`${bySec?'Held with its section':own?'Release':'Hold'} ${HIDE_BY_ID[id]?.label??SECTION_VIS.find(s=>s.key===id)?.label}`}
-      title={bySec?'Held with its section':own?'Held: loads keep this value. Click to release':'Hold: loads, codes, DNA and RESET keep this value'}
+      title={bySec?'Held with its section':own?'Held: loads keep this value. Click to release':'Hold: loads, codes and RESET keep this value'}
       style={{background:own?'#312e81':'none',border:`1px solid ${on?'#818cf8':'#1e293b'}`,borderRadius:2,cursor:bySec?'default':'pointer',
               fontSize:9,letterSpacing:0.5,padding:'2px 5px',margin:'0 2px',color:own?'#e0e7ff':bySec?'#a5b4fc':T_FAINT,
               fontFamily:'inherit',opacity:bySec?0.7:1}}>{bySec?'HELD':'HOLD'}</button>);};
@@ -10409,7 +10388,7 @@ const Sec=({title,open,onToggle,onReset,hid=null,vis='show',onShow,hiddenChanged
   const mountedBody=pinned>0&&<div style={{display:'none'}}>{children}</div>;
   if(vis==='none')return mountedBody||null;
   // held: the section is held, heldN: how many of its controls are held on their own. Held
-  // settings survive loads, DNA, codes and RESET, hidden or not.
+  // settings survive loads, codes and RESET, hidden or not.
   const holdTag=held?'HELD':heldN?`${heldN} HELD`:null;
   if(vis==='stub')return <><HiddenStub title={title} onShow={onShow}
     text={`hidden · changed settings still apply${holdTag?' · held':''}`}/>{mountedBody}</>;
@@ -11163,7 +11142,7 @@ const ckSessSet=(k,v)=>{try{if(v==null)sessionStorage.removeItem(k);else session
 const ckNumsLike=(seed,v)=>v&&typeof v==='object'&&Object.keys(seed).every(k=>Number.isFinite(v[k]))
   ?Object.fromEntries(Object.keys(seed).map(k=>[k,v[k]])):seed;
 
-const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,currentCarName,alignOk,gameMode,onImportDna,initialMode})=>{
+const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,currentCarName,alignOk,gameMode,initialMode})=>{
   const mMass=units.mass==='kg',su=springUnit(units.spring);
   // A physical-unit game mode has no click ceiling, so the inputs here take BeamNG's own
   // units — N/m springs and anti-roll rate, N/m/s damping — which also means computeCheck
@@ -11262,7 +11241,6 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,curr
   const[saveName,setSaveName]=useState('');
   const[saveDest,setSaveDest]=useState('car');
   const[savedGarage,setSavedGarage]=useState(false);
-  const[dnaSet,setDnaSet]=useState(false);
   const flash=set=>{set(true);setTimeout(()=>set(false),2000);};
   // Whether anything in DECODE's step 1 has actually been typed. The spring/damper/ARB fields open
   // on stock figures (see the seeds above) because Field needs a number, so before this flips the
@@ -11308,8 +11286,8 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,curr
   // Bump Bias, so a tune whose strokes split differently now imports exactly.
   const bumpBiasWanted=ck.zBmpF>0?Math.round(100*(1-ck.zBmpR/ck.zBmpF)):biasWanted;
   // The decoded numbers as one fe patch, shared by both buttons below: IMPORT TUNE writes it to
-  // the sidebar, IMPORT AS DNA measures the tune it produces and hands the axes to the DNA
-  // editor. One function so the two can never read the same inputs differently.
+  // the sidebar, SAVE TO GARAGE keeps it as a build. One function so the two can never read the
+  // same inputs differently.
   const decodedFe=prev=>{
     const hzF=clampHz(ck.hF);
     const hzR=clampHz(ck.hR);
@@ -11351,8 +11329,6 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,curr
   const importDecoded=()=>{onImportTune(ckEntered?decodedFe:null,alIn?decodedDr:null);flash(setImported);};
   // The same tune IMPORT TUNE would write, saved into the garage instead; the live tune is left alone.
   const saveDecoded=()=>{onSaveToGarage(ckEntered?decodedFe:null,alIn?decodedDr:null,saveDest,saveName);setSaveName('');flash(setSavedGarage);};
-  // Overwrites the DNA editor's draft and nothing else — the sidebar tune is left where it is.
-  const importDecodedDna=()=>{onImportDna(decodedFe);flash(setDnaSet);};
   const probeMasses=useMemo(()=>cornerMasses(ch),[ch]);
   // SPRING SPLITS' Hz: each row's rate on its corner's mass, held to the HZ_MIN–HZ_MAX that
   // sanitizeTune keeps, since a mass edit can move a held rate's Hz past either.
@@ -11461,9 +11437,7 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,curr
               DECODED TUNE card printed a full decode of the seed numbers the moment it opened. The
               card title keeps DECODED TUNE below the step number: the tutorials and glossary name it. */}
           {ckMode==='decode'&&(()=>{
-            const destHint=onImportDna
-              ?'Three destinations. IMPORT TUNE puts the numbers on this car; SAVE TO GARAGE keeps them as a build for later; IMPORT AS DNA keeps the handling.'
-              :'IMPORT TUNE puts these numbers on this car; SAVE TO GARAGE keeps them as a build for later. IMPORT AS DNA needs PRO.';
+            const destHint='IMPORT TUNE puts these numbers on this car; SAVE TO GARAGE keeps them as a build for later.';
             return(
             <div style={{display:'flex',flexDirection:'column',gap:10,marginBottom:10}}>
               <CkIntro>
@@ -11624,20 +11598,6 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,curr
                         onClick={saveDecoded}>{savedGarage?'SAVED ✓':'SAVE TO GARAGE'}</button>
                       <div style={{fontSize:10,color:'#94a3b8',lineHeight:1.5,marginTop:4}}>
                         {'Keeps the numbers for later: the same tune IMPORT TUNE would write, saved as a build made on this car. NEW CAR also saves this chassis as a car and makes it yours.'}
-                      </div>
-                    </div>
-                    <div>
-                      <button className={`tbtn${dnaSet?' saved':''}`} disabled={!onImportDna||!ckEntered}
-                        style={{width:'100%',fontSize:10,opacity:onImportDna&&ckEntered?1:0.35}}
-                        title={onImportDna
-                          ?"Replaces the DNA editor's draft with this tune's handling; this car is left alone."
-                          :'Vehicle DNA is PRO only — switch tier to use it.'}
-                        onClick={importDecodedDna}>{dnaSet?'DNA SET ✓':'IMPORT AS DNA'}
-                        {!onImportDna&&<span style={{color:T_MUTED}}> · PRO</span>}</button>
-                      <div style={{fontSize:10,color:'#94a3b8',lineHeight:1.5,marginTop:4}}>
-                        {onImportDna
-                          ?(ckEntered?'Keeps the handling: loads it into the DNA editor (DNA) as targets and leaves this car alone — APPLY it to this car or another. DNA leaves alignment out.':'Needs the springs, dampers or bars from step 1: a DNA is the suspension\'s handling, not its alignment.')
-                          :'Keeps the handling: turns the tune into a Vehicle DNA, a PRO tool.'}
                       </div>
                     </div>
                   </div>
@@ -12761,7 +12721,7 @@ const decodeTune=(code)=>{
   // corruption. Naming it here covers all of them at once — TUNE CHECK, LOAD CODE and the tier
   // probe — instead of each guessing at "invalid".
   if(String(code??'').trim().toUpperCase().startsWith(DNA_CODE_PREFIX))
-    throw codecError('That is a DNA code — paste it into the DNA editor (PRO), not here.');
+    throw codecError('That is a DNA code — paste it into LOAD CODE, which converts it.');
   let text;
   try{text=atob(String(code??'').trim());}
   catch{throw codecError('Invalid code — make sure you pasted the full string.');}
@@ -13218,11 +13178,11 @@ const copyToClipboard=(text,onDone)=>{
 // One garage entry. Takes a props object rather than positional args — the old inline
 // card() helper had 7 positionals and this needs roughly twice that.
 // One garage record: a car (its folder toggle, CURRENT, EDITED with UPDATE CAR, LOAD CAR), a build
-// (LOAD BUILD, MOVE), a saved DNA (LOAD DNA) or a corrupt record (delete only). A car's builds are
+// (LOAD BUILD, MOVE) or a corrupt record (delete only). A car's builds are
 // drawn under it by the panel, not here.
-const EntryCard=({entry,liveCh,liveDr,metricUnits,current,edited,folder,cars,codeOf,onLoadCar,onUpdateCar,onLoadBuild,onMove,onLoadDna,onRewrite,onDelete,onRename,onNotes,onAddTag,onRemoveTag,allTags})=>{
+const EntryCard=({entry,liveCh,liveDr,metricUnits,current,edited,folder,cars,codeOf,onLoadCar,onUpdateCar,onLoadBuild,onMove,onRewrite,onDelete,onRename,onNotes,onAddTag,onRemoveTag,allTags})=>{
   const kind=kindOf(entry);
-  const km=KIND_META[kind];
+  const km=KIND_META[kind]??KIND_META.empty;
   const[editing,setEditing]=useState(false);
   const[draft,setDraft]=useState(entry.name);
   const[openNotes,setOpenNotes]=useState(false);
@@ -13271,12 +13231,12 @@ const EntryCard=({entry,liveCh,liveDr,metricUnits,current,edited,folder,cars,cod
                   padding:'0 2px',flexShrink:0,color:delPending?C_ERR:T_FAINT}}>{delPending?'✓':'×'}</button>
       </div>
       {/* rewrite, confirmed with a second click: a car takes the live chassis, a build the live
-          tune (keeping its folder, made on the live chassis now), a DNA the editor's draft */}
+          tune (keeping its folder, made on the live chassis now) */}
       {rwOpen&&kind!=='empty'&&<div style={{display:'flex',gap:3,alignItems:'center'}}>
         <span style={{fontSize:10,color:T_MUTED,letterSpacing:1,flexShrink:0}}>REWRITE</span>
         <button className="tbtn" style={{fontSize:10,padding:'2px 5px'}}
           onClick={()=>{onRewrite(entry.id);setRwOpen(false);}}>
-          {kind==='dna'?'WITH EDITOR DNA':kind==='car'?'WITH LIVE CHASSIS':'WITH LIVE TUNE'}</button>
+          {kind==='car'?'WITH LIVE CHASSIS':'WITH LIVE TUNE'}</button>
       </div>}
       {edited&&<div data-car-edited style={{display:'flex',gap:6,alignItems:'center',fontSize:10,color:C_WARN}}>
         <span style={{flex:1,minWidth:0}}>EDITED — the live chassis differs from this car's.</span>
@@ -13323,10 +13283,7 @@ const EntryCard=({entry,liveCh,liveDr,metricUnits,current,edited,folder,cars,cod
            {entry.notes?entry.notes.split('\n')[0]:'+ notes'}
          </span>}
       {/* load buttons — only for payloads this entry actually carries */}
-      {kind==='dna'&&<div style={{display:'flex',gap:4}}>
-        <button className="tbtn" style={{flex:1,fontSize:10}} onClick={()=>onLoadDna(entry)}>LOAD DNA</button>
-      </div>}
-      {kind!=='empty'&&kind!=='dna'&&<div style={{display:'flex',gap:4}}>
+      {kind!=='empty'&&<div style={{display:'flex',gap:4}}>
         {kind==='car'&&<button className="tbtn" style={{flex:1,fontSize:10}}
           onClick={()=>onLoadCar(entry)}>LOAD CAR</button>}
         {kind==='build'&&<button className="tbtn" style={{flex:1,fontSize:10}}
@@ -13522,7 +13479,7 @@ const TUTORIALS={
   pro:[
     {title:'Welcome — Pro Mode',
      focus:null,
-     body:'PRO adds chassis geometry, a Mech Balance Target and the modes that solve toward it, a brake bias Centre, a manual differential, a phase-by-phase balance readout and Vehicle DNA. This guide covers only what\'s new.',
+     body:'PRO adds chassis geometry, a Mech Balance Target and the modes that solve toward it, a brake bias Centre, a manual differential and a phase-by-phase balance readout. This guide covers only what\'s new.',
      glossary:['mech-balance-target','phase-verdict']},
     {title:'Chassis Geometry',
      focus:['chassis'],spot:['chassis.wheelbase','chassis.trackF','chassis.trackR','chassis.tyres'],
@@ -13580,10 +13537,6 @@ const TUTORIALS={
      focus:['toolbar'],spot:['tbCheck'],
      body:'CHECK, under ⋯, opens Tune Check: DECODE reads back the frequencies and damping behind a tune you already have, and MEASURE holds the NAT BAL and ARB SCALE steps.',
      glossary:['tune-check']},
-    {title:'Vehicle DNA',
-     focus:['toolbar'],spot:['tbDna'],
-     body:'DNA describes how a car should drive as handling targets: platform, pitch, bar share, balance, damping and diff. APPLY solves the tune that hits them on the loaded chassis, once, and ↩ undoes it. MY DNA saves one to reuse on any car.',
-     glossary:['dna','dna-priority','dna-match']},
   ],
   balance:[
     {title:'Handling Balance',
@@ -13623,7 +13576,7 @@ const TUTORIALS={
      body:'☆ beside a control pins it to MY CONTROLS, a section of its own, so the few controls you reach for sit together wherever their own sections are. ★ PINNED lists them, with ↑ ↓ to reorder.'},
     {title:'HOLD',
      focus:['layout'],spot:['lp.hold'],lpTab:'sidebar',
-     body:'HOLD beside a section or control keeps its value through presets, garage loads, LOAD CODE, DNA and RESET, shown or hidden; HOLD ALL HIDDEN holds everything you\'ve hidden. Held sections read HELD, held controls get a bar. After a load a line says what was kept: LOAD ALL takes the load\'s values this once (↩ undoes it), and ⚠ flags a held value whose mode changed.'},
+     body:'HOLD beside a section or control keeps its value through presets, garage loads, LOAD CODE and RESET, shown or hidden; HOLD ALL HIDDEN holds everything you\'ve hidden. Held sections read HELD, held controls get a bar. After a load a line says what was kept: LOAD ALL takes the load\'s values this once (↩ undoes it), and ⚠ flags a held value whose mode changed.'},
     {title:'Results & Figures',
      focus:['layout'],spot:['lp.figs'],lpTab:'tune',
      body:'TUNE orders the result cards (BeamNG\'s rows move whole) and hides cards, rows and parts of the balance bar. FIGURES sets the smaller numbers beside each value: AUTO shows what the solver worked out and leaves out what only repeats a setting; ON and OFF fix one either way. The VISUALS tab hides VISUALS groups and their parts.',
@@ -13634,16 +13587,12 @@ const TUTORIALS={
   ],
   // The VISUALS guide: opened only by VISUALS' ? GUIDE (openVisGuide). visQ is the group a card
   // opens; need lists what must be on screen for the card to show (visGuideShown): 'pro', 'forza'
-  // (a Forza game mode), 'dna' (a DNA link) or 'rh' (both ride heights entered).
+  // (a Forza game mode) or 'rh' (both ride heights entered).
   visuals:[
     {title:'VISUALS',
      focus:['visuals'],
      body:'Each header in VISUALS is a tuning question with its answer on the right, so a folded column still reads as a list of answers. Outside this guide, opening a sidebar section opens the questions it changes; tap a header to fold it, or PIN it to keep it as you set it. Each ⓘ says how its answer is read. These cards go through every question and chart.',
      glossary:['vis-lean']},
-    {title:'DNA MATCH',
-     focus:['visuals'],visQ:'visDna',spot:['visuals.dna'],need:['pro','dna'],
-     body:'While a Vehicle DNA is linked, this table lists each axis: TARGET is what the DNA set at APPLY, NOW is the tune today. A green ✓ is unchanged and an amber ≠ has drifted; NOW reads MODE when that control left the mode the DNA set. The answer reads ALL MATCH or how many changed. APPLY the DNA again to bring them back, or keep the changes on purpose.',
-     glossary:['dna-match']},
     {title:'Which Way Will It Lean?',
      focus:['visuals'],visQ:'visLean',spot:['visuals.q.lean'],
      body:'The answer is the balance bar\'s MID figure: NEUTRAL, or PUSH (understeer) or LOOSE (oversteer) and how far. Springs and bars move it from the car\'s own balance by how they split roll stiffness front to rear, which the two charts here draw. A stiffer front end pushes more; a stiffer rear loosens it.',
@@ -13716,8 +13665,8 @@ const TUT_END_NOTE={
 const tutSteps=(mode,quick)=>{const all=TUTORIALS[mode]??[];return quick?all.filter(x=>x.quick):all;};
 // Which VISUALS guide cards show: each one whose need list holds now. Worked out when the guide
 // opens, so the card count doesn't change under it.
-const visGuideShown=(steps,{uiMode,physMode,dnaLink,rh})=>{
-  const has={pro:uiMode==='pro',forza:!physMode,dna:!!dnaLink,rh:!!rh};
+const visGuideShown=(steps,{uiMode,physMode,rh})=>{
+  const has={pro:uiMode==='pro',forza:!physMode,rh:!!rh};
   return steps.map(s=>(s.need??[]).every(n=>has[n]));
 };
 // The next shown step from i in direction dir (1 or -1), or i when there is none: NEXT and PREV
@@ -13900,7 +13849,7 @@ const GLOSSARY=[
     {id:'grip-bias',term:'Grip Bias',tier:'pro',def:"Grip Bias is the car's at-the-limit lateral grip balance at its natural point, from the load-transfer grip model: tyre widths, track widths, CG height and weight split at the chassis's natural roll-stiffness split, before any tuning. Below 0.5 the front grips out first (understeer-prone); above 0.5 the rear does (oversteer-prone). A MEASURE NAT BAL reading shifts it along with natural balance.\n\nIt is not Mech Balance: two cars with identical mech balance can have different grip bias if their tyre widths or load transfer differ. The Balance Guide shows it as the GRIP BIAS row, against 0.50 rather than on the mech-balance strip, since it is not a mech balance. PRO's Handling Balance figure, grip margin, is the same model's front-minus-rear difference, quoted in percent rather than on the 0–1 scale.",see:['grip-neutral','mech-balance','natural-balance','phase-verdict']},
     {id:'load-transfer',term:'Load Transfer',tier:'beginner',def:"Load transfer is weight shifting between tyres as the car corners, brakes or accelerates: onto the outside tyres in a corner, onto the fronts under braking, onto the rears under power. Tyres gain grip more slowly than they gain load, so an axle carrying more transfer has less total grip left. A lower CG and wider track reduce cornering transfer; a lower CG and longer wheelbase reduce fore-aft transfer.\n\nHow roll stiffness is split front to rear decides which axle takes more of the cornering transfer, which is why that split sets handling balance. Forward transfer under braking is also why the recommended brake balance sits in front of the weight split.\n\n[PRO] LOAD TRANSFER, in VISUALS' WHERE IS THE GRIP GOING?, reads the balance model's own transfer at 1 g cornering, so springs and bars move it. FRONT TAKES is the front axle's share of the total transfer beside the weight split: more on the front than its weight share leans understeer. A top-down sketch draws each wheel's load in a left turn as a bar whose length is that load. CORNER is static corner mass; XFER is each axle's transfer per g, split into SPR+ARB (through the springs and bars, the part the tune moves) and GEOMETRY (through the roll centre, fixed); OUT / IN are the outer and inner wheel loads. LIFTS (amber) marks an inner wheel unloaded before 1 g: past that, more roll stiffness on that end stops shifting balance. FORE-AFT gives the axle loads under the ENTRY and EXIT phase loads (0.3 g braking, 0.2 g drive). Use it to see which end the bars load and how much camber the loaded outer tyre needs.",see:['roll-stiffness','brake-balance','sag-vs-load','grip-bias']},
     {id:'grip-use',term:'Grip Use',tier:'pro',def:"GRIP USE, a PRO chart in VISUALS' WHERE IS THE GRIP GOING?, predicts how much of each axle's grip is in use when the car reaches its limit, from the same grip model as the Handling Balance bar, so it needs no laps. The axle that runs out first reads 100% and LIMIT, its meter outlined; the other shows what it has to spare. A front limit means understeer at the limit, a rear limit oversteer, and within 2% the axles run out together.\n\nMID is steady cornering. ENTRY adds 0.3 g of braking at the computed brake bias, EXIT 0.2 g of drive at the drive split; each axle's meter then shows, hatched, how much of its grip the braking or drive takes, through the friction circle. Unlike the bar's ENTRY and EXIT figures, these include the car's own weight transfer, so the two can differ: the bar isolates what the tune adds, this predicts what the tyres see.\n\nThe model has no tyre friction coefficient, so it cannot give the limit in g, only the shares. Both tyres on an axle run the same slip angle, so in the model they use the same share of their grip, and GRIP USE draws one meter per axle; an unloaded inner wheel reads INNER LIFTS.",see:['load-transfer','phase-verdict','brake-balance','grip-bias']},
-    {id:'grip-neutral',term:'Grip-Neutral',tier:'pro',def:"Grip-Neutral is the mech balance at which the grip model reads exactly neutral (0.50) for this chassis at the current springs and bars, shown as GRIP TARGET in the Balance Guide. Targeting it cancels the chassis's built-in push or looseness instead of reinforcing it.\n\nGRIP target mode aims here plus Balance Offset, so it lands exactly on grip-neutral only at a 0 offset. It is not the mirror of GRIP BIAS: the two are in different units, and the model is not symmetric enough for a mirror to land on neutral. The Balance Guide's RANGE is measured in grip margin from this point, and a Vehicle DNA's BALANCE axis is measured from it.",see:['grip-bias','target-grip','target-range','mech-balance-target']},
+    {id:'grip-neutral',term:'Grip-Neutral',tier:'pro',def:"Grip-Neutral is the mech balance at which the grip model reads exactly neutral (0.50) for this chassis at the current springs and bars, shown as GRIP TARGET in the Balance Guide. Targeting it cancels the chassis's built-in push or looseness instead of reinforcing it.\n\nGRIP target mode aims here plus Balance Offset, so it lands exactly on grip-neutral only at a 0 offset. It is not the mirror of GRIP BIAS: the two are in different units, and the model is not symmetric enough for a mirror to land on neutral. The Balance Guide's RANGE is measured in grip margin from this point.",see:['grip-bias','target-grip','target-range','mech-balance-target']},
     {id:'response',term:'Response (Planted / Reactive)',tier:'beginner',def:"Response is a separate bar from understeer/oversteer that rates transient character: how quickly the car reacts to steering, not which end lets go. PLANTED (left) is settled and damped, predictable but slower to change direction; REACTIVE (right) turns in immediately but can feel nervous. Within ±15 it reads BALANCED. A car can be perfectly neutral and still sit at either extreme.\n\nThe score weights front Hz 35%, rear Hz 20%, front toe 15%, caster 10%, front rebound damping 12% and rear rebound damping 8%. Higher Hz, lower rebound damping, more front toe-out and lower caster all read reactive. Anti-roll bars and weight bias are left out: they set balance, not response speed.\n\nBump damping is deliberately absent. At low shaft speed it resists roll initiation (planted); over bumps it deflects the car instead of absorbing them (skittish). One damping ratio cannot separate the two, so any sign here would be wrong on some surface.",see:['response-factors','hz','rebound','toe']},
   ]},
   {group:'Readouts & Visuals',terms:[
@@ -13924,19 +13873,16 @@ const GLOSSARY=[
     {id:'dynamics-chart',term:'DYNAMICS Chart',tier:'intermediate',def:"A chart in VISUALS' HOW DOES IT RIDE AND SETTLE? of each axle's damped step response: the trace starts displaced, as after one bump or corner, and settles to ride height (front blue, rear orange). The shaded strip is ±10% of that initial displacement. The dashed line is settle time, the last moment the trace leaves the strip, measured off the drawn curve, so it reflects the bump/rebound split, not just rebound ζ. The ring is the first ride-height crossing, a rise-speed marker. Both read out below, with CYCLE 2 under them in RIDE: how much of the bump each axle has left after one full cycle (see Cycle Residual).\n\nTwo correct results look wrong: past roughly 60% ζ the dashed line can land before the ring, because the trace enters the strip on the way down and stays; and it falls in steps as rebound ζ rises, each step one overshoot peak dropping inside the strip. The quickest settle is not at critical damping.\n\nThe DAMPERS rows quote a quick estimate from rebound ζ and Hz alone, blind to bump damping: long below about 79% ζ, short above (about 40% at 100%). SETTLE TIME mode back-solves against it, so the two differ on purpose. RIDE / ROLL switches to roll response: the ARB adds stiffness without damping, so roll ζ = ζ × √(spring share) and roll Hz = Hz ÷ √(spring share); a comparison that ignores roll centres and chassis coupling.\n\nLANDING, its own chart under WILL IT BOTTOM OUT?, drops the car a set height, so each axle's first stroke is bump: inside BUMP MODE → LANDING, its Drop; outside it, the drop your bump already catches on the RIDE REF. axle, which is what LANDING would open on, so the chart reads the same in every BUMP MODE. Height is compression from rest in your length unit, one scale for both axles, and each axle has its own dashed bump-stop line at its travel (ride height less the top 12%): a ring past its line means that axle's bump lets the drop into the stops at this Hz and ride height. The peak is the LANDING solve's own figure, not an estimate. Inside BUMP MODE → LANDING the ride-reference axle peaks on the line by design. It needs both ride heights entered in CHASSIS.",see:['settle-time','zeta','rebound-mode','bump','landing','cycle-residual']},
     {id:'cycle-residual',term:'Cycle Residual',tier:'intermediate',def:"Cycle residual is how much of a bump is still there after one full cycle, as a % of where it started. The DYNAMICS chart prints it per axle under its RIDE trace as CYCLE 2, the height the trace starts its second cycle at.\n\nEach half-cycle runs from one peak to the next on a single stroke and keeps a fixed share of its height: e^(−πζ/√(1−ζ²)), with ζ as a fraction. The trace starts displaced, so the first half is rebound and the second bump, and the residual is the two shares multiplied. 70% rebound keeps 4.6% and 39% bump keeps 26%, so the default leaves 1.2%. Hz sets how long a cycle takes, not how much it keeps.\n\nBecause the shares multiply, rebound plus bump does not set the decay. At the same total of 100, a 50/50 split leaves 2.7% after one cycle, 70/30 leaves 1.7% and 80/20 0.8%: moving damping to the firmer stroke cuts its share by more than the softer stroke's grows, so an uneven split settles faster than an even one with the same sum. That is also why the damper table's bump/rebound mean is only a rough overall figure.\n\nNO RETURN means a stroke is at or past critical damping (100%): it creeps back without turning round, so there is no second cycle to measure. The figure is exact for the model; the drawn trace's coarse time steps read that peak low, by more at higher Hz and ζ. The model is linear and leaves out the tyre, the bump stops and the other axle.",see:['dynamics-chart','bump-zeta','rebound','damper-table']},
     {id:'sag-vs-load',term:'SAG vs LOAD',tier:'intermediate',def:"A chart in VISUALS' WILL IT BOTTOM OUT? of suspension compression from rest against load, per axle, shown once both ride heights are entered. Ride height is the car at rest, so the solid line starts at 0 at 1 g (the ring) and climbs one static sag per extra g (compression scales linearly with vertical wheel load; mass cancels out of the spring/frequency relation). The dashed line is your ride height: where the solid line reaches it (filled dot, bottoms ≈ g) is the vertical load that bottoms that axle, 1 + ride height ÷ static sag.\n\nThe faint short-dashed line is the outside wheel's compression as the body rolls in a corner, from 0 at 0 g lateral (the tune's roll per g, times half the track); its hollow ring gives the lateral g that bottoms that wheel from roll alone. The F and R tags in the header rate the bottom-out g: HIGH below 1.5 g, MED below 2.0 g, LOW from 2.0 g, BOTTOMED at 1 g or less (already on the stops at rest).\n\nThe shaded top 12% of travel is a reminder that real springs stiffen near the bump stop, so near the top this linear line reads softer than the real spring. It does not combine cornering with braking or bump load, and treats the axles independently.",see:['sag','bottoming','load-transfer','ride-ref']},
-    {id:'dna-match',term:'DNA Match',tier:'pro',def:"After a Vehicle DNA is applied the tune stays linked to it: a chip in the sidebar names it, the sliders it set carry a mark, and VISUALS shows DNA MATCH with each axis's TARGET and NOW. ✓ means the axis still sits where APPLY left it; amber ≠ means it has moved beyond rounding since APPLY; MODE means that control is no longer in the mode the DNA set, so the value is not comparable.\n\nTARGET is the DNA's own target, which can differ from what APPLY achieved when an axis gave way or used its slack; drift is judged against the achieved value. Loading a garage build replaces the link with the DNA saved in that entry, if any. A FACTORY preset, a share code's feel or drivetrain parts, RESET, or leaving PRO removes it.",see:['dna','dna-priority','garage','share-code']},
   ]},
   {group:'Tools',terms:[
-    {id:'tune-check',term:'Tune Check (DECODE)',tier:'beginner',short:'Tune Check',def:"Tune Check (the CHECK button) reads an existing tune back into the app's model. DECODE is for a tune with no share code: step 1 takes its bars, springs and dampers exactly as the game prints them, plus weight and front bias, shared with the sidebar because a spring rate only means a frequency against the right mass. Fields open on stock seeds, and nothing decodes until you type. Step 2 shows front and rear Hz and rebound and bump damping ratios.\n\nIMPORT TUNE writes it onto this car's ride, dampers and bars: a front Hz with a rear multiplier, a front rebound ζ with a Damping Bias for the rebound split and, when the bump split differs, a Bump Bias of its own (each clamped to ±50, so some splits land close, with a warning), and the bars entered directly. Review afterward. The window closes only with ✕, and what you have typed in either tab is kept until the browser tab closes.\n\n[INT] The import sets RIDE REF FRONT, RIDE BALANCE MULTIPLIER, REBOUND MODE CHARACTER, BUMP MODE BUMP RATIO, Damping Balance STANDARD, BUMP BALANCE SAME (STANDARD when the bump split differs) and ARB Stiffness Mode MAN. In the Forza modes step 1 also opens with an optional ALIGNMENT: camber, toe and caster as the game shows them. IMPORT TUNE writes it into ALIGNMENT's MANUAL exactly as typed, and only what you typed is imported: an alignment alone leaves the springs, dampers and bars alone, and the other way round. One undo takes back the whole import.\n\nSAVE TO GARAGE keeps the same tune as a build instead, leaving this car's tune alone: name it, then file it in THIS CAR (the car you're on, or BUILDS when none is loaded), a NEW CAR from this chassis, or BUILDS. The build is made on this chassis, so on another car it loads through LOAD CODE's matching.\n\n[PRO] IMPORT AS DNA loads the tune as targets into the DNA editor instead (the bars become ARB SHARE and BALANCE targets), leaving this car alone, to apply here or on another car. In BeamNG both imports read what you type as menu values: springs and dampers go back to the wheel through Motion Ratio, Damper MR and JBEAM ADJUST, and the Anti-Roll Spring Rate to roll stiffness through JBEAM ADJUST, the track widths and ARB Motion Ratio, so set those in CHASSIS before importing.",see:['measure-nat-bal','measure-arb-scale','dna','hz']},
+    {id:'tune-check',term:'Tune Check (DECODE)',tier:'beginner',short:'Tune Check',def:"Tune Check (the CHECK button) reads an existing tune back into the app's model. DECODE is for a tune with no share code: step 1 takes its bars, springs and dampers exactly as the game prints them, plus weight and front bias, shared with the sidebar because a spring rate only means a frequency against the right mass. Fields open on stock seeds, and nothing decodes until you type. Step 2 shows front and rear Hz and rebound and bump damping ratios.\n\nIMPORT TUNE writes it onto this car's ride, dampers and bars: a front Hz with a rear multiplier, a front rebound ζ with a Damping Bias for the rebound split and, when the bump split differs, a Bump Bias of its own (each clamped to ±50, so some splits land close, with a warning), and the bars entered directly. Review afterward. The window closes only with ✕, and what you have typed in either tab is kept until the browser tab closes.\n\n[INT] The import sets RIDE REF FRONT, RIDE BALANCE MULTIPLIER, REBOUND MODE CHARACTER, BUMP MODE BUMP RATIO, Damping Balance STANDARD, BUMP BALANCE SAME (STANDARD when the bump split differs) and ARB Stiffness Mode MAN. In the Forza modes step 1 also opens with an optional ALIGNMENT: camber, toe and caster as the game shows them. IMPORT TUNE writes it into ALIGNMENT's MANUAL exactly as typed, and only what you typed is imported: an alignment alone leaves the springs, dampers and bars alone, and the other way round. One undo takes back the whole import.\n\nSAVE TO GARAGE keeps the same tune as a build instead, leaving this car's tune alone: name it, then file it in THIS CAR (the car you're on, or BUILDS when none is loaded), a NEW CAR from this chassis, or BUILDS. The build is made on this chassis, so on another car it loads through LOAD CODE's matching.\n\nIn BeamNG both IMPORT TUNE and SAVE TO GARAGE read what you type as menu values: springs and dampers go back to the wheel through Motion Ratio, Damper MR and JBEAM ADJUST, and the Anti-Roll Spring Rate to roll stiffness through JBEAM ADJUST, the track widths and ARB Motion Ratio, so set those in CHASSIS before importing.",see:['measure-nat-bal','measure-arb-scale','hz']},
     {id:'measure-nat-bal',term:'MEASURE NAT BAL',tier:'beginner',def:"Step 1 of Tune Check's MEASURE tab: an in-game reading of this car's natural mech balance that replaces the app's prediction. Set the spring rates it lists (solved for the Measure Hz from each corner's mass) and both bars to 1 in Forza, then type the Mech Balance the game shows (0.30–0.90). The box starts on the app's own estimate, greyed, so the reading is usually a small nudge; it only counts once you edit it. Those springs are only for the reading: your tune can use any Hz. The reading and its Hz save with the chassis and travel in its share code; CLEAR returns to the prediction.\n\nMeasure Hz runs 1.0–3.5, default 2.20. Softer is more accurate: at a lower Hz the bars account for more of the balance Forza displays, so the same two-decimal reading pins this result, and step 2's ARB scale, more tightly. Use the lowest Hz whose rates the game accepts. If the chassis later changes enough to move the prediction by 0.01 or more, the step reads RE-MEASURE: a reading describes one car in one state and is used as-is until you retake or clear it.\n\nSPRING SPLITS, the two rows under NAT BAL in the same table, are optional: two more readings with the bars still at 1 and the springs split front/rear, at front and rear spring rates you set per car, in your UNITS spring unit, with each rate's Hz under it (they start at 2.5/4.5 Hz and the reverse). They fit this car's own tyre stiffness in Forza's balance readout, which the app otherwise takes as 3.94 Hz for every car, and they read the natural balance finer than its two decimals. They matter most on stiff springs: on a car whose tyre is stiffer than the default, the app otherwise asks for too little front bar. Make the stiff side as stiff as the car's springs go: the line under the rows says how tightly the springs you have set pin the tyre. An untaken row shows the range its reading should fall in, and a reading outside it reads CHECK. Changing a row's springs marks it RETAKE, and its reading stays in use until you type a new one; CLEAR SPLITS under IN USE drops both. A measured ARB scale is fitted through the tyre: with step 2's four readings still on screen it refits itself, and otherwise it reads RE-MEASURE.\n\n[PRO] MEASURE NAT BAL in CHASSIS, under FROM THE GAME, opens this step. Once set, the reading drives NATURAL, GRIP BIAS and every target measured from natural, and the track-width fields hide, since it already reflects the car's real geometry, track width upgrades included; wheelbase stays for flat ride and brake balance.",see:['natural-balance','measure-arb-scale','tune-check','mech-balance']},
     {id:'measure-arb-scale',term:'ARB SCALE SETUP',tier:'beginner',def:"Step 2 of Tune Check's MEASURE tab, Forza only. Forza scales its ARB slider differently per car; this finds what one click is worth on this one, so bar-driven balance lands where the game shows it. It unlocks once step 1 is set and is solved against it: keep step 1's springs, ride height and tyres, set the bars each of the four readings lists (front 1 with rear at the ceiling, both at the ceiling, rear 1 with front at the ceiling, both at half — one bar changes per step until the last) and type the Mech Balance Forza shows. Each box starts, greyed, on what the scale in use predicts for its row, refitted from your own readings once you have typed one, and counts only once you edit it. Enter moves to the next box, and the readings are kept until the browser tab closes, so closing the window between trips into the game loses nothing.\n\nThe four are fitted together. If one scale puts every reading within Forza's two-decimal rounding, both axles share it, because the readings cannot tell them apart. If not, the front and rear each get their own scale. Each reading shows FITS, or how far it sits OFF the fit, so you can see whether they agree. When no front/rear pair explains them, a warning names the reading that fits worst; if all four are typed as Forza showed them, the fit is still the best estimate. SCALE IN USE: MEASURED applies the result, DEFAULT returns to the shared 540. A reading no plausible bar fits shows CHECK.\n\nThe scale saves with the chassis and travels in its share code. If step 1 is re-taken or cleared, it reads RE-MEASURE and stays in use until you re-measure or pick DEFAULT. Changing Measure Hz after step 1 does not move the solve, which stays at step 1's Hz.",see:['arb-scale','measure-nat-bal','tune-check','arb']},
-    {id:'dna',term:'Vehicle DNA',tier:'beginner',def:"A Vehicle DNA is a set of handling targets the app turns into a complete tune for the current car, so one character can move from car to car. Building and applying one is PRO; below PRO the DNA window only says so.\n\n[PRO] Nine axes: PLATFORM (front Hz), PITCH (rear ÷ front Hz), ARB SHARE (% of roll stiffness from bars), BALANCE (mech balance past grip-neutral, + toward oversteer), REBOUND ζ, BUMP RATIO, DAMP BIAS, DIFF EXIT, DIFF ENTRY. APPLY writes them through fixed modes (FRONT ride reference, Hz stiffness, MULTIPLIER, SHARE %, MECH balance on a GRIP target, CHARACTER, BUMP RATIO, TIME SYNC, AUTO diff), listed under SWITCHES when they change; it overwrites the tune once and ↩ undoes it.\n\n[PRO] The four archetypes (MOMENTUM, RALLY / B-ROAD, GT3, TAIL-HAPPY RWD) are hypotheses to tune in game, not calibration. MY DNA saves DNAs as garage entries (LOAD DNA fills the editor, it does not apply); CODE copies or pastes one DNA on its own code, separate from tune codes. Leaving PRO with a DNA applied changes the tune (BEG and INT cannot use MECH balance; BEG also loses TIME SYNC and damping bias) and removes the link, which returning to PRO does not restore.",see:['dna-priority','dna-match','grip-neutral','tune-check']},
-    {id:'dna-priority',term:'DNA Priority & Slack',tier:'pro',short:'DNA priority',def:"How a Vehicle DNA resolves targets that the game's limits will not let it hit together. PRIORITY ranks the five axes that can give way (PLATFORM, BALANCE, ARB SHARE, PITCH, REBOUND ζ; BUMP RATIO rides with REBOUND ζ), most protected first. When an axis misses, APPLY tries moving less-protected axes, nearest clearing value first, and never breaks an axis ranked above the one it moves; if nothing clears the miss, the miss is accepted and reported. The setting axes (DAMP BIAS, DIFF EXIT, DIFF ENTRY) are written verbatim and always land.\n\nACCEPT ± is per-axis slack: how far an outcome axis may land from its target and still count as met, on top of the allowance for game rounding. 0 is a point target.\n\nON THIS CHASSIS previews every axis: ✓ on target (or within ± slack), moved to keep a higher-ranked axis, missed with the cause (such as the rear axle leaving the Hz band or bars at their limit), or not expressible with this diff (a SPORT diff has no ENTRY).",see:['dna','dna-match']},
-    {id:'share-code',term:'Share Code',tier:'beginner',def:"SHARE → COPY CODE turns the tune into a compact text code; COPY LINK wraps it in a URL that opens SUSP.OS with it staged. Every code carries the CHASSIS (weight, bias, tyres, geometry, layout, MEASURE readings); FEEL (ride, damping, ARB, balance) and DRIVETRAIN (build type, diff, brakes) are ticks under INCLUDE. Codes never carry the garage itself, and always record the author's tier.\n\nLOAD CODE: paste a code or link, READ CODE to stage it; nothing moves until APPLY SELECTED. Parts are CHASSIS, SPRINGS, DAMPERS, ARB and DRIVETRAIN, each marked same as yours or from the code; only ticked parts are taken, and the ticks persist. TO GARAGE saves the merged result into the garage and leaves the tune alone: with CHASSIS ticked as a new car holding the build, without it as a build under BUILDS. A shared link stages the same way.\n\nUnder SPRINGS, ARB and DAMPERS each mode is a row: AS SENT first, then every option you can run, each set to do on your car what the tune did on the sender's, marked ✓ (hits it), ~ (near) or ✗ (with what it reached and why). You keep your own game unless CHASSIS and SPRINGS are both ticked, and hand-set bars arrive in your units. A code with no chassis is an old code: no matching.\n\nThe sender's tier is shown, never applied. Applying feel or drivetrain parts removes a DNA link; APPLY is one undo step.",see:['backup','garage','game-mode','undo-reset']},
-    {id:'backup',term:'Backup & Restore',tier:'beginner',def:"SHARE → BACKUP downloads your garage as suspos-data.json, in three groups: CARS (each car with the builds in it), BUILDS (builds in no car) and DNA. It never includes the current unsaved tune. The garage lives only in this browser, so a backup is how you move it to another device or browser, or keep a copy.\n\nRESTORE reads a backup, including files from before cars held builds and before the garage was unified, and lists for each group how many entries the file holds and how many of yours ticking it would replace; a summary gives the net result. Ticked groups are replaced wholesale by the file's, unticked ones are kept. CARS means each car together with the builds filed in it, so restoring CARS replaces those builds too, newer ones included. A replaced entry cannot be recovered because the garage is outside undo, so RESTORE takes two taps; BACKUP first if you want to keep them. The current tune is not touched.",see:['garage','share-code','undo-reset']},
-    {id:'garage',term:'Garage',tier:'beginner',def:"GARAGE (a drawer on desktop, a tab on a phone) holds everything you save, as cars and builds. A car is a folder: a name and a chassis (weight, bias, geometry, layout). A build is a tune (feel settings, diff and any applied DNA) that remembers the chassis it was made on, the way a share code carries its car. Name the setup, then SAVE CAR (a new car from this chassis, with the tune as its first build; it becomes the car you're on) or SAVE BUILD (the tune, filed in the car you're on, or under BUILDS when there is none). The line under the buttons says which.\n\nLOAD CAR loads a car's chassis and makes it the car you're on, marked CURRENT. Change that chassis and the card reads EDITED, with UPDATE CAR to save the change into it. LOAD BUILD loads a build straight on when it was made on this chassis. One made on another opens SHARE → LOAD CODE instead, with CHASSIS unticked so you keep your car and each mode matched to it, as for a pasted code. Each load is one undo step. A build's MOVE list files it in another car or under BUILDS; deleting a car keeps its builds, under BUILDS. An entry's COPY CODE copies it as a share code; a car's carries its chassis with its newest build made on that chassis.\n\nEntries carry notes (up to 2000 characters), your own tags, and automatic tags worked out when shown: layout, BALANCED, NOSE HEAVY or TAIL HEAVY (BALANCED within 2 points of 50% front), stiffness band, build type, diff type (RACE DIFF and so on) and MANUAL DIFF, the brakes (BRAKES LOOSE or BRAKES STABLE for a Brake Bias shift, GRIP BRAKES or ENTRY BRAKES for a PRO Centre, each shown only if the tier it was saved in applies it), DNA if a Vehicle DNA was applied, and that tier. All are searchable, and a car is found by its builds' too. Filter by ALL, CARS or BUILDS and sort by RECENT, OLDEST or NAME A–Z. ↺ rewrites an entry from the current setup: a car with the live chassis, a build with the live tune (keeping its folder). Deleting takes two taps and cannot be undone, since the garage is outside undo.",see:['factory-presets','backup','share-code','undo-reset']},
-    {id:'factory-presets',term:'Factory Presets',tier:'beginner',def:"Seven read-only starting tunes under FACTORY in the garage, one per Build Type and named after it: STREET, TRACK, RALLY, DRIFT, RACE, OFFROAD and DRAG. Each one's settings sit inside its build's TYPICAL brackets. ★ FOR YOUR BUILD marks the one matching your Build Type. LOAD replaces the feel settings and drivetrain but never the chassis, so the preset fits your car's weight; the diff's EXIT is set for your layout, so a GRIP-leaning preset stays GRIP-leaning on a FWD car. It removes any DNA link and is one undo step. Presets are not garage entries, so they never appear in counts, search or backups.\n\nEvery preset uses automatic bar stiffness, a weight-based bar split, a rear-Hz multiplier and standard damping, so it loads the same tune at every tier, except that BEG sets Damping Bias to 0 because Beginner has no control for it. So in INT and PRO a selector's ◆ (Build-Mode Mark) can name a mode the preset doesn't load; COMPARE says which.",see:['garage','build-type','balance-slider','undo-reset']},
-    {id:'undo-reset',term:'Undo, Redo & Reset',tier:'beginner',def:"↩ and ↪ in the toolbar undo and redo tune changes; Ctrl+Z and Ctrl+Shift+Z (⌘ on Mac) do the same, while text fields keep their own undo. Each load, whether a preset, garage entry, share code, DNA APPLY or RESET, is one step, and the button's tooltip names what it will undo. Undo covers the chassis, feel, drivetrain, alignment and DNA link, but not the garage: deleting or restoring garage entries cannot be undone. Undoing LOAD CAR also puts back the car you were on.\n\n⟲ RESET returns the tune (chassis, feel, drivetrain, alignment; brakes follow) to defaults and removes a DNA link, one ↩ away from being undone. It can also mark every tutorial unseen: each guide then opens again when you enter its tier, and INT and PRO lock until the guide before them is opened. Garage saves are never touched.",see:['garage','backup','factory-presets']},
+    {id:'share-code',term:'Share Code',tier:'beginner',def:"SHARE → COPY CODE turns the tune into a compact text code; COPY LINK wraps it in a URL that opens SUSP.OS with it staged. Every code carries the CHASSIS (weight, bias, tyres, geometry, layout, MEASURE readings); FEEL (ride, damping, ARB, balance) and DRIVETRAIN (build type, diff, brakes) are ticks under INCLUDE. Codes never carry the garage itself, and always record the author's tier.\n\nLOAD CODE: paste a code or link, READ CODE to stage it; nothing moves until APPLY SELECTED. Parts are CHASSIS, SPRINGS, DAMPERS, ARB and DRIVETRAIN, each marked same as yours or from the code; only ticked parts are taken, and the ticks persist. TO GARAGE saves the merged result into the garage and leaves the tune alone: with CHASSIS ticked as a new car holding the build, without it as a build under BUILDS. A shared link stages the same way.\n\nUnder SPRINGS, ARB and DAMPERS each mode is a row: AS SENT first, then every option you can run, each set to do on your car what the tune did on the sender's, marked ✓ (hits it), ~ (near) or ✗ (with what it reached and why). You keep your own game unless CHASSIS and SPRINGS are both ticked, and hand-set bars arrive in your units. A code with no chassis is an old code: no matching.\n\nThe sender's tier is shown, never applied. APPLY is one undo step.",see:['backup','garage','game-mode','undo-reset']},
+    {id:'backup',term:'Backup & Restore',tier:'beginner',def:"SHARE → BACKUP downloads your garage as suspos-data.json, in two groups: CARS (each car with the builds in it) and BUILDS (builds in no car). It never includes the current unsaved tune. The garage lives only in this browser, so a backup is how you move it to another device or browser, or keep a copy.\n\nRESTORE reads a backup, including files from before cars held builds and before the garage was unified, and lists for each group how many entries the file holds and how many of yours ticking it would replace; a summary gives the net result. Ticked groups are replaced wholesale by the file's, unticked ones are kept. CARS means each car together with the builds filed in it, so restoring CARS replaces those builds too, newer ones included. A replaced entry cannot be recovered because the garage is outside undo, so RESTORE takes two taps; BACKUP first if you want to keep them. The current tune is not touched.",see:['garage','share-code','undo-reset']},
+    {id:'garage',term:'Garage',tier:'beginner',def:"GARAGE (a drawer on desktop, a tab on a phone) holds everything you save, as cars and builds. A car is a folder: a name and a chassis (weight, bias, geometry, layout). A build is a tune (feel settings and diff) that remembers the chassis it was made on, the way a share code carries its car. Name the setup, then SAVE CAR (a new car from this chassis, with the tune as its first build; it becomes the car you're on) or SAVE BUILD (the tune, filed in the car you're on, or under BUILDS when there is none). The line under the buttons says which.\n\nLOAD CAR loads a car's chassis and makes it the car you're on, marked CURRENT. Change that chassis and the card reads EDITED, with UPDATE CAR to save the change into it. LOAD BUILD loads a build straight on when it was made on this chassis. One made on another opens SHARE → LOAD CODE instead, with CHASSIS unticked so you keep your car and each mode matched to it, as for a pasted code. Each load is one undo step. A build's MOVE list files it in another car or under BUILDS; deleting a car keeps its builds, under BUILDS. An entry's COPY CODE copies it as a share code; a car's carries its chassis with its newest build made on that chassis.\n\nEntries carry notes (up to 2000 characters), your own tags, and automatic tags worked out when shown: layout, BALANCED, NOSE HEAVY or TAIL HEAVY (BALANCED within 2 points of 50% front), stiffness band, build type, diff type (RACE DIFF and so on) and MANUAL DIFF, the brakes (BRAKES LOOSE or BRAKES STABLE for a Brake Bias shift, GRIP BRAKES or ENTRY BRAKES for a PRO Centre, each shown only if the tier it was saved in applies it), and that tier. All are searchable, and a car is found by its builds' too. Filter by ALL, CARS or BUILDS and sort by RECENT, OLDEST or NAME A–Z. ↺ rewrites an entry from the current setup: a car with the live chassis, a build with the live tune (keeping its folder). Deleting takes two taps and cannot be undone, since the garage is outside undo.",see:['factory-presets','backup','share-code','undo-reset']},
+    {id:'factory-presets',term:'Factory Presets',tier:'beginner',def:"Seven read-only starting tunes under FACTORY in the garage, one per Build Type and named after it: STREET, TRACK, RALLY, DRIFT, RACE, OFFROAD and DRAG. Each one's settings sit inside its build's TYPICAL brackets. ★ FOR YOUR BUILD marks the one matching your Build Type. LOAD replaces the feel settings and drivetrain but never the chassis, so the preset fits your car's weight; the diff's EXIT is set for your layout, so a GRIP-leaning preset stays GRIP-leaning on a FWD car. It is one undo step. Presets are not garage entries, so they never appear in counts, search or backups.\n\nBelow them, FACTORY BUILDS holds four builds (MOMENTUM, RALLY / B-ROAD, GT3, TAIL-HAPPY RWD), made on the default car. On yours, LOAD BUILD opens LOAD CODE with CHASSIS unticked, each mode matched to your car at PRO and INT.\n\nEvery preset uses automatic bar stiffness, a weight-based bar split, a rear-Hz multiplier and standard damping, so it loads the same tune at every tier, except that BEG sets Damping Bias to 0 because Beginner has no control for it. So in INT and PRO a selector's ◆ (Build-Mode Mark) can name a mode the preset doesn't load; COMPARE says which.",see:['garage','build-type','balance-slider','undo-reset']},
+    {id:'undo-reset',term:'Undo, Redo & Reset',tier:'beginner',def:"↩ and ↪ in the toolbar undo and redo tune changes; Ctrl+Z and Ctrl+Shift+Z (⌘ on Mac) do the same, while text fields keep their own undo. Each load, whether a preset, garage entry, share code or RESET, is one step, and the button's tooltip names what it will undo. Undo covers the chassis, feel, drivetrain and alignment, but not the garage: deleting or restoring garage entries cannot be undone. Undoing LOAD CAR also puts back the car you were on.\n\n⟲ RESET returns the tune (chassis, feel, drivetrain, alignment; brakes follow) to defaults, one ↩ away from being undone. It can also mark every tutorial unseen: each guide then opens again when you enter its tier, and INT and PRO lock until the guide before them is opened. Garage saves are never touched.",see:['garage','backup','factory-presets']},
     {id:'game-mode',term:'Game Mode',tier:'beginner',def:"The header selector for the game the tune is for: HORIZON, MOTORSPORT or BEAMNG. Horizon and Motorsport output Forza click values against each game's ceilings (Horizon: ARB 65, damping 20; Motorsport: 40 and 40), with amber warnings near them. BEAMNG outputs physical units with no ceiling and regroups the results to match BeamNG's menus. The game mode travels in a share code's SPRINGS part.\n\n[INT] Switching between clicks and physical units converts MAN bar values so they keep their meaning, and BASIC stiffness mode, a % of the click ceiling, is unavailable in BeamNG. Moving from Horizon to Motorsport clamps MAN bar values to the lower ceiling.",see:['beamng-output','output-cards','units','share-code']},
     {id:'units',term:'Units',tier:'beginner',def:"UNITS sets display units per category: weight (lb or kg), spring rate (lb/in, N/mm or kgf/mm), ride height (in or cm) and speed (mph or km/h). Pick the spring unit your Forza tuning screen uses so values can be typed straight in: Forza's N/mm and kgf/mm are both 10× the true unit, as the game shows them, and ALL METRIC picks kgf/mm because that is Forza's own metric default. BeamNG output ignores the spring choice and always uses BeamNG's own units: N/m for springs and bars, N/m/s for dampers.",see:['output-cards','game-mode']},
   ]},
@@ -14066,12 +14012,9 @@ const GLOSSARY_SUM={
   'dynamics-chart':"VISUALS chart of each axle settling after a bump, with settle time marked; LANDING drops it.",
   'cycle-residual':"What one full cycle leaves of a bump, per axle: the rebound and bump strokes' shares multiplied, so the split matters.",
   'sag-vs-load':"VISUALS chart of suspension compression against load, per axle, against the travel available.",
-  'dna-match':"After APPLY, shows which Vehicle DNA targets the tune still holds.",
   'tune-check':"The CHECK button: reads an existing tune back into the app, and measures this car in-game.",
   'measure-nat-bal':"Tune Check step 1: read this car's natural balance in-game to replace the prediction.",
   'measure-arb-scale':"Tune Check step 2, Forza only: measure what one ARB click is worth on this car.",
-  'dna':"A set of handling targets turned into a full tune for the current car; building one is PRO.",
-  'dna-priority':"Which Vehicle DNA axes give way first when the game's limits block hitting them all.",
   'share-code':"A compact text code or link that carries the tune, or the parts of it you pick.",
   'backup':"Downloads or restores your garage as a file, to move it or keep a copy.",
   'garage':"Where you save and load chassis, builds and cars.",
@@ -14576,7 +14519,7 @@ function App(){
   const restoringRef=useRef(false);
   const recordChangeRef=useRef(()=>{});
   const recordChange=()=>recordChangeRef.current();
-  // HOLD: inside a commit (a load, DNA, a code, RESET), a write keeps the held keys at their
+  // HOLD: inside a commit (a load, a code, RESET), a write keeps the held keys at their
   // pre-commit values. Applied here, per write, rather than as a second update after the load:
   // the write is compared with the pre-commit snapshot, which a second update could no longer
   // tell apart from the load. heldRef and keptRef are set below; changedRef records what else
@@ -14648,9 +14591,31 @@ function App(){
   // The suspos_builds_v1 KEY itself is also a migration source for the unified garage; see
   // the note on that effect. Do not remove.
   const[myBuilds,setMyBuilds]=usePersist('suspos_builds_v1',[]);
-  // The GARAGE: cars (folders) and builds, plus saved DNAs (── GARAGE folders ──). Every change goes
+  // The GARAGE: cars (folders) and builds (── GARAGE folders ──). Every change goes
   // through garageDo → garageReduce. suspos_garage_v2 is no longer bound: the effect below reads it
   // once, as the migration source, and nothing writes it again.
+  // Vehicle DNA is retired: the garage's saved DNAs become builds (dnaRetireStep), read from the
+  // stored list as it is at load, before anything writes it back (normalizeRecord reads a saved DNA
+  // as a build, so the originals are only found here). The originals are written to
+  // suspos_dna_retired_v1 here, in the first render, so before any garage write; the effect below
+  // writes the converted list. DNAs the v2 migration effect brings over convert there, the same way
+  // (that effect writes suspos_garage_v3 after this has read it). The kept originals only ever grow. The old editor's own key,
+  // 'suspos_dna_v1' (its draft and the applied link), is no longer read or written; it is left
+  // where it is, never deleted.
+  // The list with its saved DNAs as builds (null if it held none), their originals added to the kept.
+  const retireStoredDna=list=>{
+    const keptRaw=localStorage.getItem('suspos_dna_retired_v1');
+    const kept=keptRaw===null?null:(a=>Array.isArray(a)?a:[])(JSON.parse(keptRaw));
+    const step=dnaRetireStep(list,kept);
+    if(step.kept)localStorage.setItem('suspos_dna_retired_v1',JSON.stringify(step.kept));
+    return step.records;
+  };
+  const[dnaRetired]=useState(()=>{
+    try{
+      const list=JSON.parse(localStorage.getItem(GARAGE_V3_KEY)||'[]');
+      return retireStoredDna(Array.isArray(list)?list.filter(obj):[]);
+    }catch(e){return null;/* corrupt/unavailable storage — skip, never block load */}
+  });
   const[records,setRecords]=usePersist(GARAGE_V3_KEY,[],list=>Array.isArray(list)?list.map(normalizeRecord):list);
   // The car you're on: set by LOAD CAR, SAVE CAR and DECODE's NEW CAR, cleared when that car is
   // deleted. SAVE BUILD files into it. Editing the live chassis never changes it.
@@ -14673,16 +14638,6 @@ function App(){
   // Which car folders are open, this session: {id: bool}. A car with no entry is open when it is
   // the current car.
   const[carOpen,setCarOpen]=useState({});
-  // Vehicle DNA. `draft` is the DNA modal's editor; `applied` is the last APPLY — its name, the
-  // axis targets, and what measureDNA read straight after, which is the baseline drift is judged
-  // against. Cleared by anything that replaces the tune wholesale, and before leaving PRO.
-  const[dnaStore,setDnaStore]=usePersist('suspos_dna_v1',{draft:DNA_ARCHETYPES[0],applied:null});
-  const[dnaTierWarn,setDnaTierWarn]=useState(null);
-  const[dnaEntryName,setDnaEntryName]=useState('');
-  const[dnaCodeIn,setDnaCodeIn]=useState('');
-  const[dnaCodeErr,setDnaCodeErr]=useState('');
-  const[dnaCodeCopied,setDnaCodeCopied]=useState(false);
-  const[showDnaModal,setShowDnaModal]=useState(false);
   // One-time migration: pull any customized old preset slots (suspos_saves_v9) into MY BUILDS.
   // The 6 factory slots that match their defaults are skipped; only renamed/overwritten slots move.
   // "Defaults" are the presets as they were then (LEGACY_PRESET_SAVES_V9), not today's PRESET_SAVES.
@@ -14739,9 +14694,15 @@ function App(){
         v2=[...migrated.filter(e=>!seen.has(sig(e))),...v2];
         localStorage.setItem('suspos_garage_unified_v2','1');
       }
-      setRecords(uniqueIds(migrateGarageV2(v2)));
+      const migrated=uniqueIds(migrateGarageV2(v2));
+      // A v2 garage's saved DNAs become builds here, their originals kept (retireStoredDna). A failure
+      // there never stops the migration.
+      let out=migrated;try{out=retireStoredDna(migrated)??migrated;}catch(e){}
+      setRecords(out);
     }catch(e){/* corrupt/unavailable storage — skip migration, never block load */}
   },[]); // eslint-disable-line
+  // The converted garage, worked out at load (dnaRetired, above), written once.
+  useEffect(()=>{if(dnaRetired)setRecords(dnaRetired);},[]); // eslint-disable-line
   // One-time migration: MAN moved from Balance Mode (arbBalMode) to Stiffness Mode (arbMode).
   // sanitizeTune carries the matching fix for LOAD CODE imports; this covers plain persisted
   // state from before the move (self-guarding — once fixed, the condition never matches again).
@@ -14845,12 +14806,6 @@ function App(){
       openTut(needed);
       setTutNotice(`${TIER_LABEL[m]} unlocks once you've seen the ${TIER_LABEL[needed]} guide.`);
     }
-  };
-  // Leaving PRO rewrites the modes a DNA compiles into (see the BEG/INT fallback effects), so ask
-  // first while a DNA is applied.
-  const requestMode=m=>{
-    if(uiMode==='pro'&&m!=='pro'&&dnaStore.applied){setDnaTierWarn(m);return;}
-    tryAccessMode(m);
   };
   const tutFocus=tutMode?(tutSteps(tutMode,tutQuick)[tutStep]?.focus??null):null;
   const dim=(...zones)=>{
@@ -15036,7 +14991,7 @@ function App(){
   // SECTION_VIS key, and SECTION_VIS keeps its `visuals` row for the stored hidden lists.
   const SECTION_KEYS=['mine','chassis','build','brakes','balance','ride','dampers','arb','drivetrain','alignment'];
   // A load opens the sections the active layout starts open (its startOpen); nothing else does.
-  const[open,setOpen]=useState(()=>({mine:false,chassis:false,build:false,balance:false,ride:false,dampers:false,arb:false,drivetrain:false,alignment:false,brakes:false,balanceExpanded:false,factoryOpen:true,dnaSavedOpen:true,visuals:false,visDna:false,visLean:true,visGrip:false,visRide:false,visBottom:false,visTyre:false,
+  const[open,setOpen]=useState(()=>({mine:false,chassis:false,build:false,balance:false,ride:false,dampers:false,arb:false,drivetrain:false,alignment:false,brakes:false,balanceExpanded:false,factoryOpen:true,visuals:false,visLean:true,visGrip:false,visRide:false,visBottom:false,visTyre:false,
     ...Object.fromEntries((activeLayout?.startOpen??[]).map(k=>[k,true]))}));
   // DYNAMICS chart RIDE / ROLL view (LANDING is its own chart under WILL IT BOTTOM OUT?). Session-only UI state, deliberately not persisted.
   const[dynView,setDynView]=useState('ride');
@@ -15160,8 +15115,15 @@ function App(){
     const clean=String(code??'').replace(/\s/g,'');
     if(!clean)return false;
     try{
-      const dec=decodeTune(clean);
-      setPending({tune:sanitizeTune(dec),tier:tierOf(dec.meta?.tier),carries:carriesOf(dec.meta?.carries),from});
+      // A DNA code converts into a build made on the default car (dnaCodeAsPending); CHASSIS starts
+      // unticked so the live car is kept, as for a garage build.
+      if(isDnaCode(clean)){
+        setPending(dnaCodeAsPending(clean));
+        setImportSel(s=>({...s,ch:false}));
+      }else{
+        const dec=decodeTune(clean);
+        setPending({tune:sanitizeTune(dec),tier:tierOf(dec.meta?.tier),carries:carriesOf(dec.meta?.carries),from});
+      }
       setMatchPicks({});setMatchShowAll({});
       setImportErr('');
       return true;
@@ -15328,9 +15290,8 @@ function App(){
   // ─── Undo / redo wiring ─────────────────────────────────────────────────────
   // makeHistory holds the stacks; this drives it. snapRef is rebuilt on every render, so it is
   // always the settled state, and its identity tells close() whether a render has happened.
-  // dnaApplied rides along so undoing APPLY also removes the DNA link, and redo restores it.
   const snapRef=useRef(null);
-  snapRef.current={ch,fe,dr,dnaApplied:dnaStore.applied??null};
+  snapRef.current={ch,fe,dr};
   // The output's edit generation and round (OutGenCtx), run by CHANGE MARKS: the active layout's
   // marks, or MARKS_DEF in BEG and during a guide. outPhaseRef: 'open' while a round takes edits,
   // 'closed' once it ended (marks holding), 'clear' once the hold ran out (and at load). An edit
@@ -15444,7 +15405,6 @@ function App(){
   const restoreSnap=s=>{
     restoringRef.current=true;
     setChRaw(s.ch);setFeRaw(s.fe);setDrRaw(s.dr);
-    if(!sameSnap(dnaStore.applied??null,s.dnaApplied))setDnaStore({...dnaStore,applied:s.dnaApplied});
     setRestoreTick(t=>t+1);
   };
   // The car you're on isn't in the snapshot (SAVE CAR and DELETE change it outside undo), but a
@@ -15584,103 +15544,6 @@ function App(){
   // Balance Target mode as a reference (phaseIn is built in all of them; only the solve is PHASE-gated).
   const phaseNeutral=phaseNeutralOf(ch,fe.gameMode,rollKOf(tune),phaseInOf(ch,fe,phaseIn));
   hzRatioRef.current=(to=fe)=>switchSeed('hz.multiplier',{ch,fe:to,buildType:dr.buildType,phaseIn:phaseInLive,su:mSpring,physics,tune}).rearHzMult;
-  const dnaDraft=useMemo(()=>sanitizeDNA(dnaStore.draft),[dnaStore.draft]);
-  // sanitizeDNA drops `base`, so read it off the stored draft. An edited archetype applies under
-  // its own name plus "(edited)", so the sidebar never claims a stock GT3 that isn't one.
-  // `ref` is what the draft was loaded from: an archetype by name, or a saved DNA by entry id.
-  // A saved one is read live, so renaming or rewriting the entry is reflected at once; if it was
-  // deleted, the snapshot taken at load stands in.
-  const dnaRef=(()=>{
-    const r=dnaStore.draft?.ref;
-    if(r?.id!=null){
-      const e=records.find(x=>x.id===r.id&&x.kind==='dna');
-      const d=e?sanitizeDNA(e.dna):null;
-      return e?{id:e.id,name:e.name,axes:d.axes,slack:d.slack,keep:d.keep}
-              :(r.axes?{name:r.name,axes:r.axes,slack:r.slack,keep:r.keep}:null);
-    }
-    const a=DNA_ARCHETYPES.find(x=>x.name===(r?.name??dnaStore.draft?.base??dnaStore.draft?.name));
-    return a?{name:a.name,axes:a.axes,slack:a.slack,keep:a.keep}:null;
-  })();
-  // The priority order is part of the personality, not a view setting: two DNAs with the same
-  // axes and different `keep` resolve differently on any chassis where a target can't be met.
-  // So reordering it counts as an edit, the same as moving a slider, and REVERT puts it back.
-  const dnaKeepRef=sanitizeDNA({keep:dnaRef?.keep}).keep;
-  const dnaSlackRef=sanitizeDNA({slack:dnaRef?.slack}).slack;
-  const dnaEdited=!!dnaRef&&(DNA_AXIS_UI.some(({k})=>Math.abs((dnaRef.axes[k]??NaN)-dnaDraft.axes[k])>1e-9||!isFinite(dnaRef.axes[k]))
-    ||dnaDraft.keep.some((k,i)=>k!==dnaKeepRef[i])
-    ||DNA_SLACK_AXES.some(k=>(dnaDraft.slack[k]??0)!==(dnaSlackRef[k]??0)));
-  const dnaName=dnaRef?(dnaEdited?dnaRef.name+' (edited)':dnaRef.name):dnaDraft.name;
-  // Only solved while the editor is on screen — the resolver runs many forward solves.
-  const dnaPreview=useMemo(()=>uiMode==='pro'&&showDnaModal?applyDNA(ch,fe,dr,dnaDraft):null,
-    [uiMode,showDnaModal,ch,fe,dr,dnaDraft]);
-  const dnaLink=useMemo(()=>{
-    const a=dnaStore.applied;
-    if(!a||uiMode!=='pro')return null;
-    const now=measureDNA(ch,tune,fe,dr),tol=dnaTolerances(tune,fe.gameMode??DEF_FE.gameMode);
-    const rows=DNA_AXIS_UI.map(({k})=>{
-      const was=a.achieved?.[k],cur=now[k];
-      const drift=was==null?cur!=null:cur==null||Math.abs(cur-was)>tol[k];
-      return{k,target:a.axes?.[k],was,cur,drift};
-    });
-    return{name:a.name,rows,by:Object.fromEntries(rows.map(r=>[r.k,r])),drifted:rows.filter(r=>r.drift).length};
-  },[dnaStore.applied,uiMode,ch,tune,fe,dr]);
-  const dnaSave=()=>{
-    const now=freshId(records,Date.now()),name=dnaEntryName.trim()||dnaName;
-    garageDo({type:'add',records:[{id:now,kind:'dna',name,dna:{...dnaDraft,name},createdAt:now,updatedAt:now}]});
-    setDnaStore({...dnaStore,draft:{...dnaDraft,name,ref:{id:now,name,axes:dnaDraft.axes,slack:dnaDraft.slack,keep:dnaDraft.keep}}});
-    setDnaEntryName('');
-  };
-  const dnaLoadSaved=e=>{
-    const d=sanitizeDNA(e.dna);
-    setDnaStore({...dnaStore,draft:{...d,name:e.name,ref:{id:e.id,name:e.name,axes:d.axes,slack:d.slack,keep:d.keep}}});
-  };
-  // Replaces the editor's draft, and nothing else — not a commit, exactly like IMPORT AS DNA.
-  const dnaLoadCode=()=>{
-    try{
-      const d=decodeDNA(dnaCodeIn);
-      setDnaStore({...dnaStore,draft:{...d,ref:null}});
-      setDnaCodeIn('');setDnaCodeErr('');
-    }catch(err){setDnaCodeErr(err.codec?err.message:'Invalid DNA code — make sure you pasted the full string.');}
-  };
-  const dnaUnlink=()=>{if(dnaStore.applied)setDnaStore({...dnaStore,applied:null});};
-  const dnaApply=()=>{
-    const r=applyDNA(ch,fe,dr,dnaDraft);
-    commit(`apply DNA ${dnaName}`,()=>{
-      setFe(r.fe);setDr(r.dr);
-      setDnaStore({...dnaStore,applied:{name:dnaName,axes:r.dna.axes,achieved:r.measured}});
-    });
-  };
-  // TUNE CHECK's IMPORT AS DNA button. Runs the decoded fe through the same funnel every other
-  // read takes, then reads the result back as axis targets. Not a commit: the undo snapshot
-  // carries the APPLIED link, never the editor's draft, and nothing on the car changes here. The
-  // draft loses its `ref`, so the editor shows a fresh DNA, not "edited from" whatever was loaded.
-  const dnaFromDecoded=mkFe=>{
-    const nfe=mkFe(fe);
-    const t=solveTune(ch,resolveFeEffective(ch,nfe,dr.buildType,phaseIn),nfe.gameMode??DEF_FE.gameMode,dr.buildType,phaseIn).tune;
-    // A share code carries no drivetrain: decodedFe patches fe only, so the live `dr` here is
-    // whatever car happens to be loaded, not anything the decoded tune said. Reading the diff
-    // axes off it would overwrite the draft with the current car's diff — against dnaReadBack's
-    // keep-`from` rule. diffManual is measureDNA's own “this tune doesn’t state a diff” signal,
-    // so both diff axes read null and fall back to the draft. See docs/HISTORY.md.
-    setDnaStore({...dnaStore,draft:{...dnaDraft,name:'DECODED TUNE',
-      axes:dnaReadBack(ch,nfe,{...dr,diffManual:true},t,dnaDraft.axes)}});
-    setShowChecker(false);
-    setShowDnaModal(true);
-  };
-  // A mark on a sidebar control a DNA set: indigo while it still reads as applied, amber once it
-  // has drifted (edited, or the chassis changed under it).
-  // `aside` marks a control that the axis compiled onto but that is not showing that axis right
-  // now — the ride sliders under a reference other than FRONT, where the slider holds the average
-  // or the rear while the axis is the front. Hiding the dot there left no sign the DNA had set
-  // this control at all; a slate dot says the link exists and the title says what the number on
-  // screen is not. The measurement itself is unaffected: measureDNA always reads tune.fHz.
-  const dnaDot=(k,aside)=>{
-    const r=dnaLink?.by[k];if(!r)return null;
-    return <span aria-hidden="true" title={'DNA '+dnaLink.name+': target '+dnaFmt(k,r.target)
-        +(aside?' — this slider is not showing that axis under the current ride reference':'')
-        +(r.drift&&!aside?', drifted':'')}
-      style={{color:aside?T_MUTED:r.drift?C_WARN:'#818cf8',marginRight:4,fontSize:10}}>●</span>;
-  };
   // BOTTOM G's stiffness mode keeps fe.rideBottomG resolved to Hz — see bottomGStep for when it
   // resolves, when it mirrors instead, and when it lies dormant. One effect, one decision per fire.
   const bottomGPrevRef=useRef({rh:null,rRef:null,dormant:false});
@@ -15893,13 +15756,13 @@ function App(){
   // Ride heights set (hasRideHeights), whatever CG Height Source says, as the LANDING chart and the
   // Catch row: the chart reads no tyre size. The tyre gate it once had came with the CG estimate.
   const sagAvail=hasRideHeights(ch);
-  const VIS_HIDE_ID={visDna:'visuals.dna',visLean:'visuals.q.lean',visGrip:'visuals.q.grip',visRide:'visuals.q.ride',
+  const VIS_HIDE_ID={visLean:'visuals.q.lean',visGrip:'visuals.q.grip',visRide:'visuals.q.ride',
     visBottom:'visuals.q.bottom',visTyre:'visuals.q.tyre'};
   // WILL IT BOTTOM OUT? shows without ride heights too: its answer and one line say where to turn
   // them on, rather than the group vanishing as SAG vs LOAD once did. sagAvail gates its charts.
   const visAvail=k=>{
     if(VIS_HIDE_ID[k]&&layoutCtx.isHidden(VIS_HIDE_ID[k]))return false;
-    return{visDna:!!dnaLink,visLean:true,visGrip:uiMode==='pro',visRide:true,visBottom:true,visTyre:!physMode}[k];
+    return{visLean:true,visGrip:uiMode==='pro',visRide:true,visBottom:true,visTyre:!physMode}[k];
   };
   // Contextual groups: VISUALS follows the sidebar. Opening a section opens its groups
   // (VIS_FOR_SEC, those that can render now); collapsing it closes them again, unless another
@@ -15947,7 +15810,7 @@ function App(){
     if(tutMode)closeTut();
     closeBalTut();setLpTut(null);setLayoutPanel(null);setLayoutEdit(false);
     if(visWide)setVisUI(u=>u.dock?u:{...u,dock:true});else setVisView(true);
-    setVisGuide({step:0,shown:visGuideShown(TUTORIALS.visuals,{uiMode,physMode,dnaLink,rh:hasRideHeights(ch)}),
+    setVisGuide({step:0,shown:visGuideShown(TUTORIALS.visuals,{uiMode,physMode,rh:hasRideHeights(ch)}),
                  snap:Object.fromEntries(VIS_KEYS.map(k=>[k,!!open[k]]))});
   };
   // Each card opens its group; closing (by any route: every close is setVisGuide(null)) puts the
@@ -16743,7 +16606,6 @@ function App(){
       setDr(p=>({...DEF_DR,...alignFieldsOf(p),...presetDr,
         alignCamberTarget:camberTargetCarry(p.alignCamberTarget,p.buildType,presetDr.buildType),
         alignRestTarget:restTargetCarry(p.alignRestTarget,p.buildType,presetDr.buildType)}));
-      dnaUnlink();
     });
   };
   // ── GARAGE actions ────────────────────────────────────────────────────────
@@ -16756,8 +16618,7 @@ function App(){
   };
   // SAVE and OVERWRITE keep a MANUAL alignment as it is for this device and write the offsets
   // translated beside it, so the build's COPY CODE carries the alignment too (alignDrOut).
-  const liveBuild=()=>({ch:{...ch},fe:{...fe},dr:{...alignDrOut(autoAlign,dr)},
-    ...(dnaStore.applied?{dna:dnaStore.applied}:{}),tier:uiMode});
+  const liveBuild=()=>({ch:{...ch},fe:{...fe},dr:{...alignDrOut(autoAlign,dr)},tier:uiMode});
   const currentCar=records.find(r=>r.id===currentCarId&&r.kind==='car')??null;
   const garageSave=which=>{
     const name=entryName.trim();
@@ -16783,12 +16644,11 @@ function App(){
   // COPY CODE of a garage record (recordCode), on the live chassis for a build that carries none.
   const garageCodeOf=rec=>recordCode(rec,records,ch,dr);
   // ↺ replaces a record's payload with the live one, and restamps the tier: a car takes the live
-  // chassis, a build the live tune and the chassis it is now made on, a DNA the editor's draft.
+  // chassis, a build the live tune and the chassis it is now made on.
   const garageRewrite=id=>{
     const rec=records.find(r=>r.id===id);
     if(rec?.kind==='car')garageDo({type:'updateCar',id,ch:{...ch},tier:uiMode});
     else if(rec?.kind==='build')garageDo({type:'rewriteBuild',id,...liveBuild()});
-    else if(rec?.kind==='dna')garageDo({type:'rewriteDna',id,dna:{...dnaDraft,name:rec.name}});
   };
   const garageDelete=id=>{
     const rec=records.find(r=>r.id===id);
@@ -16819,23 +16679,26 @@ function App(){
     // An entry saved before alignment moved into dr carries none: keep the live alignment.
     // A build-only entry saved before diffCenterOfs keeps its split, as a nudge on this car.
     if(e.dr)setDr(p=>({...DEF_DR,...alignFieldsOf(p),...drCenterOfsOn(e.dr,ch)}));
-    setDnaStore({...dnaStore,applied:e.dna??null});
   });};
   // LOAD BUILD: straight onto the live tune when the build was made on this chassis (or carries
   // none), as before; made on another, it is staged in SHARE → LOAD CODE as a code from the garage,
   // CHASSIS unticked so you keep your car, and goes through matching like any pasted code. Neither
   // changes the car you're on.
-  const garageLoadBuildRec=b=>{
-    if(buildLoadMode(b,ch)==='direct'){garageLoadBuild(b);return;}
-    setPending({...buildAsCode(b),from:'garage',name:b.name});
+  // The FACTORY BUILDS cards, solved only once the FACTORY section is first opened (four DNA solves).
+  const factoryList=useMemo(()=>open.factoryOpen?factoryBuilds():null,[open.factoryOpen]);
+  // from: 'garage', or 'factory' for a FACTORY BUILDS card (LOAD CODE names which).
+  const garageLoadBuildRec=(b,from='garage')=>{
+    if(buildLoadMode(b,ch,fe.gameMode)==='direct'){garageLoadBuild(b);return;}
+    // Made on this chassis, so matched only for its game: LOAD CODE's line names that game.
+    const madeIn=buildLoadMode(b,ch)==='direct'?b.fe?.gameMode:null;
+    setPending({...buildAsCode(b),from,name:b.name,...(madeIn?{madeIn}:{})});
     setMatchPicks({});setMatchShowAll({});
     setImportSel(s=>({...s,ch:false}));
     setImportCode('');setImportErr('');
     setShowDataModal(true);setDataMode('load');
   };
   const allTags=[...new Set(records.flatMap(e=>e.tags||[]))].sort();
-  const garageEntries=records.filter(e=>e.kind!=='dna');
-  const dnaEntries=records.filter(e=>e.kind==='dna').sort((a,b)=>stampOf(b)-stampOf(a));
+  const garageEntries=records;
   const garageCars=records.filter(e=>e.kind==='car');
   // A build whose car is gone (it shouldn't happen: deleting a car refiles its builds) shows in
   // BUILDS rather than nowhere.
@@ -16874,7 +16737,6 @@ function App(){
       setCh({...DEF_CH});
       setFe({...DEF_FE});
       setDr({...DEF_DR});
-      dnaUnlink();
     });
     if(resetOpts.tutorials){setTutSeen({beginner:false,intermediate:false,pro:false});setBalTutSeen(false);setTutProgress(DEF_TUT_PROGRESS);}
     setShowResetModal(false);
@@ -17331,7 +17193,6 @@ function App(){
           autoAlign.target.camberF,autoAlign.target.camberR,Object.values(align.limit??{}).some(Boolean),alignMode==='terrain');
       })();
       return{
-        dna:dnaLink?visDnaAnswer(dnaLink.rows):null,
         lean:visLeanAnswer(hbVal,pro),
         grip:pro?visGripAnswer(gripPhase,gripUseOf(ch,tune,gripPhase,brakeBias,diff)):null,
         ride:visRideAnswer(rs.fSettle,rs.rSettle,rs.durSec,dz.crossF||dz.crossR),
@@ -17339,30 +17200,6 @@ function App(){
       };
     })();
     return(<>
-              {dnaLink&&<Hide id="visuals.dna">
-              <VisQHeader title="DNA MATCH" sub={dnaLink.name} answer={visAns.dna} open={open.visDna}
-                onToggle={visTog('visDna')} pin={visPin('visDna')}/>
-              {open.visDna&&<div style={{padding:'0 4px',marginBottom:14,fontSize:10}}>
-                <div style={{display:'grid',gridTemplateColumns:'1fr 64px 64px 14px',gap:'2px 6px',color:T_MUTED,fontSize:10,letterSpacing:1,marginBottom:2}}>
-                  <span>AXIS</span><span style={{textAlign:'right'}}>TARGET</span><span style={{textAlign:'right'}}>NOW</span><span/>
-                </div>
-                {dnaLink.rows.map(r=>{
-                  const ui=DNA_AXIS_UI.find(a=>a.k===r.k);
-                  return(
-                    <div key={r.k} style={{display:'grid',gridTemplateColumns:'1fr 64px 64px 14px',gap:'2px 6px',lineHeight:1.7}}>
-                      <span style={{color:'#94a3b8'}}>{ui.label}</span>
-                      <span style={{textAlign:'right',color:T_MUTED,fontFamily:'var(--font-mono)'}}>{dnaFmt(r.k,r.target)}</span>
-                      <span style={{textAlign:'right',color:r.drift?C_WARN:'#cbd5e1',fontFamily:'var(--font-mono)'}}>
-                        {r.cur==null?'MODE':dnaFmt(r.k,r.cur)}</span>
-                      <span style={{color:r.drift?C_WARN:C_GOOD,textAlign:'center'}}>{r.drift?'≠':'✓'}</span>
-                    </div>
-                  );
-                })}
-                <div style={{fontSize:10,color:T_MUTED,marginTop:4,lineHeight:1.5}}>
-                  ≠ = changed since APPLY. MODE = that control is no longer in the mode DNA set. <TermLink id="dna-match"/>
-                </div>
-              </div>}
-              </Hide>}
               {(()=>{
                 // WHICH WAY WILL IT LEAN? — the roll split and the ARB track. The split divide is the display-space
                 // mech balance the MECH BALANCE strip plots; a null falls back to the raw roll-
@@ -17489,16 +17326,16 @@ function App(){
   // One row, grouped by job: SUSP.OS │ the panel switch (INPUTS · VISUALS · TUNE) │ … │ the game ·
   // level chip, whose menu also holds UNITS │ the tune's actions (↩ ↪ SHARE ⋯, zone-toolbar — the
   // phone header's action group carries the same id and spot ids, so guides find either) │ ? │ GARAGE.
-  // ⋯ holds DNA, CHECK and RESET (RESET away from undo); a guide step spotlighting one opens it.
+  // ⋯ holds CHECK and RESET (RESET away from undo); a guide step spotlighting one opens it.
   // ? holds the guide, the glossary and the source link, with a dot while a newer version is live.
   // Below 1000 px (hdrTight) the chip shortens the game name and the wordmark and gaps shrink, so
   // the row fits at 768 under the desktop's 1.1× zoom (698 px of layout).
   const UNIT_TXT={lb:'lb',kg:'kg',lbin:'lb/in',nmm:'N/mm',kgfmm:'kgf/mm',in:'in',cm:'cm',mph:'mph',kmh:'km/h'};
   const GAME_SHORT={horizon:'FH',motorsport:'FM',beamng:'BNG'};
   const TIER_TXT={beginner:'BEG',intermediate:'INT',pro:'PRO'};
-  // A guide step spotlighting something inside ⋯ holds it open: DNA, CHECK, RESET, and on a phone
+  // A guide step spotlighting something inside ⋯ holds it open: CHECK, RESET, and on a phone
   // SHARE too, which lives in ⋯ there.
-  const actMenuForced=!!guideStep?.spot?.some(id=>(isMobile?['tb.share','tb.reset','tbDna','tbCheck','tb.layout']:['tb.reset','tbDna','tbCheck','tb.layout']).includes(id));
+  const actMenuForced=!!guideStep?.spot?.some(id=>(isMobile?['tb.share','tb.reset','tbCheck','tb.layout']:['tb.reset','tbCheck','tb.layout']).includes(id));
   const hdrTight=windowWidth<1000; // the chip's short game name, a smaller wordmark, tighter gaps
   const sep=<div aria-hidden="true" style={{width:1,height:16,background:'#1e293b',margin:hdrTight?'0 2px':'0 4px',flexShrink:0}}/>;
   const onbChipRef=useRef(null);
@@ -17522,17 +17359,12 @@ function App(){
             {[['beginner','BEG'],['intermediate','INT'],['pro','PRO']].map(([m,l])=>
               <button key={m} className={`tog${uiMode===m?' on':''}`} title={lockTitle(m)}
                 style={canAccessMode(m)?undefined:{opacity:0.45}}
-                onClick={()=>{requestMode(m);close();}}>{canAccessMode(m)?l:<>🔒 {l}</>}</button>)}
+                onClick={()=>{tryAccessMode(m);close();}}>{canAccessMode(m)?l:<>🔒 {l}</>}</button>)}
           </OptionSeg></div>
           <MenuItem label="UNITS…" note={[units.mass,units.spring,units.length,units.speed].map(u=>UNIT_TXT[u]??u).join(' · ')}
             onClick={()=>{close();setShowUnits(true);}}/>
   </>;
   const moreItems=close=><>
-            {/* Not while the beginner guide runs: its Getting Around step opens this menu, and a PRO
-                item is no part of a first tour. */}
-            {tutMode!=='beginner'&&<Hide id="tbDna"><MenuItem label="DNA" tag={uiMode==='pro'?null:'PRO'}
-              note={uiMode==='pro'?'Build a tune from handling targets; your saved DNAs.':'Build a tune from handling targets. Opens with a switch to PRO.'}
-              onClick={()=>{close();setShowDnaModal(true);}}/></Hide>}
             <Hide id="tbCheck"><MenuItem label="CHECK" note="Tune Check: read back an existing tune, or measure the game."
               onClick={()=>{close();setShowChecker(true);}}/></Hide>
             {/* The sidebar's section controls (they were its SECTIONS row). INT / PRO only: BEG
@@ -17660,7 +17492,7 @@ function App(){
           title={histTitle('Redo',histRef.current.redoLabel,canRedo)}>↪</button>
         <button className="tbtn" data-spot="tb.share" style={{fontSize:11}} onClick={openShare}
           title="Share codes and links, garage backup and restore">SHARE</button>
-        <MenuButton label="⋯" ariaLabel="More tune actions" title="Vehicle DNA, Tune Check and Reset" width={260} force={actMenuForced}>
+        <MenuButton label="⋯" ariaLabel="More tune actions" title="Tune Check and Reset" width={260} force={actMenuForced}>
           {close=>moreItems(close)}
         </MenuButton>
       </div>
@@ -17694,10 +17526,7 @@ function App(){
         onImportTune={(feFn,drFn)=>commit('import from CHECK',()=>{if(feFn)setFe(feFn);if(drFn)setDr(drFn);})}
         onSaveToGarage={decodeSave} currentCarName={currentCar?.name??null}
         alignOk={uiMode!=='beginner'&&!physMode} gameMode={fe.gameMode}
-        onImportDna={uiMode==='pro'?dnaFromDecoded:null} initialMode={checkerInitMode}/>}
-      {/* DNA — PRO only. The editor holds a draft; APPLY stamps it onto fe/dr once and records
-          the link the sidebar marks and the VISUALS match card read. Opened from the sidebar
-          toolbar; below PRO the modal still opens so the feature is discoverable. */}
+        initialMode={checkerInitMode}/>}
       {/* UNITS modal — per-category display units (see UNIT_GROUPS). Opened from the
           header's UNITS button, or the sidebar's on a compact header. */}
       {showUnits&&(
@@ -17715,228 +17544,6 @@ function App(){
             <div style={{padding:'10px 14px 14px',flex:1,minHeight:0,overflowY:'auto',overscrollBehavior:'contain'}}>
               <UnitsPicker units={units} setUnits={setUnits} physical={physMode}/>
             </div>
-          </div>
-        </div>
-      )}
-      {showDnaModal&&(
-        <div style={{position:'fixed',inset:0,background:'#000000cc',display:'flex',alignItems:'center',justifyContent:'center',zIndex:1000,padding:16}}
-             onClick={()=>setShowDnaModal(false)}>
-          <div style={{background:'#020617',border:'1px solid #1e293b',borderRadius:2,width:420,maxWidth:'calc(100vw - 20px)',
-                       maxHeight:'88vh',display:'flex',flexDirection:'column',overflow:'hidden',fontFamily:'var(--font-mono)'}}
-               onClick={e=>e.stopPropagation()}>
-            <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',
-                         padding:'8px 14px',borderBottom:'1px solid #1e293b',flexShrink:0}}>
-              <span style={{fontSize:12,color:'#9ca3af',letterSpacing:2}}>VEHICLE DNA
-                {uiMode!=='pro'&&<span style={{fontSize:10,color:'#818cf8',letterSpacing:1,marginLeft:8}}>PRO</span>}</span>
-              <button onClick={()=>setShowDnaModal(false)} aria-label="Close" style={{background:'none',border:'none',color:'#94a3b8',
-                cursor:'pointer',fontSize:14}}>✕</button>
-            </div>
-            {/* Header and the APPLY footer stay put; only this body scrolls. */}
-            <div style={{padding:'10px 14px 14px',flex:1,minHeight:0,overflowY:'auto',overscrollBehavior:'contain'}}>
-                {/* What a DNA is, before any control: the editor opens on archetype names and nine
-                    axis sliders, which say nothing on their own about what APPLY will do. */}
-                <div style={{fontSize:10,color:'#94a3b8',lineHeight:1.6,marginBottom:10}}>
-                  A DNA is a handling character as targets — ride frequency, pitch, roll share, balance,
-                  damping and diff — that APPLY turns into a full tune for this car. Save it and apply it
-                  to another car to get the same feel there. <TermLink id="dna"/></div>
-                {/* Below PRO the toolbar button still opens this, so the feature can be found; it
-                    offers the switch rather than ending in a note. requestMode runs the tier gate,
-                    so a locked PRO opens the INT guide exactly as the header's tier picker does. */}
-                {uiMode!=='pro'&&<div style={{border:'1px solid #312e81',background:'#0f0e2a',borderRadius:2,padding:'8px 10px'}}>
-                  <div style={{fontSize:10,color:'#a5b4fc',lineHeight:1.5,marginBottom:6}}>
-                    Building and applying a DNA is a PRO tool. Your tune is kept when you switch.</div>
-                  <button className="tbtn on" style={{width:'100%',fontSize:10,color:'#c7d2fe',borderColor:'#4f46e5'}}
-                    onClick={()=>{setShowDnaModal(false);requestMode('pro');}}>SWITCH TO PRO</button>
-                </div>}
-                {dnaPreview&&(()=>{
-                  const r=dnaPreview;
-                  const setAxis=(k,v)=>setDnaStore({...dnaStore,draft:{...dnaStore.draft,axes:{...dnaDraft.axes,[k]:v}}});
-                  // sanitizeDNA keeps `slack` sparse, so a 0 is written and then dropped on the
-                  // way back in rather than stored as a zero entry.
-                  const setSlack=(k,v)=>setDnaStore({...dnaStore,draft:{...dnaStore.draft,slack:{...dnaDraft.slack,[k]:v}}});
-                  const labelOf=k=>DNA_AXIS_UI.find(a=>a.k===k)?.label??k;
-                  // Swap with the neighbour. Writing the whole array keeps it a permutation, so
-                  // sanitizeDNA never has to repair what the editor produced.
-                  const keepMove=(i,d)=>{
-                    const a=[...dnaDraft.keep],j=i+d;
-                    if(j<0||j>=a.length)return;
-                    [a[i],a[j]]=[a[j],a[i]];
-                    setDnaStore({...dnaStore,draft:{...dnaStore.draft,keep:a}});
-                  };
-                  const modeDiffs=DNA_MODE_FIELDS.filter(([o,f])=>(o==='fe'?fe:dr)[f]!==(o==='fe'?r.fe:r.dr)[f]);
-                  return(<>
-                    <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:4,marginBottom:8}}>
-                      {DNA_ARCHETYPES.map(a=>{
-                        const on=dnaRef?.id==null&&dnaRef?.name===a.name;
-                        return <button key={a.name} className={`tbtn${on?' on':''}`} style={{fontSize:10,padding:'4px 2px'}}
-                          onClick={()=>setDnaStore({...dnaStore,draft:{...a,ref:{name:a.name,axes:a.axes,slack:a.slack,keep:a.keep}}})}>{a.name}</button>;
-                      })}
-                    </div>
-                    <div style={{fontSize:10,color:dnaEdited?'#f59e0b':T_FAINT,marginBottom:4,letterSpacing:0.5}}>
-                      {dnaEdited?<>EDITED FROM {dnaRef.name} · <span style={{cursor:'pointer',textDecoration:'underline'}}
-                        onClick={()=>setDnaStore({...dnaStore,draft:{...dnaStore.draft,axes:{...dnaRef.axes},
-                          slack:{...dnaSlackRef},keep:[...dnaKeepRef]}})}>REVERT</span></>
-                        :<>EDITING {dnaName}</>}</div>
-                    {/* ACCEPT ± is explained once, here, rather than on each of its six boxes. */}
-                    <div style={{fontSize:10,color:T_FAINT,lineHeight:1.5,marginBottom:8}}>
-                      ACCEPT ± is how far an axis may land from its target and still count as met; 0 means
-                      exactly. DAMP BIAS and the DIFF axes are written as set, so they always land and need none.</div>
-                    {DNA_AXIS_UI.map(({k,label,step,unit,dp,scale=1,ends})=>{
-                      const{min,max}=DNA_AXES[k],u=(unit||'').trim();
-                      // Each end reads the axis's own value there, so the slider states its range
-                      // and unit; a signed axis adds the direction that end leans.
-                      const end=(v,i)=>dnaFmt(k,v)+(ends?' '+ends[i]:'');
-                      return(
-                      <div key={k}>
-                        <FeelSlider label={label} value={dnaDraft.axes[k]}
-                          onChange={v=>setAxis(k,v)} min={min} max={max} step={step}
-                          leftLabel={end(min,0)} rightLabel={end(max,1)}
-                          box={scale===1?{unit:u||undefined,dp}
-                            :{unit:u,dp,value:dnaDraft.axes[k]*scale,onCommit:v=>setAxis(k,v/scale),min:min*scale,max:max*scale}}/>
-                        {/* Slack: how far this axis may land from the target and still count as
-                            met. 0 is a point target, which is how every DNA behaved before it
-                            existed. Only outcome axes have one — the setting axes always land,
-                            and say so in place of the box. */}
-                        <div style={{display:'flex',alignItems:'center',gap:5,margin:'-4px 0 8px',fontSize:10}}>
-                          <span style={{color:T_FAINT,letterSpacing:1}}>ACCEPT ±</span>
-                          {DNA_SLACK_AXES.includes(k)?<>
-                            <NumBox value={(dnaDraft.slack[k]??0)*scale} min={0} max={dnaSlackMax(k)*scale} dp={dp}
-                              label={`${label} slack`} placeholder="0"
-                              onCommit={v=>setSlack(k,v/scale)}/>
-                            <span style={{color:T_FAINT}}>{u}</span></>
-                            :<span style={{color:T_FAINT}}>— always lands</span>}
-                        </div>
-                      </div>);
-                    })}
-                    {/* PRIORITY — the draft's `keep` order, most protected first. The resolver
-                        only ever spends an axis ranked BELOW the one it is trying to reach, so
-                        this list decides which target survives when they conflict. Only the five
-                        yieldable axes appear: the setting axes are written verbatim and bump ratio
-                        rides on rebound ζ's rank. See docs/DNA.md. */}
-                    <div style={{borderTop:'1px solid #1e293b',paddingTop:6,marginTop:4,marginBottom:6}}>
-                      <div style={{fontSize:10,letterSpacing:2,color:T_FAINT,marginBottom:1}}>PRIORITY</div>
-                      <div style={{fontSize:10,color:T_MUTED,marginBottom:4}}>
-                        Most protected first — the lowest gives way when targets conflict.</div>
-                      {dnaDraft.keep.map((k,i)=>{
-                        const moved=r.moves.some(m=>m.axis===k),missed=r.misses.some(m=>m.axis===k);
-                        return(
-                          <div key={k} style={{display:'flex',alignItems:'center',gap:6,fontSize:10,lineHeight:1.9}}>
-                            <span style={{color:T_MUTED,width:12,flexShrink:0,textAlign:'right'}}>{i+1}</span>
-                            <span style={{color:missed||moved?C_WARN:'#94a3b8',flex:1,minWidth:0}}>
-                              {labelOf(k)}{moved&&' · gave way'}{missed&&' · missed'}</span>
-                            <button className="tbtn" disabled={i===0} onClick={()=>keepMove(i,-1)}
-                              aria-label={`Protect ${labelOf(k)} more`} title="More protected"
-                              style={{fontSize:10,padding:'0 5px',opacity:i===0?0.25:1}}>▲</button>
-                            <button className="tbtn" disabled={i===dnaDraft.keep.length-1} onClick={()=>keepMove(i,1)}
-                              aria-label={`Protect ${labelOf(k)} less`} title="Less protected"
-                              style={{fontSize:10,padding:'0 5px',opacity:i===dnaDraft.keep.length-1?0.25:1}}>▼</button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                    <div style={{borderTop:'1px solid #1e293b',paddingTop:6}}>
-                      <div style={{fontSize:10,letterSpacing:2,color:T_FAINT,marginBottom:3}}>ON THIS CHASSIS</div>
-                      {DNA_AXIS_UI.map(({k,label})=>{
-                        const mv=r.moves.find(m=>m.axis===k),ms=r.misses.find(m=>m.axis===k);
-                        // An axis inside its slack but outside the quantisation allowance is met,
-                        // not missed — but it is not sitting on the target either, so it reads
-                        // "within ±" rather than a bare ✓.
-                        const slackUsed=r.measured[k]!=null&&(r.dna.slack[k]??0)>0
-                          &&Math.abs(r.measured[k]-r.work[k])>r.tol[k];
-                        const[txt,col]=r.inexpressible.includes(k)?['— not expressible with this diff',T_MUTED]
-                          :ms?[`${dnaFmt(k,ms.achieved)} · ${ms.cause??'missed'}`,C_WARN]
-                          :mv?[`${dnaFmt(k,mv.to)} · moved${mv.with?' with '+labelOf(mv.with):''} to keep ${labelOf(mv.protects)}`,C_WARN]
-                          :slackUsed?[`✓ ${dnaFmt(k,r.measured[k])} · within ±${dnaFmtWidth(k,r.dna.slack[k])} of ${dnaFmt(k,r.work[k])}`,C_GOOD]
-                          :[`✓ ${dnaFmt(k,r.measured[k])}`,C_GOOD];
-                        return(
-                          <div key={k} style={{display:'flex',gap:6,fontSize:10,lineHeight:1.6}}>
-                            <span style={{color:T_MUTED,width:72,flexShrink:0}}>{label}</span>
-                            <span style={{color:col,minWidth:0}}>{txt}</span>
-                          </div>
-                        );
-                      })}
-                      {/* One switch per line, setting name dim and the change amber, instead of one
-                          run-on amber sentence of up to eleven "FIELD OLD → NEW" pairs. */}
-                      {modeDiffs.length>0&&<div style={{marginTop:6,padding:'5px 8px',border:'1px solid #f59e0b33',borderRadius:2}}>
-                        <div style={{fontSize:10,color:C_WARN,letterSpacing:1,marginBottom:2}}>
-                          APPLY ALSO SWITCHES {modeDiffs.length===1?'THIS MODE':`${modeDiffs.length} MODES`}</div>
-                        {modeDiffs.map(([o,f,l])=>(
-                          <div key={f} style={{display:'flex',gap:6,fontSize:10,lineHeight:1.6}}>
-                            <span style={{color:T_FAINT,width:104,flexShrink:0}}>{l}</span>
-                            <span style={{color:'#fbbf24',minWidth:0}}>
-                              {String((o==='fe'?fe:dr)[f]??'—').toUpperCase()} → {String((o==='fe'?r.fe:r.dr)[f]).toUpperCase()}</span>
-                          </div>))}
-                      </div>}
-                    </div>
-                    {/* MY DNA — saved DNAs as garage entries of kind 'dna', laid out like the saved
-                        garage list: a save row, then EntryCards. LOAD DNA fills the editor; it does
-                        not apply. Below the sliders, so SAVE comes after what it saves. */}
-                    <div style={{borderTop:'1px solid #1e293b',paddingTop:6,marginTop:8,marginBottom:10}}>
-                      <div onClick={()=>setOpen(p=>({...p,dnaSavedOpen:!p.dnaSavedOpen}))}
-                        style={{display:'flex',alignItems:'center',gap:6,cursor:'pointer',marginBottom:5,userSelect:'none'}}>
-                        <span style={{fontSize:10,letterSpacing:2,color:T_FAINT}}>MY DNA</span>
-                        <span style={{fontSize:10,color:T_FAINT}}>{dnaEntries.length}</span>
-                        <span style={{marginLeft:'auto',fontSize:10,color:T_FAINT}}>{open.dnaSavedOpen?'▲':'▼'}</span>
-                      </div>
-                      {open.dnaSavedOpen&&<>
-                        <div style={{display:'flex',gap:4,marginBottom:6}}>
-                          <input value={dnaEntryName} onChange={e=>setDnaEntryName(e.target.value)}
-                            onKeyDown={e=>{if(e.key==='Enter')dnaSave();}}
-                            placeholder={`Name this DNA… (${dnaName})`} aria-label="Name for the saved DNA"
-                            style={{flex:1,minWidth:0,background:'#0f172a',border:'1px solid #1e293b',borderRadius:2,
-                                    padding:'4px 7px',fontSize:11,color:'#e2e8f0',outline:'none',
-                                    fontFamily:'inherit'}}/>
-                          <button className="tbtn" style={{fontSize:10}} onClick={dnaSave}>SAVE DNA</button>
-                        </div>
-                        {dnaEntries.length===0
-                          ?<div style={{fontSize:10,color:T_FAINT,textAlign:'center',padding:'6px 0',letterSpacing:1}}>
-                             NO SAVED DNA<div style={{fontSize:10,marginTop:4,letterSpacing:0}}>
-                               Set the sliders above, name it, then save.</div></div>
-                          :dnaEntries.map(e=>(
-                             <EntryCard key={e.id} entry={e} liveCh={ch} liveDr={dr} metricUnits={mMass} allTags={allTags}
-                               onLoadDna={dnaLoadSaved}
-                               onRewrite={garageRewrite} onDelete={garageDelete} onRename={garageRename}
-                               onNotes={garageNotes} onAddTag={garageAddTag} onRemoveTag={garageRemoveTag}/>
-                           ))}
-                      </>}
-                    </div>
-                    {/* CODE — a DNA travels on its own code, never in the tune codec. Paste one in
-                        and it replaces the draft with no `ref`, the way IMPORT AS DNA does: it came
-                        from somewhere else, so "edited from" would name a DNA this app never had. */}
-                    <div>
-                      <div style={{fontSize:10,letterSpacing:2,color:T_FAINT,marginBottom:4}}>CODE</div>
-                      <div style={{display:'flex',gap:4,marginBottom:5}}>
-                        <input readOnly value={encodeDNA(dnaDraft)} onFocus={e=>e.target.select()}
-                          aria-label="This DNA as a share code"
-                          style={{flex:1,minWidth:0,background:'#0f172a',border:'1px solid #1e293b',borderRadius:2,
-                                  padding:'4px 7px',fontSize:10,color:T_FAINT,outline:'none',fontFamily:'inherit'}}/>
-                        <button className={`tbtn${dnaCodeCopied?' saved':''}`} style={{fontSize:10}}
-                          onClick={()=>copyToClipboard(encodeDNA(dnaDraft),()=>setDnaCodeCopied(true))}>
-                          {dnaCodeCopied?'COPIED':'COPY'}</button>
-                      </div>
-                      <div style={{display:'flex',gap:4}}>
-                        <input value={dnaCodeIn} onChange={e=>{setDnaCodeIn(e.target.value);setDnaCodeErr('');}}
-                          onKeyDown={e=>{if(e.key==='Enter')dnaLoadCode();}}
-                          placeholder="Paste a DNA code…" aria-label="Paste a DNA code"
-                          style={{flex:1,minWidth:0,background:'#0f172a',border:'1px solid #1e293b',borderRadius:2,
-                                  padding:'4px 7px',fontSize:10,color:'#e2e8f0',outline:'none',fontFamily:'inherit'}}/>
-                        <button className="tbtn" style={{fontSize:10}} disabled={!dnaCodeIn.trim()}
-                          onClick={dnaLoadCode}>LOAD</button>
-                      </div>
-                      {dnaCodeErr&&<div style={{fontSize:10,color:'#f87171',marginTop:4}}>{dnaCodeErr}</div>}
-                    </div>
-                  </>);
-                })()}
-            </div>
-            {/* APPLY is pinned under the scrolling body, so it is in reach at any scroll position
-                rather than only after nine sliders, PRIORITY and ON THIS CHASSIS. */}
-            {dnaPreview&&<div style={{flexShrink:0,padding:'8px 14px 10px',borderTop:'1px solid #1e293b',background:'#020617'}}>
-              <button className="tbtn on" style={{width:'100%',fontSize:10}} onClick={dnaApply}>
-                APPLY {dnaName}</button>
-              <div style={{fontSize:10,color:T_FAINT,marginTop:3,textAlign:'center'}}>
-                Overwrites the tune once · undo with ↩{dnaPreview.misses.length>0
-                  ?<span style={{color:C_WARN}}> · {dnaPreview.misses.length} axis{dnaPreview.misses.length>1?' targets':' target'} missed</span>:null}</div>
-            </div>}
           </div>
         </div>
       )}
@@ -17985,25 +17592,6 @@ function App(){
               <button className="tbtn" onClick={()=>{const m=tutResume.mode;setTutResume(null);openTut(m);}}>START OVER</button>
               <button className="tbtn" style={{color:'#38bdf8',borderColor:'#1e3a5f'}}
                 onClick={()=>{const{mode,step}=tutResume;setTutResume(null);openTut(mode,step);}}>RESUME AT STEP {tutPos(tutResume.mode,tutResume.step).at}</button>
-            </div>
-          </div>
-        </div>
-      )}
-      {dnaTierWarn&&(
-        <div style={{position:'fixed',inset:0,background:'#000000cc',display:'flex',alignItems:'center',justifyContent:'center',zIndex:1000,padding:16}}
-             onClick={()=>setDnaTierWarn(null)}>
-          <div onClick={e=>e.stopPropagation()}
-               style={{background:'#0a0f1a',border:'1px solid #78350f',borderRadius:6,padding:20,maxWidth:420,width:'100%'}}>
-            <div style={{fontSize:13,letterSpacing:1,color:'#fbbf24',marginBottom:12}}>SWITCH TO {dnaTierWarn==='beginner'?'BEG':'INT'}?</div>
-            <div style={{fontSize:12,color:'#cbd5e1',lineHeight:1.6,marginBottom:14}}>
-              This tune was built from DNA <span style={{color:'#a5b4fc'}}>{dnaStore.applied?.name}</span>.
-              {dnaTierWarn==='beginner'?' BEG':' INT'} can't use MECH balance{dnaTierWarn==='beginner'?', TIME SYNC or damping bias':''}, so
-              the tune changes and the DNA link is removed. Switching back to PRO doesn't restore it.
-            </div>
-            <div style={{display:'flex',gap:8,justifyContent:'flex-end'}}>
-              <button className="tbtn" onClick={()=>setDnaTierWarn(null)}>STAY PRO</button>
-              <button className="tbtn" style={{color:'#fbbf24',borderColor:'#78350f'}}
-                onClick={()=>{const m=dnaTierWarn;setDnaTierWarn(null);commit('remove DNA link',dnaUnlink);tryAccessMode(m);}}>SWITCH</button>
             </div>
           </div>
         </div>
@@ -18313,7 +17901,7 @@ function App(){
                 <button className="tbtn" style={{fontSize:10}} disabled={!heldHere.length} onClick={releaseHolds}>RELEASE ALL</button>
               </div>
               <div style={{fontSize:10,color:T_MUTED,lineHeight:1.6,marginTop:4}}>
-                HOLD beside a control or section keeps its value through presets, garage loads, LOAD CODE, DNA and RESET, shown or hidden.
+                HOLD beside a control or section keeps its value through presets, garage loads, LOAD CODE and RESET, shown or hidden.
               </div>
             </div>
           </div>}
@@ -18330,17 +17918,6 @@ function App(){
             </div>
             {holdNote.warns.map(w=><div key={w.id+w.dep} style={{color:C_WARN,marginTop:3,lineHeight:1.5}}>
               ⚠ {HIDE_BY_ID[w.id].label} held · {HIDE_BY_ID[w.dep].label} changed{w.from&&w.to?` ${w.from} → ${w.to}`:''}, so it now means something else</div>)}
-          </div>}
-          {dnaLink&&<div style={{display:'flex',alignItems:'center',gap:6,margin:'0 10px 6px',padding:'4px 8px',
-                                 background:'#0f0e2a',border:'1px solid #312e81',borderRadius:2,fontSize:10}}>
-            <button type="button" style={{color:'#818cf8',letterSpacing:1,cursor:'pointer',background:'none',border:'none',
-                padding:0,font:'inherit',textAlign:'left',minWidth:0}} title="Open the DNA editor"
-              onClick={()=>setShowDnaModal(true)}>DNA: {dnaLink.name}</button>
-            <span style={{color:dnaLink.drifted?C_WARN:T_MUTED}}>
-              {dnaLink.drifted?`· ${dnaLink.drifted} drifted`:'· as applied'}</span>
-            <span style={{flex:1}}/>
-            <button onClick={()=>commit('remove DNA link',dnaUnlink)} aria-label="Remove DNA link" title="Remove the DNA link (the tune stays as it is)"
-              style={{background:'none',border:'none',color:T_MUTED,cursor:'pointer',fontSize:12,lineHeight:1,padding:6,margin:-6}}>✕</button>
           </div>}
           {/* The sections, drawn in the active layout's order (sidebarOrder; the default order while a
               guide runs). Each block below is its section exactly as written in place, wrapped in a
@@ -18707,7 +18284,7 @@ function App(){
                       refs={[{value:natMechBalance,label:'NAT'}]} typical={_typ(0)}
                       hint="The raw Mech Balance to solve toward, e.g. 0.60; it stays put when the chassis changes. Above 0.50 = oversteer tendency, below = understeer. The TYPICAL bracket is the BALANCE GUIDE's RANGE for this build." hintTerm="mech-balance-target"/></Hide>);
                   return(<>
-                    <Hide id="balance.offset"><Field label={<>{dnaDot('balanceOffset')}Balance Offset</>} value={fe.arbBalDelta??0} onChange={v=>pFe('arbBalDelta')(roundBalStep(v))}
+                    <Hide id="balance.offset"><Field label="Balance Offset" value={fe.arbBalDelta??0} onChange={v=>pFe('arbBalDelta')(roundBalStep(v))}
                       min={-0.20} max={0.20} step={BAL_TARGET_STEP}
                       refs={[{value:0,label:{range:'RANGE MID',phase:'PHASE TARGET'}[_m]??'GRIP TARGET'}]}
                       typical={_typ(_m==='range'?(_rb.lo+_rb.hi)/2:_m==='phase'?phaseNeutral:gripNeutral)}
@@ -19110,7 +18687,7 @@ function App(){
                 min={0.3} max={5.0} step={0.01} unit="° @ 1g"
                 hint={`Body roll the bars are solved to allow. Low (≈0.5–1°) = stiff bars, flat cornering. High (≈3–5°) = soft bars, so the suspension articulates over terrain.${(r=>r?` Typical for ${buildLabelOf(dr.buildType)}: ${r.lo.toFixed(1)}–${r.hi.toFixed(1)}°.`:'')(typicalBand('arbRoll'))}`} hintTerm="target-roll"/></Hide>}
             {arbMode==='share'&&
-              <Hide id="arb.share"><Field label={<>{dnaDot('arbShare')}ARB Share</>} value={fe.arbShareMan??15} onChange={pFe('arbShareMan')}
+              <Hide id="arb.share"><Field label="ARB Share" value={fe.arbShareMan??15} onChange={pFe('arbShareMan')}
                 min={0} max={80} step={0.5} unit="%" typical={typicalBand('arbShare')}
                 hint="ARBs' share of total roll stiffness. 0% = springs only; the TYPICAL bracket is where this build usually sits. Higher = stiffer bars relative to springs, more abrupt load transfer." hintTerm="arb-share"/></Hide>}
             {arbMode==='wheel'&&
@@ -19416,7 +18993,7 @@ function App(){
                   hint={`Vertical load, in g, at which the ${rRef==='rear'?'rear':rRef==='shared'?'average':'front'} axle bottoms out, from static ride height and 1g sag. Saved with the build; Hz re-solves to hold it.`} hintTerm="bottom-g"/>
                 :
                 <FeelSlider
-                  label={<>{dnaDot('platformHz',rRef!=='front')}{rRef==='rear'?'Rear Stiffness':rRef==='shared'?'Avg Stiffness':'Ride Stiffness'}</>}
+                  label={rRef==='rear'?'Rear Stiffness':rRef==='shared'?'Avg Stiffness':'Ride Stiffness'}
                   value={primaryHz}
                   onChange={v=>pFe('rideStiffness')(hzToRs(v))}
                   min={HZ_MIN} max={HZ_MAX} step={0.01} leftLabel={`${HZ_MIN.toFixed(2)} Hz`} rightLabel={`${HZ_MAX.toFixed(2)} Hz`}
@@ -19497,7 +19074,7 @@ function App(){
                 </>
             : rearHzMode==='multiplier'
               ? <Hide id="ride.hzMult"><FeelSlider
-                  label={<>{dnaDot('pitchRatio',rRef!=='front')}{isShared?'F/R Ratio':rRef==='rear'?'Front Multiplier':'Rear Multiplier'}</>}
+                  label={isShared?'F/R Ratio':rRef==='rear'?'Front Multiplier':'Rear Multiplier'}
                   value={fe.rearHzMult??1.20}
                   onChange={pFe('rearHzMult')} min={0.50} max={3.00} step={0.01}
                   leftLabel="×0.50" rightLabel="×3.00"
@@ -19640,7 +19217,7 @@ function App(){
                   bands={SETTLE_ZONES} typical={typicalBand('settleTarget')}
                   box={{unit:'s'}}
                   readout={`→ F ${Math.round(tune.zetaF??physics.zetaF)}% R ${Math.round(tune.zetaR??physics.zetaR)}%`} hintTerm="settle-time"/></Hide>
-              : <Hide id="dampers.reboundZeta"><FeelSlider label={<>{dnaDot('reboundZeta')}Rebound ζ</>} value={fe.reboundZeta??70}
+              : <Hide id="dampers.reboundZeta"><FeelSlider label="Rebound ζ" value={fe.reboundZeta??70}
                   onChange={pFe('reboundZeta')} min={1} max={200} step={1}
                   leftLabel="1%" rightLabel="200%"
                   hint="Damping ratio for the rebound (extension) stroke. The TYPICAL bracket is where this build usually sits; 70% (default) is Butterworth. Above 70% feels planted but stiff; above 100% (overdamped) sluggish."
@@ -19677,7 +19254,7 @@ function App(){
                 :`Your Ride Reference axle holds the base ζ (anchored to ${anchor}); the other scales up to 2× at ±50 (SHARED: √2 each way). Firmer front leans understeer, firmer rear oversteer.`;
               // No readout: the table below shows settle and force per axle for every mode.
               return(
-                <Hide id="dampers.bias"><FeelSlider label={<>{dnaDot('dampBias')}Damping Bias</>} value={-(fe.dampingBias??0)}
+                <Hide id="dampers.bias"><FeelSlider label="Damping Bias" value={-(fe.dampingBias??0)}
                   onChange={v=>pFe('dampingBias')(-v)} min={-50} max={50} step={1}
                   leftLabel="FRONT" rightLabel="REAR"
                   refs={[{value:0,label:BIAS_CENTRE_LABEL[dampBalMode]??'EQUAL ζ'}]} typical={typicalBand('dampBias')}
@@ -19755,7 +19332,7 @@ function App(){
                     box={{unit:'%'}} readout={readout} hintTerm="landing"/></Hide>;
                 })()
               : dampingMode==='ratio'
-              ? <Hide id="dampers.bumpRatio"><FeelSlider label={<>{dnaDot('bumpRatio')}Bump Ratio</>} value={fe.bumpRatio??56}
+              ? <Hide id="dampers.bumpRatio"><FeelSlider label="Bump Ratio" value={fe.bumpRatio??56}
                   onChange={pFe('bumpRatio')} min={1} max={100} step={1}
                   leftLabel="1%" rightLabel="100%"
                   hint="Bump damping as a percentage of rebound. Lower = softer over sharp hits, more compliant on rough roads; higher = more consistent between strokes. The TYPICAL bracket is where this build usually sits."
@@ -20080,7 +19657,7 @@ function App(){
                 </>}
                 <div style={groupHdr}>{ch.layout==='FWD'?'FRONT AXLE':'REAR AXLE'}</div>
                 <Hide id="drive.exit"><FeelSlider
-                  label={<>{dnaDot('diffExit')}Exit</>}
+                  label="Exit"
                   // NOTE: this FWD-only sign flip is the fix for FWD's inverted lock polarity —
                   // do NOT also flip the sign inside computeDiff's FWD accel formula (the
                   // `+biasExit*0.15` term). That formula is intentionally
@@ -20103,7 +19680,7 @@ function App(){
                     ?`R.Accel ${diff.rearAccel}%`
                     :`Accel ${diff.accel}%`} hintTerm="exit-bias"/></Hide>
                 {dt!=='sport'&&<Hide id="drive.entry"><FeelSlider
-                  label={<>{dnaDot('diffEntry')}Entry</>}
+                  label="Entry"
                   value={-(dr.diffBiasEntry??0)}
                   onChange={v=>pDr('diffBiasEntry')(-v)}
                   min={-50} max={50}
@@ -20779,7 +20356,6 @@ function App(){
                       if(sel.ch) setCh(prev=>({...DEF_CH,...prev,...merged.ch}));
                       if(feTicked)     setFe(merged.fe);
                       if(sel.dr) setDr(merged.dr);
-                      if(feTicked||sel.dr) dnaUnlink();
                     });
                     setPending(null);setImportCode('');
                     close();
@@ -20853,9 +20429,17 @@ function App(){
                       }}>{pending?'RE-READ CODE':'READ CODE'}</button>
                   </div>
                   {importErr&&<div style={{fontSize:10,color:'#f87171',marginBottom:8,letterSpacing:0.5}}>{importErr}</div>}
-                  {/* A garage build made on another chassis, staged here by LOAD BUILD (garageLoadBuildRec). */}
+                  {/* A garage build made on another chassis or in another game (madeIn), staged here by LOAD BUILD (garageLoadBuildRec). */}
                   {pending?.from==='garage'&&<div data-from-garage style={{fontSize:10,color:'#94a3b8',lineHeight:1.5,marginBottom:8}}>
-                    From your garage: <span style={{color:'#e2e8f0'}}>{pending.name}</span>, made on another chassis.
+                    From your garage: <span style={{color:'#e2e8f0'}}>{pending.name}</span>, {pending.madeIn
+                      ?`made in ${GAME_MODE_LABEL[pending.madeIn]??String(pending.madeIn).toUpperCase()}.`
+                      :'made on another chassis.'}{' '}
+                    CHASSIS starts unticked so you keep yours; each mode below is matched to this car.</div>}
+                  {pending?.from==='dna'&&<div data-from-dna style={{fontSize:10,color:'#94a3b8',lineHeight:1.5,marginBottom:8}}>
+                    A DNA code: converted into a build made on the default car, and matched to yours.
+                    CHASSIS starts unticked so you keep yours.</div>}
+                  {pending?.from==='factory'&&<div data-from-factory style={{fontSize:10,color:'#94a3b8',lineHeight:1.5,marginBottom:8}}>
+                    Factory build: <span style={{color:'#e2e8f0'}}>{pending.name}</span>, made on the default car.
                     CHASSIS starts unticked so you keep yours; each mode below is matched to this car.</div>}
                   <div style={{fontSize:10,letterSpacing:2,color:T_MUTED,marginBottom:6}}>
                     {pending?'THIS CODE CARRIES':'PARTS A CODE MAY LOAD'}</div>
@@ -20921,7 +20505,7 @@ function App(){
                   <div style={{display:'flex',gap:6,marginTop:14}}>
                     <button className="tbtn" style={{flex:1,fontSize:11}} onClick={close}>CANCEL</button>
                     <button className="tbtn on" style={{flex:1,fontSize:11}}
-                      disabled={!exportSel.cars&&!exportSel.builds&&!exportSel.dna}
+                      disabled={!exportSel.cars&&!exportSel.builds}
                       onClick={()=>{
                         // 'empty' (corrupt) records are in no group, so they never propagate
                         // into a backup file
@@ -21783,6 +21367,23 @@ function App(){
                     );
                   })}
                 </div>}
+                {/* FACTORY BUILDS: the retired DNA archetypes (factoryBuilds), made on the default car,
+                    so on any other they load through LOAD CODE's matching. Computed when opened. */}
+                {open.factoryOpen&&factoryList&&<>
+                  <div style={{fontSize:10,letterSpacing:2,color:T_FAINT,margin:'8px 0 5px'}}>FACTORY BUILDS</div>
+                  <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:4}}>
+                    {factoryList.map(b=>(
+                      <div key={b.id} data-factory-build={b.name} style={{background:'#0f172a',borderRadius:2,padding:'5px 6px',
+                        border:'1px solid #1e293b',display:'flex',flexDirection:'column',gap:2,minWidth:0}}>
+                        <span style={{fontSize:10,color:'#cbd5e1',fontWeight:600,letterSpacing:.5}}>{b.name}</span>
+                        <span style={{fontSize:10,color:T_MUTED,lineHeight:1.3}}>{b.desc}</span>
+                        <button onClick={()=>garageLoadBuildRec(b,'factory')}
+                          style={{marginTop:2,padding:'2px 0',fontSize:10,letterSpacing:1,background:'#1e293b',
+                                  border:'1px solid #334155',borderRadius:1,color:'#94a3b8',cursor:'pointer',width:'100%'}}>LOAD BUILD</button>
+                      </div>
+                    ))}
+                  </div>
+                </>}
               </div>
               {/* three distinct empty states, each with an inline escape hatch — the failure
                   mode of a filter UI is a user who can't find their data and doesn't know why */}

@@ -93,6 +93,24 @@ const cases = [
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, garage: 'v3', name: 'pro · horizon · desktop · a build from another car loads through matching' },
   // ↩ after LOAD CAR puts back the car you were on, not only its chassis; ↪ loads it again.
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, garage: 'undo', name: 'pro · horizon · desktop · undoing LOAD CAR puts back the car you were on' },
+  // DNA is retired: a saved DNA becomes a build under BUILDS, its original kept aside.
+  { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, garage: 'dna', name: 'pro · horizon · desktop · saved DNAs become builds' },
+  // The DNA archetypes as FACTORY BUILDS: made on the default car, so on a heavier one they load
+  // through matching, in every tier, and APPLY keeps your chassis.
+  ...['pro', 'beginner'].map(tier => ({ tier, game: 'horizon', viewport: DESKTOP, seen: true, ch: { weight: 4400 }, factory: true,
+    name: `${tier} · horizon · desktop · a factory build loads through matching` })),
+  // In another game the default car's factory builds go through matching too: you keep your game.
+  { tier: 'pro', game: 'beamng', viewport: DESKTOP, seen: true, factory: true,
+    name: 'pro · beamng · desktop · a factory build on the default car keeps your game' },
+  // Your own build made in another game, on this chassis, goes through matching too, and says why.
+  { tier: 'pro', game: 'beamng', viewport: DESKTOP, seen: true, garage: 'otherGame', name: 'pro · beamng · desktop · a build from another game keeps your game' },
+  // A v2 garage holding a saved DNA: the migration and the conversion on the same first load.
+  { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, garage: 'dnaV2', name: 'pro · horizon · desktop · a v2 garage\'s DNA is a build on first load' },
+  // Stored DNA state (the old editor's draft and link, a layout hiding the old DNA ids) is ignored.
+  { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, garage: 'dnaState', name: 'pro · horizon · desktop · stored DNA state is ignored' },
+  // A DNA code (DNA is retired) converts in LOAD CODE into a build made on the default car, matched.
+  { tier: 'intermediate', game: 'horizon', viewport: DESKTOP, seen: true, ch: { weight: 4400 }, dnaCode: 'DNA-MXx+MzBwZjIxfDEwOkdUM3wxOjMuM3wyOjAuOTZ8Mzo0LjV8NDotMC4wMjV8NTo0NS41fDY6NjN8NzotMTB8ODo1fDk6LTV8MTE6MDIzMTQ=',
+    name: 'int · horizon · desktop · a DNA code loads through matching' },
 ];
 const T0 = 1700000000000;
 const GARAGE_SEED = {
@@ -103,6 +121,21 @@ const GARAGE_SEED = {
     { id: T0, kind: 'car', name: 'Heavy', ch: { weight: 4400, frontBias: 58 }, tags: [], notes: '', createdAt: T0, updatedAt: T0 },
     { id: T0 + 1, kind: 'build', name: 'Heavy grip', carId: T0, madeOn: { weight: 4400, frontBias: 58 },
       fe: { rideStiffness: 2.6 }, dr: { buildType: 'track' }, tier: 'pro', tags: [], notes: '', createdAt: T0, updatedAt: T0 }] },
+  dnaState: { suspos_dna_v1: { draft: { v: 2, name: 'OLD', axes: {} }, applied: { name: 'OLD', axes: {}, achieved: {} } },
+    suspos_layouts_v1: { layouts: [{ id: 'old', name: 'OLD', hidden: ['tbDna', 'visuals.dna'], held: [], order: [] }],
+      assign: { pro: 'old' } } },
+  dna: { suspos_garage_v3: [
+    { id: T0, kind: 'car', name: 'Supra', ch: { weight: 3300 }, tags: [], notes: '', createdAt: T0, updatedAt: T0 },
+    { id: T0 + 1, kind: 'dna', name: 'My DNA', tags: ['mine'], notes: 'kept', createdAt: T0 + 1, updatedAt: T0 + 1,
+      dna: { v: 2, name: 'My DNA', axes: { platformHz: 2.8, pitchRatio: 1.1, arbShare: 7.5, balanceOffset: -0.0075, reboundZeta: 39,
+        bumpRatio: 55, dampBias: 5, diffExit: 10, diffEntry: 0 } } }] },
+  otherGame: { suspos_garage_v3: [
+    { id: T0, kind: 'build', name: 'Horizon grip', carId: null, madeOn: { schemaV: 2 }, fe: { gameMode: 'horizon', rideStiffness: 2.6 },
+      dr: { buildType: 'track' }, tier: 'pro', tags: [], notes: '', createdAt: T0, updatedAt: T0 }] },
+  dnaV2: { suspos_garage_v2: [
+    { id: T0, name: 'Supra', ch: { weight: 3300 }, fe: { rideStiffness: 2.4 }, dr: { buildType: 'track' }, createdAt: T0, updatedAt: T0 },
+    { id: T0 + 1, name: 'My v2 DNA', tags: [], notes: '', createdAt: T0 + 1, updatedAt: T0 + 1,
+      dna: { v: 2, name: 'My v2 DNA', axes: { platformHz: 2.8, arbShare: 7.5, reboundZeta: 39 } } }] },
   undo: { suspos_car_v1: T0, suspos_garage_v3: [
     { id: T0, kind: 'car', name: 'Light', ch: { weight: 2800 }, tags: [], notes: '', createdAt: T0, updatedAt: T0 },
     { id: T0 + 1, kind: 'car', name: 'Heavy', ch: { weight: 4400 }, tags: [], notes: '', createdAt: T0 + 1, updatedAt: T0 + 1 },
@@ -116,7 +149,7 @@ class NeverRendered extends Error {
   constructor(shown) { super(`page never rendered #zone-output${shown ? `. Page shows: ${shown}` : ''}`); }
 }
 
-async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null, diffOut = null, seen = false, loadCode = false, garage = null }) {
+async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null, diffOut = null, seen = false, loadCode = false, garage = null, factory = false, dnaCode = null }) {
   const page = await browser.newPage({ viewport });
   const errors = [];
   page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
@@ -142,7 +175,7 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
 
   const problems = [];
   try {
-    await page.goto(loadCode ? `${PAGE}#t=${encodeURIComponent(OWNER)}` : PAGE);
+    await page.goto(loadCode ? `${PAGE}#t=${encodeURIComponent(OWNER)}` : dnaCode ? `${PAGE}#t=${encodeURIComponent(dnaCode)}` : PAGE);
     await page.waitForSelector('#zone-output', { state: 'attached', timeout: 15000 })
       .catch(async () => {
         // The page's own load-failure screen names the cause (e.g. a Babel syntax error).
@@ -187,9 +220,54 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
       const count = q => page.evaluate(q => document.querySelectorAll(q).length, q);
       await page.evaluate(() => document.querySelector('[title="Open your garage"]').click());
       await page.waitForTimeout(300);
-      const cars = garage === 'undo' ? 3 : 1;
+      const cars = garage === 'undo' ? 3 : garage === 'dnaState' || garage === 'otherGame' ? 0 : 1;
       if ((await count('[data-car]')) !== cars) problems.push(`garage shows ${await count('[data-car]')} cars, not ${cars}`);
-      if (garage === 'undo') {
+      if (garage === 'dnaState') {
+        const dnaText = await page.evaluate(() => [...document.querySelectorAll('button, [role=button], span, div')]
+          .filter(e => e.children.length === 0 && /^DNA\b/.test(e.textContent.trim())).map(e => e.textContent.trim()).slice(0, 5));
+        if (dnaText.length) problems.push(`DNA still on screen: ${JSON.stringify(dnaText)}`);
+        // The same page without the stored DNA state must hold the same tune.
+        const fe = await page.evaluate(() => localStorage.getItem('suspos_fe_v8'));
+        await page.evaluate(() => { localStorage.removeItem('suspos_dna_v1'); localStorage.removeItem('suspos_layouts_v1'); });
+        await page.reload(); await page.waitForSelector('#zone-output', { state: 'attached', timeout: 15000 }); await page.waitForTimeout(500);
+        const fe2 = await page.evaluate(() => localStorage.getItem('suspos_fe_v8'));
+        if (fe !== fe2) problems.push('the stored DNA state changed the tune');
+      } else if (garage === 'dna') {
+        const state = () => page.evaluate(() => ({
+          garage: JSON.parse(localStorage.getItem('suspos_garage_v3')).map(r => [r.id, r.kind, r.name]),
+          retired: JSON.parse(localStorage.getItem('suspos_dna_retired_v1') ?? 'null'),
+          card: [...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'LOAD BUILD'
+            && b.closest('[data-build-move]') === null && (b.parentElement?.closest('div')?.parentElement?.innerText ?? '').includes('My DNA')),
+        }));
+        const a = await state();
+        const conv = a.garage.find(x => x[0] === T0 + 1);
+        if (!conv || conv[1] !== 'build') problems.push(`the saved DNA did not become a build: ${JSON.stringify(a.garage)}`);
+        if (!Array.isArray(a.retired) || a.retired.length !== 1 || a.retired[0].kind !== 'dna') problems.push(`original DNA not kept aside: ${JSON.stringify(a.retired)?.slice(0, 120)}`);
+        if (!(await page.evaluate(() => document.body.innerText.includes('My DNA')))) problems.push('no My DNA card in the garage');
+        await page.reload(); await page.waitForSelector('#zone-output', { state: 'attached', timeout: 15000 }); await page.waitForTimeout(500);
+        const b = await state();
+        if (JSON.stringify(b.garage) !== JSON.stringify(a.garage) || JSON.stringify(b.retired) !== JSON.stringify(a.retired)) problems.push('a reload changed the converted garage or the kept originals');
+      } else if (garage === 'otherGame') {
+        await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'LOAD BUILD'
+          && !b.closest('[data-factory-build]'))?.click());
+        await page.waitForTimeout(400);
+        const line = await page.evaluate(() => document.querySelector('[data-from-garage]')?.innerText ?? '');
+        if (!/made in HORIZON/.test(line)) problems.push(`the LOAD CODE line does not say the build is from Horizon: ${JSON.stringify(line)}`);
+        const apply = await page.$('button >> text=/^APPLY SELECTED$/');
+        if (!apply) problems.push('no APPLY SELECTED');
+        else { await apply.evaluate(e => e.click()); await page.waitForTimeout(300); }
+        const gm = await page.evaluate(() => JSON.parse(localStorage.getItem('suspos_fe_v8')).gameMode);
+        if (gm !== 'beamng') problems.push(`loading a Horizon build switched the game to ${gm}`);
+      } else if (garage === 'dnaV2') {
+        const a = await page.evaluate(() => ({
+          garage: JSON.parse(localStorage.getItem('suspos_garage_v3') ?? '[]').map(r => [r.id, r.kind, r.name]),
+          retired: JSON.parse(localStorage.getItem('suspos_dna_retired_v1') ?? 'null'),
+        }));
+        const conv = a.garage.find(x => x[2] === 'My v2 DNA');
+        if (!conv || conv[1] !== 'build') problems.push(`the v2 DNA is not a build on first load: ${JSON.stringify(a.garage)}`);
+        if (!Array.isArray(a.retired) || !a.retired.some(r => r.name === 'My v2 DNA' && r.kind === 'dna')) problems.push(`the v2 DNA's original not kept aside: ${JSON.stringify(a.retired)?.slice(0, 120)}`);
+        if (!(await page.evaluate(() => document.body.innerText.includes('My v2 DNA')))) problems.push('no My v2 DNA card in the garage on first load');
+      } else if (garage === 'undo') {
         const current = () => page.evaluate(() => JSON.parse(localStorage.getItem('suspos_car_v1')));
         const loadCar = id => page.evaluate(id => [...document.querySelectorAll(`[data-car="${id}"] button`)].find(b => b.textContent.trim() === 'LOAD CAR').click(), id);
         const press = title => page.evaluate(t => [...document.querySelectorAll('button')].find(b => b.title.startsWith(t) && b.offsetParent)?.click(), title);
@@ -224,6 +302,56 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
           if (!apply) problems.push('no APPLY SELECTED');
           else { await apply.evaluate(e => e.click()); await page.waitForTimeout(300); }
         }
+      }
+    }
+
+    if (dnaCode) {
+      await page.waitForTimeout(400);
+      const count = q => page.evaluate(q => document.querySelectorAll(q).length, q);
+      // Opened as a link, then READ again from the box (the paste path): both convert it.
+      for (const how of ['link', 'paste']) {
+        if (how === 'paste') {
+          await page.evaluate(() => [...document.querySelectorAll('button')].find(b => /^(RE-)?READ CODE$/.test(b.textContent.trim()))?.click());
+          await page.waitForTimeout(300);
+        }
+        if (!(await count('[data-match-sel]'))) problems.push(`${how}: the DNA code did not open matching`);
+        if (!(await count('[data-from-dna]'))) problems.push(`${how}: no DNA line in LOAD CODE`);
+        const err = await page.evaluate(() => document.body.innerText.includes('That is a DNA code'));
+        if (err) problems.push(`${how}: LOAD CODE refused the DNA code`);
+      }
+      const apply = await page.$('button >> text=/^APPLY SELECTED$/');
+      if (!apply) problems.push('no APPLY SELECTED');
+      else {
+        await apply.evaluate(e => e.click()); await page.waitForTimeout(300);
+        const w = await page.evaluate(() => JSON.parse(localStorage.getItem('suspos_ch_v8')).weight);
+        if (w !== 4400) problems.push(`APPLY changed the chassis: weight ${w}`);
+      }
+    }
+
+    if (factory) {
+      const count = q => page.evaluate(q => document.querySelectorAll(q).length, q);
+      await page.evaluate(() => document.querySelector('[title="Open your garage"]').click());
+      await page.waitForTimeout(300);
+      if (!(await count('[data-factory-build]'))) {
+        await page.evaluate(() => [...document.querySelectorAll('[data-spot="garage.factory"] span')].find(s => s.textContent.trim() === 'FACTORY')?.click());
+        await page.waitForTimeout(200);
+      }
+      if ((await count('[data-factory-build]')) !== 4) problems.push(`${await count('[data-factory-build]')} factory builds, not 4`);
+      if (!(await page.evaluate(() => document.body.innerText.includes('FACTORY BUILDS')))) problems.push('no FACTORY BUILDS heading');
+      const w0 = await page.evaluate(() => JSON.parse(localStorage.getItem('suspos_ch_v8') ?? '{}').weight);
+      await page.evaluate(() => [...document.querySelectorAll('[data-factory-build="GT3"] button')].find(b => b.textContent.trim() === 'LOAD BUILD')?.click());
+      await page.waitForTimeout(400);
+      // Beginner's LOAD CODE keeps its plain picker (no matching rows); PRO and INT match each mode.
+      if (tier !== 'beginner' && !(await count('[data-match-sel]'))) problems.push('GT3 did not open LOAD CODE matching');
+      if (!(await count('[data-from-factory]'))) problems.push('no factory line in LOAD CODE');
+      const apply = await page.$('button >> text=/^APPLY SELECTED$/');
+      if (!apply) problems.push('no APPLY SELECTED');
+      else {
+        await apply.evaluate(e => e.click()); await page.waitForTimeout(300);
+        const w = await page.evaluate(() => JSON.parse(localStorage.getItem('suspos_ch_v8') ?? '{}').weight);
+        if (w !== w0) problems.push(`APPLY changed the chassis: weight ${w}, not ${w0}`);
+        const gm = await page.evaluate(() => JSON.parse(localStorage.getItem('suspos_fe_v8')).gameMode);
+        if (gm !== game) problems.push(`loading GT3 switched the game to ${gm}`);
       }
     }
 

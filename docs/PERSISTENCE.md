@@ -38,7 +38,7 @@ it reads the key back in the same mount pass. A *value* set replaces whatever ca
 before it, as with plain `useState`. `tests-history.js` runs the shipped hook.
 
 **A write refused for quota is reported, not swallowed.** The whole origin shares one
-allowance (about 5 MB in most browsers; a full build-with-DNA garage entry is about
+allowance (about 5 MB in most browsers; a full garage build is about
 2,000 characters), and every `set` rewrites its key whole — the garage list included.
 A refused write used to leave state updated and storage stale, so the entry looked
 saved and was gone after a reload. `set` now passes a quota error (`isQuotaError`) to
@@ -66,10 +66,11 @@ Writes outside `usePersist` (the migration sentinels) are not tracked.
 | `suspos_tutorial_step_v1` | Legacy bare step indices (0-based) — **read-only**, seeds the `_v2` default once (`tutProgressFromV1`). Its indices count each guide as it stood then, named by title in the frozen `TUT_V1_TITLES`; a step since removed resumes at the next one still there | `{beginner:0, intermediate:0, pro:0}` |
 | `suspos_baltut_seen_v1` | Whether the Handling Balance bar's own guide has been opened (from its ? GUIDE button). Written, but nothing reads it to open the guide any more: it opened itself on the bar's first expand while this was `false` | `false` |
 | `suspos_onboard_v1` | Whether the first-run onboarding has been seen | `true` |
-| `suspos_garage_v3` | **The garage** (`GARAGE_V3_KEY`): cars, builds and saved DNAs as records with a stored `kind` — see the record shapes below | `[]` |
+| `suspos_garage_v3` | **The garage** (`GARAGE_V3_KEY`): cars and builds as records with a stored `kind` — see the record shapes below | `[]` |
 | `suspos_car_v1` | The current car: a car record's `id`, or `null`. Set by LOAD CAR, SAVE CAR and DECODE's NEW CAR; cleared when that car is deleted or a RESTORE drops it. SAVE BUILD files into it | `null` |
 | `suspos_garage_v2` | The garage before cars held builds (one list of entries, kind derived) — **read-only**, migration source for `suspos_garage_v3`; removed on a later load once v3 holds the garage (`dropGarageV2`) | `[]` |
-| `suspos_dna_v1` | Vehicle DNA: the DNA modal's `draft` and the last APPLY as `applied` (`{name, axes, achieved}`) — see [DNA.md](DNA.md) | `{draft: DNA_ARCHETYPES[0], applied: null}` |
+| `suspos_dna_retired_v1` | The saved DNAs the garage held when Vehicle DNA was retired, **as they were** (records of kind `'dna'`), written before they were converted into builds (`dnaRetireStep`); `[]` when there were none. Its presence means the conversion has run; a DNA met later (a tab still on an older version, a refused garage write) is converted then and its original added. Never read back by the app: it is the kept copy | *(absent)* |
+| `suspos_dna_v1` | **Retired, no longer read or written.** Vehicle DNA's editor `draft` and the last APPLY as `applied` (`{name, axes, achieved}`). Left where it is on devices that used DNA, never deleted — see [DNA.md](DNA.md) | *(was `{draft: DNA_ARCHETYPES[0], applied: null}`)* |
 | `suspos_garage_ui_v1` | Garage panel filter + sort preference (`{filter, sort}`): filter `all` / `car` / `build`, sort `recent` / `oldest` / `name`. Repaired on read, so the retired CHASSIS filter and KIND sort read as `all` / `recent`. Search text is deliberately not persisted, and which car folders are open is session-only | `{filter:'all', sort:'recent'}` |
 | `suspos_visuals_ui_v1` | VISUALS layout preference: `{v, dock, pins}` — whether the wide-screen column is open, and the pinned group keys (`VIS_KEYS` members; `repairVisUI` drops anything else). `v: 2` marks pins of the question groups. A value without it holds the per-mechanism groups' keys and is migrated once through `VIS_PIN_MIGRATE` (`visRide` → lean and ride, `visDynamics` → ride and bottom, `visSag` → bottom, `visAlign` → tyre, `visLoad`/`visGrip` → grip); the mark is needed because `visRide` and `visGrip` are both old and new keys. The default (`VIS_UI_DEF`) carries no `v`: `usePersist` merges the stored value over its default before `repairVisUI` runs, so a `v: 2` default would mark every stored value as already migrated. The narrow-screen VISUALS view and which groups are open are session-only. Display only: not in share codes or the backup | `{dock:false, pins:[]}`, repaired to `v: 2` |
 | `suspos_garage_v1` | Legacy chassis-only Garage (`{id, name, ch, savedAt}`) — **read-only**, migration source | `[]` |
@@ -126,8 +127,7 @@ payloads can no longer tell a car from a build.)
 
 ```js
 car   { id, kind:'car',   name, ch, tier?, tags:[], notes:'', createdAt, updatedAt }
-build { id, kind:'build', name, carId, madeOn?, fe, dr, dna?, tier?, tags:[], notes:'', createdAt, updatedAt }
-dna   { id, kind:'dna',   name, dna, tags:[], notes:'', createdAt, updatedAt }
+build { id, kind:'build', name, carId, madeOn?, fe, dr, tier?, tags:[], notes:'', createdAt, updatedAt }
 empty { id, kind:'empty', name, tags:[], notes:'', createdAt, updatedAt }
 ```
 
@@ -135,8 +135,12 @@ empty { id, kind:'empty', name, tags:[], notes:'', createdAt, updatedAt }
 |---|---|
 | `car` | A folder: a name and a chassis. Its builds are the build records whose `carId` is its `id` |
 | `build` | A tune (`fe` + `dr`). `carId` is the car it is filed in, or `null` for BUILDS. `madeOn` is the chassis it was made on, the way a share code carries its car |
-| `dna` | A saved DNA (a `sanitizeDNA` shape) — shown in the DNA modal's MY DNA drawer, not the main list |
 | `empty` | A corrupt record, kept so it can be deleted rather than dropped unseen |
+
+A saved Vehicle DNA was a third kind, `'dna'` (`{ id, kind:'dna', name, dna, … }`). DNA is retired:
+`normalizeRecord` reads one as a build made on the default car (`dnaRecordAsBuild`), and App's
+mount effect writes the conversion back once, keeping the originals in `suspos_dna_retired_v1`. A v2
+garage's DNAs convert the same way in the v2→v3 migration, on the same first load.
 
 `madeOn` is stamped from the live chassis on SAVE BUILD, SAVE CAR and ↺, and from the code's
 chassis on TO GARAGE. A build migrated from a v2 build-only entry has none, and loads as it
@@ -160,9 +164,10 @@ Save and load are full generic spreads (`{...ch}` / `{...DEF_CH,...car.ch}`, and
 `fe`/`dr`), so **any new `ch`/`fe`/`dr` field automatically travels with the garage with no
 save/load code change**. A field still only needs to live in the right one of `ch` / `fe` / `dr`.
 
-`dna` means two things by kind. On a build it is the Vehicle DNA the build was stamped from
-(the `applied` shape of `suspos_dna_v1`); a build without it — every build saved before DNA
-existed — loads as "no DNA". On a `dna` record it is the saved DNA itself. See [DNA.md](DNA.md).
+A build's old `dna` field (the Vehicle DNA it was stamped from) is dropped by `normalizeRecord`:
+DNA is retired, so it means nothing now; the build's tune is untouched. A saved DNA met in a backup
+file arrives as a build (`dnaRecordAsBuild`): solved on the default car and made on it, so it loads
+through LOAD CODE's matching on any other car; its name, notes, tags and dates are kept.
 
 ### Auto-tags
 
@@ -176,7 +181,6 @@ entry carries:
 | `fe` | Hz band (`hzCtx`, after `rsToHz`) |
 | `dr` | build type; `… DIFF` for the diff type; MANUAL DIFF |
 | `dr` + `tier` | STOCK BRAKES (`brakeStock`, in place of the rest), BRAKES LOOSE / BRAKES STABLE (non-zero `brakeBiasShift`; LOOSE was ROTATE until the slider's right end was renamed — worked out on display, so old saves relabel), GRIP BRAKES / ENTRY BRAKES (`brakeCentre`) |
-| `dna` beside `fe`/`dr` | DNA |
 | `tier` | `… TIER`, always last |
 
 The brake chips follow App's `brakeBias`, applied for the tier the entry was **saved**
@@ -222,7 +226,7 @@ emptied — or while v3 doesn't read back as a list.
 | car (`ch` + `fe` + `dr`) | a car (the entry's `id`) and one build filed in it, `madeOn` its chassis, with a new id past every id in the list; name, tier, tags, notes and dates copied to both |
 | chassis only | a car with no builds |
 | build only | a build in BUILDS with no `madeOn` |
-| dna | a `dna` record |
+| dna | a `dna` record, which `normalizeRecord` then reads as a build (DNA is retired) |
 | empty | an `empty` record |
 
 Then `uniqueIds` gives any repeated id the next free one, the first holder keeping it. The two `_v1` keys now have no
@@ -332,10 +336,11 @@ then the migration (`migrateGarageV2`), exactly as a stored v2 garage does: a v2
 version field still imports), or the pre-unification `{garage:[…], builds:[…]}`
 shape, which had no version field at all. Ids are then made unique (`uniqueIds`).
 
-Both work in three groups (`garageGroupOf`, `GARAGE_GROUPS`): **CARS** (every car
-and the builds filed in it), **BUILDS** (builds in no car) and **DNA**. A corrupt
-`empty` record is in none, so it never goes into a file and a RESTORE never
-replaces it.
+Both work in two groups (`garageGroupOf`, `GARAGE_GROUPS`): **CARS** (every car
+and the builds filed in it) and **BUILDS** (builds in no car). A corrupt `empty`
+record is in none, so it never goes into a file and a RESTORE never replaces it. A
+saved DNA in a file arrives as a build under BUILDS (`parseBackup` converts it), so
+it restores with BUILDS. (A third group, DNA, went with Vehicle DNA.)
 
 Restore replaces the **ticked groups** and keeps the rest (`restoreInto`). Replacing
 everything would silently delete the groups the user didn't tick. A group the file
@@ -357,7 +362,7 @@ restore than the one that runs.
 
 Incoming ids are bumped on collision against the records being kept, and a build
 that arrives with its car follows the car's new id (`arrivingIn`, which TO GARAGE
-and a saved DNA use too). Writing to `suspos_garage_v3` directly bypasses
+uses too). Writing to `suspos_garage_v3` directly bypasses
 `normalizeRecord` until the next reload, which is worth knowing before hand-editing
 the key.
 

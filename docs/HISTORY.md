@@ -11,6 +11,26 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — Vehicle DNA is retired (December 2026)
+
+Vehicle DNA described a car's handling as targets (platform, pitch, bar share, balance, damping,
+diff) and solved a tune for the loaded chassis. Now that a share code and a garage build carry the
+car they were made on and LOAD CODE matches each mode to yours, a build does that job with numbers
+you can read, so DNA went. Its four archetypes are **FACTORY BUILDS** in the garage, made on the
+default car, so on any other they load through matching. Saved DNAs became builds under BUILDS,
+keeping name, notes, tags and dates (the originals are kept, as they were, in
+`suspos_dna_retired_v1`); a backup's DNAs restore as builds; a pasted `DNA-` code converts in LOAD
+CODE. The editor, MY DNA, the applied link (the sidebar line, the dots on the sliders, VISUALS' DNA
+MATCH), Tune Check's IMPORT AS DNA, the leave-PRO confirmation, the DNA tutorial steps and glossary
+entries went; BACKUP and RESTORE have two groups, CARS and BUILDS. `suspos_dna_v1` is no longer
+read; nothing stored is deleted. The DNA codec's ids are retired, never reused. See
+[DNA.md](DNA.md).
+
+With it, LOAD BUILD keeps your game: a build made in another game, even on this chassis, now goes
+through LOAD CODE's matching (the line says "made in HORIZON") instead of loading straight on and
+switching the game to the build's. Without it, a factory build on the default car would have moved a
+BeamNG or Motorsport player to Horizon.
+
 ## Changed — the garage holds cars, and a build remembers its car (December 2026)
 
 The garage was one list of entries, each a chassis, a build, or both (a "car"), and LOAD CHASSIS /

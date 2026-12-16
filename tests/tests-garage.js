@@ -114,15 +114,10 @@ t('STOCK replaces every other brake chip, from INT', () => {
 t('BEG ignores STOCK', () => eq(brakes(build({ brakeStock: true }, { tier: 'beginner' })), []));
 
 section('provenance');
-t('DNA chip on a stamped build, before TIER, and TIER last', () => {
+t('TIER last, and no DNA chip even on an old build stamped from one (DNA is retired)', () => {
   const l = labels(build({}, { dna: { axes: {} }, tier: 'pro' }));
-  eq(l.slice(-2), ['DNA', 'PRO TIER']);
-});
-t('no DNA chip on an unstamped build', () => {
-  if (labels(build({}, { tier: 'pro' })).includes('DNA')) throw new Error('present');
-});
-t('a saved DNA alone (kind dna) gets no DNA chip', () => {
-  eq(labels({ dna: { axes: {} } }), []);
+  eq(l.slice(-1), ['PRO TIER']);
+  if (l.includes('DNA')) throw new Error('DNA chip present');
 });
 
 // ── ride heights: entries migrate once, on read and on import ──

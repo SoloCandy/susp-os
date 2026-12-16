@@ -710,15 +710,15 @@ const BUMP_ZETA_ZONES = (() => {
 
 check('graded sliders read the shared zone tables, never a literal copy', () => {
   const problems = [];
-  for (const [label, table] of [['}Rebound ζ<', 'ZETA_ZONES'], ['"Bump ζ"', 'BUMP_ZETA_ZONES'],
+  for (const [label, table] of [['"Rebound ζ"', 'ZETA_ZONES'], ['"Bump ζ"', 'BUMP_ZETA_ZONES'],
                                 ['"Settle Target"', 'SETTLE_ZONES']]) {
     const s = sliderBlock(label);
     if (s.bands !== table) problems.push(`${label} slider bands ${s.bands ?? 'missing'}, expected ${table}`);
   }
   // Bump Ratio's one TYPICAL 40–65% zone became its build's TYPICAL bracket (BUILD_TYPICAL).
-  if (sliderBlock('}Bump Ratio<').bands) problems.push('Bump Ratio draws zones again (its guidance is the TYPICAL bracket)');
+  if (sliderBlock('"Bump Ratio"').bands) problems.push('Bump Ratio draws zones again (its guidance is the TYPICAL bracket)');
   if (/BUMP_RATIO_ZONES/.test(SRC_NC)) problems.push('BUMP_RATIO_ZONES is back');
-  if (!/bands=\{ZETA_ZONES\} refs=\{REBOUND_ZETA_REFS\}/.test(sliderBlock('}Rebound ζ<').raw))
+  if (!/bands=\{ZETA_ZONES\} refs=\{REBOUND_ZETA_REFS\}/.test(sliderBlock('"Rebound ζ"').raw))
     problems.push('Rebound ζ no longer marks its points with REBOUND_ZETA_REFS');
   // Bump ζ has bump's own bands and no Butterworth point, which read as a bump target there.
   if (/\brefs=/.test(sliderBlock('"Bump ζ"').raw)) problems.push('Bump ζ marks points again (it carries no refs)');
@@ -748,7 +748,7 @@ check('REBOUND ζ track zones are contiguous and span the Rebound ζ slider', ()
   for (let i = 1; i < ZETA_ZONES.length; i++)
     if (ZETA_ZONES[i][0] !== ZETA_ZONES[i - 1][1]) problems.push(`ZETA_ZONES has a gap/overlap at ${ZETA_ZONES[i][0]}`);
   // The track spans the Rebound slider's full range, so every reachable ζ lands on it.
-  const reb = sliderBlock('}Rebound ζ<');
+  const reb = sliderBlock('"Rebound ζ"');
   const track = /<VisTrack title="REBOUND ζ" lo=\{(\d+)\} hi=\{(\d+)\}/.exec(SRC_NC);
   if (!track) problems.push('cannot find the REBOUND ζ VisTrack');
   else if (+track[1] !== reb.min || +track[2] !== reb.max)

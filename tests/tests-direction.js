@@ -140,8 +140,8 @@ const SLIDERS = [
   { name: 'Decel (GRIP)', anchor: 'label="Decel"', rule: 'balance', value: 'dr.brakeDecel??DEF_DR.brakeDecel', flip: true, min: '0.3', max: '1.5' },
   // DIFFERENTIAL
   { name: 'EXIT — FRONT AXLE (AWD)', anchor: 'value={-(dr.diffFrontExitBias??0)}', rule: 'balance', left: 'PUSH', right: 'LOOSE', value: '-(dr.diffFrontExitBias??0)', flip: false },
-  { name: 'EXIT', anchor: "dnaDot('diffExit')", rule: 'balance', left: 'GRIP', right: 'LOOSE', value: "ch.layout==='FWD'?-(dr.diffBiasExit??0):(dr.diffBiasExit??0)", flip: false },
-  { name: 'ENTRY', anchor: "dnaDot('diffEntry')", rule: 'balance', left: 'STABLE', right: 'LOOSE', value: '-(dr.diffBiasEntry??0)', flip: false },
+  { name: 'EXIT', anchor: "value={ch.layout==='FWD'?-(dr.diffBiasExit??0):(dr.diffBiasExit??0)}", rule: 'balance', left: 'GRIP', right: 'LOOSE', value: "ch.layout==='FWD'?-(dr.diffBiasExit??0):(dr.diffBiasExit??0)", flip: false },
+  { name: 'ENTRY', anchor: 'label="Entry"', rule: 'balance', left: 'STABLE', right: 'LOOSE', value: '-(dr.diffBiasEntry??0)', flip: false },
   { name: 'Exit vs MID', anchor: 'label="Exit vs MID"', rule: 'balance', left: 'PUSH', right: 'LOOSE', value: 'dr.diffExitTarget??0', flip: false },
   { name: 'Power Split', anchor: 'label="Power Split"', rule: 'balance', left: 'FRONT', right: 'REAR', value: 'autoCenterOf(ch,dr)-50', flip: false },
   { name: 'Front Accel (MANUAL)', anchor: 'label="Front Accel"', rule: 'exception', flip: false, min: '0', max: '100' },
@@ -157,7 +157,6 @@ const SLIDERS = [
   // TERRAIN's Rest Camber, in the Camber Target's place: the same, both axles alike.
   { name: 'Rest Camber (TERRAIN)', anchor: 'label="Rest Camber"', rule: 'outside', left: 'LESS', right: 'MORE', value: '-(rt)', flip: false, min: '-0.5', max: '3' },
   { name: 'ALIGNMENT intent rows', anchor: 'value={flip?-ofs:ofs}', rule: 'table', value: 'flip?-ofs:ofs' },
-  { name: 'DNA axes', anchor: 'value={dnaDraft.axes[k]}', rule: 'table', value: 'dnaDraft.axes[k]', flip: false },
 ];
 
 console.log('\n── coverage ──');
@@ -234,7 +233,7 @@ for (const r of alignRows) {
 
 console.log('\n── DNA axes ──');
 t('every DNA axis runs min → max, + toward the stiffer or oversteer end', () => {
-  // The DNA editor's sliders draw each axis min to max, unflipped; each axis's sign is the
+  // The DNA converter (retired DNA) reads each axis min to max; each axis's sign is the
   // slider it compiles onto (DNA_AXES' comments: dampBias + = REAR, diffExit / diffEntry + = LOOSE,
   // balanceOffset + = OS). Pinned as written so a re-signed axis shows up here.
   const i = src.indexOf('const DNA_AXES={'), j = src.indexOf('\n};', i);

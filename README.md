@@ -31,7 +31,7 @@ Each tier has an in-app guide to what it adds (**?** → GUIDE), and **?** → G
 |---|---|
 | **BEG** | Four feel sliders with a ★ preset per build, automatic ARB balance |
 | **INT** | Per-axle ride and damping, ARB modes, alignment, brakes, diff type (Horizon), tyre sizes, custom layouts |
-| **PRO** | Balance guide and mech-balance target, full chassis geometry, calibration, Vehicle DNA |
+| **PRO** | Balance guide and mech-balance target, full chassis geometry, calibration |
 
 INT unlocks once you've opened the BEG guide, PRO once you've opened INT's. The full list is in
 [TUTORIALS.md](docs/TUTORIALS.md#what-each-tier-adds).
@@ -55,7 +55,7 @@ For maintainers:
 - [PERSISTENCE.md](docs/PERSISTENCE.md) — localStorage keys and when to bump a version
 - [PRESETS.md](docs/PRESETS.md) — factory presets and how to add one
 - [VISUALS.md](docs/VISUALS.md) — the VISUALS column: each chart, scale, band, marker and colour
-- [DNA.md](docs/DNA.md) — Vehicle DNA, a portable handling personality (PRO)
+- [DNA.md](docs/DNA.md) — Vehicle DNA, retired: what became of it
 - [TUTORIALS.md](docs/TUTORIALS.md) — the guided tours, tier gating and what each tier adds
 - [HINTS.md](docs/HINTS.md) — every ⓘ hint and piece of inline guidance, word for word
 - [KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) — open gaps, deliberate limitations, rejected designs

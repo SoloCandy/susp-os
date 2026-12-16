@@ -75,7 +75,7 @@ than toe.
 | Decision | Choice | Why |
 |---|---|---|
 | Tier | **INT and PRO**, each limited to the levers its tier shows | It helps most where the controls are new to the tuner. A proposal never touches a control the tier hides |
-| Where | A **toolbar** button opening a panel, like CHECK and DNA | Reachable from any section. The balance bar's correction tip links into it rather than running a second advice system |
+| Where | A **toolbar** button opening a panel, like CHECK | Reachable from any section. The balance bar's correction tip links into it rather than running a second advice system |
 | Changes | **One change per proposal**, plus one or two alternatives, never a bundle | Change one thing, drive, report back: otherwise nobody knows which change helped |
 | Wording | **Problem terms**: what the car does wrong, not the feel wanted | Easier to name from the driver's seat. Proposals may still say the goal ("more rotation on entry") |
 | Scope order | v1 balance symptoms by phase; v2 response, steering, bumps, traction and alignment; v3 a session log | v1 is where the model can predict the effect, so the preview means something |
@@ -150,9 +150,6 @@ only; not saved.
 
 - **Correction tip** (balance bar): stays as the one-line summary and links into the panel with
   the phase pre-picked.
-- **Vehicle DNA:** DNA is "describe the car you want, solve it once", and the fixer is "this one
-  thing is wrong, nudge it". They should share vocabulary (ROTATE, PLANTED, STABLE…). Applying a
-  proposal to a DNA-linked tune drifts it from the DNA like any edit; DNA MATCH already shows that.
 - **AUTO Balance Mode** (below): the same lever priority and limit handling, applied once by
   hand instead of continuously by the solver. If both are built, they should share the table.
 

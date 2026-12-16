@@ -45,7 +45,7 @@ const M = new Function(
   sliceFrom('const DEF_CH=', 'const BRAKE_BIAS_SCALE=') + '\n' +
   sliceFrom('const PRESET_SAVES=', '// Vehicle DNA factory archetypes') +
   'return {DEF_FE,PRESET_SAVES,BEG_DAMP_MID,begDampV,begDampZ,BEG_BAL_SPRING,begBalMult,BEG_LOCK,BEG_LOCK_LABEL,begLockChanges};')();
-const T = new Function(sliceFrom('const BUILD_TYPICAL={', '// ── Vehicle DNA') + 'return {BUILD_TYPICAL};')();
+const T = new Function(sliceFrom('const BUILD_TYPICAL={', '// ── DNA converter') + 'return {BUILD_TYPICAL};')();
 const PANEL = sliceFrom('{/* BEGINNER panel', '{/* Section jump bar');
 const tagOf = label => {
   const i = PANEL.indexOf(`<FeelSlider label="${label}"`);

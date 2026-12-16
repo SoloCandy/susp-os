@@ -1,13 +1,25 @@
-# SUSP.OS — Vehicle DNA (handling personality)
+# SUSP.OS — Vehicle DNA (retired)
 
-A saved, chassis-portable description of *how a car should drive* — sharp and
-agile, compliant and forgiving, planted, tail-happy — that is applied to whatever
-chassis is loaded by solving the tune that produces it on that car.
+Vehicle DNA was a saved, chassis-portable description of *how a car should drive* — sharp and
+agile, compliant and forgiving, planted, tail-happy — applied to whatever chassis was loaded by
+solving the tune that produces it on that car.
 
-> **Status: implemented in PRO, first-pass UI.** The editor lives in the DNA
-> modal (⋯ in the header); the look is expected to change once it has been used. Core functions sit
-> under the `── Vehicle DNA ──` banner in `index.html` and are exercised by
-> `tests-dna.js`.
+> **Status: retired (December 2026).** Share codes and garage builds now carry the car they were
+> made on, and LOAD CODE matches each mode to yours, so a build does DNA's job with numbers you can
+> read. What became of it:
+>
+> - The four archetypes are **FACTORY BUILDS** in the garage, solved on the default car
+>   (`dnaAsBuild`, which runs `applyDNA` on `DEF_CH`) and loaded through LOAD CODE's matching on
+>   any other car ([PRESETS.md](PRESETS.md#factory-builds)).
+> - Saved DNAs became builds; a backup's DNAs restore as builds; a pasted `DNA-` code converts in
+>   LOAD CODE. Nothing stored was deleted ([What became of the stored data](#what-became-of-the-stored-data)).
+> - The editor, MY DNA, the applied link (sidebar line, slider dots, VISUALS' DNA MATCH), Tune
+>   Check's IMPORT AS DNA, the tutorial steps and glossary entries are gone.
+>
+> The core is kept only as that converter, under `── DNA converter (retired DNA) ──` in
+> `index.html`, exercised by `tests-dna.js`. The rest of this file is the design it still runs on:
+> the axes, the compile and the resolver. Sections about the removed editor are gone; see
+> [HISTORY.md](HISTORY.md).
 
 Scope note: this file is the design of a layer that sits *above* the solver. It
 introduces no new physics and no new calibration constant. The solve math it
@@ -534,170 +546,19 @@ relies on.
 A `null` renders as **mode differs**, not as a number. A setting axis read under
 different modes would compare two quantities that merely share a name.
 
-### Reading a tune back as a DNA
+## What became of the stored data
 
-`dnaReadBack(ch, fe, dr, tune, from)` turns a measurement into a DNA you can edit and
-apply. TUNE CHECK's **IMPORT AS DNA** button is its first caller; anything else that wants
-make a DNA out of a tune should go through it rather than calling `measureDNA` and
-patching the holes itself.
-
-It differs from a plain reading in exactly two places, because a DNA has no room for a
-`null`:
-
-- **An axis that reads `null` falls back to `from`**, the axes already in the editor.
-  A tune in MANUAL DIFF says nothing about `diffExit`; inventing a number it never
-  stated would be worse than leaving the draft's value where it was. The editor still
-  shows the axis as *not expressible with this diff* on the chassis in front of it.
-- **`dampBias` is converted, never dropped.** The axis is only defined under SYNC, so a
-  tune in STANDARD or NEUTRAL would otherwise lose its whole front/rear damper split.
-  Instead the bias is recovered from the zetas by inverting `settleZetas`'
-  front-reference solve:
-
-  ```
-  rate(ζR) · rHz = rate(ζF) · fHz · biasMult      biasMult = 2 ^ (dampBias / 50)
-  ⇒  dampBias = 50 · log2( rate(ζR) · rHz / (rate(ζF) · fHz) )
-  ```
-
-  `rate` is `dampRate`, the same piecewise decay rate SYNC itself uses, so this inverts
-  SYNC's own forward formula exactly. It asks the axis's real question — *what bias
-  reproduces this front/rear ζ split* — rather than copying a stored field that means
-  something else in whichever mode wrote it.
-
-Everything is then clamped into `DNA_AXES`, so the result is a `sanitizeDNA` fixed
-point. Two things that clamp are worth knowing rather than treating as bugs: a chassis
-whose grip-neutral sits far from its tune can measure a `balanceOffset` past ±0.20, and
-an axle `rateToZeta` pinned at critical damping cannot be inverted exactly.
-
-`tune.zetaF`/`zetaR` are back-calculated from the **rounded** damper values, so a
-read-back carries the game's damper quantisation — the same half-step `dnaTolerances`
-allows `reboundZeta`, propagated through the log above. On a Forza tune with small
-damper clicks that is a few tenths of a bias point.
-
----
-
-## Storage and transport
-
-| What | Where | Notes |
-|---|---|---|
-| The editor's draft and the last APPLY | `suspos_dna_v1` = `{ draft, applied }` | Object-valued, so `mergeDefaults` fills new fields for free |
-| Saved custom DNAs | garage records of kind `'dna'` | Listed in the MY DNA drawer, not the main garage list; included in BACKUP/RESTORE |
-| Which DNA a saved build came from | optional `dna` on a garage entry beside `fe`/`dr` | Not part of `kindOf` — a build with a `dna` is still a build |
-| Factory archetypes | `DNA_ARCHETYPES` constant | Buttons in the DNA modal |
-| Share codes | `encodeDNA`/`decodeDNA` — a separate codec, prefix `DNA-` | Its own version and ids; nothing threaded through `CODEC_FIELDS`. See [CODEC.md](CODEC.md#the-dna-codec--a-second-separate-code) |
-
-`draft` is a DNA plus `ref`, what it was loaded from: `{name, axes}` for an archetype,
-`{id, name, axes}` for a saved DNA. `sanitizeDNA` drops `ref`, so the app reads it off
-the stored draft. A saved DNA is looked up live by `id`, so renaming or rewriting the
-entry shows at once; `ref`'s own `name`/`axes` stand in if the entry was deleted. The
-ref drives "EDITED FROM …", REVERT, and the APPLY name (`GT3 (edited)`).
-
-`applied` is `{ name, axes, achieved }`: the name shown in the sidebar, the axis
-targets, and what `measureDNA` read straight after APPLY. **Drift is judged against
-`achieved`, not the targets**, so a resolver compromise is not reported as drift the
-moment it is applied. An axis has drifted when its current measurement is more than its
-`dnaTolerances` allowance from `achieved`, or when it reads `null` (mode differs)
-where it didn't before.
-
-**A saved DNA is `{ id, name, dna, tags, notes, createdAt, updatedAt }`** with `dna` a
-`sanitizeDNA` shape. `kindOf` returns `'dna'` only when there is no `ch`/`fe`/`dr`; a
-`dna` beside `fe`/`dr` is still a build's provenance. The main garage list, its ALL
-count and its empty states use `garageEntries`, which excludes the kind; BACKUP and
-RESTORE list it as a fourth checkbox. **Factory archetypes stay out of the entry list** for the reason presets do —
-see [PRESETS.md](PRESETS.md).
-
-**A DNA shares on its own code, never through `CODEC_FIELDS`.** A DNA group there would mean
-permanent tune-codec ids threaded through `DEF_GROUPS`/`encodeTune`/`decodeTune`/`sanitizeTune`
-for an object no solver reads. A separate table costs nothing on that side and lets an axis change
-meaning under its own version without touching a single tune code. The code carries the axes,
-`slack`, `keep` and the name, behind the tune codec's `~` checksum, so a code cut short is refused; it does **not** carry `ref` or the applied link, which are local
-state about where a draft came from. Decoding replaces the editor's draft with no `ref` — it came
-from somewhere else, so "edited from" would name a DNA this app never had — and is not a commit.
-Field table and rules: [CODEC.md](CODEC.md#the-dna-codec--a-second-separate-code).
-
-### The applied link
-
-APPLY is still apply-once: nothing re-solves when the chassis or a control changes.
-The link only drives read-outs. What happens to it:
-
-| Event | Link |
+| What | Now |
 |---|---|
-| APPLY | set to this DNA |
-| SAVE BUILD / SAVE CAR, and REWRITE of a build | copied onto the entry as `dna` (removed from the entry if there is no link) |
-| LOAD BUILD (straight on, made on this chassis) | replaced by the build's `dna`, or cleared if it has none. A build from another chassis goes through LOAD CODE instead (next row) |
-| Factory preset LOAD, LOAD CODE's APPLY SELECTED with any feel part (SPRINGS / DAMPERS / ARB) or DRIVETRAIN ticked, RESET of the tune | cleared |
-| Leaving PRO | a confirm first; SWITCH clears it (one undo step) |
-| ✕ on the sidebar DNA line | cleared, tune untouched (one undo step) |
-| Undo (↩) / redo (↪) | restored with the tune: the link is part of every history snapshot, so undoing APPLY removes it and redo puts it back |
-| Chassis edits, control edits | unchanged — they show as drift |
-
----
-
-## UI (PRO)
-
-- **DNA modal** (`showDnaModal`), opened by DNA under the header's ⋯ (above
-  CHECK). It opens on a short paragraph saying what a DNA is, in every tier. Below PRO the menu
-  item carries a PRO tag and says it opens with a switch to PRO, and the modal offers SWITCH TO PRO, which
-  closes it and runs `requestMode('pro')` (the same tier gate as the header). In PRO, top to bottom:
-  - archetype buttons, which load a draft; they do not apply;
-  - EDITING / EDITED FROM … with REVERT, then one line explaining ACCEPT ±;
-  - one `FeelSlider` per axis over the full `DNA_AXES` range. Its ends read the axis value
-    there with its unit (`dnaFmt`), plus the direction on a signed axis (`DNA_AXIS_UI.ends`).
-    Under each outcome axis an **ACCEPT ±** box for its
-    [slack](#slack-how-much-of-a-target-the-personality-needs); under a setting axis
-    "ACCEPT ± — always lands", since those are written verbatim. BALANCE is displayed in points
-    of mech balance (`DNA_AXIS_UI.scale` 100: −0.0075 reads −0.75 pt); storage, codes and the
-    solver keep the fraction;
-  - **PRIORITY**, the draft's `keep` order: the five `DNA_YIELDABLE` axes, most protected
-    first, each with ▲/▼ to swap with its neighbour. A row reads *gave way* or *missed*
-    when the live preview says so, so the effect of a reorder is visible without applying.
-    The editor always writes a full permutation, so `sanitizeDNA` never has to repair it.
-    Reordering counts as an edit — `dnaEdited` compares `keep` as well as the axes, the
-    name becomes `GT3 (edited)`, and REVERT restores the ref's order along with its values.
-    The setting axes and `bumpRatio` are not listed, because they never trade;
-  - **ON THIS CHASSIS**: `applyDNA` on the draft, per axis ✓, moved (and what for),
-    missed (and why), or not expressible. Solved only while the modal is open;
-  - **APPLY ALSO SWITCHES**: the modes in `DNA_MODE_FIELDS` that APPLY would change, one per line;
-  - **MY DNA** (`dnaSavedOpen`), below the sliders it saves: a name field and SAVE DNA on one row,
-    then an `EntryCard` per saved DNA — rename, date, ↺ REWRITE WITH EDITOR DNA, delete,
-    summary, tags, notes, LOAD DNA. LOAD DNA fills the editor and does not apply. No filter,
-    sort or search;
-  - **CODE**: this draft as a `DNA-` share code with COPY, and a box to paste one in. LOAD
-    replaces the draft; it does not apply;
-  - **APPLY**, pinned under the scrolling body so it is reachable without scrolling, with a
-    count of missed axes beside "undo with ↩". One undo step like any load; ↩ also removes the
-    link, ↪ restores both.
-- **TUNE CHECK → DECODE → IMPORT AS DNA** (`CheckerModal`, `onImportDna`). Next to
-  IMPORT TUNE, and the other half of the same decision: IMPORT TUNE keeps the *numbers*
-  — it overwrites RIDE, DAMPERS and ANTI-ROLL BARS — while IMPORT AS DNA keeps the
-  *handling*, overwriting the
-  editor's draft and leaving the car alone. Both build from one `decodedFe` patch, so
-  they can never read the same inputs differently. The draft arrives named DECODED TUNE
-  with no `ref`, so the editor shows a fresh DNA rather than "edited from" whatever was
-  loaded; `keep` is carried over, since a tune has nothing to say about rank. It closes
-  TUNE CHECK and opens the DNA modal, and is **not** a commit — the undo snapshot
-  carries the applied link, never the draft, and nothing on the car has changed. Below
-  PRO the button is disabled with a title saying why.
-- **Sidebar DNA line**, above CHASSIS: name, drift count, ✕ to remove the link. The name
-  opens the editor. Not a `Sec`.
-- **Sidebar marks**: a dot on the label of each control an axis compiled onto — indigo
-  while it reads as applied, amber once drifted, **slate when the control is not showing that
-  axis right now**. `dnaDot` is the only call site pattern. The third state is the ride stiffness
-  and rear multiplier sliders under a reference other than FRONT, where they hold the average or
-  the rear while the axis is the front: the dot used to be hidden there, which left no sign the
-  DNA had set the control at all, and its title now says what the number on screen is not. The
-  measurement is unaffected either way — `measureDNA` always reads `tune.fHz`.
-- **VISUALS card DNA MATCH** (`visDna`): target, now, and ✓/≠ per axis. Shown only while
-  a link exists.
-- **Tier warning**: leaving PRO with a link asks first — the BEG/INT fallback effects
-  rewrite `arbBalMode` (and at BEG `dampBalMode`/`dampingBias`) and nothing restores
-  them. `requestMode` wraps `tryAccessMode` for the tier buttons in the header's game · level menu.
-
-Not built from the first design: a radar chart and re-apply from the match card. The Balance Guide keeps showing its build-type band
-even when the DNA sits outside it.
-
----
+| Saved DNAs (garage records of kind `'dna'`) | Builds under BUILDS (`dnaRecordAsBuild`), name, notes, tags and dates kept; the originals kept as they were in `suspos_dna_retired_v1` ([PERSISTENCE.md](PERSISTENCE.md)) |
+| A build's `dna` field (the DNA it was stamped from) | Dropped on read; the tune is untouched |
+| The editor's draft and the applied link, `suspos_dna_v1` | No longer read or written; left on the device |
+| `DNA-` codes | Read by `decodeDNA` and converted in LOAD CODE; none is written. The codec's ids stay retired ([CODEC.md](CODEC.md#the-dna-codec--a-second-separate-code)) |
+| A backup's DNAs | Restore as builds, with BUILDS |
 
 ## Archetypes (seed values)
+
+These four are the FACTORY BUILDS now ([PRESETS.md](PRESETS.md#factory-builds)).
 
 **These are hypotheses to test in-game, not calibration.** Seeded from the factory
 presets and the Balance Guide's old gap-fraction RWD bands (`BALANCE_BAND_FRACS`, since replaced by grip-margin bands). An archetype ships at the midpoint of each range
@@ -828,12 +689,7 @@ does — a mirror could not catch a compiler that drifted from the solver it dri
    axis off its own value; `accept` is the quantisation allowance plus the slack. Half the fuzz
    DNAs in the invariants below carry slack, so a widened `hit` is checked against every
    reporting invariant rather than only the happy path.
-8. **Read-back.** A compiled tune read back by `dnaReadBack` returns the DNA that
-   produced it: outcome axes match `measureDNA` clamped to their ranges, diff axes
-   exactly, and `dampBias` within the damper quantisation propagated through the log.
-   The bias inverts the ζ split even when STANDARD wrote it and `measureDNA` reads
-   `null`; an inexpressible axis keeps the value it was handed; the result is always a
-   `sanitizeDNA` fixed point.
+8. **Read-back** tests went with `dnaReadBack`, which only the removed IMPORT AS DNA used.
 9. **Invariants**, over every archetype and a seeded fuzz set on every fixture and game
    mode: moves stay within the cap and the axis ranges; no axis moves to save a
    less-protected one; nothing ranked above every moved axis is broken; every axis off
@@ -879,10 +735,8 @@ particular calibration cars, and it is not what `tests-dna.js` proves.
 
 ## Open questions
 
-1. **Archetype sign-off** — names, seeds, `keep` orders, and whether four is the
-   right set. Not blocking: it is data, and it is best settled in-game.
-2. **What the editor should look like** — the first pass is deliberately rough; see
-   [UI (PRO)](#ui-pro) for what exists.
+1. **Factory build sign-off** — the four archetypes' names, seeds and `keep` orders are now the
+   FACTORY BUILDS. Not blocking: it is data, and it is best settled in-game.
 
 Settled since the first draft: balance is an absolute offset from grip-neutral (a
 gap fraction was accepted first, then rejected — see

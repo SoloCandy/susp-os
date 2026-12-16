@@ -44,8 +44,8 @@ const M = new Function(
   slice('const DNA_ARCHETYPES=', 'const Hint=') + '\n' +
   slice('const sanitizeTune=', '\nconst useTwoTap') +
   '\nreturn{DEF_CH,DEF_FE,DEF_DR,HZ_MIN,HZ_MAX,DNA_AXES,DNA_YIELDABLE,DNA_SLACK_AXES,dnaSlackMax,DNA_MAX_MOVES,DNA_ARCHETYPES,' +
-  'sanitizeDNA,compileDNA,measureDNA,dnaReadBack,dnaTolerances,dnaEvaluate,applyDNA,resolveFeEffective,' +
-  'encodeDNA,decodeDNA,DNA_CODE_PREFIX,DNA_CODEC_IDS,DNA_CODEC_VERSION,codecSum,' +
+  'sanitizeDNA,compileDNA,measureDNA,dnaTolerances,dnaEvaluate,applyDNA,resolveFeEffective,' +
+  'decodeDNA,DNA_CODE_PREFIX,DNA_CODEC_IDS,DNA_CODEC_VERSION,DNA_CODEC_NAME,DNA_CODEC_KEEP,DNA_CODEC_SLACK,codecSum,' +
   'resolveArbBalTarget,balTargetModeOf,balanceBandOf,MECH_BALANCE_TARGET,BAL_TARGET_MIN,BAL_TARGET_MAX,clampBalTarget,gripNeutralOf,rollKOf,solveTune,gripNeutralSplitOf,tireCorrOf,natRsOf,natDisplayOf,balanceFromRsBal,sanitizeTune,' +
   'computeTune,feelToPhysics,PHYS_SNAP,DAMP_BAL_MODE_ENC,DAMP_BAL_MODE_DEC};'
 )();
@@ -452,94 +452,6 @@ t('share hit ⇔ !shareClamped, balance hit ⇔ !mechBalClamped, !dampingClamped
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-section('dnaReadBack — a tune turned back into a DNA');
-
-t('a compiled tune reads back as the DNA that produced it', () => {
-  let n = 0;
-  for (const mode of MODES) for (const over of Object.values(FIXTURES)) for (const layout of LAYOUTS)
-  for (const a of M.DNA_ARCHETYPES) {
-    // A race diff, so both diff axes are expressible — the sport-diff case is its own test below.
-    const ch = chOf({ ...over, layout }), dr = drOf({ diffType: 'race' });
-    const e = M.dnaEvaluate(ch, feOf(mode), dr, a.axes);
-    const back = M.dnaReadBack(ch, e.fe, e.dr, e.tune, null);
-    // The outcome axes may legitimately miss on a limited chassis — what must hold is that the
-    // read-back is measureDNA's reading clamped into the axis range, which the section above
-    // already ties to the app's own flags. (A tune can sit outside a range no target can name:
-    // a chassis whose grip-neutral is far off can read a balanceOffset past ±0.20.)
-    for (const k of OUTCOME) {
-      const { min, max } = M.DNA_AXES[k];
-      near(back[k], Math.max(min, Math.min(max, e.measured[k])), 1e-9, `${mode}/${layout}/${a.name} ${k}`);
-    }
-    // The diff axes come straight off dr and must be exact.
-    for (const k of ['diffExit', 'diffEntry']) near(back[k], a.axes[k], 1e-12, `${mode}/${layout}/${a.name} ${k}`);
-    // dampBias is the one that has to survive a trip out through the zetas and back. It reads ζ
-    // off the ROUNDED damper values, so it carries the game's damper quantisation: the same half
-    // step dnaTolerances allows reboundZeta, propagated through 50·log2(rateR·rHz / rateF·fHz).
-    const dHalf = mode === 'beamng' ? M.PHYS_SNAP.damp / 2 : 0.05;
-    const tolBias = 50 / Math.LN2 * (dHalf / e.tune.rebF + dHalf / e.tune.rebR) + 1e-6;
-    near(back.dampBias, a.axes.dampBias, tolBias, `${mode}/${layout}/${a.name} dampBias`);
-    n++;
-  }
-  assert(n > 200, `only ${n} cases ran`);
-});
-
-t('dampBias inverts the ζ split whatever damper-balance mode set it', () => {
-  // STANDARD holds the same front ζ as SYNC under a FRONT reference but swings the rear its own
-  // way, so the read-back has to derive the bias from the zetas, not copy the stored field.
-  // Rebound ζ 55 keeps STANDARD's rear under 100% at stored −40 (×2^0.8 = 96%): SYNC holds an axle
-  // at critical damping, so a split past it has no SYNC bias to read back (dnaReadBack's comment).
-  for (const mode of MODES) for (const bias of [-40, -15, 0, 15, 40]) {
-    const ch = chOf({}), dr = drOf();
-    const fe = feOf(mode, { rideRef: 'front', rideStiffMode: 'hz', rideStiffness: 2.2,
-      rearHzMode: 'multiplier', rearHzMult: 1.1, dampCharMode: 'zeta', reboundZeta: 55,
-      dampingMode: 'ratio', bumpRatio: 56, dampBalMode: 'standard', dampingBias: bias });
-    const tune = M.computeTune(ch, M.feelToPhysics(ch, M.resolveFeEffective(ch, fe)), mode);
-    assert(M.measureDNA(ch, tune, fe, dr).dampBias === null, 'STANDARD should read null');
-    const back = M.dnaReadBack(ch, fe, dr, tune, null);
-    // Re-compile the read-back: under SYNC it must reproduce this tune's own front/rear ζ split.
-    const e = M.dnaEvaluate(ch, fe, dr, back);
-    near(e.tune.zetaR / e.tune.zetaF, tune.zetaR / tune.zetaF, 0.01, `${mode} bias ${bias} split`);
-  }
-});
-
-// The one that actually bit: dnaReadBack behaved correctly, and IMPORT AS DNA handed it the
-// wrong drivetrain. A share code patches fe only, so the live dr describes the car on screen,
-// not the tune being imported — and because those are real numbers, the from-fallback below
-// never fired. Pinned in the source, since the call site is in App. See docs/HISTORY.md.
-t('IMPORT AS DNA reads back with the diff marked inexpressible', () => {
-  assert(src.includes('axes:dnaReadBack(ch,nfe,{...dr,diffManual:true},t,dnaDraft.axes)'),
-    "dnaFromDecoded no longer blinds the diff axes — it would import the live car’s diff");
-});
-
-t('an axis the tune cannot express keeps the value it was given', () => {
-  const ch = chOf({}), fe = feOf('horizon');
-  // diffManual makes both diff axes inexpressible; sport makes ENTRY alone inexpressible.
-  for (const [dr, blind] of [[drOf({ diffManual: true }), ['diffExit', 'diffEntry']],
-                             [drOf({ diffType: 'sport' }), ['diffEntry']]]) {
-    const tune = M.computeTune(ch, M.feelToPhysics(ch, M.resolveFeEffective(ch, fe)), 'horizon');
-    const from = { ...M.DNA_ARCHETYPES[3].axes, diffExit: 33, diffEntry: -21 };
-    const back = M.dnaReadBack(ch, fe, dr, tune, from);
-    for (const k of blind) assert(back[k] === from[k], `${k} should have kept ${from[k]}, got ${back[k]}`);
-    for (const k of ['diffExit', 'diffEntry'].filter(x => !blind.includes(x)))
-      assert(back[k] === M.measureDNA(ch, tune, fe, dr)[k], `${k} should have been read, not carried`);
-    // dampBias is never carried: it is derived from the zetas, so it has a value even here,
-    // where measureDNA reads null because this tune is not in SYNC.
-    assert(M.measureDNA(ch, tune, fe, dr).dampBias === null && back.dampBias !== from.dampBias,
-      `dampBias should have been derived, got ${back.dampBias}`);
-  }
-});
-
-t('the result is always a sanitizeDNA fixed point', () => {
-  for (const mode of MODES) for (const over of Object.values(FIXTURES)) {
-    const ch = chOf(over), dr = drOf();
-    const e = M.dnaEvaluate(ch, feOf(mode), dr, randomDNA().axes);
-    const back = M.dnaReadBack(ch, e.fe, e.dr, e.tune, null);
-    const s = M.sanitizeDNA({ v: 2, name: 'x', axes: back, keep: M.DNA_YIELDABLE }).axes;
-    for (const k of Object.keys(M.DNA_AXES)) assert(s[k] === back[k], `${mode} ${k}: ${back[k]} → ${s[k]}`);
-  }
-});
-
-// ─────────────────────────────────────────────────────────────────────────────
 section('portability — the same DNA on every chassis');
 
 t('fixture gaps still cover both signs and the near-zero case', () => {
@@ -703,6 +615,29 @@ t('a balance target outside 0.05..0.95 is accepted, never chased', () => {
 
 // ─────────────────────────────────────────────────────────────────────────────
 section('DNA share codes — a personality on its own codec');
+
+// encodeDNA left the app with Vehicle DNA: no DNA code is written any more, but old ones are still
+// read (LOAD CODE converts them). This is the removed encoder, kept here to make codes for the decode
+// tests below, and pinned to two codes the real one made before it went.
+const encodeDNA = raw => {
+  const d = M.sanitizeDNA(raw);
+  const parts = [M.DNA_CODEC_VERSION];
+  if (d.name && d.name !== 'Untitled') parts.push(`${M.DNA_CODEC_NAME}:${encodeURIComponent(d.name)}`);
+  for (const [k, id] of Object.entries(M.DNA_CODEC_IDS)) {
+    if (Math.abs(d.axes[k] - M.DNA_AXES[k].def) > 1e-9) parts.push(`${id}:${d.axes[k]}`);
+    const sl = d.slack[k];
+    if (sl > 0) parts.push(`${id + M.DNA_CODEC_SLACK}:${sl}`);
+  }
+  const keep = d.keep.map(k => M.DNA_YIELDABLE.indexOf(k)).join('');
+  if (keep !== M.DNA_YIELDABLE.map((_, i) => i).join('')) parts.push(`${M.DNA_CODEC_KEEP}:${keep}`);
+  const [ver, ...pairs] = parts;
+  return M.DNA_CODE_PREFIX + btoa([ver, '~' + M.codecSum(pairs.join('|')), ...pairs].join('|'));
+};
+M.encodeDNA = encodeDNA;
+t('the test encoder makes exactly the codes the app\'s encoder made', () => {
+  assert(encodeDNA(M.DNA_ARCHETYPES[2]) === 'DNA-MXx+MzBwZjIxfDEwOkdUM3wxOjMuM3wyOjAuOTZ8Mzo0LjV8NDotMC4wMjV8NTo0NS41fDY6NjN8NzotMTB8ODo1fDk6LTV8MTE6MDIzMTQ=', 'GT3');
+  assert(encodeDNA({ v: 2, name: 'TWO AXIS', axes: { platformHz: 2.4, arbShare: 6 } }) === 'DNA-MXx+ZDlibGdjfDEwOlRXTyUyMEFYSVN8MToyLjR8Mzo2', 'two-axis');
+});
 
 t('every archetype round-trips exactly, slack and keep order included', () => {
   for (const a of M.DNA_ARCHETYPES) for (const slack of [{}, { arbShare: 2.5, platformHz: 0.3 }]) {
@@ -917,6 +852,14 @@ section('Damping Balance Mode — HYBRID (SYNC sub-mode)');
     assert(out.fe.dampBalMode === 'hybrid', `sanitizeTune rewrote it to ${out.fe.dampBalMode}`);
   });
 }
+
+// ── Vehicle DNA is retired: only the converter is left ──
+t('only the converter is left', () => {
+  assert(!src.includes('const encodeDNA='), 'encodeDNA is still defined');
+  assert(!src.includes('const dnaReadBack='), 'dnaReadBack is still defined');
+  assert(src.includes('// ── DNA converter (retired DNA) ──'), 'no DNA converter banner');
+  assert(!src.includes('// ── Vehicle DNA ──'), 'the old Vehicle DNA banner is still there');
+});
 
 // ─────────────────────────────────────────────────────────────────────────────
 console.log(`\n${pass + fail} tests: ${pass} passed, ${fail} failed`);
