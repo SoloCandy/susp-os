@@ -4172,10 +4172,18 @@ A filter with nothing in it reads NO CARS or NO BUILDS, with SHOW ALL. ↺ confi
 CHASSIS (a car) or WITH LIVE TUNE (a build). A build's MOVE list
 reads IN BUILDS and IN {car} for each car.
 
-LOAD BUILD of a build made on another chassis opens SHARE → LOAD CODE with this line above the
-parts:
+LOAD BUILD of a build made on another chassis, or in another game, opens SHARE → LOAD CODE with this
+line above the parts:
 
-> From your garage: {build}, made on another chassis. CHASSIS starts unticked so you keep yours; each mode below is matched to this car.
+> From your garage: {build}, {where} CHASSIS starts unticked so you keep yours; each mode below is matched to this car.
+
+`{where}` is one of:
+
+> made on another chassis.
+
+> made in {game}.
+
+the second when it was made on this chassis in another game (HORIZON, MOTORSPORT or BEAMNG).
 
 Below the presets, FACTORY BUILDS lists the four retired Vehicle DNA archetypes as builds, each with
 a one-line description (`FACTORY_BUILD_DESC`):

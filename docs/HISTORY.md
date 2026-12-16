@@ -26,6 +26,11 @@ entries went; BACKUP and RESTORE have two groups, CARS and BUILDS. `suspos_dna_v
 read; nothing stored is deleted. The DNA codec's ids are retired, never reused. See
 [DNA.md](DNA.md).
 
+With it, LOAD BUILD keeps your game: a build made in another game, even on this chassis, now goes
+through LOAD CODE's matching (the line says "made in HORIZON") instead of loading straight on and
+switching the game to the build's. Without it, a factory build on the default car would have moved a
+BeamNG or Motorsport player to Horizon.
+
 ## Changed — the garage holds cars, and a build remembers its car (December 2026)
 
 The garage was one list of entries, each a chassis, a build, or both (a "car"), and LOAD CHASSIS /

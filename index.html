@@ -5603,7 +5603,7 @@ const useDeployCheck=()=>{
 
 // ── Undo / redo history ─────────────────────────────────────────────────────
 // Pure core, no React — App owns one instance in a ref and drives it (see "Undo / redo wiring").
-// An entry is a whole-state snapshot {ch,fe,dr,dnaApplied} plus the label of the action that
+// An entry is a whole-state snapshot {ch,fe,dr} plus the label of the action that
 // moved away from it. Whole snapshots rather than diffs: a few KB each, and a restore can never
 // reassemble a state that didn't exist.
 //
@@ -5936,8 +5936,12 @@ const carEdited=(car,liveCh)=>partDiffers({ch:{...DEF_CH,...car.ch}},{ch:liveCh}
 // How LOAD loads a build: 'direct' (straight onto the live tune, as before) when it was made on
 // this chassis or carries none, 'match' (staged in SHARE → LOAD CODE, CHASSIS unticked, through
 // matching) when it was made on another — any chassis-part difference counts, a MEASURE reading
-// included, as it does for a share code.
-const buildLoadMode=(build,liveCh)=>obj(build?.madeOn)&&partDiffers({ch:liveCh},{ch:{...DEF_CH,...build.madeOn}},'ch')?'match':'direct';
+// included, as it does for a share code. A build made in another game (liveGame, the live
+// fe.gameMode) is matched too, so you keep your game, as with a code: a straight load would carry the
+// build's game over (a FACTORY BUILD, made in DEF_FE's game, would switch BeamNG to Horizon).
+const buildLoadMode=(build,liveCh,liveGame)=>obj(build?.madeOn)
+  &&(partDiffers({ch:liveCh},{ch:{...DEF_CH,...build.madeOn}},'ch')
+    ||(liveGame!=null&&build.fe?.gameMode!=null&&build.fe.gameMode!==liveGame))?'match':'direct';
 // A build as LOAD CODE's `pending` holds a decoded code: every part carried, the build's tier.
 // Through sanitizeTune, as stageCode does for a pasted code: a build split from an old v2 car entry
 // can still carry fields it converts (settleMode/settleBias, for one).
@@ -14594,18 +14598,22 @@ function App(){
   // stored list as it is at load, before anything writes it back (normalizeRecord reads a saved DNA
   // as a build, so the originals are only found here). The originals are written to
   // suspos_dna_retired_v1 here, in the first render, so before any garage write; the effect below
-  // writes the converted list. DNAs the v2 migration effect brings over are stored as they came and
-  // convert on the next load. The kept originals only ever grow. The old editor's own key,
+  // writes the converted list. DNAs the v2 migration effect brings over convert there, the same way
+  // (that effect writes suspos_garage_v3 after this has read it). The kept originals only ever grow. The old editor's own key,
   // 'suspos_dna_v1' (its draft and the applied link), is no longer read or written; it is left
   // where it is, never deleted.
+  // The list with its saved DNAs as builds (null if it held none), their originals added to the kept.
+  const retireStoredDna=list=>{
+    const keptRaw=localStorage.getItem('suspos_dna_retired_v1');
+    const kept=keptRaw===null?null:(a=>Array.isArray(a)?a:[])(JSON.parse(keptRaw));
+    const step=dnaRetireStep(list,kept);
+    if(step.kept)localStorage.setItem('suspos_dna_retired_v1',JSON.stringify(step.kept));
+    return step.records;
+  };
   const[dnaRetired]=useState(()=>{
     try{
-      const keptRaw=localStorage.getItem('suspos_dna_retired_v1');
-      const kept=keptRaw===null?null:(a=>Array.isArray(a)?a:[])(JSON.parse(keptRaw));
       const list=JSON.parse(localStorage.getItem(GARAGE_V3_KEY)||'[]');
-      const step=dnaRetireStep(Array.isArray(list)?list.filter(obj):[],kept);
-      if(step.kept)localStorage.setItem('suspos_dna_retired_v1',JSON.stringify(step.kept));
-      return step.records;
+      return retireStoredDna(Array.isArray(list)?list.filter(obj):[]);
     }catch(e){return null;/* corrupt/unavailable storage — skip, never block load */}
   });
   const[records,setRecords]=usePersist(GARAGE_V3_KEY,[],list=>Array.isArray(list)?list.map(normalizeRecord):list);
@@ -14686,7 +14694,11 @@ function App(){
         v2=[...migrated.filter(e=>!seen.has(sig(e))),...v2];
         localStorage.setItem('suspos_garage_unified_v2','1');
       }
-      setRecords(uniqueIds(migrateGarageV2(v2)));
+      const migrated=uniqueIds(migrateGarageV2(v2));
+      // A v2 garage's saved DNAs become builds here, their originals kept (retireStoredDna). A failure
+      // there never stops the migration.
+      let out=migrated;try{out=retireStoredDna(migrated)??migrated;}catch(e){}
+      setRecords(out);
     }catch(e){/* corrupt/unavailable storage — skip migration, never block load */}
   },[]); // eslint-disable-line
   // The converted garage, worked out at load (dnaRetired, above), written once.
@@ -16676,8 +16688,10 @@ function App(){
   const factoryList=useMemo(()=>open.factoryOpen?factoryBuilds():null,[open.factoryOpen]);
   // from: 'garage', or 'factory' for a FACTORY BUILDS card (LOAD CODE names which).
   const garageLoadBuildRec=(b,from='garage')=>{
-    if(buildLoadMode(b,ch)==='direct'){garageLoadBuild(b);return;}
-    setPending({...buildAsCode(b),from,name:b.name});
+    if(buildLoadMode(b,ch,fe.gameMode)==='direct'){garageLoadBuild(b);return;}
+    // Made on this chassis, so matched only for its game: LOAD CODE's line names that game.
+    const madeIn=buildLoadMode(b,ch)==='direct'?b.fe?.gameMode:null;
+    setPending({...buildAsCode(b),from,name:b.name,...(madeIn?{madeIn}:{})});
     setMatchPicks({});setMatchShowAll({});
     setImportSel(s=>({...s,ch:false}));
     setImportCode('');setImportErr('');
@@ -20415,9 +20429,11 @@ function App(){
                       }}>{pending?'RE-READ CODE':'READ CODE'}</button>
                   </div>
                   {importErr&&<div style={{fontSize:10,color:'#f87171',marginBottom:8,letterSpacing:0.5}}>{importErr}</div>}
-                  {/* A garage build made on another chassis, staged here by LOAD BUILD (garageLoadBuildRec). */}
+                  {/* A garage build made on another chassis or in another game (madeIn), staged here by LOAD BUILD (garageLoadBuildRec). */}
                   {pending?.from==='garage'&&<div data-from-garage style={{fontSize:10,color:'#94a3b8',lineHeight:1.5,marginBottom:8}}>
-                    From your garage: <span style={{color:'#e2e8f0'}}>{pending.name}</span>, made on another chassis.
+                    From your garage: <span style={{color:'#e2e8f0'}}>{pending.name}</span>, {pending.madeIn
+                      ?`made in ${GAME_MODE_LABEL[pending.madeIn]??String(pending.madeIn).toUpperCase()}.`
+                      :'made on another chassis.'}{' '}
                     CHASSIS starts unticked so you keep yours; each mode below is matched to this car.</div>}
                   {pending?.from==='dna'&&<div data-from-dna style={{fontSize:10,color:'#94a3b8',lineHeight:1.5,marginBottom:8}}>
                     A DNA code: converted into a build made on the default car, and matched to yours.

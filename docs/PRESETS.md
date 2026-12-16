@@ -33,8 +33,8 @@ archetypes (`DNA_ARCHETYPES`: MOMENTUM, RALLY / B-ROAD, GT3, TAIL-HAPPY RWD), ke
 retired. `factoryBuilds()` solves each on the default car (`dnaAsBuild`, which runs `applyDNA` on
 `DEF_CH`) and makes it a build made on `DEF_CH`, described by `FACTORY_BUILD_DESC`. They are
 computed when FACTORY is first opened, never stored, never in counts, search or backups, like the
-presets. LOAD BUILD goes through `garageLoadBuildRec`: on the default car it loads directly; on
-any other it opens LOAD CODE with CHASSIS unticked and, at PRO and INT, each mode matched to your
+presets. LOAD BUILD goes through `garageLoadBuildRec`: on the default car in Horizon (`DEF_FE`'s game)
+it loads directly; on any other car, or in another game, it opens LOAD CODE with CHASSIS unticked and, at PRO and INT, each mode matched to your
 car (what the build does on the default car, hit on yours). Every tier can load them; Beginner's
 LOAD CODE takes the numbers as they are.
 

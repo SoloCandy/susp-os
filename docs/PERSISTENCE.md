@@ -139,7 +139,8 @@ empty { id, kind:'empty', name, tags:[], notes:'', createdAt, updatedAt }
 
 A saved Vehicle DNA was a third kind, `'dna'` (`{ id, kind:'dna', name, dna, … }`). DNA is retired:
 `normalizeRecord` reads one as a build made on the default car (`dnaRecordAsBuild`), and App's
-mount effect writes the conversion back once, keeping the originals in `suspos_dna_retired_v1`.
+mount effect writes the conversion back once, keeping the originals in `suspos_dna_retired_v1`. A v2
+garage's DNAs convert the same way in the v2→v3 migration, on the same first load.
 
 `madeOn` is stamped from the live chassis on SAVE BUILD, SAVE CAR and ↺, and from the code's
 chassis on TO GARAGE. A build migrated from a v2 build-only entry has none, and loads as it

@@ -248,6 +248,17 @@ t('load decision follows the chassis part', () => {
   const b = bld(); delete b.madeOn;
   assert(M.buildLoadMode(b, { ...liveCh(), weight: 2000 }) === 'direct', 'no madeOn');
 });
+t('a build made in another game goes through matching, so you keep your game', () => {
+  need('buildLoadMode');
+  const h = bld({ fe: { ...M.DEF_FE, gameMode: 'horizon' } });
+  assert(M.buildLoadMode(h, liveCh(), 'horizon') === 'direct', 'same chassis, same game');
+  assert(M.buildLoadMode(h, liveCh(), 'beamng') === 'match', 'same chassis, BeamNG');
+  assert(M.buildLoadMode(h, liveCh(), 'motorsport') === 'match', 'same chassis, Motorsport');
+  const noGame = bld({ fe: { rideStiffness: 2.4 } });
+  assert(M.buildLoadMode(noGame, liveCh(), 'beamng') === 'direct', 'a build with no game of its own');
+  const noMade = bld({ fe: { ...M.DEF_FE, gameMode: 'horizon' } }); delete noMade.madeOn;
+  assert(M.buildLoadMode(noMade, liveCh(), 'beamng') === 'direct', 'no madeOn: nothing to match against');
+});
 t('buildAsCode stages what the build holds', () => {
   need('buildAsCode');
   const c = M.buildAsCode(bld({ madeOn: { weight: 3100 } }));
@@ -450,7 +461,8 @@ t('an archetype becomes a build made on the default car', () => {
     same(b.madeOn, M.DEF_CH, a.name + ' madeOn');
     same(b.fe, ref.fe, a.name + ' fe'); same(b.dr, ref.dr, a.name + ' dr');
     assert(M.buildLoadMode({ ...b, kind: 'build' }, { ...M.DEF_CH, weight: 4000 }) === 'match', a.name + ' on another car');
-    assert(M.buildLoadMode({ ...b, kind: 'build' }, { ...M.DEF_CH }) === 'direct', a.name + ' on the default car');
+    assert(M.buildLoadMode({ ...b, kind: 'build' }, { ...M.DEF_CH }, M.DEF_FE.gameMode) === 'direct', a.name + ' on the default car');
+    assert(M.buildLoadMode({ ...b, kind: 'build' }, { ...M.DEF_CH }, 'beamng') === 'match', a.name + ' on the default car in BeamNG');
   }
 });
 t('a saved DNA keeps its name, notes, tags and dates', () => {
