@@ -296,5 +296,24 @@ t('a car added with a taken id keeps its build', () => {
   assert(out.find(r => r.name === 'mine').id === T, 'the kept record moved');
 });
 
+section('DECODE → SAVE TO GARAGE');
+t('decodeSaveAction picks the folder', () => {
+  need('decodeSaveAction');
+  const p = { name: 'D', fe: FE, dr: DR, ch: CH, tier: 'pro' };
+  const car = M.decodeSaveAction('car', 42, p), carNone = M.decodeSaveAction('car', null, p);
+  const builds = M.decodeSaveAction('builds', 42, p), nu = M.decodeSaveAction('new', 42, p);
+  assert(car.type === 'saveBuild' && car.carId === 42, 'this car ' + JSON.stringify(car));
+  assert(carNone.type === 'saveBuild' && carNone.carId === null, 'this car, none loaded');
+  assert(builds.type === 'saveBuild' && builds.carId === null, 'BUILDS');
+  assert(nu.type === 'saveCar' && !('carId' in nu), 'new car ' + JSON.stringify(nu));
+  for (const x of [car, builds, nu]) assert(x.name === 'D' && x.fe === FE && x.dr === DR && x.ch === CH && x.tier === 'pro', 'payload ' + x.type);
+});
+t('SAVE TO GARAGE saves what IMPORT TUNE would', () => {
+  const body = name => { const i = src.indexOf(`const ${name}=`); assert(i >= 0, `no ${name}`); return src.slice(i, src.indexOf('\n', i)); };
+  const args = /\(ckEntered\?decodedFe:null,alIn\?decodedDr:null/;
+  assert(args.test(body('importDecoded')), 'IMPORT TUNE: ' + body('importDecoded'));
+  assert(/onSaveToGarage\(ckEntered\?decodedFe:null,alIn\?decodedDr:null,/.test(body('saveDecoded')), 'SAVE TO GARAGE: ' + body('saveDecoded'));
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

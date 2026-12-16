@@ -4042,12 +4042,18 @@ been (with a START OVER button under it, which puts every field back to its stoc
 
 > Enter the tune's numbers as the game prints them. What you type is kept until the browser tab closes; START OVER puts every field back to its stock figure.
 
-**DECODE — the destination line** under the import buttons, with IMPORT AS DNA
+**DECODE — the destination line** above the three destinations, with IMPORT AS DNA
 available (PRO), then without it:
 
-> Two destinations. IMPORT TUNE keeps the numbers; IMPORT AS DNA keeps the handling.
+> Three destinations. IMPORT TUNE puts the numbers on this car; SAVE TO GARAGE keeps them as a build for later; IMPORT AS DNA keeps the handling.
 
-> IMPORT TUNE writes these numbers onto this car. IMPORT AS DNA needs PRO.
+> IMPORT TUNE puts these numbers on this car; SAVE TO GARAGE keeps them as a build for later. IMPORT AS DNA needs PRO.
+
+**SAVE TO GARAGE** (every tier) sits between IMPORT TUNE and IMPORT AS DNA: a name box (placeholder
+`Decoded {date}`), a destination list — THIS CAR · {car}, or THIS CAR · none loaded, so BUILDS;
+NEW CAR; BUILDS — and the button, which reads SAVED ✓ for a moment after. Its line:
+
+> Keeps the numbers for later: the same tune IMPORT TUNE would write, saved as a build made on this car. NEW CAR also saves this chassis as a car and makes it yours.
 
 **STEP 2 · DECODED TUNE** — until a step 1 value is typed, the chip reads NEEDS STEP 1 and the card says
 (with a DECODE THE EXAMPLE NUMBERS button under it):
