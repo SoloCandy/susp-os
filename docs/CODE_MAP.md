@@ -105,7 +105,13 @@ The source runs top to bottom in this order:
 4. **Persistence primitives** — `mergeDefaults`, `usePersist`, then `GITHUB_MARK`, `LIVE_URL`,
    `DOWNLOAD_URL`, `appSourceOf` and `useDeployCheck` under a `── Deploy check ──`
    banner, then the undo / redo core
-   `makeHistory` under its own `── Undo / redo history ──` banner (pure, no React).
+   `makeHistory` under its own `── Undo / redo history ──` banner (pure, no React), then the
+   garage: the v2 entry model (`── GARAGE entry model ──`: `kindOf`, `migrateEntry`,
+   `normalizeEntry`, `unifyLegacy`, `parseBackupV2`), kept as the migration source, and the
+   car-folder garage (`── GARAGE folders ──`: `GARAGE_V3_KEY`, `normalizeRecord`,
+   `migrateGarageV2`, `uniqueIds`, `parseBackup`, `freshId`, `garageReduce`, `carEdited`), all
+   pure; then `autoTagsOf`. App holds the records and `currentCarId` and changes them only
+   through `garageDo` → `garageReduce`.
 5. **Shared components** — see the table below.
 6. **Codec** — `CODEC_FIELDS`, `encodeTune`, `decodeTune`, `sanitizeTune`.
 7. **Tutorial and glossary content** — the `TUTORIALS` object, then `GLOSSARY` and its
@@ -1048,11 +1054,13 @@ requires it — the stale key is simply ignored).
 `suspos_ch_v8`, `suspos_fe_v8`, `suspos_dr_v8` (+ `suspos_al_v2`, read-only, `migrateLegacyAl`),
 `suspos_units_v2` (+ `suspos_units_v1`, read-only), `suspos_uimode_v1`, `suspos_zoom_v1` (read-only now),
 `suspos_tutorial_seen_v1`, `suspos_tutorial_step_v2` (+ `suspos_tutorial_step_v1`, read-only), `suspos_baltut_seen_v1`, `suspos_onboard_v1`,
-`suspos_garage_v2`, `suspos_garage_ui_v1`.
+`suspos_garage_v3`, `suspos_car_v1`, `suspos_garage_ui_v1`.
 
-Special ones — a three-deep migration chain plus its two sentinels:
+Special ones — a four-deep migration chain plus its two sentinels:
 
 - **`suspos_saves_v9`** — read-only legacy preset slots. Never written.
+- **`suspos_garage_v2`** — the garage before cars held builds. Read-only: the v3
+  migration effect reads it once, while `suspos_garage_v3` is absent, and nothing writes it.
 - **`suspos_builds_v1`** and **`suspos_garage_v1`** — read-only legacy save
   lists. No UI, no React binding; the unified migration's two `getItem` calls
   are their only readers.
@@ -1178,8 +1186,14 @@ and build for anyone who hasn't opened the app since the unification. Same for
 the two sentinels — clearing one causes its migration to run a second time.
 
 **`suspos_saves_v9`** — first link of the same chain
-(`suspos_saves_v9` → `suspos_builds_v1` → `suspos_garage_v2`). Removing the middle
-link breaks the tail for users who skipped a version.
+(`suspos_saves_v9` → `suspos_builds_v1` → `suspos_garage_v2` → `suspos_garage_v3`). Removing
+a middle link breaks the tail for users who skipped a version. `suspos_garage_v2` is now the
+third such link: no React binding, read once by the v3 migration effect, never written.
+
+**`parseBackupV2`, `normalizeEntry`, `migrateEntry`, `unifyLegacy`, `kindOf`'s derived kinds** —
+the v2 entry model. The garage no longer stores v2 entries, but the v3 migration and RESTORE of
+a v2 or legacy `suspos-data.json` read through them (`migrateGarageV2`), and `migrateEntry` is
+the chassis conversion `normalizeRecord` runs. They are not dead.
 
 **`ch.motionRatioF` / `motionRatioR`** — read by nothing in the physics layer, only
 by `springOut`/`dampOut` at the display boundary. That is intentional, not an
@@ -1345,6 +1359,11 @@ property rather than an anecdote. It also covers `balanceEnvelope`. Writing it f
 a live bug on its first run — `mechBalanceLLT` reversing direction past inside-wheel
 lift, since fixed with a transfer cap; see [HISTORY.md](HISTORY.md). Its monotonicity
 test carries **no** exemption for the lifted region, and must not be given one again.
+
+**`tests-garage-folders.js` reads `index.html` the same way** and covers the car-folder
+garage's pure rules under `── GARAGE folders ──`: the v2 → v3 migration (every entry survives,
+ids unique, idempotent), backup parsing of every file age, and each `garageReduce` action,
+including that only SAVE CAR and deleting the current car move `currentCarId`.
 
 **`tests-garage.js` reads `index.html` the same way** and covers `autoTagsOf`: which
 chip each payload produces, and the BRAKES chips' tier gating (STOCK BRAKES replaces the

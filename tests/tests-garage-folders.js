@@ -120,5 +120,89 @@ t('parseBackup reads v3, v2 and legacy files', () => {
   assert(M.parseBackup([]) === null && M.parseBackup({}) === null, 'junk not null');
 });
 
+section('garage actions');
+const CH = { weight: 3300 }, FE = { rideStiffness: 2.4 }, DR = { buildType: 'track' };
+const T = 1800000000000;
+const red = (records, action, now = T) => { need('garageReduce'); return M.garageReduce(records, action, now); };
+const saved = () => red([], { type: 'saveCar', name: 'Supra', ch: CH, fe: FE, dr: DR, tier: 'pro' });
+t('saveCar makes the current car with its first build', () => {
+  const r = saved();
+  assert(r.records.length === 2, `${r.records.length} records`);
+  const car = r.records.find(x => x.kind === 'car'), b = r.records.find(x => x.kind === 'build');
+  assert(car && b && car.id !== b.id, 'ids ' + JSON.stringify(r.records.map(x => x.id)));
+  assert(r.currentCarId === car.id, 'currentCarId ' + r.currentCarId);
+  assert(car.ch.weight === 3300 && car.name === 'Supra' && car.tier === 'pro', 'car');
+  assert(b.carId === car.id && b.madeOn.weight === 3300 && b.fe.rideStiffness === 2.4 && b.dr.buildType === 'track', 'build');
+  assert(car.createdAt === T && b.updatedAt === T, 'dates');
+});
+t('saveBuild files into the given car or BUILDS', () => {
+  const r0 = saved(), carId = r0.currentCarId;
+  const r1 = red(r0.records, { type: 'saveBuild', name: 'B2', ch: CH, fe: FE, dr: DR, tier: 'intermediate', carId }, T + 5);
+  const b = r1.records[0];
+  assert(b.kind === 'build' && b.carId === carId && b.name === 'B2' && b.madeOn.weight === 3300, 'into car ' + JSON.stringify(b.carId));
+  const r2 = red(r1.records, { type: 'saveBuild', name: 'G', ch: CH, fe: FE, dr: DR, tier: 'intermediate', carId: null }, T + 6);
+  assert(r2.records[0].carId === null, 'into BUILDS');
+  assert(new Set(r2.records.map(x => x.id)).size === r2.records.length, 'ids unique');
+  assert(r2.records[0].name === 'G' && red([], { type: 'saveBuild', name: '  ', ch: CH, fe: FE, dr: DR, carId: null }).records[0].name === 'Untitled', 'blank name');
+});
+t('updateCar leaves the builds\' madeOn alone', () => {
+  const r0 = saved();
+  const r1 = red(r0.records, { type: 'updateCar', id: r0.currentCarId, ch: { weight: 3500 }, tier: 'intermediate' }, T + 9);
+  const car = r1.records.find(x => x.kind === 'car'), b = r1.records.find(x => x.kind === 'build');
+  assert(car.ch.weight === 3500 && car.tier === 'intermediate' && car.updatedAt === T + 9, 'car ' + car.ch.weight);
+  assert(b.madeOn.weight === 3300 && b.updatedAt === T, 'build touched');
+});
+t('rewriteBuild keeps its folder and restamps madeOn', () => {
+  const r0 = saved(), b0 = r0.records.find(x => x.kind === 'build');
+  const withDna = red(r0.records, { type: 'rewriteBuild', id: b0.id, ch: { weight: 3100 }, fe: { rideStiffness: 3 }, dr: DR, dna: { name: 'D' }, tier: 'beginner' }, T + 3);
+  const b1 = withDna.records.find(x => x.id === b0.id);
+  assert(b1.carId === b0.carId && b1.madeOn.weight === 3100 && b1.fe.rideStiffness === 3 && b1.dna.name === 'D' && b1.tier === 'beginner', 'rewrite');
+  const b2 = red(withDna.records, { type: 'rewriteBuild', id: b0.id, ch: CH, fe: FE, dr: DR, tier: 'pro' }, T + 4).records.find(x => x.id === b0.id);
+  assert(!('dna' in b2) && b2.updatedAt === T + 4, 'dna kept after a rewrite without one');
+});
+t('moveBuild refiles it', () => {
+  const r0 = saved(), b0 = r0.records.find(x => x.kind === 'build');
+  assert(red(r0.records, { type: 'moveBuild', id: b0.id, carId: null }).records.find(x => x.id === b0.id).carId === null, 'to BUILDS');
+});
+t('deleting a car keeps its builds', () => {
+  const r0 = saved(), carId = r0.currentCarId;
+  const r1 = red(r0.records, { type: 'saveBuild', name: 'B2', ch: CH, fe: FE, dr: DR, carId }, T + 1);
+  const r2 = red(r1.records, { type: 'deleteCar', id: carId, currentCarId: carId });
+  assert(!r2.records.some(x => x.kind === 'car'), 'car still there');
+  const bs = r2.records.filter(x => x.kind === 'build');
+  assert(bs.length === 2 && bs.every(x => x.carId === null && x.madeOn.weight === 3300), JSON.stringify(bs.map(x => x.carId)));
+  assert('currentCarId' in r2 && r2.currentCarId === null, 'current car not cleared');
+  const r3 = red(r1.records, { type: 'deleteCar', id: carId, currentCarId: 12345 });
+  assert(!('currentCarId' in r3), 'a non-current car changed the current car');
+});
+t('rename, notes, tags and delete', () => {
+  const r0 = saved(), id = r0.records[1].id;
+  let r = red(r0.records, { type: 'rename', id, name: '  ' }).records;
+  assert(r.find(x => x.id === id).name === 'Untitled', 'blank rename');
+  r = red(r, { type: 'notes', id, notes: 'hi' }).records;
+  r = red(r, { type: 'addTag', id, tag: 'x' }).records;
+  r = red(r, { type: 'addTag', id, tag: 'x' }).records;
+  assert(r.find(x => x.id === id).notes === 'hi', 'notes');
+  same(r.find(x => x.id === id).tags, ['x'], 'tags');
+  r = red(r, { type: 'removeTag', id, tag: 'x' }).records;
+  same(r.find(x => x.id === id).tags, [], 'removeTag');
+  assert(red(r, { type: 'delete', id }).records.length === 1, 'delete');
+});
+t('carEdited follows the chassis part', () => {
+  need('carEdited');
+  const car = { kind: 'car', ch: { ...M.DEF_CH, weight: 3300 } };
+  assert(M.carEdited(car, { ...M.DEF_CH, weight: 3300 }) === false, 'equal reads edited');
+  assert(M.carEdited(car, { ...M.DEF_CH, weight: 3301 }) === true, 'weight +1 reads unedited');
+});
+t('nothing else changes the current car', () => {
+  const r0 = saved(), carId = r0.currentCarId, b = r0.records.find(x => x.kind === 'build');
+  const acts = [{ type: 'saveBuild', name: 'x', ch: CH, fe: FE, dr: DR, carId }, { type: 'updateCar', id: carId, ch: CH },
+    { type: 'rewriteBuild', id: b.id, ch: CH, fe: FE, dr: DR }, { type: 'moveBuild', id: b.id, carId: null },
+    { type: 'delete', id: b.id }, { type: 'rename', id: carId, name: 'n' }, { type: 'notes', id: carId, notes: '' },
+    { type: 'addTag', id: carId, tag: 't' }, { type: 'removeTag', id: carId, tag: 't' }, { type: 'add', records: [] }];
+  const moved = acts.filter(a => 'currentCarId' in red(r0.records, a));
+  assert(moved.length === 0, 'changed it: ' + moved.map(a => a.type));
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

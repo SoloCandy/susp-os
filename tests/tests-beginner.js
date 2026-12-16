@@ -192,7 +192,7 @@ check('switching into Beginner writes BEG_LOCK inside its own undo step', () => 
 });
 
 check('a preset loaded in Beginner gets the same lock', () =>
-  /if\(uiMode==='beginner'\)adjustedFe=\{\.\.\.adjustedFe,\.\.\.BEG_LOCK,arbMode:'auto'\};/.test(sliceFrom('const loadPreset=i=>{', 'const mutEntry='))
+  /if\(uiMode==='beginner'\)adjustedFe=\{\.\.\.adjustedFe,\.\.\.BEG_LOCK,arbMode:'auto'\};/.test(sliceFrom('const loadPreset=i=>{', '// ── GARAGE actions'))
   || 'loadPreset\'s Beginner branch no longer spreads BEG_LOCK');
 
 check('begLockChanges names what the lock would change, and nothing on a default tune', () => {
