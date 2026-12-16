@@ -4199,7 +4199,7 @@ tabs — SHARE, LOAD, BACKUP, RESTORE:
 
 > Downloads your garage entries as a JSON file. The unsaved current tune is not included.
 
-> Loads garage entries from a backup file. Ticked kinds replace yours for good, so RESTORE takes two taps. The current tune is not touched.
+> Loads garage entries from a backup file. Ticked groups replace yours for good, so RESTORE takes two taps. The current tune is not touched.
 
 ## LOAD CODE matching
 

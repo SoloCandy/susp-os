@@ -28,7 +28,7 @@ const slice = (a, b) => {
 };
 const FOLDER_NAMES = ['normalizeRecord', 'migrateGarageV2', 'uniqueIds', 'parseBackup', 'GARAGE_V3_KEY',
   'garageReduce', 'carEdited', 'buildLoadMode', 'buildAsCode', 'recordCode', 'importAsRecords',
-  'decodeSaveAction', 'backupOf', 'restoreInto'];
+  'decodeSaveAction', 'backupOf', 'restoreInto', 'garageGroupOf'];
 
 const M = new Function(
   slice('// ── colour meanings ──', 'const KG_TO_LB=') + '\n' +
@@ -313,6 +313,59 @@ t('SAVE TO GARAGE saves what IMPORT TUNE would', () => {
   const args = /\(ckEntered\?decodedFe:null,alIn\?decodedDr:null/;
   assert(args.test(body('importDecoded')), 'IMPORT TUNE: ' + body('importDecoded'));
   assert(/onSaveToGarage\(ckEntered\?decodedFe:null,alIn\?decodedDr:null,/.test(body('saveDecoded')), 'SAVE TO GARAGE: ' + body('saveDecoded'));
+});
+
+section('BACKUP and RESTORE');
+const rec = (id, kind, o = {}) => ({ id, kind, name: 'r' + id, tags: [], notes: '', createdAt: id, updatedAt: id,
+  ...(kind === 'car' ? { ch: liveCh() } : kind === 'build' ? { carId: null, madeOn: liveCh(), fe: {}, dr: {} } : kind === 'dna' ? { dna: { name: 'd', axes: {} } } : {}), ...o });
+const mine = () => [rec(1, 'car'), rec(2, 'build', { carId: 1 }), rec(3, 'build'), rec(4, 'dna'), rec(5, 'empty')];
+const ALL3 = { cars: true, builds: true, dna: true };
+t('backup groups by folder', () => {
+  need('backupOf');
+  const ids = sel => M.backupOf(mine(), sel).records.map(r => r.id);
+  assert(M.backupOf(mine(), ALL3).version === 3, 'version');
+  same(ids({ cars: true, builds: false, dna: false }), [1, 2], 'CARS carries a car and its builds');
+  same(ids({ cars: false, builds: true, dna: false }), [3], 'BUILDS: the generic ones');
+  same(ids({ cars: false, builds: false, dna: true }), [4], 'DNA');
+  same(ids(ALL3), [1, 2, 3, 4], 'an empty record never travels');
+});
+t('restore never orphans', () => {
+  need('restoreInto');
+  const file = [rec(10, 'car'), rec(11, 'build', { carId: 10 }), rec(12, 'build')];
+  const r1 = M.restoreInto(mine(), file, { cars: true, builds: false, dna: false }, 1);
+  assert(r1.currentCarId === null, 'current car replaced but still current: ' + r1.currentCarId);
+  same(r1.records.map(r => r.id).sort((a, b) => a - b), [3, 4, 5, 10, 11], 'CARS only keeps your generic builds, DNA and empty');
+  assert(r1.records.find(r => r.id === 11).carId === 10, 'the restored build left its car');
+  const keptInReplaced = [rec(1, 'car'), rec(2, 'build', { carId: 1 }), rec(3, 'build', { carId: 1 })];
+  // A build filed in a car the restore replaces, kept because BUILDS was left unticked, would point
+  // at nothing: build 3 is generic in the file's eyes only if its car survives.
+  const r2 = M.restoreInto([...keptInReplaced, rec(7, 'build', { carId: 99 })], file, { cars: true, builds: false, dna: false }, 7);
+  assert(r2.records.every(r => r.kind !== 'build' || r.carId === null || r2.records.some(c => c.kind === 'car' && c.id === r.carId)), 'orphan: ' + JSON.stringify(r2.records.map(r => [r.id, r.carId])));
+  const r3 = M.restoreInto(mine(), file, { cars: false, builds: true, dna: false }, 1);
+  assert(r3.currentCarId === 1, 'current car dropped by a BUILDS restore');
+});
+t('restore keeps ids unique', () => {
+  need('restoreInto');
+  const file = [rec(3, 'car'), rec(4, 'build', { carId: 3 })];
+  const r = M.restoreInto(mine(), file, { cars: true, builds: false, dna: false }, null);
+  const ids = r.records.map(x => x.id);
+  assert(new Set(ids).size === ids.length, 'ids ' + ids);
+  const car = r.records.find(x => x.kind === 'car'), b = r.records.find(x => x.kind === 'build' && x.name === 'r4');
+  assert(b.carId === car.id, `restored build points at ${b.carId}, its car is ${car.id}`);
+  assert(r.records.some(x => x.id === 3 && x.kind === 'build'), 'your build 3 moved');
+});
+t('a kind the file has none of is never replaced', () => {
+  need('restoreInto');
+  const r = M.restoreInto(mine(), [rec(20, 'dna')], ALL3, 1);
+  assert(r.records.some(x => x.id === 1) && r.records.some(x => x.id === 3) && r.currentCarId === 1, 'your cars or builds went');
+  assert(!r.records.some(x => x.id === 4) && r.records.some(x => x.id === 20), 'DNA not replaced');
+});
+
+t('BACKUP and RESTORE ticks are always the group keys', () => {
+  // Opening BACKUP reset its ticks with the old kind names, so CARS and BUILDS were silently left out.
+  const writes = [...src.matchAll(/(?:setExportSel|setRestoreSel)\(\{[^}]*\}|const\[(?:exportSel|restoreSel),\w+\]=useState\([^)]*\)/g)].map(m => m[0]);
+  const bad = writes.filter(w => !/GARAGE_GROUPS|allGroups/.test(w));
+  assert(bad.length === 0, 'literal tick sets: ' + bad.join(' | '));
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

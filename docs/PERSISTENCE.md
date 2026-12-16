@@ -313,40 +313,47 @@ illustration of the distinction.
 
 ## Backup file format
 
-BACKUP writes `suspos-data.json`:
+BACKUP writes `suspos-data.json` (`backupOf`):
 
 ```json
-{ "version": 2, "entries": [ … ] }
+{ "version": 3, "records": [ … ] }
 ```
 
-RESTORE checks for `entries` **before** looking at `version`, then falls back to
-sniffing the pre-unification `{garage:[…], builds:[…]}` shape (which had no version
-field at all) and running it through the same merge the localStorage migration
-uses. So `version` is documentation and future dispatch, not a load-bearing gate,
-and a v2 file with a damaged version field still imports.
+RESTORE reads it through `parseBackup`: a `version: 3` file's records go through
+`normalizeRecord`. Anything older goes through the v2 path first (`parseBackupV2`),
+then the migration (`migrateGarageV2`), exactly as a stored v2 garage does: a v2
+`{version, entries}` file (checked for `entries` before `version`, so a damaged
+version field still imports), or the pre-unification `{garage:[…], builds:[…]}`
+shape, which had no version field at all. Ids are then made unique (`uniqueIds`).
 
-Restore replaces the **selected kinds** and keeps the rest. The old behaviour
-replaced one whole list and left the other alone; with a single list, replacing
-everything would silently delete the kinds the user didn't tick. A kind the file
+Both work in three groups (`garageGroupOf`, `GARAGE_GROUPS`): **CARS** (every car
+and the builds filed in it), **BUILDS** (builds in no car) and **DNA**. A corrupt
+`empty` record is in none, so it never goes into a file and a RESTORE never
+replaces it.
+
+Restore replaces the **ticked groups** and keeps the rest (`restoreInto`). Replacing
+everything would silently delete the groups the user didn't tick. A group the file
 carries none of is not replaced even if its greyed-out box is still ticked — see
-[HISTORY.md](HISTORY.md).
+[HISTORY.md](HISTORY.md). Nothing is left pointing at nothing: a kept build filed in
+a car the restore replaced moves to BUILDS, and the current car (`suspos_car_v1`) is
+cleared if it went.
 
 Because it replaces and the garage is **outside undo history** (see
 [KNOWN_ISSUES.md](KNOWN_ISSUES.md)), the panel states the trade before it runs
-rather than after: each row carries the file's count for that kind and how many of
+rather than after: each row carries the file's count for that group and how many of
 yours it replaces, amber on the rows that actually drop something; a summary line
 gives the net garage size, what came from the file, and what was kept; and RESTORE
-itself is a two-tap `ConfirmBtn`. One `chosen(kind)` predicate drives both the
-printed counts and the entries actually dropped, so the summary cannot describe a
-different restore than the one that runs.
+itself is a two-tap `ConfirmBtn`. The counts and `restoreInto` read the same rule
+(a ticked group the file has any of), so the summary cannot describe a different
+restore than the one that runs.
 
-Incoming ids are deduped against the entries being kept by bumping on collision —
-the same approach `unifyLegacy` uses for legacy imports, but against the live
-garage rather than a second legacy list. Entries are normalised by `parseBackup`
-on the way in; writing to `suspos_garage_v2` directly bypasses that and can crash
-the garage cards, which is worth knowing before hand-editing the key.
+Incoming ids are bumped on collision against the records being kept, and a build
+that arrives with its car follows the car's new id (`arrivingIn`, which TO GARAGE
+and a saved DNA use too). Writing to `suspos_garage_v3` directly bypasses
+`normalizeRecord` until the next reload, which is worth knowing before hand-editing
+the key.
 
-The backup holds garage entries only. UI and tutorial state (`suspos_uimode_v1`,
+The backup holds the garage only. UI and tutorial state (`suspos_uimode_v1`,
 `suspos_tutorial_seen_v1`, `suspos_tutorial_step_v2`, `suspos_layouts_v1`, …) is per-device and
 deliberately not included. Layouts have their own file, the layout panel's EXPORT ALL.
 

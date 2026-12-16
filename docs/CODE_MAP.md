@@ -109,7 +109,9 @@ The source runs top to bottom in this order:
    garage: the v2 entry model (`── GARAGE entry model ──`: `kindOf`, `migrateEntry`,
    `normalizeEntry`, `unifyLegacy`, `parseBackupV2`), kept as the migration source, and the
    car-folder garage (`── GARAGE folders ──`: `GARAGE_V3_KEY`, `normalizeRecord`,
-   `migrateGarageV2`, `uniqueIds`, `parseBackup`, `freshId`, `garageReduce`, `carEdited`), all
+   `migrateGarageV2`, `uniqueIds`, `parseBackup`, `freshId`, `arrivingIn`, `garageReduce`,
+   `carEdited`, `buildLoadMode`, `buildAsCode`, `recordCode`, `importAsRecords`,
+   `decodeSaveAction`, `GARAGE_GROUPS`, `garageGroupOf`, `backupOf`, `restoreInto`), all
    pure; then `autoTagsOf`. App holds the records and `currentCarId` and changes them only
    through `garageDo` → `garageReduce`.
 5. **Shared components** — see the table below.
@@ -1362,8 +1364,10 @@ test carries **no** exemption for the lifted region, and must not be given one a
 
 **`tests-garage-folders.js` reads `index.html` the same way** and covers the car-folder
 garage's pure rules under `── GARAGE folders ──`: the v2 → v3 migration (every entry survives,
-ids unique, idempotent), backup parsing of every file age, and each `garageReduce` action,
-including that only SAVE CAR and deleting the current car move `currentCarId`.
+ids unique, idempotent), backup parsing of every file age, each `garageReduce` action
+(including that only SAVE CAR and deleting the current car move `currentCarId`), the LOAD BUILD
+decision, COPY CODE and TO GARAGE, DECODE's destinations, and BACKUP / RESTORE by group (never
+an orphaned build). The panel itself is covered by two smoke cases (`tests/browser/smoke.mjs`).
 
 **`tests-garage.js` reads `index.html` the same way** and covers `autoTagsOf`: which
 chip each payload produces, and the BRAKES chips' tier gating (STOCK BRAKES replaces the
