@@ -811,8 +811,12 @@ did my old share code load weird" has a paper trail.
 
 ## The DNA codec — a second, separate code
 
-A Vehicle DNA travels on its **own** code, and none of the above applies to it.
-`encodeDNA`/`decodeDNA` have their own version, their own ids and their own prefix, and share no
+**Read-only: Vehicle DNA is retired.** No DNA code is written any more (`encodeDNA` is gone); one
+pasted into LOAD CODE is read by `decodeDNA` and converted into a build (below). The ids stay
+retired, never reused.
+
+A Vehicle DNA travelled on its **own** code, and none of the above applies to it.
+`decodeDNA` has its own version, its own ids and its own prefix, and shares no
 table with `CODEC_FIELDS`.
 
 **Why not a DNA group in `CODEC_FIELDS`.** Ids here are permanent and a tune codec entry means
@@ -858,7 +862,7 @@ after the version: `codecSum` of everything after it, exactly as in
 id, legacy codes without it accepted unchecked, and a code with nothing after its version refused
 as cut short (the only legacy code that read that way was an all-default DNA). Every error
 `decodeDNA` raises carries `codec:true`, including a broken base64 body or a name that no longer
-URI-decodes, so the DNA editor shows the codec's wording and never a browser's.
+URI-decodes, so LOAD CODE shows the codec's wording and never a browser's.
 
 `decodeDNA` returns a `sanitizeDNA` shape, so a decoded DNA is the same object a saved one is —
 out-of-range axes clamp, slack clamps to `dnaSlackMax`, and a damaged `keep` is repaired into a

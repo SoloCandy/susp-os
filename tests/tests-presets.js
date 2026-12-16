@@ -55,7 +55,7 @@ const M = new Function(
   sliceFrom('const PRESET_SAVES=', '// Vehicle DNA factory archetypes') +
   'return {DEF_FE,DEF_DR,PRESET_SAVES,LEGACY_PRESET_SAVES_V9,PRESET_DESC,BUILD_PRESET_MAP,presetExitOf,BEG_LOCK};')();
 const T = new Function(
-  sliceFrom('const BUILD_TYPICAL={', '// ── Vehicle DNA') +
+  sliceFrom('const BUILD_TYPICAL={', '// ── DNA converter') +
   'return {BUILD_TYPICAL,typicalOf};')();
 const BUILD_LABEL = new Function(`${constLine('BUILD_LABEL')};return BUILD_LABEL;`)();
 const BUILDS = Object.keys(BUILD_LABEL);

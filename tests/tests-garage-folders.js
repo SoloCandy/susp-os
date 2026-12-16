@@ -530,7 +530,7 @@ t('the archetypes are the factory builds', () => {
     same({ fe: b.fe, dr: b.dr, madeOn: b.madeOn }, c, b.name + ' is dnaAsBuild of its archetype');
   });
 });
-// DNA codes made by encodeDNA before it was removed (the GT3 archetype, and a two-axis DNA).
+// DNA codes made by the app's encodeDNA before it was removed (the GT3 archetype, and a two-axis DNA).
 const GT3_CODE = 'DNA-MXx+MzBwZjIxfDEwOkdUM3wxOjMuM3wyOjAuOTZ8Mzo0LjV8NDotMC4wMjV8NTo0NS41fDY6NjN8NzotMTB8ODo1fDk6LTV8MTE6MDIzMTQ=';
 const TWO_AXIS_CODE = 'DNA-MXx+ZDlibGdjfDEwOlRXTyUyMEFYSVN8MToyLjR8Mzo2';
 t('a DNA code stages as a factory-made build', () => {

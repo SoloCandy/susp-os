@@ -97,7 +97,7 @@ The source runs top to bottom in this order:
    it before deriving the physics it reports. Changing any of these retunes the
    whole app; [PHYSICS.md](PHYSICS.md) carries the calibration table.
 2. **Pure physics** — no React, no state, safe to lift out (see below). It ends
-   with the Vehicle DNA core under its own `── Vehicle DNA ──` banner.
+   with the retired Vehicle DNA core, kept as a converter, under `── DNA converter (retired DNA) ──`.
 3. **Defaults and presets** — `DEF_CH`, `DEF_FE`, `DEF_DR` (alignment included), `migrateLegacyAl`,
    `PRESET_SAVES`, `LEGACY_PRESET_SAVES_V9`, `PRESET_DESC`, `presetExitOf`, `BUILD_PRESET_MAP`, then the
    Beginner panel's mappings (`buildPresetOf`, `begDampV`/`begDampZ`, `begBalMult`, `BEG_LOCK`,
@@ -1104,6 +1104,14 @@ rebuild (STREET, TRACK, RALLY, DRIFT, MOTORSPT, X COUNTRY). Nothing loads them: 
 an old browser's preset slot was customised. Comparing with today's `PRESET_SAVES`, or deleting this
 copy, would import every untouched old slot into MY BUILDS. `tests-presets.js` fingerprints it.
 
+**The DNA converter** (`── DNA converter (retired DNA) ──`: `DNA_AXES`, `sanitizeDNA`, `decodeDNA`
+and the codec ids, `compileDNA`, `measureDNA`, `dnaTolerances`, `dnaEvaluate`, `applyDNA`) and
+`DNA_ARCHETYPES` — Vehicle DNA is retired and no UI reaches these by name, but `dnaAsBuild` runs
+them for the FACTORY BUILDS, for every saved DNA a garage or backup still holds
+(`dnaRecordAsBuild`), and for a `DNA-` code pasted into LOAD CODE (`dnaCodeAsPending`). Deleting the
+core breaks all three, and old DNAs and codes would arrive as corrupt records or errors.
+`dnaTolerances` also sizes LOAD CODE matching's tolerances. `tests-dna.js` exercises it.
+
 **The CG check in `balanceEnvelope`** (`CG_EST_MIN`/`CG_EST_MAX`) — since CG Height lost its ceiling,
 `CG_EST_MAX` is `Infinity` and a ride-height estimate (a tyre radius plus a ride height) can't fall
 below `CG_EST_MIN`, the 10 mm floor, so the hard CG flag never fires on a real chassis. It stays as
@@ -1467,8 +1475,8 @@ non-trivial edit:
    `index.html`, so it needs no mirroring either.
 8. `node tests/tests-dna.js` after touching `feelToPhysics`, `computeTune`,
    `resolveFeEffective`, `sanitizeTune`, `DEF_FE`/`DEF_DR`, the Damping Bias / EXIT /
-   ENTRY slider expressions, `settleZetas`/`dampRate` (which `dnaReadBack` inverts), or
-   anything under the `── Vehicle DNA ──` banner. Reads `index.html` too.
+   ENTRY slider expressions, `settleZetas`/`dampRate`, or
+   anything under the `── DNA converter (retired DNA) ──` banner. Reads `index.html` too.
 9. `node tests/tests-share.js` after touching `CODEC_FIELDS`, `SHARE_PARTS`, `mergeTune`,
    or `sanitizeTune`. Reads `index.html`; the picker UI itself still needs the browser.
 10. `node tests/tests-garage.js` after touching `autoTagsOf`, or how `brakeBias` treats

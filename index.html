@@ -4160,11 +4160,13 @@ const typicalOf=(key,build,layout)=>{
   const b=BUILD_TYPICAL[key]?.[build??'street'];
   return b==null?null:Array.isArray(b)?b:b[layout??'RWD']??null;
 };
-// ── Vehicle DNA ─────────────────────────────────────────────────────────────
-// A chassis-portable handling personality: axis TARGETS, compiled into ordinary fe/dr fields in
-// PRO's target modes, never a change to feelToPhysics/computeTune. Pure functions only: App's DNA
-// modal, sidebar link and DNA MATCH card call them, and tests-dna.js exercises them directly.
-// docs/DNA.md is the spec and carries the reasoning behind every mode choice below.
+// ── DNA converter (retired DNA) ──────────────────────────────────────────────
+// Vehicle DNA (a chassis-portable handling personality: axis TARGETS, compiled into ordinary fe/dr
+// fields in PRO's target modes) is retired. What is left exists only to convert: the archetypes
+// into FACTORY BUILDS, saved DNAs into builds, and pasted DNA- codes in LOAD CODE — each through
+// dnaAsBuild (── GARAGE folders ──), which runs applyDNA on the default car. Keep it while any of
+// those can still arrive (docs/CODE_MAP.md, intentionally-retained legacy). Pure functions only;
+// tests-dna.js exercises them directly. docs/DNA.md says what became of DNA.
 
 // Each range is the sanitizeTune clamp of the field the axis compiles into, so a compiled patch is
 // always a sanitizeTune fixed point (tests-dna.js asserts it). Defaults match DEF_FE; they are
@@ -4226,7 +4228,9 @@ const sanitizeDNA=raw=>{
 };
 
 // ── DNA share codes ─────────────────────────────────────────────────────────
-// A DNA travels on its OWN code, not in CODEC_FIELDS. A DNA is not a tune: threading a DNA group
+// Read-only now: DNA is retired, so no DNA code is written any more, but one pasted into LOAD CODE
+// is read (decodeDNA) and converted. Its ids stay retired, never reused.
+// A DNA travelled on its OWN code, not in CODEC_FIELDS. A DNA is not a tune: threading a DNA group
 // through DEF_GROUPS/encodeTune/decodeTune/sanitizeTune would spend permanent tune-codec ids on an
 // object no solver reads, and tune ids can never be reused (see docs/CODEC.md). A separate table
 // with its own prefix, its own version and its own ids costs nothing on that side — and it is the
@@ -4252,23 +4256,6 @@ const DNA_CODEC_IDS={platformHz:1,pitchRatio:2,arbShare:3,balanceOffset:4,reboun
 const DNA_CODEC_NAME=10;                 // encodeURIComponent'd, so it cannot contain | or :
 const DNA_CODEC_KEEP=11;                 // DNA_YIELDABLE indices in keep order, one digit each
 const DNA_CODEC_SLACK=20;                // an axis's slack id is its axis id + this
-
-const encodeDNA=raw=>{
-  const d=sanitizeDNA(raw);
-  const parts=[DNA_CODEC_VERSION];
-  if(d.name&&d.name!=='Untitled')parts.push(`${DNA_CODEC_NAME}:${encodeURIComponent(d.name)}`);
-  for(const[k,id]of Object.entries(DNA_CODEC_IDS)){
-    if(Math.abs(d.axes[k]-DNA_AXES[k].def)>1e-9)parts.push(`${id}:${d.axes[k]}`);
-    const sl=d.slack[k];
-    if(sl>0)parts.push(`${id+DNA_CODEC_SLACK}:${sl}`);
-  }
-  const keep=d.keep.map(k=>DNA_YIELDABLE.indexOf(k)).join('');
-  if(keep!==DNA_YIELDABLE.map((_,i)=>i).join(''))parts.push(`${DNA_CODEC_KEEP}:${keep}`);
-  // `~sum` as the SECOND pair, exactly as the tune codec does it and for the same reason: a cut
-  // can't take the checksum with it. Not an id — it describes the string, not the DNA.
-  const[ver,...pairs]=parts;
-  return DNA_CODE_PREFIX+btoa([ver,'~'+codecSum(pairs.join('|')),...pairs].join('|'));
-};
 
 // Returns a sanitizeDNA shape, so every downstream reader gets the same object a saved DNA is.
 const decodeDNA=code=>{
@@ -4345,29 +4332,6 @@ const measureDNA=(ch,tune,fe,dr)=>({
   // Sport has no decel lock in-game, so ENTRY is inexpressible there, not merely different.
   diffEntry:dr.diffManual||diffTypeOf(dr,fe.gameMode)==='sport'?null:dnaNeg(dr.diffBiasEntry??0),
 });
-
-// measureDNA turned into a DNA you can edit and apply — what Tune Check's old import-as-DNA button
-// and any future "make a DNA out of this" path go through. Two things a plain reading can't do:
-//   * A setting axis that reads null (the tune is in a mode where that field means something
-//     else) falls back to `from`, the axes already in the editor. Inventing a number the tune
-//     never stated would be worse than leaving the draft's value alone.
-//   * The damper split is converted rather than dropped. dampBias is only defined under SYNC, so
-//     invert settleZetas' front-reference solve — rate(zR)·rHz = rate(zF)·fHz·biasMult with
-//     biasMult = 2^(bias/50) — to get the bias that reproduces THIS tune's front/rear ζ split
-//     whatever mode produced it. That inverts SYNC's own forward formula exactly, except where
-//     rateToZeta clamped an axle at critical damping; the range clamp below absorbs the rest.
-// Everything is clamped to DNA_AXES, so the result is a sanitizeDNA fixed point.
-const dnaReadBack=(ch,fe,dr,tune,from)=>{
-  const m=measureDNA(ch,tune,fe,dr);
-  const rF=dampRate(tune.zetaF),rR=dampRate(tune.zetaR);
-  const biasMult=(rF>0&&rR>0&&tune.fHz>0&&tune.rHz>0)?(rR*tune.rHz)/(rF*tune.fHz):1;
-  return Object.fromEntries(Object.entries(DNA_AXES).map(([k,{min,max,def}])=>{
-    const v=k==='dampBias'?50*Math.log2(biasMult):m[k];
-    return[k,(typeof v==='number'&&isFinite(v))
-      ?Math.max(min,Math.min(max,v))
-      :(from?.[k]??def)];
-  }));
-};
 
 // How far a measured axis may sit from its target and still count as hit. Each allowance is half
 // of one quantisation step of whatever produced the number, so rounding the game imposes is never

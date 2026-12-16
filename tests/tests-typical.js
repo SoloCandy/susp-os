@@ -51,7 +51,7 @@ const constLine = name => {
   return m[0];
 };
 const T = new Function(
-  sliceFrom('const BUILD_TYPICAL={', '// ── Vehicle DNA') +
+  sliceFrom('const BUILD_TYPICAL={', '// ── DNA converter') +
   'return {BUILD_TYPICAL,TYPICAL_HZ_KEYS,typicalOf};')();
 const BUILD_LABEL = new Function(`${constLine('BUILD_LABEL')};return BUILD_LABEL;`)();
 const BUILDS = Object.keys(BUILD_LABEL);
@@ -215,7 +215,7 @@ check('guidance only: nothing but the sliders reads the table', () => {
   // Comments name the table freely; blank them, keeping every offset where it was.
   const code = SRC.replace(/(^|\s)\/\/[^\n]*/g, m => ' '.repeat(m.length));
   const uses = [...code.matchAll(/\b(BUILD_TYPICAL|typicalOf|TYPICAL_HZ_KEYS)\b/g)].map(m => m.index);
-  const tableAt = SRC.indexOf('const BUILD_TYPICAL={'), tableEnd = SRC.indexOf('// ── Vehicle DNA', tableAt);
+  const tableAt = SRC.indexOf('const BUILD_TYPICAL={'), tableEnd = SRC.indexOf('// ── DNA converter', tableAt);
   const bandAt = SRC.indexOf('const typicalBand='), bandEnd = SRC.indexOf('\n  };', bandAt);
   const stray = uses.filter(i => !(i >= tableAt && i < tableEnd) && !(i >= bandAt && i < bandEnd));
   return stray.length === 0 || stray.map(i => SRC.slice(i - 30, i + 30).replace(/\s+/g, ' ')).join(' | ');
