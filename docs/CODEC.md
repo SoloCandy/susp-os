@@ -844,9 +844,13 @@ reuse. Fields still at their default are omitted, so a DNA at every default enco
 version and checksum. Unknown ids are ignored, so a code from a newer app carrying an axis this one has never
 heard of still loads.
 
-**The prefix is load-bearing.** Every code starts `DNA-`, and `decodeTune` checks for it before
-anything else so a DNA code pasted into TUNE CHECK or LOAD CODE is named rather than reported as
-corruption. One guard covers all three tune-decoding paths.
+**The prefix is load-bearing.** Every code starts `DNA-`. LOAD CODE checks for it first
+(`isDnaCode`, any case) and converts the code (`dnaCodeAsPending`): `decodeDNA` reads it,
+`dnaAsBuild` solves it on the default car, and it is staged as a build made on `DEF_CH`, from
+`'dna'`, CHASSIS unticked, so each mode is matched to the live car as for a garage build. A
+damaged DNA code shows `decodeDNA`'s own error. Anywhere else a tune is decoded, `decodeTune`
+checks for the prefix before anything else and names it ("That is a DNA code — paste it into
+LOAD CODE, which converts it.") rather than reporting corruption.
 
 **Integrity: the same `~` checksum.** Every DNA code carries `~sum` as its second pair, right
 after the version: `codecSum` of everything after it, exactly as in

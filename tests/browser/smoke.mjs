@@ -99,6 +99,9 @@ const cases = [
   // through matching, in every tier, and APPLY keeps your chassis.
   ...['pro', 'beginner'].map(tier => ({ tier, game: 'horizon', viewport: DESKTOP, seen: true, ch: { weight: 4400 }, factory: true,
     name: `${tier} · horizon · desktop · a factory build loads through matching` })),
+  // A DNA code (DNA is retired) converts in LOAD CODE into a build made on the default car, matched.
+  { tier: 'intermediate', game: 'horizon', viewport: DESKTOP, seen: true, ch: { weight: 4400 }, dnaCode: 'DNA-MXx+MzBwZjIxfDEwOkdUM3wxOjMuM3wyOjAuOTZ8Mzo0LjV8NDotMC4wMjV8NTo0NS41fDY6NjN8NzotMTB8ODo1fDk6LTV8MTE6MDIzMTQ=',
+    name: 'int · horizon · desktop · a DNA code loads through matching' },
 ];
 const T0 = 1700000000000;
 const GARAGE_SEED = {
@@ -127,7 +130,7 @@ class NeverRendered extends Error {
   constructor(shown) { super(`page never rendered #zone-output${shown ? `. Page shows: ${shown}` : ''}`); }
 }
 
-async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null, diffOut = null, seen = false, loadCode = false, garage = null, factory = false }) {
+async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null, diffOut = null, seen = false, loadCode = false, garage = null, factory = false, dnaCode = null }) {
   const page = await browser.newPage({ viewport });
   const errors = [];
   page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
@@ -153,7 +156,7 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
 
   const problems = [];
   try {
-    await page.goto(loadCode ? `${PAGE}#t=${encodeURIComponent(OWNER)}` : PAGE);
+    await page.goto(loadCode ? `${PAGE}#t=${encodeURIComponent(OWNER)}` : dnaCode ? `${PAGE}#t=${encodeURIComponent(dnaCode)}` : PAGE);
     await page.waitForSelector('#zone-output', { state: 'attached', timeout: 15000 })
       .catch(async () => {
         // The page's own load-failure screen names the cause (e.g. a Babel syntax error).
@@ -250,6 +253,29 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
           if (!apply) problems.push('no APPLY SELECTED');
           else { await apply.evaluate(e => e.click()); await page.waitForTimeout(300); }
         }
+      }
+    }
+
+    if (dnaCode) {
+      await page.waitForTimeout(400);
+      const count = q => page.evaluate(q => document.querySelectorAll(q).length, q);
+      // Opened as a link, then READ again from the box (the paste path): both convert it.
+      for (const how of ['link', 'paste']) {
+        if (how === 'paste') {
+          await page.evaluate(() => [...document.querySelectorAll('button')].find(b => /^(RE-)?READ CODE$/.test(b.textContent.trim()))?.click());
+          await page.waitForTimeout(300);
+        }
+        if (!(await count('[data-match-sel]'))) problems.push(`${how}: the DNA code did not open matching`);
+        if (!(await count('[data-from-dna]'))) problems.push(`${how}: no DNA line in LOAD CODE`);
+        const err = await page.evaluate(() => document.body.innerText.includes('That is a DNA code'));
+        if (err) problems.push(`${how}: LOAD CODE refused the DNA code`);
+      }
+      const apply = await page.$('button >> text=/^APPLY SELECTED$/');
+      if (!apply) problems.push('no APPLY SELECTED');
+      else {
+        await apply.evaluate(e => e.click()); await page.waitForTimeout(300);
+        const w = await page.evaluate(() => JSON.parse(localStorage.getItem('suspos_ch_v8')).weight);
+        if (w !== 4400) problems.push(`APPLY changed the chassis: weight ${w}`);
       }
     }
 

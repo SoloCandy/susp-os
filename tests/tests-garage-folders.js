@@ -30,7 +30,7 @@ const FOLDER_NAMES = ['normalizeRecord', 'migrateGarageV2', 'uniqueIds', 'parseB
   'garageReduce', 'carEdited', 'buildLoadMode', 'buildAsCode', 'recordCode', 'importAsRecords',
   'decodeSaveAction', 'backupOf', 'restoreInto', 'garageGroupOf', 'dropGarageV2',
   'dnaAsBuild', 'dnaRecordAsBuild', 'convertSavedDna', 'GARAGE_GROUPS', 'dnaRetireStep',
-  'factoryBuilds', 'FACTORY_BUILD_DESC'];
+  'factoryBuilds', 'FACTORY_BUILD_DESC', 'dnaCodeAsPending'];
 
 const M = new Function(
   slice('// ── colour meanings ──', 'const KG_TO_LB=') + '\n' +
@@ -45,7 +45,7 @@ const M = new Function(
   slice('const CODEC_FIELDS=', 'const sanitizeTune=') + '\n' +
   slice('const sanitizeTune=', '\nconst useTwoTap') + '\n' +
   'return{DEF_CH,DEF_FE,DEF_DR,CARRY_BIT,encodeTune,decodeTune,sanitizeTune,mergeTune,mergeMatched,carriesOf,' +
-  'partDiffers,normalizeEntry,migrateEntry,kindOf,unifyLegacy,SHARE_PART_IDS,applyDNA,DNA_ARCHETYPES,' +
+  'partDiffers,normalizeEntry,migrateEntry,kindOf,unifyLegacy,SHARE_PART_IDS,applyDNA,DNA_ARCHETYPES,decodeDNA,' +
   FOLDER_NAMES.map(n => `${n}:typeof ${n}==='undefined'?undefined:${n}`).join(',') + '};'
 )();
 
@@ -529,6 +529,26 @@ t('the archetypes are the factory builds', () => {
     const c = M.dnaAsBuild(M.DNA_ARCHETYPES[i]);
     same({ fe: b.fe, dr: b.dr, madeOn: b.madeOn }, c, b.name + ' is dnaAsBuild of its archetype');
   });
+});
+// DNA codes made by encodeDNA before it was removed (the GT3 archetype, and a two-axis DNA).
+const GT3_CODE = 'DNA-MXx+MzBwZjIxfDEwOkdUM3wxOjMuM3wyOjAuOTZ8Mzo0LjV8NDotMC4wMjV8NTo0NS41fDY6NjN8NzotMTB8ODo1fDk6LTV8MTE6MDIzMTQ=';
+const TWO_AXIS_CODE = 'DNA-MXx+ZDlibGdjfDEwOlRXTyUyMEFYSVN8MToyLjR8Mzo2';
+t('a DNA code stages as a factory-made build', () => {
+  need('dnaCodeAsPending');
+  const p = M.dnaCodeAsPending(GT3_CODE);
+  assert(p.from === 'dna' && p.name === 'GT3' && p.carries === 7 && p.tier === 'pro', JSON.stringify({ from: p.from, name: p.name, carries: p.carries, tier: p.tier }));
+  same(p.tune.ch, M.sanitizeTune({ ch: M.DEF_CH, fe: M.DEF_FE, dr: M.DEF_DR }).ch, 'made on the default car');
+  const b = M.dnaAsBuild(M.DNA_ARCHETYPES[2]);
+  same(p.tune.fe, M.buildAsCode({ ...b, tier: 'pro' }).tune.fe, 'the GT3 archetype, solved');
+  const two = M.dnaCodeAsPending('  dna-' + TWO_AXIS_CODE.slice(4) + ' ');
+  assert(two.name === 'TWO AXIS', 'two-axis name ' + two.name);
+});
+t('a damaged DNA code keeps its own error', () => {
+  need('dnaCodeAsPending');
+  let err = null;
+  try { M.dnaCodeAsPending(GT3_CODE.slice(0, 40)); } catch (e) { err = e; }
+  assert(err && err.codec === true, 'no codec error: ' + err);
+  assert(err.message === 'This DNA code is damaged or cut short — copy it again from the sender.', err.message);
 });
 t('a build forgets the DNA it came from', () => {
   const b = M.normalizeRecord({ id: 1, kind: 'build', fe: {}, dr: {}, dna: { name: 'x' } });

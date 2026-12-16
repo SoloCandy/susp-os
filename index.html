@@ -6032,6 +6032,16 @@ const FACTORY_BUILD_DESC={
 const factoryBuilds=()=>DNA_ARCHETYPES.map(a=>({id:'factory:'+a.name,kind:'build',name:a.name,
   desc:FACTORY_BUILD_DESC[a.name]??'',carId:null,tier:'pro',...dnaAsBuild(a)}));
 
+// A pasted DNA- code (DNA is retired): read, converted into a build made on the default car, and
+// staged in LOAD CODE like a garage build, so its modes are matched to the live car. A damaged code
+// throws decodeDNA's own codec error. Any case and stray whitespace in the prefix are accepted.
+const isDnaCode=code=>/^dna-/i.test(String(code??'').replace(/\s/g,''));
+const dnaCodeAsPending=code=>{
+  const clean=String(code??'').replace(/\s/g,'').replace(/^dna-/i,DNA_CODE_PREFIX);
+  const dna=decodeDNA(clean);
+  return{...buildAsCode({...dnaAsBuild(dna),tier:'pro'}),from:'dna',name:dna.name};
+};
+
 // The garage's saved DNAs as builds, in place (same order, same ids), and the originals as they
 // were, for App to keep aside (suspos_dna_retired_v1) before it writes the converted list.
 const convertSavedDna=records=>({
@@ -12809,7 +12819,7 @@ const decodeTune=(code)=>{
   // corruption. Naming it here covers all of them at once — TUNE CHECK, LOAD CODE and the tier
   // probe — instead of each guessing at "invalid".
   if(String(code??'').trim().toUpperCase().startsWith(DNA_CODE_PREFIX))
-    throw codecError('That is a DNA code — paste it into the DNA editor (PRO), not here.');
+    throw codecError('That is a DNA code — paste it into LOAD CODE, which converts it.');
   let text;
   try{text=atob(String(code??'').trim());}
   catch{throw codecError('Invalid code — make sure you pasted the full string.');}
@@ -15223,8 +15233,15 @@ function App(){
     const clean=String(code??'').replace(/\s/g,'');
     if(!clean)return false;
     try{
-      const dec=decodeTune(clean);
-      setPending({tune:sanitizeTune(dec),tier:tierOf(dec.meta?.tier),carries:carriesOf(dec.meta?.carries),from});
+      // A DNA code converts into a build made on the default car (dnaCodeAsPending); CHASSIS starts
+      // unticked so the live car is kept, as for a garage build.
+      if(isDnaCode(clean)){
+        setPending(dnaCodeAsPending(clean));
+        setImportSel(s=>({...s,ch:false}));
+      }else{
+        const dec=decodeTune(clean);
+        setPending({tune:sanitizeTune(dec),tier:tierOf(dec.meta?.tier),carries:carriesOf(dec.meta?.carries),from});
+      }
       setMatchPicks({});setMatchShowAll({});
       setImportErr('');
       return true;
@@ -20923,6 +20940,9 @@ function App(){
                   {pending?.from==='garage'&&<div data-from-garage style={{fontSize:10,color:'#94a3b8',lineHeight:1.5,marginBottom:8}}>
                     From your garage: <span style={{color:'#e2e8f0'}}>{pending.name}</span>, made on another chassis.
                     CHASSIS starts unticked so you keep yours; each mode below is matched to this car.</div>}
+                  {pending?.from==='dna'&&<div data-from-dna style={{fontSize:10,color:'#94a3b8',lineHeight:1.5,marginBottom:8}}>
+                    A DNA code: converted into a build made on the default car, and matched to yours.
+                    CHASSIS starts unticked so you keep yours.</div>}
                   {pending?.from==='factory'&&<div data-from-factory style={{fontSize:10,color:'#94a3b8',lineHeight:1.5,marginBottom:8}}>
                     Factory build: <span style={{color:'#e2e8f0'}}>{pending.name}</span>, made on the default car.
                     CHASSIS starts unticked so you keep yours; each mode below is matched to this car.</div>}

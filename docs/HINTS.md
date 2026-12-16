@@ -4202,6 +4202,14 @@ Their LOAD BUILD opens LOAD CODE (unless your car is the default car) with:
 
 > Factory build: {name}, made on the default car. CHASSIS starts unticked so you keep yours; each mode below is matched to this car.
 
+A pasted or linked `DNA-` code (Vehicle DNA is retired) is converted, with this line:
+
+> A DNA code: converted into a build made on the default car, and matched to yours.
+
+A DNA code anywhere else a tune code is read gets:
+
+> That is a DNA code — paste it into LOAD CODE, which converts it.
+
 ## SHARE dialog
 
 The mode picker is four tabs (COPY CODE, LOAD CODE, BACKUP, RESTORE); the primary button of COPY
