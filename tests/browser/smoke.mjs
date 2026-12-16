@@ -99,6 +99,8 @@ const cases = [
   // through matching, in every tier, and APPLY keeps your chassis.
   ...['pro', 'beginner'].map(tier => ({ tier, game: 'horizon', viewport: DESKTOP, seen: true, ch: { weight: 4400 }, factory: true,
     name: `${tier} · horizon · desktop · a factory build loads through matching` })),
+  // Stored DNA state (the old editor's draft and link, a layout hiding the old DNA ids) is ignored.
+  { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, garage: 'dnaState', name: 'pro · horizon · desktop · stored DNA state is ignored' },
   // A DNA code (DNA is retired) converts in LOAD CODE into a build made on the default car, matched.
   { tier: 'intermediate', game: 'horizon', viewport: DESKTOP, seen: true, ch: { weight: 4400 }, dnaCode: 'DNA-MXx+MzBwZjIxfDEwOkdUM3wxOjMuM3wyOjAuOTZ8Mzo0LjV8NDotMC4wMjV8NTo0NS41fDY6NjN8NzotMTB8ODo1fDk6LTV8MTE6MDIzMTQ=',
     name: 'int · horizon · desktop · a DNA code loads through matching' },
@@ -112,6 +114,9 @@ const GARAGE_SEED = {
     { id: T0, kind: 'car', name: 'Heavy', ch: { weight: 4400, frontBias: 58 }, tags: [], notes: '', createdAt: T0, updatedAt: T0 },
     { id: T0 + 1, kind: 'build', name: 'Heavy grip', carId: T0, madeOn: { weight: 4400, frontBias: 58 },
       fe: { rideStiffness: 2.6 }, dr: { buildType: 'track' }, tier: 'pro', tags: [], notes: '', createdAt: T0, updatedAt: T0 }] },
+  dnaState: { suspos_dna_v1: { draft: { v: 2, name: 'OLD', axes: {} }, applied: { name: 'OLD', axes: {}, achieved: {} } },
+    suspos_layouts_v1: { layouts: [{ id: 'old', name: 'OLD', hidden: ['tbDna', 'visuals.dna'], held: [], order: [] }],
+      assign: { pro: 'old' } } },
   dna: { suspos_garage_v3: [
     { id: T0, kind: 'car', name: 'Supra', ch: { weight: 3300 }, tags: [], notes: '', createdAt: T0, updatedAt: T0 },
     { id: T0 + 1, kind: 'dna', name: 'My DNA', tags: ['mine'], notes: 'kept', createdAt: T0 + 1, updatedAt: T0 + 1,
@@ -201,9 +206,19 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
       const count = q => page.evaluate(q => document.querySelectorAll(q).length, q);
       await page.evaluate(() => document.querySelector('[title="Open your garage"]').click());
       await page.waitForTimeout(300);
-      const cars = garage === 'undo' ? 3 : 1;
+      const cars = garage === 'undo' ? 3 : garage === 'dnaState' ? 0 : 1;
       if ((await count('[data-car]')) !== cars) problems.push(`garage shows ${await count('[data-car]')} cars, not ${cars}`);
-      if (garage === 'dna') {
+      if (garage === 'dnaState') {
+        const dnaText = await page.evaluate(() => [...document.querySelectorAll('button, [role=button], span, div')]
+          .filter(e => e.children.length === 0 && /^DNA\b/.test(e.textContent.trim())).map(e => e.textContent.trim()).slice(0, 5));
+        if (dnaText.length) problems.push(`DNA still on screen: ${JSON.stringify(dnaText)}`);
+        // The same page without the stored DNA state must hold the same tune.
+        const fe = await page.evaluate(() => localStorage.getItem('suspos_fe_v8'));
+        await page.evaluate(() => { localStorage.removeItem('suspos_dna_v1'); localStorage.removeItem('suspos_layouts_v1'); });
+        await page.reload(); await page.waitForSelector('#zone-output', { state: 'attached', timeout: 15000 }); await page.waitForTimeout(500);
+        const fe2 = await page.evaluate(() => localStorage.getItem('suspos_fe_v8'));
+        if (fe !== fe2) problems.push('the stored DNA state changed the tune');
+      } else if (garage === 'dna') {
         const state = () => page.evaluate(() => ({
           garage: JSON.parse(localStorage.getItem('suspos_garage_v3')).map(r => [r.id, r.kind, r.name]),
           retired: JSON.parse(localStorage.getItem('suspos_dna_retired_v1') ?? 'null'),

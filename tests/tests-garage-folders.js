@@ -180,11 +180,11 @@ t('updateCar leaves the builds\' madeOn alone', () => {
 });
 t('rewriteBuild keeps its folder and restamps madeOn', () => {
   const r0 = saved(), b0 = r0.records.find(x => x.kind === 'build');
-  const withDna = red(r0.records, { type: 'rewriteBuild', id: b0.id, ch: { weight: 3100 }, fe: { rideStiffness: 3 }, dr: DR, dna: { name: 'D' }, tier: 'beginner' }, T + 3);
-  const b1 = withDna.records.find(x => x.id === b0.id);
-  assert(b1.carId === b0.carId && b1.madeOn.weight === 3100 && b1.fe.rideStiffness === 3 && b1.dna.name === 'D' && b1.tier === 'beginner', 'rewrite');
-  const b2 = red(withDna.records, { type: 'rewriteBuild', id: b0.id, ch: CH, fe: FE, dr: DR, tier: 'pro' }, T + 4).records.find(x => x.id === b0.id);
-  assert(!('dna' in b2) && b2.updatedAt === T + 4, 'dna kept after a rewrite without one');
+  // An old build may still hold the DNA it came from; a rewrite drops it (DNA is retired).
+  const old = r0.records.map(x => x.id === b0.id ? { ...x, dna: { name: 'D' } } : x);
+  const b1 = red(old, { type: 'rewriteBuild', id: b0.id, ch: { weight: 3100 }, fe: { rideStiffness: 3 }, dr: DR, tier: 'beginner' }, T + 3).records.find(x => x.id === b0.id);
+  assert(b1.carId === b0.carId && b1.madeOn.weight === 3100 && b1.fe.rideStiffness === 3 && b1.tier === 'beginner' && b1.updatedAt === T + 3, 'rewrite');
+  assert(!('dna' in b1), 'dna kept after a rewrite');
 });
 t('moveBuild refiles it', () => {
   const r0 = saved(), b0 = r0.records.find(x => x.kind === 'build');
@@ -549,6 +549,22 @@ t('a damaged DNA code keeps its own error', () => {
   try { M.dnaCodeAsPending(GT3_CODE.slice(0, 40)); } catch (e) { err = e; }
   assert(err && err.codec === true, 'no codec error: ' + err);
   assert(err.message === 'This DNA code is damaged or cut short — copy it again from the sender.', err.message);
+});
+t('a saved DNA read from storage is a build', () => {
+  const b = M.normalizeRecord({ id: 6, kind: 'dna', name: 'Stored', dna: M.DNA_ARCHETYPES[3], tags: [], notes: '', createdAt: 6, updatedAt: 6 });
+  assert(b.kind === 'build' && b.name === 'Stored' && b.id === 6 && b.carId === null, JSON.stringify(b).slice(0, 160));
+  same(b.madeOn, M.DEF_CH, 'made on the default car');
+  assert(M.normalizeRecord({ id: 7, kind: 'dna', name: 'x', dna: 'junk' }).kind === 'empty', 'a DNA record without a DNA is corrupt');
+});
+t('the DNA layer is gone', () => {
+  const gone = ['showDnaModal', 'dnaStore', 'dnaDot', 'visDna', 'onImportDna', 'dnaSavedOpen', "'tbDna'", "id:'dna'",
+    "id:'dna-priority'", "id:'dna-match'", 'IMPORT AS DNA', 'MY DNA', "title:'Vehicle DNA'", "title:'DNA MATCH'"];
+  // The two layout ids stay listed in HIDE_RETIRED (retired, never reused), and nowhere else.
+  const retiredLine = src.slice(src.indexOf('const HIDE_RETIRED='), src.indexOf('\n', src.indexOf('const HIDE_RETIRED=')));
+  assert(retiredLine.includes("'tbDna'") && retiredLine.includes("'visuals.dna'"), 'tbDna and visuals.dna not retired');
+  const rest = src.replace(retiredLine, '');
+  const left = [...gone, "'visuals.dna'"].filter(g => rest.includes(g));
+  assert(left.length === 0, 'still in index.html: ' + left.join(', '));
 });
 t('a build forgets the DNA it came from', () => {
   const b = M.normalizeRecord({ id: 1, kind: 'build', fe: {}, dr: {}, dna: { name: 'x' } });

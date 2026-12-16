@@ -210,15 +210,13 @@ id 89 sets it back to RACE. HOLD the Brakes control (or BRAKES) in your layout t
 
 ## Documented — what undo / redo does not cover
 
-History holds the tune (`ch`, `fe`, `dr`, `al`) and the DNA link, nothing else:
+History holds the tune (`ch`, `fe`, `dr`, `al`), nothing else:
 
 - **Garage entries are outside it.** Saving, renaming, tagging, deleting and RESTORE
   aren't undoable. Undoing a tune edit and losing a saved entry with it would be a
   surprise, and delete is already behind a two-tap confirm.
 - **The UI tier isn't in it.** Undo can restore a snapshot taken in PRO while you're
-  in BEG or INT. The tier fallbacks re-run, so the tune stays valid for the tier, but
-  a DNA link from that snapshot comes back hidden and reappears — usually drifted — on
-  a return to PRO.
+  in BEG or INT. The tier fallbacks re-run, so the tune stays valid for the tier.
 - **History doesn't survive a reload.** Persisting it would add a storage key, a
   migration story and stale snapshots after any `DEF_*` change, for little gain.
 
@@ -531,14 +529,10 @@ copy that ignores the mode was the alternative; it would mean duplicating each c
 and closures outside its section, the drift the portal exists to avoid. The panel lists every
 pin, so the ones not on show are still visible there.
 
-## Open — HOLD keeps values after the fact; DNA and unit changes don't plan around it
+## Open — HOLD keeps values after the fact; unit changes don't plan around it
 
 HOLD writes held settings back once a load or RESET has run (`holdWrite`). Nothing upstream
 knows about them.
-- **DNA** solves the whole tune freely, then the held values replace part of its answer. The DNA
-  link line then reports the drift honestly ("· 2 drifted"), but the axes DNA aimed for are not
-  met. Solving around fixed settings would mean teaching each DNA resolver which inputs it may
-  not touch.
 - **Switching game mode** converts MAN anti-roll bar values between Forza clicks and BeamNG
   N/m (`crossArbUnits`), which is not a commit, so a held 1 / 65 becomes the BeamNG equivalent.
   That is deliberate: holding the raw numbers across the switch would hold the wrong stiffness.

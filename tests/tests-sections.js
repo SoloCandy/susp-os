@@ -276,8 +276,12 @@ t('PRO-only sections and items are dropped from the INT list', () => {
      { intermediate: ['alignment', 'ride', 'chassis.weight'], pro: ['balance', 'chassis.wheelbase'] });
 });
 t('lists stored before HIDE_ITEMS still load', () => {
-  eq(repairHidden({ intermediate: ['tbDna', 'visuals'], pro: ['tbCheck', 'dampers'] }),
-     { intermediate: ['tbDna', 'visuals'], pro: ['tbCheck', 'dampers'] });
+  eq(repairHidden({ intermediate: ['tbCheck', 'visuals'], pro: ['tbCheck', 'dampers'] }),
+     { intermediate: ['tbCheck', 'visuals'], pro: ['tbCheck', 'dampers'] });
+});
+t('a stored list holding the retired DNA ids drops them', () => {
+  ok(HIDE_RETIRED.includes('tbDna') && HIDE_RETIRED.includes('visuals.dna'), 'not retired');
+  eq(repairHidden({ pro: ['tbDna', 'visuals.dna', 'dampers'] }).pro, ['dampers']);
 });
 t('no beginner list is kept', () => {
   ok(!('beginner' in repairHidden({ beginner: ['arb'] })));
@@ -375,23 +379,23 @@ t('spotCss: lights every id and dims each focused zone, only where a spot is', (
 section('visuals guide');
 const VG = TUTORIALS.visuals ?? [];
 const vgTitles = st => { const sh = visGuideShown(VG, st); return VG.filter((_, i) => sh[i]).map(s => s.title); };
-const INT_BEAM = { uiMode: 'intermediate', physMode: true, dnaLink: null, rh: false };
-const PRO_FORZA = { uiMode: 'pro', physMode: false, dnaLink: {}, rh: true };
-t('visuals guide: 16 cards, every one focuses visuals', () => {
-  eq(VG.length, 16);
+const INT_BEAM = { uiMode: 'intermediate', physMode: true, rh: false };
+const PRO_FORZA = { uiMode: 'pro', physMode: false, rh: true };
+t('visuals guide: 15 cards, every one focuses visuals', () => {
+  eq(VG.length, 15);
   eq(VG.filter(s => JSON.stringify(s.focus) !== '["visuals"]').map(s => s.title), []);
 });
-t('visuals guide: PRO Forza with DNA and CG sees all 16', () => eq(vgTitles(PRO_FORZA).length, 16));
-t('visuals guide: INT BeamNG, no DNA, no CG sees 8', () =>
+t('visuals guide: PRO Forza with CG sees all 15', () => eq(vgTitles(PRO_FORZA).length, 15));
+t('visuals guide: INT BeamNG, no CG sees 8', () =>
   eq(vgTitles(INT_BEAM), ['VISUALS', 'Which Way Will It Lean?', 'ROLL SPLIT', 'ARB Track & Rings',
     'How Does It Ride?', 'Hz & Damping Tracks', 'DYNAMICS', 'Will It Bottom Out?']));
 t('visuals guide: ride heights add SAG vs LOAD and LANDING', () =>
   eq(vgTitles({ ...INT_BEAM, rh: true }).slice(-2), ['SAG vs LOAD', 'LANDING']));
-t('visuals guide: DNA needs PRO as well as a link', () =>
-  eq(vgTitles({ ...INT_BEAM, dnaLink: {} }).includes('DNA MATCH'), false));
+t('visuals guide: DNA MATCH is gone with Vehicle DNA', () =>
+  eq(VG.some(s => s.title === 'DNA MATCH' || (s.need ?? []).includes('dna')), false));
 t('visuals guide: every visQ is a VIS_KEYS key, and the step spots its own group', () =>
   eq(VG.filter(s => s.visQ && (!VIS_KEYS.includes(s.visQ) || !s.spot?.every(id => id.startsWith(
-    { visDna: 'visuals.dna', visLean: 'visuals.q.lean', visGrip: 'visuals.q.grip', visRide: 'visuals.q.ride',
+    { visLean: 'visuals.q.lean', visGrip: 'visuals.q.grip', visRide: 'visuals.q.ride',
       visBottom: 'visuals.q.bottom', visTyre: 'visuals.q.tyre' }[s.visQ])))).map(s => s.title), []));
 t('tier guides point to the VISUALS guide, not explain it', () => {
   const byTitle = (g, x) => TUTORIALS[g].find(s => s.title === x);
@@ -428,7 +432,7 @@ t('the _v1 titles no longer in their guide are the retired ones', () => {
     'intermediate: Diff Type', 'intermediate: Corner Exit & Entry', 'intermediate: VISUALS Card',
     'intermediate: Reading the Results', 'intermediate: Output Toolbar', 'intermediate: Garage',
     'intermediate: Organizing & Searching', 'intermediate: Sharing & Backup', 'pro: Calibrating Natural Balance',
-    'pro: Calibrating ARB Scale', 'pro: Alignment Mode', 'pro: Output Panel & Tune Check']);
+    'pro: Calibrating ARB Scale', 'pro: Alignment Mode', 'pro: Output Panel & Tune Check', 'pro: Vehicle DNA']);
 });
 t('_v1 indices convert to the same step by title, or the next _v1 step still there', () => {
   // _v1 counted BEG Output Toolbar as 11, INT Ride Ref & Rear Hz as 5 and Reading the Results as

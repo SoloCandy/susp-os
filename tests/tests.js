@@ -1209,7 +1209,7 @@ console.log('\nmirror vs app (reads index.html)');
       slice('// ── colour meanings ──', 'const KG_TO_LB=') + '\n' +
       slice('// ── VISUALS: answer lines ──', '// ── VISUALS: ride · roll · damping tracks ──') + '\n' +
       slice('const PHASE_NEUTRAL=', 'const PhaseHeadline=') +
-      '\nreturn{visLeanAnswer,visGripAnswer,visRideAnswer,bottomRiskOf,visBottomAnswer,visTyreAnswer,visDnaAnswer};'
+      '\nreturn{visLeanAnswer,visGripAnswer,visRideAnswer,bottomRiskOf,visBottomAnswer,visTyreAnswer};'
     )();
     const ans = (name, a, text, warn) => {
       assertEq(`answer: ${name} text`, a.text, text);
@@ -1233,8 +1233,6 @@ console.log('\nmirror vs app (reads index.html)');
     ans('bottom low, peak rounds to 100', V.visBottomAnswer({ rh: true, gF: 2.6, gR: 3.1, peakF: 0.9, peakR: 1.004 }), 'LOW RISK', false);
     ans('tyre rear off', V.visTyreAnswer(-2.1, -1.5, -2.0, -1.8, false), 'R 0.3° OFF', false);
     ans('tyre on target at a limit', V.visTyreAnswer(-2.0, -1.6, -2.0, -1.8, true), 'ON TARGET', true);
-    ans('dna two changed', V.visDnaAnswer([{ drift: false }, { drift: true }, { drift: true }]), '2 CHANGED', true);
-    ans('dna all match', V.visDnaAnswer([{ drift: false }]), 'ALL MATCH', false);
     assertEq('answer: bottomRiskOf(1.0) is BOTTOMED', V.bottomRiskOf(1.0)[0], 'BOTTOMED');
     assertEq('answer: bottomRiskOf(1.01) is HIGH', V.bottomRiskOf(1.01)[0], 'HIGH');
     assertEq('answer: bottomRiskOf(1.5) is MED', V.bottomRiskOf(1.5)[0], 'MED');

@@ -191,7 +191,7 @@ check('Target Roll Angle, a box with no slider, gives its band in the hint', () 
 check('Bump Ratio\'s one TYPICAL zone is gone, replaced by its build band', () => {
   const bad = [];
   if (/BUMP_RATIO_ZONES/.test(SRC)) bad.push('BUMP_RATIO_ZONES is back');
-  if (!CALLS.some(c => c.key === 'bumpRatio' && /\}Bump Ratio<\/>/.test(c.tag))) bad.push('Bump Ratio draws no band');
+  if (!CALLS.some(c => c.key === 'bumpRatio' && /label="Bump Ratio"/.test(c.tag))) bad.push('Bump Ratio draws no band');
   return bad.length === 0 || bad.join('; ');
 });
 

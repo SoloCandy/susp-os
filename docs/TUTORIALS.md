@@ -84,9 +84,6 @@ body of the first card only; `closeTut` clears it. The prerequisite is *opening*
 the guide, not finishing it: `tutSeen` is marked by the `uiMode` effect as the
 guide opens.
 
-Leaving PRO while a Vehicle DNA is applied first asks for confirmation
-(`requestMode` → `dnaTierWarn`); that check runs before the gate.
-
 ### What each tier adds
 
 What the gate opens. Each tier guide covers only its own row; every slider's tier is
@@ -96,7 +93,7 @@ in [SLIDERS.md](SLIDERS.md).
 |---|---|
 | **BEG** | <ul><li>Layout, build type (Street / Track / Race / Drift / Rally / Offroad / Drag), weight, and front bias</li><li>Four feel sliders, each with its build's TYPICAL bracket and a ★ point at the build's preset: Stiffness, Balance (with KEEP MY CAR / COUNTER MY CAR), Damping (rebound ζ), Throttle (the diff's EXIT)</li><li>**USE ALL**: the build's factory preset in one step</li><li>Factory presets in the GARAGE, one per build type, with ★ on yours</li><li>Automatic bar stiffness, split by weight</li><li>Full GARAGE access</li></ul> |
 | **INT** | All BEG inputs, plus: <ul><li>**BRAKES**: Brake Bias shifts the recommendation up to 10 points toward STABLE or LOOSE; **STOCK** drops the brakes out of every calculation</li><li>A **three-phase Handling Balance** headline: ENTRY · MID · EXIT as PUSH / NEUTRAL / LOOSE</li><li>**ALIGNMENT**: a **Camber Target** (the dynamic camber AUTO aims for and the balance bar grades against; each build has a default), then AUTO moved by five intent sliders, **TERRAIN** (a second AUTO for fast rough ground: a **Rest Camber** in the Camber Target's place, slight toe-in, high caster), or MANUAL for an alignment already in the game</li><li>ARB stiffness modes AUTO / BASIC / ROLL ° / SHARE % / **1-WHEEL %** (bars capped by what they add to a one-wheel bump, with the roll share and one-wheel Hz it gives) / **MAN** (front/rear ARB values entered directly — clicks in Forza, N/m in BeamNG), with ARB Bias</li><li>ARB balance modes WEIGHT / NEUTRAL, with **Split Direction** (SAME / OPPOSITE) under WEIGHT</li><li>Per-axle ride frequency and damping: SETTLE TIME, REBOUND / BUMP MODE, **BUMP BALANCE**, and BUMP MODE **LANDING** (bump ζ solved from a drop height)</li><li>**RIDE REF.** (FRONT / SHARED / REAR) and **RIDE BALANCE** (MULTIPLIER / FLAT RIDE / INDEPENDENT)</li><li>**STIFFNESS** HZ / BOTTOM G's, which also unlocks **RIDE BALANCE SHARED**</li><li>Drivetrain intent sliders, and **Diff Type** (Race / Sport / Rally / Offroad / Drift, Forza Horizon only) with a recommended type per build</li><li>**◆ build-mode marks**: on each mode selector, the option that suits your build, with why in COMPARE (a mark, never a switch)</li><li>**Tyre sizes**, and **CG Height Source** (RIDE HEIGHT with a SAG vs LOAD chart, or MANUAL)</li><li>**Layouts** (see [Layouts guide](#layouts-guide))</li></ul> |
-| **PRO** | All INT inputs, plus: <ul><li>Balance guide, chassis balance / grip bias / stability readouts, and Mech Balance Target with five modes: NATURAL / RANGE / GRIP / PHASE / MANUAL</li><li>BRAKES **Centre**: shift from REC or GRIP, or ENTRY for a trail-braking target</li><li>A **phase-based Handling Balance**: grip-margin % at ENTRY, MID and EXIT</li><li>ARB balance modes **CHASSIS** / MECH / CO-SOLVE, with CO-SOLVE's **Auto Spring Share** and a wheel-lift warning past ×1.20 rear/front Hz</li><li>RIDE BALANCE <strong>MECH</strong>: the second axle's Hz solved from the Mech Balance Target</li><li>Full chassis geometry (wheelbase, track widths) and per-wheel load transfer readouts</li><li>Differential **MANUAL** mode, and for AWD a **Split Mode** with **SOLVE EXIT**</li><li>Calibration: **measured natural balance**, and (Forza only) **measured ARB scale**</li><li>**Vehicle DNA**: a portable handling personality that APPLY solves onto this car</li><li>In **BEAMNG** mode: **Motion Ratio F / R** and **ARB Motion Ratio F / R**</li></ul> |
+| **PRO** | All INT inputs, plus: <ul><li>Balance guide, chassis balance / grip bias / stability readouts, and Mech Balance Target with five modes: NATURAL / RANGE / GRIP / PHASE / MANUAL</li><li>BRAKES **Centre**: shift from REC or GRIP, or ENTRY for a trail-braking target</li><li>A **phase-based Handling Balance**: grip-margin % at ENTRY, MID and EXIT</li><li>ARB balance modes **CHASSIS** / MECH / CO-SOLVE, with CO-SOLVE's **Auto Spring Share** and a wheel-lift warning past ×1.20 rear/front Hz</li><li>RIDE BALANCE <strong>MECH</strong>: the second axle's Hz solved from the Mech Balance Target</li><li>Full chassis geometry (wheelbase, track widths) and per-wheel load transfer readouts</li><li>Differential **MANUAL** mode, and for AWD a **Split Mode** with **SOLVE EXIT**</li><li>Calibration: **measured natural balance**, and (Forza only) **measured ARB scale**</li><li>In **BEAMNG** mode: **Motion Ratio F / R** and **ARB Motion Ratio F / R**</li></ul> |
 
 ### Balance guide
 
@@ -133,7 +130,7 @@ and keeps VISUALS on screen, so pressing it from a tier guide's step leaves VISU
 
 - **Which cards.** Each card's `need` (below) says what must be on screen for it to show, and
   `visGuideShown` works the list out once, when the guide opens: INT skips the grip cards, BeamNG
-  the tyre cards, no DNA link DNA MATCH, and no ride heights SAG vs LOAD and LANDING. NEXT and
+  the tyre cards, and no ride heights SAG vs LOAD and LANDING. NEXT and
   PREV step over the rest (`stepOver`, which the tier guides' `tutMove` uses too).
 - **Groups.** A card's `visQ` group opens when the card does, and the guide leaves section tracking
   alone while it runs (so the cards that describe it say "outside this guide"). Closing it puts
@@ -259,7 +256,7 @@ Each step is an object in its guide's array:
 | `bng` | no | The body to show instead in BeamNG, for a step whose text names Forza's screens, Forza-only figures or Forza-only behaviour. Quoted in [Step text](#step-text) after the body. |
 | `lpTab` | no | Layouts guide only: the LAYOUT panel tab the step turns to (`sidebar`, `tune`, `visuals` or `layouts`). |
 | `visQ` | no | VISUALS guide only: the group the card opens (a `VIS_KEYS` key). Its spots are that group or its charts. |
-| `need` | no | VISUALS guide only: what must be on screen for the card to show, any of `'pro'`, `'forza'` (a Forza game mode), `'dna'` (a DNA link) and `'rh'` (both ride heights entered). Its chips may be PRO when it needs `'pro'`. Bodies stay within 390 characters (`tests-docs.js`). |
+| `need` | no | VISUALS guide only: what must be on screen for the card to show, any of `'pro'`, `'forza'` (a Forza game mode) and `'rh'` (both ride heights entered). Its chips may be PRO when it needs `'pro'`. Bodies stay within 390 characters (`tests-docs.js`). |
 | `glossary` | no | Array of `GLOSSARY` ids, rendered as TERMS chips that open the glossary at that entry. Keep it to three at most, and only entries whose `tier` is at or below the guide's tier, so a chip never opens a term the reader can't see yet. |
 | `focus` | yes (may be `null`) | Array of zone keys to spotlight. `null` = info step, nothing spotlit. |
 | `spot` | no | Array of part ids to light inside the focused zones: `HIDE_ITEMS` ids (`arb.bias`, `out.card.springs`, `bar.response`) or `SPOT_MARKS` ids (`tb.share`, `bal.tip`, `garage.save`). Each must sit in a zone the step focuses (the balance guide: `balance-bar`) and render in the guide's tier (the Layouts guide: INT's); ids that don't render right now (another mode, layout or game) are skipped. List the most important first. See [Spots](#spots-single-controls-cards-and-bar-parts). |
@@ -435,7 +432,7 @@ Welcome card and live in the glossary.
 
 | # | Title | Spotlight | Spots | Sidebar | Covers |
 |---|---|---|---|---|---|
-| 1 | Welcome — Pro Mode | — | | | What PRO adds, the phase readout and DNA included. |
+| 1 | Welcome — Pro Mode | — | | | What PRO adds, the phase readout included. |
 | 2 | Chassis Geometry | `chassis` | `chassis.wheelbase` / `.trackF` / `.trackR` / `.tyres` | | LOOK UP ONLINE wheelbase and track widths; how they and tyre width set the Balance Guide's NATURAL and GRIP BIAS. `bng` adds JBEAM ADJUST. |
 | 3 | Calibrating with the Game | `chassis` | `chassis.measureNatBal` | | MEASURE NAT BAL → Tune Check's MEASURE tab: STEP 1 · NAT BAL SETUP (the reading replaces the geometry prediction; CLEAR / ✕; optional SPRING SPLITS fit the car's tyre) and STEP 2 · ARB SCALE SETUP (four readings, SCALE IN USE). Skipped in BeamNG, which shows no Mech Balance to read. Was two steps. |
 | 4 | Mech Balance Target | `balance-target` | `balance.targetNat` / `.guide` | | Offset from NAT, start inside the Balance Guide's range. Absent note while nothing solves toward the target. `bng`: Mech Balance is the app's figure there. |
@@ -448,7 +445,6 @@ Welcome card and live in the glossary.
 | 11 | Mech Balance & Response | `balance-bar` | `bar.mechHead` / `.mechStrip` / `.response` | | The MECH BALANCE strip (NAT, CUR, TGT on the 0–1 scale) and RESPONSE. |
 | 12 | Where the Grip Goes | `visuals` | `visuals.q.grip`, `vis.guide` | | WHERE IS THE GRIP GOING?, the question PRO adds to VISUALS; the VISUALS ? GUIDE explains its charts. |
 | 13 | Tune Check | `toolbar` | `tbCheck` | | CHECK (DECODE / MEASURE). Was Output Panel & Tune Check, which repeated SHARE and RESET. |
-| 14 | Vehicle DNA | `toolbar` | `tbDna` | | DNA's handling targets, APPLY (once, undoable), MY DNA. |
 
 ### Handling balance <!--@tutorial balance-->
 
@@ -486,21 +482,20 @@ Every card focuses `visuals`; `visQ` names the group it opens and `need` what it
 | # | Title | Opens | Spots | Needs | Covers |
 |---|---|---|---|---|---|
 | 1 | VISUALS | — | — | — | What a header is (question, answer); sections open their questions; fold, PIN, ⓘ. |
-| 2 | DNA MATCH | `visDna` | `visuals.dna` | pro, dna | TARGET, NOW, ✓ / ≠, MODE; the answer; APPLY again. |
-| 3 | Which Way Will It Lean? | `visLean` | `visuals.q.lean` | — | The answer is the bar's MID figure; springs and bars split roll stiffness. |
-| 4 | ROLL SPLIT | `visLean` | `visuals.q.lean.split` | — | The divide; springs solid, bars light; NAT and target ticks; the footer. |
-| 5 | ARB Track & Rings | `visLean` | `visuals.q.lean.arb` | — | Rows on one scale; amber near the limit; the ghost rings. |
-| 6 | Where Is the Grip Going? | `visGrip` | `visuals.q.grip` | pro | Which axle runs out first; phases; BRAKES and DRIVETRAIN; amber on a lift. |
-| 7 | LOAD TRANSFER | `visGrip` | `visuals.q.grip.wheels`, `visuals.q.grip.table` | pro | Bar length = wheel load; LIFT; FRONT TAKES and its colours; SPR+ARB vs GEOMETRY. |
-| 8 | GRIP USE | `visGrip` | `visuals.q.grip.use`, `visuals.q.grip.notes` | pro | Meters, the amber 5%, LIMIT, the verdict; hatching and pitch on ENTRY / EXIT. |
-| 9 | How Does It Ride? | `visRide` | `visuals.q.ride` | — | Settle time from DYNAMICS; BUMP > REB. |
-| 10 | Hz & Damping Tracks | `visRide` | `visuals.q.ride.hz`, `visuals.q.ride.damp` | — | RIDE Hz bands and ratio; REBOUND / BUMP ζ on one scale; whose rings these are. |
-| 11 | DYNAMICS | `visRide` | `visuals.q.ride.dynamics` | — | Settle line and band; neutral ring; CYCLE 2; ROLL. |
-| 12 | Will It Bottom Out? | `visBottom` | `visuals.q.bottom` | — | Sag and landing; the answer's grades; the ride-height gate. |
-| 13 | SAG vs LOAD | `visBottom` | `visuals.q.bottom.sag` | cg | Ride-height line; vertical and outside-wheel lines; the risk grades. |
-| 14 | LANDING | `visBottom` | `visuals.q.bottom.landing` | cg | Compression in distance; each axle's BUMP STOPS line; peak ring; the drop the bump catches. |
-| 15 | Is the Tyre Flat? | `visTyre` | `visuals.q.tyre` | forza | ON TARGET within 0.25°; amber at a limit. |
-| 16 | Camber & Ranges | `visTyre` | `visuals.q.tyre.camber`, `visuals.q.tyre.strips` | forza | CAMBER vs ROLL dot and target; RANGES band, AUTO ring, value dot. |
+| 2 | Which Way Will It Lean? | `visLean` | `visuals.q.lean` | — | The answer is the bar's MID figure; springs and bars split roll stiffness. |
+| 3 | ROLL SPLIT | `visLean` | `visuals.q.lean.split` | — | The divide; springs solid, bars light; NAT and target ticks; the footer. |
+| 4 | ARB Track & Rings | `visLean` | `visuals.q.lean.arb` | — | Rows on one scale; amber near the limit; the ghost rings. |
+| 5 | Where Is the Grip Going? | `visGrip` | `visuals.q.grip` | pro | Which axle runs out first; phases; BRAKES and DRIVETRAIN; amber on a lift. |
+| 6 | LOAD TRANSFER | `visGrip` | `visuals.q.grip.wheels`, `visuals.q.grip.table` | pro | Bar length = wheel load; LIFT; FRONT TAKES and its colours; SPR+ARB vs GEOMETRY. |
+| 7 | GRIP USE | `visGrip` | `visuals.q.grip.use`, `visuals.q.grip.notes` | pro | Meters, the amber 5%, LIMIT, the verdict; hatching and pitch on ENTRY / EXIT. |
+| 8 | How Does It Ride? | `visRide` | `visuals.q.ride` | — | Settle time from DYNAMICS; BUMP > REB. |
+| 9 | Hz & Damping Tracks | `visRide` | `visuals.q.ride.hz`, `visuals.q.ride.damp` | — | RIDE Hz bands and ratio; REBOUND / BUMP ζ on one scale; whose rings these are. |
+| 10 | DYNAMICS | `visRide` | `visuals.q.ride.dynamics` | — | Settle line and band; neutral ring; CYCLE 2; ROLL. |
+| 11 | Will It Bottom Out? | `visBottom` | `visuals.q.bottom` | — | Sag and landing; the answer's grades; the ride-height gate. |
+| 12 | SAG vs LOAD | `visBottom` | `visuals.q.bottom.sag` | cg | Ride-height line; vertical and outside-wheel lines; the risk grades. |
+| 13 | LANDING | `visBottom` | `visuals.q.bottom.landing` | cg | Compression in distance; each axle's BUMP STOPS line; peak ring; the drop the bump catches. |
+| 14 | Is the Tyre Flat? | `visTyre` | `visuals.q.tyre` | forza | ON TARGET within 0.25°; amber at a limit. |
+| 15 | Camber & Ranges | `visTyre` | `visuals.q.tyre.camber`, `visuals.q.tyre.strips` | forza | CAMBER vs ROLL dot and target; RANGES band, AUTO ring, value dot. |
 
 ---
 
@@ -702,7 +697,7 @@ In BeamNG (`bng`):
 
 #### 1. Welcome — Pro Mode
 
-> PRO adds chassis geometry, a Mech Balance Target and the modes that solve toward it, a brake bias Centre, a manual differential, a phase-by-phase balance readout and Vehicle DNA. This guide covers only what's new.
+> PRO adds chassis geometry, a Mech Balance Target and the modes that solve toward it, a brake bias Centre, a manual differential and a phase-by-phase balance readout. This guide covers only what's new.
 
 #### 2. Chassis Geometry
 
@@ -780,10 +775,6 @@ In BeamNG (`bng`):
 
 > CHECK, under ⋯, opens Tune Check: DECODE reads back the frequencies and damping behind a tune you already have, and MEASURE holds the NAT BAL and ARB SCALE steps.
 
-#### 14. Vehicle DNA
-
-> DNA describes how a car should drive as handling targets: platform, pitch, bar share, balance, damping and diff. APPLY solves the tune that hits them on the loaded chassis, once, and ↩ undoes it. MY DNA saves one to reuse on any car.
-
 ### Handling balance <!--@steptext balance-->
 
 #### 1. Handling Balance
@@ -826,7 +817,7 @@ In BeamNG (`bng`):
 
 #### 4. HOLD
 
-> HOLD beside a section or control keeps its value through presets, garage loads, LOAD CODE, DNA and RESET, shown or hidden; HOLD ALL HIDDEN holds everything you've hidden. Held sections read HELD, held controls get a bar. After a load a line says what was kept: LOAD ALL takes the load's values this once (↩ undoes it), and ⚠ flags a held value whose mode changed.
+> HOLD beside a section or control keeps its value through presets, garage loads, LOAD CODE and RESET, shown or hidden; HOLD ALL HIDDEN holds everything you've hidden. Held sections read HELD, held controls get a bar. After a load a line says what was kept: LOAD ALL takes the load's values this once (↩ undoes it), and ⚠ flags a held value whose mode changed.
 
 #### 5. Results & Figures
 
@@ -842,63 +833,59 @@ In BeamNG (`bng`):
 
 > Each header in VISUALS is a tuning question with its answer on the right, so a folded column still reads as a list of answers. Outside this guide, opening a sidebar section opens the questions it changes; tap a header to fold it, or PIN it to keep it as you set it. Each ⓘ says how its answer is read. These cards go through every question and chart.
 
-#### 2. DNA MATCH
-
-> While a Vehicle DNA is linked, this table lists each axis: TARGET is what the DNA set at APPLY, NOW is the tune today. A green ✓ is unchanged and an amber ≠ has drifted; NOW reads MODE when that control left the mode the DNA set. The answer reads ALL MATCH or how many changed. APPLY the DNA again to bring them back, or keep the changes on purpose.
-
-#### 3. Which Way Will It Lean?
+#### 2. Which Way Will It Lean?
 
 > The answer is the balance bar's MID figure: NEUTRAL, or PUSH (understeer) or LOOSE (oversteer) and how far. Springs and bars move it from the car's own balance by how they split roll stiffness front to rear, which the two charts here draw. A stiffer front end pushes more; a stiffer rear loosens it.
 
-#### 4. ROLL SPLIT
+#### 3. ROLL SPLIT
 
 > The bar is the car's roll stiffness, front on the left, rear on the right, split at the divide. Each end is solid for springs and light for the bar. The grey tick is natural balance, the green one your Balance Target: a divide right of green is more front stiffness than targeted, toward understeer. Under it: body roll at 1 g, and the springs' and bars' shares.
 
-#### 5. ARB Track & Rings
+#### 4. ARB Track & Rings
 
 > Front and rear bars as rows on one scale: the dot is the bar, the figure its setting, amber near the game's limit. The hollow rings mark where the axle Ride Reference doesn't fix would need its bar for natural balance (grey) or your target (green). ARB Stiffness and ARB Bias move the dots toward them.
 
-#### 6. Where Is the Grip Going?
+#### 5. Where Is the Grip Going?
 
 > Which axle runs out of grip first at the limit, and how much the other has spare, in the phase you pick: MID corner, ENTRY under braking or EXIT under power. Outside this guide, opening BRAKES turns it to ENTRY and DRIVETRAIN to EXIT. The answer goes amber when an inner wheel lifts.
 
-#### 7. LOAD TRANSFER
+#### 6. LOAD TRANSFER
 
 > The four wheels in a left turn: each bar's length is that wheel's load, so weight moving outward reads at a glance, and LIFT marks an inner wheel off the ground. FRONT TAKES is the front's share of the transfer beside its weight share: blue when more (toward understeer), orange when less. In the table, SPR+ARB is the part springs and bars move; GEOMETRY is fixed.
 
-#### 8. GRIP USE
+#### 7. GRIP USE
 
 > One meter per axle: the share of its grip in use when the car reaches its limit, the last 5% amber. LIMIT marks the axle that runs out first, and the verdict says what that does: front first understeers, rear first oversteers. On ENTRY and EXIT the hatched part is braking or drive, and pitch is included, unlike the balance bar's. Bars, springs, brake bias and diff move it.
 
-#### 9. How Does It Ride?
+#### 8. How Does It Ride?
 
 > The answer is how long the slower axle takes to settle after one bump, read off DYNAMICS. BUMP > REB is added, in amber, when bump damping is set above rebound, which is unusual. Stiffer springs ride harsher and bounce faster; more rebound damping settles it sooner, up to a point.
 
-#### 10. Hz & Damping Tracks
+#### 9. Hz & Damping Tracks
 
 > RIDE Hz is each axle's spring stiffness as a frequency, banded SOFT to RACE, with the rear-to-front ratio in its header. REBOUND ζ and BUMP ζ are the damping as a share of critical, on one shared scale, with each axle's rebound ringed on the bump row. The rings on RIDE Hz belong to the lean question: where the other axle would sit for natural balance or your target.
 
-#### 11. DYNAMICS
+#### 10. DYNAMICS
 
 > Each axle's trace after one bump, settling back to ride height. The dashed line is the settle time, the last moment the trace leaves the ±10% band; the ring is its first crossing of ride height. CYCLE 2 is how high the second bounce starts, as a share of the first. ROLL shows the same with the bars' stiffness added and no damping of their own.
 
-#### 12. Will It Bottom Out?
+#### 11. Will It Bottom Out?
 
 > Whether the suspension runs out of travel: under load and cornering (SAG vs LOAD), and landing a drop (LANDING). The answer gives the worse axle's risk, LOW RISK up to BOTTOMS, or LANDING INTO STOPS. Both charts need ride heights: until Ride Height F and R are entered in CHASSIS, the group says so.
 
-#### 13. SAG vs LOAD
+#### 12. SAG vs LOAD
 
 > Compression from rest against load in g, per axle. The dashed line is the ride height: past it the suspension bottoms. The solid line is straight-down load, rising from rest at 1 g (the ring); the short-dashed one is the outside wheel in a corner. The title grades each axle LOW, MED, HIGH or BOTTOMED. Stiffer springs or more ride height push the bottom-out points out.
 
-#### 14. LANDING
+#### 13. LANDING
 
 > The car lands from a drop: each trace is an axle's compression after touchdown, in distance from rest, against its own BUMP STOPS line. The ring is the peak, amber past the line. The drop is the one your bump damping catches on the Ride Reference axle (SHARED: their average), so that axle sits on or near the line. Watch the other: more bump damping or ride height on it keeps it under.
 
-#### 15. Is the Tyre Flat?
+#### 14. Is the Tyre Flat?
 
 > Whether the outside tyre sits flat as the body rolls. The answer reads ON TARGET when both axles' camber at the tune's roll is within 0.25° of the camber target, else the worse axle and how far off; it goes amber when a value is held at its limit. ALIGNMENT sets it.
 
-#### 16. Camber & Ranges
+#### 15. Camber & Ranges
 
 > CAMBER vs ROLL draws each axle's camber as the body rolls: the dot is the tune's roll and the dashed line the target, so a dot on its line is a flat tyre. RANGES puts each alignment value on its span: grey is where AUTO recommends, the ring AUTO's value, the dot yours, amber when held at a limit.
 ### Around the guides <!--@steptext flow-->

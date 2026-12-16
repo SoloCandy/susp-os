@@ -77,7 +77,6 @@ zones, the settle band, and the ARB bands. The prose is not checked.
 
 | Group | `open` key | Hide id | Shown when |
 |---|---|---|---|
-| [DNA MATCH](#dna-match) | `visDna` | `visuals.dna` | a Vehicle DNA link is active (`dnaLink`) |
 | [WHICH WAY WILL IT LEAN?](#which-way-will-it-lean) | `visLean` | `visuals.q.lean` | always |
 | [WHERE IS THE GRIP GOING?](#where-is-the-grip-going) | `visGrip` | `visuals.q.grip` | PRO (`uiMode==='pro'`) |
 | [HOW DOES IT RIDE AND SETTLE?](#how-does-it-ride-and-settle) | `visRide` | `visuals.q.ride` | always |
@@ -85,7 +84,7 @@ zones, the settle band, and the ARB bands. The prose is not checked.
 | [IS THE TYRE FLAT ON THE ROAD?](#is-the-tyre-flat-on-the-road) | `visTyre` | `visuals.q.tyre` | a Forza game mode (`!physMode`) |
 
 Every group header is a `VisQHeader`: the question and an ⓘ that says how its answer is read and
-opens the group's `vis-*` glossary entry (DNA MATCH has none), then its **answer line**
+opens the group's `vis-*` glossary entry, then its **answer line**
 right-aligned, ▲/▼ and PIN. The answer shows open or folded, so a folded column reads as a list of answers; on a narrow
 column it wraps under the question whole. Inside a group each chart keeps its title as a
 `VisSub` row, with its ⓘ. The groups replaced per-mechanism ones (RIDE · ROLL · DAMPING, DYNAMICS,
@@ -99,7 +98,6 @@ about four words and a figure; amber when the group has a warning.
 
 | Group | Reads | Says | Amber |
 |---|---|---|---|
-| DNA MATCH | the table's ✓ / ≠ (`visDnaAnswer`) | `ALL MATCH` or `n CHANGED` | any change |
 | lean | the balance bar's MID headline figure, `hbVal` (`visLeanAnswer`, through `balWord`) | `NEUTRAL`, or PUSH / LOOSE (STRONG past the strong band) and the figure: `LOOSE +1.2%` in PRO, `PUSH −4 PTS` in INT | never |
 | grip | `gripUseOf` at the group's phase (`visGripAnswer`) | `{PHASE} · EVEN` when the axle with grip to spare has under 2% of it, else `{PHASE} · FRONT FIRST · R 12% SPARE` | an inner wheel lifts |
 | ride | the DYNAMICS RIDE trace's settle (`measureSettle`, `visRideAnswer`) | `SETTLES 0.71 S`, the slower axle; `>4.00 S` when one runs past the window | bump crosses above rebound (`dampZetasOf`, the DAMPERS table's 0.5-point margin), adding `· BUMP > REB` |
@@ -144,22 +142,6 @@ FOOTPRINT tag, spring and damper categories, diff lock amount — use `C_TAG` an
 two never share a chart element. No text anywhere is smaller than 10 px on screen: SVG
 labels are sized in viewBox units so they reach 10 px at the narrowest sidebar (about
 1:1 on a 375 px phone).
-
-## DNA MATCH
-
-A table, not a chart. Shown only while a Vehicle DNA is linked to the current tune;
-see [DNA.md](DNA.md) for what a link is and when it drops.
-
-| Column | Meaning |
-|---|---|
-| AXIS | the DNA axis's label (`DNA_AXIS_UI`) |
-| TARGET | the value the DNA compiled for that axis at APPLY |
-| NOW | the tune's current value for it, amber when it has drifted |
-| ✓ / ≠ | green ✓ = unchanged since APPLY; amber ≠ = changed since |
-
-NOW reads **MODE** when the control that axis drove is no longer in the mode the DNA
-set (for example the ARB stiffness mode was switched), so there is no comparable
-value. The footnote under the table says both of these in one line.
 
 ## WHICH WAY WILL IT LEAN?
 

@@ -356,7 +356,7 @@ Feels like:
 
 Typical use:
 
-> TRACK and RACE tunes where bars and springs rise together; DNA builds, which compile to it.
+> TRACK and RACE tunes where bars and springs rise together; the factory builds, which compile to it.
 
 Don't use when:
 
@@ -4042,14 +4042,11 @@ been (with a START OVER button under it, which puts every field back to its stoc
 
 > Enter the tune's numbers as the game prints them. What you type is kept until the browser tab closes; START OVER puts every field back to its stock figure.
 
-**DECODE — the destination line** above the three destinations, with IMPORT AS DNA
-available (PRO), then without it:
+**DECODE — the destination line** above the two destinations:
 
-> Three destinations. IMPORT TUNE puts the numbers on this car; SAVE TO GARAGE keeps them as a build for later; IMPORT AS DNA keeps the handling.
+> IMPORT TUNE puts these numbers on this car; SAVE TO GARAGE keeps them as a build for later.
 
-> IMPORT TUNE puts these numbers on this car; SAVE TO GARAGE keeps them as a build for later. IMPORT AS DNA needs PRO.
-
-**SAVE TO GARAGE** (every tier) sits between IMPORT TUNE and IMPORT AS DNA: a name box (placeholder
+**SAVE TO GARAGE** (every tier) sits under IMPORT TUNE: a name box (placeholder
 `Decoded {date}`), a destination list — THIS CAR · {car}, or THIS CAR · none loaded, so BUILDS;
 NEW CAR; BUILDS — and the button, which reads SAVED ✓ for a moment after. Its line:
 
@@ -4080,13 +4077,6 @@ entered, the alignment one when the alignment was, or both:
 > Keeps the numbers: replaces this car's springs, dampers and anti-roll bars, close rather than exact — review them afterward.
 
 > The alignment goes into ALIGNMENT's MANUAL exactly as typed; switch to AUTO and the sliders take the closest setting.
-
-**IMPORT AS DNA's line** (PRO) when the suspension was entered, then when only the alignment was
-(the button is disabled then):
-
-> Keeps the handling: loads it into the DNA editor (DNA) as targets and leaves this car alone — APPLY it to this car or another. DNA leaves alignment out.
-
-> Needs the springs, dampers or bars from step 1: a DNA is the suspension's handling, not its alignment.
 
 Corner masses show in the Weight field's unit (lb or kg). The DECODE and MEASURE tabs carry titles:
 *Read back a tune you already have, from its in-game numbers* and *Calibrate this car from balance
@@ -4179,7 +4169,7 @@ The empty garage (NO SAVED CARS OR BUILDS):
 > Name your setup above, then SAVE CAR to keep this car and its tune, or SAVE BUILD for the tune alone.
 
 A filter with nothing in it reads NO CARS or NO BUILDS, with SHOW ALL. ↺ confirms with WITH LIVE
-CHASSIS (a car), WITH LIVE TUNE (a build) or WITH EDITOR DNA (a saved DNA). A build's MOVE list
+CHASSIS (a car) or WITH LIVE TUNE (a build). A build's MOVE list
 reads IN BUILDS and IN {car} for each car.
 
 LOAD BUILD of a build made on another chassis opens SHARE → LOAD CODE with this line above the
@@ -4310,7 +4300,7 @@ Over the tune pane on a wide screen, a full view on a phone. Its header names wh
 tier and game use (`{tier} · {game} USES`, a picker), EDIT ON PAGE, DONE, and a HOLD row
 (`HOLD · {n} HELD`, HOLD ALL HIDDEN, RELEASE ALL), whose tooltip is:
 
-> HOLD keeps a section's or control's value through presets, garage loads, LOAD CODE, DNA and RESET, shown or hidden.
+> HOLD keeps a section's or control's value through presets, garage loads, LOAD CODE and RESET, shown or hidden.
 
  The SIDEBAR, TUNE and VISUALS tabs list every part this tier and game
 can show, other modes' included, as ticks; a section's row says how many parts it has and how
@@ -4394,7 +4384,7 @@ Each control that stores a setting carries HOLD beside its ☆, and each input s
 beside HIDE; titles say `Hold: loads keep this value`, `Held: click to release` or `Held with its
 section`. Under the explanation, a HOLD row (`HOLD · {n} HELD`, HOLD ALL HIDDEN, RELEASE ALL) and:
 
-> HOLD beside a control or section keeps its value through presets, garage loads, LOAD CODE, DNA and RESET, shown or hidden.
+> HOLD beside a control or section keeps its value through presets, garage loads, LOAD CODE and RESET, shown or hidden.
 
 The strip at the top of the output panel, which carries a second DONE (on a phone the sidebar's
 banner is off screen):
@@ -4418,15 +4408,15 @@ defaults. SHOW brings back those controls only:
 When the section or any control in it is held, both lines end ` · held`. In the regular view a
 held section's header carries `HELD`, and a section with held controls `{n} HELD`, titled:
 
-> Held: loads, codes, DNA and RESET keep this section's values
+> Held: loads, codes and RESET keep this section's values
 
-> Held controls (marked with a bar): loads, codes, DNA and RESET keep their values
+> Held controls (marked with a bar): loads, codes and RESET keep their values
 
 A control held on its own has a thin bar beside its left edge.
 
-After a load, DNA, LOAD CODE, CHECK's import or RESET that HOLD kept something from, a line
-above the DNA link line until ✕, the next such action or a tier change; `{label}` is the undo
-label (`load STREET`, `apply DNA MOMENTUM`, `reset`, `load share code`, …), `{n}` counts
+After a load, LOAD CODE, CHECK's import or RESET that HOLD kept something from, a line
+until ✕, the next such action or a tier change; `{label}` is the undo
+label (`load STREET`, `reset`, `load share code`, …), `{n}` counts
 settings, not controls, and `{layout}` is the layout that held them:
 
 > HOLD kept {n} setting{s} through {label} · layout {layout}
@@ -4443,26 +4433,3 @@ LAYOUT, which opens the panel's TUNE tab:
 
 > {n} output part{s} hidden in {layout}
 
----
-
-## Vehicle DNA window
-
-Opening paragraph, every tier:
-
-> A DNA is a handling character as targets — ride frequency, pitch, roll share, balance, damping and diff — that APPLY turns into a full tune for this car. Save it and apply it to another car to get the same feel there.
-
-Below PRO, in place of the editor, over a SWITCH TO PRO button (it runs the same tier gate as the
-header):
-
-> Building and applying a DNA is a PRO tool. Your tune is kept when you switch.
-
-Above the sliders (PRO):
-
-> ACCEPT ± is how far an axis may land from its target and still count as met; 0 means exactly. DAMP BIAS and the DIFF axes are written as set, so they always land and need none.
-
-Each slider's ends read the axis value there with its unit, and the direction on a signed axis
-(BALANCE US / OS, DAMP BIAS FRONT / REAR, DIFF EXIT GRIP / LOOSE, DIFF ENTRY STABLE / LOOSE).
-BALANCE is shown in points (the stored fraction × 100). The setting axes show `ACCEPT ± — always lands`.
-Mode changes APPLY would make are listed one per line under `APPLY ALSO SWITCHES {n} MODES`.
-The pinned footer under APPLY reads `Overwrites the tune once · undo with ↩`, adding
-`· {n} axis targets missed` when the preview misses any.
