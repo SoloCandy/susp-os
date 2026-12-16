@@ -161,10 +161,12 @@ entries are unsaved — the whole list since the first refusal is. A pre-save si
 The car-folder garage moved to `suspos_garage_v3`, migrated once from `suspos_garage_v2` on the
 first load of the new version (guarded by the v3 key, so it never runs again). A second tab left
 open on the previous version through that update still reads and writes `suspos_garage_v2`, so
-what it saves afterwards never reaches the new garage. Reloading that tab fixes it from then on;
-the saves it made in between are still in `suspos_garage_v2`, and a BACKUP from the old tab
-restores into the new garage (RESTORE migrates v2 files). Not handled because it needs two tabs
-across a deploy, and merging the two lists again would risk duplicating everything.
+what it saves afterwards never reaches the new garage. Reloading that tab fixes it from then on.
+The saves it made in between sit in `suspos_garage_v2` only until the new version's next load,
+which removes that key once the new garage holds it (`dropGarageV2`, so the garage isn't stored
+twice); a BACKUP from the old tab before reloading restores them into the new garage (RESTORE
+migrates v2 files). Not handled because it needs two tabs across a deploy, and merging the two
+lists again would risk duplicating everything.
 
 ## Decided — DECODE's SAVE TO GARAGE keeps the decoded values where layout HOLDs would not
 

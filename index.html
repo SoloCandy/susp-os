@@ -5903,6 +5903,21 @@ const parseBackup=parsed=>{
 // A new record's id is the first free id from `now`, so a car and its first build saved in the
 // same millisecond, or two saves in one, never share one.
 const freshId=(records,now)=>{const ids=new Set(records.map(r=>r.id));let id=now;while(ids.has(id))id++;return id;};
+// Whether to remove suspos_garage_v2, from the raw stored strings (v3, then v2). Only once the
+// conversion has been saved and reads back as a list (a later load than the one that converted),
+// so the old copy stops doubling the garage's storage. Never while the new garage is empty and
+// the old one still holds entries: that is more likely a lost write (two tabs racing the first
+// conversion) than a garage you emptied, and the old copy is then the only one.
+const dropGarageV2=(v3Raw,v2Raw)=>{
+  if(v3Raw==null||v2Raw==null)return false;
+  let v3,v2;
+  try{v3=JSON.parse(v3Raw);}catch{return false;}
+  if(!Array.isArray(v3))return false;
+  if(v3.length)return true;
+  try{v2=JSON.parse(v2Raw);}catch{return true;}
+  return!(Array.isArray(v2)&&v2.some(e=>e&&typeof e==='object'));
+};
+
 // Records arriving in a list (TO GARAGE, a saved DNA, RESTORE): ids bumped against it (the list's
 // own come first, so none of them moves), and a build that arrives with its car follows the car's
 // new id. Returns the arriving records only.
@@ -14701,10 +14716,16 @@ function App(){
   // usePersist's setter writes synchronously.
   //
   // Guarded by the v3 key itself: setRecords writes it (even as []), so a reload, a second tab or
-  // a second mount finds it and changes nothing. suspos_garage_v2 is read, never written.
+  // a second mount finds it and changes nothing. suspos_garage_v2 is read, never written; on a
+  // later load, once v3 reads back holding the garage, it is removed (dropGarageV2) so the garage
+  // isn't stored twice.
   useEffect(()=>{
     try{
-      if(localStorage.getItem(GARAGE_V3_KEY)!==null)return;
+      const v3Raw=localStorage.getItem(GARAGE_V3_KEY);
+      if(v3Raw!==null){
+        if(dropGarageV2(v3Raw,localStorage.getItem('suspos_garage_v2')))localStorage.removeItem('suspos_garage_v2');
+        return;
+      }
       const rd=k=>{try{const v=JSON.parse(localStorage.getItem(k)||'[]');return Array.isArray(v)?v:[];}catch{return[];}};
       let v2=rd('suspos_garage_v2').filter(e=>e&&typeof e==='object').map(migrateEntry);
       // NOTE: suspos_garage_v1 and suspos_builds_v1 no longer have any UI or React binding —

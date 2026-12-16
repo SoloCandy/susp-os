@@ -27,7 +27,8 @@ live tune. ↩ after LOAD CAR puts back the car you were on as well as its chass
 cars with one chassis. A car's COPY CODE sends its newest build made on its chassis (or the chassis
 alone), and a build's layout and balance tags come from the chassis it was made on.
 
-The garage moved to `suspos_garage_v3`, migrated once from `suspos_garage_v2` (left as it was): a
+The garage moved to `suspos_garage_v3`, migrated once from `suspos_garage_v2`, which is left as it
+was until a later load finds the new garage saved, then removed so the garage isn't stored twice: a
 car entry became a car holding one build, a chassis-only entry an empty car, a build-only entry a
 build under BUILDS with no `madeOn`. The kind is stored now — a build carries a chassis too, so the
 payloads can no longer tell a car from a build. See PERSISTENCE.md, "The garage record".

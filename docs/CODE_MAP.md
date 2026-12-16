@@ -1070,7 +1070,8 @@ Special ones — a four-deep migration chain plus its two sentinels:
 
 - **`suspos_saves_v9`** — read-only legacy preset slots. Never written.
 - **`suspos_garage_v2`** — the garage before cars held builds. Read-only: the v3
-  migration effect reads it once, while `suspos_garage_v3` is absent, and nothing writes it.
+  migration effect reads it once, while `suspos_garage_v3` is absent, and nothing writes it. On a
+  later load, once v3 reads back holding the garage, the same effect removes it (`dropGarageV2`).
 - **`suspos_builds_v1`** and **`suspos_garage_v1`** — read-only legacy save
   lists. No UI, no React binding; the unified migration's two `getItem` calls
   are their only readers.
@@ -1198,7 +1199,9 @@ the two sentinels — clearing one causes its migration to run a second time.
 **`suspos_saves_v9`** — first link of the same chain
 (`suspos_saves_v9` → `suspos_builds_v1` → `suspos_garage_v2` → `suspos_garage_v3`). Removing
 a middle link breaks the tail for users who skipped a version. `suspos_garage_v2` is now the
-third such link: no React binding, read once by the v3 migration effect, never written.
+third such link: no React binding, read once by the v3 migration effect, never written, and
+removed on a later load once v3 holds the garage (`dropGarageV2`), so it isn't stored twice. It is
+the one link that deletes its source: the earlier ones are small, and v2 is the whole garage.
 
 **`parseBackupV2`, `normalizeEntry`, `migrateEntry`, `unifyLegacy`, `kindOf`'s derived kinds** —
 the v2 entry model. The garage no longer stores v2 entries, but the v3 migration and RESTORE of

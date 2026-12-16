@@ -28,7 +28,7 @@ const slice = (a, b) => {
 };
 const FOLDER_NAMES = ['normalizeRecord', 'migrateGarageV2', 'uniqueIds', 'parseBackup', 'GARAGE_V3_KEY',
   'garageReduce', 'carEdited', 'buildLoadMode', 'buildAsCode', 'recordCode', 'importAsRecords',
-  'decodeSaveAction', 'backupOf', 'restoreInto', 'garageGroupOf'];
+  'decodeSaveAction', 'backupOf', 'restoreInto', 'garageGroupOf', 'dropGarageV2'];
 
 const M = new Function(
   slice('// ── colour meanings ──', 'const KG_TO_LB=') + '\n' +
@@ -127,6 +127,21 @@ t('a v3 backup with a damaged version still restores', () => {
     const got = M.parseBackup(version === undefined ? { records } : { version, records });
     assert(Array.isArray(got) && got.length === 1 && got[0].kind === 'car', 'version ' + version + ': ' + JSON.stringify(got));
   }
+});
+
+t('the old garage is dropped only once the new one holds it', () => {
+  // Arguments are the raw localStorage strings: suspos_garage_v3, then suspos_garage_v2.
+  need('dropGarageV2');
+  const v2 = JSON.stringify([{ id: 1, name: 'Supra', ch: { weight: 3300 } }]);
+  const v3 = JSON.stringify([{ id: 1, kind: 'car', name: 'Supra', ch: { weight: 3300 } }]);
+  assert(M.dropGarageV2(v3, v2) === true, 'saved and read back: drop');
+  assert(M.dropGarageV2(null, v2) === false, 'not converted yet: keep');
+  assert(M.dropGarageV2(v3, null) === false, 'nothing to drop');
+  assert(M.dropGarageV2('[]', v2) === false, 'new garage empty while the old holds entries: keep it');
+  assert(M.dropGarageV2('[]', '[]') === true, 'both empty: drop');
+  assert(M.dropGarageV2('{oops', v2) === false, 'new garage unreadable: keep');
+  assert(M.dropGarageV2('{"a":1}', v2) === false, 'new garage not a list: keep');
+  assert(M.dropGarageV2(v3, '{oops') === true, 'old copy unreadable, new one holds the garage: drop');
 });
 
 section('garage actions');

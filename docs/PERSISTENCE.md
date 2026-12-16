@@ -68,7 +68,7 @@ Writes outside `usePersist` (the migration sentinels) are not tracked.
 | `suspos_onboard_v1` | Whether the first-run onboarding has been seen | `true` |
 | `suspos_garage_v3` | **The garage** (`GARAGE_V3_KEY`): cars, builds and saved DNAs as records with a stored `kind` — see the record shapes below | `[]` |
 | `suspos_car_v1` | The current car: a car record's `id`, or `null`. Set by LOAD CAR, SAVE CAR and DECODE's NEW CAR; cleared when that car is deleted or a RESTORE drops it. SAVE BUILD files into it | `null` |
-| `suspos_garage_v2` | The garage before cars held builds (one list of entries, kind derived) — **read-only**, migration source for `suspos_garage_v3` | `[]` |
+| `suspos_garage_v2` | The garage before cars held builds (one list of entries, kind derived) — **read-only**, migration source for `suspos_garage_v3`; removed on a later load once v3 holds the garage (`dropGarageV2`) | `[]` |
 | `suspos_dna_v1` | Vehicle DNA: the DNA modal's `draft` and the last APPLY as `applied` (`{name, axes, achieved}`) — see [DNA.md](DNA.md) | `{draft: DNA_ARCHETYPES[0], applied: null}` |
 | `suspos_garage_ui_v1` | Garage panel filter + sort preference (`{filter, sort}`): filter `all` / `car` / `build`, sort `recent` / `oldest` / `name`. Repaired on read, so the retired CHASSIS filter and KIND sort read as `all` / `recent`. Search text is deliberately not persisted, and which car folders are open is session-only | `{filter:'all', sort:'recent'}` |
 | `suspos_visuals_ui_v1` | VISUALS layout preference: `{v, dock, pins}` — whether the wide-screen column is open, and the pinned group keys (`VIS_KEYS` members; `repairVisUI` drops anything else). `v: 2` marks pins of the question groups. A value without it holds the per-mechanism groups' keys and is migrated once through `VIS_PIN_MIGRATE` (`visRide` → lean and ride, `visDynamics` → ride and bottom, `visSag` → bottom, `visAlign` → tyre, `visLoad`/`visGrip` → grip); the mark is needed because `visRide` and `visGrip` are both old and new keys. The default (`VIS_UI_DEF`) carries no `v`: `usePersist` merges the stored value over its default before `repairVisUI` runs, so a `v: 2` default would mark every stored value as already migrated. The narrow-screen VISUALS view and which groups are open are session-only. Display only: not in share codes or the backup | `{dock:false, pins:[]}`, repaired to `v: 2` |
@@ -206,10 +206,14 @@ the move have no alignment fields, so LOAD BUILD keeps the live alignment for th
 `suspos_saves_v9` → `suspos_builds_v1` → `suspos_garage_v2` → `suspos_garage_v3`
 
 Each link is a mount-once effect guarded by its own sentinel, wrapped in
-`try/catch`, and **never deletes the source key**. The last two links run as one effect, guarded
-by the v3 key itself: it migrates only while `suspos_garage_v3` is absent, and writes it even when
-the garage is empty, so a reload or a second tab changes nothing. `suspos_garage_v2` is read and
-never written again.
+`try/catch`, and **never deletes the source key** — except the last. The last two links run as one
+effect, guarded by the v3 key itself: it migrates only while `suspos_garage_v3` is absent, and
+writes it even when the garage is empty, so a reload or a second tab changes nothing.
+`suspos_garage_v2` is read and never written again, and on a **later** load, once v3 is there and
+reads back as a list holding the garage, it is removed (`dropGarageV2`): kept, it would store the
+whole garage twice, and nothing could ever free it. It stays while v3 is empty and v2 still holds
+entries — more likely a lost write (two tabs racing the first conversion) than a garage you
+emptied — or while v3 doesn't read back as a list.
 
 `migrateGarageV2` turns each v2 entry into records, in order:
 
