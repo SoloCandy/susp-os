@@ -5848,10 +5848,11 @@ const normalizeRecord=raw=>{
   const kind=GARAGE_KINDS.includes(raw?.kind)?raw.kind:'empty';
   if(kind==='car'&&obj(raw.ch))return{...meta,kind,ch:migrateEntry({ch:raw.ch}).ch};
   if(kind==='build'&&(obj(raw.fe)||obj(raw.dr))){
-    const carId=Number.isFinite(raw.carId)?raw.carId:null,dna=obj(raw.dna)?{dna:raw.dna}:{};
-    if(!obj(raw.madeOn))return{...meta,kind,carId,...(obj(raw.fe)?{fe:raw.fe}:{}),...(obj(raw.dr)?{dr:raw.dr}:{}),...dna};
+    // A build's old `dna` field (the Vehicle DNA it came from) is dropped: DNA is retired.
+    const carId=Number.isFinite(raw.carId)?raw.carId:null;
+    if(!obj(raw.madeOn))return{...meta,kind,carId,...(obj(raw.fe)?{fe:raw.fe}:{}),...(obj(raw.dr)?{dr:raw.dr}:{})};
     const m=migrateEntry({ch:raw.madeOn,fe:obj(raw.fe)?raw.fe:undefined,dr:obj(raw.dr)?raw.dr:undefined});
-    return{...meta,kind,carId,madeOn:m.ch,...(m.fe?{fe:m.fe}:{}),...(m.dr?{dr:m.dr}:{}),...dna};
+    return{...meta,kind,carId,madeOn:m.ch,...(m.fe?{fe:m.fe}:{}),...(m.dr?{dr:m.dr}:{})};
   }
   if(kind==='dna'&&obj(raw.dna))return{...meta,kind,dna:raw.dna};
   return{...meta,kind:'empty'};
@@ -5892,9 +5893,11 @@ const uniqueIds=records=>{
 const parseBackup=parsed=>{
   if(!obj(parsed))return null;
   // records before version, as v2 checks entries first: a damaged version field still imports.
-  if(Array.isArray(parsed.records))return uniqueIds(parsed.records.map(normalizeRecord));
+  // A saved Vehicle DNA in the file arrives as a build (dnaRecordAsBuild): DNA is retired.
+  const noDna=list=>list.map(r=>r.kind==='dna'?dnaRecordAsBuild(r):r);
+  if(Array.isArray(parsed.records))return uniqueIds(noDna(parsed.records.map(normalizeRecord)));
   const v2=parseBackupV2(parsed);
-  return v2?uniqueIds(migrateGarageV2(v2)):null;
+  return v2?uniqueIds(noDna(migrateGarageV2(v2))):null;
 };
 
 // Every garage action, as one pure step: (records, action, now) → {records, currentCarId?}.
@@ -6001,6 +6004,23 @@ const recordCode=(rec,records,liveCh,liveDr)=>{
 // didn't have: a new car, holding the build when a feel or drivetrain part was ticked too. Without,
 // a build under BUILDS. Either way the build is made on merged.ch, the chassis its matched modes
 // were solved for. tier is the sender's (id 77), or none. The current car is never changed.
+// ── Retired Vehicle DNA, as builds ──
+// A DNA (handling targets, no chassis) becomes a build made on the default car: applyDNA solves it
+// on DEF_CH, and that chassis goes with it as madeOn, so on any other car the build loads through
+// LOAD CODE's matching, which reads what the tune does on DEF_CH and hits it on yours. The DNA
+// archetypes were authored on DEF_CH, so they land as written. Used for the factory builds, saved
+// DNAs, backups and pasted DNA- codes.
+const dnaAsBuild=dna=>{
+  const r=applyDNA(DEF_CH,DEF_FE,DEF_DR,dna);
+  return{fe:r.fe,dr:r.dr,madeOn:{...DEF_CH}};
+};
+// A saved DNA record as a build under BUILDS: its name, notes, tags and dates kept, tier PRO (the
+// only tier DNA had, and its modes are PRO's).
+const dnaRecordAsBuild=rec=>{
+  const{dna:_d,...rest}=rec??{};
+  return normalizeRecord({...rest,kind:'build',carId:null,tier:'pro',...dnaAsBuild(rec?.dna)});
+};
+
 const importAsRecords=(merged,sel,tier,name,now)=>{
   const meta={name,...(tierOf(tier)?{tier}:{}),tags:[],notes:'',createdAt:now,updatedAt:now};
   const build=(id,carId)=>({...meta,id,kind:'build',carId,madeOn:{...merged.ch},fe:{...merged.fe},dr:{...merged.dr}});

@@ -28,7 +28,8 @@ const slice = (a, b) => {
 };
 const FOLDER_NAMES = ['normalizeRecord', 'migrateGarageV2', 'uniqueIds', 'parseBackup', 'GARAGE_V3_KEY',
   'garageReduce', 'carEdited', 'buildLoadMode', 'buildAsCode', 'recordCode', 'importAsRecords',
-  'decodeSaveAction', 'backupOf', 'restoreInto', 'garageGroupOf', 'dropGarageV2'];
+  'decodeSaveAction', 'backupOf', 'restoreInto', 'garageGroupOf', 'dropGarageV2',
+  'dnaAsBuild', 'dnaRecordAsBuild'];
 
 const M = new Function(
   slice('// ── colour meanings ──', 'const KG_TO_LB=') + '\n' +
@@ -43,7 +44,7 @@ const M = new Function(
   slice('const CODEC_FIELDS=', 'const sanitizeTune=') + '\n' +
   slice('const sanitizeTune=', '\nconst useTwoTap') + '\n' +
   'return{DEF_CH,DEF_FE,DEF_DR,CARRY_BIT,encodeTune,decodeTune,sanitizeTune,mergeTune,mergeMatched,carriesOf,' +
-  'partDiffers,normalizeEntry,migrateEntry,kindOf,unifyLegacy,SHARE_PART_IDS,' +
+  'partDiffers,normalizeEntry,migrateEntry,kindOf,unifyLegacy,SHARE_PART_IDS,applyDNA,DNA_ARCHETYPES,' +
   FOLDER_NAMES.map(n => `${n}:typeof ${n}==='undefined'?undefined:${n}`).join(',') + '};'
 )();
 
@@ -438,6 +439,44 @@ t('BACKUP and RESTORE ticks are always the group keys', () => {
   const writes = [...src.matchAll(/(?:setExportSel|setRestoreSel)\(\{[^}]*\}|const\[(?:exportSel|restoreSel),\w+\]=useState\([^)]*\)/g)].map(m => m[0]);
   const bad = writes.filter(w => !/GARAGE_GROUPS|allGroups/.test(w));
   assert(bad.length === 0, 'literal tick sets: ' + bad.join(' | '));
+});
+
+section('DNA becomes a build');
+t('an archetype becomes a build made on the default car', () => {
+  need('dnaAsBuild');
+  for (const a of M.DNA_ARCHETYPES) {
+    const b = M.dnaAsBuild(a), ref = M.applyDNA(M.DEF_CH, M.DEF_FE, M.DEF_DR, a);
+    same(b.madeOn, M.DEF_CH, a.name + ' madeOn');
+    same(b.fe, ref.fe, a.name + ' fe'); same(b.dr, ref.dr, a.name + ' dr');
+    assert(M.buildLoadMode({ ...b, kind: 'build' }, { ...M.DEF_CH, weight: 4000 }) === 'match', a.name + ' on another car');
+    assert(M.buildLoadMode({ ...b, kind: 'build' }, { ...M.DEF_CH }) === 'direct', a.name + ' on the default car');
+  }
+});
+t('a saved DNA keeps its name, notes, tags and dates', () => {
+  need('dnaRecordAsBuild');
+  const b = M.dnaRecordAsBuild({ id: 7, kind: 'dna', name: 'Mine', dna: M.DNA_ARCHETYPES[2], tags: ['x'], notes: 'n', createdAt: 1, updatedAt: 2 });
+  assert(b.id === 7 && b.name === 'Mine' && b.notes === 'n' && b.createdAt === 1 && b.updatedAt === 2, JSON.stringify(b).slice(0, 200));
+  same(b.tags, ['x'], 'tags');
+  assert(b.kind === 'build' && b.carId === null && b.tier === 'pro' && !('dna' in b), `kind ${b.kind} carId ${b.carId} tier ${b.tier} dna ${'dna' in b}`);
+  same(b.madeOn, M.DEF_CH, 'madeOn');
+});
+t('a partial or old DNA still converts', () => {
+  need('dnaAsBuild');
+  for (const d of [{ axes: { platformHz: 9 } }, { v: 1, name: 'old', axes: {} }, {}]) {
+    const b = M.dnaAsBuild(d);
+    assert(b && typeof b.fe === 'object' && typeof b.dr === 'object' && typeof b.madeOn === 'object', JSON.stringify(d));
+  }
+});
+t('a backup\'s DNAs read as builds', () => {
+  need('dnaRecordAsBuild');
+  const v3 = M.parseBackup({ version: 3, records: [{ id: 9, kind: 'dna', name: 'd', dna: M.DNA_ARCHETYPES[0] }] });
+  assert(v3.length === 1 && v3[0].kind === 'build' && v3[0].name === 'd', 'v3 ' + JSON.stringify(v3.map(r => r.kind)));
+  const v2 = M.parseBackup({ version: 2, entries: [{ id: 3, name: 'd', dna: M.DNA_ARCHETYPES[0] }] });
+  assert(v2.length === 1 && v2[0].kind === 'build', 'v2 ' + JSON.stringify(v2.map(r => r.kind)));
+});
+t('a build forgets the DNA it came from', () => {
+  const b = M.normalizeRecord({ id: 1, kind: 'build', fe: {}, dr: {}, dna: { name: 'x' } });
+  assert(!('dna' in b), 'dna kept');
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

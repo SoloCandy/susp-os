@@ -126,7 +126,7 @@ payloads can no longer tell a car from a build.)
 
 ```js
 car   { id, kind:'car',   name, ch, tier?, tags:[], notes:'', createdAt, updatedAt }
-build { id, kind:'build', name, carId, madeOn?, fe, dr, dna?, tier?, tags:[], notes:'', createdAt, updatedAt }
+build { id, kind:'build', name, carId, madeOn?, fe, dr, tier?, tags:[], notes:'', createdAt, updatedAt }
 dna   { id, kind:'dna',   name, dna, tags:[], notes:'', createdAt, updatedAt }
 empty { id, kind:'empty', name, tags:[], notes:'', createdAt, updatedAt }
 ```
@@ -160,9 +160,10 @@ Save and load are full generic spreads (`{...ch}` / `{...DEF_CH,...car.ch}`, and
 `fe`/`dr`), so **any new `ch`/`fe`/`dr` field automatically travels with the garage with no
 save/load code change**. A field still only needs to live in the right one of `ch` / `fe` / `dr`.
 
-`dna` means two things by kind. On a build it is the Vehicle DNA the build was stamped from
-(the `applied` shape of `suspos_dna_v1`); a build without it — every build saved before DNA
-existed — loads as "no DNA". On a `dna` record it is the saved DNA itself. See [DNA.md](DNA.md).
+A build's old `dna` field (the Vehicle DNA it was stamped from) is dropped by `normalizeRecord`:
+DNA is retired, so it means nothing now; the build's tune is untouched. A saved DNA met in a backup
+file arrives as a build (`dnaRecordAsBuild`): solved on the default car and made on it, so it loads
+through LOAD CODE's matching on any other car; its name, notes, tags and dates are kept.
 
 ### Auto-tags
 
