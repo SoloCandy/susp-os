@@ -4187,6 +4187,21 @@ parts:
 
 > From your garage: {build}, made on another chassis. CHASSIS starts unticked so you keep yours; each mode below is matched to this car.
 
+Below the presets, FACTORY BUILDS lists the four retired Vehicle DNA archetypes as builds, each with
+a one-line description (`FACTORY_BUILD_DESC`):
+
+> Firm and flat · near-neutral · carries speed
+
+> Soft and supple · leans to grip · steady over bumps
+
+> Very firm · flat · leans to grip
+
+> Medium springs · leans to oversteer · rotates on the throttle
+
+Their LOAD BUILD opens LOAD CODE (unless your car is the default car) with:
+
+> Factory build: {name}, made on the default car. CHASSIS starts unticked so you keep yours; each mode below is matched to this car.
+
 ## SHARE dialog
 
 The mode picker is four tabs (COPY CODE, LOAD CODE, BACKUP, RESTORE); the primary button of COPY

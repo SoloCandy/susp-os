@@ -26,6 +26,18 @@ concept: LOAD CAR *does* touch `ch`, which is the point of saving a car, and a b
 made on another chassis loads through LOAD CODE with CHASSIS unticked. See
 [PERSISTENCE.md](PERSISTENCE.md) for the entry model.
 
+## Factory builds
+
+Below the seven presets, the FACTORY section lists **FACTORY BUILDS**: the four Vehicle DNA
+archetypes (`DNA_ARCHETYPES`: MOMENTUM, RALLY / B-ROAD, GT3, TAIL-HAPPY RWD), kept when DNA was
+retired. `factoryBuilds()` solves each on the default car (`dnaAsBuild`, which runs `applyDNA` on
+`DEF_CH`) and makes it a build made on `DEF_CH`, described by `FACTORY_BUILD_DESC`. They are
+computed when FACTORY is first opened, never stored, never in counts, search or backups, like the
+presets. LOAD BUILD goes through `garageLoadBuildRec`: on the default car it loads directly; on
+any other it opens LOAD CODE with CHASSIS unticked and, at PRO and INT, each mode matched to your
+car (what the build does on the default car, hit on yours). Every tier can load them; Beginner's
+LOAD CODE takes the numbers as they are.
+
 Loading a preset also keeps the game mode. Presets spread `DEF_FE`, so each one carries
 `gameMode:'horizon'`; `loadPreset` writes the current `fe.gameMode` over it, so
 loading a preset in BeamNG or Motorsport stays in that game.

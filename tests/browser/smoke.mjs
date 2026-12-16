@@ -95,6 +95,10 @@ const cases = [
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, garage: 'undo', name: 'pro · horizon · desktop · undoing LOAD CAR puts back the car you were on' },
   // DNA is retired: a saved DNA becomes a build under BUILDS, its original kept aside.
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, garage: 'dna', name: 'pro · horizon · desktop · saved DNAs become builds' },
+  // The DNA archetypes as FACTORY BUILDS: made on the default car, so on a heavier one they load
+  // through matching, in every tier, and APPLY keeps your chassis.
+  ...['pro', 'beginner'].map(tier => ({ tier, game: 'horizon', viewport: DESKTOP, seen: true, ch: { weight: 4400 }, factory: true,
+    name: `${tier} · horizon · desktop · a factory build loads through matching` })),
 ];
 const T0 = 1700000000000;
 const GARAGE_SEED = {
@@ -123,7 +127,7 @@ class NeverRendered extends Error {
   constructor(shown) { super(`page never rendered #zone-output${shown ? `. Page shows: ${shown}` : ''}`); }
 }
 
-async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null, diffOut = null, seen = false, loadCode = false, garage = null }) {
+async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null, diffOut = null, seen = false, loadCode = false, garage = null, factory = false }) {
   const page = await browser.newPage({ viewport });
   const errors = [];
   page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
@@ -246,6 +250,30 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
           if (!apply) problems.push('no APPLY SELECTED');
           else { await apply.evaluate(e => e.click()); await page.waitForTimeout(300); }
         }
+      }
+    }
+
+    if (factory) {
+      const count = q => page.evaluate(q => document.querySelectorAll(q).length, q);
+      await page.evaluate(() => document.querySelector('[title="Open your garage"]').click());
+      await page.waitForTimeout(300);
+      if (!(await count('[data-factory-build]'))) {
+        await page.evaluate(() => [...document.querySelectorAll('[data-spot="garage.factory"] span')].find(s => s.textContent.trim() === 'FACTORY')?.click());
+        await page.waitForTimeout(200);
+      }
+      if ((await count('[data-factory-build]')) !== 4) problems.push(`${await count('[data-factory-build]')} factory builds, not 4`);
+      if (!(await page.evaluate(() => document.body.innerText.includes('FACTORY BUILDS')))) problems.push('no FACTORY BUILDS heading');
+      await page.evaluate(() => [...document.querySelectorAll('[data-factory-build="GT3"] button')].find(b => b.textContent.trim() === 'LOAD BUILD')?.click());
+      await page.waitForTimeout(400);
+      // Beginner's LOAD CODE keeps its plain picker (no matching rows); PRO and INT match each mode.
+      if (tier !== 'beginner' && !(await count('[data-match-sel]'))) problems.push('GT3 did not open LOAD CODE matching');
+      if (!(await count('[data-from-factory]'))) problems.push('no factory line in LOAD CODE');
+      const apply = await page.$('button >> text=/^APPLY SELECTED$/');
+      if (!apply) problems.push('no APPLY SELECTED');
+      else {
+        await apply.evaluate(e => e.click()); await page.waitForTimeout(300);
+        const w = await page.evaluate(() => JSON.parse(localStorage.getItem('suspos_ch_v8')).weight);
+        if (w !== 4400) problems.push(`APPLY changed the chassis: weight ${w}`);
       }
     }
 

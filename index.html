@@ -6021,6 +6021,17 @@ const dnaRecordAsBuild=rec=>{
   return normalizeRecord({...rest,kind:'build',carId:null,tier:'pro',...dnaAsBuild(rec?.dna)});
 };
 
+// The DNA archetypes as FACTORY BUILDS in the garage: computed (like the presets, never garage
+// entries, never in a backup), made on the default car so they load through matching elsewhere.
+const FACTORY_BUILD_DESC={
+  'MOMENTUM':'Firm and flat · near-neutral · carries speed',
+  'RALLY / B-ROAD':'Soft and supple · leans to grip · steady over bumps',
+  'GT3':'Very firm · flat · leans to grip',
+  'TAIL-HAPPY RWD':'Medium springs · leans to oversteer · rotates on the throttle',
+};
+const factoryBuilds=()=>DNA_ARCHETYPES.map(a=>({id:'factory:'+a.name,kind:'build',name:a.name,
+  desc:FACTORY_BUILD_DESC[a.name]??'',carId:null,tier:'pro',...dnaAsBuild(a)}));
+
 // The garage's saved DNAs as builds, in place (same order, same ids), and the originals as they
 // were, for App to keep aside (suspos_dna_retired_v1) before it writes the converted list.
 const convertSavedDna=records=>({
@@ -13972,7 +13983,7 @@ const GLOSSARY=[
     {id:'share-code',term:'Share Code',tier:'beginner',def:"SHARE → COPY CODE turns the tune into a compact text code; COPY LINK wraps it in a URL that opens SUSP.OS with it staged. Every code carries the CHASSIS (weight, bias, tyres, geometry, layout, MEASURE readings); FEEL (ride, damping, ARB, balance) and DRIVETRAIN (build type, diff, brakes) are ticks under INCLUDE. Codes never carry the garage itself, and always record the author's tier.\n\nLOAD CODE: paste a code or link, READ CODE to stage it; nothing moves until APPLY SELECTED. Parts are CHASSIS, SPRINGS, DAMPERS, ARB and DRIVETRAIN, each marked same as yours or from the code; only ticked parts are taken, and the ticks persist. TO GARAGE saves the merged result into the garage and leaves the tune alone: with CHASSIS ticked as a new car holding the build, without it as a build under BUILDS. A shared link stages the same way.\n\nUnder SPRINGS, ARB and DAMPERS each mode is a row: AS SENT first, then every option you can run, each set to do on your car what the tune did on the sender's, marked ✓ (hits it), ~ (near) or ✗ (with what it reached and why). You keep your own game unless CHASSIS and SPRINGS are both ticked, and hand-set bars arrive in your units. A code with no chassis is an old code: no matching.\n\nThe sender's tier is shown, never applied. Applying feel or drivetrain parts removes a DNA link; APPLY is one undo step.",see:['backup','garage','game-mode','undo-reset']},
     {id:'backup',term:'Backup & Restore',tier:'beginner',def:"SHARE → BACKUP downloads your garage as suspos-data.json, in two groups: CARS (each car with the builds in it) and BUILDS (builds in no car). It never includes the current unsaved tune. The garage lives only in this browser, so a backup is how you move it to another device or browser, or keep a copy.\n\nRESTORE reads a backup, including files from before cars held builds and before the garage was unified, and lists for each group how many entries the file holds and how many of yours ticking it would replace; a summary gives the net result. Ticked groups are replaced wholesale by the file's, unticked ones are kept. CARS means each car together with the builds filed in it, so restoring CARS replaces those builds too, newer ones included. A replaced entry cannot be recovered because the garage is outside undo, so RESTORE takes two taps; BACKUP first if you want to keep them. The current tune is not touched.",see:['garage','share-code','undo-reset']},
     {id:'garage',term:'Garage',tier:'beginner',def:"GARAGE (a drawer on desktop, a tab on a phone) holds everything you save, as cars and builds. A car is a folder: a name and a chassis (weight, bias, geometry, layout). A build is a tune (feel settings, diff and any applied DNA) that remembers the chassis it was made on, the way a share code carries its car. Name the setup, then SAVE CAR (a new car from this chassis, with the tune as its first build; it becomes the car you're on) or SAVE BUILD (the tune, filed in the car you're on, or under BUILDS when there is none). The line under the buttons says which.\n\nLOAD CAR loads a car's chassis and makes it the car you're on, marked CURRENT. Change that chassis and the card reads EDITED, with UPDATE CAR to save the change into it. LOAD BUILD loads a build straight on when it was made on this chassis. One made on another opens SHARE → LOAD CODE instead, with CHASSIS unticked so you keep your car and each mode matched to it, as for a pasted code. Each load is one undo step. A build's MOVE list files it in another car or under BUILDS; deleting a car keeps its builds, under BUILDS. An entry's COPY CODE copies it as a share code; a car's carries its chassis with its newest build made on that chassis.\n\nEntries carry notes (up to 2000 characters), your own tags, and automatic tags worked out when shown: layout, BALANCED, NOSE HEAVY or TAIL HEAVY (BALANCED within 2 points of 50% front), stiffness band, build type, diff type (RACE DIFF and so on) and MANUAL DIFF, the brakes (BRAKES LOOSE or BRAKES STABLE for a Brake Bias shift, GRIP BRAKES or ENTRY BRAKES for a PRO Centre, each shown only if the tier it was saved in applies it), DNA if a Vehicle DNA was applied, and that tier. All are searchable, and a car is found by its builds' too. Filter by ALL, CARS or BUILDS and sort by RECENT, OLDEST or NAME A–Z. ↺ rewrites an entry from the current setup: a car with the live chassis, a build with the live tune (keeping its folder). Deleting takes two taps and cannot be undone, since the garage is outside undo.",see:['factory-presets','backup','share-code','undo-reset']},
-    {id:'factory-presets',term:'Factory Presets',tier:'beginner',def:"Seven read-only starting tunes under FACTORY in the garage, one per Build Type and named after it: STREET, TRACK, RALLY, DRIFT, RACE, OFFROAD and DRAG. Each one's settings sit inside its build's TYPICAL brackets. ★ FOR YOUR BUILD marks the one matching your Build Type. LOAD replaces the feel settings and drivetrain but never the chassis, so the preset fits your car's weight; the diff's EXIT is set for your layout, so a GRIP-leaning preset stays GRIP-leaning on a FWD car. It removes any DNA link and is one undo step. Presets are not garage entries, so they never appear in counts, search or backups.\n\nEvery preset uses automatic bar stiffness, a weight-based bar split, a rear-Hz multiplier and standard damping, so it loads the same tune at every tier, except that BEG sets Damping Bias to 0 because Beginner has no control for it. So in INT and PRO a selector's ◆ (Build-Mode Mark) can name a mode the preset doesn't load; COMPARE says which.",see:['garage','build-type','balance-slider','undo-reset']},
+    {id:'factory-presets',term:'Factory Presets',tier:'beginner',def:"Seven read-only starting tunes under FACTORY in the garage, one per Build Type and named after it: STREET, TRACK, RALLY, DRIFT, RACE, OFFROAD and DRAG. Each one's settings sit inside its build's TYPICAL brackets. ★ FOR YOUR BUILD marks the one matching your Build Type. LOAD replaces the feel settings and drivetrain but never the chassis, so the preset fits your car's weight; the diff's EXIT is set for your layout, so a GRIP-leaning preset stays GRIP-leaning on a FWD car. It removes any DNA link and is one undo step. Presets are not garage entries, so they never appear in counts, search or backups.\n\nBelow them, FACTORY BUILDS holds four builds (MOMENTUM, RALLY / B-ROAD, GT3, TAIL-HAPPY RWD), made on the default car. On yours, LOAD BUILD opens LOAD CODE with CHASSIS unticked, each mode matched to your car at PRO and INT.\n\nEvery preset uses automatic bar stiffness, a weight-based bar split, a rear-Hz multiplier and standard damping, so it loads the same tune at every tier, except that BEG sets Damping Bias to 0 because Beginner has no control for it. So in INT and PRO a selector's ◆ (Build-Mode Mark) can name a mode the preset doesn't load; COMPARE says which.",see:['garage','build-type','balance-slider','undo-reset']},
     {id:'undo-reset',term:'Undo, Redo & Reset',tier:'beginner',def:"↩ and ↪ in the toolbar undo and redo tune changes; Ctrl+Z and Ctrl+Shift+Z (⌘ on Mac) do the same, while text fields keep their own undo. Each load, whether a preset, garage entry, share code, DNA APPLY or RESET, is one step, and the button's tooltip names what it will undo. Undo covers the chassis, feel, drivetrain, alignment and DNA link, but not the garage: deleting or restoring garage entries cannot be undone. Undoing LOAD CAR also puts back the car you were on.\n\n⟲ RESET returns the tune (chassis, feel, drivetrain, alignment; brakes follow) to defaults and removes a DNA link, one ↩ away from being undone. It can also mark every tutorial unseen: each guide then opens again when you enter its tier, and INT and PRO lock until the guide before them is opened. Garage saves are never touched.",see:['garage','backup','factory-presets']},
     {id:'game-mode',term:'Game Mode',tier:'beginner',def:"The header selector for the game the tune is for: HORIZON, MOTORSPORT or BEAMNG. Horizon and Motorsport output Forza click values against each game's ceilings (Horizon: ARB 65, damping 20; Motorsport: 40 and 40), with amber warnings near them. BEAMNG outputs physical units with no ceiling and regroups the results to match BeamNG's menus. The game mode travels in a share code's SPRINGS part.\n\n[INT] Switching between clicks and physical units converts MAN bar values so they keep their meaning, and BASIC stiffness mode, a % of the click ceiling, is unavailable in BeamNG. Moving from Horizon to Motorsport clamps MAN bar values to the lower ceiling.",see:['beamng-output','output-cards','units','share-code']},
     {id:'units',term:'Units',tier:'beginner',def:"UNITS sets display units per category: weight (lb or kg), spring rate (lb/in, N/mm or kgf/mm), ride height (in or cm) and speed (mph or km/h). Pick the spring unit your Forza tuning screen uses so values can be typed straight in: Forza's N/mm and kgf/mm are both 10× the true unit, as the game shows them, and ALL METRIC picks kgf/mm because that is Forza's own metric default. BeamNG output ignores the spring choice and always uses BeamNG's own units: N/m for springs and bars, N/m/s for dampers.",see:['output-cards','game-mode']},
@@ -16877,9 +16888,12 @@ function App(){
   // none), as before; made on another, it is staged in SHARE → LOAD CODE as a code from the garage,
   // CHASSIS unticked so you keep your car, and goes through matching like any pasted code. Neither
   // changes the car you're on.
-  const garageLoadBuildRec=b=>{
+  // The FACTORY BUILDS cards, solved only once the FACTORY section is first opened (four DNA solves).
+  const factoryList=useMemo(()=>open.factoryOpen?factoryBuilds():null,[open.factoryOpen]);
+  // from: 'garage', or 'factory' for a FACTORY BUILDS card (LOAD CODE names which).
+  const garageLoadBuildRec=(b,from='garage')=>{
     if(buildLoadMode(b,ch)==='direct'){garageLoadBuild(b);return;}
-    setPending({...buildAsCode(b),from:'garage',name:b.name});
+    setPending({...buildAsCode(b),from,name:b.name});
     setMatchPicks({});setMatchShowAll({});
     setImportSel(s=>({...s,ch:false}));
     setImportCode('');setImportErr('');
@@ -20909,6 +20923,9 @@ function App(){
                   {pending?.from==='garage'&&<div data-from-garage style={{fontSize:10,color:'#94a3b8',lineHeight:1.5,marginBottom:8}}>
                     From your garage: <span style={{color:'#e2e8f0'}}>{pending.name}</span>, made on another chassis.
                     CHASSIS starts unticked so you keep yours; each mode below is matched to this car.</div>}
+                  {pending?.from==='factory'&&<div data-from-factory style={{fontSize:10,color:'#94a3b8',lineHeight:1.5,marginBottom:8}}>
+                    Factory build: <span style={{color:'#e2e8f0'}}>{pending.name}</span>, made on the default car.
+                    CHASSIS starts unticked so you keep yours; each mode below is matched to this car.</div>}
                   <div style={{fontSize:10,letterSpacing:2,color:T_MUTED,marginBottom:6}}>
                     {pending?'THIS CODE CARRIES':'PARTS A CODE MAY LOAD'}</div>
                   {match?.status==='old'&&<div data-match-old style={{fontSize:10,color:T_MUTED,lineHeight:1.5,marginBottom:6,letterSpacing:0.3}}>
@@ -21835,6 +21852,23 @@ function App(){
                     );
                   })}
                 </div>}
+                {/* FACTORY BUILDS: the retired DNA archetypes (factoryBuilds), made on the default car,
+                    so on any other they load through LOAD CODE's matching. Computed when opened. */}
+                {open.factoryOpen&&factoryList&&<>
+                  <div style={{fontSize:10,letterSpacing:2,color:T_FAINT,margin:'8px 0 5px'}}>FACTORY BUILDS</div>
+                  <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:4}}>
+                    {factoryList.map(b=>(
+                      <div key={b.id} data-factory-build={b.name} style={{background:'#0f172a',borderRadius:2,padding:'5px 6px',
+                        border:'1px solid #1e293b',display:'flex',flexDirection:'column',gap:2,minWidth:0}}>
+                        <span style={{fontSize:10,color:'#cbd5e1',fontWeight:600,letterSpacing:.5}}>{b.name}</span>
+                        <span style={{fontSize:10,color:T_MUTED,lineHeight:1.3}}>{b.desc}</span>
+                        <button onClick={()=>garageLoadBuildRec(b,'factory')}
+                          style={{marginTop:2,padding:'2px 0',fontSize:10,letterSpacing:1,background:'#1e293b',
+                                  border:'1px solid #334155',borderRadius:1,color:'#94a3b8',cursor:'pointer',width:'100%'}}>LOAD BUILD</button>
+                      </div>
+                    ))}
+                  </div>
+                </>}
               </div>
               {/* three distinct empty states, each with an inline escape hatch — the failure
                   mode of a filter UI is a user who can't find their data and doesn't know why */}

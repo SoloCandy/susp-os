@@ -29,7 +29,8 @@ const slice = (a, b) => {
 const FOLDER_NAMES = ['normalizeRecord', 'migrateGarageV2', 'uniqueIds', 'parseBackup', 'GARAGE_V3_KEY',
   'garageReduce', 'carEdited', 'buildLoadMode', 'buildAsCode', 'recordCode', 'importAsRecords',
   'decodeSaveAction', 'backupOf', 'restoreInto', 'garageGroupOf', 'dropGarageV2',
-  'dnaAsBuild', 'dnaRecordAsBuild', 'convertSavedDna', 'GARAGE_GROUPS', 'dnaRetireStep'];
+  'dnaAsBuild', 'dnaRecordAsBuild', 'convertSavedDna', 'GARAGE_GROUPS', 'dnaRetireStep',
+  'factoryBuilds', 'FACTORY_BUILD_DESC'];
 
 const M = new Function(
   slice('// ── colour meanings ──', 'const KG_TO_LB=') + '\n' +
@@ -513,6 +514,21 @@ t('a backup\'s DNAs restore as builds', () => {
   assert(!off.records.some(x => x.name === 'shared') && off.records.some(x => x.id === 3), 'BUILDS unticked still took it, or dropped yours');
   const on = M.restoreInto(mine(), file, { cars: false, builds: true }, null);
   assert(on.records.some(x => x.name === 'shared' && x.kind === 'build' && x.carId === null), 'not restored as a build');
+});
+t('the archetypes are the factory builds', () => {
+  need('factoryBuilds');
+  const fb = M.factoryBuilds();
+  same(fb.map(b => b.name), M.DNA_ARCHETYPES.map(a => a.name), 'names, in order');
+  const DESC = { 'MOMENTUM': 'Firm and flat · near-neutral · carries speed',
+    'RALLY / B-ROAD': 'Soft and supple · leans to grip · steady over bumps',
+    'GT3': 'Very firm · flat · leans to grip',
+    'TAIL-HAPPY RWD': 'Medium springs · leans to oversteer · rotates on the throttle' };
+  fb.forEach((b, i) => {
+    assert(b.desc === DESC[b.name], `${b.name} desc "${b.desc}"`);
+    assert(b.id === 'factory:' + b.name && b.kind === 'build' && b.carId === null && b.tier === 'pro', b.name + ' shape');
+    const c = M.dnaAsBuild(M.DNA_ARCHETYPES[i]);
+    same({ fe: b.fe, dr: b.dr, madeOn: b.madeOn }, c, b.name + ' is dnaAsBuild of its archetype');
+  });
 });
 t('a build forgets the DNA it came from', () => {
   const b = M.normalizeRecord({ id: 1, kind: 'build', fe: {}, dr: {}, dna: { name: 'x' } });
