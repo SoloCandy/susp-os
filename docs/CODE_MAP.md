@@ -308,7 +308,7 @@ the output the user's bias gives, by `bisectFor` on the solver or closed-form, a
 holds USE's patch to the printed tune as `switchSeed` does; App's suggestion effect runs them 300 ms
 after the last change and `suggestLine` draws `ModeSuggest`; HINTS.md "Mode suggestions"),
 the **Balance Guide readouts** after those (under `── Balance Guide readouts ──`, outside the
-BeamNG helper's sliced regions: `fromPlatformOf`, `fromGripNeutralOf`, `rangeStatusOf`,
+BeamNG helper's sliced regions: `fmtGuideSigned`, `fromPlatformOf`, `fromGripNeutralOf`, `rangeStatusOf`,
 `barsAtLimitOf` / `barsAtLimitText`, `GUIDE_REQUEST_MISS` and `balanceMoveOf` (the MOVE line, with
 `BAL_OFFSET_MAX`), the text PRO's Balance Guide prints
 under its YOUR TUNE strip, sliced by `tests-balance.js`),

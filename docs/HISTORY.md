@@ -19,7 +19,8 @@ line in every mode (`balanceMoveOf`), aimed at RANGE's middle: `nothing: in rang
 which bars when nothing solves toward a target, or the value to set (NATURAL's offset, MANUAL,
 Balance Offset) when something does. The amount is the setting's change from what the player set,
 since the solve, not the setting, is what moves the car; when the setting already aims there and the
-car is still outside, a bar is at its limit and MOVE says so. It is advisory and changes nothing,
+car is still outside, the solve has hit a limit and MOVE says so, naming a bar only when one is at
+an end of its travel (RIDE BALANCE MECH solves with the springs). It is advisory and changes nothing,
 because GRIP and PHASE players may sit outside RANGE on purpose. The GRIP GAP panel went; GEOMETRY
 GAP now shows in GRIP mode too.
 
