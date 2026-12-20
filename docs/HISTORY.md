@@ -11,6 +11,18 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — the Balance Guide's GRIP BIAS reads as grip margin (December 2026)
+
+The Balance Guide gave GRIP BIAS on the grip model's 0–1 scale (`balanceFromRsBal`), read against
+0.50. Beside NATURAL, a grip reading of 0.47 next to a mech balance of 0.47 looked like the same
+kind of number, and it is not: one is the rear share of roll stiffness, the other the model's
+at-limit lean with an uncalibrated gain (`MECH_BAL_GAIN`) scaling it onto 0–1. The row now shows
+`gripBiasOf(ch)` = `gripMargin(ch, natRsOf(ch))`, the unit PRO's Handling Balance bar uses: a signed
+percent (− = the front lets go first), blue or orange by sign, with no 0–1 figure. It is read at the
+natural split, so it differs slightly from the bar's CAR STARTS, read at the weight split. The 0–1
+value stays where it was used before: BRAKES' REC centre (`(GRIP − 0.5) × 15`) and the expanded
+Handling Balance panel's footer.
+
 ## Changed — Vehicle DNA is retired (December 2026)
 
 Vehicle DNA described a car's handling as targets (platform, pitch, bar share, balance, damping,

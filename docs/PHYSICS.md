@@ -143,7 +143,7 @@ chassis's own balance at equal springs with the bars at 1, Forza's floor:
 
 | Function | Space | Measured | Unmeasured | Used by |
 |---|---|---|---|---|
-| `natRsOf(ch)` | roll stiffness — the real car's rear roll-stiffness fraction | reading − `tireCorr` | `natGeomOf` | `gripNeutralOf`/`natGripBalance` (the grip model), CHASSIS ARB split, the GRIP GAP tyre suggestion |
+| `natRsOf(ch)` | roll stiffness — the real car's rear roll-stiffness fraction | reading − `tireCorr` | `natGeomOf` | `gripNeutralOf`/`gripBiasOf` (the grip model), CHASSIS ARB split |
 | `natDisplayOf(ch, gameMode)` | display — what the game shows | the reading, verbatim | `natDisplayModelOf` | Balance Target deltas and `sanitizeTune`'s clamp, Balance Guide, MECH BALANCE strip, the VISUALS roll-split ticks and ghost rings |
 
 `natDisplayModelOf` is the model's prediction of what MEASURE NAT BAL would read: the

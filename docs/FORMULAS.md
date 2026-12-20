@@ -281,6 +281,11 @@ NEUTRAL.
 | ENTRY | MID + BRK | BRK = `gripMargin(rs, −ENTRY_G, bias/100) − gripMargin(rs, −ENTRY_G, idealBrakeF)` |
 | EXIT | MID + DRIVE | DRIVE = `gripMargin(rs, EXIT_G, driveF) − gripMargin(rs, EXIT_G, idealDriveF)` |
 
+- **GRIP BIAS** = `gripBiasOf(ch)` = `gripMargin(ch, natRsOf(ch))`: the car's own margin at its
+  natural split, the Balance Guide's GRIP BIAS row. It is not CHAS: CHAS is read at the weight split (`1 − nf + natOffset`), the base SPR and ARB are
+  measured from, and the natural split differs from it by the chassis's geometry, so the two read
+  slightly apart. `balanceFromRsBal(ch, natRsOf(ch))`, the same point on the 0–1 scale, shares its
+  sign and is still what BRAKES' REC centre and the expanded Handling Balance panel's footer read.
 - **Reference loads.** `ENTRY_G = 0.3` g braking, `EXIT_G = 0.2` g drive. Arbitrary but stated
   on screen: how hard someone brakes or feeds in throttle is the driver's, not the tune's.
 - **Ideal splits.** `idealBrakeF = gripBrakeBiasOf(ch, ENTRY_G) / 100`, BRAKES' GRIP solve at
