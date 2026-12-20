@@ -1689,10 +1689,12 @@ model's error ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)). Where a margin is beyond the
 `gripMarginSplitOf` saturates at the end of the split range and the edge lands on
 the 0.05–0.95 clamp.
 
-GRIP GAP compares GRIP mode's target (GRIP TARGET + Balance Offset) with this
-band and gives the Balance Offset that reaches its middle. It used to suggest
-tyre widths that carried GRIP TARGET into the band; the band now moves with GRIP
-TARGET, so only the offset can close the gap.
+The Balance Guide's MOVE line (`balanceMoveOf`) aims at this band's middle in
+every mode: with a target solve it gives the setting that aims the solve there
+(Balance Offset in GRIP, PHASE and RANGE, the offset in NATURAL, the value in
+MANUAL); with none, the distance and which bars. It replaced GRIP GAP, which gave
+the Balance Offset in GRIP mode only. Tyre width cannot close the gap: the band
+moves with GRIP TARGET.
 
 **A negative `gap` is ordinary, not an edge case.** Its sign tracks front
 weight bias almost exactly. With symmetric tyres and near-equal track

@@ -11,6 +11,19 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — the Balance Guide's MOVE line replaces GRIP GAP (December 2026)
+
+GRIP GAP gave the Balance Offset that put GRIP mode's target in RANGE, in GRIP mode only; every
+other mode left the player to work out the move from the readouts. The guide now ends with a MOVE
+line in every mode (`balanceMoveOf`), aimed at RANGE's middle: `nothing: in range`, the distance and
+which bars when nothing solves toward a target, or the value to set (NATURAL's offset, MANUAL,
+Balance Offset) when something does. The amount is the setting's change from what the player set,
+since the solve, not the setting, is what moves the car; when the setting already aims there and the
+car is still outside, the solve has hit a limit and MOVE says so, naming a bar only when one is at
+an end of its travel (RIDE BALANCE MECH solves with the springs). It is advisory and changes nothing,
+because GRIP and PHASE players may sit outside RANGE on purpose. The GRIP GAP panel went; GEOMETRY
+GAP now shows in GRIP mode too.
+
 ## Changed — the Balance Guide is laid out as E3: two named zeros, CURRENT as achieved (December 2026)
 
 The guide plotted five markers on one strip and measured US and OS from three unlabelled zeros

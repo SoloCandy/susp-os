@@ -165,7 +165,7 @@ alignModePatch(p, mode, autoOf, tier, gm) → the dr patch for the AUTO · TERRA
 Balance Target helpers: `balTargetModeOf` (normalises the mode, legacy `'manual'` → NATURAL),
 `balanceBandOf` (the Balance Guide RANGE band: the build's grip-margin band from
 `BALANCE_BAND_MARGINS` carried to mech balance at a given K — the RANGE row, the target sliders'
-zones, GRIP GAP and RANGE mode all read it; App holds one `balanceBand` at the tune's K), `balTargetAnchorOf` (the unclamped RANGE/GRIP/PHASE anchor at a given K — Balance Offset is
+zones, the Balance Guide's MOVE line and RANGE mode all read it; App holds one `balanceBand` at the tune's K), `balTargetAnchorOf` (the unclamped RANGE/GRIP/PHASE anchor at a given K — Balance Offset is
 measured from it),
 `balTargetAnchoredOf` (RANGE/GRIP/PHASE target at a given K: anchor + offset, clamped).
 PHASE: `phaseInOf` (normalises the brake bias or ENTRY BRK target, drive split and EXIT Load
@@ -309,7 +309,8 @@ holds USE's patch to the printed tune as `switchSeed` does; App's suggestion eff
 after the last change and `suggestLine` draws `ModeSuggest`; HINTS.md "Mode suggestions"),
 the **Balance Guide readouts** after those (under `── Balance Guide readouts ──`, outside the
 BeamNG helper's sliced regions: `fmtGuideSigned`, `fromPlatformOf`, `fromGripNeutralOf`, `rangeStatusOf`,
-`barsAtLimitOf` / `barsAtLimitText` and `GUIDE_REQUEST_MISS`, the text PRO's Balance Guide prints
+`barsAtLimitOf` / `barsAtLimitText`, `GUIDE_REQUEST_MISS` and `balanceMoveOf` (the MOVE line, with
+`BAL_OFFSET_MAX`), the text PRO's Balance Guide prints
 under its YOUR TUNE strip, sliced by `tests-balance.js`),
 the **share mode matching** after those (under `── Share mode matching ──`, `── Share mode
 matching: the selectors ──` and `── Share mode matching: the picker ──`, just before
