@@ -3044,6 +3044,8 @@ anchors line:
 
 > Recommended target band for your layout and build: a set amount of at-limit understeer or oversteer either side of GRIP TARGET, given below as grip margin. RANGE mode aims at its middle. It moves slightly with spring stiffness, as GRIP TARGET does.
 
+> What brings CURRENT into RANGE, aiming at its middle: the setting to change when something solves toward a target, else the bars. Advisory: in GRIP and PHASE you may sit outside RANGE on purpose.
+
 > What each anchored Balance Target mode aims at with a 0 offset; the active mode's is white. PHASE is at your brake bias, drive split and EXIT Load.
 
 The readouts print `+0.064 · OS` / `≈ platform` (from platform), `−1.2% · US` (from grip neutral)
@@ -3053,6 +3055,12 @@ a MECH or CO-SOLVE request misses CURRENT by more than 0.01, an amber line reads
 its travel (a BeamNG bar at its floor reads `off`). The anchors line reads
 `anchors: GRIP 0.638 · PHASE 0.538 · RANGE mid 0.590`, PHASE adding `(out of reach)` past the
 target band.
+
+**MOVE** (`balanceMoveOf`), between the readouts and the anchors: `nothing: in range` inside the
+band; with no target solve, `−0.018 toward US: rear bar softer or front bar stiffer` (toward OS:
+`front bar softer or rear bar stiffer`); with one, `set the offset to …` (NATURAL),
+`set MANUAL to …`, `set Balance Offset to …` (GRIP, PHASE, RANGE), or, when the setting already aims
+at the middle and CURRENT is still outside, `a bar is at its limit; change springs or the other bar`.
 
 MEASURE NAT BAL sits in CHASSIS (see above), not here.
 

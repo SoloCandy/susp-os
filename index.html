@@ -1182,7 +1182,7 @@ const balTargetAnchoredMode=fe=>{const m=balTargetModeOf(fe);return m==='range'|
 // (gripMarginSplitOf) through splitDisplayOf. Margin 0 is grip-neutral, so the band sits a set
 // amount of at-limit understeer or oversteer from GRIP TARGET on every chassis, and a build that
 // asks for more rotation lands further toward oversteer whatever the car's natural lean. The RANGE
-// row, the slider zones, GRIP GAP and RANGE mode's target all read this, so none of them can
+// row, the slider zones, the MOVE line and RANGE mode's target all read this, so none of them can
 // disagree on where the band sits. No K = the MEASURE NAT BAL probe springs, as gripNeutralOf.
 //
 // It replaced a fraction of the NATURAL→GRIP TARGET gap, which ranked builds backwards on every
@@ -4923,6 +4923,36 @@ const barsAtLimitText=(bars,gameMode)=>bars.map(({axle,value,end})=>
 // REQUEST is drawn beside CURRENT only when the springs and bars miss it by more than this
 // (mechBalClamped's own 0.01), so a request the car reaches stays one marker.
 const GUIDE_REQUEST_MISS=0.01;
+// The Balance Guide's MOVE line: what to change to bring CURRENT into RANGE, aiming at the band's
+// middle. With a target solve it names the setting and the value that aims the solve there; the
+// amount is that setting's change from what the player set, not CURRENT's distance, because the
+// solve is what moves the car. With none, the bars move the balance directly, so the amount is
+// CURRENT's distance to the middle. Advisory only: in GRIP and PHASE a player may sit outside RANGE
+// on purpose, and nothing here changes a setting. Each setting is held to its own control's range
+// (the NATURAL offset and MANUAL to BAL_TARGET_MIN..MAX, Balance Offset to ±0.20) and to
+// BAL_TARGET_STEP. When the setting already aims there and the car is still outside, the solve has
+// hit a limit. Returns {kind:'none'|'bars'|'set'|'limit', amount, text}.
+const BAL_OFFSET_MAX=0.20;
+const balanceMoveOf=(fe,tune,natural,gripNeutral,phaseNeutral,band)=>{
+  const cur=tune.mechBalance,mid=(band.lo+band.hi)/2;
+  const sg=v=>Math.abs(v)<0.0005?'0.000':`${v>0?'+':'−'}${Math.abs(v).toFixed(3)}`;
+  if(cur>=band.lo&&cur<=band.hi)return{kind:'none',amount:0,text:'nothing: in range'};
+  if(!hasBalTargetSolve(fe)){
+    const d=mid-cur;
+    return{kind:'bars',amount:d,text:`${sg(d)} toward ${d<0?'US: rear bar softer or front bar stiffer':'OS: front bar softer or rear bar stiffer'}`};
+  }
+  const pin=(v,lo,hi)=>roundBalStep(Math.max(lo,Math.min(hi,v)));
+  const mode=balTargetModeOf(fe),delta=fe.arbBalDelta??0;
+  const[label,set,want]=
+    mode==='abs'?['MANUAL',fe.arbBalAbs??MECH_BALANCE_TARGET,pin(mid,BAL_TARGET_MIN,BAL_TARGET_MAX)]
+    :mode==='grip'?['Balance Offset',delta,pin(mid-gripNeutral,-BAL_OFFSET_MAX,BAL_OFFSET_MAX)]
+    :mode==='phase'&&phaseNeutral!=null?['Balance Offset',delta,pin(mid-phaseNeutral,-BAL_OFFSET_MAX,BAL_OFFSET_MAX)]
+    :mode==='range'?['Balance Offset',delta,0]
+    :['the offset',fe.arbBalTarget??0,pin(mid-natural,BAL_TARGET_MIN-natural,BAL_TARGET_MAX-natural)];
+  const amount=want-set;
+  if(Math.abs(amount)<BAL_TARGET_STEP/2)return{kind:'limit',amount:0,text:'a bar is at its limit; change springs or the other bar'};
+  return{kind:'set',amount,text:`set ${label} to ${mode==='abs'?want.toFixed(3):sg(want)}`};
+};
 
 // ── Share mode matching ──
 // LOAD CODE takes a code's SPRINGS, ARB and DAMPERS in any mode that can carry them to the reader's
@@ -13794,11 +13824,11 @@ const GLOSSARY=[
   {group:'Balance Target',terms:[
     {id:'mech-balance-target',term:'Mech Balance Target',tier:'pro',def:"The Mech Balance the solvers aim for, as the game displays it. MECH and CO-SOLVE ARB balance modes solve toward it, and so does RIDE BALANCE MECH. Above 0.50 is rear-biased roll stiffness (oversteer tendency), and below is front-biased (understeer tendency). It stays inside 0.05–0.95 in 0.005 steps, and a fresh build targets its natural balance. A target the car can't reach is flagged under the ANTI-ROLL BARS card.\n\nIt applies only when ARB Balance Mode is MECH or CO-SOLVE (with Stiffness Mode not MAN), or when RIDE BALANCE is MECH. Otherwise the controls hide and the Balance Guide shows CURRENT balance. CHASSIS anchors on natural balance and doesn't solve to it.\n\nThe mode sets what it is measured from. NATURAL is an offset from natural balance, so it follows the chassis. RANGE, GRIP and PHASE add Balance Offset to their anchor. MANUAL is a raw value, e.g. 0.60, that stays put. A fresh build is in NATURAL with no offset, so it aims at natural balance itself. In-game tests on four cars found that a little understeer at the limit on every one, a safe start; the old fixed 0.60 was loose on two and short on two. Picking NATURAL from another mode, or RANGE, GRIP or PHASE, starts at a 0 offset, on that mode's own anchor; switching to MANUAL keeps the target where it is. Switching ARB Balance Mode to MECH or CO-SOLVE moves the car to the target, so the switch says from where to where, and an orange box in BALANCE and ANTI-ROLL BARS says when a bar on its floor or ceiling stops the target, or anything beyond it, being reached. The alignment MECH nudge also reads it.",see:['mech-balance','balance-offset','target-range','target-grip','target-phase']},
     {id:'target-range',term:'RANGE (Balance Target Mode)',tier:'pro',short:'RANGE target',def:"A Balance Target mode that aims at the middle of the Balance Guide's RANGE band, plus Balance Offset. The band is the recommended target for your layout and build: a set amount of at-limit understeer or oversteer either side of GRIP TARGET, in grip margin (PRO's Handling Balance unit, where 0 is grip-neutral and + means the rear lets go first). STREET, for example, is −2.4 to −1.3% on FWD and RWD, TRACK −1.7 to −0.2%, and DRIFT −0.4 to +2.1%.\n\nBecause the band is measured from grip-neutral, a build that asks for more rotation always lands further toward oversteer, whatever the car's own lean. The RANGE row shows the band as mech balance with its margins underneath. It is at least 0.03 wide, widened about its middle, and stays inside 0.05–0.95. In Forza modes it moves slightly with total roll stiffness, as GRIP TARGET does.",see:['balance-offset','target-grip','grip-neutral','balance-guide']},
-    {id:'target-grip',term:'GRIP (Balance Target Mode)',tier:'pro',short:'GRIP target',def:"A Balance Target mode that aims at GRIP TARGET plus Balance Offset. GRIP TARGET is the mech balance at which the grip model reads exactly neutral for this chassis. At 0 offset the suspension cancels the chassis's own understeer or oversteer tendency instead of reinforcing it. GRIP TARGET is a mech balance; GRIP BIAS is a grip margin, the car's own lean at its natural split, so the two are not converted into each other.\n\nIn Forza modes each tyre flexes in series with its axle, so GRIP TARGET shifts slightly with total roll stiffness. The solver uses the value at the tune's own stiffness. When the GRIP target falls outside the RANGE band, GRIP GAP gives the Balance Offset that brings it in.",see:['grip-neutral','grip-bias','balance-offset','grip-gap']},
+    {id:'target-grip',term:'GRIP (Balance Target Mode)',tier:'pro',short:'GRIP target',def:"A Balance Target mode that aims at GRIP TARGET plus Balance Offset. GRIP TARGET is the mech balance at which the grip model reads exactly neutral for this chassis. At 0 offset the suspension cancels the chassis's own understeer or oversteer tendency instead of reinforcing it. GRIP TARGET is a mech balance; GRIP BIAS is a grip margin, the car's own lean at its natural split, so the two are not converted into each other.\n\nIn Forza modes each tyre flexes in series with its axle, so GRIP TARGET shifts slightly with total roll stiffness. The solver uses the value at the tune's own stiffness. When the GRIP target falls outside the RANGE band, the Balance Guide's MOVE line gives the Balance Offset that brings it to the band's middle.",see:['grip-neutral','grip-bias','balance-offset','grip-gap']},
     {id:'balance-offset',term:'Balance Offset',tier:'pro',def:"In RANGE, GRIP and PHASE target modes, how far the Mech Balance Target sits from that mode's anchor: −0.20 to +0.20 in 0.005 steps, default 0. Positive means more rear roll stiffness (oversteer tendency), and negative more front (understeer tendency). At 0 it is the middle of the recommended band in RANGE, grip-neutral in GRIP, or PHASE TARGET in PHASE.\n\nThe three modes share one value. Switching to one of them resets it to 0, so the target starts on the new mode's own anchor. The Balance Guide shows the resulting target.",see:['target-range','target-grip','target-phase','mech-balance-target']},
     {id:'target-phase',term:'PHASE (Balance Target Mode)',tier:'pro',short:'PHASE target',def:"A Balance Target mode that aims at PHASE TARGET plus Balance Offset. GRIP is neutral mid-corner only. PHASE picks the mid-corner balance that spreads the three Handling Balance phases evenly about neutral: ENTRY (mid-corner plus the brake bias at 0.3 g braking), MID, and EXIT (mid-corner plus the drive split at the EXIT Load), so the worst of the three is as small as a roll-stiffness split can make it.\n\nIn practice it is GRIP moved by half the brakes' and drivetrain's own lean. RWD puts the power through the rear, so EXIT leans loose and PHASE sets mid-corner a little tight; FWD the reverse; AWD by its centre split. It counts the brake bias and power split as you set them, so moving either moves the bars. Diff lock and damping are not counted: they have no calibrated size.\n\nEXIT Load (0.05–0.60 g, default 0.2) is how hard you drive out of a corner. More load makes the drive term larger and moves PHASE TARGET further from GRIP TARGET. While PHASE is solving, the Handling Balance EXIT row is read at this load too. Weight transfer from braking and accelerating (PITCH) is left out, as it is in the readout. Under BRAKES' ENTRY Centre, PHASE takes the ENTRY target as BRK.",see:['target-grip','phase-verdict','balance-offset','grip-neutral']},
-    {id:'balance-guide',term:'Balance Guide',tier:'pro',def:"The panel in PRO's BALANCE section that places your tune's mech balance between two named zeros. NATURAL is platform neutral: the car with no balance added by the tune. GRIP TARGET is grip neutral: where the grip model reads 0, neither end letting go first. Every US or OS label says which zero, or the RANGE band, it is measured from, and left is always US, right OS.\n\nCHASSIS comes first, what the car is before any tune: NATURAL (3 places, predicted or measured), GRIP BIAS (the car's own grip margin at its natural split, in percent, with the end that lets go first) and FOOTPRINT. FOOTPRINT is the square root of (average track ÷ 1.6 m) × (average tyre width ÷ 265 mm), so the reference car reads 1.00, with a tag symmetric about it: AGILE below 0.85, NIMBLE below 0.94, BALANCED to 1.06, STABLE to 1.15, otherwise PLANTED. It describes the footprint, not balance, and ignores mass, CG and wheelbase.\n\nYOUR TUNE is one strip in mech balance, the number the game shows and you type, marked ◀ US and OS ▶ at its ends. A light grey tick marks NATURAL, a teal line GRIP TARGET and a green band RANGE. The triangle is CURRENT, what your springs and bars achieve: green inside RANGE, orange above it, blue below. When MECH or CO-SOLVE asks for a balance they miss by more than 0.01, a faded amber REQUEST triangle shows where you asked for, and an amber line names each bar at an end of its travel. The strip zooms to fit its markers, at least 0.10 wide; SHOW FULL spans the whole 0.05–0.95 target range.\n\nUnder it, CURRENT's value and three readouts: from platform (CURRENT − NATURAL, marked OS or US, ≈ platform within 0.015), from grip neutral (the grip margin, the same figure as the Handling Balance bar's MID) and RANGE (✓ in range, or the distance to the nearer edge). The anchors line gives what GRIP, PHASE and RANGE aim at with a 0 offset, the active mode's in white. GEOMETRY GAP, below, runs from NATURAL to the target, or to the middle of RANGE when nothing solves.",see:['natural-balance','grip-bias','grip-neutral','target-range']},
-    {id:'grip-gap',term:'GRIP GAP / GEOMETRY GAP',tier:'pro',short:'Geometry gap',def:"A panel under the Balance Guide. In GRIP target mode it is GRIP GAP. It appears when the GRIP target, GRIP TARGET plus Balance Offset, sits more than 0.005 outside the RANGE band. It gives the Balance Offset that puts the target in the middle of the band, which RANGE mode does by itself. Tyre width cannot close this gap, because the band moves with GRIP TARGET.\n\nIn the other modes it is GEOMETRY GAP. It appears when the target is more than 0.015 from natural balance; when nothing solves toward a target, the middle of the RANGE band stands in. It suggests track changes within ±65 mm, in 5 mm steps. A wider rear track or narrower front raises rear roll stiffness, and the reverse raises the front's. Beyond that, use ARBs or tyre widths.",see:['target-grip','track-width','tyre-size','balance-offset']},
+    {id:'balance-guide',term:'Balance Guide',tier:'pro',def:"The panel in PRO's BALANCE section that places your tune's mech balance between two named zeros. NATURAL is platform neutral: the car with no balance added by the tune. GRIP TARGET is grip neutral: where the grip model reads 0, neither end letting go first. Every US or OS label says which zero, or the RANGE band, it is measured from, and left is always US, right OS.\n\nCHASSIS comes first, what the car is before any tune: NATURAL (3 places, predicted or measured), GRIP BIAS (the car's own grip margin at its natural split, in percent, with the end that lets go first) and FOOTPRINT. FOOTPRINT is the square root of (average track ÷ 1.6 m) × (average tyre width ÷ 265 mm), so the reference car reads 1.00, with a tag symmetric about it: AGILE below 0.85, NIMBLE below 0.94, BALANCED to 1.06, STABLE to 1.15, otherwise PLANTED. It describes the footprint, not balance, and ignores mass, CG and wheelbase.\n\nYOUR TUNE is one strip in mech balance, the number the game shows and you type, marked ◀ US and OS ▶ at its ends. A light grey tick marks NATURAL, a teal line GRIP TARGET and a green band RANGE. The triangle is CURRENT, what your springs and bars achieve: green inside RANGE, orange above it, blue below. When MECH or CO-SOLVE asks for a balance they miss by more than 0.01, a faded amber REQUEST triangle shows where you asked for, and an amber line names each bar at an end of its travel. The strip zooms to fit its markers, at least 0.10 wide; SHOW FULL spans the whole 0.05–0.95 target range.\n\nUnder it, CURRENT's value and three readouts: from platform (CURRENT − NATURAL, marked OS or US, ≈ platform within 0.015), from grip neutral (the grip margin, the same figure as the Handling Balance bar's MID) and RANGE (✓ in range, or the distance to the nearer edge). MOVE says what brings CURRENT into RANGE, aiming at its middle: nothing when it is inside; with no target solve, how far and which bars (toward US: rear bar softer or front bar stiffer); with one, the value to set (the NATURAL offset, MANUAL, or Balance Offset in GRIP, PHASE and RANGE), or that a bar is at its limit when the setting already aims there. It is advisory: in GRIP and PHASE you may sit outside RANGE on purpose. The anchors line gives what GRIP, PHASE and RANGE aim at with a 0 offset, the active mode's in white. GEOMETRY GAP, below, runs from NATURAL to the target, or to the middle of RANGE when nothing solves.",see:['natural-balance','grip-bias','grip-neutral','target-range']},
+    {id:'grip-gap',term:'GEOMETRY GAP',tier:'pro',short:'Geometry gap',def:"A panel under the Balance Guide, in every Balance Target mode. It appears when the target is more than 0.015 from natural balance; when nothing solves toward a target, the middle of the RANGE band stands in. It suggests track changes within ±65 mm, in 5 mm steps. A wider rear track or narrower front raises rear roll stiffness, and the reverse raises the front's. Beyond that, use ARBs or tyre widths.\n\nGRIP mode used to show a GRIP GAP panel here instead, with the Balance Offset that put the GRIP target in RANGE. The Balance Guide's MOVE line now gives that in every mode.",see:['target-grip','track-width','tyre-size','balance-offset']},
   ]},
   {group:'Alignment',terms:[
     {id:'camber',term:'Camber',tier:'beginner',def:"Camber is the wheel's tilt seen from the front; negative camber leans the top of the tyre inward. It keeps more of the contact patch flat on the road once the body rolls in a corner.\n\nThe ALIGNMENT card gives a static camber chosen so the tyre reaches a dynamic target for your build at the tune's body roll: STREET −1.0°, TRACK −1.5°, RACE −2.0°, DRIFT −2.5°, RALLY −0.8°, OFFROAD −0.3°, DRAG −0.2°. More roll means more static negative camber, and a low-CG car gets more correction per degree of roll. The rear takes only part of the front's roll correction (FWD 0.50, AWD 0.70, RWD 0.75), and FWD front camber is reduced by 0.3° to protect traction. RALLY and OFFROAD aim at 0.7× and 0.6× the roll, the lateral g a loose surface allows. The recommendation rounds to 0.1°, the precision the game accepts, and is held only to the game's own range (Forza's ±5.0°; BeamNG has none).\n\n[INT] The Camber F and Camber R sliders move each axle up to 2.0° off the AUTO value, and MANUAL takes camber directly, both across the game's full −5.0° to +5.0°.",see:['toe','caster','align-mode','align-intent']},
@@ -13957,7 +13987,7 @@ const GLOSSARY_SUM={
   'balance-offset':"How far the target sits from the RANGE, GRIP or PHASE anchor; + leans oversteer, − understeer.",
   'target-phase':"Target mode that spreads ENTRY, MID and EXIT balance evenly about neutral.",
   'balance-guide':"PRO strip placing your mech balance between platform neutral (NATURAL), grip neutral (GRIP TARGET) and the recommended band.",
-  'grip-gap':"Panel suggesting tyre-width or track changes that bring the target within reach.",
+  'grip-gap':"Panel suggesting track changes that bring natural balance toward the target.",
   'camber':"Wheel tilt seen from the front; negative keeps the tyre flat on the road as the body rolls.",
   'toe':"Wheel angle seen from above; toe-in steadies the car, toe-out sharpens turn-in.",
   'caster':"Fore-aft tilt of the steering axis; more adds self-centring and camber gain but weighs the steering.",
@@ -15582,7 +15612,7 @@ function App(){
   // balance; see gripNeutralOf.
   const gripNeutral=gripNeutralOf(ch,fe.gameMode,rollKOf(tune));
   // The Balance Guide RANGE band at the same stiffness: the RANGE row, the target sliders' zones and
-  // GRIP GAP all read this one value.
+  // the MOVE line all read this one value.
   const balanceBand=balanceBandOf(ch,fe.gameMode,rollKOf(tune),dr.buildType);
   // PHASE TARGET, at the same stiffness: the Balance Guide's PHASE anchor, shown in every
   // Balance Target mode as a reference (phaseIn is built in all of them; only the solve is PHASE-gated).
@@ -18349,8 +18379,8 @@ function App(){
               const _layout=ch.layout??'RWD';
               const _build=dr.buildType??'street';
               // RANGE is the build's grip-margin band carried to mech balance (balanceBandOf, the
-              // same value RANGE mode aims at the middle of, the slider zones draw and GRIP GAP
-              // compares against). See docs/PHYSICS.md's "Balance Guide RANGE".
+              // same value RANGE mode aims at the middle of, the slider zones draw and MOVE
+              // aims at the middle of). See docs/PHYSICS.md's "Balance Guide RANGE".
               const{lo:_lo,hi:_hi,mLo:_mLo,mHi:_mHi}=balanceBand;
               // E3: the strip's main marker is CURRENT, what the springs and bars achieve. REQUEST, the
               // solve's target, is drawn beside it only when they miss it (GUIDE_REQUEST_MISS), so a
@@ -18408,6 +18438,7 @@ function App(){
               const _gn=fromGripNeutralOf(phase?.mid.total??0);
               const _rs=rangeStatusOf(_cur,_lo,_hi);
               const _bars=_showReq?barsAtLimitOf(tune,fe.gameMode):[];
+              const _move=balanceMoveOf(fe,tune,natMechBalance,gripNeutral,phaseNeutral,balanceBand);
               // Anchors: what each anchored Balance Target mode aims at with a 0 offset; the active
               // mode's in white. PHASE past the target band is where the solve stops, and says so.
               const _mode=balTargetModeOf(fe);
@@ -18530,6 +18561,12 @@ function App(){
                   {_showReq&&<div style={{fontFamily:'var(--font-mono)',fontSize:11,color:C_WARN,lineHeight:1.4,marginTop:6}}>
                     {`REQUEST ${_req.toFixed(3)} is out of reach${_bars.length?`: ${barsAtLimitText(_bars,fe.gameMode)}`:''}`}
                   </div>}
+                  <div style={{display:'flex',alignItems:'baseline',gap:6,marginTop:7}}>
+                    <span style={{fontSize:11,color:'#94a3b8',letterSpacing:1.5,flexShrink:0}}>MOVE</span>
+                    <span style={{fontFamily:'var(--font-mono)',fontSize:11,lineHeight:1.4,flex:1,
+                                  color:_move.kind==='none'?C_GOOD:_move.kind==='limit'?C_WARN:_move.kind==='bars'?_dirCol(Math.sign(_move.amount)):'#e2e8f0'}}>{_move.text}</span>
+                    <Hint text="What brings CURRENT into RANGE, aiming at its middle: the setting to change when something solves toward a target, else the bars. Advisory: in GRIP and PHASE you may sit outside RANGE on purpose." term="balance-guide"/>
+                  </div>
                   <div style={{display:'flex',alignItems:'center',gap:5,flexWrap:'wrap',fontFamily:'var(--font-mono)',fontSize:10,
                                color:T_MUTED,marginTop:7,paddingTop:5,borderTop:'1px solid #0f172a'}}>
                     <span>anchors:</span>
@@ -18553,43 +18590,20 @@ function App(){
               const{targetBal,dTrackF,dTrackR,trackFfeas,trackRfeas}=chassisAnalysis;
               const nm=natMechBalance;
               const showGeoGap=gap>0.015;
-              // GRIP GAP — how far GRIP mode's target (GRIP TARGET + Balance Offset) sits outside the
-              // RANGE band, and the Balance Offset that puts it in the middle. It used to suggest tyre
-              // widths that carried GRIP TARGET into the band, back when the band was a fraction of
-              // the NATURAL→GRIP TARGET gap; the band is now a grip margin about GRIP TARGET, so it
-              // moves with it and a tyre change cannot close the gap. Only the offset can.
-              const _isGripMode=balTargetModeOf(fe)==='grip';
-              const{lo:_ggLo,hi:_ggHi}=balanceBand;
-              const _ggTarget=clampBalTarget(gripNeutral+(fe.arbBalDelta??0));
-              const _ggGap=_ggTarget>_ggHi?_ggTarget-_ggHi:_ggTarget<_ggLo?_ggTarget-_ggLo:0;
-              const showGripGap=_isGripMode&&Math.abs(_ggGap)>0.005;
-              const _ggOffset=Math.max(-0.20,Math.min(0.20,roundBalStep((_ggLo+_ggHi)/2-gripNeutral)));
               const fmtD=d=>(d>=0?'+':'')+Math.round(d);
               // gap is Math.abs(_sgap), so the sign has to come from _sgap itself — testing
               // gap here always yielded '+'. Positive = target is more rear-biased (oversteer)
               // than natural, matching the direction text below.
               const dSign=_sgap>=0?'+':'-';
-              // In GRIP mode show the grip-based gap; in every other mode show the geometry-based gap.
-              if(_isGripMode){
-                if(!showGripGap)return null;
-                return(<Hide id="balance.gap">
-                  <div style={{background:'#0a0f1a',border:'1px solid #1e293b',borderRadius:2,padding:'7px 8px',marginTop:8}}>
-                    <div style={{display:'flex',justifyContent:'space-between',alignItems:'baseline',marginBottom:4}}>
-                      <span style={{fontSize:11,color:'#94a3b8',letterSpacing:2}}>GRIP GAP</span>
-                      <span style={{fontFamily:'var(--font-mono)',fontSize:11,color:T_MUTED}}>{fmtSigned(_ggGap,3)}</span>
-                    </div>
-                    <div style={{fontSize:11,color:'#94a3b8',lineHeight:1.4}}>
-                      {`Balance Offset ${fmtSigned(_ggOffset,3)} puts the GRIP target in the middle of the RANGE band; RANGE mode aims there itself.`}
-                    </div>
-                  </div></Hide>
-                );
-              }
+              // GEOMETRY GAP in every mode. GRIP mode had its own GRIP GAP panel here, the Balance
+              // Offset that put the GRIP target in RANGE; the guide's MOVE line gives that now, in
+              // every mode.
               if(!showGeoGap)return null;
               return(<Hide id="balance.gap">
                 <div style={{background:'#0a0f1a',border:'1px solid #1e293b',borderRadius:2,padding:'7px 8px',marginTop:8}}>
                   <div style={{display:'flex',justifyContent:'space-between',alignItems:'baseline',marginBottom:(trackFfeas||trackRfeas)?5:4}}>
                     <span style={{fontSize:11,color:'#94a3b8',letterSpacing:2}}>GEOMETRY GAP</span>
-                    {/* Not the CURRENT row's Δ: this one runs from NAT to what the geometry should
+                    {/* Not the from platform readout: this one runs from NAT to what the geometry should
                         reach, the target, or the RANGE middle when nothing solves, so name both ends. */}
                     <span style={{fontFamily:'var(--font-mono)',fontSize:11,color:T_MUTED}}>{dSign}{gap.toFixed(3)}</span>
                   </div>

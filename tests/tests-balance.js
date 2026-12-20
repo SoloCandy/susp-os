@@ -62,7 +62,7 @@ const M = new Function(
   'axleGrip,gripUseOf,driveFrontOf,gripBrakeBiasOf,entryBrakeBiasFor,BRAKE_BIAS_MIN,BRAKE_BIAS_MAX,' +
   'phaseTermsAt,phaseMidOf,phaseSplitOf,phaseInOf,phaseNeutralOf,gripMarginSplitOf,PHASE_EXIT_G_MIN,PHASE_EXIT_G_MAX,' +
   'gripBiasOf,fromPlatformOf,fromGripNeutralOf,rangeStatusOf,barsAtLimitOf,barsAtLimitText,' +
-  'GUIDE_NEAR_PLATFORM,GUIDE_REQUEST_MISS};'
+  'GUIDE_NEAR_PLATFORM,GUIDE_REQUEST_MISS,balanceMoveOf,hasBalTargetSolve};'
 )();
 
 let pass = 0, fail = 0;
@@ -1151,6 +1151,38 @@ t('a MANUAL 0.85 request on the default car misses, so the guide shows REQUEST a
   const r = M.solveTune(ch, fe, 'horizon', 'street');
   ok(Math.abs(fe.arbBalTarget - r.tune.mechBalance) > M.GUIDE_REQUEST_MISS, `achieved ${r.tune.mechBalance}`);
   ok(M.barsAtLimitOf(r.tune, 'horizon').length > 0, 'a bar is at a limit');
+});
+
+t('MOVE gives the right text and amount in every mode of the MOVE table', () => {
+  const band = { lo: 0.58, hi: 0.60 };                    // middle 0.590
+  const nat = 0.544, gn = 0.638, pn = 0.538;
+  const mv = (fe, cur) => M.balanceMoveOf({ ...M.DEF_FE, ...fe }, { mechBalance: cur }, nat, gn, pn, band);
+  const solve = { arbMode: 'auto', arbBalMode: 'mech' };
+  const eq = (got, text, amount, what) => {
+    ok(got.text === text, `${what}: "${got.text}" vs "${text}"`);
+    near(got.amount, amount, 1e-9, `${what}: amount`);
+  };
+  // inside the band, whatever the mode
+  for (const fe of [{}, { ...solve, arbBalTargetMode: 'grip' }, { ...solve, arbBalTargetMode: 'abs' }])
+    eq(mv(fe, 0.59), 'nothing: in range', 0, 'in range');
+  // no target solve: CURRENT's distance to the middle, and which bars
+  ok(!M.hasBalTargetSolve({ ...M.DEF_FE }), 'DEF_FE has no target solve');
+  eq(mv({}, 0.608), '−0.018 toward US: rear bar softer or front bar stiffer', -0.018, 'no solve, above');
+  eq(mv({}, 0.570), '+0.020 toward OS: front bar softer or rear bar stiffer', 0.020, 'no solve, below');
+  // solves: the setting's value, the amount measured from what is set
+  eq(mv({ ...solve, arbBalTargetMode: 'natural', arbBalTarget: 0.10 }, 0.64), 'set the offset to +0.045', 0.045 - 0.10, 'NATURAL');
+  eq(mv({ ...solve, arbBalTargetMode: 'abs', arbBalAbs: 0.85 }, 0.675), 'set MANUAL to 0.590', 0.59 - 0.85, 'MANUAL');
+  eq(mv({ ...solve, arbBalTargetMode: 'grip', arbBalDelta: 0 }, 0.638), 'set Balance Offset to −0.050', -0.05, 'GRIP');
+  eq(mv({ ...solve, arbBalTargetMode: 'phase', arbBalDelta: 0 }, 0.538), 'set Balance Offset to +0.050', 0.05, 'PHASE');
+  eq(mv({ ...solve, arbBalTargetMode: 'range', arbBalDelta: 0.03 }, 0.62), 'set Balance Offset to 0.000', -0.03, 'RANGE, offset off the middle');
+  eq(mv({ ...solve, arbBalTargetMode: 'range', arbBalDelta: 0 }, 0.62), 'a bar is at its limit; change springs or the other bar', 0, 'RANGE, bar at a limit');
+  // CO-SOLVE counts as a solve; MAN stiffness does not
+  eq(mv({ arbMode: 'auto', arbBalMode: 'coSolve', arbBalTargetMode: 'abs', arbBalAbs: 0.7 }, 0.65), 'set MANUAL to 0.590', 0.59 - 0.7, 'CO-SOLVE');
+  ok(mv({ arbMode: 'man', arbBalMode: 'mech', arbBalTargetMode: 'abs' }, 0.65).kind === 'bars', 'MAN bars');
+  // each setting held to its control's range
+  ok(mv({ ...solve, arbBalTargetMode: 'grip', arbBalDelta: 0 }, 0.9).text === 'set Balance Offset to −0.050', 'GRIP within ±0.20');
+  const far = M.balanceMoveOf({ ...M.DEF_FE, ...solve, arbBalTargetMode: 'grip' }, { mechBalance: 0.9 }, nat, 0.95, pn, band);
+  ok(far.text === 'set Balance Offset to −0.200', `held to −0.20: ${far.text}`);
 });
 
 console.log(`\n${fail === 0 ? 'PASS' : 'FAIL'} — ${pass} passed, ${fail} failed\n`);
