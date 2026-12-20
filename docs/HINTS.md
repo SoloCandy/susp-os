@@ -3060,13 +3060,19 @@ a MECH or CO-SOLVE request misses CURRENT by more than 0.01, an amber line reads
 `REQUEST 0.850 is out of reach: front bar 1 (min), rear bar 65 (max)`, naming each bar at an end of
 its travel (a BeamNG bar at its floor reads `off`). The anchors line reads
 `anchors: GRIP 0.638 · PHASE 0.538 · RANGE mid 0.590`, PHASE adding `(out of reach)` past the
-target band.
+target band; the active mode's anchor is white only while something solves toward a target. The
+guide's signed figures (GRIP BIAS, the readouts, RANGE's grip caption) print a true minus,
+`fmtGuideSigned`, and RANGE's status is judged on the distance as printed, so a miss under 0.0005
+reads `✓ in range`.
 
 **MOVE** (`balanceMoveOf`), between the readouts and the anchors: `nothing: in range` inside the
 band; with no target solve, `−0.018 toward US: rear bar softer or front bar stiffer` (toward OS:
 `front bar softer or rear bar stiffer`); with one, `set the offset to …` (NATURAL),
 `set MANUAL to …`, `set Balance Offset to …` (GRIP, PHASE, RANGE), or, when the setting already aims
-at the middle and CURRENT is still outside, `a bar is at its limit; change springs or the other bar`.
+at the middle and CURRENT is still outside, `a bar is at its limit; change springs or the other bar`
+when a bar is at an end of its travel, else `the springs and bars can't reach it; change ride
+stiffness or the bar settings` (RIDE BALANCE MECH, or MAN bars). PHASE with no anchor reads
+`PHASE TARGET unavailable`. In range is the RANGE readout's own test.
 
 MEASURE NAT BAL sits in CHASSIS (see above), not here.
 

@@ -61,7 +61,7 @@ const M = new Function(
   'axleLatG,gripMargin,phaseMargins,natOffsetOf,ENTRY_G,EXIT_G,loadTransferOf,' +
   'axleGrip,gripUseOf,driveFrontOf,gripBrakeBiasOf,entryBrakeBiasFor,BRAKE_BIAS_MIN,BRAKE_BIAS_MAX,' +
   'phaseTermsAt,phaseMidOf,phaseSplitOf,phaseInOf,phaseNeutralOf,gripMarginSplitOf,PHASE_EXIT_G_MIN,PHASE_EXIT_G_MAX,' +
-  'gripBiasOf,fromPlatformOf,fromGripNeutralOf,rangeStatusOf,barsAtLimitOf,barsAtLimitText,' +
+  'gripBiasOf,fmtGuideSigned,fromPlatformOf,fromGripNeutralOf,rangeStatusOf,barsAtLimitOf,barsAtLimitText,' +
   'GUIDE_NEAR_PLATFORM,GUIDE_REQUEST_MISS,balanceMoveOf,hasBalTargetSolve,staggerTermOf,GUIDE_STAGGER_WARN};'
 )();
 
@@ -1123,6 +1123,12 @@ t('from platform names its side, and reads ≈ platform inside GUIDE_NEAR_PLATFO
   ok(M.fromPlatformOf(0.544 + M.GUIDE_NEAR_PLATFORM, 0.544).dir === 1, 'at the threshold it names a side');
 });
 
+t('guide figures use a true minus, and a zero has no sign', () => {
+  ok(M.fmtGuideSigned(-7.4, 1) === '−7.4', M.fmtGuideSigned(-7.4, 1));
+  ok(M.fmtGuideSigned(2.06, 1) === '+2.1', M.fmtGuideSigned(2.06, 1));
+  ok(M.fmtGuideSigned(-0.04, 1) === '0.0', M.fmtGuideSigned(-0.04, 1));
+});
+
 t('from grip neutral prints the margin to one place with its side', () => {
   ok(M.fromGripNeutralOf(-1.24).text === '−1.2% · US', M.fromGripNeutralOf(-1.24).text);
   ok(M.fromGripNeutralOf(2.06).text === '+2.1% · OS', M.fromGripNeutralOf(2.06).text);
@@ -1134,6 +1140,8 @@ t('RANGE status: ✓ inside, else the distance to the nearer edge and its side',
   ok(M.rangeStatusOf(0.58, 0.58, 0.60).dir === 0 && M.rangeStatusOf(0.60, 0.58, 0.60).dir === 0, 'edges count as inside');
   ok(M.rangeStatusOf(0.604, 0.58, 0.60).text === '0.004 OS of range', M.rangeStatusOf(0.604, 0.58, 0.60).text);
   ok(M.rangeStatusOf(0.570, 0.58, 0.60).text === '0.010 US of range', M.rangeStatusOf(0.570, 0.58, 0.60).text);
+  ok(M.rangeStatusOf(0.6003, 0.58, 0.60).dir === 0, 'a miss that prints as 0.000 reads in range');
+  ok(M.rangeStatusOf(0.6006, 0.58, 0.60).text === '0.001 OS of range', M.rangeStatusOf(0.6006, 0.58, 0.60).text);
 });
 
 t('bars at a limit: click modes 1..limit, physical modes 0..no ceiling', () => {
@@ -1175,7 +1183,16 @@ t('MOVE gives the right text and amount in every mode of the MOVE table', () => 
   eq(mv({ ...solve, arbBalTargetMode: 'grip', arbBalDelta: 0 }, 0.638), 'set Balance Offset to −0.050', -0.05, 'GRIP');
   eq(mv({ ...solve, arbBalTargetMode: 'phase', arbBalDelta: 0 }, 0.538), 'set Balance Offset to +0.050', 0.05, 'PHASE');
   eq(mv({ ...solve, arbBalTargetMode: 'range', arbBalDelta: 0.03 }, 0.62), 'set Balance Offset to 0.000', -0.03, 'RANGE, offset off the middle');
-  eq(mv({ ...solve, arbBalTargetMode: 'range', arbBalDelta: 0 }, 0.62), 'a bar is at its limit; change springs or the other bar', 0, 'RANGE, bar at a limit');
+  const mvBars = (fe, cur, bars) => M.balanceMoveOf({ ...M.DEF_FE, gameMode: 'horizon', ...fe }, { mechBalance: cur, ...bars }, nat, gn, pn, band);
+  eq(mvBars({ ...solve, arbBalTargetMode: 'range', arbBalDelta: 0 }, 0.62, { arbF: 1, arbR: 65 }), 'a bar is at its limit; change springs or the other bar', 0, 'RANGE, bar at a limit');
+  // RIDE BALANCE MECH solves with the springs: bars mid-travel, so no bar is blamed
+  eq(mvBars({ arbMode: 'auto', arbBalMode: 'weight', rearHzMode: 'mech', arbBalTargetMode: 'range', arbBalDelta: 0 }, 0.62, { arbF: 20, arbR: 25 }),
+    "the springs and bars can't reach it; change ride stiffness or the bar settings", 0, 'RIDE BALANCE MECH, springs at a limit');
+  // PHASE with no anchor never falls through to NATURAL's offset
+  const noPhase = M.balanceMoveOf({ ...M.DEF_FE, ...solve, arbBalTargetMode: 'phase' }, { mechBalance: 0.62 }, nat, gn, null, band);
+  ok(noPhase.text === 'PHASE TARGET unavailable', noPhase.text);
+  // in range is the RANGE readout's test: a miss that prints as 0.000 is in range
+  eq(mv({}, 0.6003), 'nothing: in range', 0, 'sub-print miss');
   // CO-SOLVE counts as a solve; MAN stiffness does not
   eq(mv({ arbMode: 'auto', arbBalMode: 'coSolve', arbBalTargetMode: 'abs', arbBalAbs: 0.7 }, 0.65), 'set MANUAL to 0.590', 0.59 - 0.7, 'CO-SOLVE');
   ok(mv({ arbMode: 'man', arbBalMode: 'mech', arbBalTargetMode: 'abs' }, 0.65).kind === 'bars', 'MAN bars');
