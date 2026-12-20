@@ -12,8 +12,10 @@
 //
 // Needs network: React, ReactDOM and Babel load from their CDNs, as on the live site.
 import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 // Resolve Playwright from the working directory, so a copy installed beside the repo (or in CI's
 // checkout) is found without a package.json here.
@@ -26,7 +28,25 @@ try {
 }
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const PAGE = pathToFileURL(path.join(ROOT, 'index.html')).href;
+// The page is served over http://127.0.0.1, not opened as a file:// URL. Chromium's localStorage for
+// file:// was unreliable under load: on CI about one reload in 60 came back to an empty store (the
+// DNA garage case read its garage as []), and one file:// page could read data that the next one,
+// opened in the same tab, could not. A real origin keeps one store per context. It also keeps the
+// deploy check (useDeployCheck) from fetching the live site at open, which a file:// copy does.
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript',
+  '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.md': 'text/plain; charset=utf-8' };
+const server = http.createServer((req, res) => {
+  const file = path.join(ROOT, decodeURIComponent(new URL(req.url, 'http://x').pathname));
+  if (!file.startsWith(ROOT + path.sep)) { res.writeHead(403); res.end(); return; }
+  fs.readFile(file, (err, body) => {
+    if (err) { res.writeHead(404); res.end(); return; }
+    // No Last-Modified: the deploy check then never fetches the page again mid-case.
+    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' });
+    res.end(req.method === 'HEAD' ? undefined : body);
+  });
+});
+await new Promise(ok => server.listen(0, '127.0.0.1', ok));
+const PAGE = `http://127.0.0.1:${server.address().port}/index.html`;
 
 // Console errors that are not failures. Babel logs this note through console.error on every load
 // because index.html's JSX is over its 500KB pretty-printing limit.
@@ -246,7 +266,7 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
         if (!(await page.evaluate(() => document.body.innerText.includes('My DNA')))) problems.push('no My DNA card in the garage');
         await page.reload(); await page.waitForSelector('#zone-output', { state: 'attached', timeout: 15000 }); await page.waitForTimeout(500);
         const b = await state();
-        if (JSON.stringify(b.garage) !== JSON.stringify(a.garage) || JSON.stringify(b.retired) !== JSON.stringify(a.retired)) problems.push('a reload changed the converted garage or the kept originals');
+        if (JSON.stringify(b.garage) !== JSON.stringify(a.garage) || JSON.stringify(b.retired) !== JSON.stringify(a.retired)) problems.push(`a reload changed the converted garage or the kept originals: ${JSON.stringify(a.garage)} -> ${JSON.stringify(b.garage)}, kept ${a.retired?.length} -> ${b.retired?.length}`);
       } else if (garage === 'otherGame') {
         await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'LOAD BUILD'
           && !b.closest('[data-factory-build]'))?.click());
@@ -541,5 +561,6 @@ for (const c of cases) {
   } else console.log(`  ✓  ${c.name}`);
 }
 await browser.close();
+server.close();
 console.log(`\n${ran} of ${cases.length} cases run: ${ran - failed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

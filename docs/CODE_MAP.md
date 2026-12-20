@@ -1306,7 +1306,9 @@ suites never load the page, so a JSX error their string slices skip, or a compon
 throws on render, passes them.
 
 **The browser smoke test is the exception** (`tests/browser/smoke.mjs`, run by
-`.github/workflows/smoke.yml`). It loads `index.html` in headless Chromium for every tier ×
+`.github/workflows/smoke.yml`). It serves the repo from a local HTTP server on 127.0.0.1 (not
+`file://`, whose localStorage lost a reload's data under CI load) and loads `index.html` in
+headless Chromium for every tier ×
 game on desktop and every tier on a phone, opens every sidebar section (`.stog`), and fails on a
 page error, a console error (Babel's over-500KB styling note and a font that fails to download
 excepted), a section that won't open, or `zone-output` vanishing. On desktop it also checks the
