@@ -3034,6 +3034,12 @@ anchors line:
 
 > Average track and tyre width against a 1.6 m, 265 mm reference, which reads 1.00. Wider feels more planted, narrower more agile. A character, not a balance: it leans the car neither way, and ignores mass, CG and wheelbase.
 
+When tyre stagger alone moves GRIP BIAS by more than 1.0% (`staggerTermOf`), an amber line under
+FOOTPRINT reads `model estimate: the tyre-width term is uncalibrated`, with a hint (`{stagger}` is
+the width term, signed, one place):
+
+> Tyre stagger makes {stagger}% of GRIP BIAS. How much grip a wider tyre adds is an uncalibrated exponent, so read its size as an estimate; its direction holds.
+
 > ▮ NATURAL, platform neutral: the car with no balance added. │ GRIP TARGET, grip neutral: where the grip model reads 0, what GRIP mode targets at a 0 offset. ▬ RANGE, the band for your layout and build.
 
 > What your springs and bars achieve: green inside RANGE, orange above it (OS), blue below (US). When a target solve can't reach its request, a faded REQUEST marker shows where you asked for.

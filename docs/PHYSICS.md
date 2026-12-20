@@ -1630,6 +1630,19 @@ run's own K (`balTargetAnchoredOf`), not only at the probe springs. RANGE uses t
 clamped band, the same numbers the RANGE row draws, so its target sits in the middle
 of the band on screen.
 
+**Balance Guide (E3).** PRO's Balance Guide measures everything in displayed mech balance, the
+number the game shows, from two named zeros: NATURAL (`natDisplayOf`), "platform neutral", and
+GRIP TARGET (`gripNeutralOf` at the tune's roll stiffness), "grip neutral". Its CHASSIS block gives
+NATURAL, GRIP BIAS (`gripBiasOf`, grip margin at `natRsOf`; [FORMULAS.md](FORMULAS.md)) and
+FOOTPRINT; its YOUR TUNE strip plots NATURAL, GRIP TARGET, RANGE (below) and CURRENT
+(`tune.mechBalance`, what the springs and bars achieve), plus REQUEST (`feEffective.arbBalTarget`)
+when a target solve misses it by more than `GUIDE_REQUEST_MISS` (0.01). The readouts are CURRENT
+from NATURAL, CURRENT's MID grip margin (`phaseMargins(…).mid.total`) and its place against RANGE;
+MOVE (`balanceMoveOf`) aims at RANGE's middle. When tyre stagger alone moves GRIP BIAS by more than
+`GUIDE_STAGGER_WARN` (1.0%), measured by `staggerTermOf` (GRIP BIAS minus the margin with the rear
+tyre as wide as the front, at the same split), the block says the figure is a model estimate: its
+size rests on `WIDTH_GRIP_EXP` ([KNOWN_ISSUES.md](KNOWN_ISSUES.md), "how large a tyre stagger reads").
+
 **Balance Guide RANGE.** The PRO Balance Guide's recommended mech-balance
 band is a band of **grip margin** per layout and build, carried to mech balance
 the way GRIP TARGET is. Grip margin is `gripMargin`, PRO's Handling Balance unit:

@@ -11,6 +11,15 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — the Balance Guide flags GRIP BIAS on a staggered car as a model estimate (December 2026)
+
+How far tyre stagger moves GRIP BIAS rests on `WIDTH_GRIP_EXP`, which nothing has calibrated, and
+on a staggered car it is most of the figure: about −5.8% of the default chassis's −7.4% at
+255/295. The guide gave it with the same confidence as a square car's. Its CHASSIS block now reads
+"model estimate: the tyre-width term is uncalibrated" when the width term alone (`staggerTermOf`)
+passes 1.0%, from roughly 7 mm of stagger on the default chassis; the KNOWN_ISSUES entry on the
+exponent points to it.
+
 ## Changed — the Balance Guide's MOVE line replaces GRIP GAP (December 2026)
 
 GRIP GAP gave the Balance Offset that put GRIP mode's target in RANGE, in GRIP mode only; every

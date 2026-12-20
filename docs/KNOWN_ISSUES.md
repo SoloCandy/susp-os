@@ -1060,7 +1060,11 @@ much grip a wider tyre adds — and that exponent has no documented calibration.
 chassis a 235/305 stagger reads about −37; a 255/285 one about −19. The direction is the
 textbook one (wider rears add rear grip, so understeer); whether a 70 mm stagger is worth 37
 points of stiffness bias or 20 is not something the app has measured. PRO's MID CAR STARTS row,
-in grip-margin percent, comes out of the same grip model and rests on the same exponent.
+in grip-margin percent, comes out of the same grip model and rests on the same exponent, as does
+the Balance Guide's GRIP BIAS. The guide says so on screen: when the stagger alone moves GRIP BIAS
+by more than 1.0% (`staggerTermOf`, `GUIDE_STAGGER_WARN`; [PHYSICS.md](PHYSICS.md) "Balance Guide
+(E3)"), its CHASSIS block reads "model estimate: the tyre-width term is uncalibrated". Whether 1.0%
+is the right threshold waits on the same calibration.
 
 It matters more now than it did: before the chassis term, `WIDTH_GRIP_EXP` only reached the
 PRO-only GRIP BIAS readout. It now moves the headline OS/US figure every tier sees. Calibrating
