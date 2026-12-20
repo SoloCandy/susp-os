@@ -61,7 +61,7 @@ const M = new Function(
   'axleLatG,gripMargin,phaseMargins,natOffsetOf,ENTRY_G,EXIT_G,loadTransferOf,' +
   'axleGrip,gripUseOf,driveFrontOf,gripBrakeBiasOf,entryBrakeBiasFor,BRAKE_BIAS_MIN,BRAKE_BIAS_MAX,' +
   'phaseTermsAt,phaseMidOf,phaseSplitOf,phaseInOf,phaseNeutralOf,gripMarginSplitOf,PHASE_EXIT_G_MIN,PHASE_EXIT_G_MAX,' +
-  'gripBiasOf,fromPlatformOf,fromGripNeutralOf,rangeStatusOf,barsAtLimitOf,barsAtLimitText,' +
+  'gripBiasOf,fmtGuideSigned,fromPlatformOf,fromGripNeutralOf,rangeStatusOf,barsAtLimitOf,barsAtLimitText,' +
   'GUIDE_NEAR_PLATFORM,GUIDE_REQUEST_MISS};'
 )();
 
@@ -1123,6 +1123,12 @@ t('from platform names its side, and reads ≈ platform inside GUIDE_NEAR_PLATFO
   ok(M.fromPlatformOf(0.544 + M.GUIDE_NEAR_PLATFORM, 0.544).dir === 1, 'at the threshold it names a side');
 });
 
+t('guide figures use a true minus, and a zero has no sign', () => {
+  ok(M.fmtGuideSigned(-7.4, 1) === '−7.4', M.fmtGuideSigned(-7.4, 1));
+  ok(M.fmtGuideSigned(2.06, 1) === '+2.1', M.fmtGuideSigned(2.06, 1));
+  ok(M.fmtGuideSigned(-0.04, 1) === '0.0', M.fmtGuideSigned(-0.04, 1));
+});
+
 t('from grip neutral prints the margin to one place with its side', () => {
   ok(M.fromGripNeutralOf(-1.24).text === '−1.2% · US', M.fromGripNeutralOf(-1.24).text);
   ok(M.fromGripNeutralOf(2.06).text === '+2.1% · OS', M.fromGripNeutralOf(2.06).text);
@@ -1134,6 +1140,8 @@ t('RANGE status: ✓ inside, else the distance to the nearer edge and its side',
   ok(M.rangeStatusOf(0.58, 0.58, 0.60).dir === 0 && M.rangeStatusOf(0.60, 0.58, 0.60).dir === 0, 'edges count as inside');
   ok(M.rangeStatusOf(0.604, 0.58, 0.60).text === '0.004 OS of range', M.rangeStatusOf(0.604, 0.58, 0.60).text);
   ok(M.rangeStatusOf(0.570, 0.58, 0.60).text === '0.010 US of range', M.rangeStatusOf(0.570, 0.58, 0.60).text);
+  ok(M.rangeStatusOf(0.6003, 0.58, 0.60).dir === 0, 'a miss that prints as 0.000 reads in range');
+  ok(M.rangeStatusOf(0.6006, 0.58, 0.60).text === '0.001 OS of range', M.rangeStatusOf(0.6006, 0.58, 0.60).text);
 });
 
 t('bars at a limit: click modes 1..limit, physical modes 0..no ceiling', () => {

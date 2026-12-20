@@ -3052,7 +3052,10 @@ a MECH or CO-SOLVE request misses CURRENT by more than 0.01, an amber line reads
 `REQUEST 0.850 is out of reach: front bar 1 (min), rear bar 65 (max)`, naming each bar at an end of
 its travel (a BeamNG bar at its floor reads `off`). The anchors line reads
 `anchors: GRIP 0.638 · PHASE 0.538 · RANGE mid 0.590`, PHASE adding `(out of reach)` past the
-target band.
+target band; the active mode's anchor is white only while something solves toward a target. The
+guide's signed figures (GRIP BIAS, the readouts, RANGE's grip caption) print a true minus,
+`fmtGuideSigned`, and RANGE's status is judged on the distance as printed, so a miss under 0.0005
+reads `✓ in range`.
 
 MEASURE NAT BAL sits in CHASSIS (see above), not here.
 
