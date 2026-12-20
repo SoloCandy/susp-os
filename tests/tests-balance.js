@@ -62,7 +62,7 @@ const M = new Function(
   'axleGrip,gripUseOf,driveFrontOf,gripBrakeBiasOf,entryBrakeBiasFor,BRAKE_BIAS_MIN,BRAKE_BIAS_MAX,' +
   'phaseTermsAt,phaseMidOf,phaseSplitOf,phaseInOf,phaseNeutralOf,gripMarginSplitOf,PHASE_EXIT_G_MIN,PHASE_EXIT_G_MAX,' +
   'gripBiasOf,fromPlatformOf,fromGripNeutralOf,rangeStatusOf,barsAtLimitOf,barsAtLimitText,' +
-  'GUIDE_NEAR_PLATFORM,GUIDE_REQUEST_MISS,balanceMoveOf,hasBalTargetSolve};'
+  'GUIDE_NEAR_PLATFORM,GUIDE_REQUEST_MISS,balanceMoveOf,hasBalTargetSolve,staggerTermOf,GUIDE_STAGGER_WARN};'
 )();
 
 let pass = 0, fail = 0;
@@ -1183,6 +1183,20 @@ t('MOVE gives the right text and amount in every mode of the MOVE table', () => 
   ok(mv({ ...solve, arbBalTargetMode: 'grip', arbBalDelta: 0 }, 0.9).text === 'set Balance Offset to −0.050', 'GRIP within ±0.20');
   const far = M.balanceMoveOf({ ...M.DEF_FE, ...solve, arbBalTargetMode: 'grip' }, { mechBalance: 0.9 }, nat, 0.95, pn, band);
   ok(far.text === 'set Balance Offset to −0.200', `held to −0.20: ${far.text}`);
+});
+
+t('the stagger term is 0 on square tyres and about −5.8% at 255/295 on the default chassis', () => {
+  for (const sz of ['255/35R18', '265/35R18', '305/30R19'])
+    near(M.staggerTermOf({ ...M.DEF_CH, tyreF: sz, tyreR: sz }), 0, 1e-12, `square ${sz}`);
+  const st = { ...M.DEF_CH, tyreF: '255/35R18', tyreR: '295/35R18' };
+  near(M.staggerTermOf(st), -5.8, 0.1, '255/295');
+  ok(Math.abs(M.staggerTermOf(st)) > M.GUIDE_STAGGER_WARN, 'the warning shows at 255/295');
+  ok(Math.abs(M.staggerTermOf({ ...M.DEF_CH, tyreF: '255/35R18', tyreR: '260/35R18' })) < M.GUIDE_STAGGER_WARN, 'not at 5 mm');
+  ok(Math.abs(M.staggerTermOf({ ...M.DEF_CH, tyreF: '255/35R18', tyreR: '265/35R18' })) > M.GUIDE_STAGGER_WARN, 'at 10 mm');
+  ok(M.staggerTermOf({ ...M.DEF_CH, tyreF: '295/35R18', tyreR: '255/35R18' }) > 0, 'a wider front leans OS');
+  // with a MEASURE NAT BAL reading the split is the reading's, and the term is still width only
+  const meas = { ...st, useMeasuredNatBal: true, measuredNatBal: 0.52 };
+  near(M.staggerTermOf(meas), M.gripMargin(meas, M.natRsOf(meas)) - M.gripMargin({ ...meas, tyreR: '255/35R18' }, M.natRsOf(meas)), 1e-12, 'measured');
 });
 
 console.log(`\n${fail === 0 ? 'PASS' : 'FAIL'} — ${pass} passed, ${fail} failed\n`);
