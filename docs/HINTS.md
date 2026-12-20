@@ -3029,7 +3029,7 @@ is out of reach, an amber note under Entry vs MID, `{end}` 40 or 68:
 
 > The chassis's own mech balance before any spring or ARB correction: predicted from geometry, or your MEASURE NAT BAL reading.
 
-> At-limit grip balance at the natural point, on its own scale where 0.50 is neutral grip. It is not a mech balance, so it is not on the strip. Below 0.50 the front lets go first (understeer-prone); above, the rear does (oversteer-prone).
+> The car's own at-limit grip margin at its natural split, before tuning: − = the front lets go first (understeer), + = the rear does. Same unit as the Handling Balance bar. Not a mech balance, so not on the strip.
 
 > Average track and tyre width against a 1.6 m, 265 mm reference, which reads 1.00. Wider feels more planted, narrower more agile. A character, not a balance: it leans the car neither way, and ignores mass, CG and wheelbase.
 

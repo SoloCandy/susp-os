@@ -59,7 +59,8 @@ const M = new Function(
   'MECH_BALANCE_TARGET,isPhysical,gripNeutralSplitOf,solveTune,resolveFeEffective,' +
   'axleLatG,gripMargin,phaseMargins,natOffsetOf,ENTRY_G,EXIT_G,loadTransferOf,' +
   'axleGrip,gripUseOf,driveFrontOf,gripBrakeBiasOf,entryBrakeBiasFor,BRAKE_BIAS_MIN,BRAKE_BIAS_MAX,' +
-  'phaseTermsAt,phaseMidOf,phaseSplitOf,phaseInOf,phaseNeutralOf,gripMarginSplitOf,PHASE_EXIT_G_MIN,PHASE_EXIT_G_MAX};'
+  'phaseTermsAt,phaseMidOf,phaseSplitOf,phaseInOf,phaseNeutralOf,gripMarginSplitOf,PHASE_EXIT_G_MIN,PHASE_EXIT_G_MAX,' +
+  'gripBiasOf};'
 )();
 
 let pass = 0, fail = 0;
@@ -737,6 +738,19 @@ t('MID is the grip model at the tune\'s split, and CHAS + SPR + ARB add up to it
       if (Math.abs(g) > 1e-6 && tn.gripBalance > 0 && tn.gripBalance < 1)
         ok(Math.sign(mid.total) === Math.sign(g), `${name} ARB ${arbBias}: MID ${mid.total.toFixed(3)} vs GRIP BIAS ${tn.gripBalance.toFixed(4)}`);
     }
+});
+
+t('GRIP BIAS as margin % and the grip model\'s 0–1 reading always share a sign', () => {
+  // The guide shows gripBiasOf; BRAKES' REC centre still reads the 0–1 value. A sign split would
+  // have the card and the guide disagree about which end lets go first.
+  const extra = [41, 45, 49, 49.5, 50, 51, 55, 60, 63].flatMap(fb =>
+    [['265/35R18', '265/35R18'], ['255/35R18', '295/35R18'], ['305/30R19', '235/35R18']].map(([f, r]) =>
+      ({ name: `${fb}% ${f}/${r}`, ch: { ...M.DEF_CH, useRideHeightCG: false, frontBias: fb, tyreF: f, tyreR: r } })));
+  for (const { name, ch } of [...CHASSIS, ...extra]) {
+    const m = M.gripBiasOf(ch), g = M.balanceFromRsBal(ch, M.natRsOf(ch)) - 0.5;
+    near(m, M.gripMargin(ch, M.natRsOf(ch)), 1e-12, `${name}: gripBiasOf is gripMargin at natRsOf`);
+    if (Math.abs(g) > 1e-6 && Math.abs(m) > 1e-6) ok(Math.sign(m) === Math.sign(g), `${name}: margin ${m.toFixed(3)} vs 0–1 ${(g + 0.5).toFixed(4)}`);
+  }
 });
 
 t('CHAS is zero exactly where the chassis is grip-neutral at the weight split', () => {
