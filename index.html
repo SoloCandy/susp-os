@@ -18521,7 +18521,7 @@ function App(){
                     {Math.abs(_stagger)>GUIDE_STAGGER_WARN&&<span style={{gridColumn:'1 / -1',display:'flex',alignItems:'center',gap:5,
                                   fontSize:10,color:C_WARN,lineHeight:1.4}}>
                       model estimate: the tyre-width term is uncalibrated
-                      <Hint text={`Tyre stagger makes ${fmtSigned(_stagger,1)}% of GRIP BIAS. How much grip a wider tyre adds is an uncalibrated exponent, so read its size as an estimate; its direction holds.`} term="grip-bias"/>
+                      <Hint text={`Tyre stagger makes ${fmtGuideSigned(_stagger,1)}% of GRIP BIAS. How much grip a wider tyre adds is an uncalibrated exponent, so read its size as an estimate; its direction holds.`} term="grip-bias"/>
                     </span>}
                   </div>
                   {/* YOUR TUNE: one mech-balance strip, in the number the game shows and the player types. */}
