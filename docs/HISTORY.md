@@ -11,6 +11,20 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — the Balance Guide is laid out as E3: two named zeros, CURRENT as achieved (December 2026)
+
+The guide plotted five markers on one strip and measured US and OS from three unlabelled zeros
+(0.50, NATURAL and the RANGE band). Its top marker was TARGET, the request, while what the car
+reached was only a text line; ↑ and ↓ meant "past the range". It now opens with **CHASSIS**
+(NATURAL to 3 places, tagged predicted or measured; GRIP BIAS; FOOTPRINT), then **YOUR TUNE**, one
+mech-balance strip with `◀ US` / `OS ▶` at its ends. NATURAL is named platform neutral and GRIP
+TARGET grip neutral, each a full-height line. The triangle is CURRENT, what the springs and bars
+achieve; a faded amber REQUEST joins it only when a solve misses by more than 0.01, with a line
+naming the bars at their limits. Under it: from platform, from grip neutral (the Handling Balance
+bar's MID figure) and RANGE, each saying what it is measured from. PHASE TARGET left the strip and
+its row for an anchors line (GRIP, PHASE, RANGE mid, the active mode's in white), and the GRIP TARGET
+row went with it.
+
 ## Changed — the Balance Guide's GRIP BIAS reads as grip margin (December 2026)
 
 The Balance Guide gave GRIP BIAS on the grip model's 0–1 scale (`balanceFromRsBal`), read against

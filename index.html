@@ -4885,6 +4885,53 @@ const checkArbRs=(ch,ax,menu)=>{
   return Math.max(0,jbActual(menu,jbAdj(ch,'Arb',ax)))*track*track*mrDiv(ch?.[`arbMotionRatio${ax}`])/2;
 };
 
+// ── Balance Guide readouts ──
+// The text PRO's Balance Guide prints under its YOUR TUNE strip, kept out of App so tests-balance.js
+// can slice it. Every distance names the zero it is measured from: NATURAL ("platform", the car with
+// no balance added), GRIP TARGET ("grip neutral", where the grip model reads 0) or the RANGE band.
+// Left of a zero is US, right is OS, on every readout. Display only: nothing here feeds a solve.
+// Under this, CURRENT reads ≈ platform: the old ≈nat threshold, so a nudge that barely moves the car
+// does not read as a direction.
+const GUIDE_NEAR_PLATFORM=0.015;
+// A signed figure as every Balance Guide readout prints it: '+' or a true minus '−', and a value
+// that rounds to zero unsigned. fmtSigned prints an ASCII '-', which sat beside '−' in one panel.
+const fmtGuideSigned=(v,d)=>{const t=Math.abs(v).toFixed(d);return Number(t)===0?t:`${v>0?'+':'−'}${t}`;};
+// A distance in mech balance from a zero, as the readouts print it: '+0.064 · OS', or '≈ platform'.
+const fromPlatformOf=(cur,nat)=>{
+  const d=cur-nat;
+  if(Math.abs(d)<GUIDE_NEAR_PLATFORM)return{d,dir:0,text:'≈ platform'};
+  return{d,dir:Math.sign(d),text:`${d>0?'+':'−'}${Math.abs(d).toFixed(3)} · ${d>0?'OS':'US'}`};
+};
+// Grip margin (%) from grip neutral, the Handling Balance bar's MID: '−1.2% · US'. Within ±0.05 it
+// rounds to 0.0 and names neither end.
+const fromGripNeutralOf=m=>{
+  if(Math.abs(m)<0.05)return{dir:0,text:'0.0% · neutral'};
+  return{dir:Math.sign(m),text:`${m>0?'+':'−'}${Math.abs(m).toFixed(1)}% · ${m>0?'OS':'US'}`};
+};
+// Where CURRENT sits against the RANGE band: inside it, or the distance to the nearer edge. Judged
+// on the distance as printed (3 places), so a miss too small to show reads in range, not
+// "0.000 OS of range"; the strip's triangle colour and MOVE use the same test.
+const rangeStatusOf=(cur,lo,hi)=>{
+  const up=+(cur-hi).toFixed(3),dn=+(lo-cur).toFixed(3);
+  return up>0?{dir:1,text:`${up.toFixed(3)} OS of range`}
+    :dn>0?{dir:-1,text:`${dn.toFixed(3)} US of range`}:{dir:0,text:'✓ in range'};
+};
+// The bars sitting at an end of their travel, which is what stops a balance request being reached:
+// click modes run 1..the game's click limit, physical modes 0..no ceiling. Within 0.05 of an end
+// counts, as mechReachNote's ceiling test does. [{axle:'front'|'rear', value, end:'min'|'max'}].
+const barsAtLimitOf=(tune,gameMode)=>{
+  const phys=isPhysical(gameMode),top=limitsOf(gameMode).arb,lo=phys?0:1;
+  return[['front',tune.arbF],['rear',tune.arbR]].flatMap(([axle,v])=>v==null?[]
+    :v<=lo+0.05?[{axle,value:v,end:'min'}]
+    :top!=null&&v>=top-0.05?[{axle,value:v,end:'max'}]:[]);
+};
+// 'front bar 1 (min), rear bar 65 (max)'. A physical bar at its floor is off, not "0 N·m/rad".
+const barsAtLimitText=(bars,gameMode)=>bars.map(({axle,value,end})=>
+  `${axle} bar ${isPhysical(gameMode)&&end==='min'?'off':String(+value.toFixed(1))} (${end})`).join(', ');
+// REQUEST is drawn beside CURRENT only when the springs and bars miss it by more than this
+// (mechBalClamped's own 0.01), so a request the car reaches stays one marker.
+const GUIDE_REQUEST_MISS=0.01;
+
 // ── Share mode matching ──
 // LOAD CODE takes a code's SPRINGS, ARB and DAMPERS in any mode that can carry them to the reader's
 // car (docs/CODEC.md "Parts", docs/HINTS.md "LOAD CODE matching"). The code's tune is solved on the
@@ -7727,8 +7774,8 @@ const BUILD_MODE_NONE={
 // fallback for --bm-col, which OptionSeg sets from buildModeColorOf.
 const BUILD_MODE_COLOR='#a78bfa';
 // The ◆'s colour on one selector. Balance Target's sits in PRO's BALANCE beside the Balance Guide,
-// whose PHASE TARGET is a violet diamond too, so there it is C_TAG grey: GRIP's ◆ would otherwise
-// read as "PHASE TARGET is here".
+// which drew PHASE TARGET as a violet diamond until E3 moved it to the anchors line; it stays C_TAG
+// grey there, so a violet ◆ beside the guide never reads as a marker on it.
 const buildModeColorOf=g=>g==='balance.targetMode'?C_TAG:BUILD_MODE_COLOR;
 // The section a mode suggestion (#76, App's suggestLine) sits in: one there silences the nudge.
 const SUGGEST_SEC={arb:'arb',damp:'dampers',bump:'dampers',brake:'brakes',target:'balance'};
@@ -13758,7 +13805,7 @@ const GLOSSARY=[
     {id:'target-grip',term:'GRIP (Balance Target Mode)',tier:'pro',short:'GRIP target',def:"A Balance Target mode that aims at GRIP TARGET plus Balance Offset. GRIP TARGET is the mech balance at which the grip model reads exactly neutral for this chassis. At 0 offset the suspension cancels the chassis's own understeer or oversteer tendency instead of reinforcing it. GRIP TARGET is a mech balance; GRIP BIAS is a grip margin, the car's own lean at its natural split, so the two are not converted into each other.\n\nIn Forza modes each tyre flexes in series with its axle, so GRIP TARGET shifts slightly with total roll stiffness. The solver uses the value at the tune's own stiffness. When the GRIP target falls outside the RANGE band, GRIP GAP gives the Balance Offset that brings it in.",see:['grip-neutral','grip-bias','balance-offset','grip-gap']},
     {id:'balance-offset',term:'Balance Offset',tier:'pro',def:"In RANGE, GRIP and PHASE target modes, how far the Mech Balance Target sits from that mode's anchor: −0.20 to +0.20 in 0.005 steps, default 0. Positive means more rear roll stiffness (oversteer tendency), and negative more front (understeer tendency). At 0 it is the middle of the recommended band in RANGE, grip-neutral in GRIP, or PHASE TARGET in PHASE.\n\nThe three modes share one value. Switching to one of them resets it to 0, so the target starts on the new mode's own anchor. The Balance Guide shows the resulting target.",see:['target-range','target-grip','target-phase','mech-balance-target']},
     {id:'target-phase',term:'PHASE (Balance Target Mode)',tier:'pro',short:'PHASE target',def:"A Balance Target mode that aims at PHASE TARGET plus Balance Offset. GRIP is neutral mid-corner only. PHASE picks the mid-corner balance that spreads the three Handling Balance phases evenly about neutral: ENTRY (mid-corner plus the brake bias at 0.3 g braking), MID, and EXIT (mid-corner plus the drive split at the EXIT Load), so the worst of the three is as small as a roll-stiffness split can make it.\n\nIn practice it is GRIP moved by half the brakes' and drivetrain's own lean. RWD puts the power through the rear, so EXIT leans loose and PHASE sets mid-corner a little tight; FWD the reverse; AWD by its centre split. It counts the brake bias and power split as you set them, so moving either moves the bars. Diff lock and damping are not counted: they have no calibrated size.\n\nEXIT Load (0.05–0.60 g, default 0.2) is how hard you drive out of a corner. More load makes the drive term larger and moves PHASE TARGET further from GRIP TARGET. While PHASE is solving, the Handling Balance EXIT row is read at this load too. Weight transfer from braking and accelerating (PITCH) is left out, as it is in the readout. Under BRAKES' ENTRY Centre, PHASE takes the ENTRY target as BRK.",see:['target-grip','phase-verdict','balance-offset','grip-neutral']},
-    {id:'balance-guide',term:'Balance Guide',tier:'pro',def:"The panel in PRO's BALANCE section that compares your suspension's mech balance with the chassis's natural balance. Its strip zooms to fit its markers, at least 0.10 wide, since on most cars they all sit within a few hundredths of 0.50; SHOW FULL spans the whole 0.05–0.95 target range. A grey bar marks NATURAL, a teal dot GRIP TARGET, a violet diamond PHASE TARGET (in every mode, at your brake bias, drive split and EXIT Load, so you can see where PHASE would aim) and a green band RANGE. The top marker is TARGET, or CURRENT when nothing solves toward a target. It is green inside the band, orange above it (the oversteer side) and blue below.\n\nThe TARGET/CURRENT row gives the value with ✓, ↑ or ↓ against the band, and its Δ from NAT, marked OS, US or ≈nat (within 0.015). TARGET is what you asked for: when the springs and bars miss it by more than 0.01, an orange achieved line gives what they reach, with its own ✓, ↑ or ↓. GEOMETRY GAP, below, is a different distance: from NAT to the target, or to the middle of RANGE when nothing solves, and it names both ends. GRIP BIAS is not on the strip: it is a grip margin, not a mech balance, so its row gives it in percent (− = the front lets go first) and names the end that lets go first. FOOTPRINT is the square root of (average track ÷ 1.6 m) × (average tyre width ÷ 265 mm), so the reference car reads 1.00, with a tag symmetric about it: AGILE below 0.85, NIMBLE below 0.94, BALANCED to 1.06, STABLE to 1.15, otherwise PLANTED. It describes the footprint, not balance, and ignores mass, CG and wheelbase.",see:['natural-balance','grip-bias','grip-neutral','target-range']},
+    {id:'balance-guide',term:'Balance Guide',tier:'pro',def:"The panel in PRO's BALANCE section that places your tune's mech balance between two named zeros. NATURAL is platform neutral: the car with no balance added by the tune. GRIP TARGET is grip neutral: where the grip model reads 0, neither end letting go first. Every US or OS label says which zero, or the RANGE band, it is measured from, and left is always US, right OS.\n\nCHASSIS comes first, what the car is before any tune: NATURAL (3 places, predicted or measured), GRIP BIAS (the car's own grip margin at its natural split, in percent, with the end that lets go first) and FOOTPRINT. FOOTPRINT is the square root of (average track ÷ 1.6 m) × (average tyre width ÷ 265 mm), so the reference car reads 1.00, with a tag symmetric about it: AGILE below 0.85, NIMBLE below 0.94, BALANCED to 1.06, STABLE to 1.15, otherwise PLANTED. It describes the footprint, not balance, and ignores mass, CG and wheelbase.\n\nYOUR TUNE is one strip in mech balance, the number the game shows and you type, marked ◀ US and OS ▶ at its ends. A light grey tick marks NATURAL, a teal line GRIP TARGET and a green band RANGE. The triangle is CURRENT, what your springs and bars achieve: green inside RANGE, orange above it, blue below. When MECH or CO-SOLVE asks for a balance they miss by more than 0.01, a faded amber REQUEST triangle shows where you asked for, and an amber line names each bar at an end of its travel. The strip zooms to fit its markers, at least 0.10 wide; SHOW FULL spans the whole 0.05–0.95 target range.\n\nUnder it, CURRENT's value and three readouts: from platform (CURRENT − NATURAL, marked OS or US, ≈ platform within 0.015), from grip neutral (the grip margin, the same figure as the Handling Balance bar's MID) and RANGE (✓ in range, or the distance to the nearer edge). The anchors line gives what GRIP, PHASE and RANGE aim at with a 0 offset, the active mode's in white while something solves toward a target. GEOMETRY GAP, below, runs from NATURAL to the target, or to the middle of RANGE when nothing solves.",see:['natural-balance','grip-bias','grip-neutral','target-range']},
     {id:'grip-gap',term:'GRIP GAP / GEOMETRY GAP',tier:'pro',short:'Geometry gap',def:"A panel under the Balance Guide. In GRIP target mode it is GRIP GAP. It appears when the GRIP target, GRIP TARGET plus Balance Offset, sits more than 0.005 outside the RANGE band. It gives the Balance Offset that puts the target in the middle of the band, which RANGE mode does by itself. Tyre width cannot close this gap, because the band moves with GRIP TARGET.\n\nIn the other modes it is GEOMETRY GAP. It appears when the target is more than 0.015 from natural balance; when nothing solves toward a target, the middle of the RANGE band stands in. It suggests track changes within ±65 mm, in 5 mm steps. A wider rear track or narrower front raises rear roll stiffness, and the reverse raises the front's. Beyond that, use ARBs or tyre widths.",see:['target-grip','track-width','tyre-size','balance-offset']},
   ]},
   {group:'Alignment',terms:[
@@ -13775,7 +13822,7 @@ const GLOSSARY=[
     {id:'mech-balance',term:'Mech Balance (Mechanical Balance)',tier:'beginner',short:'Mech Balance',def:"The rear axle's share of total roll stiffness (springs + ARBs), on a 0–1 scale where 0.50 is an even split. Higher means more rear roll resistance and more oversteer tendency; lower means more front and more understeer. Forza displays it as Mech Balance, and Tune Check's MEASURE steps ask you to type it in.\n\nForza's reading also counts each tyre flexing in series with the suspension, plus a small tyre-width term. So it moves less than the raw spring and bar split, and the app reports it the same way. It describes roll stiffness, not grip.\n\n[INT] The VISUALS roll split puts its divide where this reading sits.\n\n[PRO] GRIP BIAS is the separate at-the-limit grip tendency. The MECH chip shows Mech Balance with its Δ from natural: blue is more rear-biased than natural, amber more front-biased. The Mech Balance Target, MECH, CO-SOLVE and RIDE BALANCE MECH all aim at the displayed figure.",see:['natural-balance','balance-slider','tyre-compliance','mech-balance-target','grip-bias']},
     {id:'tyre-compliance',term:'Tyre Compliance',tier:'pro',def:"The tyre's own flex, acting like a spring. In Forza it adds to the suspension's the way two springs stacked end to end do, so an axle reads K·Kt/(K+Kt). The stiffer an axle's springs and bars, the more the tyre limits it, which compresses front/rear differences. Doubling a spring rate therefore moves Forza's Mech Balance less than you'd expect. The app models the tyre as a 3.94 Hz spring on a 269 kg corner, stiffening with the square root of load. That was fitted to 33 in-game readings on three cars, and tyre width showed no measurable effect. BeamNG stays suspension-only.\n\nThe FIT? badge on the Handling Balance bar shows where figures are extrapolated rather than wrong: spring Hz outside 2.5–3.5, corner mass outside 269–476 kg, or tyre width outside 215–335 mm. LIFT means an inside wheel unloads at 1 g, so more bar on that end stops moving the balance. CG (amber) means the ride-height CG estimate is clamped. Every reading holds only at the tyre pressures it was taken at.",see:['mech-balance','natural-balance','arb-scale']},
     {id:'arb-scale',term:'ARB Scale',tier:'beginner',def:"How much roll stiffness one ARB click is worth. Forza scales its ARB slider differently on every car. Unless you measure yours, the app uses a shared default of 540 (N·m/rad per click per m² of track). The scale turns solved roll stiffness into clicks, so a measured scale moves the ARB outputs.\n\nMeasure it with STEP 2 · ARB SCALE SETUP in Tune Check's MEASURE tab. It is Forza only and comes after step 1. Keep step 1's springs, ride height and tyres. Take four readings: front 1 and rear at the game limit, both at the limit, rear 1 and front at the limit, and both at half. Type the Mech Balance shown each time. If one scale (150–1500) explains all four within Forza's rounding, both axles share it; if not, the front and rear get their own scales. MEASURED on SCALE IN USE applies it, and DEFAULT returns to 540. It saves with the chassis; scales from before the tyre-model update were cleared.\n\nIt turns RE-MEASURE when the natural balance reading changes or is cleared.\n\n[PRO] The BALANCE section then also shows ARB SCALE: RE-MEASURE.",see:['arb','natural-balance','tune-check']},
-    {id:'natural-balance',term:'Natural Balance (Natural Mech Balance)',tier:'beginner',short:'Natural balance',def:"The Mech Balance a car shows on equal front/rear ride frequency with the ARBs backed off: the chassis's own lean, and the baseline for everything else. Unmeasured, the app predicts it at 2.2 Hz springs from track widths, corner masses and tyres. A MEASURE NAT BAL reading, taken at your chosen Hz, replaces that.\n\nTo measure, open STEP 1 · NAT BAL SETUP in Tune Check's MEASURE tab. Set the listed springs for Measure Hz (1.0–3.5, default 2.20; softer pins it more precisely), with ARBs at 1. Then type the Mech Balance shown (0.30–0.90). It saves with its Hz, and CLEAR returns to the prediction. It turns RE-MEASURE once chassis edits move the prediction by 0.01 or more. A reading shifts the Handling Balance bar's CHAS contributor.\n\n[INT] VISUALS marks it as the NAT tick.\n\n[PRO] It is the Balance Guide's NATURAL row and anchors NATURAL target mode and CHASSIS balance mode; GRIP BIAS is read there. A reading hides the track widths; wheelbase stays.",see:['mech-balance','balance-slider','arb-scale','bal-chassis','balance-guide']},
+    {id:'natural-balance',term:'Natural Balance (Natural Mech Balance)',tier:'beginner',short:'Natural balance',def:"The Mech Balance a car shows on equal front/rear ride frequency with the ARBs backed off: the chassis's own lean, and the baseline for everything else. Unmeasured, the app predicts it at 2.2 Hz springs from track widths, corner masses and tyres. A MEASURE NAT BAL reading, taken at your chosen Hz, replaces that.\n\nTo measure, open STEP 1 · NAT BAL SETUP in Tune Check's MEASURE tab. Set the listed springs for Measure Hz (1.0–3.5, default 2.20; softer pins it more precisely), with ARBs at 1. Then type the Mech Balance shown (0.30–0.90). It saves with its Hz, and CLEAR returns to the prediction. It turns RE-MEASURE once chassis edits move the prediction by 0.01 or more. A reading shifts the Handling Balance bar's CHAS contributor.\n\n[INT] VISUALS marks it as the NAT tick.\n\n[PRO] The Balance Guide calls it platform neutral: the car with no balance added by the tune. It is the guide's NATURAL row and strip tick, the zero its from platform readout counts from, and anchors NATURAL target mode and CHASSIS balance mode; GRIP BIAS is read there. A reading hides the track widths; wheelbase stays.",see:['mech-balance','balance-slider','arb-scale','bal-chassis','balance-guide']},
   ]},
   {group:'ARB Modes',terms:[
     {id:'stiffness-mode',term:'Stiffness Mode',tier:'intermediate',def:"Stiffness Mode sets how much total anti-roll bar stiffness the solver hands out, before Balance Mode splits it front to rear. AUTO aims the bars at a roll target taken from the chassis: its natural roll, the roll it would have on equal 2.5 Hz springs and no bars, blended half-and-half with the roll your springs alone give. Stiffer springs get softer bars, softer springs stiffer ones, up to half the total roll stiffness. The bars' share depends on how stiff your springs are against that 2.5 Hz natural, not on the car's weight, CG height or track widths, which move the natural roll and the springs' roll together: a taller CG or a narrower track rolls more rather than getting more bar. AUTO Offset moves the target. A Mech Balance Target can still raise the bars past it. BASIC sets an overall level, SHARE % a fixed fraction of roll stiffness, ROLL ° a target body roll. 1-WHEEL % prices the bars in a one-wheel bump instead of roll: it caps them by how much they stiffen one wheel against its springs, for rough or loose surfaces. Switching modes starts the new control from the car as it stands, so the bars do not jump.\n\nMAN takes front and rear values directly and bypasses the budget and the split, which is why Balance Mode and ARB Bias are hidden while it is on. It takes clicks up to the game mode's limit (65 in Horizon, 40 in Motorsport); in BeamNG it takes the anti-roll spring rate in N/m with no ceiling, stored as roll stiffness, so a track-width or ARB Motion Ratio change moves the number shown.",see:['balance-mode','auto-offset','arb-share','target-roll','arb-basic','one-wheel-coupling','arb-motion-ratio']},
@@ -13854,7 +13901,7 @@ const GLOSSARY=[
     {id:'grip-bias',term:'Grip Bias',tier:'pro',def:"Grip Bias is the car's own at-the-limit lean before any tuning, as grip margin: how much more lateral grip the front axle has left than the rear, as a percent of their mean. − means the front lets go first (understeer-prone), + the rear (oversteer-prone). It comes from the load-transfer grip model (tyre widths, track widths, CG height and weight split) read at the chassis's natural roll-stiffness split, the split behind NATURAL. A MEASURE NAT BAL reading moves it along with natural balance.\n\nIt is in the same unit as PRO's Handling Balance bar. The bar's CAR STARTS is a similar lean read at the weight split rather than the natural split, so the two differ slightly. It is not Mech Balance: two cars with identical mech balance can have different grip bias if their tyre widths or load transfer differ, so the Balance Guide gives it as a row, not a marker on its mech-balance strip.\n\nHow much tyre width moves it rests on an uncalibrated exponent (WIDTH_GRIP_EXP), so on a staggered car its size is a model estimate.",see:['grip-neutral','mech-balance','natural-balance','phase-verdict']},
     {id:'load-transfer',term:'Load Transfer',tier:'beginner',def:"Load transfer is weight shifting between tyres as the car corners, brakes or accelerates: onto the outside tyres in a corner, onto the fronts under braking, onto the rears under power. Tyres gain grip more slowly than they gain load, so an axle carrying more transfer has less total grip left. A lower CG and wider track reduce cornering transfer; a lower CG and longer wheelbase reduce fore-aft transfer.\n\nHow roll stiffness is split front to rear decides which axle takes more of the cornering transfer, which is why that split sets handling balance. Forward transfer under braking is also why the recommended brake balance sits in front of the weight split.\n\n[PRO] LOAD TRANSFER, in VISUALS' WHERE IS THE GRIP GOING?, reads the balance model's own transfer at 1 g cornering, so springs and bars move it. FRONT TAKES is the front axle's share of the total transfer beside the weight split: more on the front than its weight share leans understeer. A top-down sketch draws each wheel's load in a left turn as a bar whose length is that load. CORNER is static corner mass; XFER is each axle's transfer per g, split into SPR+ARB (through the springs and bars, the part the tune moves) and GEOMETRY (through the roll centre, fixed); OUT / IN are the outer and inner wheel loads. LIFTS (amber) marks an inner wheel unloaded before 1 g: past that, more roll stiffness on that end stops shifting balance. FORE-AFT gives the axle loads under the ENTRY and EXIT phase loads (0.3 g braking, 0.2 g drive). Use it to see which end the bars load and how much camber the loaded outer tyre needs.",see:['roll-stiffness','brake-balance','sag-vs-load','grip-bias']},
     {id:'grip-use',term:'Grip Use',tier:'pro',def:"GRIP USE, a PRO chart in VISUALS' WHERE IS THE GRIP GOING?, predicts how much of each axle's grip is in use when the car reaches its limit, from the same grip model as the Handling Balance bar, so it needs no laps. The axle that runs out first reads 100% and LIMIT, its meter outlined; the other shows what it has to spare. A front limit means understeer at the limit, a rear limit oversteer, and within 2% the axles run out together.\n\nMID is steady cornering. ENTRY adds 0.3 g of braking at the computed brake bias, EXIT 0.2 g of drive at the drive split; each axle's meter then shows, hatched, how much of its grip the braking or drive takes, through the friction circle. Unlike the bar's ENTRY and EXIT figures, these include the car's own weight transfer, so the two can differ: the bar isolates what the tune adds, this predicts what the tyres see.\n\nThe model has no tyre friction coefficient, so it cannot give the limit in g, only the shares. Both tyres on an axle run the same slip angle, so in the model they use the same share of their grip, and GRIP USE draws one meter per axle; an unloaded inner wheel reads INNER LIFTS.",see:['load-transfer','phase-verdict','brake-balance','grip-bias']},
-    {id:'grip-neutral',term:'Grip-Neutral',tier:'pro',def:"Grip-Neutral is the mech balance at which the grip model reads exactly neutral (0.50) for this chassis at the current springs and bars, shown as GRIP TARGET in the Balance Guide. Targeting it cancels the chassis's built-in push or looseness instead of reinforcing it.\n\nGRIP target mode aims here plus Balance Offset, so it lands exactly on grip-neutral only at a 0 offset. It is not GRIP BIAS turned into a mech balance: GRIP BIAS is a grip margin, the car's lean at its natural split, and GRIP TARGET is the split at which that margin reaches 0. The Balance Guide's RANGE is measured in grip margin from this point.",see:['grip-bias','target-grip','target-range','mech-balance-target']},
+    {id:'grip-neutral',term:'Grip-Neutral',tier:'pro',def:"Grip-Neutral is the mech balance at which the grip model reads exactly neutral (0.50) for this chassis at the current springs and bars, shown as GRIP TARGET in the Balance Guide, which calls it grip neutral: the teal line on its strip, and the zero its from grip neutral readout counts from. Targeting it cancels the chassis's built-in push or looseness instead of reinforcing it.\n\nGRIP target mode aims here plus Balance Offset, so it lands exactly on grip-neutral only at a 0 offset. It is not GRIP BIAS turned into a mech balance: GRIP BIAS is a grip margin, the car's lean at its natural split, and GRIP TARGET is the split at which that margin reaches 0. The Balance Guide's RANGE is measured in grip margin from this point.",see:['grip-bias','target-grip','target-range','mech-balance-target']},
     {id:'response',term:'Response (Planted / Reactive)',tier:'beginner',def:"Response is a separate bar from understeer/oversteer that rates transient character: how quickly the car reacts to steering, not which end lets go. PLANTED (left) is settled and damped, predictable but slower to change direction; REACTIVE (right) turns in immediately but can feel nervous. Within ±15 it reads BALANCED. A car can be perfectly neutral and still sit at either extreme.\n\nThe score weights front Hz 35%, rear Hz 20%, front toe 15%, caster 10%, front rebound damping 12% and rear rebound damping 8%. Higher Hz, lower rebound damping, more front toe-out and lower caster all read reactive. Anti-roll bars and weight bias are left out: they set balance, not response speed.\n\nBump damping is deliberately absent. At low shaft speed it resists roll initiation (planted); over bumps it deflects the car instead of absorbing them (skittish). One damping ratio cannot separate the two, so any sign here would be wrong on some surface.",see:['response-factors','hz','rebound','toe']},
   ]},
   {group:'Readouts & Visuals',terms:[
@@ -13917,7 +13964,7 @@ const GLOSSARY_SUM={
   'target-grip':"Target mode that aims where the grip model reads neutral mid-corner, plus Balance Offset.",
   'balance-offset':"How far the target sits from the RANGE, GRIP or PHASE anchor; + leans oversteer, − understeer.",
   'target-phase':"Target mode that spreads ENTRY, MID and EXIT balance evenly about neutral.",
-  'balance-guide':"PRO strip comparing your mech balance with natural, grip-neutral and the recommended band.",
+  'balance-guide':"PRO strip placing your mech balance between platform neutral (NATURAL), grip neutral (GRIP TARGET) and the recommended band.",
   'grip-gap':"Panel suggesting tyre-width or track changes that bring the target within reach.",
   'camber':"Wheel tilt seen from the front; negative keeps the tyre flat on the road as the body rolls.",
   'toe':"Wheel angle seen from above; toe-in steadies the car, toe-out sharpens turn-in.",
@@ -13930,7 +13977,7 @@ const GLOSSARY_SUM={
   'mech-balance':"The reading itself: the rear share of roll stiffness, as Forza's Mech Balance shows it (0.50 is even). Natural Balance is where it starts; the Balance Slider moves it.",
   'tyre-compliance':"Tyre flex acting as a spring in series, which is why Mech Balance moves less than the raw split.",
   'arb-scale':"How much roll stiffness one ARB click is worth on this car: measured, or a shared default.",
-  'natural-balance':"Mech Balance before any tuning (equal Hz, bars backed off): the chassis's own lean, and the baseline the rest is measured from.",
+  'natural-balance':"Mech Balance before any tuning (equal Hz, bars backed off): the chassis's own lean, platform neutral in the Balance Guide.",
   'stiffness-mode':"How much total anti-roll bar stiffness the solver hands out, before Balance Mode splits it.",
   'arb-basic':"Stiffness Mode BASIC: one overall anti-roll bar level, 0–100%, set directly.",
   'arb-share':"Stiffness Mode SHARE %: the fraction of total roll stiffness the bars supply.",
@@ -15539,13 +15586,13 @@ function App(){
   })():null;
   const fmtLen=m=>mLen?`${(m*100).toFixed(1)} cm`:`${(m/0.0254).toFixed(1)} in`;
   // Display space: the mech balance at which the grip model reads neutral (GRIP TARGET), at this
-  // tune's roll stiffness. Not 1 − natGripBalance — that mirrors a grip reading into a mech
+  // tune's roll stiffness. Not 1 − the natural grip reading — that mirrors a grip reading into a mech
   // balance; see gripNeutralOf.
   const gripNeutral=gripNeutralOf(ch,fe.gameMode,rollKOf(tune));
   // The Balance Guide RANGE band at the same stiffness: the RANGE row, the target sliders' zones and
   // GRIP GAP all read this one value.
   const balanceBand=balanceBandOf(ch,fe.gameMode,rollKOf(tune),dr.buildType);
-  // PHASE TARGET, at the same stiffness: the Balance Guide's PHASE row and marker, shown in every
+  // PHASE TARGET, at the same stiffness: the Balance Guide's PHASE anchor, shown in every
   // Balance Target mode as a reference (phaseIn is built in all of them; only the solve is PHASE-gated).
   const phaseNeutral=phaseNeutralOf(ch,fe.gameMode,rollKOf(tune),phaseInOf(ch,fe,phaseIn));
   hzRatioRef.current=(to=fe)=>switchSeed('hz.multiplier',{ch,fe:to,buildType:dr.buildType,phaseIn:phaseInLive,su:mSpring,physics,tune}).rearHzMult;
@@ -18313,14 +18360,19 @@ function App(){
               // same value RANGE mode aims at the middle of, the slider zones draw and GRIP GAP
               // compares against). See docs/PHYSICS.md's "Balance Guide RANGE".
               const{lo:_lo,hi:_hi,mLo:_mLo,mHi:_mHi}=balanceBand;
-              const _hasMechTarget=hasBalTargetSolve(fe);
-              const _cur=_hasMechTarget?(feEffective.arbBalTarget??natMechBalance):tune.mechBalance;
-              // ZOOM (default) fits the strip to the markers: on most cars NATURAL, GRIP TARGET, RANGE
-              // and TARGET all sit within a few hundredths of 0.50, and on the full 0.05–0.95 strip
-              // they stacked on one spot. GRIP BIAS is not on the strip: it is a grip margin (gripBiasOf),
-              // not a mech balance, and plotted there it read like a target. The window is at least 0.10 wide, padded,
-              // snapped to 0.01 and kept inside the controls' range. FULL shows BAL_TARGET_MIN..MAX.
-              const _marks=[natMechBalance,gripNeutral,_lo,_hi,_cur,...(phaseNeutral!=null?[clampBalTarget(phaseNeutral)]:[])];
+              // E3: the strip's main marker is CURRENT, what the springs and bars achieve. REQUEST, the
+              // solve's target, is drawn beside it only when they miss it (GUIDE_REQUEST_MISS), so a
+              // ✓ can never describe a balance the car doesn't have.
+              const _cur=tune.mechBalance;
+              const _req=hasBalTargetSolve(fe)?feEffective.arbBalTarget:null;
+              const _showReq=_req!=null&&Math.abs(_req-_cur)>GUIDE_REQUEST_MISS;
+              // ZOOM (default) fits the strip to the markers: on most cars they all sit within a few
+              // hundredths of 0.50, and on the full 0.05–0.95 strip they stacked on one spot. GRIP BIAS
+              // and PHASE TARGET are not on the strip: GRIP BIAS is a grip margin (gripBiasOf), not a
+              // mech balance, and PHASE is an anchor on the line below. The window is at least 0.10
+              // wide, padded, snapped to 0.01 and kept inside the controls' range. FULL shows
+              // BAL_TARGET_MIN..MAX.
+              const _marks=[natMechBalance,gripNeutral,_lo,_hi,_cur,...(_showReq?[_req]:[])];
               const[_MIN,_MAX]=(()=>{
                 if(guideFull)return[BAL_TARGET_MIN,BAL_TARGET_MAX];
                 let a=Math.min(..._marks),b=Math.max(..._marks);
@@ -18340,9 +18392,9 @@ function App(){
                 const r=+v.toFixed(2);if(r<=_MIN||r>=_MAX)continue;
                 _ticks.push({v:r,major:Math.abs(r/_tMajor-Math.round(r/_tMajor))<1e-6});
               }
-              const _curLabel=_hasMechTarget?'TARGET':'CURRENT';
-              const _inRange=_cur>=_lo&&_cur<=_hi;
-              const _tc=_inRange?C_GOOD:_cur>_hi?C_OS:C_US;
+              // The triangle's colour and the RANGE readout share rangeStatusOf's test.
+              const _rs=rangeStatusOf(_cur,_lo,_hi);
+              const _tc=_rs.dir===0?C_GOOD:_rs.dir>0?C_OS:C_US;
               const{stabIdx}=chassisAnalysis;
               // A character axis, not balance or good/bad: neutral, brighter away from BALANCED.
               // Bands are symmetric about the reference car's 1.00 (it used to read STABLE, with
@@ -18358,58 +18410,53 @@ function App(){
               const _gbEven=Math.abs(natGripMargin)<0.05;
               const _gbDir=_gbEven?'even':natGripMargin<0?'front lets go first':'rear lets go first';
               const _gbCol=_gbEven?'#cbd5e1':natGripMargin<0?C_US:C_OS;
+              // The readouts under the strip, each naming the zero it is measured from (the
+              // "Balance Guide readouts" helpers). From grip neutral is the Handling Balance bar's MID.
+              const _dirCol=d=>d>0?C_OS:d<0?C_US:'#94a3b8';
+              const _plat=fromPlatformOf(_cur,natMechBalance);
+              const _gn=fromGripNeutralOf(phase?.mid.total??0);
+              const _bars=_showReq?barsAtLimitOf(tune,fe.gameMode):[];
+              // Anchors: what each anchored Balance Target mode aims at with a 0 offset; the active
+              // mode's in white. PHASE past the target band is where the solve stops, and says so.
+              // Only while something solves toward a target: a mode left stored under TARGET OFF
+              // drives nothing, so no anchor is lit.
+              const _mode=hasBalTargetSolve(fe)?balTargetModeOf(fe):null;
+              const _phaseOut=phaseNeutral!=null&&(phaseNeutral<BAL_TARGET_MIN||phaseNeutral>BAL_TARGET_MAX);
+              const _anchors=[['grip','GRIP',gripNeutral],
+                ...(phaseNeutral!=null?[['phase','PHASE',clampBalTarget(phaseNeutral),_phaseOut]]:[]),
+                ['range','RANGE mid',(_lo+_hi)/2]];
+              const _lbl={fontSize:11,color:'#94a3b8',display:'flex',alignItems:'center',gap:5,whiteSpace:'nowrap'};
+              const _val={textAlign:'right',fontFamily:'var(--font-mono)',fontSize:11};
+              const _head={fontSize:10,color:T_MUTED,letterSpacing:2};
               return(
                 <Hide id="balance.guide"><div style={{background:'#060c17',border:'1px solid #1e293b',borderRadius:2,
                              padding:'8px 10px',marginBottom:0,marginTop:8}}>
                   <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:6}}>
                     <span style={{display:'flex',alignItems:'center',gap:4}}>
                       <span style={{fontSize:11,color:'#94a3b8',letterSpacing:1}}>BALANCE GUIDE</span>
-                      <Hint text="Compares your suspension's mech balance to the chassis's natural, uncorrected balance. Tap each row's ⓘ for details." term="balance-guide"/>
+                      <Hint text="Your mech balance against two zeros: NATURAL (platform neutral, the car with nothing added) and GRIP TARGET (grip neutral). Left is understeer (US), right oversteer (OS). Tap each row's ⓘ for details." term="balance-guide"/>
                     </span>
                     <span style={{fontSize:11,color:'#94a3b8'}}>{_layout} · {_build.toUpperCase()}</span>
                   </div>
-                  {(()=>{
-                    return(
-                    <div style={{position:'relative',height:22,marginBottom:3}}>
-                      <div style={{position:'absolute',top:9,left:0,right:0,height:6,background:'#0f172a',borderRadius:3}}/>
-                      <div style={{position:'absolute',top:9,left:`${_pct(_lo)}%`,width:`${_pct(_hi)-_pct(_lo)}%`,height:6,background:'#14532d',borderRadius:2}}/>
-                      {_ticks.map(({v,major})=>(
-                        <div key={v} style={major
-                          ?{position:'absolute',top:6,left:`${_pct(v)}%`,transform:'translateX(-50%)',width:1,height:12,background:v===0.5?'#64748b':'#3a6b84'}
-                          :{position:'absolute',top:9,left:`${_pct(v)}%`,transform:'translateX(-50%)',width:1,height:6,background:'#2d5a72'}}/>
-                      ))}
-                      <div style={{position:'absolute',top:4,left:`${_pct(natMechBalance)}%`,transform:'translateX(-50%)',width:3,height:14,background:'#94a3b8',borderRadius:1}}/>
-                      <div style={{position:'absolute',top:6,left:`${_pct(gripNeutral)}%`,transform:'translateX(-50%)',
-                                   width:10,height:10,borderRadius:'50%',background:'#2dd4bf',border:'2px solid #0f172a'}}/>
-                      {phaseNeutral!=null&&<div style={{position:'absolute',top:7,left:`${_pct(phaseNeutral)}%`,transform:'translateX(-50%) rotate(45deg)',
-                                   width:8,height:8,background:'#a78bfa',border:'2px solid #0f172a'}}/>}
-                      <div style={{position:'absolute',top:1,left:`${_pct(_cur)}%`,transform:'translateX(-50%)',
-                                   width:0,height:0,borderLeft:'7px solid transparent',borderRight:'7px solid transparent',borderTop:`10px solid ${_tc}`}}/>
-                    </div>);
-                  })()}
-                  <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',fontSize:11,color:'#94a3b8',marginBottom:7}}>
-                    <span>{_MIN.toFixed(2)}</span>
-                    <button className="tbtn" style={{fontSize:10,padding:'0 6px',letterSpacing:1}}
-                      title={guideFull?'Zoom the strip to the markers':'Show the whole 0.05–0.95 target range'}
-                      onClick={()=>setGuideFull(v=>!v)}>{guideFull?'FULL · ZOOM IN':'ZOOMED · SHOW FULL'}</button>
-                    <span>{_MAX.toFixed(2)}</span>
-                  </div>
-                  <div style={{display:'grid',gridTemplateColumns:'1fr auto',gap:'5px 0'}}>
-                    <span style={{fontSize:11,color:'#94a3b8',display:'flex',alignItems:'center',gap:5}}>
-                      <span style={{display:'inline-block',width:3,height:11,background:'#94a3b8',borderRadius:1,flexShrink:0}}/> NATURAL
-                      <Hint text="The chassis's own mech balance before any spring or ARB correction: predicted from geometry, or your MEASURE NAT BAL reading." term="natural-balance"/>
+                  {/* CHASSIS: what the car is, before any tune. */}
+                  <div style={{..._head,marginBottom:4}}>CHASSIS</div>
+                  <div style={{display:'grid',gridTemplateColumns:'1fr auto',gap:'5px 0',marginBottom:9}}>
+                    <span style={_lbl}>
+                      <span style={{display:'inline-block',width:3,height:11,background:'#cbd5e1',borderRadius:1,flexShrink:0}}/> NATURAL
+                      <Hint text="Platform neutral: the chassis's own mech balance before any spring or ARB correction, predicted from geometry or your MEASURE NAT BAL reading." term="natural-balance"/>
                     </span>
-                    <span style={{textAlign:'right',fontFamily:'var(--font-mono)',fontSize:11,color:'#cbd5e1',display:'flex',alignItems:'center',gap:5,justifyContent:'flex-end'}}>
-                      {natMechBalance.toFixed(2)}
+                    <span style={{..._val,display:'flex',alignItems:'baseline',gap:6,justifyContent:'flex-end'}}>
+                      <span style={{color:'#cbd5e1'}}>{natMechBalance.toFixed(3)}</span>
+                      <span style={{fontSize:10,color:T_MUTED}}>{measuredNatBalOf(ch)!=null?'measured':'predicted'}</span>
                     </span>
-                    <span style={{fontSize:11,color:'#94a3b8',display:'flex',alignItems:'center',gap:5}}>
+                    <span style={_lbl}>
                       GRIP BIAS
                       <Hint text="The car's own at-limit grip margin at its natural split, before tuning: − = the front lets go first (understeer), + = the rear does. Same unit as the Handling Balance bar. Not a mech balance, so not on the strip." term="grip-bias"/>
                     </span>
-                    <span style={{textAlign:'right',fontFamily:'var(--font-mono)',fontSize:11,color:_gbCol}}>
-                      {fmtSigned(natGripMargin,1)}% · {_gbDir}
+                    <span style={{..._val,color:_gbCol}}>
+                      {fmtGuideSigned(natGripMargin,1)}% · {_gbDir}
                     </span>
-                    <span style={{fontSize:11,color:'#94a3b8',display:'flex',alignItems:'center',gap:5}}>
+                    <span style={_lbl}>
                       FOOTPRINT
                       <Hint text="Average track and tyre width against a 1.6 m, 265 mm reference, which reads 1.00. Wider feels more planted, narrower more agile. A character, not a balance: it leans the car neither way, and ignores mass, CG and wheelbase." term="balance-guide"/>
                     </span>
@@ -18417,62 +18464,91 @@ function App(){
                       <span style={{fontFamily:'var(--font-mono)',fontSize:11,color:'#cbd5e1'}}>{stabIdx.toFixed(2)}</span>
                       <span style={{fontSize:10,color:stabCol,letterSpacing:0.5}}>{stabLabel}</span>
                     </span>
-                    <span style={{fontSize:11,color:'#94a3b8',display:'flex',alignItems:'center',gap:5}}>
-                      <span style={{display:'inline-block',width:10,height:10,borderRadius:'50%',background:'#2dd4bf',flexShrink:0}}/> GRIP TARGET
-                      <Hint text="The mech balance at which the grip model reads neutral for this chassis: what GRIP mode targets at a 0 offset." term="grip-neutral"/>
+                  </div>
+                  {/* YOUR TUNE: one mech-balance strip, in the number the game shows and the player types. */}
+                  <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:4,
+                               paddingTop:7,borderTop:'1px solid #0f172a'}}>
+                    <span style={{..._head,whiteSpace:'nowrap'}}>YOUR TUNE · mech balance</span>
+                    <button className="tbtn" style={{fontSize:10,padding:'0 5px',letterSpacing:1,whiteSpace:'nowrap'}}
+                      title={guideFull?'Zoom the strip to the markers':'Show the whole 0.05–0.95 target range'}
+                      onClick={()=>setGuideFull(v=>!v)}>{guideFull?'ZOOM IN':'SHOW FULL'}</button>
+                  </div>
+                  <div style={{display:'flex',alignItems:'center',gap:5}}>
+                    <span style={{fontSize:10,color:C_US,letterSpacing:1,fontWeight:700,flexShrink:0}}>◀ US</span>
+                    <div style={{position:'relative',height:28,flex:1}}>
+                      <div style={{position:'absolute',top:16,left:0,right:0,height:6,background:'#0f172a',borderRadius:3}}/>
+                      <div style={{position:'absolute',top:16,left:`${_pct(_lo)}%`,width:`${_pct(_hi)-_pct(_lo)}%`,height:6,background:'#14532d',borderRadius:2}}/>
+                      {_ticks.map(({v,major})=>(
+                        <div key={v} style={major
+                          ?{position:'absolute',top:13,left:`${_pct(v)}%`,transform:'translateX(-50%)',width:1,height:12,background:v===0.5?'#64748b':'#3a6b84'}
+                          :{position:'absolute',top:16,left:`${_pct(v)}%`,transform:'translateX(-50%)',width:1,height:6,background:'#2d5a72'}}/>
+                      ))}
+                      {/* NATURAL (platform neutral) and GRIP TARGET (grip neutral): the strip's two zeros,
+                          each the full height of the lane so they read as references, not values. */}
+                      <div title={`NATURAL ${natMechBalance.toFixed(3)} · platform neutral`}
+                        style={{position:'absolute',top:11,height:17,left:`${_pct(natMechBalance)}%`,transform:'translateX(-50%)',width:3,background:'#cbd5e1',borderRadius:1}}/>
+                      <div title={`GRIP TARGET ${gripNeutral.toFixed(3)} · grip neutral`}
+                        style={{position:'absolute',top:11,height:17,left:`${_pct(gripNeutral)}%`,transform:'translateX(-50%)',width:2,background:'#2dd4bf'}}/>
+                      {_showReq&&<div title={`REQUEST ${_req.toFixed(3)}`}
+                        style={{position:'absolute',top:0,left:`${_pct(_req)}%`,transform:'translateX(-50%)',
+                                width:0,height:0,borderLeft:'7px solid transparent',borderRight:'7px solid transparent',borderTop:`10px solid ${C_WARN}66`}}/>}
+                      <div title={`CURRENT ${_cur.toFixed(3)}`}
+                        style={{position:'absolute',top:0,left:`${_pct(_cur)}%`,transform:'translateX(-50%)',
+                                width:0,height:0,borderLeft:'7px solid transparent',borderRight:'7px solid transparent',borderTop:`10px solid ${_tc}`}}/>
+                    </div>
+                    <span style={{fontSize:10,color:C_OS,letterSpacing:1,fontWeight:700,flexShrink:0}}>OS ▶</span>
+                  </div>
+                  <div style={{display:'flex',justifyContent:'space-between',fontFamily:'var(--font-mono)',fontSize:10,color:'#94a3b8',
+                               padding:'0 34px'}}>
+                    <span>{_MIN.toFixed(2)}</span>
+                    <span>{_MAX.toFixed(2)}</span>
+                  </div>
+                  <div style={{display:'flex',justifyContent:'center',fontSize:10,marginBottom:8,marginTop:2}}>
+                    <span style={{display:'flex',alignItems:'center',gap:4,color:T_MUTED,whiteSpace:'nowrap'}}>
+                      <span style={{display:'inline-block',width:3,height:9,background:'#cbd5e1',borderRadius:1}}/> platform ·
+                      <span style={{display:'inline-block',width:2,height:9,background:'#2dd4bf'}}/> grip neutral ·
+                      <span style={{display:'inline-block',width:10,height:4,background:'#14532d',borderRadius:1}}/> range
+                      <Hint text="▮ NATURAL, platform neutral: the car with no balance added. │ GRIP TARGET, grip neutral: where the grip model reads 0, what GRIP mode targets at a 0 offset. ▬ RANGE, the band for your layout and build." term="grip-neutral"/>
                     </span>
-                    <span style={{textAlign:'right',fontFamily:'var(--font-mono)',fontSize:11,color:'#2dd4bf'}}>{gripNeutral.toFixed(2)}</span>
-                    {phaseNeutral!=null&&<>
-                      <span style={{fontSize:11,color:'#94a3b8',display:'flex',alignItems:'center',gap:5}}>
-                        <span style={{display:'inline-block',width:7,height:7,background:'#a78bfa',transform:'rotate(45deg)',margin:'0 1.5px',flexShrink:0}}/> PHASE TARGET
-                        <Hint text="The mech balance that spreads ENTRY, MID and EXIT evenly about neutral, given your brake bias, drive split and EXIT Load: what PHASE mode targets at a 0 offset." term="target-phase"/>
-                      </span>
-                      <span style={{textAlign:'right',display:'flex',flexDirection:'column',alignItems:'flex-end',gap:1}}>
-                        <span style={{fontFamily:'var(--font-mono)',fontSize:11,color:'#a78bfa'}}>{phaseNeutral.toFixed(2)}</span>
-                        {/* Past the target band no split balances the phases (the drive term outgrows what roll
-                            stiffness can move), so say so rather than leave a bare 0.00 or 1.00 to be read as a goal. */}
-                        {phaseNeutral<BAL_TARGET_MIN||phaseNeutral>BAL_TARGET_MAX
-                          ?<span style={{fontFamily:'var(--font-mono)',fontSize:10,color:C_WARN,letterSpacing:0.3}}>out of reach · stops at {clampBalTarget(phaseNeutral).toFixed(2)}</span>
-                          :<span style={{fontFamily:'var(--font-mono)',fontSize:10,color:T_MUTED,letterSpacing:0.3}}>Δ{(phaseNeutral-gripNeutral>=0?'+':'')+(phaseNeutral-gripNeutral).toFixed(3)} from GRIP</span>}
-                      </span>
-                    </>}
-                    <span style={{fontSize:11,color:'#94a3b8',display:'flex',alignItems:'center',gap:5}}>
+                  </div>
+                  <div style={{display:'grid',gridTemplateColumns:'1fr auto',gap:'5px 0'}}>
+                    <span style={{fontSize:13,color:'#cbd5e1',display:'flex',alignItems:'center',gap:5,fontWeight:600}}>
+                      <span style={{display:'inline-block',width:0,height:0,borderLeft:'6px solid transparent',borderRight:'6px solid transparent',borderTop:`9px solid ${_tc}`,flexShrink:0}}/> CURRENT
+                      <Hint text="What your springs and bars achieve: green inside RANGE, orange above it (OS), blue below (US). When a target solve can't reach its request, a faded REQUEST marker shows where you asked for." term="balance-guide"/>
+                    </span>
+                    <span style={{..._val,fontSize:15,color:_tc,fontWeight:600}}>{_cur.toFixed(3)}</span>
+                    <span style={_lbl}>
+                      from platform
+                      <Hint text="CURRENT minus NATURAL: how much balance your tune adds to the car. ≈ platform within 0.015." term="natural-balance"/>
+                    </span>
+                    <span style={{..._val,color:_dirCol(_plat.dir)}}>{_plat.text}</span>
+                    <span style={_lbl}>
+                      from grip neutral
+                      <Hint text="CURRENT's at-limit grip margin, the Handling Balance bar's MID: how far the tune sits from where neither end lets go first." term="grip-neutral"/>
+                    </span>
+                    <span style={{..._val,color:_dirCol(_gn.dir)}}>{_gn.text}</span>
+                    <span style={_lbl}>
                       <span style={{display:'inline-block',width:12,height:4,background:'#14532d',borderRadius:1,flexShrink:0}}/> RANGE
                       <Hint text="Recommended target band for your layout and build: a set amount of at-limit understeer or oversteer either side of GRIP TARGET, given below as grip margin. RANGE mode aims at its middle. It moves slightly with spring stiffness, as GRIP TARGET does." term="target-range"/>
                     </span>
                     <span style={{textAlign:'right',display:'flex',flexDirection:'column',alignItems:'flex-end',gap:1}}>
-                      <span style={{fontFamily:'var(--font-mono)',fontSize:11,color:'#16a34a'}}>{_lo.toFixed(2)} – {_hi.toFixed(2)}</span>
-                      <span style={{fontFamily:'var(--font-mono)',fontSize:10,color:T_MUTED,letterSpacing:0.3}}>grip {fmtSigned(_mLo,1)}% → {fmtSigned(_mHi,1)}%</span>
+                      <span style={{fontFamily:'var(--font-mono)',fontSize:11,color:'#16a34a'}}>{_lo.toFixed(3)} – {_hi.toFixed(3)}</span>
+                      <span style={{fontFamily:'var(--font-mono)',fontSize:11,color:_rs.dir?_dirCol(_rs.dir):C_GOOD}}>{_rs.text}</span>
+                      <span style={{fontFamily:'var(--font-mono)',fontSize:10,color:T_MUTED,letterSpacing:0.3}}>grip {fmtGuideSigned(_mLo,1)}% → {fmtGuideSigned(_mHi,1)}%</span>
                     </span>
-                    <span style={{fontSize:13,color:'#cbd5e1',display:'flex',alignItems:'center',gap:5,fontWeight:600}}>
-                      <span style={{display:'inline-block',width:0,height:0,borderLeft:'6px solid transparent',borderRight:'6px solid transparent',borderTop:`9px solid ${_tc}`,flexShrink:0}}/> {_curLabel}
-                      <Hint text="TARGET when MECH or CO-SOLVE ARB Balance Mode, or RIDE BALANCE MECH, solves toward it; otherwise CURRENT, your car's achieved balance. Δ is its distance from natural. If the springs and bars can't reach a TARGET, an orange line gives what they reach." term="balance-guide"/>
-                    </span>
-                    {(()=>{
-                      const _d=_cur-natMechBalance;
-                      const _dabs=Math.abs(_d);
-                      // Three places, matching the controls' BAL_TARGET_STEP: at two, a 0.005 nudge could read unchanged.
-                      const _dstr=(_d>=0?'+':'')+_d.toFixed(3);
-                      const _ddir=_dabs<0.015?'≈nat':_d>0?'OS':'US';
-                      // Same direction colours as the marker (_tc): orange = oversteer side, blue = understeer side.
-                      const _dcol=_dabs<0.015?'#94a3b8':_d>0?C_OS:C_US;
-                      return(
-                        <span style={{textAlign:'right',display:'flex',flexDirection:'column',alignItems:'flex-end',gap:1}}>
-                          <span style={{fontFamily:'var(--font-mono)',fontSize:15,color:_tc,fontWeight:600}}>
-                            {_cur.toFixed(3)}{_inRange?' ✓':_cur>_hi?' ↑':' ↓'}
-                          </span>
-                          <span style={{fontFamily:'var(--font-mono)',fontSize:11,color:_dcol,letterSpacing:0.3}}>
-                            Δ{_dstr} from NAT · {_ddir}
-                          </span>
-                          {/* TARGET is the request. When the springs and bars can't reach it (the
-                              mechBalClamped test, 0.01), ✓ would describe a balance the car doesn't
-                              have, so show what it does have and where that sits in the band. */}
-                          {_hasMechTarget&&Math.abs(tune.mechBalance-_cur)>0.01&&<span style={{fontFamily:'var(--font-mono)',fontSize:11,color:C_WARN,letterSpacing:0.3}}>
-                            achieved {tune.mechBalance.toFixed(3)}{tune.mechBalance>=_lo&&tune.mechBalance<=_hi?' ✓':tune.mechBalance>_hi?' ↑':' ↓'}
-                          </span>}
-                        </span>
-                      );
-                    })()}
+                  </div>
+                  {_showReq&&<div style={{fontFamily:'var(--font-mono)',fontSize:11,color:C_WARN,lineHeight:1.4,marginTop:6}}>
+                    {`REQUEST ${_req.toFixed(3)} is out of reach${_bars.length?`: ${barsAtLimitText(_bars,fe.gameMode)}`:''}`}
+                  </div>}
+                  <div style={{display:'flex',alignItems:'center',gap:5,flexWrap:'wrap',fontFamily:'var(--font-mono)',fontSize:10,
+                               color:T_MUTED,marginTop:7,paddingTop:5,borderTop:'1px solid #0f172a'}}>
+                    <span>anchors:</span>
+                    {_anchors.map(([k,label,v,out],i)=>(
+                      <span key={k} style={{color:_mode===k?'#e2e8f0':T_MUTED,whiteSpace:'nowrap'}}>
+                        {i>0?'· ':''}{label} {v.toFixed(3)}{out?' (out of reach)':''}
+                      </span>
+                    ))}
+                    <Hint text="What each anchored Balance Target mode aims at with a 0 offset; the active mode's is white. PHASE is at your brake bias, drive split and EXIT Load." term="mech-balance-target"/>
                   </div>
                 </div></Hide>
               );

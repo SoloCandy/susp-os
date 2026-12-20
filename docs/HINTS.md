@@ -2625,7 +2625,7 @@ unless the button has its own title (a greyed one's "Enter ride heights in CHASS
 layout hides that choice (the edit view shows it, faded), and none with MODE NOTES off. A choice the
 selector doesn't offer here (a PRO-only one in INT, EQUAL CATCH outside LANDING) has no button to
 carry it; a greyed one keeps it. Balance Target's ◆ is grey (C_TAG), not violet: it sits beside the
-Balance Guide, whose PHASE TARGET is a violet diamond, and GRIP's ◆ would read as PHASE TARGET's.
+Balance Guide, so a violet ◆ there would read as a marker on it.
 
 **The nudge line**, under the picked option's line and above COMPARE ▸ (`data-build-nudge`):
 
@@ -3022,24 +3022,40 @@ is out of reach, an amber note under Entry vs MID, `{end}` 40 or 68:
 
 > How hard you drive out of a corner, in g. PHASE balances EXIT at this load against ENTRY's 0.3 g of braking: more load makes the drivetrain's push or rotation larger, so the target moves further to offset it.
 
-**BALANCE GUIDE**, and its rows NATURAL, GRIP BIAS, FOOTPRINT, GRIP TARGET, PHASE TARGET
-(every mode), RANGE and the target row:
+**BALANCE GUIDE** (E3): the header, the CHASSIS rows NATURAL, GRIP BIAS and FOOTPRINT, the YOUR
+TUNE strip's legend, the readouts CURRENT, from platform, from grip neutral and RANGE, and the
+anchors line:
 
-> Compares your suspension's mech balance to the chassis's natural, uncorrected balance. Tap each row's ⓘ for details.
+> Your mech balance against two zeros: NATURAL (platform neutral, the car with nothing added) and GRIP TARGET (grip neutral). Left is understeer (US), right oversteer (OS). Tap each row's ⓘ for details.
 
-> The chassis's own mech balance before any spring or ARB correction: predicted from geometry, or your MEASURE NAT BAL reading.
+> Platform neutral: the chassis's own mech balance before any spring or ARB correction, predicted from geometry or your MEASURE NAT BAL reading.
 
 > The car's own at-limit grip margin at its natural split, before tuning: − = the front lets go first (understeer), + = the rear does. Same unit as the Handling Balance bar. Not a mech balance, so not on the strip.
 
 > Average track and tyre width against a 1.6 m, 265 mm reference, which reads 1.00. Wider feels more planted, narrower more agile. A character, not a balance: it leans the car neither way, and ignores mass, CG and wheelbase.
 
-> The mech balance at which the grip model reads neutral for this chassis: what GRIP mode targets at a 0 offset.
+> ▮ NATURAL, platform neutral: the car with no balance added. │ GRIP TARGET, grip neutral: where the grip model reads 0, what GRIP mode targets at a 0 offset. ▬ RANGE, the band for your layout and build.
 
-> The mech balance that spreads ENTRY, MID and EXIT evenly about neutral, given your brake bias, drive split and EXIT Load: what PHASE mode targets at a 0 offset.
+> What your springs and bars achieve: green inside RANGE, orange above it (OS), blue below (US). When a target solve can't reach its request, a faded REQUEST marker shows where you asked for.
+
+> CURRENT minus NATURAL: how much balance your tune adds to the car. ≈ platform within 0.015.
+
+> CURRENT's at-limit grip margin, the Handling Balance bar's MID: how far the tune sits from where neither end lets go first.
 
 > Recommended target band for your layout and build: a set amount of at-limit understeer or oversteer either side of GRIP TARGET, given below as grip margin. RANGE mode aims at its middle. It moves slightly with spring stiffness, as GRIP TARGET does.
 
-> TARGET when MECH or CO-SOLVE ARB Balance Mode, or RIDE BALANCE MECH, solves toward it; otherwise CURRENT, your car's achieved balance. Δ is its distance from natural. If the springs and bars can't reach a TARGET, an orange line gives what they reach.
+> What each anchored Balance Target mode aims at with a 0 offset; the active mode's is white. PHASE is at your brake bias, drive split and EXIT Load.
+
+The readouts print `+0.064 · OS` / `≈ platform` (from platform), `−1.2% · US` (from grip neutral)
+and `✓ in range` or `0.004 OS of range` (RANGE), from the "Balance Guide readouts" helpers. When
+a MECH or CO-SOLVE request misses CURRENT by more than 0.01, an amber line reads
+`REQUEST 0.850 is out of reach: front bar 1 (min), rear bar 65 (max)`, naming each bar at an end of
+its travel (a BeamNG bar at its floor reads `off`). The anchors line reads
+`anchors: GRIP 0.638 · PHASE 0.538 · RANGE mid 0.590`, PHASE adding `(out of reach)` past the
+target band; the active mode's anchor is white only while something solves toward a target. The
+guide's signed figures (GRIP BIAS, the readouts, RANGE's grip caption) print a true minus,
+`fmtGuideSigned`, and RANGE's status is judged on the distance as printed, so a miss under 0.0005
+reads `✓ in range`.
 
 MEASURE NAT BAL sits in CHASSIS (see above), not here.
 

@@ -50,7 +50,8 @@ const M = new Function(
   slice('// ── colour meanings ──', 'const KG_TO_LB=') + '\n' + // C_*, CAT_RAMP: read by the slices below
   slice('const DEF_CH=', 'const BRAKE_BIAS_SCALE=') + '\n' +
   slice('const GAME_MODE_ENC=', 'const CODEC_FIELDS=') + '\n' +
-  slice('const KG_TO_LB=', 'const arbRowMeta=') +
+  slice('const KG_TO_LB=', 'const arbRowMeta=') + '\n' +
+  slice('// ── Balance Guide readouts ──', '// ── Share mode matching ──') +
   '\nreturn{DEF_CH,DEF_FE,cornerMasses,tyreWidths,tireCorrOf,parseTyre,' +
   'axleRollStiffness,rollCenterHeight,latLoadTransfer,mechBalanceLLT,balanceFromRsBal,' +
   'displayRsBalance,natGeomOf,natRsOf,natDisplayOf,gripNeutralOf,clampBalTarget,' +
@@ -60,7 +61,8 @@ const M = new Function(
   'axleLatG,gripMargin,phaseMargins,natOffsetOf,ENTRY_G,EXIT_G,loadTransferOf,' +
   'axleGrip,gripUseOf,driveFrontOf,gripBrakeBiasOf,entryBrakeBiasFor,BRAKE_BIAS_MIN,BRAKE_BIAS_MAX,' +
   'phaseTermsAt,phaseMidOf,phaseSplitOf,phaseInOf,phaseNeutralOf,gripMarginSplitOf,PHASE_EXIT_G_MIN,PHASE_EXIT_G_MAX,' +
-  'gripBiasOf};'
+  'gripBiasOf,fmtGuideSigned,fromPlatformOf,fromGripNeutralOf,rangeStatusOf,barsAtLimitOf,barsAtLimitText,' +
+  'GUIDE_NEAR_PLATFORM,GUIDE_REQUEST_MISS};'
 )();
 
 let pass = 0, fail = 0;
@@ -1109,6 +1111,54 @@ t('a PHASE solve lands on its target, and reports PHASE TARGET as that target', 
       near(r.target, want, 1e-9, `${name} ${gm}: reported target`);
       if (!r.tune.mechBalClamped) near(r.tune.mechBalance, r.target, 0.01, `${name} ${gm}: balance vs target`);
     }
+});
+
+// -- Balance Guide readouts (E3) ---------------------------------------------
+console.log('\nBalance Guide readouts');
+
+t('from platform names its side, and reads ≈ platform inside GUIDE_NEAR_PLATFORM', () => {
+  ok(M.fromPlatformOf(0.608, 0.544).text === '+0.064 · OS', M.fromPlatformOf(0.608, 0.544).text);
+  ok(M.fromPlatformOf(0.500, 0.544).text === '−0.044 · US', M.fromPlatformOf(0.500, 0.544).text);
+  ok(M.fromPlatformOf(0.550, 0.544).text === '≈ platform', 'within 0.015');
+  ok(M.fromPlatformOf(0.544 + M.GUIDE_NEAR_PLATFORM, 0.544).dir === 1, 'at the threshold it names a side');
+});
+
+t('guide figures use a true minus, and a zero has no sign', () => {
+  ok(M.fmtGuideSigned(-7.4, 1) === '−7.4', M.fmtGuideSigned(-7.4, 1));
+  ok(M.fmtGuideSigned(2.06, 1) === '+2.1', M.fmtGuideSigned(2.06, 1));
+  ok(M.fmtGuideSigned(-0.04, 1) === '0.0', M.fmtGuideSigned(-0.04, 1));
+});
+
+t('from grip neutral prints the margin to one place with its side', () => {
+  ok(M.fromGripNeutralOf(-1.24).text === '−1.2% · US', M.fromGripNeutralOf(-1.24).text);
+  ok(M.fromGripNeutralOf(2.06).text === '+2.1% · OS', M.fromGripNeutralOf(2.06).text);
+  ok(M.fromGripNeutralOf(0.04).dir === 0, 'rounds to 0.0');
+});
+
+t('RANGE status: ✓ inside, else the distance to the nearer edge and its side', () => {
+  ok(M.rangeStatusOf(0.59, 0.58, 0.60).text === '✓ in range', 'inside');
+  ok(M.rangeStatusOf(0.58, 0.58, 0.60).dir === 0 && M.rangeStatusOf(0.60, 0.58, 0.60).dir === 0, 'edges count as inside');
+  ok(M.rangeStatusOf(0.604, 0.58, 0.60).text === '0.004 OS of range', M.rangeStatusOf(0.604, 0.58, 0.60).text);
+  ok(M.rangeStatusOf(0.570, 0.58, 0.60).text === '0.010 US of range', M.rangeStatusOf(0.570, 0.58, 0.60).text);
+  ok(M.rangeStatusOf(0.6003, 0.58, 0.60).dir === 0, 'a miss that prints as 0.000 reads in range');
+  ok(M.rangeStatusOf(0.6006, 0.58, 0.60).text === '0.001 OS of range', M.rangeStatusOf(0.6006, 0.58, 0.60).text);
+});
+
+t('bars at a limit: click modes 1..limit, physical modes 0..no ceiling', () => {
+  const hz = M.barsAtLimitOf({ arbF: 1, arbR: 65 }, 'horizon');
+  ok(M.barsAtLimitText(hz, 'horizon') === 'front bar 1 (min), rear bar 65 (max)', M.barsAtLimitText(hz, 'horizon'));
+  ok(M.barsAtLimitOf({ arbF: 20, arbR: 30 }, 'horizon').length === 0, 'mid-travel bars');
+  ok(M.barsAtLimitText(M.barsAtLimitOf({ arbF: 1, arbR: 40 }, 'motorsport'), 'motorsport') === 'front bar 1 (min), rear bar 40 (max)', 'Motorsport ceiling is 40');
+  const bng = M.barsAtLimitOf({ arbF: 0, arbR: 99999 }, 'beamng');
+  ok(M.barsAtLimitText(bng, 'beamng') === 'front bar off (min)', M.barsAtLimitText(bng, 'beamng'));
+});
+
+t('a MANUAL 0.85 request on the default car misses, so the guide shows REQUEST and names the bars', () => {
+  const ch = { ...M.DEF_CH, tyreF: '255/35R18', tyreR: '295/35R18' };
+  const fe = M.resolveFeEffective(ch, { ...M.DEF_FE, gameMode: 'horizon', arbBalMode: 'mech', arbBalTargetMode: 'abs', arbBalAbs: 0.85 }, 'street');
+  const r = M.solveTune(ch, fe, 'horizon', 'street');
+  ok(Math.abs(fe.arbBalTarget - r.tune.mechBalance) > M.GUIDE_REQUEST_MISS, `achieved ${r.tune.mechBalance}`);
+  ok(M.barsAtLimitOf(r.tune, 'horizon').length > 0, 'a bar is at a limit');
 });
 
 console.log(`\n${fail === 0 ? 'PASS' : 'FAIL'} — ${pass} passed, ${fail} failed\n`);
