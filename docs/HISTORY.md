@@ -11,6 +11,18 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Fixed — the browser smoke test's DNA garage case failed about one CI run in 60 (December 2026)
+
+"saved DNAs become builds" reloads the page and checks the converted garage survives. On CI the
+reload sometimes found an empty localStorage: the garage and the kept originals both came back
+`[]`, the values the app writes when it finds nothing stored. The app never clears storage. The
+cause was Chromium's localStorage for `file://` pages under load, where one page could read data
+that the next page opened in the same tab could not. Waiting for the store to settle, or keeping a
+second tab open, did not help; the miss rate rose with the extra pages. `smoke.mjs` now serves the
+repo over `http://127.0.0.1`, and the case ran 170 times on CI without a miss. Don't go back to
+`file://` for a case that reloads. Real `file://` copies may have the same weakness, but only
+under that kind of load; nothing has shown it outside the test.
+
 ## Changed — the Balance Guide flags GRIP BIAS on a staggered car as a model estimate (December 2026)
 
 How far tyre stagger moves GRIP BIAS rests on `WIDTH_GRIP_EXP`, which nothing has calibrated, and
