@@ -148,7 +148,9 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none}
 .flag-mark:hover .flag-badge{box-shadow:0 0 0 2px #47556966}
 .flag-mark:focus-visible{outline:1px solid #818cf8;outline-offset:2px}
 /* Where a flag's link landed (lightSpot): lit for two seconds, still under reduced motion. */
-[data-flag-lit]{outline:2px solid #818cf8;outline-offset:1px;border-radius:2px;animation:flag-lit .5s ease-in-out 2 alternate}
+/* A panel entry takes focus by script only: its light is the mark, not the browser's focus ring. */
+[data-flag-id]:focus{outline:none}
+[data-flag-lit],[data-flag-id][data-flag-lit]{outline:2px solid #818cf8;outline-offset:1px;border-radius:2px;animation:flag-lit .5s ease-in-out 2 alternate}
 @keyframes flag-lit{from{outline-color:#818cf8}to{outline-color:#c7d2fe}}
 @media(prefers-reduced-motion:reduce){[data-flag-lit]{animation:none}}
 .gmsel{padding:4px 8px;border:1px solid #1e293b;background:#0a0f1a;color:#e2e8f0;
@@ -10572,7 +10574,7 @@ const FlagsPanel=({flags,order,open,seek,mobile,windowWidth,onClose,onControl,co
               const res=resultOf(f),off=f.control&&controlHidden(f.control);
               return(
                 <article key={f.id} data-flag-id={f.id} tabIndex={-1} aria-label={f.title}
-                  style={{background:'#0a0f1a',border:'1px solid #1e293b',borderRadius:2,padding:'8px 10px',marginBottom:6,outline:'none'}}>
+                  style={{background:'#0a0f1a',border:'1px solid #1e293b',borderRadius:2,padding:'8px 10px',marginBottom:6}}>
                   <div style={{display:'flex',alignItems:'flex-start',gap:7,marginBottom:5}}>
                     <FlagBadge level={level}/>
                     <span style={{fontSize:12,lineHeight:'15px',color:'#e2e8f0',flex:1,minWidth:0}}>{f.title}</span>
@@ -11428,7 +11430,9 @@ const flagsOf=({ch,fe,dr,tier,physics,tune,target,lim,metric,autoAlign,align,ali
       const axs=/both axles/.test(lift.detail)?['F','R']:/^at 1 g lateral the front/.test(lift.detail)?['F']:['R'];
       add('grip.lift','risk','Inside wheel lifts at 1 g',{axle:axleOf(axs),detail:[`${cap(lift.detail)}.`],
         fix:[`${axs.length>1?'Check CG Height and the track widths':`Set the balance with the ${axs[0]==='F'?'rear':'front'} springs and bar instead`}; a lower CG keeps the wheels down.`,{term:'fit-badge'}],
-        control:axs.length>1?pick(cgEstWrites(ch)?'chassis.rideHeightF':'chassis.cgHeight'):pick('arb.balMode'),
+        control:axs.length>1?pick(cgEstWrites(ch)?'chassis.rideHeightF':'chassis.cgHeight')
+          // Balance Mode isn't drawn under MAN: the other axle's bar is the lever there.
+          :pick(arbMode!=='man'?'arb.balMode':axs[0]==='F'?'arb.manR':'arb.manF'),
         sources:['bar.mechHead',...axs.map(ax=>'out.arb'+ax)],fp:[axs.join('')]});
     }
     if(fit.length){

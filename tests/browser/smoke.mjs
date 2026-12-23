@@ -195,7 +195,7 @@ async function flagsProblems(page, phone, hidden) {
     const els = [...document.querySelectorAll('[data-flag-lit]')];
     if (!els.length) return { why: 'nothing lit' };
     const b = els[0].getBoundingClientRect(), hit = document.elementFromPoint(b.left + b.width / 2, b.top + Math.min(b.height / 2, 20));
-    return { spot: els[0].dataset.flagSpot, why: !hit || !(els[0].contains(hit) || hit.contains(els[0])) ? 'off screen or covered'
+    return { spot: els[0].dataset.flagSpot, why: getComputedStyle(els[0]).outlineStyle === 'none' ? 'lit, but with no outline' : !hit || !(els[0].contains(hit) || hit.contains(els[0])) ? 'off screen or covered'
       : !els.some(e => e.contains(document.activeElement)) ? 'not focused' : null };
   });
   await open();

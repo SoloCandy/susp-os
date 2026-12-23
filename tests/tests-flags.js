@@ -347,6 +347,15 @@ t('every link target has a place on the page to open', () => {
   }
   return [...bad].join(', ');
 });
+t('grip.lift under MAN points at a bar, since Balance Mode is not drawn there', () => {
+  const got = new Set();
+  for (const arbMode of ['man', 'auto']) for (const frontBias of [20, 35, 52, 65, 80]) for (const cgHeight of [0.5, 0.6, 0.7, 0.8]) {
+    const f = flags({ tier: 'pro', ch: { cgHeight, frontBias }, fe: { arbMode } }).find(x => x.id === 'grip.lift');
+    if (f && f.axle !== 'both') got.add(`${arbMode} ${f.axle}:${f.control}`);
+  }
+  const l = [...got].sort().join();
+  return (l.includes('man F:arb.manR,man R:arb.manF') && [...got].every(x => x.startsWith('man') || x.endsWith('arb.balMode'))) || l;
+});
 t('SHOW RESULT: the first source on show, and never the control again', () => {
   const f = { control: 'chassis.weight', sources: ['chassis.weight', 'out.arbF', 'bar.mechHead'] };
   const r = (hide, x = f) => M.flagResultOf(x, 'horizon', id => hide.includes(id)), got = [r([]), r(['out.arbF']), r(['out.card.arb']), r(['out.arbF', 'bar.mechHead']), r([], { control: 'chassis.weight', sources: ['chassis.weight'] })];
