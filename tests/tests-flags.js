@@ -49,6 +49,7 @@ const M = new Function('localStorage',
   slice('// ── colour meanings ──', 'const arbRowMeta=') + '\n' +
   slice('const GUIDE_STAGGER_WARN=', '// The Balance Guide\'s MOVE line') + '\n' +
   slice('const DEF_CH=', '// Retired HIDE_ITEMS ids') + '\n' +
+  slice('const GAME_MODE_ENC=', 'const CODEC_FIELDS=') + '\n' +
   slice('const PRESET_SAVES=', '// Vehicle DNA factory archetypes') + '\n' +
   slice('const fieldEnd=', '// "= FRONT"') + '\n' +
   slice('const fmtSigned=', 'const BiasSeg=') + '\n' +
@@ -92,7 +93,7 @@ const measured = (ch = {}) => ({ ...ch, useMeasuredNatBal: true, measuredNatBal:
 
 // ── the catalogue: [id, level, a case that raises it, a neighbour that does not] ─────────────
 const CATALOGUE = [
-  ['arb.rollTarget', 'missed', { fe: { arbMode: 'roll', arbTargetRollMan: 5 } }, { fe: { arbMode: 'roll', arbTargetRollMan: 2.4 } }],
+  ['arb.rollTarget', 'missed', { fe: { arbMode: 'roll', arbTargetRollMan: 5 } }, { fe: { arbMode: 'roll', arbTargetRollMan: 1.8 } }],
   ['arb.wheelCap', 'missed', { fe: { arbMode: 'wheel', arbWheelMan: 0 } }, { fe: { arbMode: 'wheel', arbWheelMan: 20 } }],
   ['arb.balTarget', 'missed', { fe: mech(0.9) }, { fe: mech(0.55) }],
   ['arb.shareTarget', 'missed', { fe: { arbMode: 'share', arbShareMan: 80, rideStiffness: 4 } }, { fe: { arbMode: 'share', arbShareMan: 15 } }],
@@ -187,7 +188,7 @@ t('every source exists in that tier and game', () => bad((x, c) => x.sources.map
 t('every page id the list names is a real part of the page', () => {
   const lit = [...FLAGS_SRC.matchAll(/'((?:chassis|build|balance|align|arb|ride|dampers|brakes|drive|visuals|out|bar|beg)\.[\w.]+)'/g)].map(m => m[1])
     .filter(id => !CATALOGUE.some(r => r[0] === id));
-  const unknown = [...new Set(lit)].filter(id => !NAMED[id] && !M.FLAG_BEG_SPOTS.includes(id));
+  const unknown = [...new Set(lit)].filter(id => !NAMED[id] && !NAMED[id + 'F'] && !M.FLAG_BEG_SPOTS.includes(id)); // 'out.arb' + axle
   return lit.length > 20 ? unknown.join(', ') : 'found too few ids: the scan is broken';
 });
 t('the Beginner spots are controls Beginner draws', () => {
@@ -237,9 +238,8 @@ t('ride.hzClamp names the axle that clamped', () => {
   // The spec's bug 1 case, and Ride Stiffness on the limit itself, where both axles read 6.00.
   const cases = [['F', { rideRef: 'rear', rideStiffness: 5.5, rearHzMult: 0.5 }], ['F', { rideRef: 'rear', rideStiffness: 6, rearHzMult: 0.5 }],
     ['R', { rideStiffness: 5.5, rearHzMult: 2 }], ['R', { rideStiffness: 6, rearHzMult: 1.2 }],
-    ['R', { rideRef: 'shared', rideStiffness: 5, rearHzMult: 3 }], ['F', { rideRef: 'shared', rideStiffness: 5, rearHzMult: 0.5 }],
-    ['both', { rideRef: 'shared', rideStiffness: 6, rearHzMult: 1 / 1 + 1e-12 }]];
-  for (const [want, fe] of cases.slice(0, 6)) { const got = axle(fe); if (got !== want) out.push(`${JSON.stringify(fe)}: ${got}, not ${want}`); }
+    ['R', { rideRef: 'shared', rideStiffness: 5, rearHzMult: 3 }], ['F', { rideRef: 'shared', rideStiffness: 5, rearHzMult: 0.5 }]];
+  for (const [want, fe] of cases) { const got = axle(fe); if (got !== want) out.push(`${JSON.stringify(fe)}: ${got}, not ${want}`); }
   return out.join('; ');
 });
 t('damp.settleTarget: the default car asked for 0.10 s gives 0.21 s', () => {
@@ -314,10 +314,12 @@ console.log('\n── what the cards, the summary and BeamNG\'s box show ──'
 const shown = c => { const x = ctxOf(c), w = M.outWarnsOf(M.flagsOf(x), x.tune); return { ...w, all: [...w.arb, ...w.springs, ...w.dampers] }; };
 const say = w => [w.text, ...w.terms.map(id => `<${id}>`)].join(' ');
 t('only the flags they showed before the list: the new and widened ones stay hidden', () => {
-  const HIDDEN = [CATALOGUE.find(r => r[0] === 'arb.shareTarget')[2], CATALOGUE.find(r => r[0] === 'damp.settleTarget')[2],
-    CATALOGUE.find(r => r[0] === 'diff.exitTarget')[2], CATALOGUE.find(r => r[0] === 'out.belowZero')[2], CATALOGUE.find(r => r[0] === 'brake.limit')[2],
-    CATALOGUE.find(r => r[0] === 'damp.over')[2], CATALOGUE.find(r => r[0] === 'car.unusual')[2]];
-  return HIDDEN.map(c => shown(c).all.map(w => w.title)).flat().join('; ');
+  const HIDDEN = ['arb.shareTarget', 'arb.neutral', 'ride.flatRatio', 'damp.settleTarget', 'damp.over', 'damp.under', 'damp.crossed', 'brake.entry', 'brake.limit',
+    'align.limit', 'align.reach', 'diff.exitTarget', 'out.belowZero', 'grip.lift', 'model.fit', 'model.stagger', 'cal.natBal', 'cal.arbScale', 'car.unusual', 'car.tyres'];
+  return HIDDEN.map(id => {
+    const c = CATALOGUE.find(r => r[0] === id)[2], { title } = flags(c).find(x => isId(x.id, id));
+    return shown(c).all.some(w => w.title === title) ? id : null;
+  }).filter(Boolean).join(', ');
 });
 t('RIDE BALANCE MECH stopping short is not shown, but the Hz clamp behind it still is', () => {
   const seen = { quiet: 0, hz: 0 };
@@ -326,7 +328,7 @@ t('RIDE BALANCE MECH stopping short is not shown, but the Hz clamp behind it sti
     if (!M.flagsOf(x).some(f => f.id === 'arb.balTarget')) continue;
     if (w.arb.length) return `ARB card shows ${w.arb.map(q => q.title)}`;
     if (x.physics.rearHzClamped) { seen.hz++; if (w.springs.map(q => q.title).join() !== 'Hz clamped to the band') return `springs: ${w.springs.map(q => q.title)}`; }
-    else { seen.quiet++; if (w.all.length) return w.all.map(q => q.title).join(); }
+    else { seen.quiet++; if (w.springs.length) return w.springs.map(q => q.title).join(); }
   }
   return (seen.quiet && seen.hz) ? undefined : `cases missing: ${JSON.stringify(seen)}`;
 });

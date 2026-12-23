@@ -3566,12 +3566,15 @@ box, each with → USE, were removed; their hide ids are retired (`HIDE_RETIRED`
 
 **Warning summary** — above the cards, whenever any card carries a warning: a count, then one
 line per warning naming its card, clicking through to it. Titles by warning: Roll target not
-reached, Mech balance target not reached, ARB Bias step not reached, Hz clamped to the band, Inside rear wheel can lift,
+reached, One-wheel cap exceeded, Mech balance target not reached, ARB Bias step not reached, Bars at their limit
+(a Balance Target met with a bar on its stop), Hz clamped to the band, Inside rear wheel can lift,
 Short of the landing drop, Dampers scaled to fit the clicks, and Damping Bias held at critical damping
 (a stroke whose TIME SYNC or HYBRID split stopped an axle at 100% ζ short of what its bias asked, with no
 click-range clamp; `dampClamp` `'crit'`). That last warning reads, at the foot of DAMPERS:
 
-> {Damping Bias|Bump Bias} asks for more than critical damping (100% ζ) on one axle, which {TIME SYNC|HYBRID} won't go past, so the last of it does nothing. Move it back toward centre, or use STANDARD to go further.
+> {Damping Bias|Bump Bias} asks for more than critical damping (100% ζ) on one axle, which {TIME SYNC|HYBRID} won't go past, so the last of it does nothing.
+
+> Move it back toward centre, or use STANDARD to go further.
 
 ARB Bias step not reached (`tune.arbBiasClamped`: the displayed Mech Balance misses the bias's step,
 its centre + bias × 0.002, by more than 0.001) reads, at the foot of ANTI-ROLL BARS, with the first

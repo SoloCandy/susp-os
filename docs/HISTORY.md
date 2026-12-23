@@ -11,6 +11,16 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — every warning about a tune comes from one list, `flagsOf` (December 2026)
+
+The output panel's warnings were written inside `App`, as JSX, so no suite could read them, and each
+needed a separate title that nothing checked for. A Balance Target met only with a bar pinned
+(`mechedge`) never got one: the Forza summary called it just "Warning". `flagsOf` now builds every
+warning as plain data outside `App`, `tests-flags.js` fails on one without a title, and that warning
+reads "Bars at their limit". The rest of the page's wording is unchanged. The list also holds
+problems the page does not show yet (an ARB Share or a Settle Target that can't be met, RIDE BALANCE
+MECH stopping short of its target); `outWarnsOf` holds those back until the FLAGS panel exists.
+
 ## Fixed — the browser smoke test's DNA garage case failed about one CI run in 60 (December 2026)
 
 "saved DNAs become builds" reloads the page and checks the converted garage survives. On CI the
