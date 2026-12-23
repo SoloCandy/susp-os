@@ -11,6 +11,37 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — amber on a tune figure means Missed, and nothing else (December 2026)
+
+Rows, charts and cards each chose their own amber: a click value past 88% of the ceiling, a lifted
+wheel, bump above rebound, a car that bottoms at 1.4 g. Amber was on so many healthy tunes that it said
+nothing. A figure now goes amber only when a Missed flag names it (`flagMissedAt`). Risks and Checks
+carry a grey badge, near-limit values and readings are plain, and a chart's own scale bands keep their
+colour. `raised for Balance Target` is muted for the same reason: nothing was missed.
+
+Beginner lists only flags that one of its own controls can fix. A landing one axle misses because of the
+front/rear split is dropped there: BUMP BALANCE fixes it, and Beginner has none.
+
+## Fixed — two damper flags gave opposite advice (December 2026)
+
+A heavy, stiff car has its rebound scaled down to the click ceiling, which leaves it underdamped. FLAGS
+listed both, one saying to lower Rebound ζ and the other to raise it. One cause, one flag: `damp.clicks`
+now says what the scaling did to ζ, and `damp.under` / `damp.over` leave those rows out.
+
+## Fixed — four marks that pointed at the wrong thing (December 2026)
+
+- **Which axle clamped.** `physics.rearHzClamped` means the *derived* axle hit the Hz band, whichever
+  that is. VISUALS always marked the rear, the SPRINGS card marked any axle at the band's edge (at 6.0 Hz
+  under a REAR reference, both), and the RIDE section marked both under SHARED. All three read
+  `hzClampedOf` now.
+- **DAMPERS rows a mode never aimed at.** Any front/rear difference was amber, so a default car on
+  STANDARD showed amber Settle times by design. `damperTargets` alone would not have fixed it: HYBRID
+  aims between two figures and a bias moves off them on purpose. Only a Missed flag's `rows` count.
+- **A Balance Target nothing solves toward.** The green ticks and rings in VISUALS showed a target left
+  over from PRO. They are drawn only while `hasBalTargetSolve(fe)`.
+- **LANDING INTO STOPS outside LANDING.** There the drop is the one the reference axle can just catch, so
+  the softer axle always passed 100%.
+
 ## Changed — warnings live in one FLAGS panel, not in boxes around the page (December 2026)
 
 Each warning used to be a box or an amber line beside whatever raised it: at the foot of a Forza

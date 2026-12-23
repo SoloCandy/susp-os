@@ -177,8 +177,48 @@ class NeverRendered extends Error {
   constructor(shown) { super(`page never rendered #zone-output${shown ? `. Page shows: ${shown}` : ''}`); }
 }
 
+// The ×: the flag leaves the count and the list, its badge turns faint and still opens it, and it comes back.
+async function dismissProblems(page, open, lit, tier) {
+  const problems = [];
+  await open();
+  const look = () => page.evaluate(() => ({
+    n: +/\d+$/.exec([...document.querySelectorAll('.tabbtn,[data-flags-button]')].find(b => /^FLAGS/.test(b.textContent)).textContent)?.[0] || 0,
+    ids: [...document.querySelectorAll('[data-flag-id]')].map(e => e.dataset.flagId),
+    away: document.querySelector('[data-flags-away]')?.textContent ?? null,
+    missedX: document.querySelectorAll('[data-flag-group="missed"] [data-flag-dismiss]').length,
+    faint: [...document.querySelectorAll('.flag-mark.gone')].map(e => e.dataset.flagMark),
+    inPanel: !!document.activeElement.closest('#zone-flags') }));
+  const before = await look();
+  if (before.missedX) problems.push('a Missed flag has a ×');
+  const id = await page.evaluate(() => {
+    const b = [...document.querySelectorAll('[data-flag-dismiss]')], one = b[0];
+    one?.focus(); one?.click();
+    return one ? one.closest('[data-flag-id]')?.dataset.flagId ?? 'gone' : null;
+  });
+  if (!id) return [...problems, 'nothing to dismiss'];
+  await page.waitForTimeout(100);
+  const after = await look();
+  const went = before.ids.find(x => !after.ids.includes(x));
+  if (!went || after.n !== before.n - 1 || after.away !== '1 dismissed · SHOW') problems.push(`dismissing: ${before.n} → ${after.n}, "${after.away}", ${went} left`);
+  if (!after.inPanel) problems.push('dismissing dropped the keyboard focus');
+  // Its faint badge, wherever this tier draws one, still opens it among the dismissed.
+  const tapped = await page.evaluate(f => { const m = [...document.querySelectorAll('.flag-mark.gone')].find(e => e.dataset.flagMark === f); m?.click(); return !!m; }, went);
+  if (tapped) {
+    await page.waitForTimeout(250);
+    const l = await lit(), shown = await page.evaluate(f => document.querySelector(`[data-flag-id="${f}"]`)?.hasAttribute('data-flag-lit'), went);
+    if (l.why || !shown) problems.push(`${went}'s faint badge did not open it: ${l.why ?? 'not lit'}`);
+  } else if (tier !== 'beginner') problems.push(`${went} has no faint badge`); // Beginner's rows still carry a live Missed flag here
+  if (!await page.evaluate(() => !!document.querySelector('[data-flag-restore]'))) await page.evaluate(() => document.querySelector('[data-flags-away]')?.click());
+  await page.waitForTimeout(100);
+  await page.evaluate(() => document.querySelector('[data-flag-restore]')?.click());
+  await page.waitForTimeout(100);
+  const back = await look();
+  if (back.n !== before.n || back.away || back.faint.length) problems.push(`bringing it back: ${back.n} of ${before.n}, "${back.away}", faint: ${back.faint}`);
+  return problems;
+}
+
 // The FLAGS panel's links, followed for every flag the seeded tune raises.
-async function flagsProblems(page, phone, hidden) {
+async function flagsProblems(page, phone, hidden, tier) {
   const problems = [];
   // An earlier check can leave a text box focused, which hides the phone's tab bar (the keyboard is up).
   await page.evaluate(() => document.activeElement?.blur());
@@ -245,6 +285,15 @@ async function flagsProblems(page, phone, hidden) {
     await page.waitForTimeout(300);
     if (await page.evaluate(() => getComputedStyle(document.getElementById('zone-flags')).visibility) !== 'hidden') problems.push('GARAGE left FLAGS open');
   }
+  // Amber on an output value means a Missed flag names the row, and nothing else.
+  const amber = await page.evaluate(() => [...document.querySelectorAll('#zone-output [data-flag-spot^="out."]')].flatMap(row => {
+    const v = [...row.children].find(e => getComputedStyle(e).fontWeight === '700');
+    if (!v) return [];
+    const on = getComputedStyle(v).color === 'rgb(245, 158, 11)', want = !!row.querySelector('.flag-missed');
+    return on === want ? [] : [`${row.dataset.flagSpot} is ${on ? 'amber with no Missed flag' : 'Missed but not amber'}`];
+  }));
+  problems.push(...amber);
+  problems.push(...await dismissProblems(page, open, lit, tier));
   if (!controls || !results || !back) problems.push(`links followed: ${controls} control, ${results} result, ${back} back`);
   return problems;
 }
@@ -618,7 +667,7 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
       }
     }
 
-    if (flags) problems.push(...await flagsProblems(page, viewport === PHONE, flags === 'hidden'));
+    if (flags) problems.push(...await flagsProblems(page, viewport === PHONE, flags === 'hidden', tier));
 
     await page.waitForTimeout(300);
     if (!(await page.$('#zone-output'))) problems.push('#zone-output gone after interaction (render crash?)');

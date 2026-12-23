@@ -3092,7 +3092,7 @@ rest; `{unit}` is "clicks" on Forza and, on BeamNG:
 > Moves AUTO's roll target, the chassis's natural roll (equal 2.5 Hz springs, no bars) blended half-and-half with your springs' own. Right (+) = less roll, more bar; left (−) = more roll, less bar. Stiffer springs get softer bars either way.
 
 Under the slider, a mono line: `target N.NN°/g · natural N.NN°`, AUTO's own target (its budget before
-any growth) and the chassis's natural roll, plus `· raised for Balance Target` in the warning colour
+any growth) and the chassis's natural roll, plus `· raised for Balance Target`, muted like the rest of the line
 while something holds the bars above it (`tune.arbAutoHeld`): `Balance Target` under MECH or
 CO-SOLVE, `ARB Bias` when the bias steps past what AUTO's budget reaches, `NEUTRAL CANCEL` for CANCEL's
 own growth.
@@ -3355,9 +3355,9 @@ their ⓘ says.
 
 > Mid-corner balance in the Handling Balance bar's own words, from its MID figure. Below: the roll split and bars that set it.
 
-> Which axle runs out of grip first in the phase picked, and what the other has spare; EVEN within 2%. Amber = an inner wheel lifts.
+> Which axle runs out of grip first in the phase picked, and what the other has spare; EVEN within 2%.
 
-> The slower axle's settle time after one bump, from DYNAMICS. Amber = an axle's bump ζ is above its rebound.
+> The slower axle's settle time after one bump, from DYNAMICS. BUMP > REB = an axle's bump ζ is above its rebound.
 
 > The worse of the load that bottoms each axle from rest (MED below 2 g, HIGH below 1.5 g) and a landing into the bump stops.
 
@@ -3375,13 +3375,13 @@ their ⓘ says.
 
 > Front and rear bar stiffness in N/m on one shared scale. BeamNG has no ceiling, so there are no warning bands.
 
-> Front and rear ARB clicks from 0 to the game's ceiling. Bands mark 50 / 75 / 90% of it; a dot turns amber past 88%.
+> Front and rear ARB clicks from 0 to the game's ceiling. Bands mark 50 / 75 / 90% of it.
 
 **REBOUND ζ** and **BUMP ζ** (one part, two tracks on a shared 1–200% scale):
 
 > Rebound damping ratio per axle, 1–200%: BOUNCY below 40, SOFT to 70, FIRM to 100, OVERDAMPED beyond.
 
-> Bump damping ratio per axle on the same scale, graded on bump's own bands. The ring is that axle's rebound; the dot turns amber if bump crosses above it.
+> Bump damping ratio per axle on the same scale, graded on bump's own bands. The ring is that axle's rebound: a dot past it means bump is above rebound.
 
 **DYNAMICS** — the ⓘ follows the view. RIDE, which adds the CYCLE 2 readout:
 
@@ -3458,7 +3458,7 @@ intent offset; terms under 0.005° left out except the build base), e.g. `Camber
 
 **ANTI-ROLL BARS:**
 
-> Values for the game's ARB menu. Amber: above 88% of the limit; FLOOR or CEILING: pinned at its range. The header names the stiffness and balance modes, then the roll reached. Rows: each bar's share of its axle and of both bars, less what the balance mode sets.
+> Values for the game's ARB menu. FLOOR or CEILING: pinned at its range. The header names the stiffness and balance modes, then the roll reached. Rows: each bar's share of its axle and of both bars, less what the balance mode sets.
 
 **SPRINGS:**
 
@@ -3466,7 +3466,7 @@ intent offset; terms under 0.005° left out except the build base), e.g. `Camber
 
 **DAMPERS:**
 
-> Rebound and bump click values for the game's damping menu. Amber means above 88% of the game's limit. The header names the balance mode and where bump comes from; each row gives the figures those leave to the solver, not the ones they set.
+> Rebound and bump click values for the game's damping menu. The header names the balance mode and where bump comes from; each row gives the figures those leave to the solver, not the ones they set.
 
 **BRAKES** (the same text on the Forza and BeamNG cards):
 
@@ -3558,10 +3558,11 @@ box, each with → USE, were removed; their hide ids are retired (`HIDE_RETIRED`
 
 **FLAGS** panel header:
 
-> What is wrong or worth checking on this tune. MISSED: you asked for something the tune could not deliver. RISK: delivered, but it may cause trouble. CHECK: an input is stale, unusual or past what was calibrated.
+> What is wrong or worth checking. MISSED: you asked for something the tune could not deliver. RISK: delivered, but it may cause trouble. CHECK: an input is stale, unusual or past what was calibrated. × puts a RISK or CHECK away until its figures change.
 
 Its entries are `flagsOf`'s titles, details and fixes: output, not guidance, so they are not quoted
-here. A flagged figure's badge has the tooltip `{titles}. Open in FLAGS`, and a hidden control's
+here. Beginner lists only flags one of its own controls can fix, and names that control. × has the tooltip
+`Dismiss: it returns when its figures change`, and ↺ on a dismissed entry `Bring this flag back`. A flagged figure's badge has the tooltip `{titles}. Open in FLAGS`, and a hidden control's
 button `Your layout hides this control: show it again, and go to it`.
 
 **Changed values** — every output row whose printed value differs from what it showed when the

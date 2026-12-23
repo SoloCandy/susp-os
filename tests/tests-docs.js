@@ -791,11 +791,10 @@ check('VISUALS.md states the ζ zones, the settle band and the ARB bands the cod
   if (!env) problems.push('cannot find SETTLE_ENV');
   else if (!md.includes(`±${Math.round(+env[1] * 100)}%`)) problems.push(`settle band ±${+env[1] * 100}%`);
   const arb = /const ARB_ZONES=physical\?\[\]:\[\[Lim\*([\d.]+),Lim\*([\d.]+),(?:[^\[\]]|\[\d+\])*\],\[Lim\*[\d.]+,Lim\*([\d.]+)/.exec(SRC_NC);
-  const warn = /warnF=!physical&&arbF>arbLimit\*([\d.]+)/.exec(SRC_NC);
-  if (!arb || !warn) problems.push('cannot parse ARB_ZONES / the ARB warn threshold');
+  if (!arb) problems.push('cannot parse ARB_ZONES');
   else {
     const pct = v => `${Math.round(+v * 100)}%`;
-    for (const v of [arb[1], arb[2], arb[3], warn[1]])
+    for (const v of [arb[1], arb[2], arb[3]])
       if (!md.includes(pct(v))) problems.push(`ARB threshold ${pct(v)}`);
   }
   return problems.length === 0 || `not stated in VISUALS.md: ${problems.join(', ')}`;

@@ -94,21 +94,24 @@ SAG vs LOAD, ALIGNMENT, LOAD TRANSFER, GRIP USE); see [HISTORY.md](HISTORY.md).
 
 Each reads the figure its charts or the balance bar already show, through one helper under the
 `── VISUALS: answer lines ──` banner, so the line and the chart can't disagree. Capitals, at most
-about four words and a figure; amber when the group has a warning.
+about four words and a figure. Amber only for a Missed flag, so only the tyre line has any.
 
 | Group | Reads | Says | Amber |
 |---|---|---|---|
 | lean | the balance bar's MID headline figure, `hbVal` (`visLeanAnswer`, through `balWord`) | `NEUTRAL`, or PUSH / LOOSE (STRONG past the strong band) and the figure: `LOOSE +1.2%` in PRO, `PUSH −4 PTS` in INT | never |
-| grip | `gripUseOf` at the group's phase (`visGripAnswer`) | `{PHASE} · EVEN` when the axle with grip to spare has under 2% of it, else `{PHASE} · FRONT FIRST · R 12% SPARE` | an inner wheel lifts |
-| ride | the DYNAMICS RIDE trace's settle (`measureSettle`, `visRideAnswer`) | `SETTLES 0.71 S`, the slower axle; `>4.00 S` when one runs past the window | bump crosses above rebound (`dampZetasOf`, the DAMPERS table's 0.5-point margin), adding `· BUMP > REB` |
-| bottom | SAG's risk (`bottomGOf`, `bottomRiskOf`) and the LANDING peaks (`landingDropOf`, `landingAxesOf`), worst first (`visBottomAnswer`) | `F BOTTOMS`, `LANDING INTO STOPS` (a peak rounding past 100%), `R HIGH RISK`, `F MED RISK`, `LOW RISK`; the axle with the lower bottom-out g, front on a tie; `NEEDS RIDE HEIGHT` without ride heights | BOTTOMS, LANDING, HIGH |
+| grip | `gripUseOf` at the group's phase (`visGripAnswer`) | `{PHASE} · EVEN` when the axle with grip to spare has under 2% of it, else `{PHASE} · FRONT FIRST · R 12% SPARE` | never |
+| ride | the DYNAMICS RIDE trace's settle (`measureSettle`, `visRideAnswer`) | `SETTLES 0.71 S`, the slower axle; `>4.00 S` when one runs past the window; adds `· BUMP > REB` when bump crosses above rebound (`dampZetasOf`, the DAMPERS table's 0.5-point margin) | never |
+| bottom | SAG's risk (`bottomGOf`, `bottomRiskOf`) and the LANDING peaks (`landingDropOf`, `landingAxesOf`), worst first (`visBottomAnswer`) | `F BOTTOMS`, `LANDING INTO STOPS` (a peak rounding past 100%, under BUMP MODE LANDING only: outside it the drop is the one the reference axle can just catch, so the softer axle passes by design), `R HIGH RISK`, `F MED RISK`, `LOW RISK`; the axle with the lower bottom-out g, front on a tie; `NEEDS RIDE HEIGHT` without ride heights | never |
 | tyre | CAMBER vs ROLL's `dyn` figures against `computeAlignment`'s target (`visTyreAnswer`) | `ON TARGET` within 0.25° on both axles, else the worse, `F 0.6° OFF`; under TERRAIN, which aims at rest, `TERRAIN · F −2.6° at roll` | any `align.limit` value |
 
 **Colours.** Front is blue and rear is orange throughout. The ROLL SPLIT and the
 tracks and SAG vs LOAD use `#60a5fa` / `#fb923c` (`VIS_COL_F`/`VIS_COL_R`, which SAG's
 local `COL_F`/`COL_R` alias); DYNAMICS uses a lighter sky blue, `#38bdf8`, for the front
 trace. Grey `#94a3b8` means the chassis's **natural** balance and green `#4ade80` the
-**Balance Target**, in every group that shows either. Amber `#f59e0b` is a warning.
+**Balance Target**, in every group that shows either. Amber `#f59e0b` on a figure means a Missed flag names it, and
+nothing else: a near-limit value, a Risk, a Check and a plain reading such as a lifted wheel are
+neutral. Bands and labels that belong to a chart's scale keep theirs: SAG vs LOAD's risk bands, the
+ARB track's top band, GRIP USE's last 5%, LANDING's BUMP STOPS zone and labels.
 
 These and the app's other meaning-colours are named once, under the `── colour meanings ──`
 banner in `index.html`, and used everywhere rather than retyped:
@@ -117,7 +120,7 @@ banner in `index.html`, and used everywhere rather than retyped:
 |---|---|---|
 | `C_OS` | orange `#f97316` | oversteer, a + balance figure (the MECH Δ colour) |
 | `C_US` | blue `#60a5fa` | understeer, a − balance figure |
-| `C_WARN` | amber `#f59e0b` | a warning: near or past a limit, clamped, drifted. As a filled badge (`FlagBadge`), a Missed flag; Risk and Check badges are grey outlines |
+| `C_WARN` | amber `#f59e0b` | on a tune figure or a filled badge (`FlagBadge`), a Missed flag; on a chart's scale, the end to stay out of; elsewhere (storage, garage, Tune Check) a warning. Risk and Check badges are grey outlines |
 | `C_CAUTION` | yellow `#eab308` | a caution a step short of a warning (SAG vs LOAD's MED risk) |
 | `C_ERR` | light red `#f87171` | an error or hard failure (bottomed out, bad input) |
 | `C_GOOD` | green `#4ade80` | in range, matched, target met |
@@ -176,9 +179,8 @@ One horizontal bar, front on the left and rear on the right.
   model-space shading are never compared with each other.
 - **Ticks:** grey = NAT (`natMechBalance`, from `natDisplayOf`); green = the Balance
   Target (`feEffective.arbBalTarget`), drawn only when it differs from NAT by at
-  least 0.005 so the two don't sit on top of each other. An untouched target is NAT
-  itself, so it draws nothing. It is not tier-gated, so INT, which has no control that
-  sets a target, still sees one set earlier in PRO — see [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+  least 0.005 so the two don't sit on top of each other, and only while something solves toward it
+  (`hasBalTargetSolve`; `visTarget`, which the ghost rings read too).
 - **Footer**, two lines so each label fits at 10 px. The first line has `roll` on the
   left and `spr … arb` on the right; the second has `nat F nn · R nn  tgt F nn · R nn` centred.
   - `roll X.XX°`: body roll at 1 g (`tune.rollDeg`, two decimals), amber when `tune.rollClamped`. In
@@ -212,10 +214,10 @@ The grip model's own lateral load transfer at 1 g cornering, from `loadTransferO
 | Part | Meaning |
 |---|---|
 | FRONT TAKES · WEIGHT | the front axle's share of the total transfer beside the weight split; `C_US` blue when the front takes more than its weight share (leans understeer), `C_OS` orange when less, white within 1 point |
-| top-down sketch | the four wheels in a left turn, load moving to the right-hand (outer) side; front blue, rear orange. Each wheel is an outline with a bar growing outward from it, its **length** the wheel's load against the heaviest wheel's, and the load printed under it; the caption names the mass unit. A lifted wheel is an amber dashed outline reading LIFT, with no bar. Length, not shading, so it reads apart from GRIP USE's meters at a glance: one is pounds per wheel, the other % of grip per axle |
+| top-down sketch | the four wheels in a left turn, load moving to the right-hand (outer) side; front blue, rear orange. Each wheel is an outline with a bar growing outward from it, its **length** the wheel's load against the heaviest wheel's, and the load printed under it; the caption names the mass unit. A lifted wheel is a white dashed outline reading LIFT, with no bar. Length, not shading, so it reads apart from GRIP USE's meters at a glance: one is pounds per wheel, the other % of grip per axle |
 | CORNER | static corner mass |
 | XFER | each axle's transfer per g, then split into SPR+ARB (through the springs and bars: the part the tune moves) and GEOMETRY (through the roll centre: fixed) |
-| OUT / IN | outer and inner wheel loads; IN reads LIFTS in amber once the inner wheel unloads, and OUT is then the whole axle |
+| OUT / IN | outer and inner wheel loads; IN reads LIFTS in white once the inner wheel unloads, and OUT is then the whole axle |
 | FORE-AFT · AXLE LOADS | front and rear axle loads, and % front, under `ENTRY_G` braking and `EXIT_G` drive, with no cornering |
 
 It sat at the bottom of the expanded Handling Balance panel until it was rebuilt; it moved
@@ -230,7 +232,7 @@ top of the group picks the phase (`gripPhase`, session-only) for this chart and 
 
 | Part | Meaning |
 |---|---|
-| FRONT / REAR meters | one per axle, front blue and rear orange: the fill runs 0–100% to the share in use, into an amber band (`C_WARN`, not red, which is for errors) over the last 5% before the limit. On ENTRY / EXIT the fill's hatched start is the part the braking or drive takes. The line above each meter prints the share, on ENTRY / EXIT the braking or drive share, `INNER LIFTS` in amber when the inner wheel unloads, then LIMIT for the axle that runs out first (its meter outlined white) or the other's share to spare |
+| FRONT / REAR meters | one per axle, front blue and rear orange: the fill runs 0–100% to the share in use, into an amber band (`C_WARN`, not red, which is for errors) over the last 5% before the limit. On ENTRY / EXIT the fill's hatched start is the part the braking or drive takes. The line above each meter prints the share, on ENTRY / EXIT the braking or drive share, `INNER LIFTS` in white when the inner wheel unloads, then LIMIT for the axle that runs out first (its meter outlined white) or the other's share to spare |
 | caption | `% OF GRIP IN USE AT THE LIMIT · {phase}`, so the unit is never in doubt beside LOAD TRANSFER's pounds |
 | verdict | which axle runs out first and what that means at the limit: front → understeer, rear → oversteer, within 2% → balanced |
 | ENTRY / EXIT note | the figures include pitch, the car's own weight transfer, so they predict the car; the bar's ENTRY / EXIT leave it out (that line says `excl. pitch`) to show what the settings change. Use the bar's to decide brake bias, centre split or diff; use these to know which end lets go first |
@@ -255,19 +257,20 @@ edge is the same value in the unit the output card uses.
 
 | Track | Scale | Bands | Header summary |
 |---|---|---|---|
-| RIDE Hz | `HZ_MIN`–`HZ_MAX` | SOFT / ROAD / FIRM / RACE, from `HZ_BANDS` and `HZ_BAND_COLS` (`CAT_RAMP`, darkest grey to lightest), the same edges as the Ride Stiffness readout | `R/F ×ratio`, amber when `physics.rearHzClamped` |
-| ARB | 0 to the game's click ceiling (`lim.arb`) | 50%, 75% and 90% of the ceiling: grey, lighter grey, then amber for the last 10% | `of {ceiling}`, amber when either bar is past 88% |
+| RIDE Hz | `HZ_MIN`–`HZ_MAX` | SOFT / ROAD / FIRM / RACE, from `HZ_BANDS` and `HZ_BAND_COLS` (`CAT_RAMP`, darkest grey to lightest), the same edges as the Ride Stiffness readout | `R/F ×ratio`, amber when either axle clamped |
+| ARB | 0 to the game's click ceiling (`lim.arb`) | 50%, 75% and 90% of the ceiling: grey, lighter grey, then amber for the last 10% | `of {ceiling}` |
 | REBOUND ζ | 1–200 %, the Rebound ζ slider's range | `ZETA_ZONES`, see below | none |
-| BUMP ζ | the same 1–200 %, shared with REBOUND ζ | `BUMP_ZETA_ZONES`, see below | `B/R f% · r%`, amber when bump crosses above rebound |
+| BUMP ζ | the same 1–200 %, shared with REBOUND ζ | `BUMP_ZETA_ZONES`, see below | `B/R f% · r%` |
 
-**RIDE Hz.** `tune.fHz` / `tune.rHz`. The rear dot goes amber with the summary when
-`physics.rearHzClamped` is set — which flags the *derived* axle, so under a REAR ride
-reference the amber lands on the wrong row ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
+**RIDE Hz.** `tune.fHz` / `tune.rHz`. A dot goes amber, with the
+summary, when the band clamped that axle (`hzClampedOf`: the front under a REAR reference, the rear
+under FRONT, under SHARED whichever sit at the band's ends). The SPRINGS card's CLAMPED tag and the
+RIDE section's read-outs read the same helper.
 
-**ARB.** `tune.arbF` / `tune.arbR`. A dot goes amber past 88% of the ceiling. In a
+**ARB.** `tune.arbF` / `tune.arbR`. In a
 physical-unit game mode (`physMode`) there is no ceiling, so the caller passes a
 dynamic full scale, the stiffer bar plus 25% headroom, and sets `physical`. The bands
-and the amber warning are then suppressed, because they would imply a limit that
+are then suppressed, because they would imply a limit that
 doesn't exist, and the printed values are the N/m that `arbOut` gives the ARB card, so
 the track can never contradict the number you type into the game.
 
@@ -279,7 +282,7 @@ straight below where the same value would sit on REBOUND ζ. The BUMP ζ track a
 axle's rebound (a ghost ring in that row's colour), so bump below rebound still reads across, as
 it did when one track held both dots. When bump exceeds rebound by more than half a point (the
 DAMPERS table's CROSSED margin, so click rounding at a 100% ratio doesn't trip it), which is
-unusual enough to flag, that row's dot and text and the header turn amber. REBOUND ζ prints the value; BUMP ζ prints the
+unusual enough to flag, `damp.crossed` says so; the track stays neutral, since it is a Risk. REBOUND ζ prints the value; BUMP ζ prints the
 value and its band (`39 SPORT`, from `bumpZetaBand`), because bump's 10-unit bands are too
 narrow on this axis for the track's own labels: only FIRM prints under it.
 
@@ -341,7 +344,8 @@ describe the lean group's balance from inside the ride group; its ⓘ says so. T
 the rear row unless Ride Reference is REAR, in which case they sit on the front row.
 
 A ring is omitted when its value is off the track's scale, and the green ring is
-omitted when it is within 0.03 Hz (RIDE) or 2% of full scale (ARB) of the grey one.
+omitted when it is within 0.03 Hz (RIDE) or 2% of full scale (ARB) of the grey one, or nothing
+solves toward the Balance Target.
 The formula is `visGhost`, documented in
 [PHYSICS.md](PHYSICS.md#visuals-ghost-rings-visghost), including what it
 approximates.
@@ -517,10 +521,11 @@ bump stops.
 | line at 0, labelled REST in the gutter | the car at rest on its springs |
 | gutter numbers, faint guides | compression in the length unit |
 | blue / orange trace | front / rear compression after touchdown |
-| ring | the axle's peak compression; amber when past its line |
+| ring | the axle's peak compression; amber under LANDING when `damp.landing` names the axle |
 
 Readouts per axle: `F peak 1.3 in of 1.9 in · 68%`, the peak and that axle's travel as lengths,
-then the % (amber, with `⚠ INTO BUMP STOPS`, once it rounds past 100%). Then
+then the %, with `⚠ INTO BUMP STOPS` once it rounds past 100% under BUMP MODE LANDING (amber as the ring). Outside
+LANDING the softer axle passes 100% by design, so nothing is said. Then
 `TRAVEL = ride height − 12%, from rest`, so what sets each line is on screen: static sag is
 already spent at rest, so it takes nothing off. Then `DROP p% of {front / rear / average} ride height · length`,
 then one muted line. Inside BUMP MODE → LANDING it says the reference axle peaks on the line by

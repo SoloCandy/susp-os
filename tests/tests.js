@@ -1222,14 +1222,15 @@ console.log('\nmirror vs app (reads index.html)');
     ans('grip entry rear first', V.visGripAnswer('entry', { limit: 'rear', front: { use: 0.88, lifts: false }, rear: { use: 1, lifts: false } }),
       'ENTRY · REAR FIRST · F 12% SPARE', false);
     ans('grip mid even, lifting', V.visGripAnswer('mid', { limit: 'front', front: { use: 1, lifts: true }, rear: { use: 0.99, lifts: false } }),
-      'MID · EVEN', true);
+      'MID · EVEN', false);
     ans('ride slower axle', V.visRideAnswer(0.62, 0.714, 1.5, false), 'SETTLES 0.71 S', false);
-    ans('ride past window, crossed', V.visRideAnswer(null, 0.5, 4, true), 'SETTLES >4.00 S · BUMP > REB', true);
+    ans('ride past window, crossed', V.visRideAnswer(null, 0.5, 4, true), 'SETTLES >4.00 S · BUMP > REB', false);
     ans('bottom without ride height', V.visBottomAnswer({ rh: false }), 'NEEDS RIDE HEIGHT', false);
-    ans('bottom bottoms', V.visBottomAnswer({ rh: true, gF: 2.6, gR: 0.98, peakF: 0.5, peakR: 0.5 }), 'R BOTTOMS', true);
-    ans('bottom landing into stops', V.visBottomAnswer({ rh: true, gF: 2.6, gR: 2.6, peakF: 1.02, peakR: 0.5 }), 'LANDING INTO STOPS', true);
+    ans('bottom bottoms', V.visBottomAnswer({ rh: true, gF: 2.6, gR: 0.98, peakF: 0.5, peakR: 0.5, landing: true }), 'R BOTTOMS', false);
+    ans('bottom landing into stops', V.visBottomAnswer({ rh: true, gF: 2.6, gR: 2.6, peakF: 1.02, peakR: 0.5, landing: true }), 'LANDING INTO STOPS', false);
+    ans('bottom past the stops outside LANDING', V.visBottomAnswer({ rh: true, gF: 2.6, gR: 2.6, peakF: 1.02, peakR: 0.5, landing: false }), 'LOW RISK', false);
     ans('bottom med, tie names front', V.visBottomAnswer({ rh: true, gF: 1.7, gR: 1.7, peakF: 0.9, peakR: 0.9 }), 'F MED RISK', false);
-    ans('bottom high, lower g names its axle', V.visBottomAnswer({ rh: true, gF: 2.2, gR: 1.3, peakF: 0.9, peakR: 0.9 }), 'R HIGH RISK', true);
+    ans('bottom high, lower g names its axle', V.visBottomAnswer({ rh: true, gF: 2.2, gR: 1.3, peakF: 0.9, peakR: 0.9 }), 'R HIGH RISK', false);
     ans('bottom low, peak rounds to 100', V.visBottomAnswer({ rh: true, gF: 2.6, gR: 3.1, peakF: 0.9, peakR: 1.004 }), 'LOW RISK', false);
     ans('tyre rear off', V.visTyreAnswer(-2.1, -1.5, -2.0, -1.8, false), 'R 0.3° OFF', false);
     ans('tyre on target at a limit', V.visTyreAnswer(-2.0, -1.6, -2.0, -1.8, true), 'ON TARGET', true);

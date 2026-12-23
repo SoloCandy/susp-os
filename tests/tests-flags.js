@@ -45,7 +45,8 @@ const NAMES = ['DEF_CH', 'DEF_FE', 'DEF_DR', 'resolveFeEffective', 'solveTune', 
   'balTargetModeOf', 'hasBalTargetSolve', 'hasRideHeights', 'diffTypeOf', 'limitsOf', 'landingAxesOf', 'landingCatchDrop', 'settleTimeFromZeta',
   'BRAKE_BIAS_MIN', 'BRAKE_BIAS_MAX', 'HZ_MIN', 'HZ_MAX', 'KG_TO_LB', 'natBalRefOf', 'PRESET_SAVES', 'presetExitOf',
   'HIDE_BY_ID', 'HIDE_ITEMS', 'hideItemTiers', 'FLAG_BEG_SPOTS', 'flagsOf',
-  'SECTION_VIS', 'flagSecOf', 'flagGroupsOf', 'flagButtonOf', 'flagsBySpot', 'flagSpotWhere', 'outCardOf', 'flagResultOf'];
+  'SECTION_VIS', 'flagSecOf', 'flagGroupsOf', 'flagButtonOf', 'flagsBySpot', 'flagSpotWhere', 'outCardOf', 'flagResultOf',
+  'BEG_LOCK', 'hzClampedOf', 'flagGone', 'flagRowsMissed', 'flagMissedAt'];
 const M = new Function('localStorage',
   slice('// ── colour meanings ──', 'const arbRowMeta=') + '\n' +
   slice('const GUIDE_STAGGER_WARN=', '// The Balance Guide\'s MOVE line') + '\n' +
@@ -266,6 +267,80 @@ t('car.unusual: one flag per field, judged in the units shown', () => {
 t('car.unusual in Beginner uses its own weight and bias box', () => {
   const l = c => ids({ tier: 'beginner', ch: c }).filter(x => x.startsWith('car.unusual')).join();
   return (l({ weight: 7000 }) === 'car.unusual.weight' && l({ layout: 'RWD', frontBias: 60 }) === 'car.unusual.frontBias' && l({}) === '') || `${l({ weight: 7000 })} · ${l({ layout: 'RWD', frontBias: 60 })} · ${l({})}`;
+});
+
+t('in Beginner, no flag appears without a Beginner control', () => bad((x, c) => c.tier === 'beginner' && !M.FLAG_BEG_SPOTS.includes(x.control) ? `control ${x.control}` : null));
+t('the same cases keep their flags in the other tiers', () => {
+  const c = { fe: { arbMode: 'roll', arbTargetRollMan: 5 } };
+  const l = TIERS.map(tier => +ids({ ...c, tier }).includes('arb.rollTarget')).join('');
+  return l === '011' || l;
+});
+t('a Beginner fix names a control Beginner has, and none it lacks', () => {
+  // On the modes Beginner locks: the tier effect holds them, so no other state stays on screen.
+  const HAS = /\b(Weight|Front Weight Bias|Layout|Build|Stiffness|Balance|Damping|Throttle)\b/;
+  const LACKS = /Ride Stiffness|RIDE|Multiplier|Bias back|Damping Bias|Bump|Rebound|ARB|Hz|Target|STANDARD|SYNC/;
+  const out = new Set();
+  let n = 0;
+  for (const c of GRID) if (c.tier === 'beginner') for (const f of flags({ ...c, fe: { ...c.fe, ...M.BEG_LOCK } })) {
+    const s = textOf(f.fix); n++;
+    if (!HAS.test(s) || LACKS.test(s)) out.add(`${f.id}: ${s}`);
+  }
+  return !n ? 'no flags to read' : out.size ? [...out].join(' | ') : true;
+});
+
+console.log('\n── which axle clamped ──');
+t('hzClampedOf: the derived axle, or under SHARED the one at the band\'s end', () => {
+  const p = (rideRef, frontHz, rearHz, rearHzClamped = true) => M.hzClampedOf({ rideRef, frontHz, rearHz, rearHzClamped }).join('');
+  const l = [p('rear', 6, 6), p('front', 6, 6), p(undefined, 6, 6), p('shared', 5.79, 6), p('shared', 6, 5.79), p('shared', 0.5, 6), p('rear', 6, 5.5, false)].join();
+  return l === 'F,R,R,R,F,FR,' || l;
+});
+t('REAR reference at 6.0 Hz: both axles read 6.00 and only the front clamped', () => {
+  const l = [5.5, 6].map(rideStiffness => { const p = ctxOf({ fe: { rideRef: 'rear', rearHzMode: 'multiplier', rideStiffness, rearHzMult: 0.5 } }).physics;
+    return `${p.frontHz.toFixed(2)}/${p.rearHz.toFixed(2)} ${M.hzClampedOf(p).join('')}`; }).join();
+  return l === '6.00/5.50 F,6.00/6.00 F' || l;
+});
+
+console.log('\n── amber: what a Missed flag names ──');
+t('DAMPERS table: the rows a Missed flag is about, and no others', () => {
+  const l = c => [...M.flagRowsMissed(flags(c))].sort().join('+');
+  const got = {
+    plain: l({ fe: { rearHzMult: 1.2 } }),
+    hybrid: l({ fe: { dampBalMode: 'hybrid', dampingBias: 20 } }),
+    over: l({ fe: { reboundZeta: 130 } }),
+    sync: l({ fe: { dampBalMode: 'sync', reboundZeta: 90, dampingBias: -50 } }),
+    settle: l({ fe: { dampCharMode: 'settle', settleTarget: 0.10 } }),
+    landing: l({ ch: RH, fe: { dampingMode: 'landing', landingPct: 600 } }),
+  };
+  return JSON.stringify(got) === JSON.stringify({ plain: '', hybrid: '', over: '', sync: 'settle', settle: 'settle', landing: 'catch' }) || JSON.stringify(got);
+});
+t('every flag with table rows also names the table', () => bad((x, c) => x.rows && c.tier !== 'beginner' && !x.sources.includes('dampers.table') ? 'rows without the table' : null));
+t('a figure is amber for a Missed flag only', () => {
+  const by = M.flagsBySpot([{ id: 'r', level: 'risk', sources: ['a', 'b'] }, { id: 'm', level: 'missed', sources: ['b'] }]);
+  const l = ['a', 'b', 'c'].map(s => +M.flagMissedAt(by, s)).join('');
+  return l === '010' || l;
+});
+t('an out-of-reach ENTRY target names the BRAKES card\'s row in both games', () => {
+  const l = GAMES.map(gameMode => get({ ch: { frontBias: 35, cgHeight: 0.40 }, fe: { gameMode }, dr: { brakeCentre: 'entry', brakeEntryTarget: 3 } }, 'brake.entry')?.sources.includes('out.brakeBias'));
+  return l.every(x => x === true) || l.join();
+});
+
+t('one cause, one flag: dampers scaled to the clicks also say what that did to ζ', () => {
+  // Two flags would tell you to lower Rebound ζ and to raise it.
+  const heavy = flags({ ch: { weight: 20000 }, fe: { rideStiffness: 5.5, reboundZeta: 130 } });
+  const l = heavy.map(f => f.id), d = textOf(heavy.find(f => f.id === 'damp.clicks')?.detail ?? []);
+  return (l.includes('damp.clicks') && !l.includes('damp.under') && /That leaves front rebound ζ \d+%, rear rebound ζ \d+%: underdamped\./.test(d)) || `${l} · ${d}`;
+});
+
+console.log('\n── dismiss ──');
+t('a dismissed Risk or Check stays away until its fingerprint changes; a Missed cannot be', () => {
+  const f = (level, fp) => ({ id: 'x', level, fp });
+  const l = [M.flagGone(f('risk', '1'), { x: '1' }), M.flagGone(f('check', '1'), { x: '1' }), M.flagGone(f('risk', '2'), { x: '1' }), M.flagGone(f('risk', '1'), {}), M.flagGone(f('missed', '1'), { x: '1' })].map(Number).join('');
+  return l === '11000' || l;
+});
+t('a dismissal survives a change that leaves the flag\'s text alone', () => {
+  // ζ is printed in whole percent, so a hair of drift is not news.
+  const fp = z => { const x = ctxOf({ fe: { reboundZeta: 130 } }); return M.flagsOf({ ...x, tune: { ...x.tune, zetaF: x.tune.zetaF + z } }).find(q => q.id === 'damp.over').fp; };
+  return (fp(0) === fp(0.02) && fp(0) !== fp(5)) || `${fp(0)} · ${fp(0.02)} · ${fp(5)}`;
 });
 
 console.log('\n── bump stops ──');

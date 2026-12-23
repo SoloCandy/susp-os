@@ -141,6 +141,10 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none}
 .flag-badge{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;flex-shrink:0;box-sizing:border-box;
   border:1px solid #94a3b8;border-radius:3px;color:#cbd5e1;font-family:var(--font-mono);font-size:10px;font-weight:700;line-height:1;letter-spacing:0}
 .flag-badge.flag-missed{background:#f59e0b;border-color:#f59e0b;color:#020617}
+.flag-mark.gone .flag-badge{opacity:.45}
+.flag-x{background:none;border:none;color:#94a3b8;cursor:pointer;font:inherit;font-size:14px;line-height:15px;padding:0 3px;margin:-2px -3px 0 0;position:relative;flex-shrink:0;transition:none}
+.flag-x::after{content:'';position:absolute;inset:-7px}
+.flag-x:hover{color:#e2e8f0}
 .flag-mark{display:inline-flex;align-items:center;gap:4px;position:relative;flex-shrink:0;padding:0;margin:0;background:none;border:none;
   font:inherit;font-size:10px;letter-spacing:inherit;line-height:1;color:inherit;cursor:pointer;white-space:nowrap;vertical-align:middle;
   -webkit-tap-highlight-color:transparent}
@@ -4858,6 +4862,8 @@ const targetSuggestion=(ctx,T,anchors,phaseIn)=>{
 // share codes read as before) and nothing solves on it. 0.45 gives ≈4.9× on the default
 // chassis, inside the 4–6× gap one sampled vehicle showed (docs/KNOWN_ISSUES.md).
 const ARB_MR_TYPICAL=0.45;
+// Nothing here draws it since near-limit figures went neutral (amber means Missed only). It stays because
+// the BeamNG helper slices this region: check its export list before removing it.
 const warnOver=(v,ceiling)=>ceiling==null?false:v>ceiling*0.88;
 // An ARB row's meta: its share of the axle's roll stiffness, and of both bars together. With no
 // bars at all (BeamNG floors at 0) the second is 0/0 — "—" rather than NaN, or an invented split.
@@ -9351,28 +9357,29 @@ const visLeanAnswer=(v,pro)=>{
 };
 // Where is the grip going: gripUseOf's limit axle and the other's spare; under 2% both run out together.
 const visGripAnswer=(phase,gu)=>{
-  const ph=phase.toUpperCase(),spare=1-Math.min(gu.front.use,gu.rear.use),warn=!!(gu.front.lifts||gu.rear.lifts);
-  if(spare<0.02)return{text:`${ph} · EVEN`,warn};
+  const ph=phase.toUpperCase(),spare=1-Math.min(gu.front.use,gu.rear.use);
+  if(spare<0.02)return{text:`${ph} · EVEN`,warn:false};
   const lim=gu.limit==='front';
-  return{text:`${ph} · ${lim?'FRONT':'REAR'} FIRST · ${lim?'R':'F'} ${Math.round(spare*100)}% SPARE`,warn};
+  return{text:`${ph} · ${lim?'FRONT':'REAR'} FIRST · ${lim?'R':'F'} ${Math.round(spare*100)}% SPARE`,warn:false};
 };
-// How does it ride and settle: the slower axle's DYNAMICS RIDE settle; amber when bump crosses rebound.
+// How does it ride and settle: the slower axle's DYNAMICS RIDE settle, and whether bump crosses rebound.
 const visRideAnswer=(fSettle,rSettle,durSec,crossed)=>{
   const t=fSettle==null||rSettle==null?`>${durSec.toFixed(2)}`:Math.max(fSettle,rSettle).toFixed(2);
-  return{text:`SETTLES ${t} S${crossed?' · BUMP > REB':''}`,warn:!!crossed};
+  return{text:`SETTLES ${t} S${crossed?' · BUMP > REB':''}`,warn:false};
 };
 // SAG vs LOAD's risk: an axle's bottom-out load (bottomGOf), and its band. BOTTOMED is at or below
 // 1 g, which a set ride height never reaches from rest; the cut-offs are the owner's to retune.
 const bottomRiskOf=g=>g<=1?['BOTTOMED',C_ERR]:g<1.5?['HIGH',C_WARN]:g<2.0?['MED',C_CAUTION]:['LOW',C_GOOD];
 // Will it bottom out: the lower bottom-out g and the LANDING peak, front on a tie. A peak counts
-// once it rounds past 100%, as LANDING marks it.
-const visBottomAnswer=({rh,gF,gR,peakF,peakR})=>{
+// once it rounds past 100%, as LANDING marks it, and only under BUMP MODE LANDING: outside it the drop
+// is the one the reference axle can just catch, so the softer axle passes 100% by design.
+const visBottomAnswer=({rh,gF,gR,peakF,peakR,landing=false})=>{
   if(!rh)return{text:'NEEDS RIDE HEIGHT',warn:false};
   const ax=gR<gF?'R':'F',worst=Math.min(gF,gR);
-  if(worst<=1)return{text:`${ax} BOTTOMS`,warn:true};
-  if([peakF,peakR].some(p=>Math.round(p*100)>100))return{text:'LANDING INTO STOPS',warn:true};
+  if(worst<=1)return{text:`${ax} BOTTOMS`,warn:false};
+  if(landing&&[peakF,peakR].some(p=>Math.round(p*100)>100))return{text:'LANDING INTO STOPS',warn:false};
   const[band]=bottomRiskOf(worst);
-  return band==='LOW'?{text:'LOW RISK',warn:false}:{text:`${ax} ${band} RISK`,warn:band==='HIGH'};
+  return band==='LOW'?{text:'LOW RISK',warn:false}:{text:`${ax} ${band} RISK`,warn:false};
 };
 // Is the tyre flat on the road: dynamic camber at the alignment's roll (alignRollOf) against its target, 0.25° either way.
 // TERRAIN aims at rest, not at the target, so there the answer only reports the front's camber at roll.
@@ -9590,7 +9597,7 @@ const dampZetasOf=(tune,physics)=>{
 };
 // parts: which tracks to draw. WHICH WAY WILL IT LEAN? takes the ARB track, HOW DOES IT RIDE AND
 // SETTLE? the RIDE Hz and ζ tracks.
-const VisSuspTracks=({tune,physics,natBal,target,arbLimit,physical,dispF,dispR,hzClamped,parts=['hz','arb','damp']})=>{
+const VisSuspTracks=({tune,physics,natBal,target,arbLimit,physical,dispF,dispR,clamped=[],parts=['hz','arb','damp']})=>{
   const{fHz,rHz,rsSpF,rsSpR,rsAbF,rsAbR,arbF,arbR}=tune;
   const ref=physics.rideRef;
   const ghostSet=(o,tol)=>{
@@ -9601,14 +9608,13 @@ const VisSuspTracks=({tune,physics,natBal,target,arbLimit,physical,dispF,dispR,h
   const abO={vF:arbF,vR:arbR,rsF:rsAbF,rsR:rsAbR,rideRef:ref,sqrt:false,lo:0,hi:arbLimit};
   const hzG=ghostSet(hzO,0.03),abG=ghostSet(abO,arbLimit*0.02);
   const derivedR=ref!=='rear';
-  const warnF=!physical&&arbF>arbLimit*0.88,warnR=!physical&&arbR>arbLimit*0.88;
   const Lim=arbLimit;
   // The tune's final ζ, re-derived from the clicks (or N·s/m) the output prints, as DYNAMICS and
   // the DAMPERS table read them. physics.* is feelToPhysics' request, before CO-SOLVE's re-solve,
   // the spring snap and the scale into the click range: at 200% rebound it read 200 here while
   // the card's clicks gave 161. CROSSED takes the table's 0.5-point margin, so click rounding on
   // a 100% ratio can't flag it. See docs/HISTORY.md.
-  const{zF,zR,bF,bR,crossF,crossR}=dampZetasOf(tune,physics);
+  const{zF,zR,bF,bR}=dampZetasOf(tune,physics);
   const pctBR=(b,r)=>r>0?Math.round(b/r*100):0;
   // HZ_ZONES and ZETA_ZONES are module-level (see Zone tables): the sliders read them too.
   const ARB_ZONES=physical?[]:[[Lim*0.5,Lim*0.75,CAT_RAMP[0]],[Lim*0.75,Lim*0.9,CAT_RAMP[2]],[Lim*0.9,Lim,C_WARN]];
@@ -9616,19 +9622,19 @@ const VisSuspTracks=({tune,physics,natBal,target,arbLimit,physical,dispF,dispR,h
   return(
     <div style={{display:'flex',flexDirection:'column',gap:7}}>
       {parts.includes('hz')&&<VisPart id="visuals.q.ride.hz"><VisTrack title="RIDE Hz" lo={HZ_MIN} hi={HZ_MAX} bands={HZ_ZONES}
-        summary={fHz>0?`R/F ×${(rHz/fHz).toFixed(2)}`:'—'} summaryWarn={hzClamped}
+        summary={fHz>0?`R/F ×${(rHz/fHz).toFixed(2)}`:'—'} summaryWarn={clamped.length>0}
         hint={`Front and rear ride frequency on one SOFT→RACE scale (${HZ_MIN.toFixed(1)}–${HZ_MAX.toFixed(1)} Hz). Amber = an axle's Hz hit a limit. Rings: where the derived axle would carry natural balance (grey) or the target (green), from WHICH WAY WILL IT LEAN?`}
         rows={[
-          {v:fHz,text:fHz.toFixed(2),ghosts:derivedR?[]:hzG},
-          {v:rHz,text:rHz.toFixed(2),warn:hzClamped,ghosts:derivedR?hzG:[]},
+          {v:fHz,text:fHz.toFixed(2),warn:clamped.includes('F'),ghosts:derivedR?[]:hzG},
+          {v:rHz,text:rHz.toFixed(2),warn:clamped.includes('R'),ghosts:derivedR?hzG:[]},
         ]} hintTerm="vis-ride"/></VisPart>}
       {parts.includes('arb')&&<VisPart id="visuals.q.lean.arb"><VisTrack title="ARB" lo={0} hi={Lim} bands={ARB_ZONES}
-        summary={physical?'N/m':`of ${Lim}`} summaryWarn={warnF||warnR}
+        summary={physical?'N/m':`of ${Lim}`}
         hint={physical?"Front and rear bar stiffness in N/m on one shared scale. BeamNG has no ceiling, so there are no warning bands."
-          :"Front and rear ARB clicks from 0 to the game's ceiling. Bands mark 50 / 75 / 90% of it; a dot turns amber past 88%."}
+          :"Front and rear ARB clicks from 0 to the game's ceiling. Bands mark 50 / 75 / 90% of it."}
         rows={[
-          {v:arbF,text:fmtArb(arbF,dispF),warn:warnF,ghosts:derivedR?[]:abG},
-          {v:arbR,text:fmtArb(arbR,dispR),warn:warnR,ghosts:derivedR?abG:[]},
+          {v:arbF,text:fmtArb(arbF,dispF),ghosts:derivedR?[]:abG},
+          {v:arbR,text:fmtArb(arbR,dispR),ghosts:derivedR?abG:[]},
         ]} hintTerm="ride-roll-damping"/></VisPart>}
       {/* One hideable part, two tracks on one shared 1-200 axis: rebound on rebound's bands, bump on
           its own (the Bump ζ slider's), with that axle's rebound as a ring so bump-below-rebound
@@ -9642,11 +9648,11 @@ const VisSuspTracks=({tune,physics,natBal,target,arbLimit,physical,dispF,dispR,h
             {v:zR,text:`${Math.round(zR)}`},
           ]} hintTerm="vis-ride"/>
         <VisTrack title="BUMP ζ" lo={1} hi={200} bands={BUMP_ZETA_ZONES}
-          summary={`B/R ${pctBR(bF,zF)}% · ${pctBR(bR,zR)}%`} summaryWarn={crossF||crossR}
-          hint="Bump damping ratio per axle on the same scale, graded on bump's own bands. The ring is that axle's rebound; the dot turns amber if bump crosses above it."
+          summary={`B/R ${pctBR(bF,zF)}% · ${pctBR(bR,zR)}%`}
+          hint="Bump damping ratio per axle on the same scale, graded on bump's own bands. The ring is that axle's rebound: a dot past it means bump is above rebound."
           rows={[
-            {v:bF,text:`${Math.round(bF)} ${bumpZetaBand(bF)}`,warn:crossF,ghosts:[{v:zF,col:VIS_COL_F}]},
-            {v:bR,text:`${Math.round(bR)} ${bumpZetaBand(bR)}`,warn:crossR,ghosts:[{v:zR,col:VIS_COL_R}]},
+            {v:bF,text:`${Math.round(bF)} ${bumpZetaBand(bF)}`,ghosts:[{v:zF,col:VIS_COL_F}]},
+            {v:bR,text:`${Math.round(bR)} ${bumpZetaBand(bR)}`,ghosts:[{v:zR,col:VIS_COL_R}]},
           ]} hintTerm="bump-zeta"/>
       </div></VisPart>}
     </div>
@@ -9679,24 +9685,26 @@ const flagSpotted=(children,id)=>{
     return React.cloneElement(children,{},flagSpotted(children.props.children,id));
   return Array.isArray(children)?React.Children.map(children,tag):tag(children);
 };
-// {bySpot, byId, open}, from App: flagsBySpot's lists, a flag by id (or by one it covers), and
-// open(ids), which opens the FLAGS panel at them. No provider, no marks.
-const FlagCtx=React.createContext({bySpot:{},byId:{},open:null});
+// {bySpot, byId, gone, open}, from App: flagsBySpot's lists, a flag by id (or by one it covers), whether a
+// flag is dismissed, and open(ids), which opens the FLAGS panel at them. No provider, no marks.
+const FlagCtx=React.createContext({bySpot:{},byId:{},gone:()=>false,open:null});
 const FLAG_LEVEL_TEXT={missed:['MISSED','!'],risk:['RISK','!'],check:['CHECK','?']};
 const FlagBadge=({level})=><span className={`flag-badge flag-${level}`} aria-hidden="true">{FLAG_LEVEL_TEXT[level][1]}</span>;
 // A flagged figure's badge: opens the panel at its flags. One badge however many flags name the figure,
 // at the worst one's level. By default the figure is the Hide it sits in (flagAt says otherwise); `flag` names one flag instead,
 // and draws nothing (or the bare tag) while it isn't raised. not: a flag shown by its own mark nearby.
-// tag: the short word beside it (CLAMPED, FLOOR), which then belongs to the button.
-const FlagMark=({flagAt=null,flag=null,not=null,tag=null,tagColor=C_WARN,style=null})=>{
+// tag: the short word beside it (CLAMPED, FLOOR), which then belongs to the button: amber for a Missed,
+// grey otherwise, unless tagColor says. Once every flag here is dismissed the badge turns faint, and still opens them.
+const FlagMark=({flagAt=null,flag=null,not=null,tag=null,tagColor=null,style=null})=>{
   const hid=React.useContext(HideIdCtx),F=React.useContext(FlagCtx);
-  const list=(flag?[F.byId[flag]]:F.bySpot[flagAt??hid]??[]).filter(f=>f&&f.id!==not);
-  const word=tag&&<span style={{color:tagColor}}>{tag}</span>;
+  const all=(flag?[F.byId[flag]]:F.bySpot[flagAt??hid]??[]).filter(f=>f&&f.id!==not);
+  const live=all.filter(f=>!F.gone(f)),gone=!live.length,list=gone?all:live;
+  const word=tag&&<span style={{color:tagColor??(list[0]?.level==='missed'&&!FLAG_RISK_TAGS.includes(tag)?C_WARN:'#94a3b8')}}>{tag}</span>;
   if(!list.length||!F.open)return word?<span style={{fontSize:10,whiteSpace:'nowrap',...style}}>{word}</span>:null;
   const names=list.map(f=>f.title).join(' · ');
   return(
-    <button type="button" className="flag-mark" data-flag-mark={list.map(f=>f.id).join(' ')} style={style??undefined}
-      title={`${names}. Open in FLAGS`} aria-label={`${FLAG_LEVEL_TEXT[list[0].level][0].toLowerCase()}: ${names}. Open in FLAGS`}
+    <button type="button" className={`flag-mark${gone?' gone':''}`} data-flag-mark={list.map(f=>f.id).join(' ')} style={style??undefined}
+      title={`${names}. Open in FLAGS`} aria-label={`${gone?'dismissed ':''}${FLAG_LEVEL_TEXT[list[0].level][0].toLowerCase()}: ${names}. Open in FLAGS`}
       onClick={e=>{e.stopPropagation();F.open(list.map(f=>f.id));}}><FlagBadge level={list[0].level}/>{word}</button>);
 };
 // Scroll `el` into view inside its own scroller, if it isn't already. Not scrollIntoView, which can move
@@ -10535,19 +10543,53 @@ const HiddenStub=({title,text='hidden · changed settings still apply',onShow})=
 // layout hides: hiding a card must not hide what is wrong with it. seek ({ids, n}): entries to scroll to
 // and light, from a marker's tap.
 const FLAG_AXLE_TEXT={F:'FRONT',R:'REAR',both:'FRONT + REAR'};
-const FlagsPanel=({flags,order,open,seek,mobile,windowWidth,onClose,onControl,controlHidden,onShowControl,resultOf,onResult})=>{
-  const list=useRef(null);
+const FlagsPanel=({flags,gone,onDismiss,onRestore,order,open,seek,mobile,windowWidth,onClose,onControl,controlHidden,onShowControl,resultOf,onResult})=>{
+  const list=useRef(null),sought=useRef(null);
+  const live=flags.filter(f=>!gone(f)),away=flags.filter(gone);
+  const[showAway,setShowAway]=useState(false);
   useEffect(()=>{
-    if(!open||!seek)return;
+    // Once per tap: SHOW and HIDE below re-run this.
+    if(!open||!seek||sought.current===seek)return;
+    if(!showAway&&away.some(f=>seek.ids.includes(f.id))){setShowAway(true);return;}
+    sought.current=seek;
     // The first entry is the worst of them: focus goes there, so a screen reader reads it out.
     const els=[...(list.current?.querySelectorAll('[data-flag-id]')??[])].filter(e=>seek.ids.includes(e.dataset.flagId));
     if(!els.length)return;
     scrollSpot(els[0]);lightSpot(els);els[0].focus({preventScroll:true});
-  },[open,seek]);
-  const groups=flagGroupsOf(flags,order);
+  },[open,seek,showAway]); // eslint-disable-line
+  const groups=flagGroupsOf(live,order);
+  // The × takes its entry away with the keyboard's focus on it: hand that to the next one, or to SHOW.
+  const moveFocus=btn=>{
+    const all=[...(list.current?.querySelectorAll('[data-flag-dismiss]')??[])],i=all.indexOf(btn),to=all[i+1]??all[i-1];
+    if(to)to.focus();else setTimeout(()=>list.current?.querySelector('[data-flags-away]')?.focus(),0);
+  };
   const parts=ps=>ps.map((p,i)=>typeof p==='string'?<React.Fragment key={i}>{i?' ':''}{p}</React.Fragment>:<React.Fragment key={i}> <TermLink id={p.term}/></React.Fragment>);
   // No transition: .tbtn's covers visibility too, and left the buttons over the page as the panel shut.
   const btn={fontSize:10,letterSpacing:1,color:'#cbd5e1',borderColor:'#334155',transition:'none',...(mobile?{padding:'9px 12px'}:{padding:'4px 8px'})};
+  const entry=(f,dismissed=false)=>{
+    const res=resultOf(f),off=f.control&&controlHidden(f.control);
+    return(
+      <article key={f.id} data-flag-id={f.id} tabIndex={-1} aria-label={f.title}
+        style={{background:'#0a0f1a',border:'1px solid #1e293b',borderRadius:2,padding:'8px 10px',marginBottom:6,...(dismissed?{background:'none',borderStyle:'dashed'}:{})}}>
+        <div style={{display:'flex',alignItems:'flex-start',gap:7,marginBottom:5}}>
+          <FlagBadge level={f.level}/>
+          <span style={{fontSize:12,lineHeight:'15px',color:'#e2e8f0',flex:1,minWidth:0}}>{f.title}</span>
+          {f.axle&&<span style={{fontSize:9,lineHeight:'15px',color:T_MUTED,letterSpacing:1,whiteSpace:'nowrap'}}>{FLAG_AXLE_TEXT[f.axle]}</span>}
+          {f.level!=='missed'&&(dismissed
+            ?<button type="button" className="flag-x" data-flag-restore title="Bring this flag back" aria-label={`Bring back: ${f.title}`} onClick={()=>onRestore(f)}>↺</button>
+            :<button type="button" className="flag-x" data-flag-dismiss title="Dismiss: it returns when its figures change" aria-label={`Dismiss: ${f.title}`}
+              onClick={e=>{moveFocus(e.currentTarget);onDismiss(f);}}>×</button>)}
+        </div>
+        {f.detail.length>0&&<div style={{fontSize:11,color:'#94a3b8',lineHeight:1.55}}>{parts(f.detail)}</div>}
+        <div style={{fontSize:11,color:'#cbd5e1',lineHeight:1.55,marginTop:5}}>{parts(f.fix)}</div>
+        {(f.control||res)&&<div style={{display:'flex',flexWrap:'wrap',gap:5,marginTop:8}}>
+          {f.control&&<button type="button" className="tbtn" data-flag-go="control" style={btn}
+            title={off?'Your layout hides this control: show it again, and go to it':undefined}
+            onClick={()=>(off?onShowControl:onControl)(f.control)}>{off?'SHOW IN LAYOUT':'GO TO CONTROL'}</button>}
+          {res&&<button type="button" className="tbtn" data-flag-go="result" style={btn} onClick={()=>onResult(res)}>SHOW RESULT</button>}
+        </div>}
+      </article>);
+  };
   return(
     <div id="zone-flags" role="region" aria-label="Flags" style={{position:'absolute',top:0,right:0,bottom:0,zIndex:200,
       width:mobile?'100%':Math.min(420,Math.max(320,Math.floor(windowWidth*0.26))),
@@ -10558,39 +10600,25 @@ const FlagsPanel=({flags,order,open,seek,mobile,windowWidth,onClose,onControl,co
       visibility:open?'visible':'hidden'}}>
       <div style={{display:'flex',alignItems:'center',gap:6,padding:'9px 12px',borderBottom:'1px solid #0f172a',flexShrink:0}}>
         <span style={{fontSize:11,letterSpacing:2,color:'#9ca3af'}}>FLAGS</span>
-        {flags.length>0&&<span style={{fontSize:10,color:T_MUTED}}>{flags.length}</span>}
-        <Hint text="What is wrong or worth checking on this tune. MISSED: you asked for something the tune could not deliver. RISK: delivered, but it may cause trouble. CHECK: an input is stale, unusual or past what was calibrated." term="output-warnings"/>
+        {live.length>0&&<span style={{fontSize:10,color:T_MUTED}}>{live.length}</span>}
+        <Hint text="What is wrong or worth checking. MISSED: you asked for something the tune could not deliver. RISK: delivered, but it may cause trouble. CHECK: an input is stale, unusual or past what was calibrated. × puts a RISK or CHECK away until its figures change." term="output-warnings"/>
         <span style={{flex:1}}/>
         {!mobile&&<button type="button" onClick={onClose} aria-label="Close flags"
           style={{background:'none',border:'none',color:'#94a3b8',cursor:'pointer',fontSize:16,lineHeight:1,padding:0}}>✕</button>}
       </div>
       <div ref={list} style={{flex:1,minHeight:0,overflowY:'auto',overscrollBehavior:'contain',WebkitOverflowScrolling:'touch',padding:'0 12px 16px'}}>
-        {!groups.length&&<div data-no-flags style={{fontSize:11,color:T_MUTED,padding:'14px 0'}}>No flags</div>}
+        {!live.length&&<div data-no-flags style={{fontSize:11,color:T_MUTED,padding:'14px 0'}}>No flags</div>}
         {groups.map(({level,flags:fs})=>(
           <section key={level} data-flag-group={level} aria-label={FLAG_LEVEL_TEXT[level][0]}>
             <div style={{display:'flex',alignItems:'baseline',gap:6,fontSize:10,letterSpacing:2,padding:'14px 0 6px',color:level==='missed'?C_WARN:'#94a3b8'}}>
               {FLAG_LEVEL_TEXT[level][0]}<span style={{color:T_MUTED,letterSpacing:0}}>{fs.length}</span></div>
-            {fs.map(f=>{
-              const res=resultOf(f),off=f.control&&controlHidden(f.control);
-              return(
-                <article key={f.id} data-flag-id={f.id} tabIndex={-1} aria-label={f.title}
-                  style={{background:'#0a0f1a',border:'1px solid #1e293b',borderRadius:2,padding:'8px 10px',marginBottom:6}}>
-                  <div style={{display:'flex',alignItems:'flex-start',gap:7,marginBottom:5}}>
-                    <FlagBadge level={level}/>
-                    <span style={{fontSize:12,lineHeight:'15px',color:'#e2e8f0',flex:1,minWidth:0}}>{f.title}</span>
-                    {f.axle&&<span style={{fontSize:9,lineHeight:'15px',color:T_MUTED,letterSpacing:1,whiteSpace:'nowrap'}}>{FLAG_AXLE_TEXT[f.axle]}</span>}
-                  </div>
-                  {f.detail.length>0&&<div style={{fontSize:11,color:'#94a3b8',lineHeight:1.55}}>{parts(f.detail)}</div>}
-                  <div style={{fontSize:11,color:'#cbd5e1',lineHeight:1.55,marginTop:5}}>{parts(f.fix)}</div>
-                  {(f.control||res)&&<div style={{display:'flex',flexWrap:'wrap',gap:5,marginTop:8}}>
-                    {f.control&&<button type="button" className="tbtn" data-flag-go="control" style={btn}
-                      title={off?'Your layout hides this control: show it again, and go to it':undefined}
-                      onClick={()=>(off?onShowControl:onControl)(f.control)}>{off?'SHOW IN LAYOUT':'GO TO CONTROL'}</button>}
-                    {res&&<button type="button" className="tbtn" data-flag-go="result" style={btn} onClick={()=>onResult(res)}>SHOW RESULT</button>}
-                  </div>}
-                </article>);
-            })}
+            {fs.map(f=>entry(f))}
           </section>))}
+        {away.length>0&&<div style={{paddingTop:12}}>
+          <button type="button" className="tbtn" data-flags-away aria-expanded={showAway} style={{...btn,color:'#94a3b8'}}
+            onClick={()=>setShowAway(v=>!v)}>{away.length} dismissed · {showAway?'HIDE':'SHOW'}</button>
+          {showAway&&<div style={{marginTop:8}}>{flagGroupsOf(away,order).flatMap(g=>g.flags).map(f=>entry(f,true))}</div>}
+        </div>}
       </div>
     </div>);
 };
@@ -10788,10 +10816,11 @@ const CardFigs=({figs})=>{
     {shown.map((m,i)=><FigSpan key={i} m={m}/>)}
   </div>);
 };
-const OutRowBody=({label,meta=[],value,unit,decimals=1,warn=false,note=null,noteColor=C_WARN})=>{
+// The value is amber only while a Missed flag names the row (flagMissedAt); a row tag on its own is grey.
+const OutRowBody=({label,meta=[],value,unit,decimals=1,note=null,noteColor='#94a3b8'})=>{
   const figs=useFigs(meta);
   // A tag that says what a flag says (FLAG_TAGS) becomes its marker; another keeps its place beside it.
-  const hid=React.useContext(HideIdCtx),flagged=!!React.useContext(FlagCtx).bySpot[hid]?.length;
+  const hid=React.useContext(HideIdCtx),bySpot=React.useContext(FlagCtx).bySpot,flagged=!!bySpot[hid]?.length;
   const word=typeof note==='string'?note.replace('⚠ ',''):note,own=flagged&&FLAG_TAGS.includes(word);
   const{gen,round,off,inline}=React.useContext(OutGenCtx);
   // The text compared carries the unit, so a mark that survives a units toggle still says what it
@@ -10826,12 +10855,12 @@ const OutRowBody=({label,meta=[],value,unit,decimals=1,warn=false,note=null,note
     <span style={{flex:1,minWidth:0,display:'flex',flexWrap:'wrap',columnGap:10,rowGap:2,alignItems:'baseline'}}>
       {figs.map((m,i)=><FigSpan key={i} m={m}/>)}
       {note&&!own&&<span style={{fontSize:10,color:noteColor,whiteSpace:'nowrap',marginLeft:'auto'}}>{note}</span>}
-      {flagged&&<FlagMark tag={own?word:null} tagColor={noteColor} style={{marginLeft:note&&!own?0:'auto',alignSelf:'center'}}/>}
+      {flagged&&<FlagMark tag={own?word:null} style={{marginLeft:note&&!own?0:'auto',alignSelf:'center'}}/>}
       {fresh&&inline&&<span data-was="" style={{fontSize:10,fontFamily:'var(--font-mono)',color:'#7dd3fc',
         whiteSpace:'nowrap',marginLeft:note||flagged?0:'auto'}}>was {was}</span>}
     </span>
     <span style={{fontFamily:'var(--font-mono)',fontSize:15,fontWeight:700,
-                  color:warn?C_WARN:'#e2e8f0',whiteSpace:'nowrap'}}>
+                  color:flagMissedAt(bySpot,hid)?C_WARN:'#e2e8f0',whiteSpace:'nowrap'}}>
       {typeof value==='number'?value.toFixed(decimals):value}
     </span>
     {unit&&<span style={{fontSize:10,color:T_MUTED,whiteSpace:'nowrap'}}>{unit}</span>}
@@ -10981,7 +11010,7 @@ const arbReadsSoft=(v,arbMr)=>(arbMr??1)===1&&v>0;
 // JBEAM ADJUST can ask for a menu value below 0 (a positive offset larger than the solved value).
 // The row prints 0, turns amber and carries NEEDS <0, rather than a number the slider cannot take.
 const belowTag=o=>o.below?[{text:'NEEDS <0',on:true}]:[];
-// One axle's SuspensionCard rows. The values come from the same arbOut/springOut/dampOut/warnOver
+// One axle's SuspensionCard rows. The values come from the same arbOut/springOut/dampOut
 // the Forza cards call; note and meta from that axle's arbView/springView/dampView entries, as on
 // the Forza cards. ax is 'F' or 'R'; su is the spring unit, which a physical mode ignores.
 const beamngSuspRows=({ch,lim,gameMode,su,ax,tune,arbV,springV,dampV})=>{
@@ -10993,13 +11022,13 @@ const beamngSuspRows=({ch,lim,gameMode,su,ax,tune,arbV,springV,dampV})=>{
   const sp=springOutAx(ch,tune,gameMode,su,ax);
   const damp=(lbl,v,{note,meta},hid)=>{
     const o=dampOut(v,lim,dampMr(ch,ax),jbAdj(ch,lbl==='Bump'?'Bump':'Reb',ax));
-    return {hid,label:lbl,value:o.value,decimals:o.decimals,warn:warnOver(v,lim.damping)||!!o.below,unit:o.unit,note,meta:[...meta,...belowTag(o)]};
+    return {hid,label:lbl,value:o.value,decimals:o.decimals,unit:o.unit,note,meta:[...meta,...belowTag(o)]};
   };
   return {
-    arbRow:{hid:`out.arb${ax}`,label:'Anti-Roll',value:a.value,decimals:a.decimals,warn:warnOver(arb,lim.arb)||!!a.below,unit:a.unit,
+    arbRow:{hid:`out.arb${ax}`,label:'Anti-Roll',value:a.value,decimals:a.decimals,unit:a.unit,
       note:arbV.note,meta:[...arbV.meta,...typ,...belowTag(a)]},
     springRow:{hid:`out.spring${ax}`,label:'Spring',value:sp.value,unit:sp.unit,decimals:sp.decimals,
-      warn:!!sp.below,note:springV.note,noteColor:springV.noteColor,meta:[...springV.meta,...belowTag(sp)]},
+      note:springV.note,noteColor:springV.noteColor,meta:[...springV.meta,...belowTag(sp)]},
     dampRebRow:damp('Rebound',F?tune.rebF:tune.rebR,dampV.reb,`out.reb${ax}`),
     dampBumpRow:damp('Bump',F?tune.bumpF:tune.bumpR,dampV.bump,`out.bump${ax}`),
   };
@@ -11093,6 +11122,14 @@ const dampNoteOf={
 const landingShort=(caught,drop)=>caught<drop*0.99;
 // Beginner's own weight and bias box: tighter than CAR_USUAL, since it is there to catch a misread stat screen.
 const BEG_WEIGHT_USUAL=[1600,6500];
+// Which axles the Hz band clamped (physics.rearHzClamped, set whichever axle it was): the one opposite the
+// Ride Reference, or under SHARED whichever sit at the band's ends. An axle set at the band's end by hand
+// is not clamped, so its Hz alone can't say.
+const hzClampedOf=physics=>{
+  if(!physics.rearHzClamped)return[];
+  const at=hz=>hz<=HZ_MIN+1e-6||hz>=HZ_MAX-1e-6;
+  return physics.rideRef==='shared'?['F','R'].filter(ax=>at(ax==='F'?physics.frontHz:physics.rearHz)):[physics.rideRef==='rear'?'F':'R'];
+};
 const flagsOf=({ch,fe,dr,tier,physics,tune,target,lim,metric,autoAlign,align,alignReach,
   brakeBias,brakeCentre,brakeGrip,brakeEntry,entrySolve,exitSplit})=>{
   const gm=fe.gameMode,beg=tier==='beginner',pro=tier==='pro',phys=isPhysical(gm);
@@ -11149,9 +11186,7 @@ const flagsOf=({ch,fe,dr,tier,physics,tune,target,lim,metric,autoAlign,align,ali
   const hzClamp=physics.rearHzClamped&&(()=>{
     const rRef=physics.rideRef??'front',mode=physics.rearHzMode;
     const band=`${HZ_MIN.toFixed(1)}–${HZ_MAX.toFixed(1)} Hz`;
-    // The axle opposite the Ride Reference; under SHARED, whichever sit at the band's ends.
-    const atEnd=hz=>hz<=HZ_MIN+1e-6||hz>=HZ_MAX-1e-6;
-    const axs=rRef==='shared'?['F','R'].filter(ax=>atEnd(ax==='F'?physics.frontHz:physics.rearHz)):[rRef==='rear'?'F':'R'];
+    const axs=hzClampedOf(physics);
     return flag('ride.hzClamp','missed','Hz clamped to the band',{axle:axleOf(axs),
       detail:[rRef==='shared'
         ?`The solved front/rear split hit the ${band} limit and was clamped to ${physics.frontHz.toFixed(2)} / ${physics.rearHz.toFixed(2)} Hz.`
@@ -11163,7 +11198,7 @@ const flagsOf=({ch,fe,dr,tier,physics,tune,target,lim,metric,autoAlign,align,ali
         :mode==='mech'?'Move the Mech Balance Target closer to the chassis natural balance.'
         :mode==='shared'?'Adjust the Avg Bottom-Out target, or bring the front and rear ride heights closer together.'
         // MULTIPLIER, and INDEPENDENT under SHARED only: its Hz is bounded to the band under FRONT/REAR.
-        :beg?'Move Ride Stiffness toward the middle of its range.'
+        :beg?'Move Stiffness toward the middle of its range.'
         :'Move the Rear/Front Multiplier toward 1.00, or adjust Ride Stiffness.',WARN],
       control:pick(mode==='flatRide'?'ride.targetSpeed':mode==='mech'?targetSpot:mode==='shared'?'ride.stiffness':mode==='independent'?'ride.hzMan':'ride.hzMult',
         mode==='mech'?'ride.hzMode':'ride.stiffness','beg.stiffness'),
@@ -11283,12 +11318,13 @@ const flagsOf=({ch,fe,dr,tier,physics,tune,target,lim,metric,autoAlign,align,ali
     const refName=physics.rideRef==='rear'?'rear':physics.rideRef==='shared'?'average':'front';
     add('damp.landing','missed','Short of the landing drop',{axle:axleOf(shortAxs.map(([ax])=>ax)),
       detail:[`Short of the ${Math.round(physics.landingPct)}% (${len(drop)}) landing. ${why.map(a=>a.text).join(' ')}`],
-      fix:[[stuck&&'Stiffer springs or more ride height buy the travel back, not more damping.',
+      fix:[beg?'Raise Stiffness: stiffer springs buy the travel back, not more damping.':[stuck&&'Stiffer springs or more ride height buy the travel back, not more damping.',
         split&&(ownBump==='catch'?'Bump Bias sets that axle to catch a smaller drop; centre it for an equal catch.'
           :`Bump is solved for the drop on the ${refName} ride height, then split by ${ownBump?'BUMP BALANCE':'Damping Balance Mode'}; BUMP BALANCE → EQUAL CATCH solves each axle for it.`)]
         .filter(Boolean).join(' '),{term:'landing'}],
-      control:pick(stuck?'ride.stiffness':ownBump==='catch'?'dampers.bumpBias':'dampers.bumpBalMode','beg.stiffness'),
-      sources:['dampers.table',...strokeOut('bmp',shortAxs.map(([ax])=>ax))],
+      // A short split is BUMP BALANCE's to fix, which Beginner doesn't have.
+      control:pick(stuck?'ride.stiffness':ownBump==='catch'?'dampers.bumpBias':'dampers.bumpBalMode',stuck?'beg.stiffness':null),
+      sources:['dampers.table',...strokeOut('bmp',shortAxs.map(([ax])=>ax))],rows:['catch'],
       fp:[physics.landingPct,drop,...shortAxs.flatMap(([ax,s])=>[ax,dm.catch[s]])]});
   }
   // The click-range clamp, per stroke and direction (computeTune's dampClamp): 'ceil' was scaled
@@ -11298,12 +11334,21 @@ const flagsOf=({ch,fe,dr,tier,physics,tune,target,lim,metric,autoAlign,align,ali
   // EQUAL CATCH's bump is never scaled, so "keeping its front/rear ratio" would be false: an axle it
   // capped at the ceiling falls short of the drop, and damp.landing names it.
   const cl=tune.dampingClamped?tune.dampClamp??{}:{};
+  // The DAMPERS rows' own notes, one flag per kind across the rows that carry it.
+  const notes=AXS.flatMap(([ax,s])=>[
+    {ax,stroke:'reb',z:dm.reb[s],note:dampNoteOf.reb(dm.reb[s])},
+    {ax,stroke:'bmp',z:dm.bmp[s],reb:dm.reb[s],note:dampNoteOf.bump(dm.bmp[s],dm.reb[s],landing,shortAxs.some(([a])=>a===ax))}]);
+  const row=n=>`${side(n.ax)} ${n.stroke==='reb'?'rebound':'bump'} ζ ${n.z.toFixed(0)}%`;
+  // Rows the click clamp put there: damp.clicks says so, since their own flag would ask for the opposite.
+  const byClamp=n=>(n.note==='UNDERDAMPED'&&cl[n.stroke]==='ceil')||(n.note==='OVERDAMPED'&&cl[n.stroke]==='floor');
   const scaled=[['reb','rebound'],['bmp','bump']].filter(([k])=>cl[k]&&cl[k]!=='crit'&&!(k==='bmp'&&(ownBump==='catch'||(cl[k]==='floor'&&landing))));
   if(scaled.length){
     const where=d=>d==='ceil'?`down to the ${lim.damping}-click ceiling`:'up off the 1-click floor';
     const levers=[...new Set(scaled.map(([k])=>lever(k,cl[k]==='ceil')))];
     add('damp.clicks','missed','Dampers scaled to fit the clicks',{axle:'both',
-      detail:[`Dampers scaled to fit within 1–${lim.damping} clicks: ${scaled.map(([k,n])=>`${n} ${where(cl[k])}`).join(', ')}, ${scaled.length>1?'each ':''}keeping its front/rear ratio.`],
+      detail:[`Dampers scaled to fit within 1–${lim.damping} clicks: ${scaled.map(([k,n])=>`${n} ${where(cl[k])}`).join(', ')}, ${scaled.length>1?'each ':''}keeping its front/rear ratio.`,
+        ...['UNDERDAMPED','OVERDAMPED'].map(w=>[w,notes.filter(n=>n.note===w&&byClamp(n)&&scaled.some(([k])=>k===n.stroke))]).filter(([,l])=>l.length)
+          .map(([w,l])=>`That leaves ${l.map(row).join(', ')}: ${w.toLowerCase()}.`)],
       fix:[`${cap(levers.join(' and '))} to restore the character.`,WARN],
       control:leverSpot(scaled[0][0]),sources:scaled.flatMap(([k])=>strokeOut(k)),
       fp:scaled.flatMap(([k])=>[k,cl[k],...(k==='reb'?[tune.rebF,tune.rebR]:[tune.bumpF,tune.bumpR])])});
@@ -11319,6 +11364,8 @@ const flagsOf=({ch,fe,dr,tier,physics,tune,target,lim,metric,autoAlign,align,ali
       fix:[...crits.map(()=>'Move it back toward centre, or use STANDARD to go further.'),WARN],
       control:pick(crits[0][0]==='Bump Bias'?'dampers.bumpBias':'dampers.bias','beg.damping'),
       sources:['dampers.table',...['reb','bmp'].filter(k=>cl[k]==='crit').flatMap(k=>strokeOut(k))],
+      // What the held mode was aiming at: bump's own rows only under its own BUMP BALANCE.
+      rows:[...new Set([...(cl.reb==='crit'||!ownBump?damperTargets(balMode):[]),...(cl.bmp==='crit'&&ownBump?damperTargets(null,ownBump):[])])],
       fp:crits.flatMap(([sl,md])=>[sl,md,sl==='Bump Bias'?physics.bumpDampingBias??0:physics.dampingBias??0])});
   // Settle Target faster than critical damping can settle: 100% ζ on the reference Hz is the limit.
   if(settle){
@@ -11328,21 +11375,17 @@ const flagsOf=({ch,fe,dr,tier,physics,tune,target,lim,metric,autoAlign,align,ali
     if(best-ask>0.005)add('damp.settleTarget','missed','Settle Target not reached',{axle:axleOf(axs),
       detail:[`Settle Target ${ask.toFixed(2)} s couldn't be reached: at ${hz.toFixed(2)} Hz, critical damping (100% ζ) settles in ${best.toFixed(2)} s and nothing settles faster.`],
       fix:[`Raise Settle Target to ${best.toFixed(2)} s or more, or raise Ride Stiffness.`,{term:'settle-time'}],
-      control:pick('dampers.settle','beg.damping'),sources:['dampers.table',...strokeOut('reb',axs)],fp:[ask,best]});
+      control:pick('dampers.settle','beg.damping'),sources:['dampers.table',...strokeOut('reb',axs)],rows:['settle'],fp:[ask,best]});
   }
-  // The DAMPERS rows' own notes, one flag per kind across the rows that carry it.
-  const notes=AXS.flatMap(([ax,s])=>[
-    {ax,stroke:'reb',z:dm.reb[s],note:dampNoteOf.reb(dm.reb[s])},
-    {ax,stroke:'bmp',z:dm.bmp[s],reb:dm.reb[s],note:dampNoteOf.bump(dm.bmp[s],dm.reb[s],landing,shortAxs.some(([a])=>a===ax))}]);
   const noteFlag=(id,note,title,say,fixOf)=>{
-    const rows=notes.filter(n=>n.note===note);
+    const rows=notes.filter(n=>n.note===note&&!(byClamp(n)&&scaled.some(([k])=>k===n.stroke)));
     if(!rows.length)return;
     const axs=['F','R'].filter(ax=>rows.some(n=>n.ax===ax)),strokes=['reb','bmp'].filter(k=>rows.some(n=>n.stroke===k));
     add(id,'risk',title,{axle:axleOf(axs),detail:[say(rows)],fix:[fixOf(strokes),{term:'critical-damping'}],
       control:leverSpot(strokes[0]),sources:['dampers.table',...rows.map(n=>strokeOut(n.stroke,[n.ax])[0])],
-      fp:rows.flatMap(n=>[n.ax+n.stroke,n.z,n.reb])});
+      // As printed: a dismissed flag shouldn't come back for a drift nobody can see.
+      fp:rows.flatMap(n=>[n.ax+n.stroke,Math.round(n.z),Math.round(n.reb??0)])});
   };
-  const row=n=>`${side(n.ax)} ${n.stroke==='reb'?'rebound':'bump'} ζ ${n.z.toFixed(0)}%`;
   noteFlag('damp.over','OVERDAMPED','Overdamped',rows=>`${cap(rows.map(row).join(', '))}: past critical damping (100%), so the wheel is slow to come back and grip suffers over bumps.`,
     ks=>`${cap([...new Set(ks.map(k=>lever(k,true)))].join(' and '))}.`);
   noteFlag('damp.under','UNDERDAMPED','Underdamped',rows=>`${cap(rows.map(row).join(', '))}: below 40%, so the body keeps bouncing after a bump.`,
@@ -11421,7 +11464,7 @@ const flagsOf=({ch,fe,dr,tier,physics,tune,target,lim,metric,autoAlign,align,ali
       detail:[`The ${Math.round(physics.landingPct)}% landing takes ${hit.map(a=>`the ${side(a.k)} to ${Math.round(a.peak*100)}% of its travel`).join(' and ')}, into the bump stops.`],
       fix:['Lower the LANDING Drop, or add travel: stiffer springs or more ride height.',{term:'landing'}],
       control:pick('dampers.landing'),sources:['visuals.q.bottom.landing',...strokeOut('bmp',hit.map(a=>a.k))],
-      fp:hit.flatMap(a=>[a.k,a.peak])});
+      fp:hit.flatMap(a=>[a.k,Math.round(a.peak*100)])});
   }
   // PRO only, like the FIT? badge: only PRO shows the figures these are about.
   if(pro){
@@ -11468,7 +11511,7 @@ const flagsOf=({ch,fe,dr,tier,physics,tune,target,lim,metric,autoAlign,align,ali
     if(!Number.isFinite(shown)||(shown>=usual[0]-1e-9&&shown<=usual[1]+1e-9))return;
     add('car.unusual.'+key,'check',`Unusual ${label}`,{
       detail:[text??`${cap(label)} ${withUnit(String(+shown.toFixed(2)),unit)} is unusual for a car (most are ${fieldEnd(usual[0],step,'')}–${fieldEnd(usual[1],step,unit)}). Kept as typed.`],
-      fix:[key==='weight'?`Double-check ${phys?"the car's weight":'the car stat screen'}.`:`Check ${label} against the car's own figures.`],
+      fix:[key==='weight'?beg?`Check Weight against the car's ${phys?'own figures':'stat screen'}.`:`Double-check ${phys?"the car's weight":'the car stat screen'}.`:`Check ${beg?'Front Weight Bias':label} against the car's own figures.`],
       control:pick('chassis.'+key),sources:['chassis.'+key],fp:[ch[key]]});
   };
   const kg=metric.mass,shownW=kg?ch.weight/KG_TO_LB:ch.weight;
@@ -11501,7 +11544,8 @@ const flagsOf=({ch,fe,dr,tier,physics,tune,target,lim,metric,autoAlign,align,ali
     detail:[`The ${badTyres.map(side).join(' and ')} tyre size can't be read, so CG height can't be computed from ride height.`],
     fix:['Enter valid tyre sizes to compute CG height from ride height.',{term:'tyre-size'}],
     control:pick('chassis.tyres'),sources:['chassis.tyres','chassis.cgEst'],fp:badTyres.map(ax=>ax+ch['tyre'+ax])});
-  return list;
+  // Beginner: only what one of its own controls can change.
+  return beg?list.filter(f=>f.control):list;
 };
 // ── flags: grouping and links ──
 // The sidebar section a flag belongs to, by its id's first part: the order inside a panel group.
@@ -11514,7 +11558,14 @@ const flagGroupsOf=(flags,order)=>{
   const at=f=>{const i=order.indexOf(flagSecOf(f.id));return i<0?order.length:i;};
   return FLAG_LEVELS.map(level=>({level,flags:flags.filter(f=>f.level===level).sort((a,b)=>at(a)-at(b))})).filter(g=>g.flags.length);
 };
-// The FLAGS button: the count, and whether it takes the amber (something asked for was missed).
+// Dismissed: gone is {flag id: the fp it was dismissed at}. It comes back when what is behind it changes.
+// A Missed can't be dismissed: the printed tune is not what was asked for.
+const flagGone=(f,gone)=>f.level!=='missed'&&gone[f.id]===f.fp;
+// Amber on a tune figure means a Missed flag names it, and nothing else. by: flagsBySpot's lists.
+const flagMissedAt=(by,spot)=>!!by[spot]?.some(f=>f.level==='missed');
+// The DAMPERS table is one spot; a Missed flag's `rows` name the rows of it that it is about.
+const flagRowsMissed=flags=>new Set(flags.filter(f=>f.level==='missed').flatMap(f=>f.rows??[]));
+// The FLAGS button, given the flags not dismissed: the count, and whether it takes the amber (something asked for was missed).
 const flagButtonOf=flags=>({n:flags.length,amber:flags.some(f=>f.level==='missed')});
 // {spot id: the flags about it, worst first}, for the markers.
 const flagsBySpot=flags=>{
@@ -11547,6 +11598,8 @@ const flagResultOf=(f,gm,isHidden)=>f.sources.find(id=>id!==f.control&&!flagHide
 // The short row tags that say what a flag says, so they become its marker (FlagMark). Any other
 // tag (a stiffness band's name) stays beside it.
 const FLAG_TAGS=['CLAMPED','LIFT RISK','FLOOR','CEILING','LIMIT','SHORT','CROSSED','OVERDAMPED','UNDERDAMPED'];
+// Those of them that belong to a Risk: never amber, even beside a Missed flag's on the same row.
+const FLAG_RISK_TAGS=['LIFT RISK','CROSSED','OVERDAMPED','UNDERDAMPED'];
 // Why a MECH/CO-SOLVE balance target was missed, and what would reach it — the text after
 // "achieved x" in arb.balTarget, as its cause and its fix. The split misses
 // in one of two ways: the bar on the side the target leans away from is on its floor and the
@@ -14360,11 +14413,11 @@ const TUTORIALS={
      glossary:['ride-roll-damping']},
     {title:'ARB Track & Rings',
      focus:['visuals'],visQ:'visLean',spot:['visuals.q.lean.arb'],
-     body:'Front and rear bars as rows on one scale: the dot is the bar, the figure its setting, amber near the game\'s limit. The hollow rings mark where the axle Ride Reference doesn\'t fix would need its bar for natural balance (grey) or your target (green). ARB Stiffness and ARB Bias move the dots toward them.',
+     body:'Front and rear bars as rows on one scale: the dot is the bar, the figure its setting, and the scale\'s top 10% is amber. The hollow rings mark where the axle Ride Reference doesn\'t fix would need its bar for natural balance (grey) or your target (green). ARB Stiffness and ARB Bias move the dots toward them.',
      glossary:['ride-roll-damping','arb-bias']},
     {title:'Where Is the Grip Going?',
      focus:['visuals'],visQ:'visGrip',spot:['visuals.q.grip'],need:['pro'],
-     body:'Which axle runs out of grip first at the limit, and how much the other has spare, in the phase you pick: MID corner, ENTRY under braking or EXIT under power. Outside this guide, opening BRAKES turns it to ENTRY and DRIVETRAIN to EXIT. The answer goes amber when an inner wheel lifts.',
+     body:'Which axle runs out of grip first at the limit, and how much the other has spare, in the phase you pick: MID corner, ENTRY under braking or EXIT under power. Outside this guide, opening BRAKES turns it to ENTRY and DRIVETRAIN to EXIT.',
      glossary:['vis-grip']},
     {title:'LOAD TRANSFER',
      focus:['visuals'],visQ:'visGrip',spot:['visuals.q.grip.wheels','visuals.q.grip.table'],need:['pro'],
@@ -14376,7 +14429,7 @@ const TUTORIALS={
      glossary:['grip-use']},
     {title:'How Does It Ride?',
      focus:['visuals'],visQ:'visRide',spot:['visuals.q.ride'],
-     body:'The answer is how long the slower axle takes to settle after one bump, read off DYNAMICS. BUMP > REB is added, in amber, when bump damping is set above rebound, which is unusual. Stiffer springs ride harsher and bounce faster; more rebound damping settles it sooner, up to a point.',
+     body:'The answer is how long the slower axle takes to settle after one bump, read off DYNAMICS. BUMP > REB is added when bump damping is set above rebound, which is unusual. Stiffer springs ride harsher and bounce faster; more rebound damping settles it sooner, up to a point.',
      glossary:['vis-ride']},
     {title:'Hz & Damping Tracks',
      focus:['visuals'],visQ:'visRide',spot:['visuals.q.ride.hz','visuals.q.ride.damp'],
@@ -14396,7 +14449,7 @@ const TUTORIALS={
      glossary:['sag-vs-load']},
     {title:'LANDING',
      focus:['visuals'],visQ:'visBottom',spot:['visuals.q.bottom.landing'],need:['rh'],
-     body:'The car lands from a drop: each trace is an axle\'s compression after touchdown, in distance from rest, against its own BUMP STOPS line. The ring is the peak, amber past the line. The drop is the one your bump damping catches on the Ride Reference axle (SHARED: their average), so that axle sits on or near the line. Watch the other: more bump damping or ride height on it keeps it under.',
+     body:'The car lands from a drop: each trace is an axle\'s compression after touchdown, in distance from rest, against its own BUMP STOPS line. The ring is the peak. The drop is the one your bump damping catches on the Ride Reference axle (SHARED: their average), so that axle sits on or near the line. Watch the other: more bump damping or ride height on it keeps it under.',
      glossary:['landing']},
     {title:'Is the Tyre Flat?',
      focus:['visuals'],visQ:'visTyre',spot:['visuals.q.tyre'],need:['forza'],
@@ -14558,7 +14611,7 @@ const GLOSSARY=[
     {id:'ride-stiffness',term:'Ride Stiffness',tier:'beginner',def:"Ride Stiffness sets the suspension's ride frequency in Hz — the main stiffness control (Beginner calls it Stiffness). Its readout names the band: SOFT (below 1.2 Hz) for a comfortable street ride or rough surfaces, ROAD (1.2–1.8) balanced, FIRM (1.8–2.5) responsive and sporty, RACE (2.5 and up) stiff, for smooth circuits only. Which band suits the car depends on what it is for: the TYPICAL bracket under the slider shows where the build picked usually sits, and in Beginner ★ marks that build's factory preset. It runs 0.5–6.0 Hz and starts at 1.75.\n\nIt sets one axle directly, normally the front, and the other follows at a set ratio.\n\n[INT] RIDE REF. picks the axle it sets, and its label follows: Ride Stiffness (front), Rear Stiffness, or Avg Stiffness (the average of both, with RIDE BALANCE holding the split). Beginner keeps whichever reference an Intermediate or Pro session left. With ride heights entered in CHASSIS, STIFFNESS can switch it to a bottom-out load in g.",see:['hz','ride-ref','hz-mode','bottom-g']},
     {id:'ride-ref',term:'Ride Reference (RIDE REF.)',tier:'intermediate',short:'RIDE REF.',def:"RIDE REF. chooses which axle the stiffness slider controls. FRONT: the slider sets front Hz and RIDE BALANCE derives the rear. REAR: the slider sets rear Hz and the front is derived. SHARED: the slider sets the average of both, and RIDE BALANCE sets the front/rear split around it. Switching never changes the actual front or rear frequencies, only which one the slider follows; a RIDE BALANCE mode the new reference cannot offer (INDEPENDENT under SHARED, SHARED outside it) becomes MULTIPLIER at the ratio the car already runs.\n\nThe reference axle also anchors damping: TIME SYNC, HYBRID and EQUAL FORCE hold it at your ζ and derive the other axle (under SHARED they balance both around it), SETTLE TIME back-solves on it, and STANDARD Damping Bias swings the other axle, or both half as far under SHARED.\n\n[PRO] It works in CO-SOLVE too: the slider is inverted through the solved rear/front ratio.",see:['ride-stiffness','hz-mode','damping-bias','bottom-g']},
     {id:'bottom-g',term:'STIFFNESS (HZ / BOTTOM G\'s)',tier:'intermediate',short:'BOTTOM G\'s',def:"STIFFNESS picks what the stiffness slider sets. HZ sets spring frequency directly. BOTTOM G's sets the vertical load, in g, at which the RIDE REF. axle bottoms out, measured from rest: 1 + ride height ÷ static sag (the SAG vs LOAD chart's model), and back-solves the Hz that produces it; the slider's range is whatever 0.5–6.0 Hz gives on that axle's ride height. It needs ride heights entered in CHASSIS; without them it is greyed and a stored target lies dormant under the Hz slider.\n\nThe g target is saved with the build and share code and keeps re-solving Hz: change the ride height, or apply the build to a different chassis, and the Hz moves to hold the same g. Switching between HZ and BOTTOM G's carries the current value across, so the car does not jump. With RIDE REF. SHARED it also unlocks RIDE BALANCE SHARED, which solves each axle to bottom out at the same g; leaving BOTTOM G's swaps that mode for MULTIPLIER at the current ratio.",see:['bottoming','sag','ride-ref','hz-mode']},
-    {id:'hz-mode',term:'Ride Balance',tier:'intermediate',def:"RIDE BALANCE (formerly Hz MODE) sets how the second axle's ride frequency is derived from the one the stiffness slider sets. MULTIPLIER, the default, holds a fixed ratio. FLAT RIDE picks the ratio that reduces pitch bounce over bumps at your Target Speed. INDEPENDENT lets you set the other axle's Hz by hand, free of the first; it is not offered with RIDE REF. SHARED. SHARED appears only with RIDE REF. SHARED and STIFFNESS BOTTOM G's, and solves both axles to bottom out at the same g from their own ride heights. Switching to MULTIPLIER or INDEPENDENT starts from the Hz the car already has.\n\nThe FRONT / REAR strip below shows both frequencies and their ratio in every mode; a derived axle held at the 0.5–6.0 Hz limit turns amber, and the SHARED readout adds CLAMPED.\n\n[PRO] A fifth mode, MECH, derives the second axle from the Mech Balance Target so the springs carry the balance, under any ARB Balance Mode except CO-SOLVE, and shows the solved Hz (CLAMPED if it hits the limit). RIDE BALANCE is hidden in CO-SOLVE, which solves rear Hz itself. MECH is hidden under NEUTRAL CANCEL, whose bars cancel whatever balance the springs set; picking CANCEL with MECH on switches it to MULTIPLIER at the current ratio.",see:['hz-multiplier','flat-ride','ride-ref','bal-cosolve']},
+    {id:'hz-mode',term:'Ride Balance',tier:'intermediate',def:"RIDE BALANCE (formerly Hz MODE) sets how the second axle's ride frequency is derived from the one the stiffness slider sets. MULTIPLIER, the default, holds a fixed ratio. FLAT RIDE picks the ratio that reduces pitch bounce over bumps at your Target Speed. INDEPENDENT lets you set the other axle's Hz by hand, free of the first; it is not offered with RIDE REF. SHARED. SHARED appears only with RIDE REF. SHARED and STIFFNESS BOTTOM G's, and solves both axles to bottom out at the same g from their own ride heights. Switching to MULTIPLIER or INDEPENDENT starts from the Hz the car already has.\n\nThe FRONT / REAR strip below shows both frequencies and their ratio in every mode; an axle held at the 0.5–6.0 Hz limit turns amber, and the SHARED readout adds CLAMPED.\n\n[PRO] A fifth mode, MECH, derives the second axle from the Mech Balance Target so the springs carry the balance, under any ARB Balance Mode except CO-SOLVE, and shows the solved Hz (CLAMPED if it hits the limit). RIDE BALANCE is hidden in CO-SOLVE, which solves rear Hz itself. MECH is hidden under NEUTRAL CANCEL, whose bars cancel whatever balance the springs set; picking CANCEL with MECH on switches it to MULTIPLIER at the current ratio.",see:['hz-multiplier','flat-ride','ride-ref','bal-cosolve']},
     {id:'balance-phases',term:'Which Phase Each Slider Acts In',tier:'beginner',short:'Slider phases',def:"A corner has three parts, and each balance slider works in one of them, so they are different tools, not one dial in several places. A small tag beside the slider's label names its phase: ENTRY, MID, EXIT or BUMPS. Pick the slider for the part of the corner where the car does what you don't want. A slider without a tag, such as stiffness or damping, acts throughout.\n\nMID, through the middle of the corner, loaded and turning: Balance. It sets which end gives up first.\n\nEXIT, on throttle out of the corner: Throttle. It sets the line on power, from wheelspin and running wide to the car tightening.\n\n[INT] MID: ARB Bias and the Rear/Front Multiplier (F/R Ratio under SHARED), which hold the balance through the corner.\n\n[INT] ENTRY, turn-in under braking or a lift and quick direction changes: Damping Bias decides which end settles first, and barely moves the mid-corner balance; Brake Bias, the diff's ENTRY and PRO's Entry vs MID decide how the car rotates while you trail the brakes or lift.\n\n[INT] EXIT: the diff's EXIT and Front Exit, POWER SPLIT, and PRO's Exit vs MID under SOLVE EXIT.\n\n[INT] BUMPS, over kerbs, bumps and landings: Bump Bias decides which end soaks up the hit.",see:['balance-slider','throttle','arb-bias','damping-bias','brake-balance','exit-bias','entry-bias','power-split']},
     {id:'hz-multiplier',term:'MULTIPLIER (Ride Balance)',tier:'intermediate',short:'Multiplier',def:"MULTIPLIER derives the second axle's Hz as a fixed ratio of the first. With a FRONT reference it is the Rear Multiplier: rear Hz = front × ratio. With REAR it is the Front Multiplier, applied as a divisor: ÷1.20 makes front Hz 83% of rear, useful when you want the front consistently softer. With SHARED it is the F/R Ratio, rear to front, which shifts stiffness between axles while Avg Stiffness holds the average. It runs ×0.50–×3.00; MATCH (×1.00) is equal Hz, and ×1.20 is the default and a typical starting point. A higher ratio stiffens the rear relative to the front and leans toward oversteer; lower leans toward understeer.\n\nIt is the default Ride Balance mode and the one Beginner always runs, where the Balance slider nudges it.",see:['hz-mode','ride-ref','balance-slider']},
     {id:'flat-ride',term:'Flat Ride',tier:'intermediate',def:"Flat Ride is a RIDE BALANCE option that reduces pitch bounce over bumps at a chosen Target Speed. The rear wheels meet a bump one wheelbase's travel time after the front, so the rear gets a slightly higher Hz whose shorter period lets it catch up: the axles come back into phase and the body stays level instead of rocking nose to tail. This is Olley's flat-ride rule. It concerns ride over bumps, not dive under braking or squat under power, which come from load transfer.\n\nThe resulting rear/front ratio grows as Ride Stiffness rises or Target Speed falls. Published practice keeps it within about 10–20%; above ×1.25 the app warns, and the fix is a higher Target Speed (toward OFF) or a lower Ride Stiffness, not abandoning flat ride. With RIDE REF. REAR the front is solved softer instead, and with SHARED the average is held and split. Paired with TIME SYNC damping it gives the lowest pitch in the app's model.",see:['target-speed','hz-mode','flat-ride-time-sync']},
@@ -14585,7 +14638,7 @@ const GLOSSARY=[
     {id:'flat-ride-time-sync',term:'FLAT RIDE + TIME SYNC',tier:'intermediate',def:"FLAT RIDE + TIME SYNC is the lowest-pitch pairing in the app's model: FLAT RIDE times the rear Hz so the rear axle's bounce lines up with the front's at your Target Speed, and TIME SYNC makes both axles finish settling together. It was checked against every other damping split and against a FLAT RIDE that matches damped rather than undamped periods; neither beat it by more than about 1%, and the damped version pitched more in every case.",see:['flat-ride','time-sync','target-speed']},
     {id:'bump-balance',term:'Bump Balance',tier:'intermediate',def:"BUMP BALANCE picks the front/rear split for the bump stroke separately from rebound. SAME, the default, splits bump with the rebound's Damping Balance Mode and Damping Bias, so one choice covers both strokes. STANDARD, TIME SYNC, HYBRID and EQUAL FORCE work as they do for rebound, but on the bump anchor (Bump Ratio's bump ζ, Bump ζ, or the LANDING solve), with a Bump Bias slider of its own. That lets rebound run equal settle time while bump shares force, or any other pairing. Under BUMP MODE LANDING there is a sixth choice, EQUAL CATCH: instead of solving only the RIDE REF. axle for the drop, each axle solves its own bump ζ from its own Hz and ride height so both absorb the same drop, and the Catch row reads equal. Bump Bias then makes one axle catch a bigger drop than the other, up to 2× at ±50. Under any other BUMP MODE it acts as SAME until LANDING is back.\n\nLeaving SAME copies Damping Bias into Bump Bias, so the first click changes only the mode. The DAMP row of the handling balance reads rebound only, so Bump Bias does not move it. The damper table marks the Bump ζ row while bump has its own mode.",see:['damping-balance-mode','damping-bias','bump']},
     {id:'damping-bias',term:'Damping Bias',tier:'intermediate',def:"Damping Bias shifts damping between front and rear. Whichever axle ends up relatively firmer pushes the balance: a firmer front leans understeer and a planted entry, a firmer rear leans oversteer and easier direction changes, shown in the DAMP row of the handling balance. Left (FRONT) always leaves the front relatively firmer and right (REAR) the rear; the reference axle is held and the other moves. The anchor is Rebound ζ under CHARACTER and the Settle Target under SETTLE TIME.\n\nWhat it moves depends on Damping Balance Mode. STANDARD: the other axle swings up to 50% at ±50, firmer one way and softer the other; with a SHARED reference both axles share the swing. TIME SYNC skews settle time, EQUAL FORCE skews force and HYBRID skews both, each reaching a 2× ratio at ±50. The slider never resets when you change mode. The DAMP row reads the rebound ζ difference between the axles whatever caused it, so a TIME SYNC or EQUAL FORCE split can move it even at 0 bias.",see:['damping-balance-mode','damper-table','understeer','oversteer']},
-    {id:'damper-table',term:'Damper Comparison Table',tier:'intermediate',short:'Damper table',def:"The table under Damping Bias compares front and rear on five rows and highlights the one the current Damping Balance Mode equalises. A mismatched row turns amber, with ◄ or ► pointing at the axle that is firmer, faster, working harder or less roll-damped; hover a row for its full reading.\n\nRebound ζ and Bump ζ are each axle's damping ratios; Bump ζ's tooltip adds the bump/rebound mean, a rough overall figure that hides which stroke comes first. Settle is the quick settle-time estimate SETTLE TIME targets, graded by the slower axle, with the DYNAMICS chart's measured figure (MEAS) in its tooltip. Force is each axle's share of actual damping force, ζ × corner mass × Hz; EQUAL FORCE targets 50/50. Roll ζ is rebound ζ in roll: ζ × √(the springs' share of that axle's roll stiffness), since the bar adds stiffness without damping. The less roll-damped axle takes its load first on turn-in, and front and rear match in both ride and roll only when the bar fractions match (NEUTRAL EQUAL ROLL). Roll centres and chassis coupling are ignored.",see:['damping-balance-mode','settle-time','equal-force','bal-neutral','cycle-residual']},
+    {id:'damper-table',term:'Damper Comparison Table',tier:'intermediate',short:'Damper table',def:"The table under Damping Bias compares front and rear on five rows and highlights the one the current Damping Balance Mode equalises. Where front and rear differ, ◄ or ► points at the axle that is firmer, faster, working harder or less roll-damped; that is often by design. A row turns amber only when the tune missed a target it shows; hover a row for its full reading.\n\nRebound ζ and Bump ζ are each axle's damping ratios; Bump ζ's tooltip adds the bump/rebound mean, a rough overall figure that hides which stroke comes first. Settle is the quick settle-time estimate SETTLE TIME targets, graded by the slower axle, with the DYNAMICS chart's measured figure (MEAS) in its tooltip. Force is each axle's share of actual damping force, ζ × corner mass × Hz; EQUAL FORCE targets 50/50. Roll ζ is rebound ζ in roll: ζ × √(the springs' share of that axle's roll stiffness), since the bar adds stiffness without damping. The less roll-damped axle takes its load first on turn-in, and front and rear match in both ride and roll only when the bar fractions match (NEUTRAL EQUAL ROLL). Roll centres and chassis coupling are ignored.",see:['damping-balance-mode','settle-time','equal-force','bal-neutral','cycle-residual']},
   ]},
   {group:'Brakes',terms:[
     {id:'brake-balance',term:'Brake Balance',tier:'beginner',def:"Brake balance is the share of braking force sent to the front axle, in % front. SUSP.OS computes a recommendation for every car. The BRAKES card's header names the Centre (the recommendation, GRIP or ENTRY) and its row the centre bias and any shift, with LIMIT when the 40–68% span held the result back. More front bias steadies corner entry (toward understeer); less lets the car rotate on the brakes. Fine-tune in 1% steps by feel.\n\n[INT] The BRAKES section in the sidebar holds Brake Bias, a shift of up to 10 points from the recommendation: toward LOOSE moves it rearward, toward STABLE forward. Centre is the recommendation, and the result stays within 40–68%. It is a shift rather than a typed value, so it keeps following the chassis and build. BEG ignores it.\n\nThe recommendation is front weight % plus braking weight transfer (CG height ÷ wheelbase × 50) plus a build offset (TRACK +3, DRIFT −5, OFFROAD −3, DRAG −8, STREET and RALLY 0), kept within 40–68%. Weight transfer front-biases most cars; DRIFT and DRAG on a rear-weighted car can land below 50%, a real trail-braking and drift technique, not an error.\n\nThe recommendation and the balance readouts do not share one reference, so they can disagree. The BEG and INT BRK row scores the bias against a fixed 50/50, (bias − 50) × 0.20 points, understeer (−) above 50% front, so a front-biased recommendation reads as mild understeer. BRK describes the bias; it is not a request to move it to 50.\n\n[PRO] The recommendation adds a chassis grip term, (the grip model's natural balance on its internal 0–1 scale − 0.5) × 15 points, which has GRIP BIAS's sign, so an oversteer-prone chassis gets more front bias. PRO's ENTRY phase measures the bias against the entry-load ideal, GRIP's bias at 0.3 g braking (close to front weight share plus 0.3 × CG height ÷ wheelbase): forward of it is toward understeer, behind it toward oversteer. That ideal carries less weight transfer than the card, so ENTRY usually also leans understeer at the recommended value.\n\n[PRO] BRAKES' Centre picks what Brake Bias shifts from. REC is the recommendation above. GRIP is the bias at which both axles reach their braking limit at the same moment, braking in a straight line at the Decel you set (about 1.0 g for threshold braking): each axle gets brake force in proportion to the grip it has under that load, so a taller CG, a shorter wheelbase or harder braking moves it forward, and a wider rear tyre moves it back. It leaves out the build offsets and the grip term, and the springs and bars do not move it; the shift is where intent goes. Switching Centre moves the bias. With Decel at 0.3 g, GRIP is ENTRY's own reference, so ENTRY BRK, shown under the toggle, reads 0 there; each point of shift moves it about half a percent.\n\n[PRO] ENTRY is the trail-braking mode. It solves the bias instead: you set Entry vs MID, how much looser (+) or tighter (−) the car should be while trail braking into the corner than mid-corner, and the bias is found that puts ENTRY BRK there; Brake Bias then shows the result rather than a shift. It targets the brakes' part of ENTRY, not the ENTRY total, so the springs cannot drag the bias around to cover a mid-corner problem. Each point of bias is worth about half a percent, so the 40–68 span reaches roughly +7% to −5%; past that the bias stops at the end and says so. The off-throttle diff and damping also act on entry but are not sized at PRO, so they are not part of the solve.",see:['balance-contributors','phase-verdict','load-transfer','build-type']},
@@ -14604,7 +14657,7 @@ const GLOSSARY=[
     {id:'understeer',term:'Understeer (US)',tier:'beginner',def:"Understeer is when the front tyres run out of grip before the rears, so the car turns less than the steering asks and runs wide. It feels stable and safe but resists rotation.\n\nSUSP.OS shows understeer as negative (−) and blue, on the US side of the Handling Balance bar. More front roll stiffness (springs or bars), more front brake bias, more front rebound damping, more decel lock, and more accel lock on a driven front axle all push toward it.",see:['oversteer','balance-bar','roll-stiffness','response']},
     {id:'oversteer',term:'Oversteer (OS)',tier:'beginner',def:"Oversteer is when the rear tyres run out of grip before the fronts, so the car rotates more than the steering asks. It feels lively and turns in freely but can snap if overdone.\n\nSUSP.OS shows oversteer as positive (+) and red, on the OS side of the Handling Balance bar. More rear roll stiffness, more rear brake bias, more rear rebound damping, less decel lock (freer lift-off rotation), and more accel lock on a driven rear axle all push toward it.",see:['understeer','balance-bar','roll-stiffness','response']},
     {id:'grip-bias',term:'Grip Bias',tier:'pro',def:"Grip Bias is the car's own at-the-limit lean before any tuning, as grip margin: how much more lateral grip the front axle has left than the rear, as a percent of their mean. − means the front lets go first (understeer-prone), + the rear (oversteer-prone). It comes from the load-transfer grip model (tyre widths, track widths, CG height and weight split) read at the chassis's natural roll-stiffness split, the split behind NATURAL. A MEASURE NAT BAL reading moves it along with natural balance.\n\nIt is in the same unit as PRO's Handling Balance bar. The bar's CAR STARTS is a similar lean read at the weight split rather than the natural split, so the two differ slightly. It is not Mech Balance: two cars with identical mech balance can have different grip bias if their tyre widths or load transfer differ, so the Balance Guide gives it as a row, not a marker on its mech-balance strip.\n\nHow much tyre width moves it rests on an uncalibrated exponent (WIDTH_GRIP_EXP), so on a staggered car its size is a model estimate. When the stagger alone moves it by more than 1.0%, the Balance Guide says so under FOOTPRINT: model estimate: the tyre-width term is uncalibrated.",see:['grip-neutral','mech-balance','natural-balance','phase-verdict']},
-    {id:'load-transfer',term:'Load Transfer',tier:'beginner',def:"Load transfer is weight shifting between tyres as the car corners, brakes or accelerates: onto the outside tyres in a corner, onto the fronts under braking, onto the rears under power. Tyres gain grip more slowly than they gain load, so an axle carrying more transfer has less total grip left. A lower CG and wider track reduce cornering transfer; a lower CG and longer wheelbase reduce fore-aft transfer.\n\nHow roll stiffness is split front to rear decides which axle takes more of the cornering transfer, which is why that split sets handling balance. Forward transfer under braking is also why the recommended brake balance sits in front of the weight split.\n\n[PRO] LOAD TRANSFER, in VISUALS' WHERE IS THE GRIP GOING?, reads the balance model's own transfer at 1 g cornering, so springs and bars move it. FRONT TAKES is the front axle's share of the total transfer beside the weight split: more on the front than its weight share leans understeer. A top-down sketch draws each wheel's load in a left turn as a bar whose length is that load. CORNER is static corner mass; XFER is each axle's transfer per g, split into SPR+ARB (through the springs and bars, the part the tune moves) and GEOMETRY (through the roll centre, fixed); OUT / IN are the outer and inner wheel loads. LIFTS (amber) marks an inner wheel unloaded before 1 g: past that, more roll stiffness on that end stops shifting balance. FORE-AFT gives the axle loads under the ENTRY and EXIT phase loads (0.3 g braking, 0.2 g drive). Use it to see which end the bars load and how much camber the loaded outer tyre needs.",see:['roll-stiffness','brake-balance','sag-vs-load','grip-bias']},
+    {id:'load-transfer',term:'Load Transfer',tier:'beginner',def:"Load transfer is weight shifting between tyres as the car corners, brakes or accelerates: onto the outside tyres in a corner, onto the fronts under braking, onto the rears under power. Tyres gain grip more slowly than they gain load, so an axle carrying more transfer has less total grip left. A lower CG and wider track reduce cornering transfer; a lower CG and longer wheelbase reduce fore-aft transfer.\n\nHow roll stiffness is split front to rear decides which axle takes more of the cornering transfer, which is why that split sets handling balance. Forward transfer under braking is also why the recommended brake balance sits in front of the weight split.\n\n[PRO] LOAD TRANSFER, in VISUALS' WHERE IS THE GRIP GOING?, reads the balance model's own transfer at 1 g cornering, so springs and bars move it. FRONT TAKES is the front axle's share of the total transfer beside the weight split: more on the front than its weight share leans understeer. A top-down sketch draws each wheel's load in a left turn as a bar whose length is that load. CORNER is static corner mass; XFER is each axle's transfer per g, split into SPR+ARB (through the springs and bars, the part the tune moves) and GEOMETRY (through the roll centre, fixed); OUT / IN are the outer and inner wheel loads. LIFTS marks an inner wheel unloaded before 1 g: past that, more roll stiffness on that end stops shifting balance. FORE-AFT gives the axle loads under the ENTRY and EXIT phase loads (0.3 g braking, 0.2 g drive). Use it to see which end the bars load and how much camber the loaded outer tyre needs.",see:['roll-stiffness','brake-balance','sag-vs-load','grip-bias']},
     {id:'grip-use',term:'Grip Use',tier:'pro',def:"GRIP USE, a PRO chart in VISUALS' WHERE IS THE GRIP GOING?, predicts how much of each axle's grip is in use when the car reaches its limit, from the same grip model as the Handling Balance bar, so it needs no laps. The axle that runs out first reads 100% and LIMIT, its meter outlined; the other shows what it has to spare. A front limit means understeer at the limit, a rear limit oversteer, and within 2% the axles run out together.\n\nMID is steady cornering. ENTRY adds 0.3 g of braking at the computed brake bias, EXIT 0.2 g of drive at the drive split; each axle's meter then shows, hatched, how much of its grip the braking or drive takes, through the friction circle. Unlike the bar's ENTRY and EXIT figures, these include the car's own weight transfer, so the two can differ: the bar isolates what the tune adds, this predicts what the tyres see.\n\nThe model has no tyre friction coefficient, so it cannot give the limit in g, only the shares. Both tyres on an axle run the same slip angle, so in the model they use the same share of their grip, and GRIP USE draws one meter per axle; an unloaded inner wheel reads INNER LIFTS.",see:['load-transfer','phase-verdict','brake-balance','grip-bias']},
     {id:'grip-neutral',term:'Grip-Neutral',tier:'pro',def:"Grip-Neutral is the mech balance at which the grip model reads exactly neutral (0.50) for this chassis at the current springs and bars, shown as GRIP TARGET in the Balance Guide, which calls it grip neutral: the teal line on its strip, and the zero its from grip neutral readout counts from. Targeting it cancels the chassis's built-in push or looseness instead of reinforcing it.\n\nGRIP target mode aims here plus Balance Offset, so it lands exactly on grip-neutral only at a 0 offset. It is not GRIP BIAS turned into a mech balance: GRIP BIAS is a grip margin, the car's lean at its natural split, and GRIP TARGET is the split at which that margin reaches 0. The Balance Guide's RANGE is measured in grip margin from this point.",see:['grip-bias','target-grip','target-range','mech-balance-target']},
     {id:'response',term:'Response (Planted / Reactive)',tier:'beginner',def:"Response is a separate bar from understeer/oversteer that rates transient character: how quickly the car reacts to steering, not which end lets go. PLANTED (left) is settled and damped, predictable but slower to change direction; REACTIVE (right) turns in immediately but can feel nervous. Within ±15 it reads BALANCED. A car can be perfectly neutral and still sit at either extreme.\n\nThe score weights front Hz 35%, rear Hz 20%, front toe 15%, caster 10%, front rebound damping 12% and rear rebound damping 8%. Higher Hz, lower rebound damping, more front toe-out and lower caster all read reactive. Anti-roll bars and weight bias are left out: they set balance, not response speed.\n\nBump damping is deliberately absent. At low shaft speed it resists roll initiation (planted); over bumps it deflects the car instead of absorbing them (skittish). One damping ratio cannot separate the two, so any sign here would be wrong on some surface.",see:['response-factors','hz','rebound','toe']},
@@ -14617,15 +14670,15 @@ const GLOSSARY=[
     {id:'mech-balance-strip',term:'MECH BALANCE Strip',tier:'pro',def:"A PRO readout under the Handling Balance bar: mech balance on the 0–1 scale as the game displays it, the rear share of roll stiffness with each tyre counted in series with its axle in Forza. NAT is what the game would show for this car on equal front and rear springs with the bars backed off: your MEASURE NAT BAL reading when set, otherwise the model's prediction of it. CUR is where the current setup lands. TGT, with its own tick, appears while something solves toward a target: ARB Balance Mode MECH or CO-SOLVE, or RIDE BALANCE MECH.\n\nThe shaded band from NAT to CUR is how much correction the setup applies. The signed delta after CUR, also shown after MECH in the bar header, is CUR − NAT: blue means more rear-biased than natural (toward oversteer), amber more front-biased. Balance Target offsets are measured from NAT, so 0 means stay there.",see:['mech-balance','natural-balance','mech-balance-target','measure-nat-bal']},
     {id:'fit-badge',term:'FIT? Badge',tier:'pro',def:"A PRO marker in the Handling Balance header, for a flag in FLAGS' CHECK group; tap it to read why. It appears only when the tune sits outside the set the balance model was calibrated on. HZ, MASS, TYRE and LIFT mean extrapolated, not wrong: the model has no measurements that far out, and nothing is clamped to these bounds. HZ: a spring frequency outside 2.5–3.5 Hz, so an ordinary softer street tune shows it. MASS: a corner mass outside 269–476 kg. TYRE: a section width outside 215–335 mm. LIFT: at 1 g lateral an inside wheel unloads completely, so more bar or spring on that end will not move the balance further.\n\nCG is the one hard flag: the ride-height CG estimate is below CG Height's 10 mm floor, so CG stops following ride-height edits and the load-transfer model runs on the clamped value. A real tyre's radius alone clears it. HZ, MASS and TYRE are skipped in BeamNG, whose balance has no tyre-series term; LIFT and CG apply in every game mode. Never flagged because it is always true: the tyre fit, and any MEASURE reading, hold only at the tyre pressures they were taken at.",see:['mech-balance','load-transfer','measure-nat-bal','game-mode']},
     {id:'response-factors',term:'Response Breakdown',tier:'beginner',def:"The RESPONSE rows in the expanded Handling Balance panel: Hz F, DAMP F, Hz R, DAMP R, TOE F and CASTER. Each row is that factor's weighted distance from the middle of its range, + toward reactive, with its share of the total; the largest is highlighted and drives the tip. Ranges: ride Hz 0.5–6.0, rebound ζ 1–115% (anything above 115% scores the same), front toe from 0.20° toe-in (planted) to 0.20° toe-out (reactive), caster from 7.5° (planted) down to 4.0° (reactive).\n\nTips for a REACTIVE car suggest softer springs, more rebound damping, more front toe-in or more caster on the dominant row; a PLANTED car gets the reverse. Within ±15 the tip calls response balanced. Only rebound damping counts; bump is left out because its effect on turn-in flips with surface roughness.",see:['response','hz','rebound','caster']},
-    {id:'output-cards',term:'Output Cards',tier:'beginner',def:"The results cards hold the values to type into the game's tuning menu; in Horizon and Motorsport: ALIGNMENT, ANTI-ROLL BARS, SPRINGS, DAMPERS, BRAKES, DIFFERENTIAL. They are starting points to fine-tune by feel. A click value turns amber above 88% of the game's limit (Horizon: ARB 65, damping 20; Motorsport: 40 and 40): soften inputs slightly.\n\nThe headers say how each card was solved: the settings behind it. The smaller figures beside a value say what came out: each is left out while it only repeats a setting in the sidebar (Hz while Ride Stiffness is set in Hz), shown bright while the solver worked it out from other settings (Hz under BOTTOM G's), and shown muted when no setting reaches it (dynamic camber).\n\n[INT] A line under each card gives its balance effect, the Handling Balance bar's term for that card by the phase it acts in, in points, + toward oversteer. LAYOUT… under ⋯ sets each figure to AUTO, ON or OFF for the layout (TUNE → FIGURES).\n\n[PRO] The balance effect is in grip-margin %, ENTRY BRK on BRAKES; damping, diff lock and alignment, which PRO does not size, give a direction. BRAKES also shows the GRIP bias beside REC or ENTRY, for comparison.\n\nANTI-ROLL BARS: the header names the stiffness mode and the balance mode, then the body roll at 1 g. Each row shows the bar's share of its axle's roll stiffness and its share of all bar stiffness, less the one the balance mode sets (EQUAL ROLL the first, WEIGHT and CHASSIS the second); under the card, the front axle's share of all roll stiffness, springs and bars. FLOOR or CEILING marks a pinned bar. SPRINGS: the header names the Ride Balance mode and the ride reference. Rates in your UNITS choice, tagged SOFT, ROAD, FIRM or RACE (edges 1.2, 1.8, 2.5 Hz, read from the Hz you set, as on the Ride Stiffness slider), or CLAMPED where the Hz band held an axle and LIFT RISK on a CO-SOLVE rear. Each row shows the spring's share of its axle's roll stiffness, its Hz, the g it bottoms out at (with ride heights known) and, on the rear, the rear ÷ front Hz; static sag, the drop under the car's own weight, on request. DAMPERS: the header names the balance mode and the bump source (BUMP RATIO, BUMP ζ or LANDING, then BUMP BALANCE when it is not SAME). Rebound rows show settle time and ζ; bump rows settle time, bump as a share of rebound, and ζ; force share and LANDING catch on request. One flag per row: SHORT (bump catches less than the LANDING drop), CROSSED (bump above that axle's rebound), OVERDAMPED above 100% (not on a bump LANDING solved, which may reach 115%), and on rebound only UNDERDAMPED below 40%. The settle time on rebound rows is a quick estimate from rebound ζ and Hz alone.\n\nALIGNMENT: the header names AUTO with the build type and any Nudge (IDLE while MECH has no target), or MANUAL; camber rows show dyn, the camber at the tune's roll (what AUTO aims at), and nudged rows the AUTO value. BRAKES: the header names the Centre (REC, GRIP with its decel, ENTRY with its target, or STOCK); the row shows the centre bias it works out. DIFFERENTIAL: the header names AUTO or MANUAL, the diff type and, on AWD, SOLVE EXIT with its target; on a non-Race type each lock row shows the Race lock it acts like, the lock × the type's scale.\n\nIn Horizon and Motorsport the headers are written out in words, any warnings are listed above the cards (click one to jump to its card), and every value the last edit, load or undo moved carries a blue left edge until the next change; hover it for the old value.",see:['output-warnings','diff-output','beamng-output','spring-rate']},
-    {id:'output-warnings',term:'Output Warnings',tier:'beginner',def:"FLAGS lists everything wrong or worth checking on the tune, in three groups. MISSED: the solver could not deliver what the inputs asked. RISK: it delivered, but the result may cause trouble. CHECK: an input is stale, unusual or past what was calibrated. The button turns amber only for a MISSED. Each flag says what happened and what to do; GO TO CONTROL opens the setting and SHOW RESULT the figure. A flagged figure carries a small badge that opens its flag.\n\nDampers scaled: a stroke's front or rear left the game's click range, so that pair was scaled together, down to the ceiling or up off the 1-click floor, keeping its front/rear ratio; the flag names the control that sets that stroke and which way to move it (at BEG, Damping toward SOFT or FIRM). Hz clamped: the axle derived from the other left the 0.5–6.0 Hz band and was held at its edge; the flag names the axle and the lever.\n\n[INT] Roll target missed (ROLL °): either a bar is at its limit, which the flag names (stiffer springs would cut roll further), or the springs alone already exceed the target (softer springs give the bars room); either way Target Roll Angle can move toward the roll achieved. One-wheel cap exceeded (1-WHEEL %): a printed bar is past the cap, usually because its 1-click floor is already stiffer than the cap; the flag names the axle, and stiffer springs there or a higher 1-WHEEL % close the gap. Hz clamp levers: FLAT RIDE, raise Target Speed, which always narrows the split; MULTIPLIER, move it toward 1.00; SHARED, adjust the bottom-out target or bring ride heights closer; or move Ride Stiffness. Short of the landing (BUMP MODE → LANDING): names each axle that catches less than the drop and why: bump ζ is pinned at 115%, or the front/rear split gave it less than the drop needs.\n\n[PRO] Mech target missed (MECH, CO-SOLVE): the flag names the bar at its floor or click ceiling and what reaches the target: spring balance or RIDE BALANCE MECH, more Spring Share in CO-SOLVE, or a bigger bar budget (under 1-WHEEL %, the 1-WHEEL % that would reach it). Rear lift risk (CO-SOLVE): rear Hz past ×1.20 the front's cuts droop and can lift the inside rear; the flag gives the ratio and the lever: the Balance Target slider in use, MECH, or Spring Share. A RIDE BALANCE MECH clamp: move the target toward natural or adjust Ride Stiffness.",see:['output-cards','hz-mode','flat-ride','bal-cosolve']},
+    {id:'output-cards',term:'Output Cards',tier:'beginner',def:"The results cards hold the values to type into the game's tuning menu; in Horizon and Motorsport: ALIGNMENT, ANTI-ROLL BARS, SPRINGS, DAMPERS, BRAKES, DIFFERENTIAL. They are starting points to fine-tune by feel. A value turns amber when the tune missed something you asked of it; tap its badge to see what. The game's click limits are ARB 65 and damping 20 in Horizon, 40 and 40 in Motorsport.\n\nThe headers say how each card was solved: the settings behind it. The smaller figures beside a value say what came out: each is left out while it only repeats a setting in the sidebar (Hz while Ride Stiffness is set in Hz), shown bright while the solver worked it out from other settings (Hz under BOTTOM G's), and shown muted when no setting reaches it (dynamic camber).\n\n[INT] A line under each card gives its balance effect, the Handling Balance bar's term for that card by the phase it acts in, in points, + toward oversteer. LAYOUT… under ⋯ sets each figure to AUTO, ON or OFF for the layout (TUNE → FIGURES).\n\n[PRO] The balance effect is in grip-margin %, ENTRY BRK on BRAKES; damping, diff lock and alignment, which PRO does not size, give a direction. BRAKES also shows the GRIP bias beside REC or ENTRY, for comparison.\n\nANTI-ROLL BARS: the header names the stiffness mode and the balance mode, then the body roll at 1 g. Each row shows the bar's share of its axle's roll stiffness and its share of all bar stiffness, less the one the balance mode sets (EQUAL ROLL the first, WEIGHT and CHASSIS the second); under the card, the front axle's share of all roll stiffness, springs and bars. FLOOR or CEILING marks a pinned bar. SPRINGS: the header names the Ride Balance mode and the ride reference. Rates in your UNITS choice, tagged SOFT, ROAD, FIRM or RACE (edges 1.2, 1.8, 2.5 Hz, read from the Hz you set, as on the Ride Stiffness slider), or CLAMPED where the Hz band held an axle and LIFT RISK on a CO-SOLVE rear. Each row shows the spring's share of its axle's roll stiffness, its Hz, the g it bottoms out at (with ride heights known) and, on the rear, the rear ÷ front Hz; static sag, the drop under the car's own weight, on request. DAMPERS: the header names the balance mode and the bump source (BUMP RATIO, BUMP ζ or LANDING, then BUMP BALANCE when it is not SAME). Rebound rows show settle time and ζ; bump rows settle time, bump as a share of rebound, and ζ; force share and LANDING catch on request. One flag per row: SHORT (bump catches less than the LANDING drop), CROSSED (bump above that axle's rebound), OVERDAMPED above 100% (not on a bump LANDING solved, which may reach 115%), and on rebound only UNDERDAMPED below 40%. The settle time on rebound rows is a quick estimate from rebound ζ and Hz alone.\n\nALIGNMENT: the header names AUTO with the build type and any Nudge (IDLE while MECH has no target), or MANUAL; camber rows show dyn, the camber at the tune's roll (what AUTO aims at), and nudged rows the AUTO value. BRAKES: the header names the Centre (REC, GRIP with its decel, ENTRY with its target, or STOCK); the row shows the centre bias it works out. DIFFERENTIAL: the header names AUTO or MANUAL, the diff type and, on AWD, SOLVE EXIT with its target; on a non-Race type each lock row shows the Race lock it acts like, the lock × the type's scale.\n\nIn Horizon and Motorsport the headers are written out in words, any warnings are listed above the cards (click one to jump to its card), and every value the last edit, load or undo moved carries a blue left edge until the next change; hover it for the old value.",see:['output-warnings','diff-output','beamng-output','spring-rate']},
+    {id:'output-warnings',term:'Output Warnings',tier:'beginner',def:"FLAGS lists everything wrong or worth checking on the tune, in three groups. MISSED: the solver could not deliver what the inputs asked. RISK: it delivered, but the result may cause trouble. CHECK: an input is stale, unusual or past what was calibrated. The button turns amber only for a MISSED. Each flag says what happened and what to do; GO TO CONTROL opens the setting and SHOW RESULT the figure. A flagged figure carries a small badge that opens its flag, and turns amber only for a MISSED. × dismisses a RISK or CHECK until its figures change, or until you reload; dismissed flags wait at the bottom of the list, and their badges turn faint.\n\nDampers scaled: a stroke's front or rear left the game's click range, so that pair was scaled together, down to the ceiling or up off the 1-click floor, keeping its front/rear ratio; the flag names the control that sets that stroke and which way to move it (at BEG, Damping toward SOFT or FIRM). Hz clamped: the axle derived from the other left the 0.5–6.0 Hz band and was held at its edge; the flag names the axle and the lever.\n\n[INT] Roll target missed (ROLL °): either a bar is at its limit, which the flag names (stiffer springs would cut roll further), or the springs alone already exceed the target (softer springs give the bars room); either way Target Roll Angle can move toward the roll achieved. One-wheel cap exceeded (1-WHEEL %): a printed bar is past the cap, usually because its 1-click floor is already stiffer than the cap; the flag names the axle, and stiffer springs there or a higher 1-WHEEL % close the gap. Hz clamp levers: FLAT RIDE, raise Target Speed, which always narrows the split; MULTIPLIER, move it toward 1.00; SHARED, adjust the bottom-out target or bring ride heights closer; or move Ride Stiffness. Short of the landing (BUMP MODE → LANDING): names each axle that catches less than the drop and why: bump ζ is pinned at 115%, or the front/rear split gave it less than the drop needs.\n\n[PRO] Mech target missed (MECH, CO-SOLVE): the flag names the bar at its floor or click ceiling and what reaches the target: spring balance or RIDE BALANCE MECH, more Spring Share in CO-SOLVE, or a bigger bar budget (under 1-WHEEL %, the 1-WHEEL % that would reach it). Rear lift risk (CO-SOLVE): rear Hz past ×1.20 the front's cuts droop and can lift the inside rear; the flag gives the ratio and the lever: the Balance Target slider in use, MECH, or Spring Share. A RIDE BALANCE MECH clamp: move the target toward natural or adjust Ride Stiffness.",see:['output-cards','hz-mode','flat-ride','bal-cosolve']},
     {id:'diff-output',term:'DIFFERENTIAL Card',tier:'beginner',def:"The DIFFERENTIAL card lists lock % to enter: Accel and Decel Lock on FWD and RWD; Front and Rear Accel and Decel plus Centre Split (% rear) on AWD. A SPORT diff is accel-only in game, so its decel and split rows read N/A. Tags: OFF at 0, LOW below 20, MEDIUM below 45, HIGH below 70, MAX from 70. Start there and fine-tune in 1% steps.\n\nAccel lock governs exit: on a driven rear axle more lock adds power-on rotation, on a driven front axle more exit understeer. Decel lock governs entry: more steadies lift-off, less lets the car rotate on entry and trail-braking; front decel near 0 minimises entry understeer.\n\n[INT] The card lists values only. The diff type that suits your build is DIFF TYPE's ◆ in DRIVETRAIN, and the recommended centre split is POWER SPLIT's REC mark.",see:['accel-lock','decel-lock','build-type','balance-bar']},
-    {id:'beamng-output',term:'BeamNG Output',tier:'beginner',def:"With the game mode on BEAMNG the results follow BeamNG's menu grouping (Brakes and Centre Split, Front and Rear Differential, Suspension, Alignment) in physical units: springs N/m in 500 steps, dampers N/m/s in 100 steps, anti-roll rate N/m in 1000 steps. No click limits means no amber limit warnings. The settle figure by each damper is the quick rebound-only estimate.\n\nAnti-Roll reads roughly 4–6× soft by default: the app assumes the bar acts at the wheel, but BeamNG rates it at the bar's own lever. While an axle's ARB Motion Ratio is 1.0 its row adds a ≈ figure, the rate at a typical 0.45 arm ratio, which is the closer starting point.\n\nBeamNG's Camber, Caster and Toe Adjust sliders are % of a per-vehicle range, not degrees, so no formula converts the angle: dial each while watching BeamNG's live tuning-screen alignment readout until it matches, and recheck after changing Spring Height.\n\n[PRO] Motion Ratio and ARB Motion Ratio in CHASSIS divide the outputs by the ratio squared; setting ARB Motion Ratio (arm ÷ track, typically 0.4–0.5) corrects the soft anti-roll reading.",see:['game-mode','output-cards','align-mode','units']},
-    {id:'ride-roll-damping',term:'Roll Split & ARB Track',tier:'intermediate',def:"Part of WHICH WAY WILL IT LEAN? in VISUALS. ROLL SPLIT is the car's front/rear share of roll stiffness as the game's Mech Balance counts it, each end shaded springs (solid) vs ARBs (light). The grey tick is NAT, the natural balance: a divide right of it means more front roll stiffness (toward understeer), left toward oversteer. Below: body roll at 1 g (plus your Roll Target in ROLL ° mode) and the springs / ARBs share of total roll stiffness. NAT and the target print in the divide's F / R form.\n\nThe ARB track runs 0 to the game's ceiling, bands at 50, 75 and 90%, amber past 88% (BeamNG: N/m, scaled to the stiffer bar, no bands). Hollow grey rings on the derived axle (the one Ride Reference does not fix) show where it would sit for bars alone to carry natural balance; RIDE Hz, under HOW DOES IT RIDE AND SETTLE?, rings springs alone the same way. Green ticks and rings mark the Balance Target (set in PRO's BALANCE section; natural until set, so they show only once a target is set) when it differs from NAT.\n\n[PRO] The divide sits where the MECH BALANCE strip's CUR does.",see:['vis-lean','roll-stiffness','mech-balance','hz']},
+    {id:'beamng-output',term:'BeamNG Output',tier:'beginner',def:"With the game mode on BEAMNG the results follow BeamNG's menu grouping (Brakes and Centre Split, Front and Rear Differential, Suspension, Alignment) in physical units: springs N/m in 500 steps, dampers N/m/s in 100 steps, anti-roll rate N/m in 1000 steps. There are no click limits. The settle figure by each damper is the quick rebound-only estimate.\n\nAnti-Roll reads roughly 4–6× soft by default: the app assumes the bar acts at the wheel, but BeamNG rates it at the bar's own lever. While an axle's ARB Motion Ratio is 1.0 its row adds a ≈ figure, the rate at a typical 0.45 arm ratio, which is the closer starting point.\n\nBeamNG's Camber, Caster and Toe Adjust sliders are % of a per-vehicle range, not degrees, so no formula converts the angle: dial each while watching BeamNG's live tuning-screen alignment readout until it matches, and recheck after changing Spring Height.\n\n[PRO] Motion Ratio and ARB Motion Ratio in CHASSIS divide the outputs by the ratio squared; setting ARB Motion Ratio (arm ÷ track, typically 0.4–0.5) corrects the soft anti-roll reading.",see:['game-mode','output-cards','align-mode','units']},
+    {id:'ride-roll-damping',term:'Roll Split & ARB Track',tier:'intermediate',def:"Part of WHICH WAY WILL IT LEAN? in VISUALS. ROLL SPLIT is the car's front/rear share of roll stiffness as the game's Mech Balance counts it, each end shaded springs (solid) vs ARBs (light). The grey tick is NAT, the natural balance: a divide right of it means more front roll stiffness (toward understeer), left toward oversteer. Below: body roll at 1 g (plus your Roll Target in ROLL ° mode) and the springs / ARBs share of total roll stiffness. NAT and the target print in the divide's F / R form.\n\nThe ARB track runs 0 to the game's ceiling, bands at 50, 75 and 90% (BeamNG: N/m, scaled to the stiffer bar, no bands). Hollow grey rings on the derived axle (the one Ride Reference does not fix) show where it would sit for bars alone to carry natural balance; RIDE Hz, under HOW DOES IT RIDE AND SETTLE?, rings springs alone the same way. Green ticks and rings mark the Balance Target (set in PRO's BALANCE section) when it differs from NAT and something solves toward it: MECH, CO-SOLVE or RIDE BALANCE MECH.\n\n[PRO] The divide sits where the MECH BALANCE strip's CUR does.",see:['vis-lean','roll-stiffness','mech-balance','hz']},
     {id:'vis-lean',term:'Which Way Will It Lean?',tier:'intermediate',def:"The first VISUALS question. Its header answers in the Handling Balance bar's own words, from the bar's MID figure, so the two never disagree: NEUTRAL, or PUSH (understeer) or LOOSE (oversteer) with the figure, STRONG past the strong band. In INT the figure is points: NEUTRAL inside ±3, STRONG from 10.\n\nBelow it sit the parts that set it: ROLL SPLIT, the front/rear share of roll stiffness, and the ARB track, the bars on the game's scale.\n\n[PRO] The figure is MID's grip margin in %: NEUTRAL inside ±1%, STRONG from 5%.",see:['ride-roll-damping','balance-bar','roll-stiffness']},
-    {id:'vis-grip',term:'Where Is the Grip Going?',tier:'pro',def:"A PRO VISUALS question: which axle runs out of grip first in the phase you pick (MID, ENTRY or EXIT), and how much grip the other has spare, read from GRIP USE. FRONT FIRST means understeer at the limit, REAR FIRST oversteer; EVEN when the axle with grip to spare has under 2% of it. The answer turns amber when an inner wheel lifts.\n\nLOAD TRANSFER, above GRIP USE, shows the wheel loads behind it at 1 g cornering.",see:['grip-use','load-transfer','phase-verdict']},
-    {id:'vis-ride',term:'How Does It Ride and Settle?',tier:'intermediate',def:"The VISUALS question about ride and damping. Its header gives the slower axle's settle time after one bump, measured off the DYNAMICS RIDE trace (SETTLES 0.71 S, or >4.00 S when it runs past the chart). It turns amber, adding BUMP > REB, when an axle's bump ζ is above its rebound.\n\nRIDE Hz puts front and rear on one SOFT to RACE scale (0.5–6.0 Hz), R/F × in the header, amber when the derived axle hit a limit. REBOUND ζ and BUMP ζ share one 1–200% scale. REBOUND ζ is zoned BOUNCY below 40, SOFT to 70, FIRM to 100, OVERDAMPED beyond. BUMP ζ uses bump's own bands (COMFORT, ROAD, SPORT, FIRM, named beside each value) and rings each axle's rebound, so bump below rebound reads across; its header gives bump as a % of rebound, and the dot and header turn amber if bump exceeds rebound.\n\nThe hollow rings on RIDE Hz answer the balance question, WHICH WAY WILL IT LEAN?: grey marks where the derived axle (the one Ride Reference does not fix) would sit for springs alone to carry natural balance, green the same for the Balance Target once one is set. DYNAMICS, below, draws the settling itself.",see:['dynamics-chart','hz','zeta','settle-time']},
-    {id:'vis-bottom',term:'Will It Bottom Out?',tier:'intermediate',def:"The VISUALS question about travel. Its header takes the worse of two checks. SAG vs LOAD rates the load that bottoms each axle from rest: LOW from 2.0 g, MED below 2.0 g, HIGH below 1.5 g, BOTTOMS at 1 g or less. LANDING drops the car and reads LANDING INTO STOPS when an axle's peak passes the bump stops. It names the worse axle, front on a tie; BOTTOMS, LANDING and HIGH turn it amber.\n\nBoth charts need the ride heights, so until both are entered in CHASSIS the group reads NEEDS RIDE HEIGHT and says where to enter them.",see:['sag-vs-load','landing','bottoming','ride-height']},
+    {id:'vis-grip',term:'Where Is the Grip Going?',tier:'pro',def:"A PRO VISUALS question: which axle runs out of grip first in the phase you pick (MID, ENTRY or EXIT), and how much grip the other has spare, read from GRIP USE. FRONT FIRST means understeer at the limit, REAR FIRST oversteer; EVEN when the axle with grip to spare has under 2% of it.\n\nLOAD TRANSFER, above GRIP USE, shows the wheel loads behind it at 1 g cornering.",see:['grip-use','load-transfer','phase-verdict']},
+    {id:'vis-ride',term:'How Does It Ride and Settle?',tier:'intermediate',def:"The VISUALS question about ride and damping. Its header gives the slower axle's settle time after one bump, measured off the DYNAMICS RIDE trace (SETTLES 0.71 S, or >4.00 S when it runs past the chart). It adds BUMP > REB when an axle's bump ζ is above its rebound.\n\nRIDE Hz puts front and rear on one SOFT to RACE scale (0.5–6.0 Hz), R/F × in the header; the header and an axle turn amber when that axle was held at the Hz limit. REBOUND ζ and BUMP ζ share one 1–200% scale. REBOUND ζ is zoned BOUNCY below 40, SOFT to 70, FIRM to 100, OVERDAMPED beyond. BUMP ζ uses bump's own bands (COMFORT, ROAD, SPORT, FIRM, named beside each value) and rings each axle's rebound, so bump below rebound reads across; its header gives bump as a % of rebound, and a dot past its ring means bump exceeds rebound.\n\nThe hollow rings on RIDE Hz answer the balance question, WHICH WAY WILL IT LEAN?: grey marks where the derived axle (the one Ride Reference does not fix) would sit for springs alone to carry natural balance, green the same for the Balance Target once one is set. DYNAMICS, below, draws the settling itself.",see:['dynamics-chart','hz','zeta','settle-time']},
+    {id:'vis-bottom',term:'Will It Bottom Out?',tier:'intermediate',def:"The VISUALS question about travel. Its header takes the worse of two checks. SAG vs LOAD rates the load that bottoms each axle from rest: LOW from 2.0 g, MED below 2.0 g, HIGH below 1.5 g, BOTTOMS at 1 g or less. LANDING drops the car and reads LANDING INTO STOPS when, under BUMP MODE LANDING, an axle's peak passes the bump stops. It names the worse axle, front on a tie.\n\nBoth charts need the ride heights, so until both are entered in CHASSIS the group reads NEEDS RIDE HEIGHT and says where to enter them.",see:['sag-vs-load','landing','bottoming','ride-height']},
     {id:'vis-tyre',term:'Is the Tyre Flat on the Road?',tier:'intermediate',def:"The VISUALS question about camber, in Forza modes. Its header compares the outside tyre's dynamic camber, the static camber plus each axle's gain at this tune's body roll (×0.7 on RALLY, ×0.6 on OFFROAD: a loose surface's grip), with the camber target (ALIGNMENT's Camber Target, or the build's default): ON TARGET within 0.25° on both axles, otherwise the axle furthest off (F 0.6° OFF). It turns amber when an alignment value sits at its limit.\n\nCAMBER vs ROLL draws that camber against roll; RANGES puts each alignment value on its range beside AUTO's.",see:['camber','align-mode','build-type']},
     {id:'dynamics-chart',term:'DYNAMICS Chart',tier:'intermediate',def:"A chart in VISUALS' HOW DOES IT RIDE AND SETTLE? of each axle's damped step response: the trace starts displaced, as after one bump or corner, and settles to ride height (front blue, rear orange). The shaded strip is ±10% of that initial displacement. The dashed line is settle time, the last moment the trace leaves the strip, measured off the drawn curve, so it reflects the bump/rebound split, not just rebound ζ. The ring is the first ride-height crossing, a rise-speed marker. Both read out below, with CYCLE 2 under them in RIDE: how much of the bump each axle has left after one full cycle (see Cycle Residual).\n\nTwo correct results look wrong: past roughly 60% ζ the dashed line can land before the ring, because the trace enters the strip on the way down and stays; and it falls in steps as rebound ζ rises, each step one overshoot peak dropping inside the strip. The quickest settle is not at critical damping.\n\nThe DAMPERS rows quote a quick estimate from rebound ζ and Hz alone, blind to bump damping: long below about 79% ζ, short above (about 40% at 100%). SETTLE TIME mode back-solves against it, so the two differ on purpose. RIDE / ROLL switches to roll response: the ARB adds stiffness without damping, so roll ζ = ζ × √(spring share) and roll Hz = Hz ÷ √(spring share); a comparison that ignores roll centres and chassis coupling.\n\nLANDING, its own chart under WILL IT BOTTOM OUT?, drops the car a set height, so each axle's first stroke is bump: inside BUMP MODE → LANDING, its Drop; outside it, the drop your bump already catches on the RIDE REF. axle, which is what LANDING would open on, so the chart reads the same in every BUMP MODE. Height is compression from rest in your length unit, one scale for both axles, and each axle has its own dashed bump-stop line at its travel (ride height less the top 12%): a ring past its line means that axle's bump lets the drop into the stops at this Hz and ride height. The peak is the LANDING solve's own figure, not an estimate. Inside BUMP MODE → LANDING the ride-reference axle peaks on the line by design. It needs both ride heights entered in CHASSIS.",see:['settle-time','zeta','rebound-mode','bump','landing','cycle-residual']},
     {id:'cycle-residual',term:'Cycle Residual',tier:'intermediate',def:"Cycle residual is how much of a bump is still there after one full cycle, as a % of where it started. The DYNAMICS chart prints it per axle under its RIDE trace as CYCLE 2, the height the trace starts its second cycle at.\n\nEach half-cycle runs from one peak to the next on a single stroke and keeps a fixed share of its height: e^(−πζ/√(1−ζ²)), with ζ as a fraction. The trace starts displaced, so the first half is rebound and the second bump, and the residual is the two shares multiplied. 70% rebound keeps 4.6% and 39% bump keeps 26%, so the default leaves 1.2%. Hz sets how long a cycle takes, not how much it keeps.\n\nBecause the shares multiply, rebound plus bump does not set the decay. At the same total of 100, a 50/50 split leaves 2.7% after one cycle, 70/30 leaves 1.7% and 80/20 0.8%: moving damping to the firmer stroke cuts its share by more than the softer stroke's grows, so an uneven split settles faster than an even one with the same sum. That is also why the damper table's bump/rebound mean is only a rough overall figure.\n\nNO RETURN means a stroke is at or past critical damping (100%): it creeps back without turning round, so there is no second cycle to measure. The figure is exact for the model; the drawn trace's coarse time steps read that peak low, by more at higher Hz and ζ. The model is linear and leaves out the tyre, the bump stops and the other axle.",see:['dynamics-chart','bump-zeta','rebound','damper-table']},
@@ -14640,7 +14693,7 @@ const GLOSSARY=[
     {id:'garage',term:'Garage',tier:'beginner',def:"GARAGE (a drawer on desktop, a tab on a phone) holds everything you save, as cars and builds. A car is a folder: a name and a chassis (weight, bias, geometry, layout). A build is a tune (feel settings and diff) that remembers the chassis it was made on, the way a share code carries its car. Name the setup, then SAVE CAR (a new car from this chassis, with the tune as its first build; it becomes the car you're on) or SAVE BUILD (the tune, filed in the car you're on, or under BUILDS when there is none). The line under the buttons says which.\n\nLOAD CAR loads a car's chassis and makes it the car you're on, marked CURRENT. Change that chassis and the card reads EDITED, with UPDATE CAR to save the change into it. LOAD BUILD loads a build straight on when it was made on this chassis. One made on another opens SHARE → LOAD CODE instead, with CHASSIS unticked so you keep your car and each mode matched to it, as for a pasted code. Each load is one undo step. A build's MOVE list files it in another car or under BUILDS; deleting a car keeps its builds, under BUILDS. An entry's COPY CODE copies it as a share code; a car's carries its chassis with its newest build made on that chassis.\n\nEntries carry notes (up to 2000 characters), your own tags, and automatic tags worked out when shown: layout, BALANCED, NOSE HEAVY or TAIL HEAVY (BALANCED within 2 points of 50% front), stiffness band, build type, diff type (RACE DIFF and so on) and MANUAL DIFF, the brakes (BRAKES LOOSE or BRAKES STABLE for a Brake Bias shift, GRIP BRAKES or ENTRY BRAKES for a PRO Centre, each shown only if the tier it was saved in applies it), and that tier. All are searchable, and a car is found by its builds' too. Filter by ALL, CARS or BUILDS and sort by RECENT, OLDEST or NAME A–Z. ↺ rewrites an entry from the current setup: a car with the live chassis, a build with the live tune (keeping its folder). Deleting takes two taps and cannot be undone, since the garage is outside undo.",see:['factory-presets','backup','share-code','undo-reset']},
     {id:'factory-presets',term:'Factory Presets',tier:'beginner',def:"Seven read-only starting tunes under FACTORY in the garage, one per Build Type and named after it: STREET, TRACK, RALLY, DRIFT, RACE, OFFROAD and DRAG. Each one's settings sit inside its build's TYPICAL brackets. ★ FOR YOUR BUILD marks the one matching your Build Type. LOAD replaces the feel settings and drivetrain but never the chassis, so the preset fits your car's weight; the diff's EXIT is set for your layout, so a GRIP-leaning preset stays GRIP-leaning on a FWD car. It is one undo step. Presets are not garage entries, so they never appear in counts, search or backups.\n\nBelow them, FACTORY BUILDS holds four builds (MOMENTUM, RALLY / B-ROAD, GT3, TAIL-HAPPY RWD), made on the default car. On yours, LOAD BUILD opens LOAD CODE with CHASSIS unticked, each mode matched to your car at PRO and INT.\n\nEvery preset uses automatic bar stiffness, a weight-based bar split, a rear-Hz multiplier and standard damping, so it loads the same tune at every tier, except that BEG sets Damping Bias to 0 because Beginner has no control for it. So in INT and PRO a selector's ◆ (Build-Mode Mark) can name a mode the preset doesn't load; COMPARE says which.",see:['garage','build-type','balance-slider','undo-reset']},
     {id:'undo-reset',term:'Undo, Redo & Reset',tier:'beginner',def:"↩ and ↪ in the toolbar undo and redo tune changes; Ctrl+Z and Ctrl+Shift+Z (⌘ on Mac) do the same, while text fields keep their own undo. Each load, whether a preset, garage entry, share code or RESET, is one step, and the button's tooltip names what it will undo. Undo covers the chassis, feel, drivetrain and alignment, but not the garage: deleting or restoring garage entries cannot be undone. Undoing LOAD CAR also puts back the car you were on.\n\n⟲ RESET returns the tune (chassis, feel, drivetrain, alignment; brakes follow) to defaults, one ↩ away from being undone. It can also mark every tutorial unseen: each guide then opens again when you enter its tier, and INT and PRO lock until the guide before them is opened. Garage saves are never touched.",see:['garage','backup','factory-presets']},
-    {id:'game-mode',term:'Game Mode',tier:'beginner',def:"The header selector for the game the tune is for: HORIZON, MOTORSPORT or BEAMNG. Horizon and Motorsport output Forza click values against each game's ceilings (Horizon: ARB 65, damping 20; Motorsport: 40 and 40), with amber warnings near them. BEAMNG outputs physical units with no ceiling and regroups the results to match BeamNG's menus. The game mode travels in a share code's SPRINGS part.\n\n[INT] Switching between clicks and physical units converts MAN bar values so they keep their meaning, and BASIC stiffness mode, a % of the click ceiling, is unavailable in BeamNG. Moving from Horizon to Motorsport clamps MAN bar values to the lower ceiling.",see:['beamng-output','output-cards','units','share-code']},
+    {id:'game-mode',term:'Game Mode',tier:'beginner',def:"The header selector for the game the tune is for: HORIZON, MOTORSPORT or BEAMNG. Horizon and Motorsport output Forza click values against each game's ceilings (Horizon: ARB 65, damping 20; Motorsport: 40 and 40). BEAMNG outputs physical units with no ceiling and regroups the results to match BeamNG's menus. The game mode travels in a share code's SPRINGS part.\n\n[INT] Switching between clicks and physical units converts MAN bar values so they keep their meaning, and BASIC stiffness mode, a % of the click ceiling, is unavailable in BeamNG. Moving from Horizon to Motorsport clamps MAN bar values to the lower ceiling.",see:['beamng-output','output-cards','units','share-code']},
     {id:'units',term:'Units',tier:'beginner',def:"UNITS sets display units per category: weight (lb or kg), spring rate (lb/in, N/mm or kgf/mm), ride height (in or cm) and speed (mph or km/h). Pick the spring unit your Forza tuning screen uses so values can be typed straight in: Forza's N/mm and kgf/mm are both 10× the true unit, as the game shows them, and ALL METRIC picks kgf/mm because that is Forza's own metric default. BeamNG output ignores the spring choice and always uses BeamNG's own units: N/m for springs and bars, N/m/s for dampers.",see:['output-cards','game-mode']},
   ]},
 ];
@@ -15385,6 +15438,9 @@ function App(){
   // for ({ids, n}), which the panel scrolls to and lights; n makes a repeat tap count.
   const[flagsOpen,setFlagsOpen]=useState(false);
   const[flagSeek,setFlagSeek]=useState(null);
+  // Risk and Check flags dismissed, {id: fp} (flagGone). This session only: a stale calibration should remind
+  // you next visit.
+  const[flagsGone,setFlagsGone]=useState({});
   const[entryName,setEntryName]=useState('');
   // Filter and sort are stable preferences worth persisting. Deliberately an OBJECT-valued
   // key, so mergeDefaults actually merges it — unlike the entry array, a new field added
@@ -16838,25 +16894,25 @@ function App(){
     const hzKind=s=>(s===refAx&&!stiffG)||(!co&&hzMode==='independent'&&refAx&&s!==refAx)?'set':'solved';
     const gKind=s=>(!co&&hzMode==='shared')||(stiffG&&s===refAx)?'set':'solved';
     const ratio=tune.fHz>0?tune.rHz/tune.fHz:null;
-    const atEdge=hz=>physics.rearHzClamped&&(hz<=HZ_MIN+1e-6||hz>=HZ_MAX-1e-6);
+    const clampedAx=hzClampedOf(physics);
     // The band tag reads the pre-snap Hz (tagHz), the one the Ride Stiffness slider tags: BeamNG
     // snaps springs to PHYS_SNAP steps, which can drop 2.50 Hz to 2.497 and read FIRM beside a
     // RACE slider. Identity in the Forza modes, where nothing snaps.
-    const row=(hz,tagHz,physHz,rh,rsSp,rsAb,rear)=>{
+    const row=(hz,tagHz,rh,rsSp,rsAb,rear)=>{
       const c=hzCtx(tagHz);
-      const flag=atEdge(physHz)?'CLAMPED':rear&&tune.coSolveLiftRisk?'LIFT RISK':null;
+      const flag=clampedAx.includes(rear?'R':'F')?'CLAMPED':rear&&tune.coSolveLiftRisk?'LIFT RISK':null;
       const s=rear?'r':'f';
       const rest=[{k:'spr.hz',kind:hzKind(s),text:`${hz.toFixed(2)} Hz`},
         gAvail&&{k:'spr.g',kind:gKind(s),text:`${bottomGOf(hz,rh).toFixed(2)} g`},
         rear&&ratio!=null&&{k:'spr.ratio',kind:!co&&hzMode==='multiplier'?'set':'solved',text:`R/F ×${ratio.toFixed(2)}`},
         hz>0&&{k:'spr.sag',kind:'info',text:`sag ${fmtLen(9.81/Math.pow(2*Math.PI*hz,2))}`}].filter(Boolean);
       const roll=Math.round(rsSp/(rsSp+rsAb)*100);
-      return{note:flag??c[0],noteColor:flag?'#f59e0b':c[1],
+      return{note:flag??c[0],noteColor:flag?undefined:c[1],
         meta:[{k:'spr.roll',kind:'info',text:`${roll}% roll`},...rest],metaF:[{k:'spr.roll',kind:'info',text:`${roll}% of axle roll`},...rest]};
     };
     return{header,head,
-      front:row(tune.fHz,physics.frontHz,physics.frontHz,ch.rideHeightF,tune.rsSpF,tune.rsAbF,false),
-      rear:row(tune.rHz,tune.rHzTarget??tune.rHz,physics.rearHz,ch.rideHeightR,tune.rsSpR,tune.rsAbR,true)};
+      front:row(tune.fHz,physics.frontHz,ch.rideHeightF,tune.rsSpF,tune.rsAbF,false),
+      rear:row(tune.rHz,tune.rHzTarget??tune.rHz,ch.rideHeightR,tune.rsSpR,tune.rsAbR,true)};
   })();
   // The ALIGNMENT card hint's opening, Forza's card and BeamNG's alike: what the values aim for.
   // TERRAIN aims at rest, so it names the Rest Camber in place of the dynamic target.
@@ -16996,8 +17052,9 @@ function App(){
   // puts each on the figures it is about.
   const flags=flagsOf({ch,fe,dr,tier:uiMode,physics,tune,target:feEffective.arbBalTarget,lim,metric:{mass:mMass,len:mLen},
     autoAlign,align,alignReach,brakeBias,brakeCentre,brakeGrip,brakeEntry,entrySolve,exitSplit});
-  const flagBtn=flagButtonOf(flags);
-  const flagCtx={bySpot:flagsBySpot(flags),byId:Object.fromEntries(flags.flatMap(f=>[...(f.covers??[]).map(c=>[c.id,f]),[f.id,f]])),open:openFlags};
+  const hzClamped=hzClampedOf(physics);
+  const flagBtn=flagButtonOf(flags.filter(f=>!flagGone(f,flagsGone)));
+  const flagCtx={bySpot:flagsBySpot(flags),byId:Object.fromEntries(flags.flatMap(f=>[...(f.covers??[]).map(c=>[c.id,f]),[f.id,f]])),gone:f=>flagGone(f,flagsGone),open:openFlags};
   const responseFactors=(()=>{
     // Agility = transient response character: how quickly and freely the car responds to steering inputs.
     // ARBs and weight bias are excluded — they govern roll moment distribution (Handling Balance bar),
@@ -17345,7 +17402,9 @@ function App(){
   // The ride · roll tracks' inputs, shared by the lean group's ARB track and the ride group's Hz and ζ
   // tracks. No ceiling in physical modes, so the ARB track gets a dynamic full scale with 25%
   // headroom above the stiffer bar; VisSuspTracks hides its bands.
-  const suspTrackProps=()=>({tune,physics,natBal:natMechBalance,target:feEffective.arbBalTarget,arbLimit:lim.arb??Math.max(1,tune.arbF,tune.arbR)*1.25,physical:physMode,dispF:arbOut(tune.arbF,lim,ch.trackF,ch.arbMotionRatioF,jbAdj(ch,'Arb','F')).value,dispR:arbOut(tune.arbR,lim,ch.trackR,ch.arbMotionRatioR,jbAdj(ch,'Arb','R')).value,hzClamped:physics.rearHzClamped});
+  // Its green target marks, as ROLL SPLIT's: only while something solves toward the target.
+  const visTarget=hasBalTargetSolve(fe)?feEffective.arbBalTarget:null;
+  const suspTrackProps=()=>({tune,physics,natBal:natMechBalance,target:visTarget,arbLimit:lim.arb??Math.max(1,tune.arbF,tune.arbR)*1.25,physical:physMode,dispF:arbOut(tune.arbF,lim,ch.trackF,ch.arbMotionRatioF,jbAdj(ch,'Arb','F')).value,dispR:arbOut(tune.arbR,lim,ch.trackR,ch.arbMotionRatioR,jbAdj(ch,'Arb','R')).value,clamped:hzClamped});
   // HOW DOES IT RIDE AND SETTLE?'s step response: RIDE / ROLL. Called as a function, as visualsBody is.
   const visDynBody=()=>{
                 // RIDE / ROLL in the body, full width. LANDING is its own chart under WILL IT BOTTOM OUT?.
@@ -17478,7 +17537,9 @@ function App(){
                   live.forEach(a=>{const tr=landingTraceOf(a.hz,a.reb,a.bmp,a.peak,durSec);
                     a.tr={tPeak:tr.tPeak,pts:tr.pts.map(p=>({t:p.t,x:p.x*a.travel}))};a.peakM=a.peak*a.travel;});
                   // Rounded, so a ride-reference axle solved onto the line doesn't flag on a click's rounding.
-                  const over=a=>Math.round(a.peak*100)>100;
+                  // Only under LANDING, where the drop was asked for; amber only on an axle damp.landing names.
+                  const over=a=>inLanding&&Math.round(a.peak*100)>100;
+                  const missedAx=flagCtx.byId['damp.landing']?.axle,missed=a=>missedAx==='both'||missedAx===a.k;
                   const maxT=live.length?Math.max(...live.map(a=>a.travel)):0.05;
                   const lo=Math.min(-0.25*maxT,...live.flatMap(a=>a.tr.pts.map(p=>p.x-0.05*maxT)));
                   const hi=Math.min(3*maxT,Math.max(1.15*maxT,...live.map(a=>a.peakM+0.08*maxT)));
@@ -17519,11 +17580,11 @@ function App(){
                         <line x1={padL} y1={yS(0)} x2={W} y2={yS(0)} stroke="#1e293b" strokeWidth={1}/>
                         <text x={padL-3} y={yS(0)+3} textAnchor="end" fontSize={9} fill={T_MUTED} fontFamily={mono}>REST</text>
                         {[...live].reverse().map(a=><polyline key={a.k} points={toPolyPts(a.tr.pts)} fill="none" stroke={a.col} strokeWidth={1.5} strokeLinejoin="round"/>)}
-                        {live.map(a=><circle key={a.k} data-landing-peak={a.k} cx={padL+a.tr.tPeak*xScale} cy={yS(a.peakM)} r={2.4} fill="#020617" stroke={over(a)?C_WARN:a.col} strokeWidth={1.4}/>)}
+                        {live.map(a=><circle key={a.k} data-landing-peak={a.k} cx={padL+a.tr.tPeak*xScale} cy={yS(a.peakM)} r={2.4} fill="#020617" stroke={missed(a)?C_WARN:a.col} strokeWidth={1.4}/>)}
                       </svg>
                       <div style={{display:'flex',flexDirection:'column',gap:2,fontFamily:'var(--font-mono)'}}>
                         <div style={{display:'flex',gap:'2px 12px',flexWrap:'wrap'}}>
-                          {ax.map(a=><span key={a.k} data-landing-readout={a.k} style={{fontSize:10,color:over(a)?C_WARN:a.col}}>
+                          {ax.map(a=><span key={a.k} data-landing-readout={a.k} style={{fontSize:10,color:missed(a)?C_WARN:a.col}}>
                             {a.k} {`peak ${fmtLen(a.peakM)} of ${fmtLen(a.travel)} · ${Math.round(a.peak*100)}%${over(a)?' ⚠ INTO BUMP STOPS':''}`}</span>)}
                         </div>
                         <span data-landing-travel style={{fontSize:10,color:T_MUTED}}>TRAVEL = ride height − {Math.round(BUMP_STOP_ZONE*100)}%, from rest</span>
@@ -17633,7 +17694,7 @@ function App(){
   const visLoadBody=()=>{
                 const lt=loadTransferOf(ch,tune);
                 const{front:F,rear:R}=lt;
-                const lift=C_WARN;
+                const lift='#e2e8f0'; // a reading, so white, not amber: grip.lift is the flag
                 const Row=({la,lv,ra,rv,dim,last,lw,rw})=>(
                   <div style={{display:'flex',alignItems:'center',gap:6,padding:'2px 6px',
                                ...(last?{}:{borderBottom:'1px solid #0f172a'})}}>
@@ -17649,7 +17710,7 @@ function App(){
                 // Each wheel is an outline with a bar growing outward from it, its LENGTH the wheel's
                 // load against the heaviest wheel's (BAR_MAX) — a different mark from GRIP USE's
                 // meters, which fill toward a limit, so the two read apart at a glance. Front blue,
-                // rear orange; a lifted wheel is an amber dashed outline with no bar.
+                // rear orange; a lifted wheel is a white dashed outline with no bar.
                 const maxW=Math.max(F.out,R.out,1),BAR_MAX=40;
                 const Wheel=({x,y,kg,lifts,out,col})=>{
                   const len=lifts?0:BAR_MAX*kg/maxW,bx=out?x+14:x-2-len;
@@ -17710,7 +17771,7 @@ function App(){
   const visGripUseBody=()=>{
                 const gu=gripUseOf(ch,tune,gripPhase,brakeBias,diff);
                 const{front:F,rear:R}=gu;
-                const lift=C_WARN;
+                const lift='#e2e8f0'; // a reading, so white, not amber: grip.lift is the flag
                 const pct=u=>`${Math.round(u*100)}%`;
                 const spare=1-Math.min(F.use,R.use);
                 const even=spare<0.02;
@@ -17774,7 +17835,7 @@ function App(){
         if(!sagAvail)return visBottomAnswer({rh:false});
         const ax=landingAxesOf(tune,physics,ch,landingDropOf(physics,tune,ch,dampingMode));
         return visBottomAnswer({rh:true,gF:bottomGOf(tune.fHz,ch.rideHeightF),gR:bottomGOf(tune.rHz,ch.rideHeightR),
-          peakF:ax[0].peak,peakR:ax[1].peak});
+          peakF:ax[0].peak,peakR:ax[1].peak,landing:dampingMode==='landing'});
       })();
       const tyre=(()=>{
         if(physMode)return null;
@@ -17801,7 +17862,7 @@ function App(){
                 onToggle={visTog('visLean')} pin={visPin('visLean')}/>
               {open.visLean&&
               <div style={{background:'#0a0f1a',border:'1px solid #1e293b',borderRadius:3,padding:'6px 8px',marginBottom:10,display:'flex',flexDirection:'column',gap:8}}>
-                <VisPart id="visuals.q.lean.split"><VisRollSplit mechBal={mechBal} natBal={natMechBalance} target={feEffective.arbBalTarget}
+                <VisPart id="visuals.q.lean.split"><VisRollSplit mechBal={mechBal} natBal={natMechBalance} target={visTarget}
                   rsSpF={tune.rsSpF} rsAbF={tune.rsAbF} rsSpR={tune.rsSpR} rsAbR={tune.rsAbR}
                   rollDeg={tune.rollDeg} rollClamped={tune.rollClamped}
                   rollTarget={arbMode==='roll'?tune.rollTarget:null} arbShare={tune.arbShare}/>
@@ -17814,7 +17875,7 @@ function App(){
 
               {/* WHERE IS THE GRIP GOING? (PRO): LOAD TRANSFER then GRIP USE, under one phase choice. */}
               {uiMode==='pro'&&<Hide id="visuals.q.grip"><div>
-              <VisQHeader title="WHERE IS THE GRIP GOING?" answer={visAns.grip} hint="Which axle runs out of grip first in the phase picked, and what the other has spare; EVEN within 2%. Amber = an inner wheel lifts." hintTerm="vis-grip" open={open.visGrip}
+              <VisQHeader title="WHERE IS THE GRIP GOING?" answer={visAns.grip} hint="Which axle runs out of grip first in the phase picked, and what the other has spare; EVEN within 2%." hintTerm="vis-grip" open={open.visGrip}
                 onToggle={visTog('visGrip')} pin={visPin('visGrip')}/>
               {open.visGrip&&<div style={{display:'flex',flexDirection:'column',gap:8,marginBottom:10}}>
                     {/* The phase tabs head the group, full width: they pick the phase for GRIP USE and the answer line. */}
@@ -17831,7 +17892,7 @@ function App(){
 
               {/* HOW DOES IT RIDE AND SETTLE?: ride Hz and the ζ tracks, then the step response. */}
               <Hide id="visuals.q.ride"><div>
-              <VisQHeader title="HOW DOES IT RIDE AND SETTLE?" answer={visAns.ride} hint="The slower axle's settle time after one bump, from DYNAMICS. Amber = an axle's bump ζ is above its rebound." hintTerm="vis-ride" open={open.visRide}
+              <VisQHeader title="HOW DOES IT RIDE AND SETTLE?" answer={visAns.ride} hint="The slower axle's settle time after one bump, from DYNAMICS. BUMP > REB = an axle's bump ζ is above its rebound." hintTerm="vis-ride" open={open.visRide}
                 onToggle={visTog('visRide')} pin={visPin('visRide')}/>
               {open.visRide&&<>
               <div style={{background:'#0a0f1a',border:'1px solid #1e293b',borderRadius:3,padding:'6px 8px',marginBottom:10,display:'flex',flexDirection:'column',gap:8}}>
@@ -18089,7 +18150,7 @@ function App(){
       </div>
       {sep}
       <button type="button" className={`tbtn${flagBtn.amber?' flags-missed':''}${flagsOpen?' on':''}`} data-flags-button aria-pressed={flagsOpen}
-        style={{fontSize:11,position:'relative',whiteSpace:'nowrap',marginRight:3}} title={flagBtn.n?'This tune\'s flags: what it missed, what may cause trouble, what to check':'No flags on this tune'}
+        style={{fontSize:11,position:'relative',whiteSpace:'nowrap',marginRight:3}} title={flagBtn.n?'This tune\'s flags: what it missed, what may cause trouble, what to check':flags.length?'Only dismissed flags on this tune':'No flags on this tune'}
         onClick={()=>flagsOpen?setFlagsOpen(false):openFlags()}>FLAGS{flagBtn.n?` ${flagBtn.n}`:''}
         {flagBtn.amber&&<span aria-hidden="true" style={{position:'absolute',top:2,right:2,width:6,height:6,borderRadius:3,background:C_WARN}}/>}
       </button>
@@ -18678,7 +18739,7 @@ function App(){
               <Hint text="Reads natural balance from the game instead of predicting it from the track widths below, which it then hides. Opens Tune Check's MEASURE step; the reading shows here and ✕ clears it." term="measure-nat-bal"/>
               <FlagMark/>
               {ch.useMeasuredNatBal&&<>
-                <span style={{fontFamily:'var(--font-mono)',fontSize:11,color:natBalStale(ch)?C_WARN:'#60a5fa',marginLeft:'auto',flexShrink:0}}>{(ch.measuredNatBal??chassisAnalysis.natBal).toFixed(2)}</span>
+                <span style={{fontFamily:'var(--font-mono)',fontSize:11,color:'#60a5fa',marginLeft:'auto',flexShrink:0}}>{(ch.measuredNatBal??chassisAnalysis.natBal).toFixed(2)}</span>
                 <button className="tbtn" style={{fontSize:11,color:T_FAINT,flexShrink:0,padding:'2px 6px'}} aria-label="Clear the measured natural balance"
                   onClick={()=>setCh(p=>({...p,...NAT_BAL_CLEARED}))}>✕</button>
               </>}
@@ -19261,7 +19322,7 @@ function App(){
                   const tgt=rsSp+(tune.arbAutoBudget??0)>0?rm/(rsSp+(tune.arbAutoBudget??0))*deg:0,nat=rm/autoNatRs(ch)*deg;
                   return <div style={{fontSize:10,color:T_MUTED,marginTop:-6,marginBottom:10,fontFamily:VIS_MONO}}>
                     target {tgt.toFixed(2)}°/g · natural {nat.toFixed(2)}°
-                    {tune.arbAutoHeld&&<span style={{color:C_WARN}}> · raised for {(fe.arbBalMode==='mech'||fe.arbBalMode==='coSolve')?'Balance Target':(fe.arbBias??0)!==0?'ARB Bias':'NEUTRAL CANCEL'}</span>}
+                    {tune.arbAutoHeld&&<span style={{color:T_MUTED}}> · raised for {(fe.arbBalMode==='mech'||fe.arbBalMode==='coSolve')?'Balance Target':(fe.arbBias??0)!==0?'ARB Bias':'NEUTRAL CANCEL'}</span>}
                   </div>;
                 })()}</Hide>}
             {arbMode==='basic'&&!physMode&&
@@ -19663,9 +19724,9 @@ function App(){
                       {isShared?'SOLVED SPLIT':'SOLVED '+secLabel.toUpperCase()+' Hz'}
                     </span>
                     {isShared
-                      ?<><span style={{fontFamily:'var(--font-mono)',fontSize:13,fontWeight:700,color:physics.rearHzClamped?C_WARN:'#e2e8f0'}}>F {physics.frontHz.toFixed(2)}</span>
+                      ?<><span style={{fontFamily:'var(--font-mono)',fontSize:13,fontWeight:700,color:hzClamped.includes('F')?C_WARN:'#e2e8f0'}}>F {physics.frontHz.toFixed(2)}</span>
                         <span style={{fontSize:10,color:'#94a3b8'}}>Hz</span>
-                        <span style={{fontFamily:'var(--font-mono)',fontSize:13,fontWeight:700,color:physics.rearHzClamped?C_WARN:'#e2e8f0'}}>R {physics.rearHz.toFixed(2)}</span>
+                        <span style={{fontFamily:'var(--font-mono)',fontSize:13,fontWeight:700,color:hzClamped.includes('R')?C_WARN:'#e2e8f0'}}>R {physics.rearHz.toFixed(2)}</span>
                         <span style={{fontSize:10,color:'#94a3b8'}}>Hz</span></>
                       :<><span style={{fontFamily:'var(--font-mono)',fontSize:14,fontWeight:700,
                                     color:physics.rearHzClamped?C_WARN:'#e2e8f0'}}>
@@ -19693,9 +19754,9 @@ function App(){
                                  padding:'6px 10px',marginBottom:6}}>
                     <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:4}}>
                       <span style={{fontSize:10,color:'#94a3b8',letterSpacing:1}}>SOLVED SPLIT</span>
-                      <span style={{fontFamily:'var(--font-mono)',fontSize:13,fontWeight:700,color:physics.rearHzClamped?C_WARN:'#e2e8f0'}}>F {physics.frontHz.toFixed(2)}</span>
+                      <span style={{fontFamily:'var(--font-mono)',fontSize:13,fontWeight:700,color:hzClamped.includes('F')?C_WARN:'#e2e8f0'}}>F {physics.frontHz.toFixed(2)}</span>
                       <span style={{fontSize:10,color:'#94a3b8'}}>Hz</span>
-                      <span style={{fontFamily:'var(--font-mono)',fontSize:13,fontWeight:700,color:physics.rearHzClamped?C_WARN:'#e2e8f0'}}>R {physics.rearHz.toFixed(2)}</span>
+                      <span style={{fontFamily:'var(--font-mono)',fontSize:13,fontWeight:700,color:hzClamped.includes('R')?C_WARN:'#e2e8f0'}}>R {physics.rearHz.toFixed(2)}</span>
                       <span style={{fontSize:10,color:'#94a3b8'}}>Hz</span>
                       {physics.rearHzClamped&&<FlagMark flag="ride.hzClamp" tag="CLAMPED" style={{letterSpacing:1}}/>}
                     </div>
@@ -19719,9 +19780,8 @@ function App(){
                          padding:'5px 8px',background:'#0a0f1a',borderRadius:2,
                          border:'1px solid #1e293b',marginBottom:10,marginTop:-6}}>
               <span style={{fontSize:10,color:'#94a3b8',letterSpacing:1}}>FRONT</span>
-              {/* Amber on the derived axle when the Hz band clamped it — the same cue MECH's own
-                  SOLVED readout gives. Under SHARED both ends are derived, so both light up. */}
-              <span style={{fontFamily:'var(--font-mono)',fontSize:13,fontWeight:700,color:physics.rearHzClamped&&(physics.rideRef??'front')!=='front'?C_WARN:'#e2e8f0'}}>{physics.frontHz.toFixed(2)}</span>
+              {/* Amber on the axle the Hz band clamped (hzClampedOf), as MECH's own SOLVED readout. */}
+              <span style={{fontFamily:'var(--font-mono)',fontSize:13,fontWeight:700,color:hzClamped.includes('F')?C_WARN:'#e2e8f0'}}>{physics.frontHz.toFixed(2)}</span>
               <span style={{fontSize:10,color:'#94a3b8'}}>Hz</span>
               <div style={{flex:1,height:1,background:'#1e293b'}}/>
               <span style={{fontSize:10,color:'#94a3b8',letterSpacing:0.5,fontFamily:'var(--font-mono)'}}>
@@ -19729,7 +19789,7 @@ function App(){
               </span>
               <div style={{flex:1,height:1,background:'#1e293b'}}/>
               <span style={{fontSize:10,color:'#94a3b8',letterSpacing:1}}>REAR</span>
-              <span style={{fontFamily:'var(--font-mono)',fontSize:13,fontWeight:700,color:physics.rearHzClamped&&(physics.rideRef??'front')!=='rear'?C_WARN:'#e2e8f0'}}>{tune.rHz.toFixed(2)}</span>
+              <span style={{fontFamily:'var(--font-mono)',fontSize:13,fontWeight:700,color:hzClamped.includes('R')?C_WARN:'#e2e8f0'}}>{tune.rHz.toFixed(2)}</span>
               <span style={{fontSize:10,color:'#94a3b8'}}>Hz</span>
               <FlagMark/>
             </div></Hide>
@@ -20069,7 +20129,7 @@ function App(){
                 }
               }
               // The row(s) each mode equalises: rebound under Damping Balance Mode, bump under an own BUMP BALANCE.
-              const target=damperTargets(dampBalMode,bumpBalMode);
+              const target=damperTargets(dampBalMode,bumpBalMode),missedRows=flagRowsMissed(flags);
               const hd={fontSize:10,color:T_MUTED,letterSpacing:1,textAlign:'right'};
               return(<Hide id="dampers.table">
                 <div style={{padding:'4px 8px',background:'#0a0f1a',borderRadius:2,border:'1px solid #1e293b',
@@ -20078,7 +20138,7 @@ function App(){
                   <span style={{display:'flex'}}><FlagMark/></span><span style={hd}>FRONT</span><span style={hd}>REAR</span>
                   {rows.map(r=>{
                     const on=target.includes(r.k);
-                    const vc=r.mis?C_WARN:'#9ca3af';
+                    const vc=missedRows.has(r.k)?C_WARN:'#9ca3af';
                     const cell=(v,side)=><span title={r.t} style={{fontFamily:'var(--font-mono)',fontSize:11,color:vc,textAlign:'right',
                       background:on?'#1e293b':'transparent',padding:'0 2px'}}>
                       {r.mis&&r.dir===side&&side==='F'?'◄ ':''}{v}{r.mis&&r.dir===side&&side==='R'?' ►':''}</span>;
@@ -20470,14 +20530,14 @@ function App(){
           {/* 2 — ANTI-ROLL BARS (full width; previously half of a 2-column grid) */}
           <Card hid="out.card.arb" title="ANTI-ROLL BARS" accent
             headerRight={arbView.head}
-            hint="Values for the game's ARB menu. Amber: above 88% of the limit; FLOOR or CEILING: pinned at its range. The header names the stiffness and balance modes, then the roll reached. Rows: each bar's share of its axle and of both bars, less what the balance mode sets." hintTerm="arb">
+            hint="Values for the game's ARB menu. FLOOR or CEILING: pinned at its range. The header names the stiffness and balance modes, then the roll reached. Rows: each bar's share of its axle and of both bars, less what the balance mode sets." hintTerm="arb">
 
             <RowGroup style={{marginBottom:0}}>
               {[['Front',tune.arbF,arbView.front,'F'],
                 ['Rear', tune.arbR,arbView.rear,'R']].map(([lbl,v,{note,metaF},ax])=>{
                 const o=arbOutAx(ch,tune,lim,ax);
                 return <OutRow key={lbl} hid={lbl==='Front'?'out.arbF':'out.arbR'} label={lbl} value={o.value} decimals={o.decimals}
-                  warn={warnOver(v,lim.arb)} unit={o.unit} note={note} meta={metaF}/>;
+                  unit={o.unit} note={note} meta={metaF}/>;
               })}
             </RowGroup>
             <CardFigs figs={cardFigs.arb}/>
@@ -20504,14 +20564,14 @@ function App(){
           {/* Header, row meta, notes and warnings come from dampView, shared with the BeamNG layout:
               the header names the settings, the rows carry the figures the modes equalise. */}
           <Card hid="out.card.dampers" title="DAMPERS" accent headerRight={dampView.head}
-            hint="Rebound and bump click values for the game's damping menu. Amber means above 88% of the game's limit. The header names the balance mode and where bump comes from; each row gives the figures those leave to the solver, not the ones they set." hintTerm="rebound">
+            hint="Rebound and bump click values for the game's damping menu. The header names the balance mode and where bump comes from; each row gives the figures those leave to the solver, not the ones they set." hintTerm="rebound">
 
             {(()=>{
               const row=(lbl,v,mr,{note,meta},adj)=>{
                 const o=dampOut(v,lim,mr,adj);
                 return <OutRow key={lbl} hid={{'Front Rebound':'out.rebF','Rear Rebound':'out.rebR','Front Bump':'out.bumpF','Rear Bump':'out.bumpR'}[lbl]}
                   label={lbl} value={o.value} decimals={o.decimals}
-                  warn={warnOver(v,lim.damping)} unit={o.unit} note={note} meta={meta}/>;
+                  unit={o.unit} note={note} meta={meta}/>;
               };
               return(<>
                 <RowGroup>
@@ -21264,19 +21324,19 @@ function App(){
                 const lbl={fontSize:10,color:'#94a3b8',letterSpacing:1};
                 const sF=springOutAx(ch,tune,fe.gameMode,mSpring,'F'),sR=springOutAx(ch,tune,fe.gameMode,mSpring,'R');
                 const aF=arbOutAx(ch,tune,lim,'F'),aR=arbOutAx(ch,tune,lim,'R');
-                const val=(o,warn)=><span style={{fontFamily:'var(--font-mono)',fontSize:11,
-                  color:warn?C_WARN:'#e2e8f0'}}>{o.value.toFixed(o.decimals)}</span>;
-                const grp=(name,f,r,wF,wR)=>(
+                const val=(o,spot)=><span style={{fontFamily:'var(--font-mono)',fontSize:11,
+                  color:flagMissedAt(flagCtx.bySpot,spot)?C_WARN:'#e2e8f0'}}>{o.value.toFixed(o.decimals)}</span>;
+                const grp=(name,f,r,idF,idR)=>(
                   <span style={{display:'flex',alignItems:'baseline',gap:5,whiteSpace:'nowrap'}}>
                     <span style={lbl}>{name}</span>
-                    <span style={lbl}>F</span>{val(f,wF)}
-                    <span style={lbl}>R</span>{val(r,wR)}
+                    <span style={lbl}>F</span>{val(f,idF)}
+                    <span style={lbl}>R</span>{val(r,idR)}
                     <span style={{fontSize:10,color:T_MUTED}}>{f.unit}</span>
                   </span>);
                 return(
                   <div style={{display:'flex',flexWrap:'wrap',alignItems:'baseline',columnGap:14,rowGap:2}}>
-                    {grp('SPR',sF,sR)}
-                    {grp('ARB',aF,aR,warnOver(tune.arbF,lim.arb),warnOver(tune.arbR,lim.arb))}
+                    {grp('SPR',sF,sR,'out.springF','out.springR')}
+                    {grp('ARB',aF,aR,'out.arbF','out.arbR')}
                   </div>);
               })()}
               {/* Bar stack — always shown on desktop; on phones it collapses behind the summary line,
@@ -21769,7 +21829,8 @@ function App(){
           onClose={closeLayoutPanel} onEditOnPage={editOnPage} onGuide={()=>setLpTut(0)} mobile={isMobile}
           width={Math.min(440,Math.max(340,Math.floor(windowWidth*0.3)))}/>}
 
-        <FlagsPanel flags={flags} order={sidebarOrder} open={flagsOpen} seek={flagSeek} mobile={isMobile} windowWidth={windowWidth}
+        <FlagsPanel flags={flags} gone={flagCtx.gone} onDismiss={f=>setFlagsGone(g=>({...g,[f.id]:f.fp}))}
+          onRestore={f=>setFlagsGone(({[f.id]:_,...g})=>g)} order={sidebarOrder} open={flagsOpen} seek={flagSeek} mobile={isMobile} windowWidth={windowWidth}
           onClose={()=>setFlagsOpen(false)} onControl={goToSpot} controlHidden={flagControlHidden} onShowControl={showFlagControl}
           resultOf={flagResult} onResult={goToSpot}/>
 

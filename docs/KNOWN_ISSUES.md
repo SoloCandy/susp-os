@@ -175,13 +175,6 @@ GARAGE saves the decoded tune itself, holds aside: the holds apply again when th
 so a held value is still kept then. The cost: with holds on, the saved build is not the tune
 IMPORT TUNE would have left on screen.
 
-## Open — the sidebar DAMPERS table marks rows its mode doesn't aim at
-
-Settle, Force, Bump Settle and Bump Force turn amber whenever front and rear differ,
-under every balance mode. Under STANDARD, for instance, settle times differ by design, so
-the amber reads as a fault the mode never set out to fix. `damperTargets` already names the
-figures each mode aims at; the table should mark only those.
-
 ## Limitation — an app older than codec id 90 reads a split ARB scale as the front scale on both axles
 
 A car whose MEASURE ARB found the axles differ shares its rear click scale as id 90
@@ -1120,20 +1113,6 @@ proportion to capacity); a real tyre pair at different loads and cambers will no
 ENTRY and EXIT carry the chosen loads above. Treat it as a ranking of where grip runs out, and
 check it against the car on track.
 
-## Open — VISUALS shows the Balance Target when nothing solves toward it
-
-Only the displays are affected: nothing that sets an output reads the target while nothing
-solves toward it.
-
-The MECH BALANCE strip draws TGT only while something solves toward the target (MECH or CO-SOLVE
-under a non-MAN Stiffness Mode, or RIDE BALANCE MECH). VISUALS' ROLL SPLIT and the RIDE Hz / ARB tracks
-draw the green target tick, label and rings whenever `feEffective.arbBalTarget` differs from NAT,
-and `resolveFeEffective` always resolves it. An untouched target is natural itself, so on a
-fresh build there is no mark. A target set in PRO (any offset, or RANGE, GRIP, PHASE or MANUAL)
-still draws in INT, which cannot set one, and while nothing solves toward it. The
-`ride-roll-damping` glossary entry explains it at INT rather than hiding it; making the two
-displays agree is a code change not yet made.
-
 ## Open — three brake-bias models disagree
 
 Brake bias is read three ways, and they do not share a neutral point:
@@ -1302,13 +1281,6 @@ A Sport diff has no centre lock: CENTRE POWER SPLIT and MANUAL's Centre Split hi
 reads N/A. The DIFF balance terms and PHASE's drive split still need a front/rear split, so
 `awdCenterOf` uses `SPORT_AWD_CENTER` (65% rear, the app's default split) for every Sport AWD tune.
 What Forza actually splits a Sport AWD diff at is not known; 65 is a placeholder, not a reading.
-
-## Open — the RIDE Hz track marks the rear row amber whichever axle clamped
-
-`physics.rearHzClamped` means the *derived* axle's Hz hit the band, and the RIDE card and
-`flagsOf`'s `ride.hzClamp` read `physics.rideRef` to name it. `VisSuspTracks`' RIDE Hz track passes the flag
-only to the rear row, so under a REAR ride reference, where the front is the derived axle, the
-amber lands on the rear row that was set directly. The summary's amber is right; the row is not.
 
 ## Open — the unmeasured natural reads low against Forza
 
