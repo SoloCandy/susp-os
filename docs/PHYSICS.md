@@ -1201,7 +1201,7 @@ frequency (dispatch lives in `feelToPhysics`):
   plain budget left a third of a sweep of cars and targets more than 0.01 short. Auto Spring
   Share's search (`resolveCoSolveSpringShare`) simulates the same grown budget through the same
   helper, so the share it picks is judged against the bars `computeTune` will produce.
-  When the target is still out of reach, the `mechBalClamped` warning (`mechReachNote`) names
+  When the target is still out of reach, the `arb.balTarget` flag (`mechReachParts`) names
   the cause: which bar is at its click ceiling, or which bar is at its floor with those springs
   already past the target. It then gives the spring-side fix (RIDE multiplier, RIDE BALANCE MECH,
   or Spring Share under CO-SOLVE) and, for a floor, the budget control of the active stiffness mode.
@@ -1244,8 +1244,8 @@ frequency (dispatch lives in `feelToPhysics`):
 
 Every mode above clamps its solved frequencies into `HZ_MIN..HZ_MAX`. One flag,
 `rearHzClamped`, says whether that clamp actually bit, and it drives three things:
-the amber banner under the RIDE rows, the matching output-panel warning (`ride.hzClamp` in `flagsOf`, which names the axle that clamped),
-and the `CLAMPED`/`⚠` markers on the Hz readouts.
+the `ride.hzClamp` flag (`flagsOf`), which names the axle that clamped,
+and its `CLAMPED` markers on the Hz readouts.
 
 The name is historical — it means **the derived axle was clamped**, not
 specifically the rear. Under a REAR ride reference the derived axle is the front,
@@ -1587,8 +1587,8 @@ by exactly this much. Accepted deliberately (physics over compatibility); no mig
 Every constant in the mech-balance chain was fitted over a bounded set of cars and
 states, and the app used to present a figure from outside those bounds with exactly
 the confidence of one from inside. `balanceEnvelope(ch, tune, gameMode)` returns the
-bounds the current tune is outside, as `{tag, detail, hard}`, and the FIT? badge in
-the Handling Balance header shows them — **in PRO only**. Every flag concerns a figure only
+bounds the current tune is outside, as `{tag, detail, hard}`, and the `model.fit` flag (FIT? in
+the Handling Balance header) shows them — **in PRO only**. Every flag concerns a figure only
 PRO displays (`mechBalance`, target solves, GRIP BIAS, GRIP mode), so outside PRO it was
 reporting on numbers the user cannot see; it shipped un-gated and was corrected.
 

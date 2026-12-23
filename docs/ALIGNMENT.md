@@ -347,7 +347,7 @@ whichever AUTO, CORNER or TERRAIN):
 - MANUAL → AUTO: the offsets become `alignOfsFrom(auto, manual)` against the AUTO being picked (not
   the one stored), the offsets that land it closest to the MANUAL values: `manual − autoRec`, rounded to 0.1°. `ALIGN_OFS_RANGE` is only the
   sliders' span, so this is exact for every MANUAL value inside the game's span. One outside it (a
-  stored value, since the fields won't take one) lands on the game's end: `alignBeyondReach` lists it, and an amber line under the MANUAL fields (and in SHARE, with
+  stored value, since the fields won't take one) lands on the game's end: `alignBeyondReach` lists it, and the `align.reach` flag (and a line in SHARE, with
   DRIVETRAIN ticked) says where it will land, e.g. `camber F -4.8 → -4.4°`.
 
 **Leaving the device.** A share code carries only the offsets (ids 91–95, the ALIGNMENT part;

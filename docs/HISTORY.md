@@ -11,6 +11,24 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — warnings live in one FLAGS panel, not in boxes around the page (December 2026)
+
+Each warning used to be a box or an amber line beside whatever raised it: at the foot of a Forza
+card, above BeamNG's cards, in a sidebar section that might be closed or hidden. Several were easy to
+miss, and the same fact was written twice in different words. The FLAGS panel now lists everything
+`flagsOf` finds, and the figure itself carries only a badge that opens its entry. Removed with the
+boxes: `outWarnsOf`, `OutWarn`, `outWarnSummary`, `Keep`, `mechReachBanner`, `mechReachNote`, and FIT?'s
+own hint. Don't add a warning box back: add a flag.
+
+The panel's buttons first stayed on screen for a moment after it closed: `.tbtn` animates every
+property, `visibility` included. They set `transition:none`.
+
+## Fixed — an out-of-reach ENTRY brake target showed only in the sidebar (December 2026)
+
+Under BRAKES Centre ENTRY, `entryBrakeBiasFor` stops the bias at 40% or 68% when the target is beyond
+them. The BRAKES section said so, but the output card printed the stopped bias with no sign. It is the
+`brake.entry` flag now, with a badge on both figures.
+
 ## Changed — every warning about a tune comes from one list, `flagsOf` (December 2026)
 
 The output panel's warnings were written inside `App`, as JSX, so no suite could read them, and each

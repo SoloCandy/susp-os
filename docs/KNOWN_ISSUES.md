@@ -175,13 +175,6 @@ GARAGE saves the decoded tune itself, holds aside: the holds apply again when th
 so a held value is still kept then. The cost: with holds on, the saved build is not the tune
 IMPORT TUNE would have left on screen.
 
-## Open — an out-of-reach ENTRY brake target shows only in the sidebar
-
-Under BRAKES Centre ENTRY, `entryBrakeBiasFor` stops the bias at 40% or 68% when the
-target is beyond them (`clamped: 'rear'|'front'`). The BRAKES section says so ("Out of
-reach…"); the output's BRAKES card prints the stopped bias with no warning. (Under REC and
-GRIP the card already tags LIMIT when the span holds the bias back.)
-
 ## Open — the sidebar DAMPERS table marks rows its mode doesn't aim at
 
 Settle, Force, Bump Settle and Bump Force turn amber whenever front and rear differ,

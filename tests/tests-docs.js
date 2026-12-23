@@ -1002,6 +1002,7 @@ const TERM_PASS_THROUGH = new Set([
   'hintTerm',           // term={hintTerm} / hintTerm={hintTerm}: Field, FeelSlider, VisTrack, Toggle, Card, … forward their own prop
   'term',               // term={term}: Hint forwards its prop; the RESPONSE rows forward row.term (term: keys, checked below)
   'hintTerms[name]',    // HandlingVerdict rows; every hintTerms map value is checked below
+  'p.term',             // FlagsPanel: a flag's own {term} parts; tests-flags.js checks each is a glossary id
   'null',               // hintTerm=null destructured defaults; glossaryBridge.open(null) opens the index
   'id',                 // glossaryBridge.open(id): TermLink and the tutorial chips forward theirs
 ]);
@@ -1289,7 +1290,7 @@ const HINT_SRC = (() => {
     ['const SLIDER_GUIDE=', ';'],                                               // slider sections (SliderGuide)
   ];
   // flagsOf's `detail:` lists are warnings: output, not guidance (HINTS.md's "What's not").
-  const flagsAt = SRC_NC.indexOf('const flagsOf='), flagsEnd = SRC_NC.indexOf('const OUT_WARN_FLAGS=');
+  const flagsAt = SRC_NC.indexOf('const flagsOf='), flagsEnd = SRC_NC.indexOf('const FLAG_SECS=');
   if (flagsAt < 0 || flagsEnd < flagsAt) sites.push({ where: 'flagsOf block', missing: true });
   for (const [a, stop] of ANCHORS) {
     let n = 0;

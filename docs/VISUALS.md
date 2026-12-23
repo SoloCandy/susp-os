@@ -117,7 +117,7 @@ banner in `index.html`, and used everywhere rather than retyped:
 |---|---|---|
 | `C_OS` | orange `#f97316` | oversteer, a + balance figure (the MECH Δ colour) |
 | `C_US` | blue `#60a5fa` | understeer, a − balance figure |
-| `C_WARN` | amber `#f59e0b` | a warning: near or past a limit, clamped, drifted |
+| `C_WARN` | amber `#f59e0b` | a warning: near or past a limit, clamped, drifted. As a filled badge (`FlagBadge`), a Missed flag; Risk and Check badges are grey outlines |
 | `C_CAUTION` | yellow `#eab308` | a caution a step short of a warning (SAG vs LOAD's MED risk) |
 | `C_ERR` | light red `#f87171` | an error or hard failure (bottomed out, bad input) |
 | `C_GOOD` | green `#4ade80` | in range, matched, target met |
