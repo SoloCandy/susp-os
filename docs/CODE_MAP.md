@@ -1087,7 +1087,8 @@ Special ones — a four-deep migration chain plus its two sentinels:
 ...parsed}`), so a partial object in storage is valid and missing keys fall
 back to their default. A key that is *present but invalid* is not checked —
 `usePersist`'s optional third argument `repair` is the opt-in for that, run once
-before the first render; `fe` passes `repairFe` (`gameMode`, and the `fe.schemaV` conversion of stored BOTTOM G's and LANDING targets) and the
+before the first render; `ch`, `fe` and `dr` pass `repairCh`, `repairFe` and `repairDr` (their migrations, then every saved mode
+against `PERSISTED_MODES`) and the
 layouts pass `repairLayouts`, among others. See
 [PERSISTENCE.md](PERSISTENCE.md).
 

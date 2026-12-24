@@ -146,6 +146,12 @@ const cases = [
   // Storage filled to the browser's own limit: each way of adding to the garage says so and changes nothing.
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, garage: 'v3', full: true,
     name: 'pro · horizon · desktop · a full browser storage refuses garage saves' },
+  // Every saved mode replaced with one no control accepts: the page loads on the defaults, the rest kept.
+  { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, badModes: true, ch: { weight: 3300, layout: 'nope' },
+    fe: { rideStiffness: 2.4, schemaV: 3, ...Object.fromEntries(['dampingMode', 'dampCharMode', 'dampBalMode', 'bumpBalMode', 'arbMode',
+      'arbBalMode', 'arbBalTargetMode', 'rearHzMode', 'rideRef', 'rideStiffMode'].map(k => [k, 'nope'])) },
+    dr: { diffAccel: 44, buildType: 'nope', diffType: 'nope', diffSplitMode: 'nope', brakeCentre: 'nope', alignAuto: 'nope' },
+    name: 'pro · horizon · desktop · bad saved modes load as their defaults' },
 ];
 const T0 = 1700000000000;
 const GARAGE_SEED = {
@@ -411,7 +417,7 @@ async function fullProblems(page) {
   return problems;
 }
 
-async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null, diffOut = null, seen = false, flags = false, loadCode = false, garage = null, factory = false, dnaCode = null, seed = null, reset = false, full = false }) {
+async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null, diffOut = null, seen = false, flags = false, loadCode = false, garage = null, factory = false, dnaCode = null, seed = null, reset = false, full = false, badModes = false }) {
   const page = await browser.newPage({ viewport });
   const errors = [];
   page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
@@ -621,6 +627,12 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
     }
 
     if (full) problems.push(...await fullProblems(page));
+    if (badModes) {
+      const st = await page.evaluate(() => ['ch', 'fe', 'dr'].map(k => localStorage.getItem(`suspos_${k}_v8`)));
+      if (st.some(x => x.includes('nope'))) problems.push('a bad mode is still stored');
+      const [c, f, d] = st.map(x => JSON.parse(x));
+      if (c.weight !== 3300 || f.rideStiffness !== 2.4 || d.diffAccel !== 44) problems.push('the repair lost other settings');
+    }
     if (reset) problems.push(...await resetProblems(page, tier));
 
     if (viewport === DESKTOP) {

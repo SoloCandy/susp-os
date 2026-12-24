@@ -11,6 +11,14 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Fixed — a bad saved mode survived every reload (December 2026)
+
+`mergeDefaults` fills missing keys and lets a present one win, so a nonsense mode in storage was read
+back on every load. `gameMode` had its own fix, because that one crashed; the others left a setting no
+button showed as selected. Every mode in `ch`, `fe` and `dr`, and the tier, is now checked on load
+(`PERSISTED_MODES`), after the migrations: checked before them, `arbBalMode: 'man'` would have been
+thrown away before the step that moves it to `arbMode`.
+
 ## Fixed — with browser storage full, new garage entries were lost on reload (December 2026)
 
 The banner said a write had been refused, but SAVE, TO GARAGE, DECODE's save and RESTORE had already
