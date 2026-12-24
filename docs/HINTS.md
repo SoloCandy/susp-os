@@ -18,7 +18,7 @@ math before.
   `Field`, `FeelSlider`, `Toggle`, `Card`, `VisTrack`, `BiasSeg`, `DirSeg`), plus the
   inline guidance: the Handling Balance and RESPONSE correction tips, the SHARE
   dialog's per-mode description, the BeamNG ARB
-  caveat, and the FIT? badge's detail sentences.
+  caveat, and the FIT? flag's detail sentences.
 - **Hints are short; the depth is in the glossary.** A hint says what the control
   is and which way it pushes, then ends with a `TERMS: … ›` link to its `GLOSSARY`
   entry (the `term` / `hintTerm` prop, or a `TermLink` after a tip or footer). The
@@ -570,7 +570,7 @@ Pick this if:
 
 Feels like:
 
-> the bars move less than under MECH, but the rear spring rate moves too, so the ride changes with it. A stiffer rear is busier over bumps, squats less on throttle, and the inside rear can lift in tight corners (the SPRINGS card warns past ×1.20 rear/front). Spring Share sets how much each side carries.
+> the bars move less than under MECH, but the rear spring rate moves too, so the ride changes with it. A stiffer rear is busier over bumps, squats less on throttle, and the inside rear can lift in tight corners (FLAGS warns past ×1.20 rear/front). Spring Share sets how much each side carries.
 
 Typical use:
 
@@ -2986,11 +2986,7 @@ rounded `idealBias`:
 > How much looser (+) or tighter (−) the car should be trail braking into the corner than mid-corner, in the expanded panel's grip-margin percent; the bias is solved for it. 0 = like mid-corner. The off-throttle diff and damping are not included.
 
 With Centre ENTRY the Brake Bias slider is replaced by a plain `{bias}% F` readout. When the target
-is out of reach, an amber note under Entry vs MID, `{end}` 40 or 68:
-
-> Out of reach: brake bias stops at {end}%. Move Entry vs MID toward {toward}, or use the off-throttle diff for the rest.
-
-`{toward}` is `0 or below` at 40, `0 or above` at 68.
+is out of reach the `brake.entry` flag says so, and the readout carries its badge.
 
 **Decel** (PRO, Centre GRIP):
 
@@ -3034,11 +3030,8 @@ anchors line:
 
 > Average track and tyre width against a 1.6 m, 265 mm reference, which reads 1.00. Wider feels more planted, narrower more agile. A character, not a balance: it leans the car neither way, and ignores mass, CG and wheelbase.
 
-When tyre stagger alone moves GRIP BIAS by more than 1.0% (`staggerTermOf`), an amber line under
-FOOTPRINT reads `model estimate: the tyre-width term is uncalibrated`, with a hint (`{stagger}` is
-the width term, signed, one place):
-
-> Tyre stagger makes {stagger}% of GRIP BIAS. How much grip a wider tyre adds is an uncalibrated exponent, so read its size as an estimate; its direction holds.
+When tyre stagger alone moves GRIP BIAS by more than 1.0% (`staggerTermOf`), the row under FOOTPRINT
+carries the `model.stagger` flag's badge.
 
 > ▮ NATURAL, platform neutral: the car with no balance added. │ GRIP TARGET, grip neutral: where the grip model reads 0, what GRIP mode targets at a 0 offset. ▬ RANGE, the band for your layout and build.
 
@@ -3056,9 +3049,8 @@ the width term, signed, one place):
 
 The readouts print `+0.064 · OS` / `≈ platform` (from platform), `−1.2% · US` (from grip neutral)
 and `✓ in range` or `0.004 OS of range` (RANGE), from the "Balance Guide readouts" helpers. When
-a MECH or CO-SOLVE request misses CURRENT by more than 0.01, an amber line reads
-`REQUEST 0.850 is out of reach: front bar 1 (min), rear bar 65 (max)`, naming each bar at an end of
-its travel (a BeamNG bar at its floor reads `off`). The anchors line reads
+a MECH or CO-SOLVE request misses CURRENT by more than 0.01, the strip draws a REQUEST arrow, and the
+`arb.balTarget` flag's badge sits beside YOUR TUNE. The anchors line reads
 `anchors: GRIP 0.638 · PHASE 0.538 · RANGE mid 0.590`, PHASE adding `(out of reach)` past the
 target band; the active mode's anchor is white only while something solves toward a target. The
 guide's signed figures (GRIP BIAS, the readouts, RANGE's grip caption) print a true minus,
@@ -3125,8 +3117,8 @@ The box has no slider to draw a TYPICAL bracket on, so the build's band is a sen
 Under the slider, two mono lines: `roll share N.N% · binds FRONT` (REAR, BOTH, or `no bars` at 0%),
 the roll the cap leaves and the axle that reaches it first (`tune.arbWheel.bind`), then
 `1-wheel Hz F N.NN (+N.N%) · R N.NN (+N.N%)`, each axle's spring Hz × √(1 + r) from the bars as
-printed. In Horizon and Motorsport a third line, in the warning colour, says `FLOOR: 1 click is F N.N%`
-when an axle's 1-click bar is already past the cap (`tune.arbWheel.floor`).
+printed. An axle whose 1-click bar is already past the cap (`tune.arbWheel.floor`) is the
+`arb.wheelCap` flag's to say.
 
 **ARB F / ARB R** (MAN) — `{side}` is Front or Rear; BeamNG, then Forza:
 
@@ -3564,27 +3556,13 @@ is DIFF TYPE's ◆ (Build-mode marks, above) and the recommended centre split is
 mark, whose hint gives the build's reason. The RECOMMENDED diff-type box and the CENTRE SPLIT
 box, each with → USE, were removed; their hide ids are retired (`HIDE_RETIRED`).
 
-**Warning summary** — above the cards, whenever any card carries a warning: a count, then one
-line per warning naming its card, clicking through to it. Titles by warning: Roll target not
-reached, One-wheel cap exceeded, Mech balance target not reached, ARB Bias step not reached, Bars at their limit
-(a Balance Target met with a bar on its stop), Hz clamped to the band, Inside rear wheel can lift,
-Short of the landing drop, Dampers scaled to fit the clicks, and Damping Bias held at critical damping
-(a stroke whose TIME SYNC or HYBRID split stopped an axle at 100% ζ short of what its bias asked, with no
-click-range clamp; `dampClamp` `'crit'`). That last warning reads, at the foot of DAMPERS:
+**FLAGS** panel header:
 
-> {Damping Bias|Bump Bias} asks for more than critical damping (100% ζ) on one axle, which {TIME SYNC|HYBRID} won't go past, so the last of it does nothing.
+> What is wrong or worth checking on this tune. MISSED: you asked for something the tune could not deliver. RISK: delivered, but it may cause trouble. CHECK: an input is stale, unusual or past what was calibrated.
 
-> Move it back toward centre, or use STANDARD to go further.
-
-ARB Bias step not reached (`tune.arbBiasClamped`: the displayed Mech Balance misses the bias's step,
-its centre + bias × 0.002, by more than 0.001) reads, at the foot of ANTI-ROLL BARS, with the first
-cause that applies: `The {front|rear} bar is at its {floor|ceiling}.` (both named when both are),
-then `The bar stiffness {ROLL °|SHARE %|BASIC|1-WHEEL %} sets can't reach it: raise it, or use AUTO.`,
-then `The bars can't reach it.`
-
-> ARB Bias {±n} asks for Mech Balance {want} — achieved {got}. {cause}
-
-> ⚠ {n} WARNING{S} — details at the foot of each card
+Its entries are `flagsOf`'s titles, details and fixes: output, not guidance, so they are not quoted
+here. A flagged figure's badge has the tooltip `{titles}. Open in FLAGS`, and a hidden control's
+button `Your layout hides this control: show it again, and go to it`.
 
 **Changed values** — every output row whose printed value differs from what it showed when the
 current round of edits began gets a blue left edge. The layout's CHANGE MARKS (layout panel, TUNE
@@ -3681,19 +3659,8 @@ the one furthest from neutral in bold); BEG keeps `NET {value} pts` and its verd
 
 > Each phase in words: PUSH = understeer, LOOSE = oversteer. MID is the car, springs, bars and camber; ENTRY and EXIT add their lanes. NEUTRAL within ±3 points. Tap for the figures.
 
-**FIT?** badge (PRO, only while a figure is outside the fitted set). Its hint takes one
-of three forms. Only extrapolated (soft) flags — with one flag its detail, with more
-their tags:
-
-> Extrapolated, not wrong: {detail or tags}.
-
-Only the hard flag (CG), with its detail:
-
-> Outside the balance model's valid range: {details}.
-
-The hard flag plus soft ones — the hard detail, capitalised, then the soft tags:
-
-> {details}. Also extrapolated: {tags}.
+**FIT?** (PRO, only while a figure is outside the fitted set): the `model.fit` flag's marker. It has no
+hint of its own; tapping it opens the flag.
 
 The details, from `balanceEnvelope` — tags HZ, MASS, TYRE, LIFT, then CG (the only
 hard one):
@@ -4097,7 +4064,7 @@ NEW CAR; BUILDS — and the button, which reads SAVED ✓ for a moment after. It
 
 > As the game shows them. Fill these in to bring the alignment across too; they import into MANUAL. Type toe exactly as Forza shows it: there, positive is toe-out and negative toe-in.
 
-**ALIGNMENT → MANUAL, past the game's range** (amber, under the fields, while a stored MANUAL value is
+**ALIGNMENT → MANUAL, past the game's range** (the `align.reach` flag, while a stored MANUAL value is
 past the game's span, `alignSpan`: Forza's menu, never in BeamNG; `{list}` is e.g. `camber F -7.0 → -5.0°`):
 
 > Past the game's range: {list}. Switching to AUTO and share codes land there.

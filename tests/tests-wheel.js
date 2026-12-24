@@ -60,9 +60,9 @@ const W = new Function('localStorage',
   slice('const DEF_CH=', 'const BRAKE_BIAS_SCALE=') + '\n' +
   slice('const GAME_MODE_ENC=', 'const CODEC_FIELDS=') + '\n' +
   slice('const CODEC_FIELDS=', 'const useTwoTap=') +
-  slice('const mechReachNote=', 'const HandlingVerdict=') +
+  slice('const mechReachParts=', 'const HandlingVerdict=') +
   '\nreturn{arbSplitOf,arbCapBudget,wheelCouplingOf,DEF_CH,DEF_FE,DEF_DR,solveTune,resolveFeEffective,printedTuneKey,springUnit,' +
-  'switchSeed,encodeTune,decodeTune,sanitizeTune,mergeTune,carriedSel,SHARE_PART_IDS,CODEC_FIELDS,ARB_MODE_DEC,arbClickRsOf,GAME_LIMITS,mechReachNote};')({ getItem: () => null });
+  'switchSeed,encodeTune,decodeTune,sanitizeTune,mergeTune,carriedSel,SHARE_PART_IDS,CODEC_FIELDS,ARB_MODE_DEC,arbClickRsOf,GAME_LIMITS,mechReachParts};')({ getItem: () => null });
 
 // A split context as computeTune's arbSplit builds it, for the pure tests.
 const SPLITS = [];
@@ -242,7 +242,7 @@ t('MECH reaches the target iff r ≥ the reported reach; the budget stays under 
     if (atCeil) continue;
     missed++;
     ok(w.reachR > 0.02, `${note}: reach ${w.reachR} not above r`);
-    const txt = W.mechReachNote({ tune, target: lo.physics.arbBalTarget ?? 0.5, arbMode: 'wheel', arbBalMode: 'mech', springShareAuto: true, arbLim: lim });
+    const txt = Object.values(W.mechReachParts({ tune, target: lo.physics.arbBalTarget ?? 0.5, arbMode: 'wheel', arbBalMode: 'mech', springShareAuto: true, arbLim: lim })).join(' ');
     ok(/one-wheel cap/i.test(txt) && (w.reachR > 0.5 ? /beyond/.test(txt) : txt.includes(`${(Math.ceil(w.reachR * 200) / 2).toFixed(1).replace(/\.0$/, '')}%`)),
       `${note}: note "${txt}" (reach ${w.reachR})`);
     if (w.reachR <= 0.5) {

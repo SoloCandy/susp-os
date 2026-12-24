@@ -110,7 +110,7 @@ their labels in a row of their own under the track, so the thumb never sits on o
   slider and the grade cannot disagree.
   The Independent Hz slider uses `HZ_ZONES` too.
 - **Single-band zones** (`zoneAround`: one named region, unnamed either side) — TYPICAL on
-  Front Weight Bias (the layout's usual range, `WEIGHT_BIAS_TYPICAL`, which the BEG warning
+  Front Weight Bias (the layout's usual range, `WEIGHT_BIAS_TYPICAL`, which the unusual-bias flag
   also reads) and on every MANUAL diff lock (`diffRangesOf`: `DIFF_TYPE_RANGES` for the type, FWD's own
   `fwdAccel` / `fwdDecel` on a front-drive car, `DRIFT_BUILD_RANGES` for a DRIFT build's rear;
   via `typicalMarks`; AWD Front Decel's range is a single value, so it is a `TYPICAL 0%` point

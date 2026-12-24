@@ -109,6 +109,14 @@ const cases = [
       name: `${tier} · ${game} · ${viewport === PHONE ? 'phone' : 'desktop'} · LOAD CODE matches modes` })),
   // The car-folder garage: a v2 garage migrates into a car holding its build plus a generic build;
   // a build made on another chassis loads through LOAD CODE's matching.
+  // The FLAGS panel, on a tune that raises several: it opens, each flag's links land on something lit,
+  // on screen and focused, and the figure's badge opens the flag again.
+  ...[...TIERS.flatMap(tier => GAMES.map(game => [tier, game, DESKTOP])), ...TIERS.map(tier => [tier, 'horizon', PHONE])]
+    .map(([tier, game, viewport]) => ({ tier, game, viewport, seen: true, flags: true, ch: { weight: 20000 },
+      fe: { rideStiffness: 5.5, rearHzMult: 2, reboundZeta: 130 },
+      name: `${tier} · ${game} · ${viewport === PHONE ? 'phone' : 'desktop'} · FLAGS lists and links` })),
+  { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, flags: 'hidden', ch: { weight: 20000 }, fe: { rideStiffness: 5.5, rearHzMult: 2, reboundZeta: 130 },
+    name: 'pro · horizon · desktop · FLAGS links to a control the layout hides' },
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, garage: 'v2', name: 'pro · horizon · desktop · garage v2 migrates into cars and builds' },
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, garage: 'v3', name: 'pro · horizon · desktop · a build from another car loads through matching' },
   // ↩ after LOAD CAR puts back the car you were on, not only its chassis; ↪ loads it again.
@@ -169,7 +177,79 @@ class NeverRendered extends Error {
   constructor(shown) { super(`page never rendered #zone-output${shown ? `. Page shows: ${shown}` : ''}`); }
 }
 
-async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null, diffOut = null, seen = false, loadCode = false, garage = null, factory = false, dnaCode = null }) {
+// The FLAGS panel's links, followed for every flag the seeded tune raises.
+async function flagsProblems(page, phone, hidden) {
+  const problems = [];
+  // An earlier check can leave a text box focused, which hides the phone's tab bar (the keyboard is up).
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.waitForTimeout(250);
+  const open = async () => {
+    await page.evaluate(ph => {
+      if (getComputedStyle(document.getElementById('zone-flags')).visibility === 'visible') return;
+      (ph ? [...document.querySelectorAll('.tabbtn')].find(b => /^FLAGS/.test(b.textContent)) : document.querySelector('[data-flags-button]')).click();
+    }, phone);
+    await page.waitForTimeout(250);
+  };
+  // What is lit, whether the page really shows it there, and whether it has the keyboard.
+  const lit = () => page.evaluate(() => {
+    const els = [...document.querySelectorAll('[data-flag-lit]')];
+    if (!els.length) return { why: 'nothing lit' };
+    const b = els[0].getBoundingClientRect(), hit = document.elementFromPoint(b.left + b.width / 2, b.top + Math.min(b.height / 2, 20));
+    return { spot: els[0].dataset.flagSpot, why: getComputedStyle(els[0]).outlineStyle === 'none' ? 'lit, but with no outline' : !hit || !(els[0].contains(hit) || hit.contains(els[0])) ? 'off screen or covered'
+      : !els.some(e => e.contains(document.activeElement)) ? 'not focused' : null };
+  });
+  await open();
+  const { ids, label } = await page.evaluate(ph => ({ ids: [...document.querySelectorAll('[data-flag-id]')].map(e => e.dataset.flagId),
+    label: (ph ? [...document.querySelectorAll('.tabbtn')].find(b => /^FLAGS/.test(b.textContent)) : document.querySelector('[data-flags-button]')).textContent.trim() }), phone);
+  if (ids.length < 2) problems.push(`the seeded tune raises too few flags: ${ids}`);
+  if (label !== `FLAGS ${ids.length}`) problems.push(`the button reads ${label} for ${ids.length} flags`);
+  if (hidden) {
+    const t = await page.evaluate(() => document.querySelector('[data-flag-id="damp.clicks"] [data-flag-go="control"]')?.textContent);
+    if (t !== 'SHOW IN LAYOUT') problems.push(`a hidden control's button reads ${t}`);
+  }
+  let controls = 0, results = 0, back = 0;
+  for (const id of ids) for (const go of ['control', 'result']) {
+    await open();
+    const has = await page.evaluate(([f, g]) => {
+      const b = document.querySelector(`[data-flag-id="${f}"] [data-flag-go="${g}"]`);
+      b?.click();
+      return !!b;
+    }, [id, go]);
+    if (!has) continue;
+    await page.waitForTimeout(250);
+    const r = await lit();
+    if (r.why) { problems.push(`${id} ${go}${r.spot ? ` (${r.spot})` : ''}: ${r.why}`); continue; }
+    if (go === 'control') { controls++; continue; }
+    results++;
+    const marked = await page.evaluate(f => {
+      const m = [...document.querySelectorAll('[data-flag-lit] .flag-mark')].find(e => e.dataset.flagMark.split(' ').includes(f));
+      m?.click();
+      return !!m;
+    }, id);
+    // FIT? sits beside the figure it marks, not on it.
+    if (!marked) { if (id !== 'model.fit') problems.push(`${id} result (${r.spot}): no badge on it`); continue; }
+    await page.waitForTimeout(250);
+    const e = await lit();
+    const at = await page.evaluate(f => document.querySelector(`[data-flag-id="${f}"]`).hasAttribute('data-flag-lit'), id);
+    if (e.why || !at) problems.push(`${id}'s badge did not open it: ${e.why ?? 'another flag is lit'}`);
+    else back++;
+  }
+  // A control the layout hides: the button says so and unhides nothing until tapped. GARAGE takes the slot.
+  if (hidden) {
+    await open();
+    const btn = () => page.evaluate(() => document.querySelector('[data-flag-id="damp.clicks"] [data-flag-go="control"]')?.textContent);
+    const isHidden = () => page.evaluate(() => /"hidden":\[[^\]]*dampers\.reboundZeta/.test(localStorage.getItem('suspos_layouts_v1')));
+    // The loop above has already shown it once.
+    if (await isHidden() || await btn() !== 'GO TO CONTROL') problems.push(`SHOW IN LAYOUT left the control hidden: ${await btn()}`);
+    await page.evaluate(() => [...document.querySelectorAll('button')].find(b => /^GARAGE/.test(b.textContent)).click());
+    await page.waitForTimeout(300);
+    if (await page.evaluate(() => getComputedStyle(document.getElementById('zone-flags')).visibility) !== 'hidden') problems.push('GARAGE left FLAGS open');
+  }
+  if (!controls || !results || !back) problems.push(`links followed: ${controls} control, ${results} result, ${back} back`);
+  return problems;
+}
+
+async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null, diffOut = null, seen = false, flags = false, loadCode = false, garage = null, factory = false, dnaCode = null }) {
   const page = await browser.newPage({ viewport });
   const errors = [];
   page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
@@ -191,7 +271,10 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
       for (const [k, v] of Object.entries(gs)) localStorage.setItem(k, JSON.stringify(v));
       sessionStorage.setItem('smoke_seeded', '1');
     }
-  }, [tier, game, fe, ch, dr, seen, garage && GARAGE_SEED[garage]]);
+  }, [tier, game, fe, ch, dr, seen, garage ? GARAGE_SEED[garage] : flags === 'hidden' ? { suspos_layouts_v1: {
+    layouts: [{ id: 'l1', name: 'MINE', hidden: ['dampers.reboundZeta'] }],
+    assign: Object.fromEntries(['intermediate', 'pro'].map(t => [t, Object.fromEntries(GAMES.map(g => [g, 'l1']))])),
+  } } : null]);
 
   const problems = [];
   try {
@@ -534,6 +617,8 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
         }
       }
     }
+
+    if (flags) problems.push(...await flagsProblems(page, viewport === PHONE, flags === 'hidden'));
 
     await page.waitForTimeout(300);
     if (!(await page.$('#zone-output'))) problems.push('#zone-output gone after interaction (render crash?)');

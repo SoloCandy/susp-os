@@ -61,7 +61,7 @@ const M = new Function(
   'axleLatG,gripMargin,phaseMargins,natOffsetOf,ENTRY_G,EXIT_G,loadTransferOf,' +
   'axleGrip,gripUseOf,driveFrontOf,gripBrakeBiasOf,entryBrakeBiasFor,BRAKE_BIAS_MIN,BRAKE_BIAS_MAX,' +
   'phaseTermsAt,phaseMidOf,phaseSplitOf,phaseInOf,phaseNeutralOf,gripMarginSplitOf,PHASE_EXIT_G_MIN,PHASE_EXIT_G_MAX,' +
-  'gripBiasOf,fmtGuideSigned,fromPlatformOf,fromGripNeutralOf,rangeStatusOf,barsAtLimitOf,barsAtLimitText,' +
+  'gripBiasOf,fmtGuideSigned,fromPlatformOf,fromGripNeutralOf,rangeStatusOf,barsAtLimitOf,' +
   'GUIDE_NEAR_PLATFORM,GUIDE_REQUEST_MISS,balanceMoveOf,hasBalTargetSolve,staggerTermOf,GUIDE_STAGGER_WARN};'
 )();
 
@@ -1146,11 +1146,8 @@ t('RANGE status: ✓ inside, else the distance to the nearer edge and its side',
 
 t('bars at a limit: click modes 1..limit, physical modes 0..no ceiling', () => {
   const hz = M.barsAtLimitOf({ arbF: 1, arbR: 65 }, 'horizon');
-  ok(M.barsAtLimitText(hz, 'horizon') === 'front bar 1 (min), rear bar 65 (max)', M.barsAtLimitText(hz, 'horizon'));
   ok(M.barsAtLimitOf({ arbF: 20, arbR: 30 }, 'horizon').length === 0, 'mid-travel bars');
-  ok(M.barsAtLimitText(M.barsAtLimitOf({ arbF: 1, arbR: 40 }, 'motorsport'), 'motorsport') === 'front bar 1 (min), rear bar 40 (max)', 'Motorsport ceiling is 40');
   const bng = M.barsAtLimitOf({ arbF: 0, arbR: 99999 }, 'beamng');
-  ok(M.barsAtLimitText(bng, 'beamng') === 'front bar off (min)', M.barsAtLimitText(bng, 'beamng'));
 });
 
 t('a MANUAL 0.85 request on the default car misses, so the guide shows REQUEST and names the bars', () => {

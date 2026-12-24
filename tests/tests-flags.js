@@ -11,8 +11,8 @@
 //   - the rules: one cause one flag, the clamped axle, bump stops in LANDING only;
 //   - the default car and every factory preset raise no Missed flag, bar the one named exception;
 //   - a fingerprint moves only with the values behind its flag;
-//   - what the Forza cards, the summary and BeamNG's box show (outWarnsOf): only the flags they
-//     showed before the list existed.
+//   - the panel's grouping and order, the button's state, and where each link leads. Whether a link's
+//     target is drawn is tests/browser/smoke.mjs's to check.
 //
 // ctxOf below builds flagsOf's input the way App does. If App's call changes, change it here.
 //
@@ -44,7 +44,8 @@ const NAMES = ['DEF_CH', 'DEF_FE', 'DEF_DR', 'resolveFeEffective', 'solveTune', 
   'brakeRecOf', 'gripBrakeBiasOf', 'entryBrakeBiasFor', 'exitSplitOf', 'phaseRsOf', 'phaseInOf', 'awdCenterOf', 'driveFrontOf',
   'balTargetModeOf', 'hasBalTargetSolve', 'hasRideHeights', 'diffTypeOf', 'limitsOf', 'landingAxesOf', 'landingCatchDrop', 'settleTimeFromZeta',
   'BRAKE_BIAS_MIN', 'BRAKE_BIAS_MAX', 'HZ_MIN', 'HZ_MAX', 'KG_TO_LB', 'natBalRefOf', 'PRESET_SAVES', 'presetExitOf',
-  'HIDE_BY_ID', 'HIDE_ITEMS', 'hideItemTiers', 'C_WARN', 'FLAG_BEG_SPOTS', 'flagsOf', 'outWarnsOf'];
+  'HIDE_BY_ID', 'HIDE_ITEMS', 'hideItemTiers', 'FLAG_BEG_SPOTS', 'flagsOf',
+  'SECTION_VIS', 'flagSecOf', 'flagGroupsOf', 'flagButtonOf', 'flagsBySpot', 'flagSpotWhere', 'outCardOf', 'flagResultOf'];
 const M = new Function('localStorage',
   slice('// ── colour meanings ──', 'const arbRowMeta=') + '\n' +
   slice('const GUIDE_STAGGER_WARN=', '// The Balance Guide\'s MOVE line') + '\n' +
@@ -310,52 +311,57 @@ t('a fingerprint moves when its own values do', () => {
     && fp({ fe: { rideStiffness: 1.5 } }, 'model.fit') !== fp({ fe: { rideStiffness: 2 } }, 'model.fit')) || 'stayed';
 });
 
-console.log('\n── what the cards, the summary and BeamNG\'s box show ──');
-const shown = c => { const x = ctxOf(c), w = M.outWarnsOf(M.flagsOf(x), x.tune); return { ...w, all: [...w.arb, ...w.springs, ...w.dampers] }; };
-const say = w => [w.text, ...w.terms.map(id => `<${id}>`)].join(' ');
-t('only the flags they showed before the list: the new and widened ones stay hidden', () => {
-  const HIDDEN = ['arb.shareTarget', 'arb.neutral', 'ride.flatRatio', 'damp.settleTarget', 'damp.over', 'damp.under', 'damp.crossed', 'brake.entry', 'brake.limit',
-    'align.limit', 'align.reach', 'diff.exitTarget', 'out.belowZero', 'grip.lift', 'model.fit', 'model.stagger', 'cal.natBal', 'cal.arbScale', 'car.unusual', 'car.tyres'];
-  return HIDDEN.map(id => {
-    const c = CATALOGUE.find(r => r[0] === id)[2], { title } = flags(c).find(x => isId(x.id, id));
-    return shown(c).all.some(w => w.title === title) ? id : null;
-  }).filter(Boolean).join(', ');
+console.log('\n── the panel: groups, order, the button and the links ──');
+const mk = (id, level) => ({ id, level });
+const groups = (l, order) => M.flagGroupsOf(l, order).map(g => `${g.level}:${g.flags.map(f => f.id).join('+')}`).join(' ');
+const SECS = M.SECTION_VIS.map(s => s.key);
+t('groups run MISSED, RISK, CHECK, and an empty one is skipped', () => {
+  const got = groups([mk('car.tyres', 'check'), mk('damp.over', 'risk'), mk('arb.neutral', 'missed')], SECS);
+  return (got === 'missed:arb.neutral risk:damp.over check:car.tyres' && groups([mk('damp.over', 'risk')], SECS) === 'risk:damp.over' && groups([], SECS) === '') || got;
 });
-t('RIDE BALANCE MECH stopping short is not shown, but the Hz clamp behind it still is', () => {
-  const seen = { quiet: 0, hz: 0 };
-  for (const v of [0.05, 0.1, 0.9, 0.95]) for (const hz of [1.5, 3, 5]) {
-    const c = { fe: { rearHzMode: 'mech', arbBalTargetMode: 'abs', arbBalAbs: v, rideStiffness: hz } }, x = ctxOf(c), w = shown(c);
-    if (!M.flagsOf(x).some(f => f.id === 'arb.balTarget')) continue;
-    if (w.arb.length) return `ARB card shows ${w.arb.map(q => q.title)}`;
-    if (x.physics.rearHzClamped) { seen.hz++; if (w.springs.map(q => q.title).join() !== 'Hz clamped to the band') return `springs: ${w.springs.map(q => q.title)}`; }
-    else { seen.quiet++; if (w.springs.length) return w.springs.map(q => q.title).join(); }
+t('inside a group, flags follow the sidebar\'s section order, a layout\'s own included', () => {
+  const l = [mk('damp.clicks', 'missed'), mk('arb.neutral', 'missed'), mk('arb.wheelCap', 'missed'), mk('brake.limit', 'missed')];
+  const def = groups(l, SECS), own = groups(l, ['dampers', 'brakes', 'arb']);
+  const want = [...l].sort((a, b) => SECS.indexOf(M.flagSecOf(a.id)) - SECS.indexOf(M.flagSecOf(b.id))).map(f => f.id).join('+');
+  return (def === `missed:${want}` && own === 'missed:damp.clicks+brake.limit+arb.neutral+arb.wheelCap') || `${def} · ${own}`;
+});
+t('every catalogue flag belongs to a sidebar section', () => CATALOGUE.map(([id]) => id).filter(id => !SECS.includes(M.flagSecOf(id))).join(', '));
+t('the button: amber only for a Missed, a count whenever there is a flag', () => {
+  const b = l => { const r = M.flagButtonOf(l); return `${r.n}${r.amber ? '!' : ''}`; };
+  const got = [b([]), b([mk('a', 'risk'), mk('b', 'check')]), b([mk('a', 'risk'), mk('b', 'missed')])].join();
+  return got === '0,2,2!' || got;
+});
+t('a row lists its flags worst first', () => {
+  const by = M.flagsBySpot([{ ...mk('r', 'risk'), sources: ['out.arbF'] }, { ...mk('m', 'missed'), sources: ['out.arbF', 'out.arbR'] }]);
+  return (by['out.arbF'].map(f => f.id).join() === 'm,r' && by['out.arbR'].map(f => f.id).join() === 'm') || JSON.stringify(by);
+});
+t('every link target has a place on the page to open', () => {
+  const bad = new Set();
+  for (const tier of TIERS) for (const game of GAMES) for (const c of GRID) {
+    for (const f of flags({ ...c, tier, fe: { ...c.fe, gameMode: game } })) for (const id of [f.control, ...f.sources].filter(Boolean)) {
+      const w = M.flagSpotWhere(id, tier);
+      if (!w || !['inputs', 'output', 'bar', 'visuals'].includes(w.place) || (tier !== 'beginner' && w.place === 'inputs' && !SECS.includes(w.sec))) bad.add(`${id} (${tier})`);
+      // The card is what a layout can hide around a row, so it must be a card this game draws.
+      if (id.startsWith('out.')) { const k = NAMED[M.outCardOf(id, game)]; if (!k || (k.games && !k.games.includes(game))) bad.add(`${id} card (${game})`); }
+    }
   }
-  return (seen.quiet && seen.hz) ? undefined : `cases missing: ${JSON.stringify(seen)}`;
+  return [...bad].join(', ');
 });
-t('the wording is today\'s: one of each card, word for word', () => {
-  const want = [
-    [{ fe: { arbMode: 'roll', arbTargetRollMan: 5 } }, 'arb', /^Target 5\.00° couldn't be reached within the 1–65 range — achieved \d\.\d\d°\. Springs alone already exceed the target; softer springs give the bars room, or lower Target Roll Angle toward \d\.\d\d°\. Until then the bars sit at their floor, split to hold the balance, so ARB Bias has little or nothing to move\. <output-warnings>$/],
-    [{ fe: mech(0.9) }, 'arb', /^Mech balance target \(0\.90\) couldn't be reached — achieved 0\.\d\d\. The (front|rear) .* or set RIDE BALANCE to MECH\. <output-warnings>$/],
-    [{ fe: { rideStiffness: 5.5, rearHzMult: 2 } }, 'springs', /^Rear Hz hit the 0\.5–6\.0 Hz limit and was clamped to 6\.00 Hz\. Move the Rear\/Front Multiplier toward 1\.00, or adjust Ride Stiffness\. <output-warnings>$/],
-    [{ fe: { rideStiffness: 5, reboundZeta: 150 } }, 'dampers', /^Dampers scaled to fit within 1–20 clicks: .*keeping its front\/rear ratio\. .* to restore the character\. <output-warnings>$/],
-    [{ ch: RH, fe: { dampingMode: 'landing', landingPct: 600 } }, 'dampers', /^Short of the 600% \(30\.7 in\) landing\. Front: bump ζ .* <landing>$/],
-  ];
-  return want.map(([c, g, re]) => { const got = shown(c)[g].map(say); return got.some(s => re.test(s)) ? null : `${g}: ${got.join(' | ') || 'nothing'}`; }).filter(Boolean).join('\n       ');
-});
-t('a target met with a bar on its stop has a title (it used to read "Warning")', () => {
-  const w = shown(EDGE).arb.find(q => /is reached with the/.test(q.text));
-  return (!!w && !!w.title && w.title !== 'Warning') || JSON.stringify(w);
-});
-t('click scaling and a bias held at critical damping share one box, as before', () => {
-  for (const g of ['horizon', 'motorsport']) for (const hz of [1, 3, 4, 5, 6]) for (const z of [70, 90, 100]) for (const b of [-50, 50]) for (const bz of [1, 2, 115]) {
-    const c = { fe: { gameMode: g, dampBalMode: 'sync', reboundZeta: z, dampingBias: b, rideStiffness: hz, dampingMode: 'independent', bumpZeta: bz } }, l = ids(c);
-    if (!(l.includes('damp.clicks') && l.includes('damp.crit'))) continue;
-    const w = shown(c).dampers;
-    return (w.length === 1 && w[0].title === 'Dampers scaled to fit the clicks' && /restore the character\. Damping Bias asks/.test(w[0].text)) || JSON.stringify(w);
+t('grip.lift under MAN points at a bar, since Balance Mode is not drawn there', () => {
+  const got = new Set();
+  for (const arbMode of ['man', 'auto']) for (const frontBias of [20, 35, 52, 65, 80]) for (const cgHeight of [0.5, 0.6, 0.7, 0.8]) {
+    const f = flags({ tier: 'pro', ch: { cgHeight, frontBias }, fe: { arbMode } }).find(x => x.id === 'grip.lift');
+    if (f && f.axle !== 'both') got.add(`${arbMode} ${f.axle}:${f.control}`);
   }
-  return 'no case raises both';
+  const l = [...got].sort().join();
+  return (l.includes('man F:arb.manR,man R:arb.manF') && [...got].every(x => x.startsWith('man') || x.endsWith('arb.balMode'))) || l;
 });
-t('every warning shown has a title', () => GRID.flatMap(c => shown(c).all).find(w => !w.title) ? 'one has none' : undefined);
+t('SHOW RESULT: the first source on show, and never the control again', () => {
+  const f = { control: 'chassis.weight', sources: ['chassis.weight', 'out.arbF', 'bar.mechHead'] };
+  const r = (hide, x = f) => M.flagResultOf(x, 'horizon', id => hide.includes(id)), got = [r([]), r(['out.arbF']), r(['out.card.arb']), r(['out.arbF', 'bar.mechHead']), r([], { control: 'chassis.weight', sources: ['chassis.weight'] })];
+  return got.join() === 'out.arbF,bar.mechHead,bar.mechHead,,' || got.join();
+});
+t('the old warning surfaces are gone', () => ['outWarnsOf', 'OUT_WARN_FLAGS', 'outWarnSummary', 'const OutWarn', 'mechReachBanner', 'const Keep'].filter(x => SRC.includes(x)).join(', '));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
