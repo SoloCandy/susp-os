@@ -20,7 +20,8 @@ carry a grey badge, near-limit values and readings are plain, and a chart's own 
 colour. `raised for Balance Target` is muted for the same reason: nothing was missed.
 
 Beginner lists only flags that one of its own controls can fix. A landing one axle misses because of the
-front/rear split is dropped there: BUMP BALANCE fixes it, and Beginner has none.
+front/rear split is dropped there: BUMP BALANCE fixes it, and Beginner has none. So is a bump flag while BUMP
+MODE is LANDING or INDEPENDENT: Beginner's Damping moves only rebound then.
 
 ## Fixed — two damper flags gave opposite advice (December 2026)
 

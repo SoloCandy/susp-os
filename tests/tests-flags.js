@@ -288,6 +288,15 @@ t('a Beginner fix names a control Beginner has, and none it lacks', () => {
   return !n ? 'no flags to read' : out.size ? [...out].join(' | ') : true;
 });
 
+t('Beginner: a bump its Damping slider cannot move is not blamed on it', () => {
+  // BUMP MODE isn't locked: LANDING or INDEPENDENT carried down from a higher tier keeps its own bump.
+  const l = (fe, tier = 'beginner') => flags({ tier, ch: { ...RH, weight: 6000 }, fe: { ...M.BEG_LOCK, rideStiffness: 4, reboundZeta: 30, ...fe } })
+    .filter(f => /^damp\.(clicks|over|under|crossed)$/.test(f.id)).map(f => `${f.id}:${/SOFT/.test(textOf(f.fix)) ? 'S' : ''}${/FIRM/.test(textOf(f.fix)) ? 'F' : ''}`).join();
+  const got = [l({ dampingMode: 'landing', landingPct: 300 }), l({ dampingMode: 'independent', bumpZeta: 130 }), l({ dampingMode: 'landing', landingPct: 300, reboundZeta: 90 })];
+  const pro = l({ dampingMode: 'independent', bumpZeta: 130 }, 'pro').includes('damp.clicks');
+  return (got.every(s => !(s.includes('S') && s.includes('F')) && s) && !/clicks/.test(got[0] + got[1]) && /clicks:S/.test(got[2]) && pro) || `${got.join(' · ')} · ${pro}`;
+});
+
 console.log('\n── which axle clamped ──');
 t('hzClampedOf: the derived axle, or under SHARED the one at the band\'s end', () => {
   const p = (rideRef, frontHz, rearHz, rearHzClamped = true) => M.hzClampedOf({ rideRef, frontHz, rearHz, rearHzClamped }).join('');
@@ -314,6 +323,11 @@ t('DAMPERS table: the rows a Missed flag is about, and no others', () => {
   return JSON.stringify(got) === JSON.stringify({ plain: '', hybrid: '', over: '', sync: 'settle', settle: 'settle', landing: 'catch' }) || JSON.stringify(got);
 });
 t('every flag with table rows also names the table', () => bad((x, c) => x.rows && c.tier !== 'beginner' && !x.sources.includes('dampers.table') ? 'rows without the table' : null));
+t('a covering flag names the covered one\'s figures too', () => bad(x => (x.covers ?? []).some(c => c.sources.some(s => !x.sources.includes(s))) ? 'covered figures unnamed' : null));
+t('bars and springs both on MECH: the clamped spring row carries the flag', () => {
+  const f = get({ fe: { ...mech(0.95), rearHzMode: 'mech', rideStiffness: 5.5 } }, 'arb.balTarget');
+  return (!!f?.covers && f.sources.includes('out.springR') && !f.sources.includes('out.springF')) || JSON.stringify(f?.sources);
+});
 t('a figure is amber for a Missed flag only', () => {
   const by = M.flagsBySpot([{ id: 'r', level: 'risk', sources: ['a', 'b'] }, { id: 'm', level: 'missed', sources: ['b'] }]);
   const l = ['a', 'b', 'c'].map(s => +M.flagMissedAt(by, s)).join('');

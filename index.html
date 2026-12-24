@@ -10563,6 +10563,8 @@ const FlagsPanel=({flags,gone,onDismiss,onRestore,order,open,seek,mobile,windowW
     const all=[...(list.current?.querySelectorAll('[data-flag-dismiss]')??[])],i=all.indexOf(btn),to=all[i+1]??all[i-1];
     if(to)to.focus();else setTimeout(()=>list.current?.querySelector('[data-flags-away]')?.focus(),0);
   };
+  // ↺ moves its entry back up among the live ones: focus follows it there.
+  const restore=f=>{onRestore(f);setTimeout(()=>list.current?.querySelector(`[data-flag-id="${f.id}"]`)?.focus(),0);};
   const parts=ps=>ps.map((p,i)=>typeof p==='string'?<React.Fragment key={i}>{i?' ':''}{p}</React.Fragment>:<React.Fragment key={i}> <TermLink id={p.term}/></React.Fragment>);
   // No transition: .tbtn's covers visibility too, and left the buttons over the page as the panel shut.
   const btn={fontSize:10,letterSpacing:1,color:'#cbd5e1',borderColor:'#334155',transition:'none',...(mobile?{padding:'9px 12px'}:{padding:'4px 8px'})};
@@ -10576,7 +10578,7 @@ const FlagsPanel=({flags,gone,onDismiss,onRestore,order,open,seek,mobile,windowW
           <span style={{fontSize:12,lineHeight:'15px',color:'#e2e8f0',flex:1,minWidth:0}}>{f.title}</span>
           {f.axle&&<span style={{fontSize:9,lineHeight:'15px',color:T_MUTED,letterSpacing:1,whiteSpace:'nowrap'}}>{FLAG_AXLE_TEXT[f.axle]}</span>}
           {f.level!=='missed'&&(dismissed
-            ?<button type="button" className="flag-x" data-flag-restore title="Bring this flag back" aria-label={`Bring back: ${f.title}`} onClick={()=>onRestore(f)}>↺</button>
+            ?<button type="button" className="flag-x" data-flag-restore title="Bring this flag back" aria-label={`Bring back: ${f.title}`} onClick={()=>restore(f)}>↺</button>
             :<button type="button" className="flag-x" data-flag-dismiss title="Dismiss: it returns when its figures change" aria-label={`Dismiss: ${f.title}`}
               onClick={e=>{moveFocus(e.currentTarget);onDismiss(f);}}>×</button>)}
         </div>
@@ -11219,7 +11221,7 @@ const flagsOf=({ch,fe,dr,tier,physics,tune,target,lim,metric,autoAlign,align,ali
       detail:[`Mech balance target (${target.toFixed(2)}) couldn't be reached — achieved ${tune.mechBalance.toFixed(2)}. ${r.cause}`,
         ...(hzCovered?[hzClamp.detail[0]]:[])],
       fix:[r.fix,WARN],control:pick(targetSpot,barSolve?'arb.balMode':'ride.hzMode','beg.balance'),
-      sources:['bar.mechHead',...(barSolve?ARB_OUT:HZ_OUT)],fp:[target,tune.mechBalance],
+      sources:['bar.mechHead',...(barSolve?ARB_OUT:HZ_OUT),...(hzCovered?hzClamp.sources:[])],fp:[target,tune.mechBalance],
       ...(hzCovered?{covers:[hzClamp]}:{})});
   }
   if(tune.shareClamped){
@@ -11291,6 +11293,9 @@ const flagsOf=({ch,fe,dr,tier,physics,tune,target,lim,metric,autoAlign,align,ali
     return landing?`${down?'lower':'raise'} the LANDING Drop`
       :bumpMode==='independent'?`${down?'lower':'raise'} Bump ζ`:`${down?'lower':'raise'} Bump Ratio`;
   };
+  // Beginner's Damping sets rebound, and bump only where bump follows it: a LANDING or INDEPENDENT bump
+  // carried down from a higher tier stays put, so no Beginner control answers for that stroke.
+  const movable=k=>!beg||k==='reb'||!(landing||bumpMode==='independent');
   const leverSpot=stroke=>pick(stroke==='reb'?(settle?'dampers.settle':'dampers.reboundZeta')
     :landing?'dampers.landing':bumpMode==='independent'?'dampers.bumpZeta':'dampers.bumpRatio','beg.damping');
   const strokeOut=(stroke,axs=['F','R'])=>axs.map(ax=>(stroke==='reb'?'out.reb':'out.bump')+ax);
@@ -11344,13 +11349,14 @@ const flagsOf=({ch,fe,dr,tier,physics,tune,target,lim,metric,autoAlign,align,ali
   const scaled=[['reb','rebound'],['bmp','bump']].filter(([k])=>cl[k]&&cl[k]!=='crit'&&!(k==='bmp'&&(ownBump==='catch'||(cl[k]==='floor'&&landing))));
   if(scaled.length){
     const where=d=>d==='ceil'?`down to the ${lim.damping}-click ceiling`:'up off the 1-click floor';
-    const levers=[...new Set(scaled.map(([k])=>lever(k,cl[k]==='ceil')))];
+    const mine=scaled.filter(([k])=>movable(k));
+    const levers=[...new Set(mine.map(([k])=>lever(k,cl[k]==='ceil')))];
     add('damp.clicks','missed','Dampers scaled to fit the clicks',{axle:'both',
       detail:[`Dampers scaled to fit within 1–${lim.damping} clicks: ${scaled.map(([k,n])=>`${n} ${where(cl[k])}`).join(', ')}, ${scaled.length>1?'each ':''}keeping its front/rear ratio.`,
         ...['UNDERDAMPED','OVERDAMPED'].map(w=>[w,notes.filter(n=>n.note===w&&byClamp(n)&&scaled.some(([k])=>k===n.stroke))]).filter(([,l])=>l.length)
           .map(([w,l])=>`That leaves ${l.map(row).join(', ')}: ${w.toLowerCase()}.`)],
       fix:[`${cap(levers.join(' and '))} to restore the character.`,WARN],
-      control:leverSpot(scaled[0][0]),sources:scaled.flatMap(([k])=>strokeOut(k)),
+      control:mine.length?leverSpot(mine[0][0]):null,sources:scaled.flatMap(([k])=>strokeOut(k)),
       fp:scaled.flatMap(([k])=>[k,cl[k],...(k==='reb'?[tune.rebF,tune.rebR]:[tune.bumpF,tune.bumpR])])});
   }
   // 'crit': in range, but TIME SYNC/HYBRID held an axle at critical damping short of the bias
@@ -11380,16 +11386,18 @@ const flagsOf=({ch,fe,dr,tier,physics,tune,target,lim,metric,autoAlign,align,ali
   const noteFlag=(id,note,title,say,fixOf)=>{
     const rows=notes.filter(n=>n.note===note&&!(byClamp(n)&&scaled.some(([k])=>k===n.stroke)));
     if(!rows.length)return;
-    const axs=['F','R'].filter(ax=>rows.some(n=>n.ax===ax)),strokes=['reb','bmp'].filter(k=>rows.some(n=>n.stroke===k));
+    const axs=['F','R'].filter(ax=>rows.some(n=>n.ax===ax));
+    // Bump above rebound is fixed from either side, so Beginner's Damping always answers for it.
+    const strokes=['reb','bmp'].filter(k=>rows.some(n=>n.stroke===k)&&(movable(k)||note==='CROSSED'));
     add(id,'risk',title,{axle:axleOf(axs),detail:[say(rows)],fix:[fixOf(strokes),{term:'critical-damping'}],
-      control:leverSpot(strokes[0]),sources:['dampers.table',...rows.map(n=>strokeOut(n.stroke,[n.ax])[0])],
+      control:strokes.length?leverSpot(strokes[0]):null,sources:['dampers.table',...rows.map(n=>strokeOut(n.stroke,[n.ax])[0])],
       // As printed: a dismissed flag shouldn't come back for a drift nobody can see.
       fp:rows.flatMap(n=>[n.ax+n.stroke,Math.round(n.z),Math.round(n.reb??0)])});
   };
   noteFlag('damp.over','OVERDAMPED','Overdamped',rows=>`${cap(rows.map(row).join(', '))}: past critical damping (100%), so the wheel is slow to come back and grip suffers over bumps.`,
     ks=>`${cap([...new Set(ks.map(k=>lever(k,true)))].join(' and '))}.`);
   noteFlag('damp.under','UNDERDAMPED','Underdamped',rows=>`${cap(rows.map(row).join(', '))}: below 40%, so the body keeps bouncing after a bump.`,
-    ks=>`${cap(lever(ks[0],false))}.`);
+    ks=>`${cap(lever(ks[0]??'reb',false))}.`);
   noteFlag('damp.crossed','CROSSED','Bump above rebound',rows=>`${rows.map(n=>`${cap(row(n))} is above its rebound ζ ${n.reb.toFixed(0)}%.`).join(' ')} Dampers usually run more rebound than bump.`,
     ()=>beg?`${cap(lever('reb',false))}.`:`${cap(lever('bmp',true))}, or ${lever('reb',false)}.`);
 

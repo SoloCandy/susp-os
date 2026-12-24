@@ -210,9 +210,10 @@ async function dismissProblems(page, open, lit, tier) {
   } else if (tier !== 'beginner') problems.push(`${went} has no faint badge`); // Beginner's rows still carry a live Missed flag here
   if (!await page.evaluate(() => !!document.querySelector('[data-flag-restore]'))) await page.evaluate(() => document.querySelector('[data-flags-away]')?.click());
   await page.waitForTimeout(100);
-  await page.evaluate(() => document.querySelector('[data-flag-restore]')?.click());
+  await page.evaluate(() => { const b = document.querySelector('[data-flag-restore]'); b?.focus(); b?.click(); });
   await page.waitForTimeout(100);
   const back = await look();
+  if (!back.inPanel) problems.push('bringing a flag back dropped the keyboard focus');
   if (back.n !== before.n || back.away || back.faint.length) problems.push(`bringing it back: ${back.n} of ${before.n}, "${back.away}", faint: ${back.faint}`);
   return problems;
 }
