@@ -47,7 +47,7 @@ const M = new Function(
   'computeAlignment,alignOut,alignOfsFrom,alignDrOut,ALIGN_KEYS,ALIGN_GAME,ALIGN_OFS_RANGE,' +
   'migrateLegacyAl,alignBeyondReach,alignFieldsOf,alignReachText,alignInGame,migrateToeSign,' +
   'alignBalanceOf,ALIGN_BAL_TOE,ALIGN_BAL_CAMBER,balWord,PHASE_NEUTRAL,PHASE_STRONG,PTS_NEUTRAL,PTS_STRONG,migrateRideHeights,RH_SCHEMA,CODEC_VERSION,repairCh,' +
-  'legacyLandingPct,legacyAutoOffset,legacyAutoShare,autoArbShare,rollMomentOf,AUTO_OFFSET_MIN,AUTO_OFFSET_MAX,HZ_MAX,migrateFeTargets,FE_SCHEMA,repairFe,storedCh,solveTune,resolveFeEffective,printedTuneKey,springUnit,bottomGStep,rsToHz,feelToPhysics,landingRef,landingBumpZeta};'
+  'legacyLandingPct,legacyAutoOffset,legacyAutoShare,autoArbShare,rollMomentOf,AUTO_OFFSET_MIN,AUTO_OFFSET_MAX,HZ_MAX,migrateFeTargets,FE_SCHEMA,repairFe,tierOpen,storedCh,solveTune,resolveFeEffective,printedTuneKey,springUnit,bottomGStep,rsToHz,feelToPhysics,landingRef,landingBumpZeta};'
 )();
 
 let pass = 0, fail = 0;
@@ -1250,6 +1250,26 @@ section('SHARE always writes the chassis');
     const c = M.decodeTune(M.encodeTune(M.DEF_CH, M.DEF_FE, M.DEF_DR, 'pro', M.CARRY_BIT.ch | M.CARRY_BIT.fe)).meta.carries;
     assert(M.partCarried(c, 'ch') === true, 'chassis not carried');
     assert(M.partCarried(c, 'dr') === false, 'drivetrain carried');
+  });
+}
+
+section('tier gating (tierOpen)');
+{
+  const seen = (b, i, p) => ({ beginner: b, intermediate: i, pro: p });
+  const T = ['beginner', 'intermediate', 'pro'];
+  const opens = (at, s) => T.filter(m => M.tierOpen(m, at, s)).join();
+  t('RESET with Tutorials ticked never locks the tier you are on, or one below it', () => {
+    assert(opens('pro', seen(false, false, false)) === T.join(), 'on PRO');
+    assert(opens('intermediate', seen(false, false, false)) === 'beginner,intermediate', 'on INT');
+    assert(opens('beginner', seen(false, false, false)) === 'beginner', 'on BEG');
+  });
+  t('after the reload that reopens the current guide, the same tiers stay open', () => {
+    assert(opens('pro', seen(false, false, true)) === T.join(), 'on PRO');
+    assert(opens('intermediate', seen(false, true, false)) === T.join(), 'on INT');
+  });
+  t('a higher tier still needs the guide below it', () => {
+    assert(opens('beginner', seen(true, false, false)) === 'beginner,intermediate', 'BEG guide seen');
+    assert(opens('beginner', seen(true, true, false)) === T.join(), 'INT guide seen');
   });
 }
 

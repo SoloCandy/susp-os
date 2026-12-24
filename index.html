@@ -13282,6 +13282,13 @@ const TIER_ENC={beginner:0,intermediate:1,pro:2};
 const TIER_DEC=['beginner','intermediate','pro'];
 const TIER_LABEL={beginner:'BEG',intermediate:'INT',pro:'PRO'};
 const tierOf=v=>TIER_DEC.includes(v)?v:null;
+// Whether the level menu lets you into tier m: the tier you are on and any below it always, a higher
+// one once the guide before it has been opened. Without the first half, RESET with Tutorials ticked
+// put a lock on the tier you were using.
+const tierOpen=(m,uiMode,tutSeen)=>{
+  const i=TIER_DEC.indexOf(m);
+  return i<=TIER_DEC.indexOf(uiMode)||!!tutSeen[TIER_DEC[i-1]];
+};
 // meta is a codec group with no DEF_CH/DEF_FE/DEF_DR behind it. Its default is null, which
 // TIER_ENC cannot encode, so encodeTune's "skip fields still at their default" test never
 // fires for a real tier and every new code carries id 77 — including beginner, which would
@@ -15597,13 +15604,8 @@ function App(){
     const pv=tutShown.map((v,i)=>v&&i<tutStep?i:-1).filter(i=>i>=0).pop();
     setTutStep(n>=0?n:pv??0);
   },[tutMode,tutStep,tutShown.join()]); // eslint-disable-line
-  // Gating: INT requires BEG completion, PRO requires INT completion
-  const canAccessMode=m=>{
-    if(m==='beginner')return true;
-    if(m==='intermediate')return tutSeen.beginner;
-    if(m==='pro')return tutSeen.intermediate;
-    return false;
-  };
+  // Gating: a tier above yours needs the guide before it opened (tierOpen).
+  const canAccessMode=m=>tierOpen(m,uiMode,tutSeen);
   const TIER_LABEL={beginner:'BEG',intermediate:'INT',pro:'PRO'};
   const lockTitle=m=>canAccessMode(m)?undefined:`Unlocks after you open the ${m==='pro'?'INT':'BEG'} guide`;
   // Entering Beginner locks its simple modes (BEG_LOCK; the tier effect keeps them locked). When

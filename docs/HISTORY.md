@@ -11,6 +11,13 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Fixed — RESET with Tutorials ticked locked the tier you were on (December 2026)
+
+RESET marks every guide unseen and leaves the tier alone, and the level menu asked only whether the
+guide *before* a tier had been seen. So a reset on INT or PRO put 🔒 on the tier in use. After a reload
+the current guide reopened and was marked seen, which on INT unlocked PRO while INT itself stayed
+locked. `tierOpen` now lets you into the tier you are on and any below it, whatever has been seen.
+
 ## Changed — amber on a tune figure means Missed, and nothing else (December 2026)
 
 Rows, charts and cards each chose their own amber: a click value past 88% of the ceiling, a lifted

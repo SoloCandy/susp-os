@@ -139,6 +139,10 @@ const cases = [
   // A DNA code (DNA is retired) converts in LOAD CODE into a build made on the default car, matched.
   { tier: 'intermediate', game: 'horizon', viewport: DESKTOP, seen: true, ch: { weight: 4400 }, dnaCode: 'DNA-MXx+MzBwZjIxfDEwOkdUM3wxOjMuM3wyOjAuOTZ8Mzo0LjV8NDotMC4wMjV8NTo0NS41fDY6NjN8NzotMTB8ODo1fDk6LTV8MTE6MDIzMTQ=',
     name: 'int · horizon · desktop · a DNA code loads through matching' },
+  // RESET with Tutorials ticked leaves the tier you are on open, there and then and after a reload.
+  ...['intermediate', 'pro'].map(tier => ({ tier, game: 'horizon', viewport: DESKTOP, reset: true,
+    seed: { suspos_tutorial_seen_v1: { beginner: true, intermediate: true, pro: true } },
+    name: `${tier} · horizon · desktop · RESET with Tutorials leaves the current tier open` })),
 ];
 const T0 = 1700000000000;
 const GARAGE_SEED = {
@@ -299,7 +303,41 @@ async function flagsProblems(page, phone, hidden, tier) {
   return problems;
 }
 
-async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null, diffOut = null, seen = false, flags = false, loadCode = false, garage = null, factory = false, dnaCode = null }) {
+// The level menu's tiers that carry a lock, right after RESET and after the reload that reopens the guide.
+async function resetProblems(page, tier) {
+  const click = re => page.evaluate(r => {
+    const b = [...document.querySelectorAll('button')].find(b => new RegExp(r).test(b.textContent.trim()) && b.offsetParent);
+    b?.click();
+    return !!b;
+  }, re);
+  const locked = async () => {
+    await page.evaluate(() => document.querySelector('[aria-label="Game, level and units"]').click());
+    await page.waitForTimeout(150);
+    const t = await page.evaluate(() => [...document.querySelectorAll('[aria-label="Level"] button')].map(b => b.textContent.trim()));
+    await page.keyboard.press('Escape');
+    return t;
+  };
+  const want = tier === 'pro' ? ['BEG', 'INT', 'PRO'] : ['BEG', 'INT', '🔒 PRO'];
+  const problems = [];
+  if (!(await click('^⋯'))) return ['no ⋯ menu'];
+  await page.waitForTimeout(150);
+  if (!(await click('^⟲ RESET…'))) return ['no ⟲ RESET… in the ⋯ menu'];
+  await page.waitForTimeout(150);
+  await page.click('text=Tutorials (mark all unseen)');
+  await click('^RESET$');
+  await page.waitForTimeout(200);
+  const now = await locked();
+  if (now.join() !== want.join()) problems.push(`right after RESET the level menu reads ${now.join(', ') || 'nothing'}`);
+  await page.reload();
+  await page.waitForSelector('#zone-output', { state: 'attached', timeout: 15000 });
+  await page.waitForTimeout(300);
+  await click('^✕$');
+  const later = await locked();
+  if (later.join() !== 'BEG,INT,PRO') problems.push(`after a reload the level menu reads ${later.join(', ') || 'nothing'}`);
+  return problems;
+}
+
+async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null, diffOut = null, seen = false, flags = false, loadCode = false, garage = null, factory = false, dnaCode = null, seed = null, reset = false }) {
   const page = await browser.newPage({ viewport });
   const errors = [];
   page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
@@ -321,10 +359,10 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
       for (const [k, v] of Object.entries(gs)) localStorage.setItem(k, JSON.stringify(v));
       sessionStorage.setItem('smoke_seeded', '1');
     }
-  }, [tier, game, fe, ch, dr, seen, garage ? GARAGE_SEED[garage] : flags === 'hidden' ? { suspos_layouts_v1: {
+  }, [tier, game, fe, ch, dr, seen, seed ?? (garage ? GARAGE_SEED[garage] : flags === 'hidden' ? { suspos_layouts_v1: {
     layouts: [{ id: 'l1', name: 'MINE', hidden: ['dampers.reboundZeta'] }],
     assign: Object.fromEntries(['intermediate', 'pro'].map(t => [t, Object.fromEntries(GAMES.map(g => [g, 'l1']))])),
-  } } : null]);
+  } } : null)]);
 
   const problems = [];
   try {
@@ -507,6 +545,8 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
         if (gm !== game) problems.push(`loading GT3 switched the game to ${gm}`);
       }
     }
+
+    if (reset) problems.push(...await resetProblems(page, tier));
 
     if (viewport === DESKTOP) {
       const present = await page.$$eval('[id^=zone-]', els => els.map(e => e.id));

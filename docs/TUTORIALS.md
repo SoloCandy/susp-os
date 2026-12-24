@@ -46,6 +46,9 @@ so the step body stays short and the depth lives in one place.
 - **Automatically, once per tier.** An effect on `uiMode` checks `tutSeen[uiMode]`;
   if unseen, it marks it seen and calls `openTut(uiMode)`. A fresh install lands in
   BEG, so the beginner guide opens on first load.
+- **After RESET with Tutorials ticked** every guide counts as unseen again, but nothing opens
+  there and then: the effect runs on a tier switch or a page load, so the current tier's guide
+  opens at the next one of those.
 - **On demand** with the header `?` button, which always opens the guide for the
   *current* tier from step 1.
 - **Seen is marked on open, not on finish.** Closing with ✕ on step 1 still counts,
@@ -67,11 +70,12 @@ so the step body stays short and the depth lives in one place.
 
 ### Tier gating
 
-`canAccessMode` / `tryAccessMode` gate the tier buttons on tutorial progress:
+`canAccessMode` (`tierOpen`) / `tryAccessMode` gate the tier buttons on tutorial progress. The
+tier you are on and every tier below it are always open, whatever has been seen; only a tier
+above yours can be locked:
 
-| Requested | Allowed when | Otherwise |
+| Requested, from a lower tier | Allowed when | Otherwise |
 |---|---|---|
-| BEG | always | — |
 | INT | `tutSeen.beginner` | switches to BEG and opens the beginner guide |
 | PRO | `tutSeen.intermediate` | switches to INT and opens the intermediate guide |
 
