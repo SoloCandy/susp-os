@@ -185,10 +185,18 @@ const mkHost = stored => {
     return [s.v, nv => { s.v = typeof nv === 'function' ? nv(s.v) : nv; }];
   };
   const useRef = init => { const k = at++; if (!(k in slots)) slots[k] = { current: init }; return slots[k]; };
-  const localStorage = { getItem: k => store.has(k) ? store.get(k) : null, setItem: (k, v) => store.set(k, String(v)) };
+  // room: the most characters any one value may take, as a full browser storage behaves: the write
+  // throws and the stored value stays as it was. blocked: storage switched off, a different error.
+  let room = Infinity, blocked = false;
+  const localStorage = { getItem: k => store.has(k) ? store.get(k) : null, setItem: (k, v) => {
+    if (blocked) throw Object.assign(new Error('denied'), { name: 'SecurityError' });
+    if (String(v).length > room) throw Object.assign(new Error('full'), { name: 'QuotaExceededError' });
+    store.set(k, String(v));
+  } };
   const P = new Function('useState', 'useRef', 'localStorage',
-    slice('const mergeDefaults=', '// ── Deploy check') + '\nreturn{usePersist};')(useState, useRef, localStorage);
-  return { render: (...a) => { at = 0; return P.usePersist(...a); }, stored: k => JSON.parse(store.get(k)), has: k => store.has(k) };
+    slice('const mergeDefaults=', '// ── Deploy check') + '\nreturn{usePersist,storageFull};')(useState, useRef, localStorage);
+  return { render: (...a) => { at = 0; return P.usePersist(...a); }, stored: k => JSON.parse(store.get(k)), has: k => store.has(k),
+    full: P.storageFull, limit: n => { room = n; }, block: () => { blocked = true; } };
 };
 const DEF = { cgHeight: 0.45, wheelbase: 2.7, rideHeightF: 0.13 };
 
@@ -241,6 +249,45 @@ t('a repair that changes nothing writes nothing', () => {
   const h = mkHost();
   h.render('ch', DEF, x => x);
   eq(h.has('ch'), false, 'wrote defaults');
+});
+
+section('a full browser storage (usePersist\'s third value, the checked write)');
+
+t('a checked write the browser refuses changes nothing: state, storage and banner', () => {
+  const h = mkHost({ g: '["old"]' });
+  h.limit(10);
+  const [, , trySet] = h.render('g', []);
+  assert(trySet(l => ['a longer new entry', ...l]) === false, 'did not report the refusal');
+  eq(h.render('g', [])[0], ['old'], 'state');
+  eq(h.stored('g'), ['old'], 'stored');
+  assert(!h.full.keys.size && h.full.gen === 0, 'raised the banner');
+});
+
+t('after a refusal the next update builds on the old list, not the refused one', () => {
+  const h = mkHost({ g: '["old"]' });
+  h.limit(10);
+  h.render('g', [])[2](l => ['a longer new entry', ...l]);
+  h.limit(Infinity);
+  assert(h.render('g', [])[2](l => ['b', ...l]) === true, 'refused with room');
+  eq(h.render('g', [])[0], ['b', 'old'], 'state');
+  eq(h.stored('g'), ['b', 'old'], 'stored');
+});
+
+t('a checked write that fits clears an earlier refusal of the same key', () => {
+  const h = mkHost({ g: '["old"]' });
+  h.limit(10);
+  h.render('g', [])[1](['a longer note']);
+  assert(h.full.keys.has('g'), 'an ordinary refused write did not raise the banner');
+  h.limit(Infinity);
+  h.render('g', [])[2](l => ['b', ...l]);
+  assert(!h.full.keys.size, 'the banner stayed');
+});
+
+t('with storage switched off a checked write still works for the session, as before', () => {
+  const h = mkHost();
+  h.block();
+  assert(h.render('g', [])[2](['a']) === true, 'refused');
+  eq(h.render('g', [])[0], ['a'], 'state');
 });
 
 console.log(`\n${pass + fail} tests: ${pass} passed, ${fail} failed`);

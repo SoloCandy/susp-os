@@ -11,6 +11,29 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Fixed — a bad saved mode survived every reload (December 2026)
+
+`mergeDefaults` fills missing keys and lets a present one win, so a nonsense mode in storage was read
+back on every load. `gameMode` had its own fix, because that one crashed; the others left a setting no
+button showed as selected. Every mode in `ch`, `fe` and `dr`, and the tier, is now checked on load
+(`PERSISTED_MODES`), after the migrations: checked before them, `arbBalMode: 'man'` would have been
+thrown away before the step that moves it to `arbMode`.
+
+## Fixed — with browser storage full, new garage entries were lost on reload (December 2026)
+
+The banner said a write had been refused, but SAVE, TO GARAGE, DECODE's save and RESTORE had already
+changed the list on screen and cleared the typed name, so the entry looked saved until the reload that
+dropped it. RESTORE could swap the whole garage for one that existed only until then. They now write
+first (`trySet`) and, refused, change nothing and say so beside the button. KNOWN_ISSUES also said notes
+had no length cap; they stop at `NOTES_MAX`.
+
+## Fixed — RESET with Tutorials ticked locked the tier you were on (December 2026)
+
+RESET marks every guide unseen and leaves the tier alone, and the level menu asked only whether the
+guide *before* a tier had been seen. So a reset on INT or PRO put 🔒 on the tier in use. After a reload
+the current guide reopened and was marked seen, which on INT unlocked PRO while INT itself stayed
+locked. `tierOpen` now lets you into the tier you are on and any below it, whatever has been seen.
+
 ## Changed — amber on a tune figure means Missed, and nothing else (December 2026)
 
 Rows, charts and cards each chose their own amber: a click value past 88% of the ceiling, a lifted

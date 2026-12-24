@@ -1287,6 +1287,7 @@ const HINT_SRC = (() => {
     ['const SUGGEST_WHY=', ';'],                                                // mode suggestions (ModeSuggest)
     ['const PHASE_TAGS=', ';'],                                                 // phase tags (PhaseTag)
     ['const SLIDER_GUIDE=', ';'],                                               // slider sections (SliderGuide)
+    ['const NOT_SAVED_FULL=', ';'],                                             // a save refused for space (NotSaved)
   ];
   // flagsOf's `detail:` lists are warnings: output, not guidance (HINTS.md's "What's not").
   const flagsAt = SRC_NC.indexOf('const flagsOf='), flagsEnd = SRC_NC.indexOf('const FLAG_SECS=');

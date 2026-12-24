@@ -1087,7 +1087,8 @@ Special ones — a four-deep migration chain plus its two sentinels:
 ...parsed}`), so a partial object in storage is valid and missing keys fall
 back to their default. A key that is *present but invalid* is not checked —
 `usePersist`'s optional third argument `repair` is the opt-in for that, run once
-before the first render; `fe` passes `repairFe` (`gameMode`, and the `fe.schemaV` conversion of stored BOTTOM G's and LANDING targets) and the
+before the first render; `ch`, `fe` and `dr` pass `repairCh`, `repairFe` and `repairDr` (their migrations, then every saved mode
+against `PERSISTED_MODES`) and the
 layouts pass `repairLayouts`, among others. See
 [PERSISTENCE.md](PERSISTENCE.md).
 
@@ -1095,7 +1096,9 @@ layouts pass `repairLayouts`, among others. See
 `usePersist` instance writes to it (`noteStorageWrite`) and the App reads it through
 `useStorageFull`, which subscribes and re-renders on change. It drives the
 `data-storage-full` banner, the first child of the App's main column; `gen` counts
-refusals so ✕ (`storageDismissed`) hides the banner only until the next one.
+refusals so ✕ (`storageDismissed`) hides the banner only until the next one. New garage entries and
+RESTORE go through `usePersist`'s checked write (`trySet`; `garageAdd` in App) instead, and a refusal
+shows `NotSaved` beside the button, held in App's `notSaved` (`saveRefused` in `CheckerModal`).
 
 ---
 

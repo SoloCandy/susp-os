@@ -47,7 +47,7 @@ const M = new Function(
   'computeAlignment,alignOut,alignOfsFrom,alignDrOut,ALIGN_KEYS,ALIGN_GAME,ALIGN_OFS_RANGE,' +
   'migrateLegacyAl,alignBeyondReach,alignFieldsOf,alignReachText,alignInGame,migrateToeSign,' +
   'alignBalanceOf,ALIGN_BAL_TOE,ALIGN_BAL_CAMBER,balWord,PHASE_NEUTRAL,PHASE_STRONG,PTS_NEUTRAL,PTS_STRONG,migrateRideHeights,RH_SCHEMA,CODEC_VERSION,repairCh,' +
-  'legacyLandingPct,legacyAutoOffset,legacyAutoShare,autoArbShare,rollMomentOf,AUTO_OFFSET_MIN,AUTO_OFFSET_MAX,HZ_MAX,migrateFeTargets,FE_SCHEMA,repairFe,storedCh,solveTune,resolveFeEffective,printedTuneKey,springUnit,bottomGStep,rsToHz,feelToPhysics,landingRef,landingBumpZeta};'
+  'legacyLandingPct,legacyAutoOffset,legacyAutoShare,autoArbShare,rollMomentOf,AUTO_OFFSET_MIN,AUTO_OFFSET_MAX,HZ_MAX,migrateFeTargets,FE_SCHEMA,repairFe,repairDr,repairUiMode,PERSISTED_MODES,tierOpen,storedCh,solveTune,resolveFeEffective,printedTuneKey,springUnit,bottomGStep,rsToHz,feelToPhysics,landingRef,landingBumpZeta};'
 )();
 
 let pass = 0, fail = 0;
@@ -1250,6 +1250,79 @@ section('SHARE always writes the chassis');
     const c = M.decodeTune(M.encodeTune(M.DEF_CH, M.DEF_FE, M.DEF_DR, 'pro', M.CARRY_BIT.ch | M.CARRY_BIT.fe)).meta.carries;
     assert(M.partCarried(c, 'ch') === true, 'chassis not carried');
     assert(M.partCarried(c, 'dr') === false, 'drivetrain carried');
+  });
+}
+
+section('tier gating (tierOpen)');
+{
+  const seen = (b, i, p) => ({ beginner: b, intermediate: i, pro: p });
+  const T = ['beginner', 'intermediate', 'pro'];
+  const opens = (at, s) => T.filter(m => M.tierOpen(m, at, s)).join();
+  t('RESET with Tutorials ticked never locks the tier you are on, or one below it', () => {
+    assert(opens('pro', seen(false, false, false)) === T.join(), 'on PRO');
+    assert(opens('intermediate', seen(false, false, false)) === 'beginner,intermediate', 'on INT');
+    assert(opens('beginner', seen(false, false, false)) === 'beginner', 'on BEG');
+  });
+  t('after the reload that reopens the current guide, the same tiers stay open', () => {
+    assert(opens('pro', seen(false, false, true)) === T.join(), 'on PRO');
+    assert(opens('intermediate', seen(false, true, false)) === T.join(), 'on INT');
+  });
+  t('a higher tier still needs the guide below it', () => {
+    assert(opens('beginner', seen(true, false, false)) === 'beginner,intermediate', 'BEG guide seen');
+    assert(opens('beginner', seen(true, true, false)) === T.join(), 'INT guide seen');
+  });
+}
+
+section('saved modes checked on load (repairFe, repairCh, repairDr, repairUiMode)');
+{
+  // localStorage as the repairs' migrations read it, holding just these records.
+  const withStore = (rec, fn) => {
+    const old = global.localStorage;
+    global.localStorage = { getItem: k => k in rec ? JSON.stringify(rec[k]) : null, setItem: () => {} };
+    try { return fn(); } finally { global.localStorage = old; }
+  };
+  const DEF = { ch: M.DEF_CH, fe: M.DEF_FE, dr: M.DEF_DR };
+  const KEY = { ch: 'suspos_ch_v8', fe: 'suspos_fe_v8', dr: 'suspos_dr_v8' };
+  const FIX = { ch: M.repairCh, fe: M.repairFe, dr: M.repairDr };
+  const load = (g, raw) => withStore({ [KEY[g]]: raw }, () => FIX[g]({ ...DEF[g], ...raw }, raw));
+  const current = { ch: { ...M.DEF_CH }, fe: { ...M.DEF_FE }, dr: { ...M.DEF_DR } };
+
+  t('every enum a share code carries is checked on load too', () => {
+    const missing = M.CODEC_FIELDS.filter(f => f.dec && DEF[f.group] && f.key in DEF[f.group]
+      && !M.PERSISTED_MODES[f.group][f.key]).map(f => `${f.group}.${f.key}`);
+    assert(!missing.length, `unchecked: ${missing}`);
+  });
+  t('a bad saved mode falls back to its default, and the rest of the record is kept', () => {
+    for (const g of ['ch', 'fe', 'dr']) for (const k of Object.keys(M.PERSISTED_MODES[g])) for (const bad of ['', 'nope', null, 3]) {
+      const raw = { ...current[g], [k]: bad, mark: 'kept' };
+      const r = load(g, raw);
+      assert(r[k] === DEF[g][k], `${g}.${k}: ${JSON.stringify(bad)} became ${JSON.stringify(r[k])}`);
+      assert(r.mark === 'kept', `${g}.${k}: lost the rest`);
+    }
+  });
+  t('every value a control accepts survives, and a good record comes back as the same object', () => {
+    for (const g of ['ch', 'fe', 'dr']) {
+      for (const [k, ok] of Object.entries(M.PERSISTED_MODES[g])) for (const v of ok)
+        assert(load(g, { ...current[g], [k]: v })[k] === v, `${g}.${k}: ${v} was replaced`);
+      const good = withStore({ [KEY[g]]: current[g] }, () => FIX[g](current[g], current[g]) === current[g]);
+      assert(good, `${g}: a good record was rebuilt`);
+    }
+  });
+  t('legacy values later migrations still read are kept', () => {
+    assert(load('fe', { ...current.fe, arbBalMode: 'man' }).arbBalMode === 'man', "arbBalMode 'man'");
+    assert(load('fe', { ...current.fe, arbBalMode: 'manual' }).arbBalMode === 'manual', "arbBalMode 'manual'");
+    assert(load('fe', { ...current.fe, arbBalTargetMode: 'manual' }).arbBalTargetMode === 'manual', "arbBalTargetMode 'manual'");
+    const s = load('fe', { ...current.fe, settleMode: true, settleBias: 12 });
+    assert(s.settleMode === true && s.settleBias === 12, 'Settle Sync');
+  });
+  t('the check runs after the version conversion: an old record with a bad mode still converts', () => {
+    const { schemaV, ...old } = current.fe;
+    const r = load('fe', { ...old, rideRef: 'nope', rideBottomG: 1.5 });
+    assert(r.schemaV === M.FE_SCHEMA && r.rideBottomG === 2.5 && r.rideRef === 'front', JSON.stringify([r.schemaV, r.rideBottomG, r.rideRef]));
+  });
+  t('a bad saved tier is Beginner; a good one is kept', () => {
+    for (const bad of ['', 'expert', null, 2]) assert(M.repairUiMode(bad) === 'beginner', `${bad}`);
+    for (const m of ['beginner', 'intermediate', 'pro']) assert(M.repairUiMode(m) === m, m);
   });
 }
 

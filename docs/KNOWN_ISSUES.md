@@ -147,14 +147,14 @@ not (three boxes and a row tag), so they get their own, more specific `.ck-reads
 than a fix to the global one: moving the media rule after the base would narrow every box in the
 app at once, and each row it touches would need checking on a phone.
 
-## Open — a full browser storage is reported, not prevented
+## Limitation — with browser storage full, edits are reported, not prevented
 
-The storage-full banner says when a write was refused, but nothing stops the garage reaching
-the limit: entry notes have no length cap, so one pasted note can cost as much as dozens of
-saves; RESTORE can merge past the limit in one step; and the origin (`solocandy.github.io`) is
-shared with every other GitHub Pages project on that account. The banner also cannot say which
-entries are unsaved — the whole list since the first refusal is. A pre-save size check in
-`garageSave` and a `maxLength` on notes would prevent the common cases.
+A new garage entry or a RESTORE that doesn't fit is refused and nothing changes (`trySet`, see
+[PERSISTENCE.md](PERSISTENCE.md)). Every other change still lands on screen only, under the
+storage-full banner: tune edits, and edits to a saved entry (rename, notes, tags, ↺, UPDATE CAR). The
+banner can't say which are unsaved. Notes stop at `NOTES_MAX` characters where they are typed, but the
+origin (`solocandy.github.io`) shares its allowance with every other GitHub Pages project on that
+account, so the garage can run out of room however small it is.
 
 ## Limitation — a tab still on the previous version keeps saving to the old garage
 
@@ -1347,40 +1347,17 @@ pressure sweep at two spring stiffnesses, front and rear separately, then with
 bars, on the same three cars. Until it's done, keep pressures at stock while
 measuring or comparing against the game.
 
-## Open — rehydration still validates only one persisted enum
+## Limitation — rehydration checks modes, not numbers, units or garage records
 
-`usePersist` rehydrates with `mergeDefaults`, a plain spread:
+On load, every mode in `ch`, `fe` and `dr` and the saved tier is checked against what its control
+accepts (`PERSISTED_MODES`, `repairUiMode`; see [PERSISTENCE.md](PERSISTENCE.md)). Still unchecked:
 
-```js
-?{...initial,...parsed}:parsed;
-```
-
-so a key that is **present** but nonsense beats its `DEF_*` value and wins every
-reload. Missing keys are filled; bad ones are not checked. Nothing in the
-rehydrate path validates a value against its enum the way `sanitizeTune` does for
-a share code, and plain persisted state never passes through `sanitizeTune`.
-
-`fe.gameMode` was the case where this was **fatal** rather than merely wrong, and
-it is now handled: `repairFe` (passed to `usePersist` as its `repair` argument)
-fixes that one key before the first render, and `limitsOf` keeps an unknown mode
-from being a crash in the first place. See [HISTORY.md](HISTORY.md) for the
-incident and why the repair cannot live in an effect.
-
-**Every other persisted enum still has the hole.** `arbMode`, `arbBalMode`,
-`dampBalMode`, `rearHzMode`, `rideStiffMode`, `dampCharMode`, `rideRef`,
-`uiMode` and the rest are all read from persisted state
-without validation. None of them crashes — they fall through to a default branch,
-or render a `<select>` whose value matches no option — but each can hold a value
-the UI cannot produce and cannot clear, and a `<select>` in that state silently
-reports `''` to its own change handler, which is how `gameMode` got poisoned to
-begin with.
-
-The general fix is to widen `repair` into a per-key validator, or to give
-`usePersist` an enum map and check every key it knows about. That is a decision
-about every persisted key and its failure mode — which values are worth rejecting,
-whether rejecting should be silent, and what a rejected value costs a user mid-tune
-— so it wants deciding rather than implementing on the way past. `repairFe` is
-deliberately the narrow version: one key, because one key was dangerous.
+- **Numbers.** `mergeDefaults` fills missing keys only, so a stored number out of its slider's range,
+  or not a number at all, is used as stored. Only `sanitizeTune` clamps, and only what comes through a
+  share code.
+- **`suspos_units_v2`.** An unknown unit is used as stored.
+- **Garage records.** `normalizeRecord` migrates `madeOn`, `fe` and `dr` but doesn't check their modes,
+  so a LOAD BUILD can put a bad one on the live tune; the next page load repairs it.
 
 Related but separate: writing records straight into `suspos_garage_v3` from a running
 page bypasses `normalizeRecord` until the next reload and can crash the garage cards.
@@ -1429,16 +1406,6 @@ by hand, or downloaded from a branch ahead of `main`, shows the ↓ download sta
 Telling newer from older would need a version stamp that a push without a build step
 would have to keep updated by hand. A local copy also checks only while online; offline it
 stays quiet, which is the intended degradation.
-
----
-
-## RESET with Tutorials ticked while on INT or PRO can lock the current tier
-
-RESET clears `suspos_tutorial_seen_v1` but leaves `uiMode` alone. The `uiMode`
-effect then marks only the *current* tier's guide as seen and reopens it, so a
-reset done on INT leaves you on INT with `tutSeen.beginner` false: the INT button
-shows 🔒 while you are on it, and PRO is unlocked. Opening the BEG guide
-(or clicking INT) restores the normal order. The gating rules were left as-is.
 
 ---
 

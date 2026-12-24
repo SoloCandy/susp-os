@@ -4160,6 +4160,12 @@ goes — with a current car, then without:
 
 > No car loaded: SAVE BUILD goes into BUILDS. SAVE CAR starts a car from this chassis.
 
+When the browser has no room for the save, in red under the buttons (`NotSaved`). The name stays typed
+and nothing changes. The same line shows under LOAD CODE's TO GARAGE, DECODE's SAVE TO GARAGE and
+RESTORE:
+
+> Not saved: browser storage is full. Back up and delete some entries, then try again.
+
 On the current car's card when the live chassis no longer matches it, beside UPDATE CAR:
 
 > EDITED — the live chassis differs from this car's.
