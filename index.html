@@ -5660,7 +5660,21 @@ const usePersist=(key,initial,repair)=>{
     try{localStorage.setItem(key,JSON.stringify(next));}catch(e){err=e;}
     noteStorageWrite(key,err);
   };
-  return[val,set];
+  // The checked write, for a change that adds what can't be typed again (a garage save, a RESTORE):
+  // storage is written first, and if the browser refuses it for space nothing changes, on screen or
+  // stored, and it returns false for the caller to say so. The banner is not raised: nothing on
+  // screen is unsaved. Any other error (storage switched off) keeps the value for the session, as set does.
+  const trySet=v=>{
+    const next=typeof v==='function'?v(latest.current):v;
+    let err=null;
+    try{localStorage.setItem(key,JSON.stringify(next));}catch(e){err=e;}
+    if(isQuotaError(err))return false;
+    latest.current=next;
+    setVal(next);
+    noteStorageWrite(key,err);
+    return true;
+  };
+  return[val,set,trySet];
 };
 
 // ── Deploy check ────────────────────────────────────────────────────────────
@@ -12146,7 +12160,13 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,curr
   const toeWord=k=>{const m=alignInGame(k,ckAl[k],gameMode);return m>0?' (in)':m<0?' (out)':'';};
   const importDecoded=()=>{onImportTune(ckEntered?decodedFe:null,alIn?decodedDr:null);flash(setImported);};
   // The same tune IMPORT TUNE would write, saved into the garage instead; the live tune is left alone.
-  const saveDecoded=()=>{onSaveToGarage(ckEntered?decodedFe:null,alIn?decodedDr:null,saveDest,saveName);setSaveName('');flash(setSavedGarage);};
+  // Refused for space: the name stays typed and the line under the button says so.
+  const[saveRefused,setSaveRefused]=useState(false);
+  const saveDecoded=()=>{
+    const ok=onSaveToGarage(ckEntered?decodedFe:null,alIn?decodedDr:null,saveDest,saveName);
+    setSaveRefused(!ok);
+    if(ok){setSaveName('');flash(setSavedGarage);}
+  };
   const probeMasses=useMemo(()=>cornerMasses(ch),[ch]);
   // SPRING SPLITS' Hz: each row's rate on its corner's mass, held to the HZ_MIN–HZ_MAX that
   // sanitizeTune keeps, since a mass edit can move a held rate's Hz past either.
@@ -12414,6 +12434,7 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,curr
                         style={{width:'100%',fontSize:10,opacity:ckEntered||alIn?1:0.35}}
                         title="Saves this tune as a build in your garage; this car's tune is left alone."
                         onClick={saveDecoded}>{savedGarage?'SAVED ✓':'SAVE TO GARAGE'}</button>
+                      {saveRefused&&<NotSaved style={{marginTop:4}}/>}
                       <div style={{fontSize:10,color:'#94a3b8',lineHeight:1.5,marginTop:4}}>
                         {'Keeps the numbers for later: the same tune IMPORT TUNE would write, saved as a build made on this car. NEW CAR also saves this chassis as a car and makes it yours.'}
                       </div>
@@ -13979,6 +14000,15 @@ const ConfirmBtn=({label,confirm='SURE?',onConfirm,disabled=false,title,style})=
   );
 };
 
+// Said beside the button whose save was refused for space (usePersist's trySet).
+const NOT_SAVED_FULL='Not saved: browser storage is full. Back up and delete some entries, then try again.';
+// It scrolls itself into view: in a dialog the button is the last thing on screen, so it would open below the edge.
+const NotSaved=({style})=>{
+  const ref=useRef(null);
+  useEffect(()=>{ref.current?.scrollIntoView({block:'nearest'});},[]);
+  return<div ref={ref} role="alert" data-not-saved style={{fontSize:11,color:C_ERR,lineHeight:1.5,...style}}>{NOT_SAVED_FULL}</div>;
+};
+
 const OverwriteBtn=({onConfirm})=>{
   const[pending,handle]=useTwoTap(onConfirm);
   return(
@@ -15441,7 +15471,7 @@ function App(){
       return retireStoredDna(Array.isArray(list)?list.filter(obj):[]);
     }catch(e){return null;/* corrupt/unavailable storage — skip, never block load */}
   });
-  const[records,setRecords]=usePersist(GARAGE_V3_KEY,[],list=>Array.isArray(list)?list.map(normalizeRecord):list);
+  const[records,setRecords,tryRecords]=usePersist(GARAGE_V3_KEY,[],list=>Array.isArray(list)?list.map(normalizeRecord):list);
   // The car you're on: set by LOAD CAR, SAVE CAR and DECODE's NEW CAR, cleared when that car is
   // deleted. SAVE BUILD files into it. Editing the live chassis never changes it.
   const[currentCarId,setCurrentCarId]=usePersist('suspos_car_v1',null);
@@ -15932,6 +15962,10 @@ function App(){
   const[restoreData,setRestoreData]=useState(null);
   const[restoreErr,setRestoreErr]=useState('');
   const[restoreSel,setRestoreSel]=useState(allGroups);
+  // Where a save was just refused for space ('save' | 'load' | 'restore'), until anything it depends on
+  // changes: an entry deleted, another code or file, the panel closed.
+  const[notSaved,setNotSaved]=useState(null);
+  useEffect(()=>setNotSaved(null),[records,garagePanelOpen,showDataModal,dataMode,pending,importSel,restoreData,restoreSel]);
   const[resetOpts,setResetOpts]=useState({tune:true,tutorials:false});
   // Decode a code into `pending` without touching the live tune. Returns true on success;
   // a bad code lands in importErr and clears whatever was staged.
@@ -17268,34 +17302,38 @@ function App(){
   // ── GARAGE actions ────────────────────────────────────────────────────────
   // Every change is one garageReduce step on the latest list (a function update, so two in one tick
   // compose), and moves the current car only when the step says so.
-  const garageDo=action=>{
+  const garageDo=(action,write=setRecords)=>{
     let moved;
-    setRecords(list=>{const out=garageReduce(list,action,Date.now());if('currentCarId' in out)moved=out;return out.records;});
-    if(moved)setCurrentCarId(moved.currentCarId);
+    const ok=write(list=>{const out=garageReduce(list,action,Date.now());if('currentCarId' in out)moved=out;return out.records;})!==false;
+    if(ok&&moved)setCurrentCarId(moved.currentCarId);
+    return ok;
   };
+  // Adding entries (SAVE, TO GARAGE, DECODE's save): false, and nothing changed, when storage is full.
+  const garageAdd=action=>garageDo(action,tryRecords);
   // SAVE and OVERWRITE keep a MANUAL alignment as it is for this device and write the offsets
   // translated beside it, so the build's COPY CODE carries the alignment too (alignDrOut).
   const liveBuild=()=>({ch:{...ch},fe:{...fe},dr:{...alignDrOut(autoAlign,dr)},tier:uiMode});
   const currentCar=records.find(r=>r.id===currentCarId&&r.kind==='car')??null;
   const garageSave=which=>{
     const name=entryName.trim();
-    if(which==='both')garageDo({type:'saveCar',name,...liveBuild()});
-    else garageDo({type:'saveBuild',name,...liveBuild(),carId:currentCar?.id??null});
-    setEntryName('');
+    const ok=garageAdd(which==='both'?{type:'saveCar',name,...liveBuild()}
+      :{type:'saveBuild',name,...liveBuild(),carId:currentCar?.id??null});
+    setNotSaved(ok?null:'save');
+    if(ok)setEntryName('');
   };
   // Imported straight into the garage, leaving the live ch/fe/dr untouched — the counterpart to
   // APPLY SELECTED in the LOAD CODE tab. Both take the same merge, so the build is exactly what
   // APPLY would have given you. tier is the SENDER's (id 77), or none for a code without one.
   const garageImport=(merged,sel,tier)=>{
     const now=Date.now();
-    garageDo({type:'add',records:importAsRecords(merged,sel,tier,'Imported '+new Date(now).toLocaleDateString(),now)});
+    return garageAdd({type:'add',records:importAsRecords(merged,sel,tier,'Imported '+new Date(now).toLocaleDateString(),now)});
   };
   // DECODE's SAVE TO GARAGE: the tune IMPORT TUNE's commit would leave (its patches applied to the
   // live fe/dr, layout holds aside: they apply when the build is loaded), saved as a build made on
-  // the live chassis. Nothing live changes and no undo step is taken.
+  // the live chassis. Nothing live changes and no undo step is taken. False when storage is full.
   const decodeSave=(feFn,drFn,dest,name)=>{
     const f=feFn?feFn(fe):fe,d=drFn?drFn(dr):dr;
-    garageDo(decodeSaveAction(dest,currentCar?.id??null,{name:name.trim()||'Decoded '+new Date().toLocaleDateString(),
+    return garageAdd(decodeSaveAction(dest,currentCar?.id??null,{name:name.trim()||'Decoded '+new Date().toLocaleDateString(),
       ch:{...ch},fe:{...f},dr:{...alignDrOut(autoAlign,d)},tier:uiMode}));
   };
   // COPY CODE of a garage record (recordCode), on the live chassis for a build that carries none.
@@ -18182,7 +18220,7 @@ function App(){
         <div data-storage-full role="alert" style={{display:'flex',alignItems:'center',gap:8,padding:'6px 12px',flexShrink:0,
           background:'#2a1a05',borderBottom:'1px solid #92400e',color:'#fbbf24',fontSize:11,lineHeight:1.5}}>
           <span style={{flex:1,minWidth:0}}>
-            ⚠ BROWSER STORAGE FULL — {storage.keys.some(k=>k.startsWith('suspos_garage'))?'garage saves':'changes'} since
+            ⚠ BROWSER STORAGE FULL — {storage.keys.some(k=>k.startsWith('suspos_garage'))?'garage changes':'changes'} since
             this appeared won't survive a reload. SHARE → BACKUP now, then delete garage entries to free space.
           </span>
           <button onClick={()=>setStorageDismissed(storage.gen)} aria-label="Dismiss storage warning"
@@ -21094,11 +21132,12 @@ function App(){
                         // The entry is exactly what APPLY would have given you: your tune with
                         // the ticked parts taken from the code. Garage LOADS stay whole-tune.
                         if(!merged)return;
-                        garageImport(merged,{ch:!!sel.ch,fe:feTicked,dr:!!sel.dr},pending.tier);
+                        if(!garageImport(merged,{ch:!!sel.ch,fe:feTicked,dr:!!sel.dr},pending.tier)){setNotSaved('load');return;}
                         setPending(null);setImportCode('');
                         close();
                       }}>TO GARAGE</button>
                   </div>
+                  {notSaved==='load'&&<NotSaved style={{marginTop:6}}/>}
                   </>);
                 })()}
 
@@ -21231,11 +21270,12 @@ function App(){
                           // never describe a different restore than the one that runs. It also
                           // bumps clashing ids and refiles any build whose car went.
                           const out=restoreInto(records,restoreData,restoreSel,currentCarId);
-                          setRecords(out.records);
+                          if(!tryRecords(out.records)){setNotSaved('restore');return;}
                           if(out.currentCarId!==currentCarId)setCurrentCarId(out.currentCarId);
                           close();
                         }}/>
                     </div>
+                    {notSaved==='restore'&&<NotSaved style={{marginTop:6}}/>}
                     </>);
                   })()}
                 </>)}
@@ -21883,6 +21923,7 @@ function App(){
                     onClick={()=>garageSave(k)}>{l}</button>
                 ))}
               </div>
+              {notSaved==='save'&&<NotSaved style={{marginTop:4}}/>}
               {/* Where SAVE BUILD goes, so it is never a guess: the car you're on, or BUILDS. */}
               <div data-garage-dest style={{fontSize:10,color:T_MUTED,marginTop:4,lineHeight:1.4}}>
                 {currentCar

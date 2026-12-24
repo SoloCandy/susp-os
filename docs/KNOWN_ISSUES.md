@@ -147,14 +147,14 @@ not (three boxes and a row tag), so they get their own, more specific `.ck-reads
 than a fix to the global one: moving the media rule after the base would narrow every box in the
 app at once, and each row it touches would need checking on a phone.
 
-## Open — a full browser storage is reported, not prevented
+## Limitation — with browser storage full, edits are reported, not prevented
 
-The storage-full banner says when a write was refused, but nothing stops the garage reaching
-the limit: entry notes have no length cap, so one pasted note can cost as much as dozens of
-saves; RESTORE can merge past the limit in one step; and the origin (`solocandy.github.io`) is
-shared with every other GitHub Pages project on that account. The banner also cannot say which
-entries are unsaved — the whole list since the first refusal is. A pre-save size check in
-`garageSave` and a `maxLength` on notes would prevent the common cases.
+A new garage entry or a RESTORE that doesn't fit is refused and nothing changes (`trySet`, see
+[PERSISTENCE.md](PERSISTENCE.md)). Every other change still lands on screen only, under the
+storage-full banner: tune edits, and edits to a saved entry (rename, notes, tags, ↺, UPDATE CAR). The
+banner can't say which are unsaved. Notes stop at `NOTES_MAX` characters where they are typed, but the
+origin (`solocandy.github.io`) shares its allowance with every other GitHub Pages project on that
+account, so the garage can run out of room however small it is.
 
 ## Limitation — a tab still on the previous version keeps saving to the old garage
 

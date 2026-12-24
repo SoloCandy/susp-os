@@ -11,6 +11,14 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Fixed — with browser storage full, new garage entries were lost on reload (December 2026)
+
+The banner said a write had been refused, but SAVE, TO GARAGE, DECODE's save and RESTORE had already
+changed the list on screen and cleared the typed name, so the entry looked saved until the reload that
+dropped it. RESTORE could swap the whole garage for one that existed only until then. They now write
+first (`trySet`) and, refused, change nothing and say so beside the button. KNOWN_ISSUES also said notes
+had no length cap; they stop at `NOTES_MAX`.
+
 ## Fixed — RESET with Tutorials ticked locked the tier you were on (December 2026)
 
 RESET marks every guide unseen and leaves the tier alone, and the level menu asked only whether the

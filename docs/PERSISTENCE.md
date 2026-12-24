@@ -37,11 +37,19 @@ still writes localStorage before it returns, which the garage migration relies o
 it reads the key back in the same mount pass. A *value* set replaces whatever came
 before it, as with plain `useState`. `tests-history.js` runs the shipped hook.
 
+**The checked write.** `usePersist` returns a third value, `trySet`, for a change that adds what can't be
+typed again. It writes storage *first*; if the browser refuses the write for space it changes
+nothing, on screen or stored (a refused `setItem` leaves the old value intact), and returns `false`.
+So no size estimate is needed. SAVE BUILD, SAVE CAR, LOAD CODE's TO GARAGE and DECODE's SAVE TO GARAGE
+(`garageAdd`) and RESTORE use it, and say `NOT_SAVED_FULL` beside the button. It never raises the
+banner below, since nothing on screen is unsaved. Everything else, garage edits (rename, notes, ↺,
+UPDATE CAR) included, uses the plain setter.
+
 **A write refused for quota is reported, not swallowed.** The whole origin shares one
 allowance (about 5 MB in most browsers; a full garage build is about
 2,000 characters), and every `set` rewrites its key whole — the garage list included.
-A refused write used to leave state updated and storage stale, so the entry looked
-saved and was gone after a reload. `set` now passes a quota error (`isQuotaError`) to
+A write refused in `set` leaves state updated and storage stale, so the change looks
+saved and is gone after a reload. `set` passes a quota error (`isQuotaError`) to
 `noteStorageWrite`, which adds the key to `storageFull.keys`; the next write to that key
 that fits removes it. While the set is non-empty the App shows the storage-full banner
 (`useStorageFull`). Other errors — storage disabled, private browsing — stay silent.

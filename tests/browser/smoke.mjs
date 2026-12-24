@@ -143,6 +143,9 @@ const cases = [
   ...['intermediate', 'pro'].map(tier => ({ tier, game: 'horizon', viewport: DESKTOP, reset: true,
     seed: { suspos_tutorial_seen_v1: { beginner: true, intermediate: true, pro: true } },
     name: `${tier} · horizon · desktop · RESET with Tutorials leaves the current tier open` })),
+  // Storage filled to the browser's own limit: each way of adding to the garage says so and changes nothing.
+  { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, garage: 'v3', full: true,
+    name: 'pro · horizon · desktop · a full browser storage refuses garage saves' },
 ];
 const T0 = 1700000000000;
 const GARAGE_SEED = {
@@ -337,7 +340,78 @@ async function resetProblems(page, tier) {
   return problems;
 }
 
-async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null, diffOut = null, seen = false, flags = false, loadCode = false, garage = null, factory = false, dnaCode = null, seed = null, reset = false }) {
+// SAVE, TO GARAGE, DECODE's save and RESTORE on a full storage: the line shows, and the garage, the typed
+// name and the open dialog stay as they were. With room again, SAVE works.
+async function fullProblems(page) {
+  const problems = [];
+  const wait = ms => page.waitForTimeout(ms);
+  const click = (re, root = 'body') => page.evaluate(([r, q]) => {
+    const b = [...document.querySelectorAll(`${q} button`)].find(b => new RegExp(r).test(b.textContent.trim()) && b.offsetParent && !b.disabled);
+    b?.click();
+    return !!b;
+  }, [re, root]);
+  const stored = () => page.evaluate(() => localStorage.getItem('suspos_garage_v3'));
+  const line = () => page.evaluate(() => [...document.querySelectorAll('[data-not-saved]')].map(e => e.innerText).join('|'));
+  const WANT = 'Not saved: browser storage is full. Back up and delete some entries, then try again.';
+  const shown = () => page.evaluate(() => document.querySelector('#zone-garage').innerText.match(/GARAGE\s+(\d+)/)?.[1]);
+  await page.evaluate(() => {
+    let s = '';
+    for (let n = 1 << 23; n >= 1; n >>= 1) { try { localStorage.setItem('fill', s + 'x'.repeat(n)); s += 'x'.repeat(n); } catch (e) { /* no room for n more */ } }
+  });
+  const before = await stored();
+  const check = async (what, extra) => {
+    await wait(150);
+    if ((await line()) !== WANT) problems.push(`${what}: the line reads "${await line()}"`);
+    else if (!(await page.evaluate(() => { const r = document.querySelector('[data-not-saved]').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }))) problems.push(`${what}: the line is off screen`);
+    if ((await stored()) !== before || (await shown()) !== '2') problems.push(`${what}: the garage changed`);
+    if (extra) problems.push(...(await extra()).map(p => `${what}: ${p}`));
+  };
+  await page.evaluate(() => document.querySelector('[title="Open your garage"]').click());
+  await wait(300);
+  const name = () => page.inputValue('[data-spot="garage.save"] input');
+  for (const b of ['SAVE BUILD', 'SAVE CAR']) {
+    await page.fill('[data-spot="garage.save"] input', 'Kept name');
+    if (!(await click(`^${b}$`))) problems.push(`no ${b}`);
+    await check(b, async () => (await name()) === 'Kept name' ? [] : ['the typed name went']);
+  }
+  await click('^SHARE$');
+  await wait(200);
+  await click('^LOAD CODE$');
+  await wait(150);
+  await page.fill('textarea', OWNER);
+  await click('^READ CODE$');
+  await wait(400);
+  if (await line()) problems.push('the line stayed after moving to LOAD CODE');
+  if (!(await click('^TO GARAGE$'))) problems.push('no TO GARAGE');
+  await check('TO GARAGE', async () => (await page.$('button >> text=/^TO GARAGE$/')) ? [] : ['the staged code went']);
+  await click('^RESTORE$');
+  await wait(150);
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), click('^CHOOSE FILE$')]);
+  await chooser.setFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ version: 3,
+    records: [{ id: 5, kind: 'build', name: 'From file', carId: null, fe: {}, dr: {}, notes: 'n'.repeat(500), tags: [], createdAt: 5, updatedAt: 5 }] })) });
+  await wait(300);
+  const go = () => page.evaluate(() => { const b = [...document.querySelectorAll('button')].filter(b => /^(RESTORE|SURE\?)$/.test(b.textContent.trim())).pop(); b?.click(); });
+  await go(); await wait(100); await go();
+  await check('RESTORE', async () => (await page.$('text=This backup holds')) ? [] : ['the backup went']);
+  await click('^CANCEL$');
+  await wait(150);
+  await click('^⋯'); await wait(150);
+  await click('^CHECK'); await wait(400);
+  await click('^DECODE$'); await wait(200);
+  await click('^DECODE THE EXAMPLE NUMBERS$'); await wait(200);
+  await page.fill('[data-decode-save] input', 'Decoded kept');
+  if (!(await click('^SAVE TO GARAGE$', '[data-decode-save]'))) problems.push('no SAVE TO GARAGE');
+  await check('SAVE TO GARAGE', async () => (await page.inputValue('[data-decode-save] input')) === 'Decoded kept' ? [] : ['the typed name went']);
+  await page.evaluate(() => localStorage.removeItem('fill'));
+  await click('^SAVE TO GARAGE$', '[data-decode-save]');
+  await wait(150);
+  if (await line()) problems.push('with room again the line stayed');
+  if (!(await stored()).includes('Decoded kept')) problems.push('with room again nothing was saved');
+  await page.keyboard.press('Escape');
+  return problems;
+}
+
+async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null, diffOut = null, seen = false, flags = false, loadCode = false, garage = null, factory = false, dnaCode = null, seed = null, reset = false, full = false }) {
   const page = await browser.newPage({ viewport });
   const errors = [];
   page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
@@ -407,7 +481,7 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
       if (await page.$('button >> text=/^APPLY SELECTED$/')) problems.push('LOAD CODE still open after APPLY');
     }
 
-    if (garage) {
+    if (garage && !full) {
       const count = q => page.evaluate(q => document.querySelectorAll(q).length, q);
       await page.evaluate(() => document.querySelector('[title="Open your garage"]').click());
       await page.waitForTimeout(300);
@@ -546,6 +620,7 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
       }
     }
 
+    if (full) problems.push(...await fullProblems(page));
     if (reset) problems.push(...await resetProblems(page, tier));
 
     if (viewport === DESKTOP) {

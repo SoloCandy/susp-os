@@ -1095,7 +1095,9 @@ layouts pass `repairLayouts`, among others. See
 `usePersist` instance writes to it (`noteStorageWrite`) and the App reads it through
 `useStorageFull`, which subscribes and re-renders on change. It drives the
 `data-storage-full` banner, the first child of the App's main column; `gen` counts
-refusals so ✕ (`storageDismissed`) hides the banner only until the next one.
+refusals so ✕ (`storageDismissed`) hides the banner only until the next one. New garage entries and
+RESTORE go through `usePersist`'s checked write (`trySet`; `garageAdd` in App) instead, and a refusal
+shows `NotSaved` beside the button, held in App's `notSaved` (`saveRefused` in `CheckerModal`).
 
 ---
 
