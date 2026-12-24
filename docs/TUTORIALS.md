@@ -484,8 +484,8 @@ Every card focuses `visuals`; `visQ` names the group it opens and `need` what it
 | 1 | VISUALS | — | — | — | What a header is (question, answer); sections open their questions; fold, PIN, ⓘ. |
 | 2 | Which Way Will It Lean? | `visLean` | `visuals.q.lean` | — | The answer is the bar's MID figure; springs and bars split roll stiffness. |
 | 3 | ROLL SPLIT | `visLean` | `visuals.q.lean.split` | — | The divide; springs solid, bars light; NAT and target ticks; the footer. |
-| 4 | ARB Track & Rings | `visLean` | `visuals.q.lean.arb` | — | Rows on one scale; amber near the limit; the ghost rings. |
-| 5 | Where Is the Grip Going? | `visGrip` | `visuals.q.grip` | pro | Which axle runs out first; phases; BRAKES and DRIVETRAIN; amber on a lift. |
+| 4 | ARB Track & Rings | `visLean` | `visuals.q.lean.arb` | — | Rows on one scale; the ghost rings. |
+| 5 | Where Is the Grip Going? | `visGrip` | `visuals.q.grip` | pro | Which axle runs out first; phases; BRAKES and DRIVETRAIN. |
 | 6 | LOAD TRANSFER | `visGrip` | `visuals.q.grip.wheels`, `visuals.q.grip.table` | pro | Bar length = wheel load; LIFT; FRONT TAKES and its colours; SPR+ARB vs GEOMETRY. |
 | 7 | GRIP USE | `visGrip` | `visuals.q.grip.use`, `visuals.q.grip.notes` | pro | Meters, the amber 5%, LIMIT, the verdict; hatching and pitch on ENTRY / EXIT. |
 | 8 | How Does It Ride? | `visRide` | `visuals.q.ride` | — | Settle time from DYNAMICS; BUMP > REB. |
@@ -843,11 +843,11 @@ In BeamNG (`bng`):
 
 #### 4. ARB Track & Rings
 
-> Front and rear bars as rows on one scale: the dot is the bar, the figure its setting, amber near the game's limit. The hollow rings mark where the axle Ride Reference doesn't fix would need its bar for natural balance (grey) or your target (green). ARB Stiffness and ARB Bias move the dots toward them.
+> Front and rear bars as rows on one scale: the dot is the bar, the figure its setting, and the scale's top 10% is amber. The hollow rings mark where the axle Ride Reference doesn't fix would need its bar for natural balance (grey) or your target (green). ARB Stiffness and ARB Bias move the dots toward them.
 
 #### 5. Where Is the Grip Going?
 
-> Which axle runs out of grip first at the limit, and how much the other has spare, in the phase you pick: MID corner, ENTRY under braking or EXIT under power. Outside this guide, opening BRAKES turns it to ENTRY and DRIVETRAIN to EXIT. The answer goes amber when an inner wheel lifts.
+> Which axle runs out of grip first at the limit, and how much the other has spare, in the phase you pick: MID corner, ENTRY under braking or EXIT under power. Outside this guide, opening BRAKES turns it to ENTRY and DRIVETRAIN to EXIT.
 
 #### 6. LOAD TRANSFER
 
@@ -859,7 +859,7 @@ In BeamNG (`bng`):
 
 #### 8. How Does It Ride?
 
-> The answer is how long the slower axle takes to settle after one bump, read off DYNAMICS. BUMP > REB is added, in amber, when bump damping is set above rebound, which is unusual. Stiffer springs ride harsher and bounce faster; more rebound damping settles it sooner, up to a point.
+> The answer is how long the slower axle takes to settle after one bump, read off DYNAMICS. BUMP > REB is added when bump damping is set above rebound, which is unusual. Stiffer springs ride harsher and bounce faster; more rebound damping settles it sooner, up to a point.
 
 #### 9. Hz & Damping Tracks
 
@@ -879,7 +879,7 @@ In BeamNG (`bng`):
 
 #### 13. LANDING
 
-> The car lands from a drop: each trace is an axle's compression after touchdown, in distance from rest, against its own BUMP STOPS line. The ring is the peak, amber past the line. The drop is the one your bump damping catches on the Ride Reference axle (SHARED: their average), so that axle sits on or near the line. Watch the other: more bump damping or ride height on it keeps it under.
+> The car lands from a drop: each trace is an axle's compression after touchdown, in distance from rest, against its own BUMP STOPS line. The ring is the peak. The drop is the one your bump damping catches on the Ride Reference axle (SHARED: their average), so that axle sits on or near the line. Watch the other: more bump damping or ride height on it keeps it under.
 
 #### 14. Is the Tyre Flat?
 

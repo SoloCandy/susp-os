@@ -624,9 +624,8 @@ Three things deliberately do **not** snap:
 
 - **ARB `MAN`.** It is a value the user typed rather than one the solver chose,
   and Forza's `MAN` likewise bypasses `clk()`'s own 0.1-click rounding.
-- **`warnOver` and `arbView`'s FLOOR/CEILING.** Both read the raw pre-conversion `v`,
-  not `o.value`, so ceiling warnings and the pinned-bar badge key off the
-  unrounded number.
+- **`arbView`'s FLOOR/CEILING.** It reads the raw pre-conversion `v`, not `o.value`, so the
+  pinned-bar badge keys off the unrounded number.
 - **The SPRINGS band tag.** `springView` tags each row from the pre-snap Hz
   (`physics.frontHz`, `tune.rHzTarget`), the Hz the Ride Stiffness slider tags.
   The snapped Hz can sit just under a band edge: 2.50 Hz snaps to 2.497, prints
@@ -940,8 +939,9 @@ hides which stroke comes first, and whether softer bump helps depends on
 surface (see KNOWN_ISSUES on bump damping in the RESPONSE bar), so it must
 not read as a verdict. Rebound ζ 59% at Bump Ratio 60% reads ≈47%, not 59%.
 
-A mismatched row shows amber values with ◄/► on the leading, firmer or
-faster axle; the wording is in the row's hover text. **Force** is each
+A mismatched row has a grey ◄/► on the leading, firmer or
+faster axle; the wording is in the row's hover text. A row's values are amber only when a Missed flag
+names it in its `rows` (`flagRowsMissed`): most modes leave most rows different by design. **Force** is each
 axle's share of `ζ × corner mass × Hz`. The row the Damping Balance Mode
 equalises is highlighted (STANDARD → Rebound ζ, TIME SYNC → Settle, EQUAL FORCE → Force, HYBRID →
 both).
@@ -2058,7 +2058,7 @@ whenever both ride heights are entered, since it needs real ones; under
 BUMP RATIO and INDEPENDENT it is a reading with no target) shows `landingCatchDrop` for each axle's *final* bump ζ (after the split
 and the click snap) on that axle's own Hz and ride height, as a % of the
 reference ride height the target uses (lengths in the tooltip), and under LANDING
-turns amber when an axle falls short. The output panel uses the same test (catch under 99% of the drop): that axle's Bump row reads `⚠ SHORT`, and the landing warning names each short axle with its cause: bump ζ pinned at 115%, or a split that gave it less than the drop needs (only the reference axle is solved for it, unless EQUAL CATCH, where Bump Bias can ask an axle to catch less). The row's tooltip gives peak bump force per
+turns amber when an axle falls short (`damp.landing`). The output panel uses the same test (catch under 99% of the drop): that axle's Bump row reads `⚠ SHORT`, and the landing warning names each short axle with its cause: bump ζ pinned at 115%, or a split that gave it less than the drop needs (only the reference axle is solved for it, unless EQUAL CATCH, where Bump Bias can ask an axle to catch less). The row's tooltip gives peak bump force per
 corner at the target drop, `c·V = 2·m·ωn·ζ·V`, in model kN rather than game
 clicks.
 
