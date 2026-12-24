@@ -1244,7 +1244,7 @@ frequency (dispatch lives in `feelToPhysics`):
 
 Every mode above clamps its solved frequencies into `HZ_MIN..HZ_MAX`. One flag,
 `rearHzClamped`, says whether that clamp actually bit, and it drives three things:
-the amber banner under the RIDE rows, the matching output-panel warning (`outWarns.springs`),
+the amber banner under the RIDE rows, the matching output-panel warning (`ride.hzClamp` in `flagsOf`, which names the axle that clamped),
 and the `CLAMPED`/`⚠` markers on the Hz readouts.
 
 The name is historical — it means **the derived axle was clamped**, not

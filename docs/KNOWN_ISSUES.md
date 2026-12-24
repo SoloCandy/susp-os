@@ -1313,7 +1313,7 @@ What Forza actually splits a Sport AWD diff at is not known; 65 is a placeholder
 ## Open — the RIDE Hz track marks the rear row amber whichever axle clamped
 
 `physics.rearHzClamped` means the *derived* axle's Hz hit the band, and the RIDE card and
-`hzClampNote` read `physics.rideRef` to name it. `VisSuspTracks`' RIDE Hz track passes the flag
+`flagsOf`'s `ride.hzClamp` read `physics.rideRef` to name it. `VisSuspTracks`' RIDE Hz track passes the flag
 only to the rear row, so under a REAR ride reference, where the front is the derived axle, the
 amber lands on the rear row that was set directly. The summary's amber is right; the row is not.
 

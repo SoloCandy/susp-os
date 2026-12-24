@@ -10708,10 +10708,10 @@ const Stat=({label,value,unit,decimals=2})=>(
 const Keep=({children})=>children??null;
 // The BRAKES output card's hint, the same in both layouts.
 const HINT_BRAKES_OUT="Brake balance starting point. Higher front bias adds entry understeer; lower adds rotation. Fine-tune in 1% steps by feel. The header names the Centre; the row gives the centre bias it works out.";
-// The output panel's warning box, for both layouts. Its text comes from App's outWarns.
-const OutWarn=({color=C_WARN,children})=>(
+// The output panel's warning box, for both layouts: one of outWarnsOf's.
+const OutWarn=({w:{color,text,terms}})=>(
   <div style={{fontSize:11,color,lineHeight:1.6,marginTop:8,padding:'6px 8px',
-       background:'#020617',borderRadius:2,border:`1px solid ${color}33`}}>{children}</div>
+       background:'#020617',borderRadius:2,border:`1px solid ${color}33`}}>{text}{terms.map(id=><React.Fragment key={id}> <TermLink id={id}/></React.Fragment>)}</div>
 );
 // fit: in a grid, size to the card's own content instead of stretching to the tallest card in its
 // row (BeamNG's one-row BRAKES beside a two-row diff, and REAR ALIGNMENT with no Caster, otherwise
@@ -10899,24 +10899,511 @@ const BiasSeg=({label,val,hint,primary,totalAbs,scale=15,dead=0.5,muted,hintTerm
   );
 };
 
+// ── flags: every warning about the tune, in one list ──
+// flagsOf(ctx) is the only place that decides whether something about a tune deserves a warning.
+// ctx holds values App has already worked out; nothing here solves. The panel these feed is
+// docs/superpowers/specs/2026-12-23-flags-panel-design.md. Each flag is
+//   {id, level, axle, title, detail, fix, control, sources, fp, covers?}
+//   level    'missed' = asked for and not delivered · 'risk' = delivered, may cause trouble ·
+//            'check' = an input is stale, unusual or outside what was calibrated
+//   detail   what was asked, what was achieved and why; fix = what to change. Both are lists of
+//            strings, plus {term} for a glossary link, never JSX
+//   control  the HIDE_ITEMS id (or Beginner spot) that fixes it, one this tier and game has, or null
+//   sources  every figure it is about, as ids of the same kind
+//   fp       the values behind it, rounded, free of display units: it changes only when they do
+//   covers   flags left out because this one has the same cause; each adds a line at the end of detail
+// The Beginner controls a flag can point at. Beginner draws no Hide ids, so these are its `guide`
+// marks, plus the HIDE_ITEMS ids of the fields it shares with the other tiers.
+const FLAG_BEG_SPOTS=['chassis.layout','chassis.weight','chassis.frontBias','build.type',
+  'beg.stiffness','beg.balance','beg.damping','beg.throttle'];
+const flagSpotOk=(id,tier,gm)=>{
+  const it=HIDE_BY_ID[id];
+  if(tier==='beginner')return FLAG_BEG_SPOTS.includes(id)||(!!it&&it.sec==='output'&&!it.tiers&&(!it.games||it.games.includes(gm)));
+  // An id that names nothing passes, so tests-flags.js sees the typo instead of a missing link.
+  return !it?!FLAG_BEG_SPOTS.includes(id):hideItemTiers(it).includes(tier)&&(!it.games||it.games.includes(gm));
+};
+const lenText=(m,cm)=>cm?`${(m*100).toFixed(1)} cm`:`${(m/0.0254).toFixed(1)} in`;
+// Which stop a printed bar sits on. arbLim is null in physical modes: no ceiling, and the floor is no bar.
+const arbStopOf=(v,arbLim)=>arbLim==null?(v<=0?'FLOOR':null)
+  :v<=1.05?'FLOOR':v>=arbLim-0.05?'CEILING':null;
+// MECH / CO-SOLVE against the bars' own limits, for arb.balEdge and the BALANCE and ARB sections'
+// banner. `missed` is mechBalClamped. A target can also be met exactly with a bar pinned on its floor
+// or ceiling: the bars then have nothing left in that direction. `higher` says which way is out of reach.
+const mechReachOf=({tune,target,arbMode,arbBalMode,arbLim})=>{
+  if(arbMode==='man'||!(arbBalMode==='mech'||arbBalMode==='coSolve'))return null;
+  const pins=[['front',tune.arbF],['rear',tune.arbR]].map(([s,v])=>({side:s,pin:arbStopOf(v,arbLim)})).filter(x=>x.pin);
+  if(!tune.mechBalClamped&&!pins.length)return null;
+  const higher=pins.some(x=>(x.side==='front')===(x.pin==='FLOOR'));
+  return{missed:!!tune.mechBalClamped,pins,higher,target,got:tune.mechBalance};
+};
+// The DAMPERS rows' notes, one per row: SHORT (bump catches less than the LANDING drop) > CROSSED
+// (bump above that axle's rebound) > OVERDAMPED (not on a LANDING-solved bump, whose range runs to
+// 115% on purpose) > UNDERDAMPED (rebound below 40%, output only: the slider carries no such zone).
+const dampNoteOf={
+  reb:z=>z>100?'OVERDAMPED':z<40?'UNDERDAMPED':null,
+  bump:(bz,z,landing,short)=>short?'SHORT':bz>z+0.5?'CROSSED':bz>100&&!landing?'OVERDAMPED':null,
+};
+const landingShort=(caught,drop)=>caught<drop*0.99;
+// Beginner's own weight and bias box: tighter than CAR_USUAL, since it is there to catch a misread stat screen.
+const BEG_WEIGHT_USUAL=[1600,6500];
+const flagsOf=({ch,fe,dr,tier,physics,tune,target,lim,metric,autoAlign,align,alignReach,
+  brakeBias,brakeCentre,brakeGrip,brakeEntry,entrySolve,exitSplit})=>{
+  const gm=fe.gameMode,beg=tier==='beginner',pro=tier==='pro',phys=isPhysical(gm);
+  const arbLim=phys?null:lim.arb,arbMode=physics.arbMode,arbBalMode=physics.arbBalMode;
+  const list=[];
+  const ok=id=>flagSpotOk(id,tier,gm);
+  const pick=(...ids)=>ids.find(id=>id&&ok(id))??null;
+  const add=(id,level,title,f)=>list.push({id,level,axle:null,title,...f,sources:f.sources.filter(ok),
+    fp:f.fp.map(v=>typeof v==='number'?+v.toFixed(3)||0:v??'').join('|')});
+  const flag=(...a)=>{add(...a);return list.pop();};
+  const cap=s=>s.replace(/^./,c=>c.toUpperCase());
+  const side=ax=>ax==='F'?'front':'rear';
+  const axleOf=axs=>axs.length>1?'both':axs[0]??null;
+  const len=m=>lenText(m,metric.len);
+  const WARN={term:'output-warnings'};
+  const ARB_OUT=['out.arbF','out.arbR'],HZ_OUT=['ride.hzStrip','out.springF','out.springR'];
+  // The Mech Balance Target's control in the Target Mode in use.
+  const targetSpot=balTargetModeOf(fe)==='natural'?'balance.targetNat':balTargetModeOf(fe)==='abs'?'balance.targetAbs':'balance.offset';
+  const stiffSpot={auto:'arb.auto',basic:'arb.basic',roll:'arb.roll',share:'arb.share',wheel:'arb.wheel',man:'arb.manF'}[arbMode];
+
+  // ── anti-roll bars ──
+  // Roll target missed: name the pinned bar(s) and the levers ROLL ° offers.
+  if(tune.rollClamped){
+    const over=tune.rollDeg>tune.rollTarget,got=tune.rollDeg.toFixed(2);
+    const ceil=[['front',tune.arbF],['rear',tune.arbR]].filter(([,v])=>arbStopOf(v,arbLim)==='CEILING').map(([s])=>s);
+    add('arb.rollTarget','missed','Roll target not reached',{
+      detail:[`Target ${tune.rollTarget.toFixed(2)}° couldn't be reached${lim.arb!=null?` within the 1–${lim.arb} range`:''} — achieved ${got}°.`
+        +(!over?'':ceil.length?` The ${ceil.join(' and ')} bar${ceil.length>1?'s are':' is'} at the ${lim.arb}-click ceiling.`:' Bars are maxed.')],
+      fix:[over?`Stiffer springs would reduce roll further, or raise Target Roll Angle toward ${got}°.`
+        :`Springs alone already exceed the target; softer springs give the bars room, or lower Target Roll Angle toward ${got}°. `
+          // BeamNG's floor is no bar at all, so both rows read 0 and there is no split to describe.
+          +(phys&&tune.arbF<=0&&tune.arbR<=0
+            ?'Until then both bars sit at 0 N/m, so ARB Bias has nothing to split.'
+            :'Until then the bars sit at their floor, split to hold the balance, so ARB Bias has little or nothing to move.'),WARN],
+      control:pick('arb.roll'),sources:ARB_OUT,fp:[tune.rollTarget,tune.rollDeg]});
+  }
+  // 1-WHEEL cap exceeded: a printed bar past r. The 1-click floor is the usual cause (Forza); a ceiling
+  // pin's re-solve can also push the other bar over.
+  const w=tune.arbWheel;
+  if(arbMode==='wheel'&&w?.clamped){
+    const pct=x=>(100*x).toFixed(1),over=['F','R'].filter(ax=>(ax==='F'?w.rF:w.rR)>w.r+(ax==='F'?w.tolF:w.tolR));
+    const many=w.floor.length>1;
+    add('arb.wheelCap','missed','One-wheel cap exceeded',{axle:axleOf(over),
+      detail:[`1-WHEEL ${pct(w.r)}% couldn't be held — ${over.map(ax=>`${side(ax)} ${pct(ax==='F'?w.rF:w.rR)}%`).join(', ')||'within a step'}. `
+        +(w.floor.length?`The ${w.floor.map(side).join(' and ')} bar${many?'s':''} can't go below 1 click, which is already stiffer than the cap on ${many?'those axles':'that axle'}.`
+          :'A bar pinned at its stop moved the other one to hold the balance.')],
+      fix:[w.floor.length?'Stiffer springs there, or a higher 1-WHEEL %, close the gap.':'Raise 1-WHEEL %, or move the balance setting back so neither bar sits at its stop.',WARN],
+      control:pick('arb.wheel'),sources:over.length?over.map(ax=>'out.arb'+ax):ARB_OUT,fp:[w.r,w.rF,w.rR]});
+  }
+  // The derived axle's solved Hz landed outside HZ_MIN..HZ_MAX (physics.rearHzClamped, whichever axle
+  // it was). Worded from physics.frontHz/rearHz, not tune.fHz/rHz: the clamp was judged on these, and in
+  // the physical modes computeTune re-derives its pair from the snapped spring rate, so a banner naming
+  // the band could contradict itself. CO-SOLVE forces the flag false.
+  const hzClamp=physics.rearHzClamped&&(()=>{
+    const rRef=physics.rideRef??'front',mode=physics.rearHzMode;
+    const band=`${HZ_MIN.toFixed(1)}–${HZ_MAX.toFixed(1)} Hz`;
+    // The axle opposite the Ride Reference; under SHARED, whichever sit at the band's ends.
+    const atEnd=hz=>hz<=HZ_MIN+1e-6||hz>=HZ_MAX-1e-6;
+    const axs=rRef==='shared'?['F','R'].filter(ax=>atEnd(ax==='F'?physics.frontHz:physics.rearHz)):[rRef==='rear'?'F':'R'];
+    return flag('ride.hzClamp','missed','Hz clamped to the band',{axle:axleOf(axs),
+      detail:[rRef==='shared'
+        ?`The solved front/rear split hit the ${band} limit and was clamped to ${physics.frontHz.toFixed(2)} / ${physics.rearHz.toFixed(2)} Hz.`
+        :rRef==='rear'?`Front Hz hit the ${band} limit and was clamped to ${physics.frontHz.toFixed(2)} Hz.`
+        :`Rear Hz hit the ${band} limit and was clamped to ${physics.rearHz.toFixed(2)} Hz.`],
+      // Raising Target Speed always narrows the front/rear split (the traverse offset wb/speed shrinks),
+      // so it points the right way for every Ride Reference; a stiffness nudge's direction flips.
+      fix:[mode==='flatRide'?'Raise Target Speed (move toward OFF) to narrow the front/rear split.'
+        :mode==='mech'?'Move the Mech Balance Target closer to the chassis natural balance.'
+        :mode==='shared'?'Adjust the Avg Bottom-Out target, or bring the front and rear ride heights closer together.'
+        // MULTIPLIER, and INDEPENDENT under SHARED only: its Hz is bounded to the band under FRONT/REAR.
+        :beg?'Move Ride Stiffness toward the middle of its range.'
+        :'Move the Rear/Front Multiplier toward 1.00, or adjust Ride Stiffness.',WARN],
+      control:pick(mode==='flatRide'?'ride.targetSpeed':mode==='mech'?targetSpot:mode==='shared'?'ride.stiffness':mode==='independent'?'ride.hzMan':'ride.hzMult',
+        mode==='mech'?'ride.hzMode':'ride.stiffness','beg.stiffness'),
+      sources:['ride.hzStrip',...axs.map(ax=>'out.spring'+ax)],
+      fp:[rRef,mode,physics.frontHz,physics.rearHz]});
+  })();
+  // Judged on what the tune came to, not on mechBalClamped, which covers only the bar solvers: RIDE
+  // BALANCE MECH tries only ratios that keep the springs alone within a range and can stop short with
+  // no clamp set. When the Hz clamp is the cause it is named here, not raised as a second flag.
+  const barSolve=arbMode!=='man'&&(arbBalMode==='mech'||arbBalMode==='coSolve');
+  const balMissed=hasBalTargetSolve(fe)&&Math.abs(tune.mechBalance-target)>0.01;
+  const hzCovered=balMissed&&hzClamp&&physics.rearHzMode==='mech';
+  if(balMissed){
+    const r=barSolve?mechReachParts({tune,target,arbMode,arbBalMode,springShareAuto:fe.springShareAuto!==false,arbLim})
+      :{cause:'RIDE BALANCE MECH sets it with the springs, and ran out of front/rear spring split.',
+        fix:'Move the Mech Balance Target closer to the chassis natural balance, or let the bars solve it too: ARB Balance Mode MECH.'};
+    add('arb.balTarget','missed','Mech balance target not reached',{
+      detail:[`Mech balance target (${target.toFixed(2)}) couldn't be reached — achieved ${tune.mechBalance.toFixed(2)}. ${r.cause}`,
+        ...(hzCovered?[hzClamp.detail[0]]:[])],
+      fix:[r.fix,WARN],control:pick(targetSpot,barSolve?'arb.balMode':'ride.hzMode','beg.balance'),
+      sources:['bar.mechHead',...(barSolve?ARB_OUT:HZ_OUT)],fp:[target,tune.mechBalance],
+      ...(hzCovered?{covers:[hzClamp]}:{})});
+  }
+  if(tune.shareClamped){
+    const pins=[['front',tune.arbF],['rear',tune.arbR]].map(([s,v])=>[s,arbStopOf(v,arbLim)]).filter(([,p])=>p);
+    const over=tune.arbShare>physics.arbShareMan;
+    add('arb.shareTarget','missed','ARB Share not reached',{
+      detail:[`ARB Share ${Math.round(physics.arbShareMan)}% couldn't be held — the bars supply ${tune.arbShare.toFixed(1)}% of the roll stiffness.`
+        +(pins.length?` The ${pins.map(([s,p])=>`${s} bar is at its ${p==='FLOOR'?'floor':'ceiling'}`).join(' and the ')}.`:'')],
+      fix:[`${over?'Stiffer':'Softer'} springs ${over?'shrink':'grow'} the bars' share, or ${over?'raise':'lower'} ARB Share % toward ${Math.round(tune.arbShare)}%.`,WARN],
+      control:pick('arb.share'),sources:ARB_OUT,fp:[physics.arbShareMan,tune.arbShare]});
+  }
+  // ARB Bias's step (tune.arbBiasWant, its centre + bias × ARB_BIAS_GAIN) missed by more than half
+  // a step: a bar at its stop, or a budget the Stiffness Mode keeps that can't reach it.
+  if(tune.arbBiasClamped&&tune.arbBiasWant!=null){
+    const stop=(v,s)=>v<=(phys?0:1)?`${s} bar is at its floor`:!phys&&v>=lim.arb?`${s} bar is at its ceiling`:null;
+    const pins=[stop(tune.arbF,'front'),stop(tune.arbR,'rear')].filter(Boolean),bias=fe.arbBias??0;
+    const name={roll:'ROLL °',share:'SHARE %',basic:'BASIC',wheel:'1-WHEEL %'}[arbMode];
+    add('arb.biasStep','missed','ARB Bias step not reached',{
+      detail:[`ARB Bias ${bias>0?'+':''}${bias} asks for Mech Balance ${tune.arbBiasWant.toFixed(3)} — achieved ${tune.mechBalance.toFixed(3)}. `
+        +(pins.length?`The ${pins.join(' and the ')}.`:name?`The bar stiffness ${name} sets can't reach it: raise it, or use AUTO.`:"The bars can't reach it.")],
+      fix:[beg?'Move Balance back toward the centre.':'Move ARB Bias back toward the centre, or change the bar stiffness so neither bar sits at its stop.',WARN],
+      control:pick('arb.bias','beg.balance'),sources:ARB_OUT,fp:[bias,tune.arbBiasWant,tune.mechBalance]});
+  }
+  if(tune.neutralClamped&&arbMode!=='man'){
+    const end=tune.neutralClampEnd,equal=!!physics.arbNeutralEqual;
+    add('arb.neutral','missed',equal?'NEUTRAL can\'t hold equal roll':'NEUTRAL can\'t fully cancel',{
+      detail:[`${equal?'NEUTRAL EQUAL ROLL can\'t hold its split':'NEUTRAL CANCEL can\'t fully cancel the springs\' balance'}: `
+        +(end==='ceiling'?`a bar is at its ${lim.arb}-click ceiling.`:end==='cap'?'the 1-WHEEL % cap leaves the bars too little stiffness.':'the bars have too little stiffness to work with, or one is at its floor.')],
+      fix:[(end==='ceiling'?'Lower the bar stiffness':end==='cap'?'Raise 1-WHEEL %':'Raise the bar stiffness')+', or bring the front and rear Hz closer together (RIDE BALANCE).',WARN],
+      control:pick(stiffSpot,'arb.mode'),sources:ARB_OUT,fp:[equal,end,tune.arbF,tune.arbR]});
+  }
+  const reach=mechReachOf({tune,target,arbMode,arbBalMode,arbLim});
+  if(reach&&!reach.missed){
+    const{pins,higher}=reach;
+    add('arb.balEdge','risk','Bars at their limit',{axle:axleOf(pins.map(x=>x.side==='front'?'F':'R')),
+      detail:[`Mech balance target (${target.toFixed(2)}) is reached with the ${pins.map(x=>`${x.side} bar at its ${x.pin==='FLOOR'?'floor':'ceiling'}`).join(' and ')}: a ${higher?'higher':'lower'} target can't be.`],
+      fix:[`For more, ${mechReachLever(arbBalMode,fe.springShareAuto!==false,higher)}.`,WARN],
+      control:pick(arbBalMode==='coSolve'?'arb.springShare':'ride.hzMode','arb.balMode','beg.balance'),
+      sources:pins.map(x=>x.side==='front'?'out.arbF':'out.arbR'),fp:[target,...pins.map(x=>x.side+x.pin)]});
+  }
+
+  // ── ride ──
+  if(hzClamp&&!hzCovered)list.push(hzClamp);
+  // CO-SOLVE lift risk: the ratio past the ×1.20 line, and the Balance Target slider in use.
+  if(tune.coSolveLiftRisk){
+    const tm=balTargetModeOf(fe),slider=tm==='natural'||tm==='abs'?'Mech Balance Target':'Balance Offset';
+    add('ride.liftRisk','risk','Inside rear wheel can lift',{axle:'R',
+      detail:[`Rear springs run ×${(tune.rHz/tune.fHz).toFixed(2)} the front's Hz (${tune.rHz.toFixed(2)} vs ${tune.fHz.toFixed(2)}); past ×1.20 the inside rear wheel can lift in hard corners.`],
+      fix:[physics.springShareAuto?`Lower the ${slider}, or set ARB Balance Mode to MECH.`:'Lower Spring Share or enable AUTO.',WARN],
+      control:pick(physics.springShareAuto?targetSpot:'arb.springShare','arb.balMode'),sources:HZ_OUT,fp:[tune.fHz,tune.rHz]});
+  }
+  // Olley's reference is ×1.25 and practitioners stop near ×1.20 (docs/PHYSICS.md): past that, Ride
+  // Stiffness usually rose without Target Speed following it. Beginner has no RIDE BALANCE.
+  const flatRatio=tune.fHz>0?tune.rHz/tune.fHz:1;
+  if(!beg&&physics.rearHzMode==='flatRide'&&arbBalMode!=='coSolve'&&flatRatio>1.25)
+    add('ride.flatRatio','risk','Rear runs stiff for flat ride',{axle:'R',
+      detail:[`Rear is running ×${flatRatio.toFixed(2)} over front, above the typical 10–20% flat-ride range.`],
+      fix:['Raise Target Speed (toward OFF) or lower Ride Stiffness.',{term:'flat-ride'}],
+      control:pick('ride.targetSpeed'),sources:HZ_OUT,fp:[tune.fHz,tune.rHz]});
+
+  // ── dampers ──
+  const dm=damperMetrics(tune,ch),bumpMode=physics.dampingMode??'ratio',landing=bumpMode==='landing';
+  const balMode=physics.dampBalMode??'standard',ownBump=physics.bumpBalMode??null,settle=physics.dampCharMode==='settle';
+  const AXS=[['F','f'],['R','r']];
+  // The control that sets a stroke's ζ in the active modes, moved the way that brings it back in range.
+  const lever=(stroke,down)=>{
+    if(beg)return`move Damping toward ${down?'SOFT':'FIRM'}`;
+    if(stroke==='reb')return settle?`${down?'raise':'lower'} Settle Target`:`${down?'lower':'raise'} Rebound ζ`;
+    return landing?`${down?'lower':'raise'} the LANDING Drop`
+      :bumpMode==='independent'?`${down?'lower':'raise'} Bump ζ`:`${down?'lower':'raise'} Bump Ratio`;
+  };
+  const leverSpot=stroke=>pick(stroke==='reb'?(settle?'dampers.settle':'dampers.reboundZeta')
+    :landing?'dampers.landing':bumpMode==='independent'?'dampers.bumpZeta':'dampers.bumpRatio','beg.damping');
+  const strokeOut=(stroke,axs=['F','R'])=>axs.map(ax=>(stroke==='reb'?'out.reb':'out.bump')+ax);
+  // LANDING: every axle that falls short of the drop, not only the ride-reference one. An axle is
+  // short for one of three reasons: its bump ζ is pinned at the 115% ceiling, EQUAL CATCH capped it
+  // at the game's click ceiling, or the split gave it less bump than the drop needs (only the
+  // ride-reference axle is solved for it, unless EQUAL CATCH, where Bump Bias can ask an axle to
+  // catch less).
+  const drop=physics.landingDrop,rhRef=landingRef(physics.rideRef,0,0,ch)?.rh??0;
+  const shortAxs=landing&&dm.catch?AXS.filter(([,s])=>landingShort(dm.catch[s],drop)):[];
+  if(shortAxs.length){
+    const pctRef=c=>rhRef>0?`${Math.round(c/rhRef*100)}%`:'—';
+    const why=shortAxs.map(([ax,s])=>{
+      const F=ax==='F',name=cap(side(ax)),hz=F?tune.fHz:tune.rHz,rh=F?ch.rideHeightF:ch.rideHeightR,bz=dm.bmp[s],c=dm.catch[s];
+      // EQUAL CATCH caps each axle at the click ceiling on its own (computeTune), short of the drop.
+      if(ownBump==='catch'&&lim.damping!=null&&(F?tune.bumpF:tune.bumpR)>=lim.damping)
+        return{stuck:true,text:`${name}: bump is at the ${lim.damping}-click ceiling and catches about ${pctRef(c)} (${len(c)}).`};
+      if(bz>=LANDING_ZETA_MAX-0.5){
+        const mx=landingCatchDrop(LANDING_ZETA_MAX,hz,rh);
+        return{stuck:true,text:`${name}: bump ζ is pinned at ${LANDING_ZETA_MAX}% and still bottoms; the most it can catch is about ${pctRef(mx)} (${len(mx)}).`};
+      }
+      return{stuck:false,text:`${name}: bump ζ ${Math.round(bz)}% catches about ${pctRef(c)} (${len(c)}).`};
+    });
+    const stuck=why.some(a=>a.stuck),split=why.some(a=>!a.stuck);
+    const refName=physics.rideRef==='rear'?'rear':physics.rideRef==='shared'?'average':'front';
+    add('damp.landing','missed','Short of the landing drop',{axle:axleOf(shortAxs.map(([ax])=>ax)),
+      detail:[`Short of the ${Math.round(physics.landingPct)}% (${len(drop)}) landing. ${why.map(a=>a.text).join(' ')}`],
+      fix:[[stuck&&'Stiffer springs or more ride height buy the travel back, not more damping.',
+        split&&(ownBump==='catch'?'Bump Bias sets that axle to catch a smaller drop; centre it for an equal catch.'
+          :`Bump is solved for the drop on the ${refName} ride height, then split by ${ownBump?'BUMP BALANCE':'Damping Balance Mode'}; BUMP BALANCE → EQUAL CATCH solves each axle for it.`)]
+        .filter(Boolean).join(' '),{term:'landing'}],
+      control:pick(stuck?'ride.stiffness':ownBump==='catch'?'dampers.bumpBias':'dampers.bumpBalMode','beg.stiffness'),
+      sources:['dampers.table',...strokeOut('bmp',shortAxs.map(([ax])=>ax))],
+      fp:[physics.landingPct,drop,...shortAxs.flatMap(([ax,s])=>[ax,dm.catch[s]])]});
+  }
+  // The click-range clamp, per stroke and direction (computeTune's dampClamp): 'ceil' was scaled
+  // down to lim.damping, 'floor' up off 1 click.
+  // Under LANDING a bump lifted off the 1-click floor only catches more than the Drop asked (the
+  // Catch row shows how much), so it is not a warning: the solve wanted less than the game can do.
+  // EQUAL CATCH's bump is never scaled, so "keeping its front/rear ratio" would be false: an axle it
+  // capped at the ceiling falls short of the drop, and damp.landing names it.
+  const cl=tune.dampingClamped?tune.dampClamp??{}:{};
+  const scaled=[['reb','rebound'],['bmp','bump']].filter(([k])=>cl[k]&&cl[k]!=='crit'&&!(k==='bmp'&&(ownBump==='catch'||(cl[k]==='floor'&&landing))));
+  if(scaled.length){
+    const where=d=>d==='ceil'?`down to the ${lim.damping}-click ceiling`:'up off the 1-click floor';
+    const levers=[...new Set(scaled.map(([k])=>lever(k,cl[k]==='ceil')))];
+    add('damp.clicks','missed','Dampers scaled to fit the clicks',{axle:'both',
+      detail:[`Dampers scaled to fit within 1–${lim.damping} clicks: ${scaled.map(([k,n])=>`${n} ${where(cl[k])}`).join(', ')}, ${scaled.length>1?'each ':''}keeping its front/rear ratio.`],
+      fix:[`${cap(levers.join(' and '))} to restore the character.`,WARN],
+      control:leverSpot(scaled[0][0]),sources:scaled.flatMap(([k])=>strokeOut(k)),
+      fp:scaled.flatMap(([k])=>[k,cl[k],...(k==='reb'?[tune.rebF,tune.rebR]:[tune.bumpF,tune.bumpR])])});
+  }
+  // 'crit': in range, but TIME SYNC/HYBRID held an axle at critical damping short of the bias
+  // (dampBiasShort), so the last of the bias did nothing. One line per slider that asked.
+  const MODE={standard:'STANDARD',sync:'TIME SYNC',hybrid:'HYBRID',neutral:'EQUAL FORCE',catch:'EQUAL CATCH'};
+  const crits=[...new Map([['reb',balMode,'Damping Bias'],['bmp',ownBump??balMode,ownBump?'Bump Bias':'Damping Bias']]
+    .filter(([k])=>cl[k]==='crit').map(([k,md,sl])=>[sl,md])).entries()];
+  if(crits.length)
+    add('damp.crit','missed','Damping Bias held at critical damping',{
+      detail:crits.map(([sl,md])=>`${sl} asks for more than critical damping (100% ζ) on one axle, which ${MODE[md]} won't go past, so the last of it does nothing.`),
+      fix:[...crits.map(()=>'Move it back toward centre, or use STANDARD to go further.'),WARN],
+      control:pick(crits[0][0]==='Bump Bias'?'dampers.bumpBias':'dampers.bias','beg.damping'),
+      sources:['dampers.table',...['reb','bmp'].filter(k=>cl[k]==='crit').flatMap(k=>strokeOut(k))],
+      fp:crits.flatMap(([sl,md])=>[sl,md,sl==='Bump Bias'?physics.bumpDampingBias??0:physics.dampingBias??0])});
+  // Settle Target faster than critical damping can settle: 100% ζ on the reference Hz is the limit.
+  if(settle){
+    const hz=settleRefHz(physics.rideRef,physics.frontHz,physics.rearHz),best=settleTimeFromZeta(100,hz);
+    const ask=Math.max(0.10,physics.settleTarget??fe.settleTarget);
+    const axs=physics.rideRef==='rear'?['R']:physics.rideRef==='shared'?['F','R']:['F'];
+    if(best-ask>0.005)add('damp.settleTarget','missed','Settle Target not reached',{axle:axleOf(axs),
+      detail:[`Settle Target ${ask.toFixed(2)} s couldn't be reached: at ${hz.toFixed(2)} Hz, critical damping (100% ζ) settles in ${best.toFixed(2)} s and nothing settles faster.`],
+      fix:[`Raise Settle Target to ${best.toFixed(2)} s or more, or raise Ride Stiffness.`,{term:'settle-time'}],
+      control:pick('dampers.settle','beg.damping'),sources:['dampers.table',...strokeOut('reb',axs)],fp:[ask,best]});
+  }
+  // The DAMPERS rows' own notes, one flag per kind across the rows that carry it.
+  const notes=AXS.flatMap(([ax,s])=>[
+    {ax,stroke:'reb',z:dm.reb[s],note:dampNoteOf.reb(dm.reb[s])},
+    {ax,stroke:'bmp',z:dm.bmp[s],reb:dm.reb[s],note:dampNoteOf.bump(dm.bmp[s],dm.reb[s],landing,shortAxs.some(([a])=>a===ax))}]);
+  const noteFlag=(id,note,title,say,fixOf)=>{
+    const rows=notes.filter(n=>n.note===note);
+    if(!rows.length)return;
+    const axs=['F','R'].filter(ax=>rows.some(n=>n.ax===ax)),strokes=['reb','bmp'].filter(k=>rows.some(n=>n.stroke===k));
+    add(id,'risk',title,{axle:axleOf(axs),detail:[say(rows)],fix:[fixOf(strokes),{term:'critical-damping'}],
+      control:leverSpot(strokes[0]),sources:['dampers.table',...rows.map(n=>strokeOut(n.stroke,[n.ax])[0])],
+      fp:rows.flatMap(n=>[n.ax+n.stroke,n.z,n.reb])});
+  };
+  const row=n=>`${side(n.ax)} ${n.stroke==='reb'?'rebound':'bump'} ζ ${n.z.toFixed(0)}%`;
+  noteFlag('damp.over','OVERDAMPED','Overdamped',rows=>`${cap(rows.map(row).join(', '))}: past critical damping (100%), so the wheel is slow to come back and grip suffers over bumps.`,
+    ks=>`${cap([...new Set(ks.map(k=>lever(k,true)))].join(' and '))}.`);
+  noteFlag('damp.under','UNDERDAMPED','Underdamped',rows=>`${cap(rows.map(row).join(', '))}: below 40%, so the body keeps bouncing after a bump.`,
+    ks=>`${cap(lever(ks[0],false))}.`);
+  noteFlag('damp.crossed','CROSSED','Bump above rebound',rows=>`${rows.map(n=>`${cap(row(n))} is above its rebound ζ ${n.reb.toFixed(0)}%.`).join(' ')} Dampers usually run more rebound than bump.`,
+    ()=>beg?`${cap(lever('reb',false))}.`:`${cap(lever('bmp',true))}, or ${lever('reb',false)}.`);
+
+  // ── brakes ──
+  if(brakeEntry&&entrySolve?.clamped){
+    const rear=entrySolve.clamped==='rear',ask=dr.brakeEntryTarget??0;
+    add('brake.entry','missed','Entry target out of reach',{
+      detail:[`Entry vs MID ${fmtPct(ask)} is out of reach: brake bias stops at ${rear?BRAKE_BIAS_MIN:BRAKE_BIAS_MAX}%.`],
+      fix:[`Move Entry vs MID toward ${rear?'0 or below':'0 or above'}, or use the off-throttle diff for the rest.`,{term:'brake-balance'}],
+      control:pick('brakes.entryTarget'),sources:['out.brakeBias','brakes.entryBrk'],fp:[ask,entrySolve.clamped]});
+  }
+  // REC and GRIP: the bias range held the result short of the centre plus the shift. Beginner ignores the shift.
+  const shift=beg?0:-(dr.brakeBiasShift??0);
+  if(brakeBias!=null&&!brakeEntry&&brakeBias!==brakeCentre+shift)
+    add('brake.limit','missed','Brake bias at the end of its range',{
+      detail:[`${brakeGrip?'GRIP':'REC'} ${brakeCentre}%${shift?` with a ${shift>0?'+':''}${shift} shift`:''} asks for ${brakeCentre+shift}% front; brake bias stops at ${brakeBias}%.`],
+      fix:[shift?'Move Brake Bias back toward its centre.':'Change Decel, or set Centre to REC.',{term:'brake-balance'}],
+      control:pick(shift?'brakes.bias':'brakes.decel'),sources:['out.brakeBias'],fp:[brakeCentre,shift,brakeBias]});
+
+  // ── alignment ──
+  const alignAxle=ks=>axleOf(['F','R'].filter(ax=>ks.some(k=>(k==='caster'?'F':k.slice(-1))===ax)));
+  const alignOutId=k=>'out.'+k;
+  const held=ALIGN_KEYS.filter(k=>align.limit?.[k]);
+  if(held.length){
+    const deg=(k,v)=>`${alignFmt(alignInGame(k,v,gm))}°`;
+    const ask=k=>autoAlign[alignRecKey(k)]+align.ofs[k];
+    const nudged=held.filter(k=>align.ofs[k]),rows=nudged.map(k=>ALIGN_INTENT_ROWS.find(r=>r.k===k));
+    const cam=held.some(k=>k.startsWith('camber')),terrain=autoAlign.auto==='terrain';
+    add('align.limit','missed','Alignment held at the game\'s range',{axle:alignAxle(held),
+      detail:[`The game's range holds ${held.map(k=>`${ALIGN_LABEL[k]} at ${deg(k,align[alignRecKey(k)])} (asked ${deg(k,ask(k))})`).join(', ')}.`],
+      fix:[rows.length?`Move the ${rows.map(r=>r.label).join(', ')} slider${rows.length>1?'s':''} back toward the centre.`
+        :!cam?'Pick another Build.'
+        :beg?'Raise Stiffness: less roll needs less camber.'
+        :terrain?'Move Rest Camber back toward 0.':'Less roll needs less camber: stiffen the springs or bars, or move Camber Target toward 0.',{term:cam?'camber':'align-intent'}],
+      control:pick(rows[0]?.hid,cam?(terrain?'align.restTarget':'align.camberTarget'):'build.type',cam?'beg.stiffness':null),
+      sources:held.map(alignOutId),fp:held.flatMap(k=>[k,ask(k),align[alignRecKey(k)]])});
+  }
+  if(alignReach.length)
+    add('align.reach','risk','Alignment past the game\'s range',{axle:alignAxle(alignReach.map(a=>a.k)),
+      detail:[`Past the game's range: ${alignReachText(alignReach,gm)}. Switching to AUTO and share codes land there.`],
+      fix:['Type a value inside the game\'s range.',{term:'align-mode'}],
+      control:pick('align.'+alignReach[0].k),sources:alignReach.map(a=>alignOutId(a.k)),fp:alignReach.flatMap(a=>[a.k,a.man,a.reach])});
+
+  // ── drivetrain and BeamNG's menu ──
+  if(exitSplit?.limit){
+    const ask=dr.diffExitTarget??0,rear=exitSplit.limit==='REAR';
+    add('diff.exitTarget','missed','Exit target out of reach',{
+      detail:[`Exit vs MID ${fmtPct(ask)} is out of reach: the centre split stops at ${exitSplit.center}% rear, which gives ${fmtPct(exitSplit.drive)}.`],
+      fix:[`${rear?'Lower':'Raise'} Exit vs MID toward ${fmtPct(exitSplit.drive)}.`,{term:'split-mode'}],
+      control:pick('drive.splitMode'),sources:['out.diff.center'],fp:[ask,exitSplit.center,exitSplit.drive]});
+  }
+  if(phys){
+    const damp=(v,ax,kind)=>dampOut(v,lim,dampMr(ch,ax),jbAdj(ch,kind,ax));
+    const below=AXS.flatMap(([ax])=>{
+      const F=ax==='F';
+      return[['spring','out.spring',springOutAx(ch,tune,gm,null,ax)],['anti-roll bar','out.arb',arbOutAx(ch,tune,lim,ax)],
+        ['rebound','out.reb',damp(F?tune.rebF:tune.rebR,ax,'Reb')],['bump','out.bump',damp(F?tune.bumpF:tune.bumpR,ax,'Bump')]]
+        .filter(([,,o])=>o.below).map(([name,id])=>({ax,name,id:id+ax}));
+    });
+    if(below.length)add('out.belowZero','missed','Menu value would be below 0',{axle:axleOf(['F','R'].filter(ax=>below.some(b=>b.ax===ax))),
+      detail:[`JBEAM ADJUST needs a menu value below 0 for ${below.map(b=>`${side(b.ax)} ${b.name}`).join(', ')}, which the slider can't take, so 0 is printed and the car runs stiffer than the tune asks.`],
+      fix:[`Check the scale and offset in JBEAM ADJUST, or ask for a stiffer tune there.`,{term:'jbeam-adjust'}],
+      control:pick('chassis.jbeamAdjust'),sources:below.map(b=>b.id),fp:below.map(b=>b.id)});
+  }
+
+  // ── bump stops, wheel lift and what the model was fitted on ──
+  // LANDING only: outside it the chart's drop is the one the reference axle can just catch, so the
+  // softer axle passes 100% by design. An axle damp.landing names is left to that flag.
+  if(landing&&!beg){
+    const hit=(landingAxesOf(tune,physics,ch,drop)??[]).filter(a=>Math.round(a.peak*100)>100&&!shortAxs.some(([ax])=>ax===a.k));
+    if(hit.length)add('susp.bumpStops','risk','Landing into the bump stops',{axle:axleOf(hit.map(a=>a.k)),
+      detail:[`The ${Math.round(physics.landingPct)}% landing takes ${hit.map(a=>`the ${side(a.k)} to ${Math.round(a.peak*100)}% of its travel`).join(' and ')}, into the bump stops.`],
+      fix:['Lower the LANDING Drop, or add travel: stiffer springs or more ride height.',{term:'landing'}],
+      control:pick('dampers.landing'),sources:['visuals.q.bottom.landing',...strokeOut('bmp',hit.map(a=>a.k))],
+      fp:hit.flatMap(a=>[a.k,a.peak])});
+  }
+  // PRO only, like the FIT? badge: only PRO shows the figures these are about.
+  if(pro){
+    const env=balanceEnvelope(ch,tune,gm),lift=env.find(e=>e.tag==='LIFT'),fit=env.filter(e=>e.tag!=='LIFT');
+    if(lift){
+      const axs=/both axles/.test(lift.detail)?['F','R']:/^at 1 g lateral the front/.test(lift.detail)?['F']:['R'];
+      add('grip.lift','risk','Inside wheel lifts at 1 g',{axle:axleOf(axs),detail:[`${cap(lift.detail)}.`],
+        fix:[`${axs.length>1?'Check CG Height and the track widths':`Set the balance with the ${axs[0]==='F'?'rear':'front'} springs and bar instead`}; a lower CG keeps the wheels down.`,{term:'fit-badge'}],
+        control:axs.length>1?pick(cgEstWrites(ch)?'chassis.rideHeightF':'chassis.cgHeight'):pick('arb.balMode'),
+        sources:['bar.mechHead',...axs.map(ax=>'out.arb'+ax)],fp:[axs.join('')]});
+    }
+    if(fit.length){
+      const hard=fit.filter(e=>e.hard),tags=fit.map(e=>e.tag);
+      add('model.fit','check','Outside the balance model\'s fitted range',{
+        detail:[hard.length?`Outside the balance model's valid range: ${hard.map(e=>e.detail).join('; ')}.`:null,
+          fit.length>hard.length?`Extrapolated, not wrong: ${fit.filter(e=>!e.hard).map(e=>e.detail).join('; ')}.`:null].filter(Boolean),
+        fix:[hard.length?'Check the ride heights and tyre sizes, or set CG Height Source to MANUAL.'
+          :'Nothing has to change: read the balance figures as estimates, and check them against the game.',{term:'fit-badge'}],
+        control:pick(hard.length?'chassis.cgSource':tags[0]==='HZ'?'ride.stiffness':tags[0]==='MASS'?'chassis.weight':'chassis.tyres'),
+        // The envelope's details are its values, rounded, in fixed units.
+        sources:['bar.mechHead'],fp:fit.map(e=>e.detail)});
+    }
+    const stagger=staggerTermOf(ch);
+    if(Math.abs(stagger)>GUIDE_STAGGER_WARN)add('model.stagger','check','Tyre stagger is a model estimate',{
+      detail:[`Tyre stagger makes ${fmtSigned(stagger,1)}% of GRIP BIAS, and how much grip a wider tyre adds is an uncalibrated exponent.`],
+      fix:['Read its size as an estimate; its direction holds.',{term:'grip-bias'}],
+      control:pick('chassis.tyres'),sources:['balance.guide'],fp:[stagger]});
+    if(natBalStale(ch))add('cal.natBal','check','Measured natural balance is out of date',{
+      detail:['The chassis changed since this reading, which is still used as-is.'],
+      fix:['Tap RE-MEASURE to read it again, or clear it with ✕.',{term:'measure-nat-bal'}],
+      control:pick('chassis.measureNatBal'),sources:['chassis.measureNatBal','bar.mechHead'],fp:[ch.measuredNatBal,ch.measuredNatBalRef,natBalRefOf(ch)]});
+    if(arbScaleStale(ch))add('cal.arbScale','check','Measured ARB scale is out of date',{
+      detail:['The ARB click scale was measured against a different MEAS. NAT BAL.'],
+      fix:['Open MEASURE and take the ARB readings again.',{term:'measure-arb-scale'}],
+      control:pick('chassis.measureNatBal'),sources:ARB_OUT,
+      fp:[ch.measuredArbNat,ch.useMeasuredNatBal?ch.measuredNatBal:'none',ch.measuredNatBalHz,ch.measuredArbNatHz,tyreHzOf(ch)]});
+  }
+
+  // ── the car's own figures ──
+  // One flag per field, on the range that field's box shows in this tier, in the units it shows.
+  const unusual=(key,label,shown,usual,unit,step,text)=>{
+    if(!Number.isFinite(shown)||(shown>=usual[0]-1e-9&&shown<=usual[1]+1e-9))return;
+    add('car.unusual.'+key,'check',`Unusual ${label}`,{
+      detail:[text??`${cap(label)} ${withUnit(String(+shown.toFixed(2)),unit)} is unusual for a car (most are ${fieldEnd(usual[0],step,'')}–${fieldEnd(usual[1],step,unit)}). Kept as typed.`],
+      fix:[key==='weight'?`Double-check ${phys?"the car's weight":'the car stat screen'}.`:`Check ${label} against the car's own figures.`],
+      control:pick('chassis.'+key),sources:['chassis.'+key],fp:[ch[key]]});
+  };
+  const kg=metric.mass,shownW=kg?ch.weight/KG_TO_LB:ch.weight;
+  if(beg){
+    const[wLo,wHi]=BEG_WEIGHT_USUAL,[bLo,bHi]=WEIGHT_BIAS_TYPICAL[ch.layout??'RWD']??[38,70];
+    unusual('weight','weight',ch.weight,[wLo,wHi],'lb',1,
+      `${kg?Math.round(shownW)+'kg':ch.weight+'lb'} is outside the typical ${phys?'':'Forza '}range (${kg?'725–2950 kg':`${wLo}–${wHi} lb`}).`);
+    unusual('frontBias','front weight bias',ch.frontBias,[bLo,bHi],'%',1,
+      `${ch.frontBias}% front bias is unusual for ${ch.layout??'RWD'} — typical is ${bLo}–${bHi}%.`);
+  }else{
+    const mm=k=>Math.round(ch[k]*1000),inMM=r=>r.map(m=>m*1000);
+    const inMm=metric.len?10:IN_TO_MM,rh=k=>ch[k]==null?NaN:Math.round(ch[k]*1000/inMm*10)/10;
+    const rhUsual=CAR_USUAL.rideHeight.map(m=>+(m*1000/inMm).toFixed(1)),rhUnit=metric.len?'cm':'in',rhStep=metric.len?0.5:0.1;
+    unusual('weight','weight',shownW,kg?[45,8165]:CAR_USUAL.weight,kg?'kg':'lb',1);
+    unusual('frontBias','front weight bias',ch.frontBias,CAR_USUAL.frontBias,'%',1);
+    unusual('rideHeightF','front ride height',rh('rideHeightF'),rhUsual,rhUnit,rhStep);
+    unusual('rideHeightR','rear ride height',rh('rideHeightR'),rhUsual,rhUnit,rhStep);
+    if(!cgEstWrites(ch))unusual('cgHeight','CG height',mm('cgHeight'),inMM(CAR_USUAL.cgHeight),'mm',5);
+    if(pro){
+      unusual('wheelbase','wheelbase',mm('wheelbase'),inMM(CAR_USUAL.wheelbase),'mm',5);
+      // A measured natural balance replaces the track widths, and hides them.
+      if(!ch.useMeasuredNatBal){
+        unusual('trackF','front track width',mm('trackF'),inMM(CAR_USUAL.track),'mm',5);
+        unusual('trackR','rear track width',mm('trackR'),inMM(CAR_USUAL.track),'mm',5);
+      }
+    }
+  }
+  const badTyres=['F','R'].filter(ax=>parseTyre(ch['tyre'+ax])?.radius==null);
+  if(!beg&&cgEstWrites(ch)&&badTyres.length)add('car.tyres','check','Tyre size can\'t be read',{axle:axleOf(badTyres),
+    detail:[`The ${badTyres.map(side).join(' and ')} tyre size can't be read, so CG height can't be computed from ride height.`],
+    fix:['Enter valid tyre sizes to compute CG height from ride height.',{term:'tyre-size'}],
+    control:pick('chassis.tyres'),sources:['chassis.tyres','chassis.cgEst'],fp:badTyres.map(ax=>ax+ch['tyre'+ax])});
+  return list;
+};
+// What the Forza cards, their summary and BeamNG's box show from the list: the warnings they had
+// before it, in the same words. A scaffold, deleted with those surfaces when the FLAGS panel lands
+// (the spec's phase 3), so everything here that is not flagsOf's business stays out of flagsOf:
+//   - flags they never showed are skipped, and RIDE BALANCE MECH stopping short (arb.balTarget with no
+//     mechBalClamped) is one of them; an Hz clamp that flag covers still shows on its own here;
+//   - damp.clicks and damp.crit share one box;
+//   - three warnings never said what to change, so their fix is held back (noFix).
+const OUT_WARN_FLAGS={
+  arb:[{id:'arb.rollTarget',key:'roll'},{id:'arb.wheelCap',key:'wheel',noFix:tune=>!tune.arbWheel.floor.length},
+    {id:'arb.balTarget',key:'mechbal',color:'#f97316',on:tune=>tune.mechBalClamped},
+    {id:'arb.biasStep',key:'arbbias',color:'#f97316',noFix:()=>true},{id:'arb.balEdge',key:'mechedge',color:'#f97316',noFix:()=>true}],
+  springs:[{id:'ride.hzClamp',key:'rearhz'},{id:'ride.liftRisk',key:'lift'}],
+  dampers:[{id:'damp.landing',key:'landing'},{id:'damp.clicks',key:'damp'},{id:'damp.crit',key:'dampcrit'}],
+};
+const outWarnsOf=(flags,tune)=>{
+  const all=flags.flatMap(f=>[f,...(f.covers??[])]);
+  const isText=p=>typeof p==='string';
+  return Object.fromEntries(Object.entries(OUT_WARN_FLAGS).map(([card,rows])=>{
+    const out=rows.flatMap(({id,key,color=C_WARN,on,noFix})=>{
+      const f=all.find(x=>x.id===id);
+      if(!f||(on&&!on(tune)))return[];
+      const detail=f.covers?f.detail.slice(0,-f.covers.length):f.detail,fix=noFix?.(tune)?[]:f.fix.filter(isText);
+      return[{key,color,title:f.title,text:detail.flatMap((d,i)=>[d,fix[i]]).filter(Boolean).join(' '),
+        terms:f.fix.filter(p=>!isText(p)).map(p=>p.term)}];
+    });
+    const i=out.findIndex(x=>x.key==='damp');
+    if(i>=0&&out[i+1]){out[i]={...out[i],text:`${out[i].text} ${out[i+1].text}`};out.splice(i+1,1);}
+    return[card,out];
+  }));
+};
 // Why a MECH/CO-SOLVE balance target was missed, and what would reach it — the text after
-// "achieved x" in both mechBalClamped warnings (ARB card and the warnings list). The split misses
+// "achieved x" in arb.balTarget and in the BALANCE and ARB sections' banner. The split misses
 // in one of two ways: the bar on the side the target leans away from is on its floor and the
 // springs alone already carry too much of that end's roll stiffness, or the bar on the other side
 // is on its click ceiling. More bar budget cures the first and not the second; spring balance
 // cures both. MECH and CO-SOLVE on AUTO grow their own budget (autoReachBudget) up to half the roll
 // stiffness, so a miss there already means the springs are the lever. arbLim is null in physical modes (no ceiling).
-const mechReachNote=({tune,target,arbMode,arbBalMode,springShareAuto,arbLim})=>{
+const mechReachNote=ctx=>{const{cause,fix}=mechReachParts(ctx);return` ${cause} ${fix}`;};
+// The same note in its two halves, for flagsOf's detail and fix.
+const mechReachParts=({tune,target,arbMode,arbBalMode,springShareAuto,arbLim})=>{
   const tooRear=tune.mechBalance>target;
   const far=tooRear?'rear':'front',near=tooRear?'front':'rear';
   const atCeil=arbLim!=null&&(tooRear?tune.arbF:tune.arbR)>=arbLim-0.05;
   const cause=atCeil
-    ?` The ${near} bar is at its ${arbLim}-click ceiling.`
-    :` The ${far} bar is at its floor and the ${far} springs alone carry too much roll stiffness for the target.`;
+    ?`The ${near} bar is at its ${arbLim}-click ceiling.`
+    :`The ${far} bar is at its floor and the ${far} springs alone carry too much roll stiffness for the target.`;
   const springs=arbBalMode==='coSolve'
-    ?(springShareAuto?' Disable AUTO Spring Share and raise it.'
-                     :' Raise Spring Share.')
-    :` ${tooRear?'Soften':'Stiffen'} the rear springs relative to the front (RIDE multiplier), or set RIDE BALANCE to MECH.`;
+    ?(springShareAuto?'Disable AUTO Spring Share and raise it.'
+                     :'Raise Spring Share.')
+    :`${tooRear?'Soften':'Stiffen'} the rear springs relative to the front (RIDE multiplier), or set RIDE BALANCE to MECH.`;
   const budget=atCeil?''
     :arbMode==='roll'?' Or lower Target Roll Angle for a bigger bar budget.'
     :arbMode==='share'?' Or raise ARB Share % for a bigger bar budget.'
@@ -10927,8 +11414,13 @@ const mechReachNote=({tune,target,arbMode,arbBalMode,springShareAuto,arbLim})=>{
       :tune.arbWheel.reachR>0.5?" The one-wheel cap holds the bars, and the target needs a cap beyond 1-WHEEL %'s 50%."
       :` The one-wheel cap holds the bars: raise 1-WHEEL % to ${String(Math.ceil(tune.arbWheel.reachR*200)/2)}% to reach it.`)
     :'';
-  return cause+springs+budget;
+  return{cause,fix:springs+budget};
 };
+// Where to go when a target is met with a bar on its stop: mechReachBanner's last words and arb.balEdge's fix.
+const mechReachLever=(arbBalMode,springShareAuto,higher)=>arbBalMode==='coSolve'
+  ?(springShareAuto?'disable AUTO Spring Share and raise it':'raise Spring Share')
+  :`${higher?'stiffen':'soften'} the rear springs relative to the front (RIDE multiplier), or use CO-SOLVE`;
+// ── end of flags ──
 const HandlingVerdict=({total,bChassis,bSp,bAb,bDiffAccel,bDiffDecel,bDiffFront,bDiffRear,diffLayout,bBrakeEntry,bDampBias,gripBalance,uiMode,alignBal=null,phases=null})=>{
   const abs=Math.abs(total);
   // positive = oversteer, negative = understeer
@@ -15636,7 +16128,7 @@ function App(){
            maxDrop:landingCatchDrop(LANDING_ZETA_MAX,r.hz,r.rh),travel:landingTravel(r.hz,r.rh),
            maxPct:r.rh>0?Math.floor(landingCatchDrop(LANDING_ZETA_MAX,r.hz,r.rh)/r.rh*100):0};
   })():null;
-  const fmtLen=m=>mLen?`${(m*100).toFixed(1)} cm`:`${(m/0.0254).toFixed(1)} in`;
+  const fmtLen=m=>lenText(m,mLen);
   // Display space: the mech balance at which the grip model reads neutral (GRIP TARGET), at this
   // tune's roll stiffness. Not 1 − the natural grip reading — that mirrors a grip reading into a mech
   // balance; see gripNeutralOf.
@@ -15990,10 +16482,8 @@ function App(){
   // strip. The header names the settings the tune was built from, never an intermediate solve value
   // (LANDING's anchor ζ, or a bump anchor a split then moves, matches no row). The figures each mode
   // equalises go on the rows instead, from damperMetrics, so they match the sidebar's DAMPERS table;
-  // each an output figure (OUT_FIGS) of the kind its modes make it. One note per row, by the
-  // sidebar's rules: SHORT (bump catches less than the LANDING drop) > CROSSED (bump above that
-  // axle's rebound) > OVERDAMPED (not on a LANDING-solved bump, whose range runs to 115% on purpose)
-  // > UNDERDAMPED (rebound below 40%, output only: the slider carries no such zone).
+  // each an output figure (OUT_FIGS) of the kind its modes make it. One note per row (dampNoteOf).
+  // Its warnings are flagsOf's: damp.*.
   const dampView=(()=>{
     const dm=damperMetrics(tune,ch);
     const balMode=physics.dampBalMode??'standard',ownBump=physics.bumpBalMode??null,mode=physics.dampingMode??'ratio';
@@ -16011,7 +16501,7 @@ function App(){
     // 0 without ride heights, which hides the catch figure (there is none: dm.catch is null).
     const rhRef=landingRef(physics.rideRef,0,0,ch)?.rh??0;
     const pctRef=c=>rhRef>0?`${Math.round(c/rhRef*100)}%`:'—';
-    const short=c=>landing&&c<drop*0.99;
+    const short=c=>landing&&landingShort(c,drop),mark=n=>n&&`⚠ ${n}`;
     const fP=Math.round(dm.force*100),bfP=Math.round(dm.bforce*100);
     // Figures (OUT_FIGS) by what sets them. The reference axle (Ride Ref; none under SHARED, which
     // anchors the average) takes Rebound ζ or the Settle Target as set, and Bump ζ or Bump Ratio for
@@ -16026,11 +16516,11 @@ function App(){
     const axle=s=>{
       const F=s==='f',z=dm.reb[s],bz=dm.bmp[s],c=dm.catch?.[s],ref=s===refAx;
       return{
-        reb:{note:z>100?'⚠ OVERDAMPED':z<40?'⚠ UNDERDAMPED':null,meta:[
+        reb:{note:mark(dampNoteOf.reb(z)),meta:[
           {k:'dmp.settle',kind:(settleSet&&ref)||evened(balMode,physics.dampingBias,'sync',s)?'set':'solved',text:`${dm.settle[s].toFixed(2)}s settle`},
           {k:'dmp.force',kind:evened(balMode,physics.dampingBias,'neutral',s)?'set':'info',text:`${F?fP:100-fP}% force`},
           {k:'dmp.zeta',kind:!settleSet&&ref?'set':'solved',text:`${z.toFixed(0)}% ζ`}]},
-        bump:{note:short(c)?'⚠ SHORT':bz>z+0.5?'⚠ CROSSED':bz>100&&!landing?'⚠ OVERDAMPED':null,meta:[
+        bump:{note:mark(dampNoteOf.bump(bz,z,landing,short(c))),meta:[
           {k:'dmp.bsettle',kind:evened(bumpMode,bumpBias,'sync',s)?'set':'solved',text:`${dm.bsettle[s].toFixed(2)}s settle`},
           {k:'dmp.bforce',kind:evened(bumpMode,bumpBias,'neutral',s)?'set':'info',text:`${F?bfP:100-bfP}% force`},
           z>0&&{k:'dmp.bratio',kind:mode==='ratio'&&(ref||(!ownBump&&balMode==='standard'))?'set':'solved',text:`${Math.round(bz/z*100)}% of reb`},
@@ -16038,63 +16528,7 @@ function App(){
           {k:'dmp.bzeta',kind:mode==='independent'&&ref?'set':'solved',text:`${bz.toFixed(0)}% ζ`}]},
       };
     };
-    // LANDING: every axle that falls short of the drop, not only the ride-reference one. An axle is
-    // short for one of three reasons: its bump ζ is pinned at the 115% ceiling, EQUAL CATCH capped it
-    // at the game's click ceiling, or the split gave it less bump than the drop needs (only the
-    // ride-reference axle is solved for it, unless EQUAL CATCH, where Bump Bias can ask an axle to
-    // catch less).
-    const shortAxles=landing?['f','r'].filter(s=>short(dm.catch[s])).map(s=>{
-      const F=s==='f',name=F?'Front':'Rear',hz=F?tune.fHz:tune.rHz,rh=F?ch.rideHeightF:ch.rideHeightR;
-      const bz=dm.bmp[s],c=dm.catch[s];
-      // EQUAL CATCH caps each axle at the click ceiling on its own (computeTune), short of the drop.
-      if(ownBump==='catch'&&lim.damping!=null&&(F?tune.bumpF:tune.bumpR)>=lim.damping)
-        return{stuck:true,text:`${name}: bump is at the ${lim.damping}-click ceiling and catches about ${pctRef(c)} (${fmtLen(c)}).`};
-      if(bz>=LANDING_ZETA_MAX-0.5){
-        const mx=landingCatchDrop(LANDING_ZETA_MAX,hz,rh);
-        return{stuck:true,text:`${name}: bump ζ is pinned at ${LANDING_ZETA_MAX}% and still bottoms; the most it can catch is about ${pctRef(mx)} (${fmtLen(mx)}).`};
-      }
-      return{stuck:false,text:`${name}: bump ζ ${Math.round(bz)}% catches about ${pctRef(c)} (${fmtLen(c)}).`};
-    }):[];
-    const refName=physics.rideRef==='rear'?'rear':physics.rideRef==='shared'?'average':'front';
-    const landingWarn=shortAxles.length?<>
-      Short of the {Math.round(physics.landingPct)}% ({fmtLen(drop)}) landing. {shortAxles.map(a=>a.text).join(' ')}
-      {shortAxles.some(a=>a.stuck)&&' Stiffer springs or more ride height buy the travel back, not more damping.'}
-      {shortAxles.some(a=>!a.stuck)&&(ownBump==='catch'
-        ?' Bump Bias sets that axle to catch a smaller drop; centre it for an equal catch.'
-        :` Bump is solved for the drop on the ${refName} ride height, then split by ${ownBump?'BUMP BALANCE':'Damping Balance Mode'}; BUMP BALANCE → EQUAL CATCH solves each axle for it.`)}
-      {' '}<TermLink id="landing"/>
-    </>:null;
-    // The click-range clamp, per stroke and direction (computeTune's dampClamp): 'ceil' was scaled
-    // down to lim.damping, 'floor' up off 1 click. The advice names the control that sets that
-    // stroke's ζ in the active modes, moved the way that brings the clicks back inside the range.
-    const cl=tune.dampClamp??{};
-    const beg=uiMode==='beginner';
-    const lever=(stroke,dir)=>{
-      const down=dir==='ceil';
-      if(beg)return`move Damping toward ${down?'SOFT':'FIRM'}`;
-      if(stroke==='reb')return physics.dampCharMode==='settle'
-        ?`${down?'raise':'lower'} Settle Target`:`${down?'lower':'raise'} Rebound ζ`;
-      return mode==='landing'?`${down?'lower':'raise'} the LANDING Drop`
-        :mode==='independent'?`${down?'lower':'raise'} Bump ζ`:`${down?'lower':'raise'} Bump Ratio`;
-    };
-    // Under LANDING a bump lifted off the 1-click floor only catches more than the Drop asked (the
-    // Catch row shows how much), so it is not a warning: the solve wanted less than the game can do.
-    // EQUAL CATCH's bump is never scaled, so "keeping its front/rear ratio" would be false: an axle it
-    // capped at the ceiling falls short of the drop, and the LANDING warning names it.
-    const clamped=[['reb','rebound'],['bmp','bump']].filter(([k])=>cl[k]&&cl[k]!=='crit'&&!(k==='bmp'&&(ownBump==='catch'||(cl[k]==='floor'&&mode==='landing'))));
-    // 'crit': in range, but TIME SYNC/HYBRID held an axle at critical damping short of the bias
-    // (dampBiasShort), so the last of the bias did nothing. Named by the slider that asked.
-    const crits=[...new Map([['reb',balMode,'Damping Bias'],['bmp',ownBump??balMode,ownBump?'Bump Bias':'Damping Bias']]
-      .filter(([k])=>cl[k]==='crit').map(([,md,sl])=>[sl,md])).entries()];
-    const critText=crits.map(([sl,md])=>`${sl} asks for more than critical damping (100% ζ) on one axle, which ${NAME[md]} won't go past, so the last of it does nothing. Move it back toward centre, or use STANDARD to go further.`).join(' ');
-    const where=d=>d==='ceil'?`down to the ${lim.damping}-click ceiling`:'up off the 1-click floor';
-    const levers=[...new Set(clamped.map(([k])=>lever(k,cl[k])))];
-    const clampWarn=tune.dampingClamped&&(clamped.length||crits.length)?<>
-      {clamped.length?<>Dampers scaled to fit within 1–{lim.damping} clicks: {clamped.map(([k,n])=>`${n} ${where(cl[k])}`).join(', ')}, {clamped.length>1?'each ':''}keeping
-      its front/rear ratio. {levers.join(' and ').replace(/^./,c=>c.toUpperCase())} to restore the character. </>:null}
-      {critText?critText+' ':null}<TermLink id="output-warnings"/>
-    </>:null;
-    return{header,head,front:axle('f'),rear:axle('r'),landingWarn,clampWarn,clampCritOnly:!clamped.length&&crits.length>0};
+    return{header,head,front:axle('f'),rear:axle('r')};
   })();
   // Crossing between a click-scale mode and a physical-unit one changes what arbMan{F,R} MEAN, so
   // the game-mode selector carries them across (crossArbUnits) in the same update that changes
@@ -16113,54 +16547,6 @@ function App(){
       return cf===p.arbManF&&cr===p.arbManR?p:{...p,arbManF:cf,arbManR:cr};
     });
   },[fe.gameMode]); // eslint-disable-line
-  // Secondary-axle Hz clamp notice. physics.rearHzClamped fires when the DERIVED axle's solved
-  // frequency lands outside the HZ_MIN..HZ_MAX band and gets clamped to it. The copy this
-  // replaces got three things wrong at once:
-  //   - it announced a "1.6× front" cap, which nothing here has ever applied — every branch in
-  //     feelToPhysics clamps to the band, never to a front/rear ratio;
-  //   - it told the user to INCREASE Ride Stiffness, which under a FRONT reference pushes the
-  //     rear further out, not back in (the RIDE section's own flat-ride warning says "lower",
-  //     and the two contradicted each other on screen);
-  //   - it always said "Rear", but under a REAR reference the clamped axle is the front, and
-  //     under SHARED both axles are solved together.
-  // Defined once because both output layouts render it. They previously carried byte-identical
-  // copies of that wrong sentence, which is exactly how a fix to one would have missed the other.
-  // Reads physics.rearHzMode rather than fe.rearHzMode: that's the mode the solve actually ran,
-  // and it sidesteps the ??-default mismatch between DEF_FE ('multiplier') and the 'flatRide'
-  // fallback the UI and feelToPhysics both use. CO-SOLVE forces rearHzClamped false, so it
-  // needs no branch here.
-  const hzClampNote=(()=>{
-    if(!physics.rearHzClamped)return null;
-    const rRef=physics.rideRef??'front';
-    const band=`${HZ_MIN.toFixed(1)}–${HZ_MAX.toFixed(1)} Hz`;
-    // physics.frontHz/rearHz, NOT tune.fHz/rHz: the clamp flag was computed against these, and
-    // the RIDE card's own readouts quote them too. In the physical-unit modes computeTune
-    // re-derives its pair from the SNAPPED spring rate, so tune.rHz can read 5.52 for an axle
-    // this sentence has just said was clamped to 5.50 — a banner naming the band contradicting
-    // itself, and disagreeing with the figure two panels away.
-    const what=rRef==='shared'
-      ?`The solved front/rear split hit the ${band} limit and was clamped to ${physics.frontHz.toFixed(2)} / ${physics.rearHz.toFixed(2)} Hz.`
-      :rRef==='rear'
-      ?`Front Hz hit the ${band} limit and was clamped to ${physics.frontHz.toFixed(2)} Hz.`
-      :`Rear Hz hit the ${band} limit and was clamped to ${physics.rearHz.toFixed(2)} Hz.`;
-    // Raising Target Speed always narrows the front/rear split — the traverse offset t=wb/speed
-    // shrinks toward zero, so the derived axle moves back toward the reference one. That makes
-    // it the single flat-ride lever pointing the right way for EVERY Ride Reference, unlike a
-    // stiffness nudge, whose correct direction flips depending on which axle is anchored.
-    const advice=physics.rearHzMode==='flatRide'
-      ?'Raise Target Speed (move toward OFF) to narrow the front/rear split.'
-      :physics.rearHzMode==='mech'
-      ?'Move the Mech Balance Target closer to the chassis natural balance.'
-      :physics.rearHzMode==='shared'
-      ?'Adjust the Avg Bottom-Out target, or bring the front and rear ride heights closer together.'
-      // MULTIPLIER, under any reference (a ratio far from 1.0 throws the derived axle, or one end
-      // of a SHARED split, out of the band), and INDEPENDENT under SHARED only — its manual Hz
-      // is slider-bounded to the band, so FRONT/REAR never clamp it.
-      :uiMode==='beginner'
-      ?'Move Ride Stiffness toward the middle of its range.'
-      :'Move the Rear/Front Multiplier toward 1.00, or adjust Ride Stiffness.';
-    return `${what} ${advice}`;
-  })();
   // ANTI-ROLL BARS output for both layouts, built like dampView: the header names the stiffness
   // and balance modes (then the roll achieved), and each row's figures mark the one its balance
   // mode sets as 'set'. Read from physics, the modes the solve ran (MAN turns a stored CO-SOLVE into WEIGHT).
@@ -16187,8 +16573,7 @@ function App(){
     // arbRowMeta's [% roll, % ARB]: EQUAL ROLL evens the first across the axles, WEIGHT and
     // CHASSIS set the second. CANCEL, MECH and CO-SOLVE aim at the whole car's balance.
     const onIdx=man?-1:bal==='neutral'&&physics.arbNeutralEqual?0:bal==='weight'||bal==='chassis'?1:-1;
-    const pin=v=>physMode?(v<=0?'FLOOR':null)
-      :v<=1.05?'FLOOR':lim.arb!=null&&v>=lim.arb-0.05?'CEILING':null;
+    const pin=v=>arbStopOf(v,physMode?null:lim.arb);
     // As figures: the one the balance mode evens or sets repeats that choice ('set'); otherwise both
     // are info, figures no setting reaches directly.
     const ARB_FIG=['arb.roll','arb.share'];
@@ -16196,26 +16581,14 @@ function App(){
     const row=(v,rsAb,rsSp)=>({note:pin(v),
       meta:arbRowMeta(rsAb,rsSp,tune.rsAbF+tune.rsAbR).map(fig),
       metaF:arbRowMeta(rsAb,rsSp,tune.rsAbF+tune.rsAbR,true).map(fig)});
-    return{header,head,pin,front:row(tune.arbF,tune.rsAbF,tune.rsSpF),rear:row(tune.arbR,tune.rsAbR,tune.rsSpR)};
+    return{header,head,front:row(tune.arbF,tune.rsAbF,tune.rsSpF),rear:row(tune.arbR,tune.rsAbR,tune.rsSpR)};
   })();
-  // MECH / CO-SOLVE against the bars' own limits, for the BALANCE and ARB sections' banner.
-  // `missed` is mechBalClamped (the output card's warning). A target can also be met exactly with
-  // a bar pinned on its floor or ceiling, which is what the old fresh-build 0.60 did on most cars:
-  // no warning fired, only the row's small FLOOR tag, though the bars then have nothing left
-  // in that direction. `higher` says which way is out of reach.
-  const mechReach=(()=>{
-    if(arbMode==='man'||!(arbBalMode==='mech'||arbBalMode==='coSolve'))return null;
-    const pins=[['front',tune.arbF],['rear',tune.arbR]].map(([s,v])=>({side:s,pin:arbView.pin(v)})).filter(x=>x.pin);
-    if(!tune.mechBalClamped&&!pins.length)return null;
-    const higher=pins.some(x=>(x.side==='front')===(x.pin==='FLOOR'));
-    return{missed:!!tune.mechBalClamped,pins,higher,target:feEffective.arbBalTarget,got:tune.mechBalance};
-  })();
+  // MECH / CO-SOLVE against the bars' own limits, for the BALANCE and ARB sections' banner (mechReachOf).
+  const mechReach=mechReachOf({tune,target:feEffective.arbBalTarget,arbMode,arbBalMode,arbLim:physMode?null:lim.arb});
   const mechReachBanner=mechReach&&(()=>{
     const{missed,pins,higher,target,got}=mechReach;
     const bars=pins.map(x=>`${x.side} bar is at its ${x.pin==='FLOOR'?'floor':'ceiling'}`).join(' and the ');
-    const lever=arbBalMode==='coSolve'
-      ?(fe.springShareAuto!==false?'disable AUTO Spring Share and raise it':'raise Spring Share')
-      :`${higher?'stiffen':'soften'} the rear springs relative to the front (RIDE multiplier), or use CO-SOLVE`;
+    const lever=mechReachLever(arbBalMode,fe.springShareAuto!==false,higher);
     return(
       <div role="alert" style={{border:'1px solid #f97316',background:'#f9731614',borderRadius:2,padding:'7px 9px',
                                 marginBottom:8,fontSize:11,lineHeight:1.45,color:'#fdba74'}}>
@@ -16432,86 +16805,16 @@ function App(){
       align:bal('aln.bal',[lean('MID',alignBal.camber),lean('ENTRY',alignBal.toeF+alignBal.toeR),lean('EXIT',alignBal.toeR)]),
     };
   })();
-  // The output panel's warnings, grouped by the Forza card that shows them. BeamNG shows all of
-  // them, in this order, in one box above its cards. Each is {key,color,text}.
-  const outWarns=(()=>{
-    const W=(key,text,color=C_WARN)=>text?[{key,color,text}]:[];
-    // Roll target missed: name the pinned bar(s) and the levers ROLL ° offers.
-    const rollWarn=(()=>{
-      if(!tune.rollClamped)return null;
-      const over=tune.rollDeg>tune.rollTarget,got=tune.rollDeg.toFixed(2);
-      const ceil=['front','rear'].filter((s,i)=>arbView.pin(i?tune.arbR:tune.arbF)==='CEILING');
-      const cause=over
-        ?(ceil.length?`The ${ceil.join(' and ')} bar${ceil.length>1?'s are':' is'} at the ${lim.arb}-click ceiling. Stiffer springs would reduce roll further, or raise Target Roll Angle toward ${got}°.`
-          :`Bars are maxed. Stiffer springs would reduce roll further, or raise Target Roll Angle toward ${got}°.`)
-        :`Springs alone already exceed the target; softer springs give the bars room, or lower Target Roll Angle toward ${got}°. `
-          // BeamNG's floor is no bar at all, so both rows read 0 and there is no split to describe.
-          +(physMode&&tune.arbF<=0&&tune.arbR<=0
-            ?'Until then both bars sit at 0 N/m, so ARB Bias has nothing to split.'
-            :'Until then the bars sit at their floor, split to hold the balance, so ARB Bias has little or nothing to move.');
-      return <>Target {tune.rollTarget.toFixed(2)}° couldn't be reached{lim.arb!=null?` within the 1–${lim.arb} range`:''} —
-        achieved {got}°. {cause} <TermLink id="output-warnings"/></>;
-    })();
-    // CO-SOLVE lift risk: the ratio past the ×1.20 line, and the Balance Target slider in use.
-    const liftWarn=(()=>{
-      if(!tune.coSolveLiftRisk)return null;
-      const tm=balTargetModeOf(fe),slider=tm==='natural'||tm==='abs'?'Mech Balance Target':'Balance Offset';
-      return <>Rear springs run ×{(tune.rHz/tune.fHz).toFixed(2)} the front's Hz ({tune.rHz.toFixed(2)} vs {tune.fHz.toFixed(2)}); past ×1.20 the inside rear wheel can lift in hard corners.
-        {physics.springShareAuto?` Lower the ${slider}, or set ARB Balance Mode to MECH.`
-          :' Lower Spring Share or enable AUTO.'} <TermLink id="output-warnings"/></>;
-    })();
-    // 1-WHEEL cap exceeded: a printed bar past r. The 1-click floor is the usual cause (Forza); a ceiling
-    // pin's re-solve can also push the other bar over.
-    const wheelWarn=(()=>{
-      const w=tune.arbWheel;
-      if(arbMode!=='wheel'||!w?.clamped)return null;
-      const pct=x=>(100*x).toFixed(1),over=['F','R'].filter(ax=>(ax==='F'?w.rF:w.rR)>w.r+(ax==='F'?w.tolF:w.tolR));
-      const side=ax=>ax==='F'?'front':'rear';
-      const why=w.floor.length
-        ?`The ${w.floor.map(side).join(' and ')} bar${w.floor.length>1?'s':''} can't go below 1 click, which is already stiffer than the cap on ${w.floor.length>1?'those axles':'that axle'}. Stiffer springs there, or a higher 1-WHEEL %, close the gap.`
-        :'A bar pinned at its stop moved the other one to hold the balance.';
-      return <>1-WHEEL {pct(w.r)}% couldn't be held — {over.map(ax=>`${side(ax)} ${pct(ax==='F'?w.rF:w.rR)}%`).join(', ')||'within a step'}. {why} <TermLink id="output-warnings"/></>;
-    })();
-    return{
-      arb:[
-        ...W('roll',rollWarn),
-        ...W('wheel',wheelWarn),
-        ...W('mechbal',tune.mechBalClamped&&<>
-          Mech balance target ({feEffective.arbBalTarget.toFixed(2)}) couldn't be reached —
-          achieved {tune.mechBalance.toFixed(2)}.{mechReachNote({tune,target:feEffective.arbBalTarget,arbMode,arbBalMode,springShareAuto:fe.springShareAuto!==false,arbLim:physMode?null:lim.arb})} <TermLink id="output-warnings"/>
-        </>,'#f97316'),
-        // ARB Bias's step (tune.arbBiasWant, its centre + bias × ARB_BIAS_GAIN) missed by more than half
-        // a step: a bar at its stop, or a budget the Stiffness Mode keeps that can't reach it.
-        ...W('arbbias',tune.arbBiasClamped&&tune.arbBiasWant!=null&&(()=>{
-          const stop=(v,s)=>v<=(physMode?0:1)?`${s} bar is at its floor`:!physMode&&v>=lim.arb?`${s} bar is at its ceiling`:null;
-          const pins=[stop(tune.arbF,'front'),stop(tune.arbR,'rear')].filter(Boolean);
-          const MODE_NAME={roll:'ROLL °',share:'SHARE %',basic:'BASIC',wheel:'1-WHEEL %'};
-          const why=pins.length?`The ${pins.join(' and the ')}.`
-            :MODE_NAME[arbMode]?`The bar stiffness ${MODE_NAME[arbMode]} sets can't reach it: raise it, or use AUTO.`
-            :"The bars can't reach it.";
-          return <>ARB Bias {(fe.arbBias??0)>0?'+':''}{fe.arbBias??0} asks for Mech Balance {tune.arbBiasWant.toFixed(3)} — achieved {tune.mechBalance.toFixed(3)}. {why} <TermLink id="output-warnings"/></>;
-        })(),'#f97316'),
-        // Met, but only with a bar pinned: say which way the bars have run out (see mechReach).
-        ...W('mechedge',mechReach&&!mechReach.missed&&<>
-          Mech balance target ({mechReach.target.toFixed(2)}) is reached with the {mechReach.pins.map(x=>`${x.side} bar at its ${x.pin==='FLOOR'?'floor':'ceiling'}`).join(' and ')}: a {mechReach.higher?'higher':'lower'} target can't be. <TermLink id="output-warnings"/>
-        </>,'#f97316'),
-      ],
-      springs:[
-        ...W('rearhz',hzClampNote&&<>{hzClampNote} <TermLink id="output-warnings"/></>),
-        ...W('lift',liftWarn),
-      ],
-      dampers:[...W('landing',dampView.landingWarn),...W(dampView.clampCritOnly?'dampcrit':'damp',dampView.clampWarn)],
-    };
-  })();
+  // Every warning about this tune, once per render (flagsOf). The output panel shows the ones outWarnsOf
+  // picks, grouped by the Forza card that shows them; BeamNG shows all of those in one box above its cards.
+  const flags=flagsOf({ch,fe,dr,tier:uiMode,physics,tune,target:feEffective.arbBalTarget,lim,metric:{mass:mMass,len:mLen},
+    autoAlign,align,alignReach,brakeBias,brakeCentre,brakeGrip,brakeEntry,entrySolve,exitSplit});
+  const outWarns=outWarnsOf(flags,tune);
   // The Forza output's warning summary: one short line per warning above the cards, since each
   // full warning sits at the foot of its own card and can be several screens down. Click → card.
-  const OUT_WARN_TITLE={roll:'Roll target not reached',wheel:'One-wheel cap exceeded',mechbal:'Mech balance target not reached',
-    arbbias:'ARB Bias step not reached',
-    rearhz:'Hz clamped to the band',lift:'Inside rear wheel can lift',landing:'Short of the landing drop',
-    damp:'Dampers scaled to fit the clicks',dampcrit:'Damping Bias held at critical damping'};
   const outWarnSummary=[['arb','out.card.arb','ANTI-ROLL BARS'],['springs','out.card.springs','SPRINGS'],
     ['dampers','out.card.dampers','DAMPERS']]
-    .flatMap(([g,hid,card])=>outWarns[g].map(w=>({...w,hid,card,title:OUT_WARN_TITLE[w.key]??'Warning'})));
+    .flatMap(([g,hid,card])=>outWarns[g].map(w=>({...w,hid,card})));
   const responseFactors=(()=>{
     // Agility = transient response character: how quickly and freely the car responds to steering inputs.
     // ARBs and weight bias are excluded — they govern roll moment distribution (Handling Balance bar),
@@ -20053,7 +20356,7 @@ function App(){
               })}
             </RowGroup>
             <CardFigs figs={cardFigs.arb}/>
-            <Keep>{outWarns.arb.map(w=><OutWarn key={w.key} color={w.color}>{w.text}</OutWarn>)}</Keep>
+            <Keep>{outWarns.arb.map(w=><OutWarn key={w.key} w={w}/>)}</Keep>
           </Card>
           </>,
           'out.card.springs':<>
@@ -20070,7 +20373,7 @@ function App(){
               })}
             </RowGroup>
             <CardFigs figs={cardFigs.springs}/>
-            <Keep>{outWarns.springs.map(w=><OutWarn key={w.key} color={w.color}>{w.text}</OutWarn>)}</Keep>
+            <Keep>{outWarns.springs.map(w=><OutWarn key={w.key} w={w}/>)}</Keep>
           </Card>
           </>,
           'out.card.dampers':<>
@@ -20099,7 +20402,7 @@ function App(){
               </>);
             })()}
             <CardFigs figs={cardFigs.dampers}/>
-            <Keep>{outWarns.dampers.map(w=><OutWarn key={w.key} color={w.color}>{w.text}</OutWarn>)}</Keep>
+            <Keep>{outWarns.dampers.map(w=><OutWarn key={w.key} w={w}/>)}</Keep>
           </Card>
           </>,
           'out.card.brakes':<>
@@ -20177,7 +20480,7 @@ function App(){
             // Cross-axle callouts lifted out of the ARB/SPRINGS/DAMPERS cards being merged/
             // split below — these compare front vs rear, so they don't belong to one axle.
             const warnings=[...outWarns.arb,...outWarns.springs,...outWarns.dampers]
-              .map(w=><OutWarn key={w.key} color={w.color}>{w.text}</OutWarn>);
+              .map(w=><OutWarn key={w.key} w={w}/>);
 
             // The soft-ARB note, written once, full width under both suspension cards (inside one
             // card it would hold the other card's rows open beside it), naming the axle when only

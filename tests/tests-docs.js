@@ -1288,9 +1288,13 @@ const HINT_SRC = (() => {
     ['const PHASE_TAGS=', ';'],                                                 // phase tags (PhaseTag)
     ['const SLIDER_GUIDE=', ';'],                                               // slider sections (SliderGuide)
   ];
+  // flagsOf's `detail:` lists are warnings: output, not guidance (HINTS.md's "What's not").
+  const flagsAt = SRC_NC.indexOf('const flagsOf='), flagsEnd = SRC_NC.indexOf('const OUT_WARN_FLAGS=');
+  if (flagsAt < 0 || flagsEnd < flagsAt) sites.push({ where: 'flagsOf block', missing: true });
   for (const [a, stop] of ANCHORS) {
     let n = 0;
     for (let at = SRC_NC.indexOf(a); at >= 0; at = SRC_NC.indexOf(a, at + 1)) {
+      if (at > flagsAt && at < flagsEnd) continue;
       const out = []; scanLiterals(SRC_NC, at + a.length, stop, out); add(at, out); n++;
     }
     if (!n) sites.push({ where: `anchor ${a}`, missing: true });
