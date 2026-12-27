@@ -3159,7 +3159,7 @@ anchors line:
 
 When tyre stagger alone moves GRIP BIAS by more than 1.0% (`staggerTermOf`), a line under GRIP BIAS says so:
 
-> Tyre stagger makes {n}% of this. Read that size as an estimate; its direction holds.
+> Tyre stagger shifts this by {n} percentage points. Read that size as an estimate; its direction holds.
 
 > ▮ NATURAL, platform neutral: the car with no balance added. │ GRIP TARGET, grip neutral: where the grip model reads 0, what GRIP mode targets at a 0 offset. ▬ RANGE, the band for your layout and build.
 

@@ -101,7 +101,7 @@ about four words and a figure. Amber only for a Missed flag, so only the tyre li
 | lean | the balance bar's MID headline figure, `hbVal` (`visLeanAnswer`, through `balWord`) | `NEUTRAL`, or PUSH / LOOSE (STRONG past the strong band) and the figure: `LOOSE +1.2%` in PRO, `PUSH −4 PTS` in INT | never |
 | grip | `gripUseOf` at the group's phase (`visGripAnswer`) | `{PHASE} · EVEN` when the axle with grip to spare has under 2% of it, else `{PHASE} · FRONT FIRST · R 12% SPARE` | never |
 | ride | the DYNAMICS RIDE trace's settle (`measureSettle`, `visRideAnswer`) | `SETTLES 0.71 S`, the slower axle; `>4.00 S` when one runs past the window; adds `· BUMP > REB` when bump crosses above rebound (`dampZetasOf`, the DAMPERS table's 0.5-point margin) | never |
-| bottom | SAG's risk (`bottomGOf`, `bottomRiskOf`) and the LANDING peaks (`landingDropOf`, `landingAxesOf`), worst first (`visBottomAnswer`) | `F BOTTOMS`, `LANDING INTO STOPS` (a peak rounding past 100%, under BUMP MODE LANDING only: outside it the drop is the one the reference axle can just catch, so the softer axle passes by design), `R HIGH RISK`, `F MED RISK`, `LOW RISK`; the axle with the lower bottom-out g, front on a tie; `NEEDS RIDE HEIGHT` without ride heights | never |
+| bottom | SAG's risk (`bottomGOf`, `bottomRiskOf`) and whether an axle lands into its bump stops (`landingStopsOf`), worst first (`visBottomAnswer`) | `F BOTTOMS`, `LANDING INTO STOPS` (a peak rounding past 100% by more than half a damper step's rounding, as the LANDING chart and the `susp.bumpStops` flag judge it, under BUMP MODE LANDING only: outside it the drop is the one the reference axle can just catch, so the softer axle passes by design), `R HIGH RISK`, `F MED RISK`, `LOW RISK`; the axle with the lower bottom-out g, front on a tie; `NEEDS RIDE HEIGHT` without ride heights | never |
 | tyre | CAMBER vs ROLL's `dyn` figures against `computeAlignment`'s target (`visTyreAnswer`) | `ON TARGET` within 0.25° on both axles, else the worse, `F 0.6° OFF`; under TERRAIN, which aims at rest, `TERRAIN · F −2.6° at roll` | any `align.limit` value |
 
 **Colours.** Front is blue and rear is orange throughout. The ROLL SPLIT and the
@@ -477,7 +477,7 @@ bump stops.
 - **Inputs:** the drop (the same metres for both axles), and per axle `tune.fHz`/`rHz`, rebound and
   bump ζ (as the RIDE view) and `ch.rideHeightF`/`R`. These are the DAMPERS table's own inputs, so
   each peak² is the drop over that axle's Catch row.
-- **Drop:** `landingDropOf`, shared with the answer line. Inside BUMP MODE → LANDING, its own Drop (`physics.landingDrop`, `landingPct` % of the
+- **Drop:** `landingDropOf`. Inside BUMP MODE → LANDING, its own Drop (`physics.landingDrop`, `landingPct` % of the
   RIDE REF. axle's ride height). Outside it, the drop the current bump catches on the RIDE REF. axle
   (SHARED: the axles' mean bump, Hz and ride height), so the chart depends only on the dampers. It is
   measured with `landingSeedPct` on the printed bump ζ and Hz the peaks are drawn from, so that axle

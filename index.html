@@ -9474,14 +9474,13 @@ const visRideAnswer=(fSettle,rSettle,durSec,crossed)=>{
 // SAG vs LOAD's risk: an axle's bottom-out load (bottomGOf), and its band. BOTTOMED is at or below
 // 1 g, which a set ride height never reaches from rest; the cut-offs are the owner's to retune.
 const bottomRiskOf=g=>g<=1?['BOTTOMED',C_ERR]:g<1.5?['HIGH',C_WARN]:g<2.0?['MED',C_CAUTION]:['LOW',C_GOOD];
-// Will it bottom out: the lower bottom-out g and the LANDING peak, front on a tie. A peak counts
-// once it rounds past 100%, as LANDING marks it, and only under BUMP MODE LANDING: outside it the drop
-// is the one the reference axle can just catch, so the softer axle passes 100% by design.
-const visBottomAnswer=({rh,gF,gR,peakF,peakR,landing=false})=>{
+// Will it bottom out: the lower bottom-out g, front on a tie, and whether an axle lands into its bump
+// stops (stops, from landingStopsOf, which the flag and the LANDING chart read too).
+const visBottomAnswer=({rh,gF,gR,stops=false})=>{
   if(!rh)return{text:'NEEDS RIDE HEIGHT',warn:false};
   const ax=gR<gF?'R':'F',worst=Math.min(gF,gR);
   if(worst<=1)return{text:`${ax} BOTTOMS`,warn:false};
-  if(landing&&[peakF,peakR].some(p=>Math.round(p*100)>100))return{text:'LANDING INTO STOPS',warn:false};
+  if(stops)return{text:'LANDING INTO STOPS',warn:false};
   const[band]=bottomRiskOf(worst);
   return band==='LOW'?{text:'LOW RISK',warn:false}:{text:`${ax} ${band} RISK`,warn:false};
 };
@@ -11225,6 +11224,14 @@ const dampNoteOf={
   reb:z=>z>100?'OVERDAMPED':z<40?'UNDERDAMPED':null,
   bump:(bz,z,landing,short)=>short?'SHORT':bz>z+0.5?'CROSSED':bz>100&&!landing?'OVERDAMPED':null,
 };
+// Which axles land into the bump stops: past 100% of travel by more than a step's rounding (landingCaughtOf).
+// One judge for susp.bumpStops, the LANDING chart and WILL IT BOTTOM OUT?'s answer, so they can't disagree.
+// Only under LANDING: outside it the drop is the one the reference axle can just catch, so the softer
+// axle passes 100% by design.
+const landingStopsOf=(tune,physics,ch,gameMode)=>{
+  const got=physics.dampingMode==='landing'?landingCaughtOf(tune,ch,gameMode):null;
+  return{F:!!got&&landingPast(got.f,physics.landingDrop),R:!!got&&landingPast(got.r,physics.landingDrop)};
+};
 // Beginner's own weight and bias box: tighter than CAR_USUAL, since it is there to catch a misread stat screen.
 const BEG_WEIGHT_USUAL=[1600,6500];
 // Which axles the Hz band clamped (physics.rearHzClamped, set whichever axle it was): the one opposite the
@@ -11597,10 +11604,9 @@ const flagsOf=({ch,fe,dr,tier,physics,tune,target,arbAdvice,lim,metric,autoAlign
   }
 
   // ── bump stops, wheel lift and what the model was fitted on ──
-  // LANDING only: outside it the chart's drop is the one the reference axle can just catch, so the
-  // softer axle passes 100% by design. An axle damp.landing names is left to that flag.
+  // LANDING only (landingStopsOf). An axle damp.landing names is left to that flag.
   if(landing&&!beg){
-    const hit=(landingAxesOf(tune,physics,ch,drop)??[]).filter(a=>landingPast(caught[a.k.toLowerCase()],drop)&&!shortAxs.some(([ax])=>ax===a.k));
+    const stops=landingStopsOf(tune,physics,ch,gm),hit=(landingAxesOf(tune,physics,ch,drop)??[]).filter(a=>stops[a.k]&&!shortAxs.some(([ax])=>ax===a.k));
     if(hit.length)add('susp.bumpStops','risk','Landing into the bump stops',{axle:axleOf(hit.map(a=>a.k)),
       detail:[`The ${Math.round(physics.landingPct)}% landing takes ${hit.map(a=>`the ${side(a.k)} to ${Math.round(a.peak*100)}% of its travel`).join(' and ')}, into the bump stops.`],
       fix:['Lower the LANDING Drop, or add travel: stiffer springs or more ride height.',{term:'landing'}],
@@ -17717,8 +17723,7 @@ function App(){
                   // metres for both), so its first stroke is bump. Y is the axle's own travel to the
                   // bump stops (landingTravel), so one line at 1 is the verdict for both. Gated on
                   // ride heights like BUMP MODE's LANDING and the Catch row. docs/VISUALS.md.
-                  // The drop and the axles come from landingDropOf / landingAxesOf, which WILL IT
-                  // BOTTOM OUT?'s answer reads too. dropPct is only the caption's figure.
+                  // The drop and the axles come from landingDropOf / landingAxesOf. dropPct is only the caption's figure.
                   const inLanding=dampingMode==='landing';
                   const drop=landingDropOf(physics,tune,ch,dampingMode);
                   const dropPct=inLanding?physics.landingPct:drop/landingRef(physics.rideRef,0,0,ch).rh*100;
@@ -17732,10 +17737,8 @@ function App(){
                   // used to stretch with Hz (sag moves the travel) and put the axles on different rulers.
                   live.forEach(a=>{const tr=landingTraceOf(a.hz,a.reb,a.bmp,a.peak,durSec);
                     a.tr={tPeak:tr.tPeak,pts:tr.pts.map(p=>({t:p.t,x:p.x*a.travel}))};a.peakM=a.peak*a.travel;});
-                  // Judged as the flags do (landingCaughtOf), so an axle solved onto the line doesn't flag on a step's
-                  // rounding. Only under LANDING, where the drop was asked for; amber only on an axle a Missed
-                  // damp.landing names.
-                  const caught=inLanding?landingCaughtOf(tune,ch,fe.gameMode):null,over=a=>!!caught&&landingPast(caught[a.k.toLowerCase()],physics.landingDrop);
+                  // Judged as the flags do (landingStopsOf); amber only on an axle a Missed damp.landing names.
+                  const stops=landingStopsOf(tune,physics,ch,fe.gameMode),over=a=>stops[a.k];
                   const landFlag=flagCtx.byId['damp.landing'],missedAx=landFlag?.level==='missed'?landFlag.axle:null,missed=a=>missedAx==='both'||missedAx===a.k;
                   const maxT=live.length?Math.max(...live.map(a=>a.travel)):0.05;
                   const lo=Math.min(-0.25*maxT,...live.flatMap(a=>a.tr.pts.map(p=>p.x-0.05*maxT)));
@@ -18030,9 +18033,9 @@ function App(){
         tune.rHz,tune.zetaR??physics.reboundZeta??70,tune.bumpZetaR??physics.bumpZeta??39,tune.settleF,tune.settleR);
       const bottom=(()=>{
         if(!sagAvail)return visBottomAnswer({rh:false});
-        const ax=landingAxesOf(tune,physics,ch,landingDropOf(physics,tune,ch,dampingMode));
+        const stops=landingStopsOf(tune,physics,ch,fe.gameMode);
         return visBottomAnswer({rh:true,gF:bottomGOf(tune.fHz,ch.rideHeightF),gR:bottomGOf(tune.rHz,ch.rideHeightR),
-          peakF:ax[0].peak,peakR:ax[1].peak,landing:dampingMode==='landing'});
+          stops:stops.F||stops.R});
       })();
       const tyre=(()=>{
         if(physMode)return null;
@@ -19244,7 +19247,7 @@ function App(){
                       {fmtGuideSigned(natGripMargin,1)}% · {_gbDir}
                     </span>
                     {Math.abs(_stagger)>GUIDE_STAGGER_WARN&&<span data-stagger-note style={{gridColumn:'1 / -1',fontSize:10,color:T_MUTED,lineHeight:1.4,paddingLeft:8}}>
-                      Tyre stagger makes {fmtSigned(_stagger,1)}% of this. Read that size as an estimate; its direction holds.
+                      Tyre stagger shifts this by {fmtSigned(_stagger,1)} percentage points. Read that size as an estimate; its direction holds.
                     </span>}
                     <span style={_lbl}>
                       FOOTPRINT
