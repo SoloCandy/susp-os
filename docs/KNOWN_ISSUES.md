@@ -559,18 +559,26 @@ fallback would mean working out containment in script after every render, since 
 appear or vanish while a step is open (switching a mode under the guide), and keeping it in
 step with the CSS by hand; for a fade on browsers that old, that was judged not worth it.
 
-## Open — the damper click scale is unmeasured in landings, in Motorsport and past 3 clicks
+## Open — the damper click scale is unmeasured on impact, in Motorsport and past 3.5 clicks
 
 `DAMPING_CALIBRATION` was measured in Forza Horizon 6 from the bounce after speed bumps, at 1 to 3
-clicks ([PHYSICS.md](PHYSICS.md#damper-click-scale)). Three uses go past that:
+clicks, and 3.5 on rebound ([PHYSICS.md](PHYSICS.md#damper-click-scale)). Three uses go past that:
 
-- **Hard landings.** BUMP MODE → LANDING applies the same scale to an impact, where the damper moves
-  much faster. If Forza's dampers are weaker there, a landing catches less than the Catch row says.
-  At the old 741 N·s/m per click, a 2,223 lb car asked for a 300% drop would catch about 224%.
-  There is no evidence of that; it has not been tested. A second constant for LANDING alone would be a
-  guess, and would make one click mean two different ζ in the same table.
+- **Hard landings.** Checked on one car and one drop, not calibrated. The light car was driven off a
+  12 in step at 15–18 mph, five times with bump at 3 / 3 and seven at 1 / 1. Share of travel used:
+
+  | Bump | Axle | LANDING predicts | Measured |
+  |---|---|---|---|
+  | 3 | Front | 64% | 51% |
+  | 3 | Rear | 58% | 63% |
+  | 1 | Front | 99% | 95% |
+  | 1 | Rear | 82% | 95%, probably on the stops |
+
+  So LANDING was about right here, and a little optimistic at the rear. Three ways of working out
+  N·s/m per click from these landings disagreed, so they support neither 1,000 nor 741. Bigger drops
+  and other cars are untested.
 - **Motorsport** shares the constant. All the data is from Horizon.
-- **More than 3 clicks** assumes each click adds the same again, as 1 to 3 did within the ±20%.
+- **More than 3.5 clicks** assumes each click adds the same again.
 
 ## Open — LANDING solves one linear coefficient against a rigid floor
 
@@ -580,6 +588,11 @@ like BOTTOM G's, and shares its assumptions:
 - **Travel ends at a hard line**: ride height less the SAG chart's top 12% "bump stop
   zone", against a rigid floor. There is no tyre flex, no progressive bump-stop rate and no
   packer; the zone is simply kept clear. Real cars catch somewhat more than the figure says.
+- **Travel is taken from ride height, not from the game.** Forza Horizon 6 reports less: 112 / 110 mm
+  from rest to full compression on the light car, where LANDING uses 185 / 210 mm, and 257 mm on the
+  heavy one, where it uses about 621 mm. On the 12 in step above this mostly cancelled out, probably
+  because the wheels hang down before they land and the axles land one at a time. It may not cancel on
+  other cars or bigger drops, so the travel is left as it is.
 - **The hit starts at static ride height.** A car landing from a jump arrives with the
   suspension at droop, so it has more travel than the model gives it but also more
   energy. The model treats the drop as a hit at the landing speed `√(2g·drop)` from rest
