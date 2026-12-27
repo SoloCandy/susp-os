@@ -285,8 +285,8 @@ what TERRAIN gives up there. `why` lists TERRAIN's own terms (`REST`, `REST ×sh
 
 ## Adding a new build type
 
-1. Add its default camber target to `CAMBER_TARGET_BY_BUILD`, and its `camberTarget` TYPICAL
-   band to `BUILD_TYPICAL`.
+1. Add its default camber target to `CAMBER_TARGET_BY_BUILD`, and its TYPICAL band to
+   every row of `BUILD_TYPICAL` (`tests-typical.js` fails on a missing one).
 2. Add a `toeFByBuild` entry.
 3. Add a `toeRBase` case (all three layouts).
 4. Add a `casterBase` case.

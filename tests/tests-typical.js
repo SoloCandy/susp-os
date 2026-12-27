@@ -4,10 +4,11 @@
 // Each input slider can draw a thin TYPICAL bracket for the build picked: where that build usually
 // sits. The numbers live in one table, BUILD_TYPICAL[slider][build] = [lo, hi]; App's typicalBand
 // hands a band to SliderTrack's `typical` prop. This suite reads index.html and checks:
-//   - every row covers every build, as a band or an explicit null ("—"), and names its source;
+//   - every slider in the app has a band (or a typicalMarks zone), and every row one for every build;
+//   - every row names its source;
 //   - every band is two numbers with lo < hi, inside the range of every slider that draws it;
 //   - every row is drawn somewhere, and nothing draws a row that isn't there;
-//   - the mode gates: ARB Bias's band off under NEUTRAL, the Hz bands hidden in BeamNG;
+//   - ARB Bias's band is off under NEUTRAL, and no band is hidden by game;
 //   - a slider drawn negated from its stored field passes { neg: true } unless its band is
 //     already in drawn units (DRAWN), so a band can't land on the wrong side of the centre;
 //   - guidance only: nothing in the solve, the codec or sanitizeTune reads the table;
@@ -52,12 +53,12 @@ const constLine = name => {
 };
 const T = new Function(
   sliceFrom('const BUILD_TYPICAL={', '// ── DNA converter') +
-  'return {BUILD_TYPICAL,TYPICAL_HZ_KEYS,typicalOf};')();
+  'return {BUILD_TYPICAL,typicalOf};')();
 const BUILD_LABEL = new Function(`${constLine('BUILD_LABEL')};return BUILD_LABEL;`)();
 const BUILDS = Object.keys(BUILD_LABEL);
 const LAYOUTS = ['FWD', 'RWD', 'AWD'];
 // The constants slider ranges are written with.
-const CONSTS = ['HZ_MIN', 'AUTO_OFFSET_MIN', 'LANDING_PCT_MIN', 'DIFF_EXIT_TARGET_MIN']
+const CONSTS = ['PHASE_EXIT_G_MIN', 'HZ_MIN', 'AUTO_OFFSET_MIN', 'LANDING_PCT_MIN', 'DIFF_EXIT_TARGET_MIN']
   .map(constLine).join(';');
 const evalExpr = expr => new Function(`${CONSTS};return (${expr});`)();
 
@@ -69,6 +70,12 @@ const MAPS = { begDampV: new Function(`${constLine('BEG_DAMP_MID')};${constLine(
 const DRAWN = ['dampBias', 'diffEntry', 'diffFrontExit', 'diffExit'];
 // Bottom-Out g's range depends on the ride heights (hzToBottomG of HZ_MIN..HZ_MAX).
 const DYNAMIC_RANGE = ['bottomG'];
+// Rows drawn from a point that moves with the car (REC), checked on their own below.
+const MOVING = ['centerSplit'];
+// The ALIGNMENT offsets are drawn by one call, typicalBand(alignOfsKey(k),…), over ALIGN_INTENT_ROWS.
+const ALIGN = new Function(`${constLine('ALIGN_OFS_RANGE')};${constLine('alignKeyCap')};${constLine('alignOfsKey')};` +
+  `${sliceFrom('const ALIGN_INTENT_ROWS=', 'const alignGame=')};` +
+  'return ALIGN_INTENT_ROWS.map(r=>({key:alignOfsKey(r.k),flip:!!r.flip,range:ALIGN_OFS_RANGE[r.k]}));')();
 
 // Every typicalBand('key', …) call: its key, options, and the slider tag it sits in.
 const CALLS = [...SRC.matchAll(/typicalBand\('(\w+)'(,\s*\{[^}]*\})?\)/g)].map(m => {
@@ -87,17 +94,17 @@ const bandsOf = row => BUILDS.flatMap(b => {
 
 console.log('\n── BUILD_TYPICAL ──');
 
-check('every row covers every build, as a band or an explicit null, and names its source', () => {
+check('every row has a band for every build (and layout), and names its source', () => {
   const bad = [];
   for (const [k, row] of Object.entries(T.BUILD_TYPICAL)) {
     if (typeof row.src !== 'string' || !row.src.trim()) bad.push(`${k}: no src`);
-    for (const b of BUILDS) if (!(b in row)) bad.push(`${k}.${b} missing (null for no band)`);
+    for (const b of BUILDS) if (row[b] == null) bad.push(`${k}.${b} has no band`);
     for (const f of Object.keys(row)) if (f !== 'src' && !BUILDS.includes(f)) bad.push(`${k}.${f}: not a build`);
     for (const b of BUILDS) {
       const v = row[b];
       if (v != null && !Array.isArray(v)) {
         for (const l of Object.keys(v)) if (!LAYOUTS.includes(l)) bad.push(`${k}.${b}.${l}: not a layout`);
-        for (const l of LAYOUTS) if (!(l in v)) bad.push(`${k}.${b}.${l} missing (null for no band)`);
+        for (const l of LAYOUTS) if (v[l] == null) bad.push(`${k}.${b}.${l} has no band`);
       }
     }
   }
@@ -117,7 +124,6 @@ check('typicalOf: build, layout and the STREET default', () => {
   const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const bad = [];
   if (!eq(o('hz', undefined), T.BUILD_TYPICAL.hz.street)) bad.push('no build should read STREET');
-  if (o('landingPct', 'street') !== null) bad.push('a null cell should read null');
   if (o('nope', 'street') !== null) bad.push('an unknown row should read null');
   for (const [k, row] of Object.entries(T.BUILD_TYPICAL)) for (const b of BUILDS) {
     const v = row[b];
@@ -131,6 +137,7 @@ console.log('\n── where the bands are drawn ──');
 
 check('every row is drawn somewhere, and every call names a row', () => {
   const used = new Set(CALLS.map(c => c.key));
+  if (/typical=\{typicalBand\(alignOfsKey\(k\),/.test(SRC)) ALIGN.forEach(a => used.add(a.key));
   const bad = [...used].filter(k => !(k in T.BUILD_TYPICAL)).map(k => `typicalBand('${k}') has no row`);
   for (const k of Object.keys(T.BUILD_TYPICAL)) if (!used.has(k)) bad.push(`${k} is never drawn`);
   return bad.length === 0 || bad.join('; ');
@@ -139,13 +146,14 @@ check('every row is drawn somewhere, and every call names a row', () => {
 check('every band sits inside the range of each slider that draws it', () => {
   const bad = [];
   for (const c of CALLS) {
-    if (DYNAMIC_RANGE.includes(c.key)) continue;
+    if (DYNAMIC_RANGE.includes(c.key) || MOVING.includes(c.key) || /map:hzManOf/.test(c.opts)) continue;
     const mn = /\bmin=\{([^}]+)\}/.exec(c.tag), mx = /\bmax=\{([^}]+)\}/.exec(c.tag);
     if (!mn || !mx) { bad.push(`${c.key}: cannot read min/max at its slider`); continue; }
     const lo = evalExpr(mn[1]), hi = evalExpr(mx[1]);
     const neg = /neg:\s*true/.test(c.opts);
     const mapName = /map:\s*(\w+)/.exec(c.opts);
-    const f = mapName ? MAPS[mapName[1]] : (v => v);
+    const at = +(/at:\s*([\d.]+)/.exec(c.opts) || [0, 0])[1];
+    const f = mapName ? MAPS[mapName[1]] : (v => v + at);
     if (!f) { bad.push(`${c.key}: unknown map ${mapName[1]}`); continue; }
     for (const [b, r] of bandsOf(T.BUILD_TYPICAL[c.key])) {
       const [a, z] = (neg ? [-r[1], -r[0]] : r).map(f);
@@ -158,7 +166,7 @@ check('every band sits inside the range of each slider that draws it', () => {
 check('a slider drawn negated passes { neg: true } unless its band is in drawn units', () => {
   const bad = [];
   for (const c of CALLS) {
-    const negated = /\bvalue=\{(?:[^{}]*\?)?-\(/.test(c.tag);
+    const negated = /\bvalue=\{(?:[^{}]*\?)?-\(/.test(c.tag) || /\bvalue=\{240-/.test(c.tag);
     const neg = /neg:\s*true/.test(c.opts);
     if (DRAWN.includes(c.key)) { if (neg) bad.push(`${c.key} is in drawn units but passes neg`); continue; }
     if (negated !== neg) bad.push(`${c.key}: slider ${negated ? 'is' : 'is not'} negated, call ${neg ? 'passes' : 'does not pass'} neg`);
@@ -172,13 +180,47 @@ check('ARB Bias draws its band under WEIGHT and CHASSIS, not NEUTRAL', () => {
   return /typical=\{isNeutral\?null:typicalBand\('arbBias'\)\}/.test(c[0].tag) || 'ARB Bias no longer gates its band on isNeutral';
 });
 
-check('BeamNG hides the Hz bands (Stiffness, Rear / Avg Stiffness, Bottom-Out g)', () => {
+// Every <Field> / <FeelSlider> that draws a track, whole: to its own />, past any nested tag.
+const SLIDERS_IN_APP = [...SRC.matchAll(/<(?:FeelSlider|Field)\b/g)].map(m => {
+  let depth = 0, i = m.index;
+  for (; i < SRC.length; i++) {
+    if (SRC[i] === '{') depth++; else if (SRC[i] === '}') depth--;
+    else if (depth === 0 && SRC.startsWith('/>', i)) break;
+  }
+  return SRC.slice(m.index, i);
+}).filter(t => !/^<\w+\s(?:key=\{[^}]*\}*`?\}\s*)?[^{]*\bnoSlider\b/.test(t) && /\bmin=\{/.test(t));
+
+check('every slider in the app draws a typical band', () => {
+  if (SLIDERS_IN_APP.length < 40) return `found only ${SLIDERS_IN_APP.length} sliders`;
+  const bad = SLIDERS_IN_APP.filter(t => !/\btypical=\{/.test(t) && !/\.\.\.typicalMarks\(/.test(t));
+  return bad.length === 0 || bad.map(t => t.slice(0, 90).replace(/\s+/g, ' ')).join(' | ');
+});
+
+check('no band is hidden by game: typicalBand reads only the build and layout', () => {
+  const body = sliceFrom('const typicalBand=', '\n  };');
+  return !/physMode|gameMode|isPhysical/.test(body) || 'typicalBand gates on the game again';
+});
+
+check('the ALIGNMENT offsets: each band inside its slider, turned round where the row is flipped', () => {
   const bad = [];
-  if (JSON.stringify([...T.TYPICAL_HZ_KEYS].sort()) !== JSON.stringify(['bottomG', 'hz']))
-    bad.push(`TYPICAL_HZ_KEYS is ${JSON.stringify(T.TYPICAL_HZ_KEYS)}`);
-  if (!/const typicalBand=[^\n]*\n\s*if\(physMode&&TYPICAL_HZ_KEYS\.includes\(key\)\)return null;/.test(SRC))
-    bad.push('typicalBand no longer returns null for a Hz key in a physical game mode');
+  if (!/typical=\{typicalBand\(alignOfsKey\(k\),\{neg:!!flip\}\)\}/.test(SRC)) bad.push('the offset sliders no longer pass neg with flip');
+  for (const a of ALIGN) for (const [b, r] of bandsOf(T.BUILD_TYPICAL[a.key]))
+    if (r[0] < -a.range || r[1] > a.range || !(r[0] <= 0 && r[1] >= 0)) bad.push(`${a.key}.${b} ${r}: outside ±${a.range}, or clear of AUTO`);
   return bad.length === 0 || bad.join('; ');
+});
+
+check('the centre split band sits on REC, on POWER SPLIT and on MANUAL Centre Split', () => {
+  const at = CALLS.filter(c => c.key === 'centerSplit').map(c => (/at:([^}]+)\}/.exec(c.opts) || [])[1]).sort();
+  const bad = bandsOf(T.BUILD_TYPICAL.centerSplit).filter(([, r]) => !(r[0] < 0 && r[1] > 0)).map(([b]) => b);
+  if (bad.length) return `REC outside its own band: ${bad.join(', ')}`;
+  return at.join() === 'recommendedCenter,recommendedCenter-50' || `drawn at ${at.join(' and ') || 'nothing'}`;
+});
+
+check('INDEPENDENT Hz takes the ratio band at the axle that is set', () => {
+  const m = /const hzManOf=([^;]+);/.exec(SRC);
+  if (!m) return 'hzManOf is gone';
+  const of = rRef => new Function('rRef', 'physics', `return ${m[1]};`)(rRef, { frontHz: 2, rearHz: 3 });
+  return (of('front')(1.5) === 3 && of('rear')(1.5) === 2) || 'hzManOf no longer reads rear ÷ front';
 });
 
 check('Target Roll Angle, a box with no slider, gives its band in the hint', () => {
@@ -214,7 +256,7 @@ check('FeelSlider and Field pass `typical` through to SliderTrack', () => {
 check('guidance only: nothing but the sliders reads the table', () => {
   // Comments name the table freely; blank them, keeping every offset where it was.
   const code = SRC.replace(/(^|\s)\/\/[^\n]*/g, m => ' '.repeat(m.length));
-  const uses = [...code.matchAll(/\b(BUILD_TYPICAL|typicalOf|TYPICAL_HZ_KEYS)\b/g)].map(m => m.index);
+  const uses = [...code.matchAll(/\b(BUILD_TYPICAL|typicalOf)\b/g)].map(m => m.index);
   const tableAt = SRC.indexOf('const BUILD_TYPICAL={'), tableEnd = SRC.indexOf('// ── DNA converter', tableAt);
   const bandAt = SRC.indexOf('const typicalBand='), bandEnd = SRC.indexOf('\n  };', bandAt);
   const stray = uses.filter(i => !(i >= tableAt && i < tableEnd) && !(i >= bandAt && i < bandEnd));

@@ -11,6 +11,16 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — every slider has a TYPICAL band, for every build and game (December 2026)
+
+The bands first left gaps on purpose: DRAG had them only on Stiffness, the spring ratio, the dampers and
+EXIT; POWER SPLIT, Centre Split, the ALIGNMENT offsets, Target Speed, Independent Hz, Spring Share and
+EXIT Load had none; BeamNG hid the ones on spring frequency. In use, a missing bracket read as an
+oversight, not a decision. The owner asked for all of them. The offsets and the centre split avoid the old
+objection (AUTO and REC already carry the build, so a band would count it twice) by being measured from
+AUTO and REC. Only guidance changed: no tune, preset or share code moves. `tests-typical.js` now fails on a
+slider with no band.
+
 ## Fixed — Forza dampers were about 35% too firm for the ζ shown (December 2026)
 
 `DAMPING_CALIBRATION` goes back from 0.00135 to 0.001, its value before May 2026. The reason given for

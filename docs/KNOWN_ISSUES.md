@@ -39,9 +39,9 @@ estimates in whole or part (E), or derived with low confidence (D), and are the 
 
 | Row | Slider | What is estimated |
 |---|---|---|
-| `hz` | Ride / Rear / Avg Stiffness, BEG Stiffness | The centres follow the presets; every width, and all of DRAG, is E. The bands are front-reference figures (the presets are), drawn unchanged when Ride Ref. is REAR or SHARED |
+| `hz` | Ride / Rear / Avg Stiffness, BEG Stiffness | The centres follow the presets; every width, and all of DRAG, is E. The bands are front-reference figures (the presets are), drawn unchanged when Ride Ref. is REAR or SHARED. In BeamNG they are Forza's figures, shown with no BeamNG run behind them |
 | `hzMult` | Rear / Front Multiplier, F/R Ratio | DRAG's band |
-| `arbBias` | ARB Bias (WEIGHT, CHASSIS), BEG Balance | Every number. Only the order (OFFROAD < RALLY < STREET < TRACK < DRIFT) comes from `BALANCE_BAND_MARGINS`. Converted to the 0.002 Mech Balance step in 2026-12 on each build's preset, so they inherit the old step's unevenness: STREET's and TRACK's are a step or two wide. Under CHASSIS the band is WEIGHT's, drawn about a different centre |
+| `arbBias` | ARB Bias (WEIGHT, CHASSIS), BEG Balance | Every number (DRAG's is a step either side of its preset's 0). Only the order (OFFROAD < RALLY < STREET < TRACK < DRIFT) comes from `BALANCE_BAND_MARGINS`. Converted to the 0.002 Mech Balance step in 2026-12 on each build's preset, so they inherit the old step's unevenness: STREET's and TRACK's are a step or two wide. Under CHASSIS the band is WEIGHT's, drawn about a different centre |
 | `arbShare` | ARB Share | The widths around the code's defaults |
 | `arbRoll` | Target Roll Angle (in its hint) | The widths around the code's defaults |
 | `autoOffset` | AUTO Offset | Every number; the default is 0 |
@@ -49,16 +49,25 @@ estimates in whole or part (E), or derived with low confidence (D), and are the 
 | `arbWheel` | One-Wheel Coupling | The per-build split of the documented 5–30% |
 | `settleTarget` | Settle Target | The widths, and DRIFT, RALLY and DRAG |
 | `bumpRatio` | Bump Ratio | DRAG's band |
-| `landingPct` | Drop (LANDING) | Both bands (RALLY, OFFROAD) |
+| `landingPct` | Drop (LANDING) | RALLY's and OFFROAD's bands. The rest are D, low confidence: the drop that gives the build's usual Bump ζ at the middle of its Bottom-Out g band, so they inherit both bands' errors. They say what the damping catches, not what a road car meets |
 | `bottomG` | Front / Rear / Avg Bottom-Out | D, low confidence: preset Hz at assumed ride heights, so on a car with other ride heights the band can sit anywhere on the slider |
 | `brakeShift` | Brake Bias shift | Every number |
 | `brakeDecel` | Decel (GRIP) | Every number |
 | `brakeEntry` | Entry vs MID (ENTRY) | Every number |
-| `diffExit` | diff EXIT | The widths, and DRIFT's band (FWD and AWD only; RWD DRIFT has none) |
+| `diffExit` | diff EXIT | The widths, and DRIFT's band (on RWD, only the small ease left of 0: the lock is at its cap) |
 | `diffFrontExit` | AWD FRONT AXLE Exit | Every number |
 | `camberTarget` | Camber Target | The widths (±0.3° around each build's default, held to 0) |
 | `restCamber` | Rest Camber (TERRAIN) | Every number: OFFROAD's and RALLY's from desert and gravel practice, the rest ±0.3° around each build's default |
-| `diffExitTarget` | Exit vs MID (SOLVE EXIT) | Every number |
+| `diffExitTarget` | Exit vs MID (SOLVE EXIT) | Every number but DRAG's, worked out from its recommended split. The others disagree with their own: on the default AWD car REC puts EXIT at about +2.3% (STREET), +3.2% (TRACK, RACE), +5.1% (DRIFT), +1.4% (RALLY) and +0.5% (OFFROAD), so STREET's, TRACK's and RACE's REC marks sit outside their TYPICAL brackets. One of the two is wrong; see "the AWD split's recommendation and SOLVE EXIT" below |
+| `targetSpeed` | Target Speed (FLAT RIDE) | Worked out from each build's `hzMult` band on a 2.7 m wheelbase, then rounded. FLAT RIDE always runs the rear faster than the front, so RACE's and DRAG's bands sit at the OFF end: their usual ratio is ×1.00 or less |
+| `springShare` | Spring Share (CO-SOLVE) | The rounding: the figures are what AUTO picks for each preset on four cars, which varies widely with the car |
+| `exitLoad` | EXIT Load (PHASE) | Every number; the default is 0.20 g |
+| `alignOfsCamberF`, `alignOfsCamberR` | Camber F, Camber R (ALIGNMENT) | The ±0.3° width, Camber Target's |
+| `alignOfsToeF`, `alignOfsToeR` | Turn-in, Rear stability (ALIGNMENT) | The ±0.1° width, one step |
+| `alignOfsCaster` | Steering feel (ALIGNMENT) | The ±0.5° width |
+
+DRAG's bands on the bars, brakes, ENTRY, Bottom-Out g and SOLVE EXIT were added in 2026-12 and are the
+least sure: before that DRAG had none there.
 
 `tests-typical.js` fails if a row whose `src` marks it E, or low confidence, is missing from this
 table. The factory presets are chosen inside these bands (`tests-presets.js`), so an estimate
