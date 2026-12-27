@@ -4957,6 +4957,84 @@ const checkArbRs=(ch,ax,menu)=>{
   return Math.max(0,jbActual(menu,jbAdj(ch,'Arb',ax)))*track*track*mrDiv(ch?.[`arbMotionRatio${ax}`])/2;
 };
 
+// ── DECODE import ──
+// What the import aims for, read by decodeFe and decodeLimits both so they can't disagree. The Hz
+// are held to what the app sets. `z` is each typed damper's ζ on the spring it will run on: the same
+// damper on a spring held to another Hz reads a different ζ (∝ 1/Hz). `held` is z in the range the
+// solve gives it. The front/rear splits come from held: taken from a ζ past its range, the axle that
+// was in range moved too.
+const decodeAim=(ck,tier)=>{
+  const beg=tier==='beginner',hzF=clampHz(ck.hF);
+  const mult=Math.max(0.5,Math.min(3,clampHz(ck.hR)/hzF)),hzR=beg?hzF*mult:clampHz(ck.hR);
+  const z={rebF:ck.zRebF*ck.hF/hzF,rebR:ck.zRebR*ck.hR/hzR,bumpF:ck.zBmpF*ck.hF/hzF,bumpR:ck.zBmpR*ck.hR/hzR};
+  const hold=(v,hi)=>Math.max(DAMP_ZETA_FLOOR,Math.min(hi,v));
+  const rebF=hold(z.rebF,DAMP_ZETA_CEIL);
+  return{hzF,hzR,mult,z,held:{rebF,rebR:hold(z.rebR,DAMP_ZETA_CEIL),
+    bumpF:hold(z.bumpF,beg?rebF:LANDING_ZETA_MAX),bumpR:hold(z.bumpR,beg?rebF:DAMP_ZETA_CEIL)}};
+};
+// The bias whose split gives back two held ζ: STANDARD anchored front runs zR = zF·2^(−bias/50).
+const decodeBias=(zF,zR)=>Math.max(-50,Math.min(50,50*Math.log2(zF/zR)));
+// Tune Check's decoded numbers (computeCheck's `ck`, and the bars as typed) → prev with the fields
+// that reproduce them replaced. One function for both of its buttons, so they can't differ.
+// The front is the anchor (rideRef 'front', STANDARD), so the front lands on its own slider and the
+// rear is a ratio or bias off it. Nothing is rounded: a rounded Hz or ζ moved the printed click.
+// Beginner writes what BEG_LOCK would force on the next render anyway, and keeps BUMP RATIO
+// because its Damping slider is meant to carry bump with it. What can't come back as typed is
+// decodeLimits' to name.
+const decodeFe=(prev,ck,arb,{ch,gameMode,tier})=>{
+  const beg=tier==='beginner',lim=limitsOf(gameMode);
+  const{hzF,hzR,mult,held}=decodeAim(ck,tier);
+  const bar=(ax,v)=>isPhysical(gameMode)?checkArbRs(ch,ax,v):Math.max(1,Math.min(lim.arb,v));
+  return{...prev,
+    rideStiffMode:'hz',rideRef:'front',rideStiffness:hzF,
+    // The multiplier in every tier: a switch to Beginner locks MULTIPLIER on whatever is stored.
+    rearHzMult:mult,...(beg?{rearHzMode:'multiplier'}:{rearHzMode:'independent',rearHzMan:hzR}),
+    dampCharMode:'zeta',dampBalMode:'standard',reboundZeta:held.rebF,
+    dampingBias:beg?0:decodeBias(held.rebF,held.rebR),
+    ...(beg?{dampingMode:'ratio',bumpRatio:Math.max(1,Math.min(100,100*held.bumpF/held.rebF)),
+        bumpBalMode:'same',bumpDampingBias:0}
+      :{dampingMode:'independent',bumpZeta:held.bumpF,
+        bumpBalMode:'standard',bumpDampingBias:decodeBias(held.bumpF,held.bumpR)}),
+    // fe.arbMan* is roll stiffness, so a physical mode's typed N/m goes through checkArbRs.
+    arbMode:'man',arbBalMode:beg?'weight':'manual',arbManF:bar('F',arb.f),arbManR:bar('R',arb.r)};
+};
+// Why the import won't give back the typed numbers, as ids in DECODE_LIMIT_COPY. A value sitting
+// on a limit, to within float error, is not past it.
+const decodeLimits=(ck,{gameMode,tier})=>{
+  const beg=tier==='beginner';
+  const over=(a,b)=>a>b*(1+1e-6),under=(a,b)=>a<b*(1-1e-6);
+  const{hzF,z,held}=decodeAim(ck,tier);
+  // Front to rear split in log2: 1 is 2:1, the widest ±50 bias reaches.
+  const rebSplit=Math.abs(Math.log2(held.rebF/held.rebR)),bumpSplit=Math.abs(Math.log2(held.bumpF/held.bumpR));
+  const ratio=clampHz(ck.hR)/hzF,hz=[ck.hF,ck.hR];
+  return[
+    ['hzLow',hz.some(h=>under(h,HZ_MIN))],
+    ['hzHigh',hz.some(h=>over(h,HZ_MAX))],
+    ['begHz',beg&&(under(ratio,0.5)||over(ratio,3))],
+    ['dampLow',Object.values(z).some(v=>under(v,DAMP_ZETA_FLOOR))],
+    ['rebHigh',over(z.rebF,DAMP_ZETA_CEIL)||over(z.rebR,DAMP_ZETA_CEIL)],
+    ['bumpHigh',!beg&&(over(z.bumpF,LANDING_ZETA_MAX)||over(z.bumpR,DAMP_ZETA_CEIL))],
+    ['rebSplit',!beg&&over(rebSplit,1)],
+    ['bumpSplit',!beg&&over(bumpSplit,1)],
+    ['begBump',beg&&(over(z.bumpF,held.rebF)||over(z.bumpR,held.rebF))],
+    ['begSplit',beg&&(rebSplit>0.03||bumpSplit>0.03)],
+  ].flatMap(([id,hit])=>hit?[id]:[]);
+};
+// The words for each id. 'held' is the modal's own: a layout holding settings is nothing ck shows.
+const DECODE_LIMIT_COPY={
+  hzLow:'A spring is softer than the app can set (0.5 Hz), so it lands stiffer.',
+  hzHigh:'A spring is stiffer than the app can set (6 Hz), so it lands softer.',
+  begHz:'Beginner keeps the rear frequency within 0.5–3× the front, so the rear spring lands as close as it can.',
+  dampLow:'A damper is softer than the app can set (1% ζ), so it lands firmer.',
+  rebHigh:'Rebound tops out at 200% ζ on these springs, so it lands softer.',
+  bumpHigh:'Bump tops out on these springs (115% ζ front, 200% rear), so it lands softer.',
+  rebSplit:'The rebound split is wider than Damping Bias reaches (2:1), so the front is matched and the rear lands as close as it can.',
+  bumpSplit:'The bump split is wider than Bump Bias reaches (2:1), so the front is matched and the rear lands as close as it can.',
+  begBump:'Beginner keeps bump at or below rebound, so bump lands softer.',
+  begSplit:'Beginner uses the same damping ratio front and rear, so the rear dampers land away from what you typed.',
+  held:'Your layout holds some of these settings: IMPORT TUNE keeps your values there, SAVE TO GARAGE takes the typed ones.',
+};
+
 // ── Balance Guide readouts ──
 // The text PRO's Balance Guide prints under its YOUR TUNE strip, kept out of App so tests-balance.js
 // can slice it. Every distance names the zero it is measured from: NATURAL ("platform", the car with
@@ -12065,8 +12143,8 @@ const CkChip=({on,warn,children})=>(
 const CkNote=({children})=>(
   <div style={{fontSize:10,color:'#94a3b8',lineHeight:1.5,background:'#0a0f1a',
                border:'1px solid #1e293b',borderRadius:2,padding:'5px 8px',marginTop:6}}>{children}</div>);
-const CkWarn=({children})=>(
-  <div style={{fontSize:10,color:C_WARN,lineHeight:1.5,marginTop:6}}>{children}</div>);
+const CkWarn=({children,...rest})=>(
+  <div {...rest} style={{fontSize:10,color:C_WARN,lineHeight:1.5,marginTop:6}}>{children}</div>);
 // The paragraph that opens each tab: what the procedure is for, before any control.
 const CkIntro=({children})=>(
   <div style={{fontSize:11,color:'#94a3b8',lineHeight:1.6,background:'#060c17',
@@ -12091,7 +12169,7 @@ const ckSessSet=(k,v)=>{try{if(v==null)sessionStorage.removeItem(k);else session
 const ckNumsLike=(seed,v)=>v&&typeof v==='object'&&Object.keys(seed).every(k=>Number.isFinite(v[k]))
   ?Object.fromEntries(Object.keys(seed).map(k=>[k,v[k]])):seed;
 
-const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,currentCarName,alignOk,gameMode,initialMode})=>{
+const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,currentCarName,alignOk,gameMode,initialMode,tier,held})=>{
   const mMass=units.mass==='kg',su=springUnit(units.spring);
   // A physical-unit game mode has no click ceiling, so the inputs here take BeamNG's own
   // units — N/m springs and anti-roll rate, N/m/s damping — which also means computeCheck
@@ -12226,51 +12304,14 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,curr
   // tune read back at Motion Ratio ≠ 1 decoded to a different Hz and ζ than its card printed.
   const ckWheel=useMemo(()=>phys?checkToWheel(ch,ckSpr,ckDmp):{spr:ckSpr,dmp:ckDmp},[ch,ckSpr,ckDmp,phys]);
   const ck=useMemo(()=>computeCheck(ckWheel.spr,ckWheel.dmp,masses,phys?1:DAMPING_CALIBRATION),[ckWheel,masses,phys]);
-  // The Damping Bias the decoded front/rear ζ split asks for, before the slider's ±50 clamps it.
-  // Read by decodedFe and shown below when it doesn't fit, because the alternative is handing
-  // back a damper split that is not the one you typed and saying nothing about it.
-  const biasWanted=ck.zRebF>0?Math.round(100*(1-ck.zRebR/ck.zRebF)):0;
-  // The bump split, the same way. Equal to the rebound's → BUMP BALANCE SAME (one Damping Bias
-  // drives both, as before BUMP BALANCE existed); different → BUMP BALANCE STANDARD with its own
-  // Bump Bias, so a tune whose strokes split differently now imports exactly.
-  const bumpBiasWanted=ck.zBmpF>0?Math.round(100*(1-ck.zBmpR/ck.zBmpF)):biasWanted;
   // The decoded numbers as one fe patch, shared by both buttons below: IMPORT TUNE writes it to
-  // the sidebar, SAVE TO GARAGE keeps it as a build. One function so the two can never read the
-  // same inputs differently.
-  const decodedFe=prev=>{
-    const hzF=clampHz(ck.hF);
-    const hzR=clampHz(ck.hR);
-    const mult=Math.max(0.5,Math.min(3.0,Math.round((hzR/hzF)*100)/100));
-    // The FRONT axle is the anchor because the patch below writes rideRef:'front', and STANDARD's
-    // exact-anchor axle follows Ride Reference — so zetaF lands on reboundZeta and the rear is
-    // whatever dampingBias makes of it: zetaR = zetaF·(1 − dampingBias/100). Both halves have to
-    // agree with that one formula. Anchoring instead to whichever axle damps harder (what this
-    // did until the Ride-Reference change landed) puts the rear's ζ on the front, and a bias
-    // scaled 200·(1−ratio) moves the rear twice as far as asked; see docs/HISTORY.md.
-    const reboundZeta=Math.max(DAMP_ZETA_FLOOR,Math.min(200,Math.round(ck.zRebF)));
-    // ±50 is the slider's range, so a rear axle outside 0.5..1.5× the front's ζ lands at the end
-    // of it rather than on its real split. Nothing in the app can express that spread, so the
-    // card warns instead of pretending.
-    const dampingBias=Math.max(-50,Math.min(50,biasWanted));
-    // Bump anchors on the front for the same reason. RATIO gives the front bump; the rear is the
-    // front bump split by whichever bias bumpBiasWanted resolved to above.
-    const bumpRatio=Math.max(1,Math.min(100,Math.round(ck.zRebF>0?ck.zBmpF/ck.zRebF*100:56)));
-    const bumpDampingBias=Math.max(-50,Math.min(50,bumpBiasWanted));
-    const bumpOwn=bumpDampingBias!==dampingBias;
-    return{...prev,
-      rideStiffness:Math.round(hzF*100)/100,
-      rideRef:'front',rearHzMode:'multiplier',rearHzMult:mult,
-      dampingMode:'ratio',dampCharMode:'zeta',dampBalMode:'standard',
-      reboundZeta,bumpRatio,dampingBias,
-      bumpBalMode:bumpOwn?'standard':'same',bumpDampingBias:bumpOwn?bumpDampingBias:0,
-      arbBalMode:'manual',
-      arbMode:'man',
-      // fe.arbMan* is always roll stiffness; the physical inputs above are BeamNG's linear
-      // N/m, so invert k = 2·rs/(track·mr)² on the way in — the same ARB Motion Ratio the
-      // output card and MAN entry use, or an imported tune reads back at a different rate.
-      arbManF:phys?checkArbRs(ch,'F',ckArb.f):Math.max(1,Math.min(lim.arb,ckArb.f)),
-      arbManR:phys?checkArbRs(ch,'R',ckArb.r):Math.max(1,Math.min(lim.arb,ckArb.r))};
-  };
+  // the sidebar, SAVE TO GARAGE keeps it as a build.
+  const decodedFe=prev=>decodeFe(prev,ck,ckArb,{ch,gameMode,tier});
+  const limits=decodeLimits(ck,{gameMode,tier});
+  // Whether IMPORT TUNE will put a held value back over one it writes: decodeFe on an empty prev
+  // holds just the fields it writes.
+  const heldHit=(ckEntered&&held.fe.some(k=>k in decodedFe({})))
+    ||(alIn&&held.dr.some(k=>k==='alignManual'||ALIGN_KEYS.map(alignManKey).includes(k)));
   // One commit for both: the suspension as an fe patch when step 1's suspension was entered, the
   // alignment into MANUAL when its own fields were. Each half is left out when it was not typed.
   const decodedDr=p=>({...p,alignManual:true,...Object.fromEntries(ALIGN_KEYS.map(k=>[alignManKey(k),alignInGame(k,ckAl[k],gameMode)]))});
@@ -12474,7 +12515,7 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,curr
 
               <Card title="STEP 2 · DECODED TUNE" accent
                 headerRight={<CkChip on={ckEntered||alIn}>{ckEntered||alIn?'READY':'NEEDS STEP 1'}</CkChip>}
-                hint="The tune read back as Hz and damping ratios. Rebound and bump each get their own front/rear split; a split wider than ±50 bias lands close rather than exact." hintTerm="tune-check">
+                hint="The tune read back as Hz and damping ratios. Anything that can't land as typed is named under the numbers." hintTerm="tune-check">
                 {/* Hidden rather than dimmed while nothing is entered: the point of the gate is that
                     there is no decode yet, and a greyed-out number is still a number on screen. */}
                 {!ckEntered&&!alIn
@@ -12506,13 +12547,9 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,curr
                   <Stat label="Rebound ratio rear"  value={ck.zRebR} unit="%" decimals={1}/>
                   <Stat label="Bump ratio front"    value={ck.zBmpF} unit="%" decimals={1}/>
                   <Stat label="Bump ratio rear"     value={ck.zBmpR} unit="%" decimals={1}/>
-                  {Math.abs(biasWanted)>50&&<CkWarn>
-                    This split needs a front/rear damping bias of {biasWanted>0?'+':''}{biasWanted}, past the ±50 limit, so
-                    the front is matched and the rear lands as close as it can.</CkWarn>}
-                  {Math.abs(bumpBiasWanted)>50&&bumpBiasWanted!==biasWanted&&<CkWarn>
-                    The bump split needs a bump bias of {bumpBiasWanted>0?'+':''}{bumpBiasWanted}, past the ±50 limit, so
-                    the front bump is matched and the rear lands as close as it can.</CkWarn>}
+                  {limits.map(id=><CkWarn key={id} data-decode-limit={id}>{DECODE_LIMIT_COPY[id]}</CkWarn>)}
                   </>}
+                  {heldHit&&<CkWarn data-decode-limit="held">{DECODE_LIMIT_COPY.held}</CkWarn>}
                   {/* The two destinations are a fork, not a pair of similar buttons, and which one you
                       want is the only real decision in this tab — so each says in a line what it keeps
                       and what it touches, where a shared HOW TO USE card used to say it once, far away
@@ -12527,7 +12564,7 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,curr
                         title={ckEntered?"Writes these numbers onto this car's springs, dampers and anti-roll bars.":"Writes this alignment into ALIGNMENT's MANUAL."}
                         onClick={importDecoded}>{imported?'IMPORTED ✓':'IMPORT TUNE'}</button>
                       <div style={{fontSize:10,color:'#94a3b8',lineHeight:1.5,marginTop:4}}>
-                        {ckEntered&&'Keeps the numbers: replaces this car\'s springs, dampers and anti-roll bars, close rather than exact — review them afterward.'}
+                        {ckEntered&&'Keeps the numbers: replaces this car\'s springs, dampers and anti-roll bars. Anything that can\'t land as typed is listed above.'}
                         {ckEntered&&alIn&&' '}
                         {alIn&&'The alignment goes into ALIGNMENT\'s MANUAL exactly as typed; switch to AUTO and the sliders take the closest setting.'}
                       </div>
@@ -14866,7 +14903,7 @@ const GLOSSARY=[
     {id:'sag-vs-load',term:'SAG vs LOAD',tier:'intermediate',def:"A chart in VISUALS' WILL IT BOTTOM OUT? of suspension compression from rest against load, per axle, shown once both ride heights are entered. Ride height is the car at rest, so the solid line starts at 0 at 1 g (the ring) and climbs one static sag per extra g (compression scales linearly with vertical wheel load; mass cancels out of the spring/frequency relation). The dashed line is your ride height: where the solid line reaches it (filled dot, bottoms ≈ g) is the vertical load that bottoms that axle, 1 + ride height ÷ static sag.\n\nThe faint short-dashed line is the outside wheel's compression as the body rolls in a corner, from 0 at 0 g lateral (the tune's roll per g, times half the track); its hollow ring gives the lateral g that bottoms that wheel from roll alone. The F and R tags in the header rate the bottom-out g: HIGH below 1.5 g, MED below 2.0 g, LOW from 2.0 g, BOTTOMED at 1 g or less (already on the stops at rest).\n\nThe shaded top 12% of travel is a reminder that real springs stiffen near the bump stop, so near the top this linear line reads softer than the real spring. It does not combine cornering with braking or bump load, and treats the axles independently.",see:['sag','bottoming','load-transfer','ride-ref']},
   ]},
   {group:'Tools',terms:[
-    {id:'tune-check',term:'Tune Check (DECODE)',tier:'beginner',short:'Tune Check',def:"Tune Check (the CHECK button) reads an existing tune back into the app's model. DECODE is for a tune with no share code: step 1 takes its bars, springs and dampers exactly as the game prints them, plus weight and front bias, shared with the sidebar because a spring rate only means a frequency against the right mass. Fields open on stock seeds, and nothing decodes until you type. Step 2 shows front and rear Hz and rebound and bump damping ratios.\n\nIMPORT TUNE writes it onto this car's ride, dampers and bars: a front Hz with a rear multiplier, a front rebound ζ with a Damping Bias for the rebound split and, when the bump split differs, a Bump Bias of its own (each clamped to ±50, so some splits land close, with a warning), and the bars entered directly. Review afterward. The window closes only with ✕, and what you have typed in either tab is kept until the browser tab closes.\n\n[INT] The import sets RIDE REF FRONT, RIDE BALANCE MULTIPLIER, REBOUND MODE CHARACTER, BUMP MODE BUMP RATIO, Damping Balance STANDARD, BUMP BALANCE SAME (STANDARD when the bump split differs) and ARB Stiffness Mode MAN. In the Forza modes step 1 also opens with an optional ALIGNMENT: camber, toe and caster as the game shows them. IMPORT TUNE writes it into ALIGNMENT's MANUAL exactly as typed, and only what you typed is imported: an alignment alone leaves the springs, dampers and bars alone, and the other way round. One undo takes back the whole import.\n\nSAVE TO GARAGE keeps the same tune as a build instead, leaving this car's tune alone: name it, then file it in THIS CAR (the car you're on, or BUILDS when none is loaded), a NEW CAR from this chassis, or BUILDS. The build is made on this chassis, so on another car it loads through LOAD CODE's matching.\n\nIn BeamNG both IMPORT TUNE and SAVE TO GARAGE read what you type as menu values: springs and dampers go back to the wheel through Motion Ratio, Damper MR and JBEAM ADJUST, and the Anti-Roll Spring Rate to roll stiffness through JBEAM ADJUST, the track widths and ARB Motion Ratio, so set those in CHASSIS before importing.",see:['measure-nat-bal','measure-arb-scale','hz']},
+    {id:'tune-check',term:'Tune Check (DECODE)',tier:'beginner',short:'Tune Check',def:"Tune Check (the CHECK button) reads an existing tune back into the app's model. DECODE is for a tune with no share code: step 1 takes its bars, springs and dampers exactly as the game prints them, plus weight and front bias, shared with the sidebar because a spring rate only means a frequency against the right mass. Fields open on stock seeds, and nothing decodes until you type. Step 2 shows front and rear Hz and rebound and bump damping ratios.\n\nIMPORT TUNE writes it onto this car's ride, dampers and bars so the typed numbers come back, with the bars entered directly, and a line under the decode names anything that can't. In Beginner it uses Beginner's own simple modes: the rear spring as a multiple of the front, the same damping ratio front and rear, and bump no higher than rebound. The window closes only with ✕, and what you have typed in either tab is kept until the browser tab closes.\n\n[INT] The import sets RIDE REF FRONT, RIDE BALANCE INDEPENDENT (the rear Hz as decoded), REBOUND MODE CHARACTER, BUMP MODE INDEPENDENT, Damping Balance STANDARD with a Damping Bias for the rebound split, BUMP BALANCE STANDARD with its own Bump Bias for the bump split and ARB Stiffness Mode MAN. It can still land close: a spring outside 0.5–6 Hz, a damper below 1% ζ, rebound above 200% ζ, bump above 115% ζ front or 200% rear, or a front-to-rear split wider than 2:1, the reach of ±50 bias. In the Forza modes step 1 also opens with an optional ALIGNMENT: camber, toe and caster as the game shows them. IMPORT TUNE writes it into ALIGNMENT's MANUAL exactly as typed, and only what you typed is imported: an alignment alone leaves the springs, dampers and bars alone, and the other way round. One undo takes back the whole import.\n\nSAVE TO GARAGE keeps the same tune as a build instead, leaving this car's tune alone: name it, then file it in THIS CAR (the car you're on, or BUILDS when none is loaded), a NEW CAR from this chassis, or BUILDS. The build is made on this chassis, so on another car it loads through LOAD CODE's matching.\n\nIn BeamNG both IMPORT TUNE and SAVE TO GARAGE read what you type as menu values: springs and dampers go back to the wheel through Motion Ratio, Damper MR and JBEAM ADJUST, and the Anti-Roll Spring Rate to roll stiffness through JBEAM ADJUST, the track widths and ARB Motion Ratio, so set those in CHASSIS before importing.",see:['measure-nat-bal','measure-arb-scale','hz']},
     {id:'measure-nat-bal',term:'MEASURE NAT BAL',tier:'beginner',def:"Step 1 of Tune Check's MEASURE tab: an in-game reading of this car's natural mech balance that replaces the app's prediction. Set the spring rates it lists (solved for the Measure Hz from each corner's mass) and both bars to 1 in Forza, then type the Mech Balance the game shows (0.30–0.90). The box starts on the app's own estimate, greyed, so the reading is usually a small nudge; it only counts once you edit it. Those springs are only for the reading: your tune can use any Hz. The reading and its Hz save with the chassis and travel in its share code; CLEAR returns to the prediction.\n\nMeasure Hz runs 1.0–3.5, default 2.20. Softer is more accurate: at a lower Hz the bars account for more of the balance Forza displays, so the same two-decimal reading pins this result, and step 2's ARB scale, more tightly. Use the lowest Hz whose rates the game accepts. If the chassis later changes enough to move the prediction by 0.01 or more, the step reads RE-MEASURE: a reading describes one car in one state and is used as-is until you retake or clear it.\n\nSPRING SPLITS, the two rows under NAT BAL in the same table, are optional: two more readings with the bars still at 1 and the springs split front/rear, at front and rear spring rates you set per car, in your UNITS spring unit, with each rate's Hz under it (they start at 2.5/4.5 Hz and the reverse). They fit this car's own tyre stiffness in Forza's balance readout, which the app otherwise takes as 3.94 Hz for every car, and they read the natural balance finer than its two decimals. They matter most on stiff springs: on a car whose tyre is stiffer than the default, the app otherwise asks for too little front bar. Make the stiff side as stiff as the car's springs go: the line under the rows says how tightly the springs you have set pin the tyre. An untaken row shows the range its reading should fall in, and a reading outside it reads CHECK. Changing a row's springs marks it RETAKE, and its reading stays in use until you type a new one; CLEAR SPLITS under IN USE drops both. A measured ARB scale is fitted through the tyre: with step 2's four readings still on screen it refits itself, and otherwise it reads RE-MEASURE.\n\n[PRO] MEASURE NAT BAL in CHASSIS, under FROM THE GAME, opens this step. Once set, the reading drives NATURAL, GRIP BIAS and every target measured from natural, and the track-width fields hide, since it already reflects the car's real geometry, track width upgrades included; wheelbase stays for flat ride and brake balance.",see:['natural-balance','measure-arb-scale','tune-check','mech-balance']},
     {id:'measure-arb-scale',term:'ARB SCALE SETUP',tier:'beginner',def:"Step 2 of Tune Check's MEASURE tab, Forza only. Forza scales its ARB slider differently per car; this finds what one click is worth on this one, so bar-driven balance lands where the game shows it. It unlocks once step 1 is set and is solved against it: keep step 1's springs, ride height and tyres, set the bars each of the four readings lists (front 1 with rear at the ceiling, both at the ceiling, rear 1 with front at the ceiling, both at half — one bar changes per step until the last) and type the Mech Balance Forza shows. Each box starts, greyed, on what the scale in use predicts for its row, refitted from your own readings once you have typed one, and counts only once you edit it. Enter moves to the next box, and the readings are kept until the browser tab closes, so closing the window between trips into the game loses nothing.\n\nThe four are fitted together. If one scale puts every reading within Forza's two-decimal rounding, both axles share it, because the readings cannot tell them apart. If not, the front and rear each get their own scale. Each reading shows FITS, or how far it sits OFF the fit, so you can see whether they agree. When no front/rear pair explains them, a warning names the reading that fits worst; if all four are typed as Forza showed them, the fit is still the best estimate. SCALE IN USE: MEASURED applies the result, DEFAULT returns to the shared 540. A reading no plausible bar fits shows CHECK.\n\nThe scale saves with the chassis and travels in its share code. If step 1 is re-taken or cleared, it reads RE-MEASURE and stays in use until you re-measure or pick DEFAULT. Changing Measure Hz after step 1 does not move the solve, which stays at step 1's Hz.",see:['arb-scale','measure-nat-bal','tune-check','arb']},
     {id:'share-code',term:'Share Code',tier:'beginner',def:"SHARE → COPY CODE turns the tune into a compact text code; COPY LINK wraps it in a URL that opens SUSP.OS with it staged. Every code carries the CHASSIS (weight, bias, tyres, geometry, layout, MEASURE readings); FEEL (ride, damping, ARB, balance) and DRIVETRAIN (build type, diff, brakes) are ticks under INCLUDE. Codes never carry the garage itself, and always record the author's tier.\n\nLOAD CODE: paste a code or link, READ CODE to stage it; nothing moves until APPLY SELECTED. Parts are CHASSIS, SPRINGS, DAMPERS, ARB and DRIVETRAIN, each marked same as yours or from the code; only ticked parts are taken, and the ticks persist. TO GARAGE saves the merged result into the garage and leaves the tune alone: with CHASSIS ticked as a new car holding the build, without it as a build under BUILDS. A shared link stages the same way.\n\nUnder SPRINGS, ARB and DAMPERS each mode is a row: AS SENT first, then every option you can run, each set to do on your car what the tune did on the sender's, marked ✓ (hits it), ~ (near) or ✗ (with what it reached and why). You keep your own game unless CHASSIS and SPRINGS are both ticked, and hand-set bars arrive in your units. A code with no chassis is an old code: no matching.\n\nThe sender's tier is shown, never applied. APPLY is one undo step.",see:['backup','garage','game-mode','undo-reset']},
@@ -18383,7 +18420,7 @@ function App(){
         onImportTune={(feFn,drFn)=>commit('import from CHECK',()=>{if(feFn)setFe(feFn);if(drFn)setDr(drFn);})}
         onSaveToGarage={decodeSave} currentCarName={currentCar?.name??null}
         alignOk={uiMode!=='beginner'&&!physMode} gameMode={fe.gameMode}
-        initialMode={checkerInitMode}/>}
+        initialMode={checkerInitMode} tier={uiMode} held={heldFields(heldHere,uiMode)}/>}
       {/* UNITS modal — per-category display units (see UNIT_GROUPS). Opened from the
           header's UNITS button, or the sidebar's on a compact header. */}
       {showUnits&&(

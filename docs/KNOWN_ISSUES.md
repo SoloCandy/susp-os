@@ -422,24 +422,34 @@ the car needs.
 
 ## Documented — TUNE CHECK cannot reproduce every front/rear damper split
 
-Found while fixing the decode's anchoring (see [HISTORY.md](HISTORY.md)), kept as-is
-because the limit is the feel model's, not the decoder's.
+Kept as-is because the limits are the feel model's, not the decoder's.
 
-DECODE's IMPORT TUNE writes a `dampingBias` for the rebound split and, when the bump
-split differs, a `bumpDampingBias` under BUMP BALANCE STANDARD (this used to be a
-second limit: one bias had to carry both strokes; see HISTORY.md). Each is bounded:
+DECODE's IMPORT TUNE writes a `dampingBias` for the rebound split and a `bumpDampingBias` for
+the bump split, under STANDARD anchored on the front: `rear ζ = front ζ × 2^(−bias/50)`, so ±50
+reaches a rear ζ of 0.5–2× the front. A real tune can sit outside that (a 9/3 rebound split does);
+the front is then matched and the rear lands as close as the slider reaches.
 
-- **±50 bounds the spread.** `zetaR = zetaF · (1 − dampingBias/100)`, so the slider
-  reaches a rear ζ of 0.5–1.5× the front. A real tune can sit well outside that; a
-  decoded 3/9 rebound split asks for a bias of −261.
+The other things that can't land as typed:
 
-**Why it stays.** Widening the bias range would change what every existing tune's
-Damping Bias slider means, for a case the app's own solver never produces — the DNA
-compiler, the presets and the balance modes all work inside ±50. The honest fix was to
-stop hiding it: the DECODED TUNE card now names the bias the split asked for and says
-the front is matched while the rear lands as close as the slider reaches. Anyone who
-needs the exact split can type it into the DAMPERS section afterward, which the card
-already tells them to review.
+- A spring outside the app's 0.5–6 Hz.
+- A damper below the 1% ζ floor, rebound above 200% ζ, or bump above 115% ζ front or 200% rear.
+- In Beginner, which imports into its own simple modes: the same damping ratio front and rear, so
+  an uneven split moves the rear dampers; bump no higher than rebound; and a rear frequency within
+  0.5–3× the front.
+
+**Why it stays.** Widening a range would change what every existing tune's slider means, for tunes the
+app's own solver never produces. The card names each limit the typed tune hits
+(`decodeLimits`, words in `DECODE_LIMIT_COPY`).
+
+**In Forza the front can move too.** When the rear can't land as typed and where it lands is past the
+click floor or ceiling, the solve scales both axles of that stroke to fit, so the front moves with it: in
+Horizon on the default car, 16/16 rebound on 250/2500 lb/in springs lands at 13.2/20. The split's line
+still says the front is matched. `decodeLimits` works in ζ and has no masses to turn it into clicks, so it
+can't see this. INT and PRO need extreme numbers for it, such as very different front and rear springs.
+Beginner meets it more easily, because one ratio for both axles asks more clicks of the stiffer one: 15/15
+rebound on 400/900 lb/in lands at 13.9/20, and `begSplit` mentions only the rear.
+
+---
 
 ## Documented — RESPONSE's damping terms saturate above ζ 115%
 
@@ -1418,6 +1428,12 @@ own and Beginner's note names what changed. Back in Intermediate or Pro, ↩ ret
 Beginner, ↩ restores the old modes for an instant and the tier effect locks them again, so the
 step looks like it did nothing. Not lifting the lock for an undo is deliberate: Beginner's
 sliders assume those modes (Balance writes WEIGHT's ARB Bias, Damping writes rebound ζ).
+
+## Open — a build from INT or PRO loaded in Beginner locks its modes only on a reload
+
+`garageLoadBuild` writes the build as saved, and the tier effect that applies `BEG_LOCK` runs on a tier
+change, an undo or a page load, not on a garage load. So a build with a front/rear damper split shows that
+split in Beginner until the page reloads, then the lock zeroes Damping Bias and the rear dampers change.
 
 ## Accepted — Beginner's Balance can't round-trip a spring ratio at its clamp
 
