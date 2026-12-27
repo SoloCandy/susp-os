@@ -286,7 +286,7 @@ t('the INT/PRO and BEG Ride Stiffness sliders read the stored setting', () => {
 t('Bottom-Out reads its stored target, and its box prints it to 0.001', () => {
   if (!src.includes('value={shownBottomG}')) throw new Error('Bottom-Out is no longer bound to shownBottomG');
   if (!/const shownBottomG=[^;]*fe\.rideBottomG/.test(src)) throw new Error('shownBottomG no longer reads fe.rideBottomG');
-  if (!src.includes("box={{unit:'g',value:Math.round(shownBottomG*1000)/1000}}"))
+  if (!src.includes("box={{unit:'g',value:Math.round(shownBottomG*1000)/1000"))
     throw new Error('the Bottom-Out box no longer rounds its display to 0.001');
 });
 t('FeelSlider steps through wheelStepOf, and the BOTTOM G\'s mirror reads the stored setting', () => {

@@ -3263,6 +3263,11 @@ BUMP MODE's line and COMPARE section are under the [mode guide](#mode-guide-beg-
 
 > Bump damping as a percentage of rebound. Lower = softer over sharp hits, more compliant on rough roads; higher = more consistent between strokes. The TYPICAL bracket is where this build usually sits.
 
+Under Bump Ratio and Bump ζ, in the Forza games, when 1 click is firmer on both axles than the build's
+usual Bump ζ (`bumpFloorNote`; OFFROAD on most cars):
+
+> Forza's softest bump, 1 click, is about {z}% ζ on this car, firmer than {build}'s usual {lo}–{hi}%. 1 click is as close as the game allows.
+
 **Drop** (LANDING) — `{axle}` is front, rear or average by RIDE REF.; `{len}` is that % as a length in the CHASSIS unit:
 
 > Drop height the {axle} axle should absorb before the bump stops (the top {zone}% of travel), as a % of its ride height (now {len}). Bump ζ solves to the softest that catches it, so it depends only on BOTTOM G's and this %. FLOOR means even 1% catches it.

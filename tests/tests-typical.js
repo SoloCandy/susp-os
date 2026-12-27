@@ -63,13 +63,12 @@ const CONSTS = ['PHASE_EXIT_G_MIN', 'HZ_MIN', 'AUTO_OFFSET_MIN', 'LANDING_PCT_MI
 const evalExpr = expr => new Function(`${CONSTS};return (${expr});`)();
 
 // The unit maps a call may pass ({ map: name }): Beginner's Damping runs over rebound ζ.
+// Settle Target's runs over it too, at the car's Hz: checked at each build's own Hz band, below.
 const MAPS = { begDampV: new Function(`${constLine('BEG_DAMP_MID')};${constLine('begDampV')};return begDampV;`)() };
 // Rows whose bands are in the slider's drawn units, where the slider shows its stored field
 // negated: Damping Bias and Bump Bias (+ = REAR), the diff ENTRY and FRONT AXLE Exit, and EXIT
 // (negated on FWD only). Any other negated slider must pass { neg: true }.
 const DRAWN = ['dampBias', 'diffEntry', 'diffFrontExit', 'diffExit'];
-// Bottom-Out g's range depends on the ride heights (hzToBottomG of HZ_MIN..HZ_MAX).
-const DYNAMIC_RANGE = ['bottomG'];
 // Rows drawn from a point that moves with the car (REC), checked on their own below.
 const MOVING = ['centerSplit'];
 // The ALIGNMENT offsets are drawn by one call, typicalBand(alignOfsKey(k),…), over ALIGN_INTENT_ROWS.
@@ -146,7 +145,7 @@ check('every row is drawn somewhere, and every call names a row', () => {
 check('every band sits inside the range of each slider that draws it', () => {
   const bad = [];
   for (const c of CALLS) {
-    if (DYNAMIC_RANGE.includes(c.key) || MOVING.includes(c.key) || /map:hzManOf/.test(c.opts)) continue;
+    if (MOVING.includes(c.key) || /map:(hzManOf|settleBandOf|hzToBottomG)/.test(c.opts)) continue;
     const mn = /\bmin=\{([^}]+)\}/.exec(c.tag), mx = /\bmax=\{([^}]+)\}/.exec(c.tag);
     if (!mn || !mx) { bad.push(`${c.key}: cannot read min/max at its slider`); continue; }
     const lo = evalExpr(mn[1]), hi = evalExpr(mx[1]);
@@ -216,6 +215,56 @@ check('the centre split band sits on REC, on POWER SPLIT and on MANUAL Centre Sp
   return at.join() === 'recommendedCenter,recommendedCenter-50' || `drawn at ${at.join(' and ') || 'nothing'}`;
 });
 
+check('Settle Target draws the Rebound ζ band: each edge back-solves to that ζ', () => {
+  if (!CALLS.some(c => /label="Settle Target"/.test(c.tag) && c.key === 'reboundZeta' && /map:settleBandOf/.test(c.opts)))
+    return 'Settle Target no longer draws reboundZeta through settleBandOf';
+  const m = /const settleBandOf=([^;]+);/.exec(SRC);
+  if (!m) return 'settleBandOf is gone';
+  const mk = new Function('physics', `${sliceFrom('const dampRate=', '\n// Inverse of dampRate')};` +
+    `${sliceFrom('const settleRefHz=', '// Equal damping FORCE')};return ${m[1]};`);
+  const back = /2\.302\/\(settleTarget\*refHz\*2\*Math\.PI\)\*100/;
+  if (!back.test(SRC)) return 'SETTLE TIME\'s back-solve changed: check settleBandOf still inverts it';
+  const bad = [];
+  for (const b of BUILDS) for (const hz of T.BUILD_TYPICAL.hz[b]) for (const rideRef of ['front', 'rear', 'shared']) {
+    const p = { rideRef, frontHz: hz, rearHz: hz * 1.1 };
+    const ref = rideRef === 'front' ? hz : rideRef === 'rear' ? hz * 1.1 : hz * 1.05;
+    for (const z of T.BUILD_TYPICAL.reboundZeta[b]) {
+      const s = mk(p)(z), got = 2.302 / (s * ref * 2 * Math.PI) * 100;
+      if (Math.abs(got - z) > 0.01 || s < 0.10 || s > 4) bad.push(`${b} ${rideRef} ${hz} Hz: ${z}% → ${s.toFixed(2)} s → ${got.toFixed(1)}%`);
+    }
+  }
+  return bad.length === 0 || bad.join('; ');
+});
+
+check('Bottom-Out draws the Hz band as g at the ride height, on ends the same for every car', () => {
+  const c = CALLS.filter(c => /map:hzToBottomG/.test(c.opts));
+  if (c.length !== 1 || c[0].key !== 'hz' || !/Avg Bottom-Out/.test(c[0].tag)) return 'Bottom-Out no longer draws hz through hzToBottomG';
+  if (!/const hzToBottomG=hz=>bottomGOf\(hz,rhPrimary_mm\/1000\)/.test(SRC)) return 'hzToBottomG no longer reads the ride height';
+  if (!/min=\{BOTTOM_G_MIN\} max=\{BOTTOM_G_MAX\}/.test(c[0].tag)) return 'the slider no longer runs BOTTOM_G_MIN to BOTTOM_G_MAX';
+  const m = /const BOTTOM_G_MIN=([\d.]+),BOTTOM_G_MAX=([\d.]+);/.exec(SRC);
+  const g = (hz, rh) => 1 + rh * (2 * Math.PI * hz) ** 2 / 9.81, bad = [];
+  for (const [b, r] of bandsOf(T.BUILD_TYPICAL.hz)) for (const rh of [0.08, 0.10, 0.13, 0.15])
+    if (g(r[0], rh) < +m[1] || g(r[1], rh) > +m[2]) bad.push(`${b} at ${rh * 100} cm: ${g(r[0], rh).toFixed(2)}..${g(r[1], rh).toFixed(2)} g`);
+  return bad.length === 0 || `outside the slider: ${bad.join('; ')}`;
+});
+
+check('Bottom-Out keeps a value past its ends: only what the Hz range gives bounds it', () => {
+  const tag = CALLS.find(c => /map:hzToBottomG/.test(c.opts)).tag, bad = [];
+  if (!/const holdBottomG=g=>Math\.max\(bottomGLo,Math\.min\(bottomGHi,g\)\);/.test(SRC)
+    || !/bottomGLo=hzToBottomG\(HZ_MIN\), bottomGHi=hzToBottomG\(HZ_MAX\)/.test(SRC)) bad.push('holdBottomG is not HZ_MIN..HZ_MAX at the ride height');
+  if (!/const g=holdBottomG\(v\);setFe/.test(tag)) bad.push('a slider move can ask for springs under HZ_MIN');
+  if (!/min:bottomGLo,max:bottomGHi/.test(SRC.slice(SRC.indexOf(tag), SRC.indexOf(tag) + tag.length + 900))) bad.push('the box is held to the slider\'s ends');
+  return bad.length === 0 || bad.join('; ');
+});
+
+check('the 1-click bump note: both bump sliders show it, from the Bump ζ band, never in BeamNG', () => {
+  const body = sliceFrom('const bumpFloorNote=', '\n  };'), bad = [];
+  if ((SRC.match(/hintTerm="bump-(?:ratio|zeta)"\/>\{bumpFloorNote\(\)\}/g) || []).length !== 2) bad.push('not under both bump sliders');
+  if (!/physMode\?null:typicalOf\('bumpZeta'/.test(body)) bad.push('no longer gated to Forza, or reads another row');
+  if (!/Math\.min\(fl\.zF,fl\.zR\)/.test(body) || !/z>r\[1\]/.test(body)) bad.push('no longer compares the softer axle with the band\'s top');
+  return bad.length === 0 || bad.join('; ');
+});
+
 check('INDEPENDENT Hz takes the ratio band at the axle that is set', () => {
   const m = /const hzManOf=([^;]+);/.exec(SRC);
   if (!m) return 'hzManOf is gone';
@@ -258,7 +307,8 @@ check('guidance only: nothing but the sliders reads the table', () => {
   const code = SRC.replace(/(^|\s)\/\/[^\n]*/g, m => ' '.repeat(m.length));
   const uses = [...code.matchAll(/\b(BUILD_TYPICAL|typicalOf)\b/g)].map(m => m.index);
   const tableAt = SRC.indexOf('const BUILD_TYPICAL={'), tableEnd = SRC.indexOf('// ── DNA converter', tableAt);
-  const bandAt = SRC.indexOf('const typicalBand='), bandEnd = SRC.indexOf('\n  };', bandAt);
+  // typicalBand, and bumpFloorNote just after it, which only prints a line.
+  const bandAt = SRC.indexOf('const typicalBand='), bandEnd = SRC.indexOf('\n  };', SRC.indexOf('const bumpFloorNote=', bandAt));
   const stray = uses.filter(i => !(i >= tableAt && i < tableEnd) && !(i >= bandAt && i < bandEnd));
   return stray.length === 0 || stray.map(i => SRC.slice(i - 30, i + 30).replace(/\s+/g, ' ')).join(' | ');
 });

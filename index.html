@@ -1637,6 +1637,10 @@ const landingTravel=(hz,rh)=>hz>0?rh*(1-BUMP_STOP_ZONE):0;
 // that bottoms at g (0 at or below 1 g, which no spring reaches from rest).
 const bottomGOf=(hz,rhM)=>1+rhM*Math.pow(2*Math.PI*hz,2)/LANDING_G;
 const hzOfBottomG=(g,rhM)=>Math.sqrt(LANDING_G*Math.max(0,g-1)/rhM)/(2*Math.PI);
+// The Bottom-Out slider's ends, the same on every car so a held target keeps its place when the ride
+// height changes (its zones and TYPICAL bracket move instead). A guide, not a limit: a value past an
+// end stays exact, and only HZ_MIN..HZ_MAX at the ride height bounds it.
+const BOTTOM_G_MIN=1.1,BOTTOM_G_MAX=10;
 // SAG vs LOAD's two lines per axle, in metres of compression FROM REST. Vertical load: 0 at 1 g, then
 // sag₁g per g, reaching the ride height at gBottom (bottomGOf). Outside wheel when cornering: 0 at
 // 0 g lateral, then the body's roll per g times half the track (dSag), reaching it at gBottomOut
@@ -4111,7 +4115,8 @@ const typicalMarks=(r,unit='%')=>!r?{}:r[0]===r[1]
 // per-slider gating. Today's presets are chosen inside these bands (tests-presets.js). tests-typical.js
 // checks every build is covered, lo < hi, and every band inside its slider's range.
 const BUILD_TYPICAL={
-  // Ride / Rear / Avg Stiffness (and BEG's Ride Stiffness), Hz.
+  // Ride / Rear / Avg Stiffness (and BEG's Ride Stiffness), Hz. Bottom-Out has no row: it draws this
+  // one as g at the car's ride height (hzToBottomG), as its SOFT / ROAD / FIRM / RACE zones are.
   hz:          {src:'C presets 2.20 / 2.50 / 3.20 / 1.80 / 1.55 / 0.90, DNA GT3 3.30, widths E; DRAG E',
                 street:[1.6,2.3],track:[2.2,2.8],race:[2.8,3.8],drift:[1.8,2.6],rally:[1.3,1.9],offroad:[0.8,1.3],drag:[1.4,2.2]},
   // Rear / Front Multiplier, F/R Ratio: rear Hz over front Hz.
@@ -4134,11 +4139,10 @@ const BUILD_TYPICAL={
                 street:[30,55],track:[40,65],race:[55,85],drift:[40,70],rally:[15,40],offroad:[5,25],drag:[15,50]},
   arbWheel:    {src:'C docs/SLIDERS.md: default 10, gravel 5–10, tarmac up to 30; E',
                 street:[8,15],track:[12,25],race:[20,35],drift:[10,25],rally:[5,10],offroad:[2,8],drag:[5,15]},
-  // No band starts below 40: under 40% the DAMPERS card flags rebound UNDERDAMPED.
+  // No band starts below 40: under 40% the DAMPERS card flags rebound UNDERDAMPED. Settle Target has
+  // no row: it draws this one as seconds at the car's Hz (settleBandOf), so the two can't disagree.
   reboundZeta: {src:'R; C presets 30.3 / 36.6 / 45.8 / 60 / 58 / 40.7, DNA 39–57.5; floor 40, the UNDERDAMPED flag',
                 street:[40,60],track:[40,60],race:[55,75],drift:[50,70],rally:[45,65],offroad:[40,55],drag:[40,60]},
-  settleTarget:{src:'C authored targets 0.55 / 0.40 / 0.25 / 1.00; E',
-                street:[0.50,0.90],track:[0.35,0.60],race:[0.20,0.40],drift:[0.35,0.60],rally:[0.50,0.80],offroad:[0.80,1.30],drag:[0.40,0.80]},
   bumpRatio:   {src:'C presets 52 / 58 / 64 / 40 / 38 / 38, DNA 39–63; DRAG E',
                 street:[45,60],track:[50,65],race:[55,70],drift:[38,50],rally:[35,48],offroad:[30,45],drag:[40,60]},
   // Bump ζ under INDEPENDENT.
@@ -4148,11 +4152,8 @@ const BUILD_TYPICAL={
   dampBias:    {src:'C presets 0 / −3.7 / −7.6 / −14.32 / +3.52 / −3.7, DNA −10..+10; DRAG R',
                 street:[-10,5],track:[-10,5],race:[-15,0],drift:[-20,10],rally:[0,10],offroad:[-10,5],drag:[10,30]},
   // Drop under LANDING. Ride height cancels (landingRef), so a drop follows from Bump ζ and Bottom-Out g.
-  landingPct:  {src:'RALLY and OFFROAD E (default 75); the rest D, the drop their Bump ζ band catches at the middle of their Bottom-Out g band, low confidence',
+  landingPct:  {src:'RALLY and OFFROAD E (default 75); the rest D, the drop their Bump ζ band catches at an assumed Bottom-Out of 2.65 / 3.2 / 3.85 / 3.0 g, DRAG 2.4, low confidence',
                 street:[100,140],track:[150,225],race:[250,370],drift:[135,190],rally:[60,150],offroad:[120,400],drag:[85,120]},
-  // Front / Rear / Avg Bottom-Out g.
-  bottomG:     {src:'D preset Hz with assumed ride heights, low confidence',
-                street:[2.3,3.0],track:[2.8,3.6],race:[3.2,4.5],drift:[2.5,3.5],rally:[2.3,3.2],offroad:[1.8,2.8],drag:[2.0,2.8]},
   // Brake Bias shift: the centre (REC or GRIP) already includes the build's offset.
   brakeShift:  {src:'E',
                 street:[-3,2],track:[-2,3],race:[-2,3],drift:[0,5],rally:[-2,4],offroad:[-3,2],drag:[-2,2]},
@@ -14697,7 +14698,7 @@ const GLOSSARY=[
   {group:'Ride Setup',terms:[
     {id:'ride-stiffness',term:'Ride Stiffness',tier:'beginner',def:"Ride Stiffness sets the suspension's ride frequency in Hz — the main stiffness control (Beginner calls it Stiffness). Its readout names the band: SOFT (below 1.2 Hz) for a comfortable street ride or rough surfaces, ROAD (1.2–1.8) balanced, FIRM (1.8–2.5) responsive and sporty, RACE (2.5 and up) stiff, for smooth circuits only. Which band suits the car depends on what it is for: the TYPICAL bracket under the slider shows where the build picked usually sits, and in Beginner ★ marks that build's factory preset. It runs 0.5–6.0 Hz and starts at 1.75.\n\nIt sets one axle directly, normally the front, and the other follows at a set ratio.\n\n[INT] RIDE REF. picks the axle it sets, and its label follows: Ride Stiffness (front), Rear Stiffness, or Avg Stiffness (the average of both, with RIDE BALANCE holding the split). Beginner keeps whichever reference an Intermediate or Pro session left. With ride heights entered in CHASSIS, STIFFNESS can switch it to a bottom-out load in g.",see:['hz','ride-ref','hz-mode','bottom-g']},
     {id:'ride-ref',term:'Ride Reference (RIDE REF.)',tier:'intermediate',short:'RIDE REF.',def:"RIDE REF. chooses which axle the stiffness slider controls. FRONT: the slider sets front Hz and RIDE BALANCE derives the rear. REAR: the slider sets rear Hz and the front is derived. SHARED: the slider sets the average of both, and RIDE BALANCE sets the front/rear split around it. Switching never changes the actual front or rear frequencies, only which one the slider follows; a RIDE BALANCE mode the new reference cannot offer (INDEPENDENT under SHARED, SHARED outside it) becomes MULTIPLIER at the ratio the car already runs.\n\nThe reference axle also anchors damping: TIME SYNC, HYBRID and EQUAL FORCE hold it at your ζ and derive the other axle (under SHARED they balance both around it), SETTLE TIME back-solves on it, and STANDARD Damping Bias swings the other axle, or both half as far under SHARED.\n\n[PRO] It works in CO-SOLVE too: the slider is inverted through the solved rear/front ratio.",see:['ride-stiffness','hz-mode','damping-bias','bottom-g']},
-    {id:'bottom-g',term:'STIFFNESS (HZ / BOTTOM G\'s)',tier:'intermediate',short:'BOTTOM G\'s',def:"STIFFNESS picks what the stiffness slider sets. HZ sets spring frequency directly. BOTTOM G's sets the vertical load, in g, at which the RIDE REF. axle bottoms out, measured from rest: 1 + ride height ÷ static sag (the SAG vs LOAD chart's model), and back-solves the Hz that produces it; the slider's range is whatever 0.5–6.0 Hz gives on that axle's ride height. It needs ride heights entered in CHASSIS; without them it is greyed and a stored target lies dormant under the Hz slider.\n\nThe g target is saved with the build and share code and keeps re-solving Hz: change the ride height, or apply the build to a different chassis, and the Hz moves to hold the same g. Switching between HZ and BOTTOM G's carries the current value across, so the car does not jump. With RIDE REF. SHARED it also unlocks RIDE BALANCE SHARED, which solves each axle to bottom out at the same g; leaving BOTTOM G's swaps that mode for MULTIPLIER at the current ratio.",see:['bottoming','sag','ride-ref','hz-mode']},
+    {id:'bottom-g',term:'STIFFNESS (HZ / BOTTOM G\'s)',tier:'intermediate',short:'BOTTOM G\'s',def:"STIFFNESS picks what the stiffness slider sets. HZ sets spring frequency directly. BOTTOM G's sets the vertical load, in g, at which the RIDE REF. axle bottoms out, measured from rest: 1 + ride height ÷ static sag (the SAG vs LOAD chart's model), and back-solves the Hz that produces it. The slider runs 1.1–10 g on every car; the box takes any g that 0.5–6.0 Hz gives on that axle's ride height, and a value past the slider's ends is kept exactly. It needs ride heights entered in CHASSIS; without them it is greyed and a stored target lies dormant under the Hz slider.\n\nThe g target is saved with the build and share code and keeps re-solving Hz: change the ride height, or apply the build to a different chassis, and the Hz moves to hold the same g. Switching between HZ and BOTTOM G's carries the current value across, so the car does not jump. With RIDE REF. SHARED it also unlocks RIDE BALANCE SHARED, which solves each axle to bottom out at the same g; leaving BOTTOM G's swaps that mode for MULTIPLIER at the current ratio.",see:['bottoming','sag','ride-ref','hz-mode']},
     {id:'hz-mode',term:'Ride Balance',tier:'intermediate',def:"RIDE BALANCE (formerly Hz MODE) sets how the second axle's ride frequency is derived from the one the stiffness slider sets. MULTIPLIER, the default, holds a fixed ratio. FLAT RIDE picks the ratio that reduces pitch bounce over bumps at your Target Speed. INDEPENDENT lets you set the other axle's Hz by hand, free of the first; it is not offered with RIDE REF. SHARED. SHARED appears only with RIDE REF. SHARED and STIFFNESS BOTTOM G's, and solves both axles to bottom out at the same g from their own ride heights. Switching to MULTIPLIER or INDEPENDENT starts from the Hz the car already has.\n\nThe FRONT / REAR strip below shows both frequencies and their ratio in every mode; an axle held at the 0.5–6.0 Hz limit turns amber, and the SHARED readout adds CLAMPED.\n\n[PRO] A fifth mode, MECH, derives the second axle from the Mech Balance Target so the springs carry the balance, under any ARB Balance Mode except CO-SOLVE, and shows the solved Hz (CLAMPED if it hits the limit). RIDE BALANCE is hidden in CO-SOLVE, which solves rear Hz itself. MECH is hidden under NEUTRAL CANCEL, whose bars cancel whatever balance the springs set; picking CANCEL with MECH on switches it to MULTIPLIER at the current ratio.",see:['hz-multiplier','flat-ride','ride-ref','bal-cosolve']},
     {id:'balance-phases',term:'Which Phase Each Slider Acts In',tier:'beginner',short:'Slider phases',def:"A corner has three parts, and each balance slider works in one of them, so they are different tools, not one dial in several places. A small tag beside the slider's label names its phase: ENTRY, MID, EXIT or BUMPS. Pick the slider for the part of the corner where the car does what you don't want. A slider without a tag, such as stiffness or damping, acts throughout.\n\nMID, through the middle of the corner, loaded and turning: Balance. It sets which end gives up first.\n\nEXIT, on throttle out of the corner: Throttle. It sets the line on power, from wheelspin and running wide to the car tightening.\n\n[INT] MID: ARB Bias and the Rear/Front Multiplier (F/R Ratio under SHARED), which hold the balance through the corner.\n\n[INT] ENTRY, turn-in under braking or a lift and quick direction changes: Damping Bias decides which end settles first, and barely moves the mid-corner balance; Brake Bias, the diff's ENTRY and PRO's Entry vs MID decide how the car rotates while you trail the brakes or lift.\n\n[INT] EXIT: the diff's EXIT and Front Exit, POWER SPLIT, and PRO's Exit vs MID under SOLVE EXIT.\n\n[INT] BUMPS, over kerbs, bumps and landings: Bump Bias decides which end soaks up the hit.",see:['balance-slider','throttle','arb-bias','damping-bias','brake-balance','exit-bias','entry-bias','power-split']},
     {id:'hz-multiplier',term:'MULTIPLIER (Ride Balance)',tier:'intermediate',short:'Multiplier',def:"MULTIPLIER derives the second axle's Hz as a fixed ratio of the first. With a FRONT reference it is the Rear Multiplier: rear Hz = front × ratio. With REAR it is the Front Multiplier, applied as a divisor: ÷1.20 makes front Hz 83% of rear, useful when you want the front consistently softer. With SHARED it is the F/R Ratio, rear to front, which shifts stiffness between axles while Avg Stiffness holds the average. It runs ×0.50–×3.00; MATCH (×1.00) is equal Hz, and ×1.20 is the default and a typical starting point. A higher ratio stiffens the rear relative to the front and leans toward oversteer; lower leans toward understeer.\n\nIt is the default Ride Balance mode and the one Beginner always runs, where the Balance slider nudges it.",see:['hz-mode','ride-ref','balance-slider']},
@@ -16561,12 +16562,25 @@ function App(){
   // Offset's band is in its stored sign), and `at` is where the row's 0 sits on the slider (REC for the
   // centre split). The ARB Bias band's own mode gate (WEIGHT and CHASSIS) is at its slider.
   // map: a monotonic function from the row's units to the slider's (Beginner's Damping, which
-  // runs in its own −50..+50 over rebound ζ: begDampV; INDEPENDENT's Hz, from the ratio: hzManOf).
+  // runs in its own −50..+50 over rebound ζ: begDampV; INDEPENDENT's Hz, from the ratio: hzManOf;
+  // Settle Target's seconds, from rebound ζ: settleBandOf; Bottom-Out's g, from Hz: hzToBottomG).
   const typicalBand=(key,{neg=false,map=null,at=0}={})=>{
     const r=typicalOf(key,dr.buildType,ch.layout);
     if(!r)return null;
     const f=v=>(map?map(v):neg?-v:v)+at,a=f(r[0]),b=f(r[1]);
     return{lo:Math.min(a,b),hi:Math.max(a,b),label:`TYPICAL · ${buildLabelOf(dr.buildType)}`};
+  };
+  // Rebound ζ → the Settle Target that back-solves to it, on the axle and Hz SETTLE TIME uses.
+  const settleBandOf=z=>Math.max(0.10,settleTimeFromZeta(z,settleRefHz(physics.rideRef,physics.frontHz,physics.rearHz)));
+  // Under Bump Ratio and Bump ζ: Forza's 1 click can be firmer than the build's whole usual bump on a
+  // soft or light car (OFFROAD's, mostly), so the bracket above asks for what the game can't do. The
+  // softer axle's figure, since neither can go below it. BeamNG has no click floor.
+  const bumpFloorNote=()=>{
+    const r=physMode?null:typicalOf('bumpZeta',dr.buildType,ch.layout);
+    if(!r)return null;
+    const fl=catchFloorOf(fe.gameMode,physics.frontHz,tune.rHzTarget??tune.rHz,cornerMasses(ch)),z=Math.min(fl.zF,fl.zR);
+    return z>r[1]&&<div data-bump-floor style={{fontSize:11,color:T_MUTED,lineHeight:1.5,margin:'-4px 0 10px'}}>
+      {`Forza's softest bump, 1 click, is about ${Math.round(z)}% ζ on this car, firmer than ${buildLabelOf(dr.buildType)}'s usual ${r[0]}–${r[1]}%. 1 click is as close as the game allows.`}</div>;
   };
 
   // ── VISUALS placement ──
@@ -19669,10 +19683,12 @@ function App(){
               const bottomGLo=hzToBottomG(HZ_MIN), bottomGHi=hzToBottomG(HZ_MAX);
               const primaryBottomG=hzToBottomG(primaryHz);
               // Bottom-Out reads its stored target for the same reason; the effect keeps the two in
-              // step while the slider is live (bottomGStep), and the range clamp only shows a target
-              // past this ride height's band at the end it resolves to.
-              const shownBottomG=Math.max(bottomGLo,Math.min(bottomGHi,
-                typeof fe.rideBottomG==='number'&&isFinite(fe.rideBottomG)?fe.rideBottomG:primaryBottomG));
+              // step while the slider is live (bottomGStep). Held to what HZ_MIN..HZ_MAX gives at this
+              // ride height, so a target past that shows the g it resolves to. Not to the slider's own
+              // ends (BOTTOM_G_MIN..MAX): past those the thumb rests at the end and the box is exact.
+              const holdBottomG=g=>Math.max(bottomGLo,Math.min(bottomGHi,g));
+              const shownBottomG=holdBottomG(
+                typeof fe.rideBottomG==='number'&&isFinite(fe.rideBottomG)?fe.rideBottomG:primaryBottomG);
               // Translational parity for the REAR HZ mode: 'shared' (equal bottom-out) only
               // exists under BOTTOM G's, and 'independent' only under FRONT/REAR ref, so those
               // combinations have to be rehomed when the mode they belong to is left. Falling
@@ -19714,16 +19730,16 @@ function App(){
                 <FeelSlider
                   label={rRef==='rear'?'Rear Bottom-Out':rRef==='shared'?'Avg Bottom-Out':'Front Bottom-Out'}
                   value={shownBottomG}
-                  onChange={v=>setFe(p=>({...p,rideStiffness:hzToRs(bottomGToHz(v)),rideBottomG:v}))}
-                  min={bottomGLo} max={bottomGHi} step={0.01} leftLabel={`${bottomGLo.toFixed(2)} g`} rightLabel={`${bottomGHi.toFixed(2)} g`}
+                  onChange={v=>{const g=holdBottomG(v);setFe(p=>({...p,rideStiffness:hzToRs(bottomGToHz(g)),rideBottomG:g}));}}
+                  min={BOTTOM_G_MIN} max={BOTTOM_G_MAX} step={0.01} leftLabel={`${BOTTOM_G_MIN.toFixed(1)} g`} rightLabel={`${BOTTOM_G_MAX.toFixed(1)} g`}
                   // The Ride Stiffness bands, carried into g at this ride height, so both forms of
                   // the slider say ROAD / FIRM / RACE at the same spring rates.
-                  bands={HZ_ZONES.map(([lo,hi,c,l])=>[hzToBottomG(lo),hzToBottomG(hi),c,l])} typical={typicalBand('bottomG')}
+                  bands={HZ_ZONES.map(([lo,hi,c,l])=>[hzToBottomG(lo),hzToBottomG(hi),c,l])} typical={typicalBand('hz',{map:hzToBottomG})}
                   // The box shows the g to 0.001, as the Hz grid does; the slider and the stored
                   // target keep full precision, so this changes only what is printed. Not 0.01: it is
                   // an input echoing the stored target, and two targets that print alike would export
                   // different springs (docs/KNOWN_ISSUES.md, the Ride Stiffness 3-decimal entry).
-                  box={{unit:'g',value:Math.round(shownBottomG*1000)/1000}}
+                  box={{unit:'g',value:Math.round(shownBottomG*1000)/1000,min:bottomGLo,max:bottomGHi}}
                   hint={`Vertical load, in g, at which the ${rRef==='rear'?'rear':rRef==='shared'?'average':'front'} axle bottoms out, from static ride height and 1g sag. Saved with the build; Hz re-solves to hold it.`} hintTerm="bottom-g"/>
                 :
                 <FeelSlider
@@ -19938,7 +19954,7 @@ function App(){
                   onChange={pFe('settleTarget')} min={0.10} max={4.00} step={0.01} flip
                   leftLabel="4.00s" rightLabel="0.10s"
                   hint="Target settle time after a bump; the app back-solves the rebound ζ that hits it. Right = shorter, tighter and more controlled. Left = longer, softer and more comfortable. Damping Bias skews the F/R timing."
-                  bands={SETTLE_ZONES} typical={typicalBand('settleTarget')}
+                  bands={SETTLE_ZONES} typical={typicalBand('reboundZeta',{map:settleBandOf})}
                   box={{unit:'s'}}
                   readout={`→ F ${Math.round(tune.zetaF??physics.zetaF)}% R ${Math.round(tune.zetaR??physics.zetaR)}%`} hintTerm="settle-time"/></Hide>
               : <Hide id="dampers.reboundZeta"><FeelSlider label="Rebound ζ" value={fe.reboundZeta??70}
@@ -20069,7 +20085,7 @@ function App(){
                     // Bump's own bands (BUMP_ZETA_ZONES), not rebound's BUTTERWORTH / FIRM.
                     const bzR=Math.round(bz);
                     return`ζ ${bzR}% ${bz>100?'⚠ OVERDAMPED':'· '+bumpZetaBand(bz)}`;
-                  })()} hintTerm="bump-ratio"/></Hide>
+                  })()} hintTerm="bump-ratio"/>{bumpFloorNote()}</Hide>
               : <Hide id="dampers.bumpZeta"><FeelSlider label="Bump ζ" value={fe.bumpZeta??39}
                   onChange={pFe('bumpZeta')} min={1} max={115} step={1}
                   leftLabel="1%" rightLabel="115%"
@@ -20096,7 +20112,7 @@ function App(){
                       :`${tag(bF)}${cross}`.replace(/^ · /,'').trim();
                     return txt||null;
                   })()}
-                  box={{unit:'%'}} hintTerm="bump-zeta"/></Hide>}
+                  box={{unit:'%'}} hintTerm="bump-zeta"/>{bumpFloorNote()}</Hide>}
             {/* BUMP BALANCE: bump's own Damping Balance Mode and bias. SAME keeps the one-mode behaviour
                 (bump split with rebound's mode and Damping Bias). Leaving SAME seeds Bump Bias from
                 Damping Bias, so the first click changes only the mode. */}
