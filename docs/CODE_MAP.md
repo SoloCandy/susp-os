@@ -222,12 +222,12 @@ and as roll stiffness), `crossArbUnits` (carries MAN bars across a click/physica
 change; the game-mode selector and `mergeTune`'s SPRINGS-without-ARB case call it), `crossDampUnits` (the same for
 MANUAL dampers, called beside it), `heldFeValues` (what HOLD puts back over a load, MANUAL dampers in the units of the game it
 ends in; `holdWrite` and `matchCode` call it), `repairManual` (a MANUAL mode without both values back to its default),
-`dampBiasFor` (the unrounded bias giving a front/rear ζ split under a Balance Mode; `matchDampBias` rounds it), `manualExact` /
+`dampBiasFor` (the unrounded bias giving a front/rear ζ split under a Balance Mode; `matchDampBias` rounds it), `sameBumpBias` (the Bump Bias a BUMP BALANCE click out of SAME starts from), `manualExact` /
 `manualEquivalents` (a MANUAL tune's nearest HZ, CHARACTER and BUMP RATIO values, unrounded and to 0.001; `encodeTune` sends the
 rounded ones for older versions), `manualOf` (MANUAL springs, rebound
 and bump as typed pairs, or `null`: the one test for "is MANUAL on", so never compare a mode with `'man'` instead), `manSpringAt` / `manDampAt` (a game menu value
 to what a MANUAL field stores, the inverses of `springOutAx` / `dampOut`; the sidebar's `manBoxes` writes through them),
-`manPairText` (a typed pair as the output prints it: every header, summary and garage line that names one), `manRefHz` (the Hz
+`manOutAx` (one stored value as its box and the output print it, held as `manualOf` holds it), `manPairText` (a typed pair as the output prints it: every header, summary and garage line that names one), `manRefHz` (the Hz
 typed springs give on a chassis, for the garage's chip and summary),
 `hzOfSpring` (a wheel rate's Hz), `refZeta` (the anchor ζ a typed pair amounts to on a Ride Reference), `bumpLikeRebound` / `bumpOfRebound`
 (bump under MANUAL rebound; `feelToPhysics` and `computeTune` both call them), `tyreWidths` / `tireCorrOf` (section widths with the 265 mm
@@ -831,7 +831,7 @@ every other key the commit changed in `changedRef` (→ [before, after]). `commi
 value's mode control in its own section) the same commit changed, named in words by
 `holdModeLabel`. The six MANUAL values (`ride.manF`/`manR`, `dampers.rebManF`/`rebManR`, `dampers.bumpManF`/`bumpManR`) are in
 their mode control's `fields` as well as their own rows, so holding the mode holds its numbers; the warning looks at the mode
-field alone (`MAN_KEY_MODE` lists which mode each value belongs to, and `liveKeys` ignores a value outside it).
+field alone (`MAN_KEY_GROUP` lists which `manualOf` group each value belongs to, and `liveKeys` ignores the values of a group that is off).
 `arbBalRun` and `rideBalOn` give those rows' `live` the ARB Balance Mode and Ride Balance as they run. A mode with two fields counts a change to either: ALIGNMENT's is `alignManual`,
 then `alignAuto` (AUTO or TERRAIN). LOAD ALL (`loadAllHeld`) applies `keptRef`'s values as a commit of its own with
 `bypassHoldRef` set, so one ↩ returns to the held result. A load that switches game

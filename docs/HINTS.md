@@ -1157,7 +1157,7 @@ Pick this if:
 
 Feels like:
 
-> exactly what you type. Nothing follows: stiffer springs or more weight on the same numbers settle looser, and the table below shows the ζ and settle time they come to. Damping Balance Mode and Damping Bias go, because you set each axle yourself. BUMP RATIO becomes a share of the rebound you typed.
+> exactly what you type. Nothing follows: below 100% ζ, stiffer springs on the same numbers lower the ζ but settle in the same time, while more weight lowers the ζ and settles slower. The table below shows both. Damping Balance Mode and Damping Bias go, because you set each axle yourself. BUMP RATIO becomes a share of the rebound you typed.
 
 Typical use:
 
@@ -1391,7 +1391,7 @@ Don't use when:
 
 SAME (default):
 
-> The usual choice: bump splits the same way as rebound, with the same bias.
+> The usual choice: bump splits the same way as rebound.
 
 STANDARD:
 
@@ -1425,7 +1425,7 @@ The table (rows for the options the selector offers):
 
 | Mode | Equal at 0 Bump Bias | Best when |
 |---|---|---|
-| SAME | whatever rebound's mode makes equal | one choice for both strokes |
+| SAME | whatever rebound has equal | one choice for both strokes |
 | STANDARD | bump ζ | a plain ratio for bump |
 | TIME SYNC | bump settle time | both ends rising over a bump together |
 | HYBRID | halfway between time and force | neither extreme feels right |
@@ -1440,7 +1440,7 @@ Pick this if:
 
 Feels like:
 
-> one choice covers both strokes: the end that settles first after a bump also takes the bump firmer. Damping Bias moves both together.
+> one choice covers both strokes: the end that settles first after a bump also takes the bump firmer. Damping Bias moves both together; under MANUAL rebound, the numbers you typed there do.
 
 Typical use:
 
@@ -3696,11 +3696,11 @@ intent offset; terms under 0.005° left out except the build base), e.g. `Camber
 
 **SPRINGS:**
 
-> Spring rates in the UNITS spring unit, for the tuning menu. Badge: stiffness band, or CLAMPED / LIFT RISK. The header names the Ride Balance mode and ride reference; rows give what those leave to the solver (Hz under BOTTOM G's, rear ÷ front under FLAT RIDE).
+> Spring rates in the UNITS spring unit, for the tuning menu. Badge: stiffness band, or CLAMPED / LIFT RISK. The header names the Ride Balance mode and ride reference, or the typed rates under MANUAL; rows give what those leave to the solver.
 
 **DAMPERS:**
 
-> Rebound and bump click values for the game's damping menu. The header names the balance mode and where bump comes from; each row gives the figures those leave to the solver, not the ones they set.
+> Rebound and bump click values for the game's damping menu. The header names the balance mode and where bump comes from, or the typed values under MANUAL; each row gives the figures those leave to the solver, not the ones they set.
 
 **BRAKES** (the same text on the Forza and BeamNG cards):
 

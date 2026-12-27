@@ -510,6 +510,39 @@ async function manualProblems(page, how, tier, game, viewport) {
     for (const [l, o] of [['Stiffness', 'hz'], ['Rebound Mode', 'zeta'], ['Bump Mode', 'ratio']]) { await pick(l, o); await wait(250); }
     if ((await modes()) !== 'hz,zeta,ratio') problems.push(`left MANUAL on ${await modes()}`);
     same(await out(), want, 'leaving MANUAL', [0, 1, 2, 3]);
+    // Each remaining way out, from the typed tune: ride heights are entered, so BOTTOM G's and LANDING are on.
+    for (const [l, o, key] of [['Stiffness', 'bottomG', 'bottomG,man,man'], ['Rebound Mode', 'settle', 'man,settle,man'],
+      ['Bump Mode', 'independent', 'man,man,independent'], ['Bump Mode', 'landing', 'man,man,landing']]) {
+      for (const [m] of MODES) { await pick(m, 'man'); await wait(200); }
+      for (const [i, b] of boxes.entries()) await type(b, want[i]);
+      same(await out(), want, `typed again, before ${o}`);
+      await pick(l, o); await wait(350);
+      if ((await modes()) !== key) problems.push(`${l} ${o}: modes are ${await modes()}`);
+      same(await out(), want, `${l} out to ${o}`);
+    }
+    // All of them off MANUAL at once, springs first. Bump comes last: LANDING solves it from the drop it has.
+    for (const [l] of MODES) { await pick(l, 'man'); await wait(200); }
+    for (const [i, b] of boxes.entries()) await type(b, want[i]);
+    for (const [l, o] of [['Stiffness', 'bottomG'], ['Rebound Mode', 'settle'], ['Bump Mode', 'landing']]) { await pick(l, o); await wait(350); }
+    if ((await modes()) !== 'bottomG,settle,landing') problems.push(`left MANUAL on ${await modes()}`);
+    same(await out(), want, "out to BOTTOM G's, SETTLE TIME and LANDING");
+    // MANUAL rebound, bump following it by ratio: a Bump Balance of its own starts from the split bump has.
+    await pick('Rebound Mode', 'man'); await wait(200); await pick('Bump Mode', 'ratio'); await wait(300);
+    const split = await out();
+    if (!(await pick('Bump Balance', 'standard'))) problems.push('no STANDARD in Bump Balance');
+    await wait(300);
+    if ((await page.evaluate(() => JSON.parse(localStorage.getItem('suspos_fe_v8')).bumpBalMode)) !== 'standard') problems.push('Bump Balance is not on STANDARD');
+    same(await out(), split, 'Bump Balance SAME to STANDARD under MANUAL rebound');
+    if (game === 'beamng' && tier === 'pro') { // INT has no Motion Ratio
+      // 0 is the box's own floor, and the solve holds 1 lb/in: box and output must agree on what that prints.
+      await type('Motion Ratio F', 0.5); await wait(300); await pick('Stiffness', 'man'); await wait(200); await type('Front Spring', 0); await wait(200);
+      const box = await page.evaluate(() => document.querySelector('input.num[aria-label="Front Spring"]').value);
+      if (parseFloat(box) !== (await out())[0]) problems.push(`0 typed: the box reads ${box}, the output ${(await out())[0]}`);
+    } else if (game !== 'beamng') {
+      await type('Front Rebound', 6.05); await wait(200);
+      const box = await page.evaluate(() => document.querySelector('input.num[aria-label="Front Rebound"]').value);
+      if (box !== '6.1' || (await out())[2] !== 6.1) problems.push(`6.05 typed: the box reads ${box}, the output ${(await out())[2]}`);
+    }
   } else if (how === 'beginner') {
     const before = await out();
     same(before, [400, 300, 6, 4, 3.6, 2.4], 'as loaded');

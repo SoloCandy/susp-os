@@ -37,7 +37,7 @@ const M = new Function(
   slice('const GAME_MODE_ENC=', 'const CODEC_FIELDS=') + '\n' +
   slice('const CODEC_FIELDS=', 'const useTwoTap=') +
   '\nreturn{DEF_CH,DEF_FE,DEF_DR,BEG_LOCK,encodeTune,decodeTune,sanitizeTune,repairFe,mergeTune,matchIncoming,CARRY_BIT,' +
-  ['manualEquivalents', 'manualExact', 'crossDampUnits', 'heldFeValues', 'switchSeed', 'begLockFe', 'begLockChanges', 'bottomGOf', 'settleTimeFromZeta', 'settleRefHz', 'landingSeedPct', 'manSpringAt', 'manDampAt'].map(n => `${n}:typeof ${n}==="undefined"?null:${n}`).join(',') + ',solveTune,resolveFeEffective,printedTuneKey,springOutAx,dampOut,jbAdj,springUnit,limitsOf,isPhysical,mrDiv,dampMr,' +
+  ['manualEquivalents', 'manualExact', 'crossDampUnits', 'heldFeValues', 'switchSeed', 'begLockFe', 'begLockChanges', 'bottomGOf', 'settleTimeFromZeta', 'settleRefHz', 'landingSeedPct', 'manSpringAt', 'manOutAx', 'sameBumpBias', 'damperMetrics', 'manDampAt'].map(n => `${n}:typeof ${n}==="undefined"?null:${n}`).join(',') + ',solveTune,resolveFeEffective,printedTuneKey,springOutAx,dampOut,jbAdj,springUnit,limitsOf,isPhysical,mrDiv,dampMr,' +
   'LB_IN_TO_NM,DAMP_ZETA_FLOOR,DAMP_ZETA_CEIL,hasBalTargetSolve,' +
   'manualOf:typeof manualOf==="undefined"?null:manualOf,refZeta:typeof refZeta==="undefined"?null:refZeta};'
 )();
@@ -729,6 +729,61 @@ t('a typed spring or damper is what the output prints, in every unit and through
 t('a menu value an offset takes below nothing is held at nothing', () => {
   const ch = { ...CH, jbOffsetSpringF: -90000, jbOffsetRebF: -9000 };
   eq(M.manSpringAt(ch, 'beamng', null, 'F', 500), 0); eq(M.manDampAt(ch, 'beamng', 'Reb', 'F', 100), 0);
+});
+
+t('a box shows what the output prints, at the bottom of the range too', () => {
+  const r = seeded(43);
+  for (let i = 0; i < 3000; i++) {
+    const gm = GAMES[i % 3], ph = M.isPhysical(gm), unit = M.springUnit('lbin'), lim = M.limitsOf(gm);
+    const ch = { ...CH };
+    if (ph) for (const ax of ['F', 'R']) { ch[`motionRatio${ax}`] = r.int(10, 120) / 100; for (const k of ['Spring', 'Bump', 'Reb']) ch[`jbOffset${k}${ax}`] = r.pick([0, 0, -1000, 1000]); }
+    const menu = r.pick([0, 0, 0, 1, 2]), d = ph ? menu * 100 : r.int(100, lim.damping * 100) / 100, k = { rideStiffMode: 'man', dampCharMode: 'man', dampingMode: 'man' };
+    for (const ax of ['F', 'R']) k[`rideMan${ax}`] = ph ? M.manSpringAt(ch, gm, unit, ax, menu * 500) : r.int(1, 900);
+    for (const ax of ['F', 'R']) { k[`rebMan${ax}`] = M.manDampAt(ch, gm, 'Reb', ax, d); k[`bumpMan${ax}`] = M.manDampAt(ch, gm, 'Bump', ax, d); }
+    const { tune } = run(ch, { ...M.DEF_FE, gameMode: gm, ...k }), p = o => o.value.toFixed(o.decimals);
+    for (const ax of ['F', 'R']) {
+      eq(p(M.manOutAx('spring', ch, gm, unit, ax, k[`rideMan${ax}`])), p(M.springOutAx(ch, tune, gm, unit, ax)), `${gm} spring ${ax}, menu ${menu}`);
+      for (const [g, kind] of [['reb', 'Reb'], ['bump', 'Bump']])
+        eq(p(M.manOutAx(g, ch, gm, unit, ax, k[g + 'Man' + ax])), p(M.dampOut(tune[g + ax], lim, M.dampMr(ch, ax), M.jbAdj(ch, kind, ax))), `${gm} ${g} ${ax}`);
+    }
+  }
+  // The case found in review: 0 typed on a Motion Ratio of 0.5 runs at the 1 lb/in floor.
+  eq(M.manOutAx('spring', { ...CH, motionRatioF: 0.5 }, 'beamng', null, 'F', 0).value, 500);
+});
+t('Forza clicks are kept to 0.1, and every click on that grid as typed', () => {
+  for (const gm of ['horizon', 'motorsport']) for (let i = 10; i <= M.limitsOf(gm).damping * 10; i++) eq(M.manDampAt(CH, gm, 'Reb', 'F', i / 10), i / 10);
+  eq([6.05, 6.04, 6.26].map(v => M.manDampAt(CH, 'horizon', 'Bump', 'R', v)), [6.1, 6, 6.3]);
+});
+
+section('Bump Balance picked under MANUAL rebound');
+
+// One bias cannot hold both axles on SHARED outside STANDARD: those modes don't anchor on the pair's mean.
+// The rest that move sit on a rounding tie. Measured: 105 of 2397, none by more than a step.
+t('leaving SAME holds the printed bump, or moves an axle by one step', () => {
+  let n = 0, moved = 0, worst = 0, std = 0;
+  const r = seeded(47);
+  for (let i = 0; i < 600; i++) for (const k of ['standard', 'sync', 'hybrid', 'neutral']) {
+    const fe = { ...M.DEF_FE, gameMode: GAMES[i % 3], rideRef: r.pick(REFS), rideStiffness: 1.75 + r.rnd(), rearHzMode: 'multiplier', rearHzMult: 0.8 + r.rnd() * 0.5,
+      dampCharMode: 'man', dampingMode: r.pick(['ratio', 'independent']), bumpBalMode: 'same', bumpRatio: r.int(40, 80), bumpZeta: r.int(25, 50) };
+    const u = M.isPhysical(fe.gameMode) ? 500 : 1; fe.rebManF = r.int(50, 90) / 10 * u; fe.rebManR = r.int(50, 90) / 10 * u;
+    const { tune, physics } = run(CH, fe), bias = M.sameBumpBias(fe, k, { ch: CH, physics, tune });
+    if (Math.abs(bias) >= 50) continue;
+    n++;
+    const a = printed(CH, fe).slice(6), b = printed(CH, { ...fe, bumpBalMode: k, bumpDampingBias: bias }).slice(6);
+    if (String(a) !== String(b)) { moved++; if (k === 'standard') std++; }
+    for (const i of [0, 1]) worst = Math.max(worst, Math.abs(a[i] - b[i]) / (M.isPhysical(fe.gameMode) ? 100 : 0.1));
+  }
+  assert(n > 1500 && moved <= n * 0.05 && std <= 3 && worst < 1.01, `${moved} of ${n} moved, ${std} on STANDARD, worst ${worst} steps`);
+});
+t('off MANUAL the bias is Damping Bias, as before; EQUAL CATCH starts at an equal drop', () => {
+  const at = o => { const fe = { ...M.DEF_FE, dampingBias: 17, ...o }, { tune, physics } = run(CH, fe); return k => M.sameBumpBias(fe, k, { ch: CH, physics, tune }); };
+  eq(['standard', 'sync', 'catch'].map(at({})), [17, 17, 17]);
+  eq(at({ ...MAN_REB, dampingMode: 'landing' })('catch'), 0);
+});
+t('stiffer springs under typed rebound lower ζ and keep the settle time; more weight lengthens it', () => {
+  const at = (k, w) => { const ch = { ...CH, weight: CH.weight * w }, { tune } = run(ch, { ...M.DEF_FE, ...MAN_SPR, rideManF: 400 * k, rideManR: 300 * k, ...MAN_REB }); return [tune.zetaF, M.damperMetrics(tune, ch).settle.f]; };
+  const [z, s] = at(1, 1), [z2, s2] = at(2, 1), [z3, s3] = at(1, 1.3);
+  assert(z2 < z && z3 < z && s3 > s * 1.2); near(s2, s, 1e-9);
 });
 
 section('extremes');

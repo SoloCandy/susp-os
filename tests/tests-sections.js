@@ -68,13 +68,13 @@ const M = new Function(
   slice('const DEF_CH=', '// ── Section visibility') + '\n' +
   slice('// ── Section visibility', '// Every preset authors damping') + '\n' +
   slice('const TUTORIALS={', '// Standalone reference') +
-  '\nreturn{SECTION_VIS,HIDE_ITEMS,sectionKeysOf,sectionDefaults,sectionChanged,hiddenChangedIn,repairHidden,DEF_CH,DEF_FE,DEF_DR,' +
+  '\nreturn{SECTION_VIS,HIDE_ITEMS,liveKeys,sectionKeysOf,sectionDefaults,sectionChanged,hiddenChangedIn,repairHidden,DEF_CH,DEF_FE,DEF_DR,' +
   'SEC_ZONE,SPOT_MARKS,spotZone,spotCss,TUTORIALS,DEF_TUT_PROGRESS,repairTutProgress,TUT_V1_TITLES,tutProgressFromV1,tutResumeStep,heldFields,holdWarnings,HOLD_DEPS,holdable,HIDE_BY_ID,' +
   'LAYOUT_GAMES,LAYOUT_MAX,LAYOUT_NAME_MAX,LAYOUT_FILE_KIND,LAYOUT_SECS,repairLayouts,legacyLayouts,importLayouts,hideIdApplies,' +
   'HIDE_OPTS,optOf,hideIdValid,OUT_ORDER_DEF,outFamily,OUT_FIGS,outFigShown,outFigApplies,outFigAutoFrom,repairFigs,MODE_GUIDE,SLIDER_PHASE,PHASE_TAGS,SLIDER_GUIDE,MARKS_DEF,repairMarks,' +
   'VIS_KEYS,VIS_HIDE_MIGRATE,VIS_PIN_MIGRATE,migrateVisHidden,repairVisUI,VIS_UI_DEF,mergeDefaults,visGuideShown,stepOver,HIDE_RETIRED};'
 )();
-const { SECTION_VIS, HIDE_ITEMS, sectionKeysOf, sectionDefaults, sectionChanged, hiddenChangedIn, repairHidden,
+const { SECTION_VIS, HIDE_ITEMS, liveKeys, sectionKeysOf, sectionDefaults, sectionChanged, hiddenChangedIn, repairHidden,
         DEF_CH, DEF_FE, DEF_DR, SEC_ZONE, SPOT_MARKS, spotZone, spotCss, TUTORIALS,
         DEF_TUT_PROGRESS, repairTutProgress, TUT_V1_TITLES, tutProgressFromV1, tutResumeStep, heldFields, holdWarnings, HOLD_DEPS, holdable, HIDE_BY_ID,
         LAYOUT_GAMES, LAYOUT_MAX, LAYOUT_NAME_MAX, LAYOUT_FILE_KIND, LAYOUT_SECS, repairLayouts, legacyLayouts, importLayouts, hideIdApplies,
@@ -1005,6 +1005,19 @@ section('MANUAL springs and dampers');
     eq([sectionChanged('ride', st(MAN), 'pro'), sectionChanged('dampers', st(MAN), 'pro')], [true, true]);
     eq(hiddenChangedIn('dampers', ['dampers.reboundMode', 'dampers.rebManF'], st(left), 'pro'), []);
     eq(hiddenChangedIn('dampers', ['dampers.reboundMode', 'dampers.rebManF'], st(MAN), 'pro'), ['dampers.reboundMode', 'dampers.rebManF']);
+  });
+  t('a MANUAL mode missing a value runs its default, so its lone value counts as nothing', () => {
+    const st = fe => ({ ch: { ...DEF_CH }, fe: { ...DEF_FE, ...fe }, dr: { ...DEF_DR } });
+    // The mode at its default hides the mode field's own change, leaving the value alone to count.
+    for (const [, key, , keys, sec] of GROUPS) {
+      eq(liveKeys(sec, keys, st({ [key]: 'man', [keys[0]]: 6 }), 'pro'), [], key);
+      eq(liveKeys(sec, keys, st({ [key]: 'man', [keys[0]]: 6, [keys[1]]: 4 }), 'pro'), keys, key);
+    }
+  });
+  t('Bump Balance SAME\'s guide does not promise a bias MANUAL rebound has not got', () => {
+    const o = MODE_GUIDE['dampers.bumpBalMode'].options.same;
+    ok(!/bias/i.test(o.line), o.line);
+    ok(!/Damping Bias/.test(o.feel) || /MANUAL rebound/.test(o.feel), o.feel);
   });
   t('a held value warns when its mode changes, not when the other number does', () => {
     const kept = new Set(['fe.rebManF']);
