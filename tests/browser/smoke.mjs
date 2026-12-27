@@ -180,7 +180,8 @@ const cases = [
     reading: 'Escape clears a MEASURE reading without closing Tune Check, and Enter moves on',
     glossary: 'Escape over Tune Check closes the glossary alone',
     tooltip: 'Escape closes an open tooltip before Tune Check',
-    behind: 'the page behind Tune Check takes no focus and no keys',
+    behind: 'the page behind Tune Check takes no focus and no Escape',
+    undo: 'Ctrl+Z and redo work with Tune Check open',
   }).flatMap(([dialog, name]) => [DESKTOP, ...(dialog === 'open' || dialog === 'tab' ? [NARROW] : [])].map(viewport => ({
     tier: 'pro', game: 'horizon', viewport, seen: true, dialog,
     ch: dialog === 'tab' || dialog === 'reading' ? { useMeasuredNatBal: true, measuredNatBal: 0.5, measuredNatBalHz: 2.2 } : {},
@@ -703,6 +704,13 @@ async function dialogProblems(page, how, viewport) {
     await read.nth(n - 4).click(); await key('Enter');
     eq(await read.nth(n - 3).evaluate(e => e === document.activeElement), true, 'Enter moves to the next reading');
     eq(await isOpen(), true, 'open after Enter');
+    // CLEAR goes with the reading it cleared, so nothing has focus when Ctrl+Z brings it back.
+    const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('suspos_ch_v8')).measuredNatBal);
+    await wait(700);
+    await box.getByRole('button', { name: 'CLEAR', exact: true }).click(); await wait(700);
+    eq(await stored(), null, 'the reading after CLEAR');
+    await key('Control+z'); await wait(500);
+    eq([await stored(), await isOpen()], [0.5, true], 'the reading and window after Ctrl+Z');
     return problems;
   }
   const gloss = () => page.locator('[aria-label="Close glossary"]').count();
@@ -743,22 +751,45 @@ async function dialogProblems(page, how, viewport) {
     await key('Escape'); eq(await isOpen(), false, 'open after the second Escape');
     return problems;
   }
-  // behind: with the layout panel open beside the tune, an edit to undo, and focus sent to the sidebar.
-  const weight = () => page.evaluate(() => JSON.parse(localStorage.getItem('suspos_ch_v8')).weight);
+  if (how === 'undo') {
+    const SPR = ['Spring Rate Front', 'Spring Rate Rear'], DMP = ['Rebound Front', 'Rebound Rear', 'Bump Front', 'Bump Rear'];
+    const out = () => page.evaluate(() => ['springF', 'springR', 'rebF', 'rebR', 'bumpF', 'bumpR'].map(k =>
+      parseFloat(document.querySelector(`#zone-output [data-flag-spot="out.${k}"]`)?.children[2]?.textContent ?? 'NaN')));
+    const boxes = async ls => { const r = []; for (const l of ls) r.push(parseFloat(await field(l).inputValue())); return r; };
+    const now = async (want, what) => {
+      eq(await out(), want, `${what}: the output`);
+      eq(await boxes(DMP), want.slice(2), `${what}: the untyped damper boxes`);
+      eq(await boxes(SPR), [400, 300], `${what}: the typed spring boxes`);
+      eq([await isOpen(), (await at()).on], [true, 'inside'], `${what}: window and focus`);
+    };
+    const live = await out();
+    await check();
+    for (const [i, l] of SPR.entries()) { await field(l).click(); await wait(50); await page.keyboard.type(['400', '300'][i]); await key('Enter'); }
+    await box.getByRole('button', { name: 'IMPORT TUNE', exact: true }).click(); await wait(700);
+    const got = await out();
+    if (got.slice(0, 2).join() !== '400,300' || got.slice(2).join() === live.slice(2).join()) problems.push(`the import printed ${got} from ${live}, so this proves little`);
+    await now(got, 'after the import');
+    // Inside a text box the keys are the box's own.
+    await field(DMP[0]).click(); await wait(50); await page.keyboard.type('7'); await key('Control+z'); await wait(500);
+    eq(await out(), got, 'the output after Ctrl+Z in a box');
+    // Typed again, since the box's own undo has left Escape nothing to put back.
+    await page.keyboard.type('7'); await key('Escape');
+    await box.getByRole('button', { name: /^IMPORT(ED|\sTUNE)/ }).focus(); // IMPORTED ✓ for a moment after
+    for (const redo of ['Control+Shift+z', 'Control+y']) {
+      await key('Control+z'); await wait(500); await now(live, 'after Ctrl+Z');
+      await key(redo); await wait(500); await now(got, `after ${redo}`);
+    }
+    return problems;
+  }
+  // behind: with the layout panel open beside the tune, and focus sent to the sidebar.
   const side = page.locator('.sidebar-scroll input.num').first();
   if (!(await side.count())) await page.locator('.stog').first().click();
   await more.click(); await page.getByRole('menuitem', { name: /^LAYOUT/ }).click(); await wait(200);
   await check();
-  await field('Weight').click(); await wait(50); await page.keyboard.type('4321'); await key('Enter'); await wait(700);
-  eq(await weight(), 4321, 'the weight typed in the window');
-  await page.getByRole('button', { name: 'DECODE', exact: true }).focus();
-  await key('Control+z'); await wait(500); eq(await weight(), 4321, 'the weight after Ctrl+Z in the window');
   await side.evaluate(e => e.focus()); await wait(50);
   if (/^outside/.test((await at()).on)) problems.push(`the sidebar took focus: ${(await at()).on}`);
   await key('Escape');
   eq([await isOpen(), await page.locator('[data-layout-panel]').count()], [false, 1], 'window and layout panel after Escape');
-  await key('Control+z'); await wait(500);
-  if (await weight() === 4321) problems.push('Ctrl+Z after closing did not undo the weight');
   return problems;
 }
 

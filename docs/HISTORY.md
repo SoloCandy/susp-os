@@ -17,8 +17,8 @@ CHECK reopened whichever tab MEASURE NAT BAL had last asked for. The window had 
 the page behind, let Tab walk out into it, and closed only by a 16 px ✕. `useDialog` now does the keyboard part, for
 LOAD CODE to share later. Escape closes the window; a click outside still doesn't. Three choices:
 
-- **Ctrl+Z does nothing while the window is open,** outside a text box. It undid edits on a page nobody could see. It
-  works again once the window closes, on edits made inside it too.
+- **Only Escape is kept from the page behind.** Ctrl+Z and redo still work with the window open: they take back an
+  IMPORT TUNE or a cleared MEASURE reading without closing it.
 - **Escape in a DECODE box puts the whole group back.** ↑/↓ and the wheel commit as they go, so the number went back
   but the group stayed TYPED, even when stepped back to the number it started from.
 - **Focus sent to the page behind goes to the window, not to the last box.** A MEASURE step 2 box fills itself in
