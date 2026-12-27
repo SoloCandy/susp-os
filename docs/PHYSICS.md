@@ -546,20 +546,22 @@ metres, about 244 samples a second). Two cars were driven over speed bumps with 
 set to the same clicks on both axles: a 2,223 lb car, and a 4,717 lb one on soft and on stiff
 springs. A two-axle model of the car was fitted to how the bounce dies away, using only the part
 after the rear wheels are clear of the bump. Measuring while they are still on it gives false
-answers.
+answers. A tenth run used the light car with its real tune, rebound 3.2 / 3.5 and bump 1 / 1, on
+55 psi tyres instead of 27, fitted with rebound and bump kept separate.
 
 | Car, springs front/rear | Clicks | N·s/m per click | Constant that gives the right ζ |
 |---|---|---|---|
 | Light, 128 / 198 lb/in | 1 | 883 | 0.00098 |
 | | 2 | 815 | 0.00113 |
 | | 3 | 922 | 0.00090 |
+| Light, 128 / 198 lb/in, 55 psi | rebound 3.2 / 3.5, bump 1 | 968 | 0.00093 |
 | Heavy, 123 / 123 lb/in | 1 | 1,110 | 0.00084 |
 | | 2 | 1,210 | 0.00071 |
 | | 3 | 982 | 0.00084 |
 | Heavy, 327 / 379 lb/in, 15 psi | 1 | 859 | 0.00101 |
 | Heavy, 327 / 379 lb/in, 55 psi | 1 | 918 | 0.00097 |
 | | 3 | 718 | 0.00114 |
-| **Mean** | | **935** | **0.00095** |
+| **Mean** | | **939** | **0.00095** |
 
 The two columns differ because the fit also finds the spring rate, which comes out at 67–88% of
 the tuned one; the last column is the constant that makes the app's ζ, worked out on the tuned
@@ -568,11 +570,14 @@ the two columns imply (0.00107 and 0.00095), and the spread, about ±20%, can't 
 
 It was 0.00135 (741 N·s/m per click) from May to December 2026
 ([HISTORY.md](HISTORY.md)). No run's ζ asks for that much. The evidence is not one-sided, though:
-with the click held at each value, 1,000 follows the motion better in six of the nine runs, by a
+with the click held at each value, 1,000 follows the motion better in seven of the ten runs, by a
 wide margin on the soft springs, and 741 very slightly better in the other three.
 
-What it doesn't cover: hard landings, Motorsport, and more than 3 clicks — see
-[KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+The tenth run is mostly a test of rebound. Fitted on its own, bump came out at 726 N·s/m, but at
+1 click it barely affects the motion, so that figure is weak.
+
+What it doesn't cover: an exact figure for bump on impact, Motorsport, and more than 3.5 clicks.
+See [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 ## Physical-unit output (`beamng` game mode)
 
