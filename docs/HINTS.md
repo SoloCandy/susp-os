@@ -2248,7 +2248,8 @@ The glossary's "Which Phase Each Slider Acts In" (`balance-phases`) is the long 
 
 ## Slider sections: EACH END ▸ (BEG / INT / PRO)
 
-Under each balance slider, and Beginner's four, an `EACH END ▸` toggle opens a short section
+Under each balance slider, Beginner's four, and the INT/PRO stiffness, rebound, bump, camber offset
+and toe offset sliders, an `EACH END ▸` toggle opens a short section
 inline, open until closed (`SliderGuide`, from `SLIDER_GUIDE` by the slider's layout id, or a BEG
 slider's `guide` key): what each end does to the car, under the slider's own end labels, where it
 is used, and the point past which another mode or control is the better tool. The ⓘ keeps the
@@ -2459,6 +2460,132 @@ Typical use:
 When to stop:
 
 > when the split reads LIMIT, the target needs more than 45–90% rear can give: move the rear Exit lock or the mid-corner balance instead.
+
+**Ride Stiffness / Bottom-Out** (`ride.stiffness`), ends SOFT / STIFF:
+
+◂ SOFT:
+
+> softer springs: the tyres follow bumps and kerbs better on rough ground, but the car leans and pitches more, answers the steering later and runs out of travel sooner.
+
+STIFF ▸:
+
+> stiffer springs: less lean and pitch, and a quicker answer to the steering, but the car rides bumps harder and skips over rough surfaces instead of gripping.
+
+Typical use:
+
+> set it early, to suit the surface: the bars and dampers build on it. The TYPICAL bracket shows where the build usually sits.
+
+When to stop:
+
+> if you keep adding stiffness to stop the car leaning, use the bars: they cut roll without making the car harsher when both wheels hit a bump. If it is to stop the car bottoming, Stiffness BOTTOM G's sets that load directly.
+
+**Rebound ζ / Settle Target** (`dampers.reboundZeta`, `dampers.settle`), ends SOFT / FIRM:
+
+◂ SOFT:
+
+> softer rebound: the wheels drop into dips freely, but the body floats and takes longer to settle after a bump or a change of direction.
+
+FIRM ▸:
+
+> firmer rebound: the body is held down, settles in fewer movements and takes its set sooner at turn-in; too far and the wheels can't drop back in time, so the car sinks down over a run of bumps and loses grip.
+
+Typical use:
+
+> how quickly the body settles after a bump or a quick change of direction. The TYPICAL bracket shows where the build usually sits.
+
+When to stop:
+
+> past 100% ζ the car settles slower, not faster, so stop well short of it. If only one end floats or feels tied down, use Damping Bias; if the car bottoms out, that is bump and springs, not rebound.
+
+**Bump Ratio / Bump ζ** (`dampers.bumpRatio`, `dampers.bumpZeta`), ends SOFT / FIRM:
+
+◂ SOFT:
+
+> softer bump: sharp hits and kerbs are soaked up and the tyres stay on the road, but the car dives and squats faster and can use up its travel on a big landing.
+
+FIRM ▸:
+
+> firmer bump: the car holds itself up under braking and on landings; too far and it skips across kerbs and rough roads instead of absorbing them.
+
+Typical use:
+
+> below rebound on nearly every car: lower for rough roads and kerbs, higher for smooth circuits.
+
+When to stop:
+
+> if landings still use up the travel, Bump Mode LANDING sizes bump for the drop itself. If one end skips and the other doesn't, set Bump Balance to anything but SAME and use Bump Bias.
+
+**Camber F** (`align.ofsCamberF`), ends LESS / MORE:
+
+◂ LESS:
+
+> less negative camber: the front tyres sit flatter on the straight, which helps braking, but the outside front gives up grip sooner in a corner and the car pushes wide.
+
+MORE ▸:
+
+> more negative camber: the outside front holds on better once the car leans, so it turns more mid-corner; too far and the tyre runs on its inside edge, which costs braking grip.
+
+Typical use:
+
+> trimming front grip mid-corner, a tenth or two at a time. AUTO has already allowed for the build and the car's roll.
+
+When to stop:
+
+> if a few tenths don't cure the push, camber isn't the cause: use ARB Bias. To move both ends together, use the target above instead: Camber Target, or Rest Camber under TERRAIN.
+
+**Camber R** (`align.ofsCamberR`), ends MORE / LESS:
+
+◂ MORE:
+
+> more negative camber: the outside rear holds on better mid-corner, so the tail is steadier; too far and the rear tyres run on their inside edges, which costs traction in a straight line.
+
+LESS ▸:
+
+> less negative camber: the rear tyres sit flatter for better drive in a straight line, but the outside rear gives up grip sooner and the car rotates more.
+
+Typical use:
+
+> trimming how firmly the rear holds mid-corner, a tenth or two at a time.
+
+When to stop:
+
+> if the tail steps out only on throttle, use the diff's Exit; if it is loose all through the corner, ARB Bias is the stronger tool.
+
+**Turn-in** (`align.ofsToeF`), ends STABLE / SHARP:
+
+◂ STABLE:
+
+> toward toe-in: the car tracks straighter and is calmer over bumps and under braking, but slower to answer the first touch of steering.
+
+SHARP ▸:
+
+> toward toe-out: the front bites sooner as you turn in; too far and the car wanders on the straights and the front tyres drag.
+
+Typical use:
+
+> the first moment of turn-in. Move it one 0.1° step at a time.
+
+When to stop:
+
+> past a step or two you mostly add drag and wander. For a sharper entry, move Brake Bias toward LOOSE or Damping Bias toward REAR instead.
+
+**Rear stability** (`align.ofsToeR`), ends PLANTED / FREE:
+
+◂ PLANTED:
+
+> more toe-in: the rear stays in line when you lift, brake or get on the power, but the tyres drag on the straights and the car is slower to rotate.
+
+FREE ▸:
+
+> less toe-in: the rear rotates more freely when you lift and the tyres roll easier; too far and the tail is nervous under braking and at speed.
+
+Typical use:
+
+> calming or freeing the rear when you lift or brake. Move it one 0.1° step at a time.
+
+When to stop:
+
+> stop where the rear toe reaches 0 on most builds: past it the rear toes out and the tail is hard to catch. If it is still nervous under braking, use Brake Bias; on throttle, the diff's Exit.
 
 **BEG Balance** (`beg.balance`), ends UNDERSTEER / OVERSTEER:
 
