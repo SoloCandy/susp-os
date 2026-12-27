@@ -293,7 +293,8 @@ either stroke is ≥ 100%. The chart feeds it the same per-axle ζ it draws), `t
 shared by the DYNAMICS chart's dashed markers, the ride answer line and the DAMPERS table's
 Settle-row MEAS hover so all quote the same number), `traceCross` (its first ride-height
 crossing, the chart's ring), `dynWindowOf` (the chart's time window and tick step, from
-`DYN_WINDOWS`),
+`DYN_WINDOWS`), `bumpMphOf` / `bumpDelayOf` / `rockBackOf` (its BUMP view: the speed assumed, how late
+the rear starts, passed to `computeOscillation` as `delay`, and the largest nose-down lean, over a fixed span),
 `landingPeakOf` / `landingStrokeOf` / `landingWindowOf` / `landingTraceOf` (the LANDING chart
 under WILL IT BOTTOM OUT?: an axle's peak as a fraction of its travel to the bump stops, from
 `landingCatchDrop`; the closed-form bump stroke to that peak; the shared window; and the trace,

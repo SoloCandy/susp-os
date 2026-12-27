@@ -1422,13 +1422,14 @@ const strokeOf=(wn,z)=>{
 // An axle let go one bump from ride height (x=1), settling: rebound ζ while it moves back, bump ζ on
 // the return, and so on. ζ changes only where v crosses 0, at a peak, so every stroke starts from
 // rest and the trace is exact. A stepped version drew the peaks small (docs/HISTORY.md).
-const computeOscillation=(hz,zetaReb100,zetaBump100,durationSec,nPts=300)=>{
+// `delay` holds it at 1 for that long first: BUMP's rear axle, whose wheel hasn't reached the bump.
+const computeOscillation=(hz,zetaReb100,zetaBump100,durationSec,nPts=300,delay=0)=>{
   const wn=2*Math.PI*hz,strokes=[strokeOf(wn,zetaReb100/100),strokeOf(wn,zetaBump100/100)];
   const pts=[];let k=0,t0=0,amp=1;
   for(let i=0;i<=nPts;i++){
-    const t=i*durationSec/nPts;
-    while(t-t0>strokes[k].len){t0+=strokes[k].len;amp*=strokes[k].keep;k=1-k;}
-    pts.push({t,x:amp*strokes[k].x(t-t0)});
+    const t=i*durationSec/nPts,u=Math.max(0,t-delay);
+    while(u-t0>strokes[k].len){t0+=strokes[k].len;amp*=strokes[k].keep;k=1-k;}
+    pts.push({t,x:amp*strokes[k].x(u-t0)});
   }
   return pts;
 };
@@ -1475,14 +1476,31 @@ const traceCross=(hz,zetaReb100)=>{
   const t=(Math.PI-Math.acos(z))/(2*Math.PI*hz*Math.sqrt(1-z*z));
   return t<=DYN_WINDOW_MAX?t:null;
 };
-// The chart's window for these axles ({hz,reb,bmp}, ζ in %): the longest need, rounded up to a
+// The chart's window for these axles ({hz,reb,bmp}, ζ in %, and `delay` in seconds for a rear that starts
+// late, in BUMP): the longest need, rounded up to a
 // DYN_WINDOWS step so similar tunes share a scale. 1.5/Hz, as landingWindowOf's, shows the second
 // cycle; it isn't a count of damped cycles, which run to infinity near critical and would make the
 // scale jump as ζ is dragged. A bouncy axle needs its settle time instead.
 const dynWindowOf=axles=>{
-  const need=Math.max(...axles.map(a=>Math.max(1.5/a.hz,1.1*(traceSettle(a.hz,a.reb,a.bmp)??DYN_WINDOW_MAX))));
+  const need=Math.max(...axles.map(a=>(a.delay??0)+Math.max(1.5/a.hz,1.1*(traceSettle(a.hz,a.reb,a.bmp)??DYN_WINDOW_MAX))));
   const[durSec,tick]=DYN_WINDOWS.find(([d])=>d>=need)??DYN_WINDOWS[DYN_WINDOWS.length-1];
   return{durSec,tick};
+};
+// DYNAMICS' BUMP view: the road steps up, and the rear wheel gets there wheelbase / speed after the front.
+// The speed is Target Speed while FLAT RIDE sets the rear Hz, else BUMP_MPH. `physics` reports what ran, so
+// MANUAL springs read 'independent'; CO-SOLVE leaves the stored mode in place and overrides it.
+const BUMP_MPH=70;
+const bumpMphOf=(physics,targetSpeed)=>
+  physics.rearHzMode==='flatRide'&&physics.arbBalMode!=='coSolve'&&targetSpeed<200?targetSpeed:BUMP_MPH;
+const bumpDelayOf=(wheelbase,mph)=>wheelbase/(mph*MPH_TO_MS);
+// Rock-back: the largest nose-down lean (front above rear) after that bump, as a % of it. The front moves
+// first, so the first lean is always nose up. Measured over BUMP_SPAN seconds, not the drawn window, which
+// would make it jump as the window steps; soft, bouncy axles can peak late. docs/PHYSICS.md.
+const BUMP_SPAN=8;
+const rockBackOf=(front,rear,delay)=>{
+  const dur=delay+BUMP_SPAN,n=2400;
+  const f=computeOscillation(front.hz,front.reb,front.bmp,dur,n),r=computeOscillation(rear.hz,rear.reb,rear.bmp,dur,n,delay);
+  return 100*f.reduce((m,p,i)=>Math.max(m,p.x-r[i].x),0);
 };
 // Shared ref: given avgHz = (fHz+rHz)/2 and the flat-ride constraint, solve fHz.
 // Must invert the SAME relationship flatRideRearHz uses, so this moved from a 2t to a
