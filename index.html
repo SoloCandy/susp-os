@@ -3369,26 +3369,17 @@ const computeTune=(ch,phys,gameMode)=>{
   const shareClamped=arbMode==='share'&&Math.abs(arbShareOut-arbShareMan)>arbShareTol;
   // One-wheel coupling of the bars as printed, in every mode (docs/PHYSICS.md "ARB 1-WHEEL"): r per axle
   // and the one-wheel Hz it gives. Under 1-WHEEL also the cap r, the binding axle, the axles whose
-  // 1-click floor is already stiffer than the cap (Forza; that bar cannot come down to it), clamped when
-  // a printed bar is past the cap by more than half a bar step (floor, ceiling pin, rounding), and
-  // reachR: under MECH or CO-SOLVE, the r whose cap would let the split reach the Balance Target
-  // when this one stops it (the reach note names it; null when the cap is not what stops it).
+  // 1-click floor is already stiffer than the cap (Forza; that bar cannot come down to it), and clamped
+  // when a printed bar is past the cap by more than half a bar step (floor, ceiling pin, rounding).
   const arbWheel=(()=>{
     const rF=wheelCouplingOf(rsAbF,rsSpF),rR=wheelCouplingOf(rsAbR,rsSpR);
     const out={rF,rR,hzF:fHz*Math.sqrt(1+rF),hzR:effectiveRHz*Math.sqrt(1+rR),r:null,bind:null,floor:[],clamped:false,
-      tolF:rsSpF>0?halfArbStep('F')/(2*rsSpF):0,tolR:rsSpR>0?halfArbStep('R')/(2*rsSpR):0,reachR:null};
+      tolF:rsSpF>0?halfArbStep('F')/(2*rsSpF):0,tolR:rsSpR>0?halfArbStep('R')/(2*rsSpR):0};
     if(arbMode!=='wheel')return out;
     const r=arbWheelMan/100;
     out.r=r;out.bind=wheelCap.bind;
     if(!physUnits)out.floor=['F','R'].filter(ax=>arbClickRsOf(ch,ax)>2*r*(ax==='F'?rsSpF:rsSpR));
     out.clamped=out.floor.length>0||rF>r+out.tolF+1e-12||rR>r+out.tolR+1e-12;
-    if(arbSplit.kind==='mech'&&rsSpF>0&&rsSpR>0){
-      const K=arbSplit.K,bReq=Math.max(rsSpR/K-rsSpF,K*rsSpF-rsSpR);
-      if(bReq>wheelCap.B*(1+1e-9)){
-        const Bq=bReq*1.01,q=arbSplitOf(Bq,arbSplit).rF;
-        out.reachR=Math.max(Bq*(1-q)/(2*rsSpF),Bq*q/(2*rsSpR));
-      }
-    }
     return out;
   })();
   const nf=ch.frontBias/100;
@@ -8195,7 +8186,7 @@ const HOLD_DEPS={
   'balance.offset':['balance.targetMode'],'balance.exitLoad':['balance.targetMode'],
   ...Object.fromEntries(['ofsCamberF','ofsCamberR','ofsToeF','ofsToeR','ofsCaster','camberF','camberR','toeF','toeR','caster','restTarget']
     .map(k=>['align.'+k,['align.mode']])),
-  ...Object.fromEntries(['auto','basic','roll','share','manF','manR'].map(k=>['arb.'+k,['arb.mode']])),
+  ...Object.fromEntries(['auto','basic','roll','share','wheel','manF','manR'].map(k=>['arb.'+k,['arb.mode']])),
   ...Object.fromEntries(['splitDir','neutralMethod','springShare','bias'].map(k=>['arb.'+k,['arb.balMode']])),
   'ride.stiffness':['ride.stiffMode','ride.ref'],
   'ride.targetSpeed':['ride.hzMode'],'ride.hzMult':['ride.hzMode'],'ride.hzMan':['ride.hzMode'],
@@ -11164,7 +11155,7 @@ const BiasSeg=({label,val,hint,primary,totalAbs,scale=15,dead=0.5,muted,hintTerm
 
 // ── flags: every warning about the tune, in one list ──
 // flagsOf(ctx) is the only place that decides whether something about a tune deserves a warning.
-// ctx holds values App has already worked out; nothing here solves. The panel these feed is
+// ctx holds values App has already worked out (arbAdviceOf's included, which solves); flagsOf itself never solves. The panel these feed is
 // docs/superpowers/specs/2026-12-23-flags-panel-design.md. Each flag is
 //   {id, level, axle, title, detail, fix, control, sources, fp, covers?}
 //   level    'missed' = asked for and not delivered · 'risk' = delivered, may cause trouble ·
@@ -11216,7 +11207,29 @@ const hzClampedOf=physics=>{
   const at=hz=>hz<=HZ_MIN+1e-6||hz>=HZ_MAX-1e-6;
   return physics.rideRef==='shared'?['F','R'].filter(ax=>at(ax==='F'?physics.frontHz:physics.rearHz)):[physics.rideRef==='rear'?'F':'R'];
 };
-const flagsOf=({ch,fe,dr,tier,physics,tune,target,lim,metric,autoAlign,align,alignReach,
+// What a slider would have to be for its Missed flag to clear, for the two flags that name a figure.
+// The bars' stops, 0.1-click rounding and CO-SOLVE's own spring share all move the answer, so it is
+// found by solving the tune at each setting (as App solves it), not by a formula: a figure worked out
+// from the current miss could itself be missed once set (docs/HISTORY.md). null = nothing to name.
+//   share  SHARE %: the whole % nearest the one asked for that the bars can hold
+//   wheel  1-WHEEL % under MECH / CO-SOLVE: the lowest step above this one that meets the balance target
+const arbAdviceOf=({ch,fe,build,phaseIn,tune,target})=>{
+  const gm=fe.gameMode,solve=patch=>solveTune(ch,resolveFeEffective(ch,{...fe,...patch},build,phaseIn),gm,build,phaseIn);
+  const out={share:null,wheel:null};
+  if(tune.shareClamped){
+    const at=fe.arbShareMan??15;
+    out.share=Array.from({length:81},(_,i)=>i).filter(v=>v!==at).sort((a,b)=>Math.abs(a-at)-Math.abs(b-at))
+      .find(v=>!solve({arbShareMan:v}).tune.shareClamped)??null;
+  }
+  if(fe.arbMode==='wheel'&&(fe.arbBalMode==='mech'||fe.arbBalMode==='coSolve')&&Math.abs(tune.mechBalance-target)>0.01){
+    for(let v=Math.floor((fe.arbWheelMan??10)*2)/2+0.5;v<=50;v+=0.5){
+      const s=solve({arbWheelMan:v});
+      if(Math.abs(s.tune.mechBalance-(s.target??target))<=0.01){out.wheel=v;break;}
+    }
+  }
+  return out;
+};
+const flagsOf=({ch,fe,dr,tier,physics,tune,target,arbAdvice,lim,metric,autoAlign,align,alignReach,
   brakeBias,brakeCentre,brakeGrip,brakeEntry,entrySolve,exitSplit})=>{
   const gm=fe.gameMode,beg=tier==='beginner',pro=tier==='pro',phys=isPhysical(gm);
   const arbLim=phys?null:lim.arb,arbMode=physics.arbMode,arbBalMode=physics.arbBalMode;
@@ -11298,7 +11311,7 @@ const flagsOf=({ch,fe,dr,tier,physics,tune,target,lim,metric,autoAlign,align,ali
   const balMissed=hasBalTargetSolve(fe)&&Math.abs(tune.mechBalance-target)>0.01;
   const hzCovered=balMissed&&hzClamp&&physics.rearHzMode==='mech';
   if(balMissed){
-    const r=barSolve?mechReachParts({tune,target,arbMode,arbBalMode,springShareAuto:fe.springShareAuto!==false,arbLim})
+    const r=barSolve?mechReachParts({tune,target,arbMode,arbBalMode,springShareAuto:fe.springShareAuto!==false,arbLim,wheelTo:arbAdvice.wheel})
       :{cause:'RIDE BALANCE MECH sets it with the springs, and ran out of front/rear spring split.',
         fix:'Move the Mech Balance Target closer to the chassis natural balance, or let the bars solve it too: ARB Balance Mode MECH.'};
     add('arb.balTarget','missed','Mech balance target not reached',{
@@ -11310,11 +11323,11 @@ const flagsOf=({ch,fe,dr,tier,physics,tune,target,lim,metric,autoAlign,align,ali
   }
   if(tune.shareClamped){
     const pins=[['front',tune.arbF],['rear',tune.arbR]].map(([s,v])=>[s,arbStopOf(v,arbLim)]).filter(([,p])=>p);
-    const over=tune.arbShare>physics.arbShareMan;
+    const over=tune.arbShare>physics.arbShareMan,to=arbAdvice.share;
     add('arb.shareTarget','missed','ARB Share not reached',{
-      detail:[`ARB Share ${Math.round(physics.arbShareMan)}% couldn't be held — the bars supply ${tune.arbShare.toFixed(1)}% of the roll stiffness.`
+      detail:[`ARB Share ${+physics.arbShareMan.toFixed(1)}% couldn't be held — the bars supply ${tune.arbShare.toFixed(1)}% of the roll stiffness.`
         +(pins.length?` The ${pins.map(([s,p])=>`${s} bar is at its ${p==='FLOOR'?'floor':'ceiling'}`).join(' and the ')}.`:'')],
-      fix:[`${over?'Stiffer':'Softer'} springs ${over?'shrink':'grow'} the bars' share, or ${over?'raise':'lower'} ARB Share % toward ${Math.round(tune.arbShare)}%.`,WARN],
+      fix:[`${over?'Stiffer':'Softer'} springs ${over?'shrink':'grow'} the bars' share${to==null?'':`, or ${to>physics.arbShareMan?'raise':'lower'} ARB Share % to ${to}%`}.`,WARN],
       control:pick('arb.share'),sources:ARB_OUT,fp:[physics.arbShareMan,tune.arbShare]});
   }
   // ARB Bias's step (tune.arbBiasWant, its centre + bias × ARB_BIAS_GAIN) missed by more than half
@@ -11699,7 +11712,7 @@ const FLAG_RISK_TAGS=['LIFT RISK','CROSSED','OVERDAMPED','UNDERDAMPED'];
 // is on its click ceiling. More bar budget cures the first and not the second; spring balance
 // cures both. MECH and CO-SOLVE on AUTO grow their own budget (autoReachBudget) up to half the roll
 // stiffness, so a miss there already means the springs are the lever. arbLim is null in physical modes (no ceiling).
-const mechReachParts=({tune,target,arbMode,arbBalMode,springShareAuto,arbLim})=>{
+const mechReachParts=({tune,target,arbMode,arbBalMode,springShareAuto,arbLim,wheelTo})=>{
   const tooRear=tune.mechBalance>target;
   const far=tooRear?'rear':'front',near=tooRear?'front':'rear';
   const atCeil=arbLim!=null&&(tooRear?tune.arbF:tune.arbR)>=arbLim-0.05;
@@ -11710,15 +11723,14 @@ const mechReachParts=({tune,target,arbMode,arbBalMode,springShareAuto,arbLim})=>
     ?(springShareAuto?'Disable AUTO Spring Share and raise it.'
                      :'Raise Spring Share.')
     :`${tooRear?'Soften':'Stiffen'} the rear springs relative to the front (RIDE multiplier), or set RIDE BALANCE to MECH.`;
-  const budget=atCeil?''
+  // 1-WHEEL: the cap is a ceiling a Balance Target does not grow past (no autoReachBudget), so name it
+  // and the setting that reaches the target (wheelTo, arbAdviceOf's), even with a bar at its ceiling.
+  const budget=arbMode==='wheel'?(wheelTo!=null?` The one-wheel cap holds the bars: raise 1-WHEEL % to ${wheelTo}% to reach it.`
+      :atCeil?'':' Raising 1-WHEEL % alone does not reach it.')
+    :atCeil?''
     :arbMode==='roll'?' Or lower Target Roll Angle for a bigger bar budget.'
     :arbMode==='share'?' Or raise ARB Share % for a bigger bar budget.'
     :arbMode==='basic'?' Or raise ARB Stiffness for a bigger bar budget.'
-    // 1-WHEEL: the cap is a ceiling a Balance Target does not grow past (no autoReachBudget), so name it,
-    // and the r whose cap would reach (tune.arbWheel.reachR, rounded up to the slider's 0.5 step).
-    :arbMode==='wheel'?(tune.arbWheel?.reachR==null?''
-      :tune.arbWheel.reachR>0.5?" The one-wheel cap holds the bars, and the target needs a cap beyond 1-WHEEL %'s 50%."
-      :` The one-wheel cap holds the bars: raise 1-WHEEL % to ${String(Math.ceil(tune.arbWheel.reachR*200)/2)}% to reach it.`)
     :'';
   return{cause,fix:springs+budget};
 };
@@ -16466,6 +16478,9 @@ function App(){
   const feEffective=useMemo(()=>solved.target==null?feResolved:{...feResolved,arbBalTarget:solved.target},
     [feResolved,solved]);
   const physics=solved.physics,tune=solved.tune;
+  // The settings two of the flags suggest: solved for only while one of them is up (arbAdviceOf).
+  const arbAdvice=useMemo(()=>arbAdviceOf({ch,fe,build:dr.buildType,phaseIn:phaseInLive,tune:solved.tune,target:feEffective.arbBalTarget}),
+    [ch,fe,dr.buildType,phaseInLive,solved,feEffective]);
   // A mode button's seed: switchSeed against what this render solved, so the switch leaves the
   // printed tune where it is. Re-clicking the mode already on seeds nothing: the value on its
   // slider is the user's, and re-reading it off the tune could only move it.
@@ -17196,7 +17211,7 @@ function App(){
   })();
   // Every warning about this tune, once per render (flagsOf): the FLAGS panel lists them, and FlagMark
   // puts each on the figures it is about.
-  const flags=flagsOf({ch,fe,dr,tier:uiMode,physics,tune,target:feEffective.arbBalTarget,lim,metric:{mass:mMass,len:mLen},
+  const flags=flagsOf({ch,fe,dr,tier:uiMode,physics,tune,target:feEffective.arbBalTarget,arbAdvice,lim,metric:{mass:mMass,len:mLen},
     autoAlign,align,alignReach,brakeBias,brakeCentre,brakeGrip,brakeEntry,entrySolve,exitSplit});
   const hzClamped=hzClampedOf(physics);
   const flagBtn=flagButtonOf(flags.filter(f=>!flagGone(f,flagsGone)));

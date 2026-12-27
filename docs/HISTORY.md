@@ -11,6 +11,24 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Fixed — two flags suggested settings that could still miss (December 2026)
+
+"ARB Share not reached" said to move ARB Share % toward the share the bars had just reached. Under a
+Balance Mode that re-splits with the budget, that share could be out of reach once it became the
+request: at 45% front and 2.1 Hz, 80% suggested 47%, and 47% gave 44.7%. "Mech balance target not
+reached" named a 1-WHEEL % from a formula (`reachR`) that let a bar go to zero, so in Forza the 1-click
+floor and the click ceiling often left the target missed at the figure given. Both now come from
+`arbAdviceOf`, which solves the tune at each setting and names one that clears the flag, or none.
+`reachR` is gone. The old test skipped every case with a bar on its stop, which is where the bug was:
+a test of advice has to apply the advice and look again. The share flag also prints a half-step request as
+typed: rounded, 6.5% read as "7% couldn't be held" beside advice to set 7%.
+
+## Fixed — a held One-Wheel Coupling gave no mode warning (December 2026)
+
+`arb.wheel` was left out of `HOLD_DEPS` when 1-WHEEL % was added, so a load that changed the ARB
+Stiffness Mode under a held value said nothing. The test now works out the list of sizing controls from
+`HIDE_ITEMS` and fails on one with no entry.
+
 ## Fixed — Settle Target's TYPICAL bracket disagreed with Rebound ζ's (December 2026)
 
 Settle Target had its own row, built on the old presets' targets (0.55 / 0.40 / 0.25 / 1.00 s). Those

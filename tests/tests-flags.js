@@ -44,7 +44,7 @@ const NAMES = ['DEF_CH', 'DEF_FE', 'DEF_DR', 'resolveFeEffective', 'solveTune', 
   'brakeRecOf', 'gripBrakeBiasOf', 'entryBrakeBiasFor', 'exitSplitOf', 'phaseRsOf', 'phaseInOf', 'awdCenterOf', 'driveFrontOf',
   'balTargetModeOf', 'hasBalTargetSolve', 'hasRideHeights', 'diffTypeOf', 'limitsOf', 'landingAxesOf', 'landingCatchDrop', 'settleTimeFromZeta',
   'BRAKE_BIAS_MIN', 'BRAKE_BIAS_MAX', 'HZ_MIN', 'HZ_MAX', 'KG_TO_LB', 'natBalRefOf', 'PRESET_SAVES', 'presetExitOf',
-  'HIDE_BY_ID', 'HIDE_ITEMS', 'hideItemTiers', 'FLAG_BEG_SPOTS', 'flagsOf',
+  'HIDE_BY_ID', 'HIDE_ITEMS', 'hideItemTiers', 'FLAG_BEG_SPOTS', 'flagsOf', 'arbAdviceOf',
   'SECTION_VIS', 'flagSecOf', 'flagGroupsOf', 'flagButtonOf', 'flagsBySpot', 'flagSpotWhere', 'outCardOf', 'flagResultOf',
   'BEG_LOCK', 'hzClampedOf', 'flagGone', 'flagRowsMissed', 'flagMissedAt'];
 const M = new Function('localStorage',
@@ -78,7 +78,8 @@ const ctxOf = ({ tier = 'pro', ch: c = {}, fe: f = {}, dr: d = {}, metric = IMPE
   const exitOn = dr.diffSplitMode === 'exit' && tier === 'pro' && ch.layout === 'AWD' && !dr.diffManual && M.diffTypeOf(dr, gm) !== 'sport'
     && !(phaseOn && M.hasBalTargetSolve(fe));
   const entrySolve = brakeEntry ? M.entryBrakeBiasFor(ch, tune, dr.brakeEntryTarget ?? 0) : null;
-  return { ch, fe, dr, tier, physics: s.physics, tune, target: s.target ?? feR.arbBalTarget, lim: M.limitsOf(gm), metric,
+  const target = s.target ?? feR.arbBalTarget;
+  return { ch, fe, dr, tier, physics: s.physics, tune, target, arbAdvice: M.arbAdviceOf({ ch, fe, build: dr.buildType, phaseIn: ph, tune, target }), lim: M.limitsOf(gm), metric,
     autoAlign, align: M.alignOut(autoAlign, dr, tier, gm), alignReach: beg ? [] : M.alignBeyondReach(autoAlign, dr, gm),
     brakeBias: !beg && entrySolve ? hold(Math.round(entrySolve.bias)) : set, brakeCentre, brakeGrip, brakeEntry, entrySolve,
     exitSplit: exitOn ? M.exitSplitOf(ch, M.phaseRsOf(ch, tune), dr.diffExitTarget ?? 0) : null };
@@ -451,6 +452,42 @@ t('SHOW RESULT: the first source on show, and never the control again', () => {
   return got.join() === 'out.arbF,bar.mechHead,bar.mechHead,,' || got.join();
 });
 t('the old warning surfaces are gone', () => ['outWarnsOf', 'OUT_WARN_FLAGS', 'outWarnSummary', 'const OutWarn', 'mechReachBanner', 'const Keep'].filter(x => SRC.includes(x)).join(', '));
+
+// ── advice that names a figure: applying it clears the flag ──────────────────
+const ADVICE_GRID = [];
+for (const gameMode of GAMES) for (const frontBias of [38, 45, 52, 60]) for (const weight of [1800, 3200])
+  for (const rideStiffness of [1.5, 2.1, 2.6, 3.6]) ADVICE_GRID.push({ ch: { frontBias, weight }, fe: { gameMode, rideStiffness } });
+const withFe = (c, f) => ({ ...c, fe: { ...c.fe, ...f } });
+t('ARB Share\'s suggested % holds once it is set, and is not in the wrong direction', () => {
+  let named = 0; const bad = [];
+  for (const g of ADVICE_GRID) for (const bal of [{}, mech(0.4), mech(0.6), { ...mech(0.6), arbBalMode: 'coSolve' }]) for (const arbShareMan of [0, 1, 4.5, 6.5, 20.5, 40, 80]) {
+    const c = withFe(g, { ...bal, arbMode: 'share', arbShareMan }), f = get(c, 'arb.shareTarget');
+    if (!f) continue;
+    const m = /(raise|lower) ARB Share % (?:toward|to) (\d+)%/.exec(textOf(f.fix));
+    if (!m) continue;
+    named++;
+    // The request as printed (half steps included) is never the figure suggested.
+    const [, asked] = /ARB Share ([\d.]+)% couldn't be held/.exec(f.detail[0]);
+    if (+asked !== arbShareMan || +asked === +m[2]) bad.push(`${JSON.stringify(c)}: ${f.detail[0]} ${m[0]}`);
+    if ((m[1] === 'raise') !== (+m[2] > arbShareMan) || get(withFe(c, { arbShareMan: +m[2] }), 'arb.shareTarget')) bad.push(`${JSON.stringify(c)}: ${m[0]}`);
+  }
+  return named < 50 ? `only ${named} named a figure` : !bad.length || `${bad.length} of ${named}, first ${bad[0]}`;
+});
+t('1-WHEEL %\'s suggested % reaches the balance target once it is set; none named means none reaches it', () => {
+  let named = 0, none = 0; const bad = [];
+  for (const g of ADVICE_GRID) for (const arbBalMode of ['mech', 'coSolve']) for (const v of [0.35, 0.45, 0.55, 0.65]) for (const arbWheelMan of [0, 10, 25]) {
+    const c = withFe(g, { ...mech(v), arbBalMode, arbMode: 'wheel', arbWheelMan }), f = get(c, 'arb.balTarget');
+    if (!f) continue;
+    const at = w => !get(withFe(c, { arbWheelMan: w }), 'arb.balTarget');
+    const m = /1-WHEEL % to ([\d.]+)%/.exec(textOf(f.fix));
+    if (m) { named++; if (!(+m[1] > arbWheelMan && +m[1] <= 50 && at(+m[1]))) bad.push(`${JSON.stringify(c)}: ${m[0]}`); }
+    else {
+      none++;
+      for (let w = arbWheelMan + 2.5; w <= 50; w += 2.5) if (at(w)) { bad.push(`${JSON.stringify(c)}: names none, ${w}% reaches it`); break; }
+    }
+  }
+  return named < 50 || none < 5 ? `named ${named}, none ${none}` : !bad.length || `${bad.length} of ${named + none}, first ${bad[0]}`;
+});
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

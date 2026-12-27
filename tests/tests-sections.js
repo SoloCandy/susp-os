@@ -570,6 +570,14 @@ t('every HOLD_DEPS entry joins holdable controls to a mode with fields', () => {
   }
   ok(!holdable('mine') && holdable('dampers') && !holdable('dampers.table') && !holdable('out.arbF'));
 });
+t('every ARB Stiffness value is held under its mode, so a load that changes the mode warns', () => {
+  // The sizing controls are the ones each Stiffness Mode shows alone (HIDE_ITEMS' live, on arbMode).
+  const ids = HIDE_ITEMS.filter(i => i.sec === 'arb' && i.live && /arbMode===/.test(String(i.live))).map(i => i.id);
+  ok(ids.length >= 7, 'found ' + ids);
+  for (const id of ids) ok(HOLD_DEPS[id]?.includes('arb.mode'), id + ' has no arb.mode in HOLD_DEPS');
+  eq(holdWarnings(['arb.wheel'], 'pro', new Set(['fe.arbWheelMan']), new Map([['fe.arbMode', ['wheel', 'auto']]])),
+     [{ id: 'arb.wheel', dep: 'arb.mode', from: '1-WHEEL %', to: 'AUTO' }]);
+});
 t('a hidden section whose only change is a pinned control leaves no stub', () => {
   const s = st({ fe: { arbBias: 9 } });
   ok(sectionChanged('arb', s, 'pro'));

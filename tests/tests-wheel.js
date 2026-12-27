@@ -15,7 +15,8 @@
 // 3. The cap — binds FRONT, REAR or BOTH; at B_cap every axle is under it and just past it the
 //    reported axle breaks it; closed form = scan; monotone in r.
 // 4. r = 0 is SHARE 0%'s vanishing-budget path, unchanged.
-// 5. Balance Target — the cap is a ceiling growth cannot cross; the reach note names it.
+// 5. Balance Target — the cap is a ceiling growth cannot cross; the note names the setting that
+//    reaches it (arbAdviceOf; tests-flags.js applies it).
 // 6. Mode-switch seed holds the printed tune; codec round-trip of the mode and id 126.
 // 7. Forza FLOOR — flagged exactly when the 1-click floor beats the cap.
 
@@ -229,29 +230,22 @@ t('1-WHEEL 0% solves exactly as SHARE 0% under every Balance Mode and game', () 
 });
 
 console.log('\n5. Balance Target: the cap is a ceiling growth cannot cross');
-t('MECH reaches the target iff r ≥ the reported reach; the budget stays under the cap; the note names it', () => {
-  let missed = 0, reached = 0;
+t('MECH misses under the cap without growing past it; the note names the setting it is given, or says none does', () => {
+  // Which setting reaches the target is arbAdviceOf's to solve for: tests-flags.js applies it.
+  let missed = 0;
   for (const game of GAMES) for (const [cn, co] of CARS) for (const d of [-0.15, -0.08, 0.08, 0.15]) for (const [rn, ro] of RIDES) {
     const fo = { gameMode: game, arbBalMode: 'mech', arbBalTarget: d, ...ro };
     const lo = solve(co, { ...fo, arbMode: 'wheel', arbWheelMan: 2 });
-    const tune = lo.tune, w = tune.arbWheel, note = `${game} ${cn} ${d} ${rn}`;
+    const tune = lo.tune, note = `${game} ${cn} ${d} ${rn}`;
     ok(tune.arbBudget <= 2 * 0.02 * (tune.rsSpF + tune.rsSpR) * (1 + 1e-9), `${note}: grew past the cap`);
     if (!tune.mechBalClamped) continue;
-    const lim = game === 'beamng' ? null : W.GAME_LIMITS[game].arb;
-    const atCeil = lim != null && Math.max(tune.arbF, tune.arbR) >= lim - 0.05;
-    if (atCeil) continue;
     missed++;
-    ok(w.reachR > 0.02, `${note}: reach ${w.reachR} not above r`);
-    const txt = Object.values(W.mechReachParts({ tune, target: lo.physics.arbBalTarget ?? 0.5, arbMode: 'wheel', arbBalMode: 'mech', springShareAuto: true, arbLim: lim })).join(' ');
-    ok(/one-wheel cap/i.test(txt) && (w.reachR > 0.5 ? /beyond/.test(txt) : txt.includes(`${(Math.ceil(w.reachR * 200) / 2).toFixed(1).replace(/\.0$/, '')}%`)),
-      `${note}: note "${txt}" (reach ${w.reachR})`);
-    if (w.reachR <= 0.5) {
-      const hi = solve(co, { ...fo, arbMode: 'wheel', arbWheelMan: Math.ceil(w.reachR * 200) / 2 }).tune;
-      const pinned = lim != null && [hi.arbF, hi.arbR].some(x => x <= 1 || x >= lim);
-      if (!pinned) { ok(!hi.mechBalClamped, `${note}: still short at the reported ${Math.ceil(w.reachR * 200) / 2}%`); reached++; }
-    }
+    const lim = game === 'beamng' ? null : W.GAME_LIMITS[game].arb;
+    const txt = wheelTo => W.mechReachParts({ tune, target: lo.physics.arbBalTarget ?? 0.5, arbMode: 'wheel', arbBalMode: 'mech', springShareAuto: true, arbLim: lim, wheelTo }).fix;
+    ok(txt(17.5).includes('raise 1-WHEEL % to 17.5% to reach it'), `${note}: "${txt(17.5)}"`);
+    ok(!/raise 1-WHEEL % to/.test(txt(null)), `${note}: "${txt(null)}"`);
   }
-  ok(missed > 10 && reached > 5, `exercised ${missed} misses, ${reached} reached`);
+  ok(missed > 10, `exercised ${missed} misses`);
 });
 
 console.log('\n6. Mode switching and the codec');
