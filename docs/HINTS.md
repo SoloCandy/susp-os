@@ -3619,7 +3619,7 @@ their ⓘ says.
 
 **DYNAMICS** — the ⓘ follows the view. RIDE, which adds the CYCLE 2 readout:
 
-> Each axle settling back to ride height after one bump. Strip = ±10% of the initial displacement; dashed line = settle time (last exit); ring = first ride-height crossing. CYCLE 2 = height left after one cycle, computed exactly; the drawn curve reads it low.
+> Each axle settling back to ride height after one bump. Strip = ±10% of the initial displacement; dashed line = settle time (last exit); ring = first ride-height crossing. CYCLE 2 = height left after one cycle.
 
 ROLL, which has no CYCLE 2:
 

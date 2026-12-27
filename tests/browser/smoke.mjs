@@ -1593,6 +1593,31 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
           if (groupsLeft) await page.waitForTimeout(50);
         }
         if (groupsLeft) problems.push('a VISUALS group would not open (still ▼ after 20 tries)');
+        // DYNAMICS: the buttons end the card, and neither they nor the time axis move with the view.
+        const dyn = v => page.evaluate(async v => {
+          const card = document.querySelector('[data-dyn-card]');
+          if (!card) return null;
+          const btn = l => [...card.lastElementChild.querySelectorAll('button')].find(b => b.textContent.trim() === l);
+          if (!btn(v)) return { noButtons: true };
+          btn(v).click();
+          await new Promise(ok => setTimeout(ok, 100));
+          const c = card.getBoundingClientRect(), svg = card.querySelector('svg[viewBox="0 0 280 180"]');
+          const ys = [...(svg?.querySelectorAll('polyline') ?? [])].flatMap(p => p.getAttribute('points').trim().split(/\s+/).map(q => +q.split(',')[1]));
+          return { on: btn(v).classList.contains('on'), h: c.height, top: btn(v).getBoundingClientRect().top - c.top,
+            axis: [...(svg?.querySelectorAll('[data-dyn-tick]') ?? [])].map(t => t.textContent).join(' '),
+            lo: Math.min(...ys), hi: Math.max(...ys) };
+        }, v);
+        if (shown && (await page.$('[data-dyn-card]'))) {
+          const roll = await dyn('ROLL'), ride = await dyn('RIDE');
+          if (roll.noButtons || ride.noButtons) problems.push('DYNAMICS: RIDE / ROLL do not end the card');
+          else {
+            if (!roll.on || !ride.on) problems.push('DYNAMICS: a view button did not switch the view');
+            if (Math.abs(roll.h - ride.h) > 0.5 || Math.abs(roll.top - ride.top) > 0.5) problems.push(`DYNAMICS moves with the view: ${JSON.stringify({ ride, roll })}`);
+            if (!/^0 .* s$/.test(ride.axis) || ride.axis !== roll.axis) problems.push(`DYNAMICS time axis: RIDE "${ride.axis}", ROLL "${roll.axis}"`);
+            for (const [k, r] of Object.entries({ RIDE: ride, ROLL: roll }))
+              if (!(r.lo >= 0 && r.hi <= 168)) problems.push(`DYNAMICS ${k} leaves its plot: y ${r.lo} to ${r.hi}`);
+          }
+        } else if (shown) problems.push('no DYNAMICS card');
       }
     }
 
