@@ -52,7 +52,7 @@ converts them, and each reason it misses is under its row. Five decisions:
   stays on screen with its reason, and the import still writes 20.
 - **Typing one box takes its whole group.** The other boxes keep the values they showed.
 - **Springs typed on a CO-SOLVE tune switch ARB Balance to MECH,** as the MANUAL button does. Bars typed on one end
-  CO-SOLVE, so untyped springs can move, and the table shows it.
+  CO-SOLVE, so untyped springs go back to what Ride Stiffness and Ride Balance set. The untyped row says which.
 - **DECODE THE EXAMPLE NUMBERS went.** The boxes hold your own tune, not examples.
 
 Two traps. Clicks past the range are held before Beginner reads their ζ: stored unheld, the extra sat unseen until

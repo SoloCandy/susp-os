@@ -164,6 +164,7 @@ const cases = [
     range: 'DECODE keeps a rebound past the range on screen, with its reason',
     align: 'DECODE imports an alignment typed alone, and nothing else',
   }).map(([decode, name]) => ({ tier: 'intermediate', game: decode === 'align' ? 'motorsport' : 'horizon', viewport: DESKTOP, seen: true, decode, name: `intermediate · desktop · ${name}` })),
+  { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, decode: 'cosolve', fe: { arbBalMode: 'coSolve' }, name: 'pro · desktop · DECODE says when an import ends CO-SOLVE' },
   // The same import under a layout holding DAMPERS: the table and the card say so, the dampers stay, and
   // SAVE TO GARAGE's build has the typed ones.
   { tier: 'intermediate', game: 'horizon', viewport: DESKTOP, seen: true, decode: 'held', fe: { reboundZeta: 81, dampingBias: 12 },
@@ -455,6 +456,9 @@ async function decodeProblems(page, how, tier, game) {
   await open();
   if (await page.$('[data-decode-table]')) problems.push('a table with nothing typed');
   if (await click('^(IMPORT TUNE|SAVE TO GARAGE)$')) problems.push('an import button with nothing typed');
+  // Step 1 has an alignment to type only at INT and up in Forza.
+  const empty = `Type your tune's springs, dampers${tier === 'beginner' || game === 'beamng' ? ' or bars' : ', bars or alignment'} in step 1. The boxes start on this car's own tune.`;
+  if (!(await page.evaluate(t => document.body.innerText.includes(t), empty))) problems.push(`the empty card does not read "${empty}"`);
   // Untouched, every box shows the live tune.
   eq(await read(SPRINGS), live.spr, 'the spring boxes on opening');
   eq(await read(DAMPERS), [...live.reb, ...live.bump], 'the damper boxes on opening');
@@ -491,6 +495,26 @@ async function decodeProblems(page, how, tier, game) {
     eq(r.hidden, 'off', "the ✗'s hidden text");
     await must('^IMPORT TUNE$'); await close();
     eq((await out()).reb[0], 20, 'the output');
+    return problems;
+  }
+  if (how === 'cosolve') {
+    const mode = async () => { const f = JSON.parse(await fe()); return [f.arbMode ?? 'auto', f.arbBalMode].join(); };
+    const says = async (id, want) => {
+      const r = (await rows())[id];
+      if (!r.text.includes(want) || r.text.includes('keeps your settings')) problems.push(`the ${id} row reads "${r.text}"`);
+      return r.got;
+    };
+    await fill(SPRINGS, SPR);
+    const bars = await says('arb', "CO-SOLVE can't run on typed springs, so ARB Balance goes to MECH.");
+    await must('^IMPORT TUNE$'); await close();
+    eq([await mode(), (await out()).arb], ['auto,mech', bars], 'after typed springs');
+    await press('Undo');
+    eq(await mode(), 'auto,coSolve', 'one ↩');
+    await open(); await must('^START OVER$');
+    await fill(['ARB Front', 'ARB Rear'], [30, 12]);
+    const springs = await says('spr', 'Typed bars end CO-SOLVE, so the springs go back to your own settings.');
+    await must('^IMPORT TUNE$'); await close();
+    eq([await mode(), (await out()).spr], ['man,manual', springs], 'after typed bars');
     return problems;
   }
   if (how === 'align') {
@@ -536,6 +560,7 @@ async function decodeProblems(page, how, tier, game) {
   const after = await text(), now = await out();
   for (const id of Object.keys(t)) eq(now[id], t[id].got, `the output's ${id} against YOU GET`);
   eq(now.spr, SPR, 'the output springs against the typed ones');
+  if (tier !== 'beginner' && how !== 'held') eq([...now.reb, ...now.bump], DMP, 'the output dampers against the typed ones');
   const mode = JSON.parse(await fe()).rideStiffMode;
   // INT and PRO import into MANUAL; Beginner has none, so its springs become a Hz.
   if (mode !== (tier === 'beginner' ? 'hz' : 'man')) problems.push(`Ride Stiffness is left on ${mode}`);

@@ -344,7 +344,7 @@ taking the live tune as `ctx` and only the groups typed (springs, dampers, bars,
 reads the tune as the output cards print it, `decodePatch` is the import as `{fe, dr}` fields, each half left
 out when nothing in it was typed, `decodeImport` puts that over the tune, `decodeResult`
 solves what that would leave on the car (layout holds and Beginner's lock included), and `decodeRows` sets
-typed against result, a mark and its reasons per row (the words in `DECODE_LIMIT_COPY`; `tests-decode.js`).
+typed against result, a mark and its reasons per row, with a `note` on an untyped row whose mode the import changes by ending CO-SOLVE (the words in `DECODE_LIMIT_COPY`; `tests-decode.js`).
 INT and PRO import into MANUAL through `manSpringAt` / `manDampAt`. `decodeFe` is Beginner's, which has no
 MANUAL: it converts the numbers to the modes Beginner runs, `decodeLimits` naming why they won't all come
 back, both reading what the import aims for from `decodeAim`.

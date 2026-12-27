@@ -5371,7 +5371,8 @@ const decodeLimits=(ck,ref)=>{
     ['begSplit',split(held.bumpF,held.bumpR)],
   ])};
 };
-// The words for each reason, in the order decodeRows gives them; it fills the {…}. 'held' is the modal's
+// The words for each reason, in the order decodeRows gives them; it fills the {…}. The two EndCo are its
+// notes on rows left alone. 'held' is the modal's
 // own: a layout holding settings is nothing the numbers show.
 const DECODE_LIMIT_COPY={
   heldRow:'Held in your layout.',
@@ -5385,6 +5386,8 @@ const DECODE_LIMIT_COPY={
   begSplit:'Beginner uses the same damping ratio front and rear, so a split that needs two different ones lands away from what you typed.',
   step:'SUSP.OS prints this in steps of {step}.',
   close:'This is as close as your current mode gets.',
+  springsEndCo:'CO-SOLVE can\'t run on typed springs, so ARB Balance goes to MECH.',
+  barsEndCo:'Typed bars end CO-SOLVE, so the springs go back to your own settings.',
   held:'Your layout holds some of these settings: IMPORT TUNE keeps your values there, SAVE TO GARAGE takes the typed ones.',
 };
 // ── DECODE by group ──
@@ -5412,6 +5415,8 @@ const decodeCk=(ctx,vals,typed)=>{
   return{ref:typed.spr?undefined:fe.rideRef??'front',
     ck:computeCheck(typed.spr?wheel.spr:{f:tune.springF,r:tune.springR},wheel.dmp,cornerMasses(ch),phys?1:DAMPING_CALIBRATION)};
 };
+// CO-SOLVE is running: MAN bars and MANUAL springs each stand it down.
+const decodeCoSolves=fe=>fe.arbBalMode==='coSolve'&&(fe.arbMode??'auto')!=='man'&&!manualOf(fe).spring;
 // The fields each typed group writes, as {spr,dmp,arb} fe patches and an al dr patch.
 const decodePatches=(ctx,vals,typed)=>{
   const{ch,fe,gameMode,tier}=ctx,phys=isPhysical(gameMode),out={};
@@ -5425,8 +5430,7 @@ const decodePatches=(ctx,vals,typed)=>{
   if(typed.spr){
     const at=(ax,v)=>holdManSpring(manSpringAt(ch,gameMode,{f:1},ax,phys?v*LB_IN_TO_NM:v)); // vals' springs are lb/in, not UNITS'
     // CO-SOLVE can't run on typed springs: MECH keeps its target, as the MANUAL button has it (manualInSeed).
-    const co=fe.arbBalMode==='coSolve'&&(fe.arbMode??'auto')!=='man'&&!manualOf(fe).spring;
-    out.spr={rideStiffMode:'man',rideManF:at('F',vals.spr.f),rideManR:at('R',vals.spr.r),...(co?{arbBalMode:'mech'}:{})};
+    out.spr={rideStiffMode:'man',rideManF:at('F',vals.spr.f),rideManR:at('R',vals.spr.r),...(decodeCoSolves(fe)?{arbBalMode:'mech'}:{})};
   }
   if(typed.dmp){
     const at=(kind,ax)=>holdManDamp(manDampAt(ch,gameMode,kind,ax,vals.dmp[kind.toLowerCase()+ax]),gameMode);
@@ -5459,20 +5463,22 @@ const decodeResult=(ctx,vals,typed,held)=>{
     :alignOut(computeAlignment(ch,tune,ch.layout,build,dr.alignCamberTarget,dr.alignAuto,dr.alignRestTarget),dr,tier,gameMode);
   return{fe,dr,vals:decodeCurrent({...ctx,tune},{f:1,label:'lb/in',dp:9},align)};
 };
-// The typed vs result table, a row per output: {id, typed, got, mark, reasons, moved}. typed, got and moved
+// The typed vs result table, a row per output: {id, typed, got, mark, reasons, moved, note}. typed, got and moved
 // are [front, rear] (caster's one number) as the table prints them, springs in su's unit or N/m. typed and
 // mark are null on an untyped row; moved is its old pair when the import changes what it prints. mark is
 // ✓ 'ok', ~ 'near' (within twice ✓'s limit) or ✗ 'miss', on the worse axle. was is decodeCurrent's vals for
 // the live tune; its al says whether alignment is offered. BeamNG's ✓ is never tighter than half a menu
 // step: a bar typed 10,500 prints 10,000 or 11,000 on a correct import. heldRow is judged on the outcome, the
 // row without the hold: a held field can hold what the import writes anyway, or move a group it isn't in
-// (Beginner's dampers are decoded on the typed springs, so held springs move them).
+// (Beginner's dampers are decoded on the typed springs, so held springs move them). note is {id, text} on an
+// untyped row whose mode the import changes, by ending CO-SOLVE; else null, and the row keeps its settings.
 const decodeRows=({ctx,vals,typed,held,was,su})=>{
   const{gameMode,tier}=ctx,phys=isPhysical(gameMode),lim=limitsOf(gameMode);
-  const{vals:got}=decodeResult(ctx,vals,typed,held),free=held?.fe?.length||held?.dr?.length?decodeResult(ctx,vals,typed,null).vals:got;
+  const{vals:got,fe}=decodeResult(ctx,vals,typed,held),free=held?.fe?.length||held?.dr?.length?decodeResult(ctx,vals,typed,null).vals:got;
   const limits=tier==='beginner'&&(typed.spr||typed.dmp)?(({ck,ref})=>decodeLimits(ck,ref))(decodeCk(ctx,vals,typed)):{};
   const spring=v=>+(v*(phys?LB_IN_TO_NM:su.f)).toFixed(phys?0:su.dp);
   const say=(id,fill={})=>({id,text:DECODE_LIMIT_COPY[id].replace(/\{(\w+)\}/g,(_,k)=>fill[k])});
+  const co=decodeCoSolves(ctx.fe),notes={spr:co&&typed.arb&&!decodeCoSolves(fe)&&'barsEndCo',arb:co&&typed.spr&&fe.arbBalMode==='mech'&&'springsEndCo'};
   return[
     {id:'spr',g:'spr',keys:['f','r'],at:spring,step:PHYS_SNAP.spring,unit:'N/m'},
     {id:'reb',g:'dmp',keys:['rebF','rebR'],abs:0.5,hi:lim.damping,step:PHYS_SNAP.damp,unit:'N/m/s'},
@@ -5484,7 +5490,7 @@ const decodeRows=({ctx,vals,typed,held,was,su})=>{
     const of=v=>keys.map(k=>at(v[g][k])),now=of(got);
     if(!typed[g]){
       const old=of(was);
-      return{id,typed:null,got:now,mark:null,reasons:[],moved:old.some((v,i)=>v!==now[i])?old:null};
+      return{id,typed:null,got:now,mark:null,reasons:[],moved:old.some((v,i)=>v!==now[i])?old:null,note:notes[id]?say(notes[id]):null};
     }
     const want=of(vals),off=want.map((v,i)=>Math.abs(v-now[i]));
     const within=n=>want.every((v,i)=>off[i]<=n*(phys?Math.max(0.02*Math.abs(v),step/2):abs??0.02*Math.abs(v))+1e-9);
@@ -5495,7 +5501,7 @@ const decodeRows=({ctx,vals,typed,held,was,su})=>{
       reasons.push(...(limits[id]??[]).map(k=>say(k)));
       if(!reasons.length)reasons.push(phys&&off.every(d=>d<=step)?say('step',{step:`${step} ${unit}`}):say('close'));
     }
-    return{id,typed:want,got:now,mark,reasons,moved:null};
+    return{id,typed:want,got:now,mark,reasons,moved:null,note:null};
   });
 };
 
@@ -12817,7 +12823,7 @@ const DecodeTable=({rows,phys,su})=>{
         <th scope="col" style={head}>YOU GET</th>
         <th scope="col"><span className="vh">Match</span></th>
       </tr></thead>
-      {rows.map(({id,typed,got,mark,reasons,moved})=>(
+      {rows.map(({id,typed,got,mark,reasons,moved,note})=>(
         <tbody key={id} data-row={id} data-mark={mark??'keep'}>
           <tr>
             <th scope="row" style={{color:'#9ca3af',whiteSpace:'nowrap'}}>{DECODE_ROW_LABEL[id]}</th>
@@ -12825,12 +12831,13 @@ const DecodeTable=({rows,phys,su})=>{
             <td style={{color:'#e2e8f0'}}>{nums(id,got)}</td>
             <td style={{color:mark==='ok'?'#e2e8f0':mark?C_WARN:T_MUTED}}>{mark
               ?<><span aria-hidden="true">{DECODE_MARK[mark][0]}</span><span className="vh">{DECODE_MARK[mark][1]}</span></>
-              :<span className="ck-wide">keeps your settings</span>}</td>
+              :!note&&<span className="ck-wide">keeps your settings</span>}</td>
           </tr>
-          {(!typed||reasons.length>0)&&<tr className={`ck-under${typed||moved?'':' ck-phone'}`}>
+          {(!typed||reasons.length>0)&&<tr className={`ck-under${typed||moved||note?'':' ck-phone'}`}>
             <td colSpan={4} style={{color:typed?C_WARN:T_MUTED}}>
               {reasons.map(r=><div key={r.id} data-reason={r.id}>{r.text}</div>)}
-              {!typed&&<><span className="ck-phone">keeps your settings{moved?' · ':''}</span>{moved&&<>was {nums(id,moved)}</>}</>}
+              {note&&<div data-note={note.id} style={{color:'#cbd5e1'}}>{note.text}</div>}
+              {!typed&&<>{!note&&<span className="ck-phone">keeps your settings{moved?' · ':''}</span>}{moved&&<>was {nums(id,moved)}</>}</>}
             </td>
           </tr>}
         </tbody>))}
@@ -13088,7 +13095,7 @@ const CheckerModal=({onClose,lim,units,ch,setCh,fe,dr,tune,align,phaseIn,onImpor
                 headerRight={<CkChip on={anyTyped}>{anyTyped?'ENTERED':'NOT SET'}</CkChip>}>
                 <div style={{fontSize:11,color:'#94a3b8',lineHeight:1.6}}>
                   The boxes start on this car's own tune. Type only what you have, as the game prints it: typing one
-                  box takes its whole group, and groups you leave alone keep your settings.
+                  box takes its whole group, and groups you leave alone keep your settings unless the table says otherwise.
                   {anyTyped&&" What you type is kept until the browser tab closes; START OVER puts every box back to this car's tune."}
                 </div>
                 {anyTyped&&<button className="tbtn" style={{fontSize:10,marginTop:6,padding:'2px 8px'}}
@@ -13160,11 +13167,12 @@ const CheckerModal=({onClose,lim,units,ch,setCh,fe,dr,tune,align,phaseIn,onImpor
 
               <Card title="STEP 2 · DECODED TUNE" accent
                 headerRight={<CkChip on={anyTyped}>{anyTyped?'READY':'NEEDS STEP 1'}</CkChip>}
-                hint="The springs and dampers read back as Hz and damping ratios, then what you typed beside what this car would print. Anything that can't land as typed says why under its row." hintTerm="tune-check">
+                hint="What you typed beside what this car would print, with the Hz and damping ratios behind typed springs or dampers. Anything that can't land as typed says why under its row." hintTerm="tune-check">
                 {/* Nothing typed, nothing to import: no table and no buttons, rather than dimmed ones. */}
                 {!anyTyped
                   ?<div style={{fontSize:11,color:'#94a3b8',lineHeight:1.6}}>
-                    Type your tune's springs, dampers, bars or alignment in step 1. The boxes start on this car's own tune.</div>
+                    {alignOk?"Type your tune's springs, dampers, bars or alignment in step 1. The boxes start on this car's own tune."
+                      :"Type your tune's springs, dampers or bars in step 1. The boxes start on this car's own tune."}</div>
                   :<>
                   {ck&&<>
                   <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:4,marginBottom:6}}>

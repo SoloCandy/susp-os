@@ -111,7 +111,7 @@ t('an INT or PRO import keeps its springs through a switch to Beginner', () => {
 });
 t('every reason has its words, and the modal\'s own id', () => {
   eq(Object.keys(M.DECODE_LIMIT_COPY), ['heldRow', 'range', 'hzLow', 'hzHigh', 'begHz', 'dampLow', 'rebHigh',
-    'begBump', 'begSplit', 'step', 'close', 'held']);
+    'begBump', 'begSplit', 'step', 'close', 'springsEndCo', 'barsEndCo', 'held']);
   for (const [k, v] of Object.entries(M.DECODE_LIMIT_COPY)) assert(typeof v === 'string' && v.length > 0, k);
 });
 t('every reason\'s words are quoted in HINTS.md', () => {
@@ -392,6 +392,25 @@ t('springs typed on CO-SOLVE hold, and the bars go to MECH', () => {
 t('bars typed on CO-SOLVE show the springs they move', () => {
   const rows = rowsFor('horizon', 'pro', { arb: { f: 30, r: 12 } }, { arbBalMode: 'coSolve' });
   eq(marks(rows), [null, null, null, 'ok']); assert(rows[0].moved, 'the springs moved and the row does not say so');
+});
+t('an untyped row says so when the import ends CO-SOLVE, judged on what lands', () => {
+  const spr = { f: 400, r: 300 }, arb = { f: 30, r: 12 }, dmp = { rebF: 5, rebR: 5, bumpF: 3, bumpR: 3 };
+  const notes = (some, over, fe = [], tier = 'pro') => rowsFor('horizon', tier, some, over, { held: { ch: [], fe, dr: [] } }).map(r => r.note?.id ?? null);
+  const co = { arbBalMode: 'coSolve' }, none = [null, null, null, null], bars = [null, null, null, 'springsEndCo'], springs = ['barsEndCo', null, null, null];
+  eq(notes({ spr }, co), bars); eq(notes({ spr, dmp }, co), bars);
+  eq(notes({ arb }, co), springs);
+  for (const some of [{ dmp }, { spr, arb }]) eq(notes(some, co), none);
+  // CO-SOLVE not running before: another balance, MAN bars, or MANUAL springs.
+  for (const over of [{ arbBalMode: 'mech' }, { ...co, arbMode: 'man', arbManF: 20000, arbManR: 20000 }, { ...co, rideStiffMode: 'man', rideManF: 300, rideManR: 300 }])
+    for (const some of [{ spr }, { arb }]) eq(notes(some, over), none);
+  // A layout's holds: a held ARB Balance is not changed; held bars leave CO-SOLVE only when both fields stay.
+  eq(notes({ spr }, co, ['arbBalMode']), none);
+  eq(notes({ arb }, co, ['arbBalMode', 'arbMode']), none);
+  eq(notes({ arb }, co, ['arbBalMode']), springs);
+  // The springs a CO-SOLVE tune goes back to are the ones its own Ride Balance and Ride Ref. set: those of the
+  // same tune never on CO-SOLVE, with the same bars, since Ride Balance MECH solves the rear around them.
+  for (const over of [{}, { rideRef: 'rear' }, { rearHzMode: 'multiplier', rearHzMult: 1.3 }, { rearHzMode: 'mech' }])
+    eq(rowsFor('horizon', 'pro', { arb }, { ...co, ...over })[0].got, rowsFor('horizon', 'pro', { arb }, { ...over, arbBalMode: 'weight' })[0].got);
 });
 t('past the range: 24 clicks prints 20, ✗, and says why', () => {
   const [, reb] = rowsFor('horizon', 'pro', { dmp: { rebF: 24, rebR: 16, bumpF: 3, bumpR: 3 } });

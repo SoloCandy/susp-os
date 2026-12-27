@@ -4293,7 +4293,7 @@ and in BEG, which has no alignment controls, for either:
 **STEP 1 · TUNE INPUTS** — its opening line, with the second part added once something is typed (and a
 START OVER button under it, which clears what was typed):
 
-> The boxes start on this car's own tune. Type only what you have, as the game prints it: typing one box takes its whole group, and groups you leave alone keep your settings.
+> The boxes start on this car's own tune. Type only what you have, as the game prints it: typing one box takes its whole group, and groups you leave alone keep your settings unless the table says otherwise.
 
 > What you type is kept until the browser tab closes; START OVER puts every box back to this car's tune.
 
@@ -4311,14 +4311,23 @@ NEW CAR; BUILDS — and the button, which reads SAVED ✓ for a moment after. It
 
 > Keeps the numbers for later: the same tune IMPORT TUNE would write, saved as a build made on this car. NEW CAR also saves this chassis as a car and makes it yours.
 
-**STEP 2 · DECODED TUNE** — until something is typed, the chip reads NEEDS STEP 1 and the card says only:
+**STEP 2 · DECODED TUNE** — until something is typed, the chip reads NEEDS STEP 1 and the card says only the first
+of these, or the second where step 1 has no alignment (Beginner, BeamNG):
 
 > Type your tune's springs, dampers, bars or alignment in step 1. The boxes start on this car's own tune.
+
+> Type your tune's springs, dampers or bars in step 1. The boxes start on this car's own tune.
 
 **The typed vs result table** has a row per output (Springs F/R, Rebound F/R, Bump F/R, Bars F/R, and at INT
 and up in Forza Camber F/R, Toe F/R and Caster) under TYPED and YOU GET. A typed row ends in ✓, ~ or ✗, read
 out as *matches*, *close* and *off*. A row left alone reads *not typed* and *keeps your settings*, with its old
 numbers under it (*was 5.8 / 6.4*) when the import moves them.
+Where the import ends CO-SOLVE, the untyped row says one of these on the line below instead of *keeps your
+settings*: the bars when springs were typed, the springs when bars were.
+
+> CO-SOLVE can't run on typed springs, so ARB Balance goes to MECH.
+
+> Typed bars end CO-SOLVE, so the springs go back to your own settings.
 
 **Under a typed row that lands off** (~ or ✗), every reason that applies, from `DECODE_LIMIT_COPY`. These are
 Beginner's, since INT and PRO import into MANUAL, which has none of these limits:
@@ -4379,7 +4388,7 @@ readings taken in the game*.
 
 Its ⓘ:
 
-> The springs and dampers read back as Hz and damping ratios, then what you typed beside what this car would print. Anything that can't land as typed says why under its row.
+> What you typed beside what this car would print, with the Hz and damping ratios behind typed springs or dampers. Anything that can't land as typed says why under its row.
 
 **MEASURE → step 1's table.** NAT BAL and SPRING SPLITS share one table, with no ⓘ: each row's
 springs are boxes in the row and a status sits under each reading. The NAT BAL row's box is Measure
