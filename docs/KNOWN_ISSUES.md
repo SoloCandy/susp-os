@@ -438,7 +438,7 @@ Beginner has no MANUAL, so DECODE converts the springs and dampers to the simple
   matches the front.
 
 **Why it stays.** Beginner's one Damping slider is the point of the tier, and widening a range would change
-what every existing tune's slider means. The card names each limit the typed tune hits (`decodeLimits`,
+what every existing tune's slider means. DECODE's table names each limit under the row that misses (`decodeLimits`,
 words in `DECODE_LIMIT_COPY`). A damping ratio split of up to 0.03 in log2 (2.1%) is not named, because
 rounding typed clicks to 0.1 makes one that small on most tunes.
 

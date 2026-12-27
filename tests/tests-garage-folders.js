@@ -374,9 +374,8 @@ t('decodeSaveAction picks the folder', () => {
 });
 t('SAVE TO GARAGE saves what IMPORT TUNE would', () => {
   const body = name => { const i = src.indexOf(`const ${name}=`); assert(i >= 0, `no ${name}`); return src.slice(i, src.indexOf(';\n', i)); };
-  const args = /\(ckEntered\?decodedFe:null,alIn\?decodedDr:null/;
-  assert(args.test(body('importDecoded')), 'IMPORT TUNE: ' + body('importDecoded'));
-  assert(/onSaveToGarage\(ckEntered\?decodedFe:null,alIn\?decodedDr:null,/.test(body('saveDecoded')), 'SAVE TO GARAGE: ' + body('saveDecoded'));
+  assert(/onImportTune\(patch\)/.test(body('importDecoded')), 'IMPORT TUNE: ' + body('importDecoded'));
+  assert(/onSaveToGarage\(patch,/.test(body('saveDecoded')), 'SAVE TO GARAGE: ' + body('saveDecoded'));
 });
 
 section('BACKUP and RESTORE');

@@ -38,6 +38,27 @@ is a stand-in for older versions.
 The mode is read through `manualOf`, never by comparing a field with `'man'`: the two-way tests
 (`==='settle' ? … : …`) were where a third mode was easiest to miss.
 
+## Changed — DECODE takes only what you type, and shows what you get first (December 2026)
+
+DECODE opened on stock figures and imported springs, dampers and bars together, so a tune known only in part went in
+with invented numbers, and nothing said what would land until it had. The boxes now show the live tune, only the
+groups typed are imported, and a table sets TYPED against YOU GET, solved on the real tune, before anything changes.
+INT and PRO import into MANUAL springs and dampers, so the numbers land as typed; Beginner, which has no MANUAL, still
+converts them, and each reason it misses is under its row. Five decisions:
+
+- **BeamNG's ✓ is 2% or half a menu step, whichever is wider.** Bars print in 1,000 N/m steps, so a typed 10,500
+  prints 10,000 on a correct import and would have read ✗.
+- **Damper and bar boxes take numbers past the game's range.** Clamped in the box, 24 became 20 with nothing said. It
+  stays on screen with its reason, and the import still writes 20.
+- **Typing one box takes its whole group.** The other boxes keep the values they showed.
+- **Springs typed on a CO-SOLVE tune switch ARB Balance to MECH,** as the MANUAL button does. Bars typed on one end
+  CO-SOLVE, so untyped springs can move, and the table shows it.
+- **DECODE THE EXAMPLE NUMBERS went.** The boxes hold your own tune, not examples.
+
+Two traps. Clicks past the range are held before Beginner reads their ζ: stored unheld, the extra sat unseen until
+softer springs let it show. And both buttons apply a patch of the typed groups' fields, never a whole `fe` or `dr`
+built when the window drew, which would undo an edit made since.
+
 ## Fixed — a DECODE import didn't give back the numbers typed (December 2026)
 
 - **A damper split moved.** The import still computed Damping Bias with the old linear rule that 15637f3

@@ -92,6 +92,22 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none}
 /* MEASURE's reading tables: three boxes a row plus a row label must fit a phone. */
 .ck-reads .num{width:64px}
 .ck-reads .num+span{display:none}  /* NumBox's unit slot: no box in these tables has a unit */
+/* Read out, not drawn: a mark's or a column's name where the page shows only a glyph or nothing. */
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+/* DECODE's typed vs result table. On a phone "keeps your settings" leaves the mark's column for the
+   line under the row, so the two number columns and the mark fit. */
+.ck-tbl{width:100%;border-collapse:collapse;font-size:11px;line-height:1.5}
+.ck-tbl th,.ck-tbl td{position:relative;padding:3px 10px 3px 0;text-align:left;vertical-align:baseline;font-weight:400}
+.ck-tbl tbody{border-top:1px solid #0f172a}
+.ck-tbl .ck-under td{padding-top:0}
+.ck-tbl .ck-phone{display:none}
+@media(max-width:480px){
+  .ck-tbl .ck-wide{display:none}
+  .ck-tbl .ck-phone{display:inline}
+  .ck-tbl tr.ck-phone{display:table-row}
+  /* The name and the mark take only their own width, or a long reason under a row spreads them. */
+  .ck-tbl tr:not(.ck-under)>:first-child,.ck-tbl tr:not(.ck-under)>:last-child{width:1%}
+}
 .num{width:80px;background:transparent;border:1px solid #1e293b;border-radius:2px;
      color:#e2e8f0;font-family:var(--font-mono);font-size:16px;padding:1px 2px;
      outline:none;text-align:right;transition:border-color .12s,background .12s}
@@ -5279,7 +5295,7 @@ const computeCheck=(spr,damp,masses,calib=DAMPING_CALIBRATION)=>{
 // Physical modes: Tune Check's typed MENU values → the wheel-rate values computeCheck reads.
 // Exactly the inverse of springOut/dampOut: undo JBEAM ADJUST (jbActual), then multiply back by
 // the motion ratio squared (Motion Ratio for springs, dampMr for dampers). Springs stay in lb/in,
-// the unit ckSpr holds them in. A negative actual (menu below a jbeam's offset) reads as 0.
+// the unit DECODE holds them in. A negative actual (menu below a jbeam's offset) reads as 0.
 const checkToWheel=(ch,spr,dmp)=>{
   const sp=ax=>Math.max(0,jbActual(spr[ax.toLowerCase()]*LB_IN_TO_NM,jbAdj(ch,'Spring',ax)))*mrDiv(ch?.[`motionRatio${ax}`])/LB_IN_TO_NM;
   const dm=(kind,key,ax)=>Math.max(0,jbActual(dmp[key],jbAdj(ch,kind,ax)))*mrDiv(dampMr(ch,ax));
@@ -5372,7 +5388,7 @@ const DECODE_LIMIT_COPY={
   held:'Your layout holds some of these settings: IMPORT TUNE keeps your values there, SAVE TO GARAGE takes the typed ones.',
 };
 // ── DECODE by group ──
-// The four functions Tune Check's DECODE runs on. vals is a tune in the game's own menu units:
+// The functions Tune Check's DECODE runs on. vals is a tune in the game's own menu units:
 // {spr:{f,r}, dmp:{rebF,rebR,bumpF,bumpR}, arb:{f,r}, al:{camberF…caster}}, springs in lb/in in every
 // game and toe in the game's sign (al null where no alignment is offered). typed is {spr,dmp,arb,al}
 // booleans, one per group. ctx is the live tune: {ch,fe,dr,tune,gameMode,tier,phaseIn}, as App solved it.
@@ -5419,10 +5435,17 @@ const decodePatches=(ctx,vals,typed)=>{
   if(typed.al)out.al={alignManual:true,...Object.fromEntries(ALIGN_KEYS.map(k=>[alignManKey(k),alignInGame(k,vals.al[k],gameMode)]))};
   return out;
 };
-// The current tune with only the typed groups replaced. The bars' ARB Balance goes over the springs'.
-const decodeImport=(ctx,vals,typed)=>{
+// The import as a patch, {fe,dr}: only the typed groups' fields, each half left out when nothing in it was
+// typed, so what applies it over a later tune can't undo an edit made since. The bars' ARB Balance goes
+// over the springs'.
+const decodePatch=(ctx,vals,typed)=>{
   const p=decodePatches(ctx,vals,typed);
-  return{fe:{...ctx.fe,...p.spr,...p.dmp,...p.arb},dr:{...ctx.dr,...p.al}};
+  return{...(p.spr||p.dmp||p.arb?{fe:{...p.spr,...p.dmp,...p.arb}}:{}),...(p.al?{dr:p.al}:{})};
+};
+// The current tune with only the typed groups replaced.
+const decodeImport=(ctx,vals,typed)=>{
+  const p=decodePatch(ctx,vals,typed);
+  return{fe:{...ctx.fe,...p.fe},dr:{...ctx.dr,...p.dr}};
 };
 // What IMPORT TUNE would leave on the car: the import with a layout's held fields (held: heldFields'
 // {fe,dr}) put back as App's setFe does, then Beginner's lock, solved as App solves. vals is what the
@@ -9572,7 +9595,8 @@ const CopyFrontBtn=({onClick,title,text='= FRONT'})=>(
 // box's units: outside it a note says the value is unusual for a car. A note, never a clamp. Only for
 // Tune Check's copies, whose dialog covers the FLAGS panel: in the sidebar flagsOf's car.unusual says it.
 // flagAt: the flag-link id (data-flag-spot) for a field outside a Hide, in Beginner.
-const Field=({label,value,onChange,min,max,step=0.01,unit='',hint=null,logScale=false,logMid=null,noSlider=false,stacked=false,hintTerm=null,onCopyFront=null,copyTitle=null,bands=null,refs=null,typical=null,allowBlank=false,placeholder,flip=false,boxRange=null,usual=null,flagAt=null})=>{
+// commitOnEdit: NumBox's, for DECODE: typing the number the box already shows still enters it.
+const Field=({label,value,onChange,min,max,step=0.01,unit='',hint=null,logScale=false,logMid=null,noSlider=false,stacked=false,hintTerm=null,onCopyFront=null,copyTitle=null,bands=null,refs=null,typical=null,allowBlank=false,placeholder,flip=false,boxRange=null,usual=null,flagAt=null,commitOnEdit=false})=>{
   const hid=React.useContext(HideIdCtx);
   const mid=logMid??Math.sqrt(min*max);
   const[bMin,bMax]=boxRange??[min,max];
@@ -9626,7 +9650,7 @@ const Field=({label,value,onChange,min,max,step=0.01,unit='',hint=null,logScale=
           {onCopyFront&&<span style={{marginLeft:'auto',display:'flex'}}><CopyFrontBtn onClick={onCopyFront} title={copyTitle} text="= F"/></span>}
         </div>
         <span style={{flexShrink:0}}>
-          <NumBox value={value} onCommit={onChange} min={bMin} max={bMax} dp={dp} unit={unit} label={strLabel} allowBlank={allowBlank} placeholder={placeholder} stepper={stepFrom}/>
+          <NumBox value={value} onCommit={onChange} min={bMin} max={bMax} dp={dp} unit={unit} label={strLabel} allowBlank={allowBlank} placeholder={placeholder} stepper={stepFrom} commitOnEdit={commitOnEdit}/>
         </span>
       </div>
       {unusual&&<div className="field-unusual" style={{fontSize:10,color:C_WARN,lineHeight:1.4,margin:'-1px 0 4px'}}>
@@ -12769,17 +12793,55 @@ const TYRE_SPLITS_CLEARED={measuredTyreHzF1:null,measuredTyreHzR1:null,measuredT
   measuredTyreHzF2:null,measuredTyreHzR2:null,measuredTyreBal2:null};
 const ckSessGet=k=>{try{return JSON.parse(sessionStorage.getItem(k)||'null');}catch{return null;}};
 const ckSessSet=(k,v)=>{try{if(v==null)sessionStorage.removeItem(k);else sessionStorage.setItem(k,JSON.stringify(v));}catch{}};
-// A stored object of numbers, taken only if it has every key the seed has, each finite.
-const ckNumsLike=(seed,v)=>v&&typeof v==='object'&&Object.keys(seed).every(k=>Number.isFinite(v[k]))
-  ?Object.fromEntries(Object.keys(seed).map(k=>[k,v[k]])):seed;
+// DECODE's stored entry, {gameMode, typed, vals}: null unless every group marked typed has all its numbers.
+const DECODE_KEYS={spr:['f','r'],dmp:['rebF','rebR','bumpF','bumpR'],arb:['f','r'],al:ALIGN_KEYS};
+const decodeEntryOf=s=>{
+  const on=Object.keys(DECODE_KEYS).filter(g=>s?.typed?.[g]===true);
+  if(!on.length||!on.every(g=>DECODE_KEYS[g].every(k=>Number.isFinite(s.vals?.[g]?.[k]))))return null;
+  return{gameMode:s.gameMode,typed:Object.fromEntries(on.map(g=>[g,true])),vals:Object.fromEntries(on.map(g=>[g,s.vals[g]]))};
+};
+// DECODE's typed vs result table, drawing decodeRows. A <tbody> per output, so the line under a row (its
+// reasons, or what an untyped group printed before) belongs to it.
+const DECODE_ROW_LABEL={spr:'Springs F/R',reb:'Rebound F/R',bump:'Bump F/R',arb:'Bars F/R',camber:'Camber F/R',toe:'Toe F/R',caster:'Caster'};
+const DECODE_MARK={ok:['✓','matches'],near:['~','close'],miss:['✗','off']};
+const DecodeTable=({rows,phys,su})=>{
+  const nums=(id,vs)=>vs.map((v,i)=>(
+    <React.Fragment key={i}>{i>0&&' '}<span style={{whiteSpace:'nowrap',fontFamily:'var(--font-mono)'}}>
+      {(+v.toFixed(phys?0:id==='spr'?su.dp:1)+0).toFixed(phys?0:id==='spr'?su.dp:1)}{i<vs.length-1?' /':''}</span></React.Fragment>));
+  const head={fontSize:10,letterSpacing:1,color:T_MUTED};
+  return(
+    <table data-decode-table className="ck-tbl">
+      <thead><tr>
+        <th scope="col"><span className="vh">Output</span></th>
+        <th scope="col" style={head}>TYPED</th>
+        <th scope="col" style={head}>YOU GET</th>
+        <th scope="col"><span className="vh">Match</span></th>
+      </tr></thead>
+      {rows.map(({id,typed,got,mark,reasons,moved})=>(
+        <tbody key={id} data-row={id} data-mark={mark??'keep'}>
+          <tr>
+            <th scope="row" style={{color:'#9ca3af',whiteSpace:'nowrap'}}>{DECODE_ROW_LABEL[id]}</th>
+            <td style={{color:typed?'#e2e8f0':T_MUTED}}>{typed?nums(id,typed):'not typed'}</td>
+            <td style={{color:'#e2e8f0'}}>{nums(id,got)}</td>
+            <td style={{color:mark==='ok'?'#e2e8f0':mark?C_WARN:T_MUTED}}>{mark
+              ?<><span aria-hidden="true">{DECODE_MARK[mark][0]}</span><span className="vh">{DECODE_MARK[mark][1]}</span></>
+              :<span className="ck-wide">keeps your settings</span>}</td>
+          </tr>
+          {(!typed||reasons.length>0)&&<tr className={`ck-under${typed||moved?'':' ck-phone'}`}>
+            <td colSpan={4} style={{color:typed?C_WARN:T_MUTED}}>
+              {reasons.map(r=><div key={r.id} data-reason={r.id}>{r.text}</div>)}
+              {!typed&&<><span className="ck-phone">keeps your settings{moved?' · ':''}</span>{moved&&<>was {nums(id,moved)}</>}</>}
+            </td>
+          </tr>}
+        </tbody>))}
+    </table>);
+};
 
-const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,currentCarName,alignOk,gameMode,initialMode,tier,held})=>{
+const CheckerModal=({onClose,lim,units,ch,setCh,fe,dr,tune,align,phaseIn,onImportTune,onSaveToGarage,currentCarName,alignOk,gameMode,initialMode,tier,held})=>{
   const mMass=units.mass==='kg',su=springUnit(units.spring);
   // A physical-unit game mode has no click ceiling, so the inputs here take BeamNG's own
   // units — N/m springs and anti-roll rate, N/m/s damping — which also means computeCheck
-  // must not divide the damping calibration back out. Seeds differ by orders of magnitude
-  // between the two, so they key off the same flag rather than being hardcoded. Seed values
-  // are the stock figures observed on a test vehicle.
+  // must not divide the damping calibration back out.
   const phys=lim.damping==null;
   const[ckMode,setCkMode]=useState(initialMode??'decode');
   // Seeded from the Hz this car's MEAS. NAT BAL was read at, because step 2 is defined to be
@@ -12857,78 +12919,40 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,curr
   const focusNextRead=cur=>{requestAnimationFrame(()=>{
     const all=[...(ckProbeRef.current?.querySelectorAll('[data-ck-read] input.num:not(:disabled)')??[])];
     all[all.indexOf(cur)+1]?.focus();});};
-  // DECODE's typed tune, kept for the session (see ckSessGet). Keyed to the game mode, since the
-  // units — and the toe sign the alignment is typed in — follow it; a saved entry from another mode
-  // is ignored rather than read in the wrong units. A field that fails ckNumsLike takes its seed.
-  const decodeSaved=useMemo(()=>{const s=ckSessGet('suspos_ck_decode_v1');return s&&s.gameMode===gameMode?s:null;},[]); // eslint-disable-line
-  const seedSpr=phys?{f:70000/LB_IN_TO_NM,r:200000/LB_IN_TO_NM}:{f:400,r:300};
-  const seedDmp=phys?{rebF:16000,rebR:10000,bumpF:6000,bumpR:4000}:{rebF:5,rebR:5,bumpF:3,bumpR:3};
-  const seedArb=phys?{f:40000,r:60000}:{f:20,r:20};
-  const[ckSpr,setCkSpr]=useState(()=>ckNumsLike(seedSpr,decodeSaved?.spr));
-  const[ckDmp,setCkDmp]=useState(()=>ckNumsLike(seedDmp,decodeSaved?.dmp));
-  const[ckArb,setCkArb]=useState(()=>ckNumsLike(seedArb,decodeSaved?.arb));
+  // DECODE: only what was typed is state, {gameMode, typed, vals}, kept for the session (see ckSessGet). A
+  // group left alone shows the live tune (decodeCurrent) on every render, so a weight edit moves it. Keyed to
+  // the game mode, since the units — and the toe sign the alignment is typed in — follow it: an entry from
+  // another mode is ignored rather than read in the wrong units, also when an undo changes the mode here.
+  const[entry,setEntry]=useState(()=>decodeEntryOf(ckSessGet('suspos_ck_decode_v2')));
+  useEffect(()=>{ckSessSet('suspos_ck_decode_v2',entry);},[entry]);
+  // An alignment typed at INT stays in the entry, unused, where the tier offers none.
+  const typed=Object.fromEntries(Object.keys(DECODE_KEYS).map(g=>[g,entry?.gameMode===gameMode&&!!entry.typed[g]&&(g!=='al'||alignOk)]));
+  const susTyped=typed.spr||typed.dmp||typed.arb,anyTyped=susTyped||typed.al;
+  const decodeCtx={ch,fe,dr,tune,gameMode,tier,phaseIn};
+  const current=decodeCurrent(decodeCtx,su,alignOk?align:null);
+  const shown=Object.fromEntries(Object.keys(DECODE_KEYS).map(g=>[g,typed[g]?entry.vals[g]:current[g]]));
+  // The first edit in a group takes the whole group: its other boxes keep the values they showed.
+  const type=(g,k)=>v=>setEntry(p=>{
+    const own=p?.gameMode===gameMode?p:{gameMode,typed:{},vals:{}};
+    return{gameMode,typed:{...own.typed,[g]:true},vals:{...own.vals,[g]:{...(own.typed[g]?own.vals[g]:current[g]),[k]:v}}};
+  });
   const[imported,setImported]=useState(false);
   // SAVE TO GARAGE: the build's name (blank → "Decoded {date}") and where it goes.
   const[saveName,setSaveName]=useState('');
   const[saveDest,setSaveDest]=useState('car');
   const[savedGarage,setSavedGarage]=useState(false);
   const flash=set=>{set(true);setTimeout(()=>set(false),2000);};
-  // Whether anything in DECODE's step 1 has actually been typed. The spring/damper/ARB fields open
-  // on stock figures (see the seeds above) because Field needs a number, so before this flips the
-  // card below would otherwise print a complete, confident decode of a tune nobody entered, with
-  // both import buttons live beside it. Step 2 stays empty until it flips — the same choice MEASURE
-  // makes with its NOT SET readings rather than letting 0.50 read as a measurement.
-  // Vehicle Mass is excluded on purpose: it writes to ch and is shared with the sidebar, so editing
-  // it is not entering a tune.
-  const[ckEntered,setCkEntered]=useState(decodeSaved?.entered===true);
-  const pS=k=>v=>{setCkEntered(true);setCkSpr(p=>({...p,[k]:v}));};
-  const pD=k=>v=>{setCkEntered(true);setCkDmp(p=>({...p,[k]:v}));};
-  const pA=k=>v=>{setCkEntered(true);setCkArb(p=>({...p,[k]:v}));};
-  // ALIGNMENT (INT+, Forza): optional, with its own gate, so an alignment can be decoded on its own
-  // and a suspension decode never drags the seed angles in with it. Seeds are DEF_DR's MANUAL values.
-  // Held as typed, in the game's sign; converted to the model's on import (alignInGame).
-  const seedAl=()=>Object.fromEntries(ALIGN_KEYS.map(k=>[k,alignInGame(k,DEF_DR[alignManKey(k)],gameMode)]));
-  const[ckAl,setCkAl]=useState(()=>ckNumsLike(seedAl(),decodeSaved?.al));
-  const[ckAlEntered,setCkAlEntered]=useState(decodeSaved?.alEntered===true);
-  // Back to the stock seeds with nothing entered. Needed once the typed tune outlived the window:
-  // closing it used to be the reset, and without one an alignment typed for one tune stayed
-  // "entered" and rode along on the next tune's IMPORT TUNE until the browser tab closed.
-  const decodeStartOver=()=>{setCkSpr(seedSpr);setCkDmp(seedDmp);setCkArb(seedArb);setCkAl(seedAl());
-    setCkEntered(false);setCkAlEntered(false);};
-  // Only what was typed is worth keeping: seeds alone are removed rather than stored.
-  useEffect(()=>{
-    ckSessSet('suspos_ck_decode_v1',ckEntered||ckAlEntered
-      ?{gameMode,spr:ckSpr,dmp:ckDmp,arb:ckArb,entered:ckEntered,al:ckAl,alEntered:ckAlEntered}:null);
-  },[ckSpr,ckDmp,ckArb,ckEntered,ckAl,ckAlEntered]); // eslint-disable-line
-  const pAl=k=>v=>{setCkAlEntered(true);setCkAl(p=>({...p,[k]:v}));};
-  const alIn=alignOk&&ckAlEntered;
   const masses=useMemo(()=>cornerMasses(ch),[ch]);
-  // BeamNG's typed values are MENU values at the mount; computeCheck works at the wheel. checkToWheel
-  // undoes JBEAM ADJUST and the motion ratios, the inverse of springOut/dampOut — without it a
-  // tune read back at Motion Ratio ≠ 1 decoded to a different Hz and ζ than its card printed.
-  const ckWheel=useMemo(()=>phys?checkToWheel(ch,ckSpr,ckDmp):{spr:ckSpr,dmp:ckDmp},[ch,ckSpr,ckDmp,phys]);
-  const ck=useMemo(()=>computeCheck(ckWheel.spr,ckWheel.dmp,masses,phys?1:DAMPING_CALIBRATION),[ckWheel,masses,phys]);
-  // The typed tune over the live one, shared by both buttons below: IMPORT TUNE writes it to the
-  // sidebar, SAVE TO GARAGE keeps it as a build. Springs, dampers and bars always go together here, so
-  // decodeImport never reads the current tune's springs.
-  const decoded=(fe,dr,typed)=>decodeImport({ch,fe,dr,tune:null,gameMode,tier,phaseIn:null},{spr:ckSpr,dmp:ckDmp,arb:ckArb,al:ckAl},typed);
-  const decodedFe=prev=>decoded(prev,{},{spr:true,dmp:true,arb:true}).fe;
-  // INT and PRO import into MANUAL, which has none of Beginner's limits.
-  const hit=tier==='beginner'?Object.values(decodeLimits(ck)).flat():[],limits=Object.keys(DECODE_LIMIT_COPY).filter(k=>hit.includes(k));
-  // Whether IMPORT TUNE will put a held value back over one it writes: decodedFe on an empty prev
-  // holds just the fields it writes.
-  const heldHit=(ckEntered&&held.fe.some(k=>k in decodedFe({})))
-    ||(alIn&&held.dr.some(k=>k==='alignManual'||ALIGN_KEYS.map(alignManKey).includes(k)));
-  // One commit for both: the suspension as an fe patch when step 1's suspension was entered, the
-  // alignment into MANUAL when its own fields were. Each half is left out when it was not typed.
-  const decodedDr=prev=>decoded({},prev,{al:true}).dr;
-  const toeWord=k=>{const m=alignInGame(k,ckAl[k],gameMode);return m>0?' (in)':m<0?' (out)':'';};
-  const importDecoded=()=>{onImportTune(ckEntered?decodedFe:null,alIn?decodedDr:null);flash(setImported);};
-  // The same tune IMPORT TUNE would write, saved into the garage instead; the live tune is left alone.
+  // The typed groups' fields, for both buttons: IMPORT TUNE writes them to the sidebar in one commit, SAVE TO
+  // GARAGE keeps the tune they make as a build and leaves the live one alone.
+  const patch=decodePatch(decodeCtx,shown,typed);
+  // Whether IMPORT TUNE will put a held value back over one it writes.
+  const heldHit=['fe','dr'].some(h=>held[h].some(k=>k in(patch[h]??{})));
+  const importDecoded=()=>{onImportTune(patch);flash(setImported);};
   // Refused for space: the name stays typed and the line under the button says so.
   const[saveRefused,setSaveRefused]=useState(false);
   const saveDecoded=()=>{
-    const ok=onSaveToGarage(ckEntered?decodedFe:null,alIn?decodedDr:null,saveDest,saveName);
+    const ok=onSaveToGarage(patch,saveDest,saveName);
     setSaveRefused(!ok);
     if(ok){setSaveName('');flash(setSavedGarage);}
   };
@@ -13041,6 +13065,18 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,curr
               card title keeps DECODED TUNE below the step number: the tutorials and glossary name it. */}
           {ckMode==='decode'&&(()=>{
             const destHint='IMPORT TUNE puts these numbers on this car; SAVE TO GARAGE keeps them as a build for later.';
+            const groupTag=g=><span data-decode-group={g} style={{color:typed[g]?'#60a5fa':T_MUTED}}> · {typed[g]?'TYPED':'YOUR TUNE'}</span>;
+            const rows=anyTyped?decodeRows({ctx:decodeCtx,vals:shown,typed,held,was:current,su}):null;
+            // The typed springs and dampers as Hz and ζ. The half left alone is read off the result: a CHARACTER
+            // damper keeps its ζ on new springs, not the clicks its box still shows. BeamNG's are menu values
+            // at the mount, and computeCheck works at the wheel.
+            const ck=typed.spr||typed.dmp?(()=>{
+              const got=decodeResult(decodeCtx,shown,typed,held).vals,s=typed.spr?shown.spr:got.spr,d=typed.dmp?shown.dmp:got.dmp;
+              const w=phys?checkToWheel(ch,s,d):{spr:s,dmp:d};
+              return computeCheck(w.spr,w.dmp,masses,phys?1:DAMPING_CALIBRATION);
+            })():null;
+            const names=[['spr','springs'],['dmp','dampers'],['arb','anti-roll bars']].filter(([g])=>typed[g]).map(([,n])=>n);
+            const replaced=names.length>1?`${names.slice(0,-1).join(', ')} and ${names[names.length-1]}`:names[0];
             return(
             <div style={{display:'flex',flexDirection:'column',gap:10,marginBottom:10}}>
               <CkIntro>
@@ -13049,15 +13085,15 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,curr
               </CkIntro>
 
               <Card title="STEP 1 · TUNE INPUTS" accent
-                headerRight={<CkChip on={ckEntered}>{ckEntered?'ENTERED':'NOT SET'}</CkChip>}>
+                headerRight={<CkChip on={anyTyped}>{anyTyped?'ENTERED':'NOT SET'}</CkChip>}>
                 <div style={{fontSize:11,color:'#94a3b8',lineHeight:1.6}}>
-                  {ckEntered||ckAlEntered
-                    ?"Enter the tune's numbers as the game prints them. What you type is kept until the browser tab closes; START OVER puts every field back to its stock figure."
-                    :"Enter the tune's numbers as the game prints them; the fields open on stock figures, so overwrite them."}
+                  The boxes start on this car's own tune. Type only what you have, as the game prints it: typing one
+                  box takes its whole group, and groups you leave alone keep your settings.
+                  {anyTyped&&" What you type is kept until the browser tab closes; START OVER puts every box back to this car's tune."}
                 </div>
-                {(ckEntered||ckAlEntered)&&<button className="tbtn" style={{fontSize:10,marginTop:6,padding:'2px 8px'}}
-                  title="Put every field back to its stock figure and clear what was entered, to decode another tune."
-                  onClick={decodeStartOver}>START OVER</button>}
+                {anyTyped&&<button className="tbtn" style={{fontSize:10,marginTop:6,padding:'2px 8px'}}
+                  title="Clear what was typed, so every box shows this car's tune again."
+                  onClick={()=>setEntry(null)}>START OVER</button>}
                 <CkNote>Vehicle Mass is the car, not the tune — set it before reading step 2.</CkNote>
                 <CkPhase>VEHICLE MASS — SHARED WITH THE SIDEBAR</CkPhase>
                 <Field noSlider label="Weight"
@@ -13071,26 +13107,28 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,curr
                 <Stat label="Corner mass front" value={mMass?masses.front:masses.front*KG_TO_LB} unit={mMass?'kg':'lb'} decimals={mMass?2:1}/>
                 <Stat label="Corner mass rear" value={mMass?masses.rear:masses.rear*KG_TO_LB} unit={mMass?'kg':'lb'} decimals={mMass?2:1}/>
                 {alignOk&&<>
-                  <CkPhase>ALIGNMENT — OPTIONAL</CkPhase>
+                  <CkPhase>ALIGNMENT{groupTag('al')}</CkPhase>
                   <div style={{fontSize:10,color:T_MUTED,lineHeight:1.5,marginBottom:4}}>
-                    As the game shows them. Fill these in to bring the alignment across too; they import into MANUAL.
+                    As the game shows them. They import into MANUAL.
                     Type toe exactly as Forza shows it: there, positive is toe-out and negative toe-in.</div>
                   <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'0 10px'}}>
                     {[['Camber F','camberF'],['Camber R','camberR'],['Toe F','toeF'],['Toe R','toeR']].map(([lbl,k])=>(
-                      <Field noSlider stacked key={k} label={lbl} value={ckAl[k]} onChange={pAl(k)}
+                      <Field noSlider stacked key={k} label={lbl} value={shown.al[k]} onChange={type('al',k)} commitOnEdit
                         min={ALIGN_GAME[k][0]} max={ALIGN_GAME[k][1]} step={0.1} unit="°"/>
                     ))}
                   </div>
-                  <Field noSlider label="Caster" value={ckAl.caster} onChange={pAl('caster')}
+                  <Field noSlider label="Caster" value={shown.al.caster} onChange={type('al','caster')} commitOnEdit
                     min={ALIGN_GAME.caster[0]} max={ALIGN_GAME.caster[1]} step={0.1} unit="°"/>
                 </>}
-                <CkPhase>ANTI-ROLL BARS</CkPhase>
+                <CkPhase>ANTI-ROLL BARS{groupTag('arb')}</CkPhase>
                 <div style={{fontSize:10,color:T_MUTED,lineHeight:1.5,marginBottom:4}}>{phys
                   ?"Anti-Roll Spring Rate in N/m, straight off BeamNG's slider."
                   :'Clicks, exactly as the in-game tune shows them.'}</div>
+                {/* No ceiling on the bar and damper boxes: a number past the game's range stays on screen, and its
+                    row in the table says why it lands lower. Clamping it here would just turn 24 into 20. */}
                 {[['ARB Front','f'],['ARB Rear','r']].map(([lbl,k])=>(
-                  <Field noSlider key={k} label={lbl} value={ckArb[k]} onChange={pA(k)}
-                    min={phys?0:1} max={phys?Infinity:lim.arb} step={phys?500:0.1}
+                  <Field noSlider key={k} label={lbl} value={shown.arb[k]} onChange={type('arb',k)} commitOnEdit
+                    min={0} max={Infinity} step={phys?500:0.1}
                     unit={phys?'N/m':`/ ${lim.arb}`}/>
                 ))}
                 {/* Physical modes always take N/m regardless of the UNITS spring choice, because that
@@ -13100,52 +13138,35 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,curr
                     One `conv` drives value/onChange/min/max so the round-trip stays symmetric.
                     MET carries a decimal and a 0.1 step to match Forza's own "N/mm" readout
                     (which is 10x true N/mm — see NMM_PER_LBIN). */}
-                <CkPhase>SPRING RATES</CkPhase>
+                <CkPhase>SPRING RATES{groupTag('spr')}</CkPhase>
                 {[['Spring Rate Front','f'],['Spring Rate Rear','r']].map(([lbl,k])=>{
                   const conv=phys?LB_IN_TO_NM:su.f;
                   const dp=phys?0:su.dp;
                   const converted=conv!==1;
-                  return <Field noSlider key={k} label={lbl}
-                    value={converted?+(ckSpr[k]*conv).toFixed(dp):ckSpr[k]}
-                    onChange={converted?v=>pS(k)(v/conv):pS(k)}
+                  return <Field noSlider key={k} label={lbl} commitOnEdit
+                    value={converted?+(shown.spr[k]*conv).toFixed(dp):shown.spr[k]}
+                    onChange={converted?v=>type('spr',k)(v/conv):type('spr',k)}
                     min={+(1*conv).toFixed(dp)} max={Infinity}
                     step={phys?100:su.step} unit={phys?'N/m':su.label}/>;
                 })}
-                <CkPhase>DAMPING</CkPhase>
+                <CkPhase>DAMPING{groupTag('dmp')}</CkPhase>
                 {[['Rebound Front','rebF'],['Rebound Rear','rebR'],
                   ['Bump Front','bumpF'],['Bump Rear','bumpR']].map(([lbl,k])=>(
-                  <Field noSlider key={k} label={lbl} value={ckDmp[k]} onChange={pD(k)}
-                    min={phys?0:1} max={phys?Infinity:lim.damping} step={phys?50:0.1}
+                  <Field noSlider key={k} label={lbl} value={shown.dmp[k]} onChange={type('dmp',k)} commitOnEdit
+                    min={0} max={Infinity} step={phys?50:0.1}
                     unit={phys?'N/m/s':`/ ${lim.damping}`}/>
                 ))}
               </Card>
 
               <Card title="STEP 2 · DECODED TUNE" accent
-                headerRight={<CkChip on={ckEntered||alIn}>{ckEntered||alIn?'READY':'NEEDS STEP 1'}</CkChip>}
-                hint="The tune read back as Hz and damping ratios. Anything that can't land as typed is named under the numbers." hintTerm="tune-check">
-                {/* Hidden rather than dimmed while nothing is entered: the point of the gate is that
-                    there is no decode yet, and a greyed-out number is still a number on screen. */}
-                {!ckEntered&&!alIn
+                headerRight={<CkChip on={anyTyped}>{anyTyped?'READY':'NEEDS STEP 1'}</CkChip>}
+                hint="The springs and dampers read back as Hz and damping ratios, then what you typed beside what this car would print. Anything that can't land as typed says why under its row." hintTerm="tune-check">
+                {/* Nothing typed, nothing to import: no table and no buttons, rather than dimmed ones. */}
+                {!anyTyped
                   ?<div style={{fontSize:11,color:'#94a3b8',lineHeight:1.6}}>
-                    The numbers in step 1 are stock examples, not a tune, so nothing is decoded yet. Overwrite
-                    the springs, dampers or bars with your tune's values and the decode appears here.
-                    {/* The gate is about not presenting seeds as a tune; someone who wants to see what
-                        the examples decode to can still ask for it explicitly. */}
-                    <button className="tbtn" style={{display:'block',marginTop:6,fontSize:10}}
-                      onClick={()=>setCkEntered(true)}>DECODE THE EXAMPLE NUMBERS</button></div>
+                    Type your tune's springs, dampers, bars or alignment in step 1. The boxes start on this car's own tune.</div>
                   :<>
-                  {alIn&&<>
-                    {ckEntered&&<CkPhase>ALIGNMENT</CkPhase>}
-                    <Stat label="Camber front" value={ckAl.camberF} unit="°" decimals={1}/>
-                    <Stat label="Camber rear"  value={ckAl.camberR} unit="°" decimals={1}/>
-                    <Stat label={`Toe front${toeWord('toeF')}`} value={ckAl.toeF} unit="°" decimals={1}/>
-                    <Stat label={`Toe rear${toeWord('toeR')}`}  value={ckAl.toeR} unit="°" decimals={1}/>
-                    <Stat label="Caster" value={ckAl.caster} unit="°" decimals={1}/>
-                  </>}
-                  {ckEntered&&<>
-                  {alIn&&<CkPhase>SUSPENSION</CkPhase>}
-                  <Stat label="ARB front" value={ckArb.f} unit={phys?'N/m':`/ ${lim.arb}`} decimals={phys?0:1}/>
-                  <Stat label="ARB rear"  value={ckArb.r} unit={phys?'N/m':`/ ${lim.arb}`} decimals={phys?0:1}/>
+                  {ck&&<>
                   <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:4,marginBottom:6}}>
                     <Readout label="Hz FRONT" value={ck.hF} unit="Hz"/>
                     <Readout label="Hz REAR" value={ck.hR} unit="Hz"/>
@@ -13154,9 +13175,8 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,curr
                   <Stat label="Rebound ratio rear"  value={ck.zRebR} unit="%" decimals={1}/>
                   <Stat label="Bump ratio front"    value={ck.zBmpF} unit="%" decimals={1}/>
                   <Stat label="Bump ratio rear"     value={ck.zBmpR} unit="%" decimals={1}/>
-                  {limits.map(id=><CkWarn key={id} data-decode-limit={id}>{DECODE_LIMIT_COPY[id]}</CkWarn>)}
                   </>}
-                  {heldHit&&<CkWarn data-decode-limit="held">{DECODE_LIMIT_COPY.held}</CkWarn>}
+                  <div style={{marginTop:ck?10:0}}><DecodeTable rows={rows} phys={phys} su={su}/></div>
                   {/* The two destinations are a fork, not a pair of similar buttons, and which one you
                       want is the only real decision in this tab — so each says in a line what it keeps
                       and what it touches, where a shared HOW TO USE card used to say it once, far away
@@ -13168,12 +13188,12 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,curr
                   <div style={{display:'flex',flexDirection:'column',gap:8}}>
                     <div>
                       <button className={`tbtn${imported?' saved':''}`} style={{width:'100%',fontSize:10}}
-                        title={ckEntered?"Writes these numbers onto this car's springs, dampers and anti-roll bars.":"Writes this alignment into ALIGNMENT's MANUAL."}
+                        title={susTyped?`Writes the typed numbers onto this car's ${replaced}.`:"Writes this alignment into ALIGNMENT's MANUAL."}
                         onClick={importDecoded}>{imported?'IMPORTED ✓':'IMPORT TUNE'}</button>
                       <div style={{fontSize:10,color:'#94a3b8',lineHeight:1.5,marginTop:4}}>
-                        {ckEntered&&'Keeps the numbers: replaces this car\'s springs, dampers and anti-roll bars. Anything that can\'t land as typed is listed above.'}
-                        {ckEntered&&alIn&&' '}
-                        {alIn&&'The alignment goes into ALIGNMENT\'s MANUAL exactly as typed; switch to AUTO and the sliders take the closest setting.'}
+                        {susTyped&&`Replaces this car's ${replaced}. The table above shows what you get.`}
+                        {susTyped&&typed.al&&' '}
+                        {typed.al&&'The alignment goes into ALIGNMENT\'s MANUAL exactly as typed; switch to AUTO and the sliders take the closest setting.'}
                       </div>
                     </div>
                     {/* SAVE TO GARAGE: IMPORT TUNE's tune as a build, made on this chassis, without
@@ -13192,8 +13212,7 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,curr
                           <option value="builds">BUILDS</option>
                         </select>
                       </div>
-                      <button className={`tbtn${savedGarage?' saved':''}`} disabled={!ckEntered&&!alIn}
-                        style={{width:'100%',fontSize:10,opacity:ckEntered||alIn?1:0.35}}
+                      <button className={`tbtn${savedGarage?' saved':''}`} style={{width:'100%',fontSize:10}}
                         title="Saves this tune as a build in your garage; this car's tune is left alone."
                         onClick={saveDecoded}>{savedGarage?'SAVED ✓':'SAVE TO GARAGE'}</button>
                       {saveRefused&&<NotSaved style={{marginTop:4}}/>}
@@ -13202,6 +13221,7 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,curr
                       </div>
                     </div>
                   </div>
+                  {heldHit&&<CkWarn data-decode-limit="held">{DECODE_LIMIT_COPY.held}</CkWarn>}
                 </>}
               </Card>
             </div>);
@@ -18194,13 +18214,12 @@ function App(){
     const now=Date.now();
     return garageAdd({type:'add',records:importAsRecords(merged,sel,tier,'Imported '+new Date(now).toLocaleDateString(),now)});
   };
-  // DECODE's SAVE TO GARAGE: the tune IMPORT TUNE's commit would leave (its patches applied to the
+  // DECODE's SAVE TO GARAGE: the tune IMPORT TUNE's commit would leave (its patch applied to the
   // live fe/dr, layout holds aside: they apply when the build is loaded), saved as a build made on
   // the live chassis. Nothing live changes and no undo step is taken. False when storage is full.
-  const decodeSave=(feFn,drFn,dest,name)=>{
-    const f=feFn?feFn(fe):fe,d=drFn?drFn(dr):dr;
+  const decodeSave=(patch,dest,name)=>{
     return garageAdd(decodeSaveAction(dest,currentCar?.id??null,{name:name.trim()||'Decoded '+new Date().toLocaleDateString(),
-      ch:{...ch},fe:{...f},dr:{...alignDrOut(autoAlign,d)},tier:uiMode}));
+      ch:{...ch},fe:{...fe,...patch.fe},dr:{...alignDrOut(autoAlign,{...dr,...patch.dr})},tier:uiMode}));
   };
   // COPY CODE of a garage record (recordCode), on the live chassis for a build that carries none.
   const garageCodeOf=rec=>recordCode(rec,records,ch,dr);
@@ -19092,7 +19111,8 @@ function App(){
         </div>
       )}
       {showChecker&&<CheckerModal onClose={()=>setShowChecker(false)} lim={lim} units={units} ch={ch} setCh={setCh}
-        onImportTune={(feFn,drFn)=>commit('import from CHECK',()=>{if(feFn)setFe(feFn);if(drFn)setDr(drFn);})}
+        fe={fe} dr={dr} tune={tune} align={align} phaseIn={phaseInLive}
+        onImportTune={patch=>commit('import from CHECK',()=>{if(patch.fe)setFe(p=>({...p,...patch.fe}));if(patch.dr)setDr(p=>({...p,...patch.dr}));})}
         onSaveToGarage={decodeSave} currentCarName={currentCar?.name??null}
         alignOk={uiMode!=='beginner'&&!physMode} gameMode={fe.gameMode}
         initialMode={checkerInitMode} tier={uiMode} held={heldFields(heldHere,uiMode)}/>}

@@ -333,10 +333,10 @@ The result reaches out to the game's limit, the only one AUTO itself has. That w
 call: the sliders exist to override the recommendation.
 
 **MANUAL.** Five number fields across the game's span (`alignSpan`), for an alignment already in the game. Tune
-Check DECODE feeds it, and that's why it's in INT: DECODE's step 1 has an optional ALIGNMENT
-block (INT+, Forza modes), and IMPORT TUNE writes it here with `alignManual: true`. It has its
-own gate (`ckAlEntered`), so an alignment imports on its own without the suspension seeds, and
-the other way round, in one undoable commit.
+Check DECODE feeds it, and that's why it's in INT: DECODE's step 1 has an ALIGNMENT
+block (INT+, Forza modes), and IMPORT TUNE writes it here with `alignManual: true`. Only the
+groups typed are imported, so an alignment goes in without the suspension, and the other way
+round, in one undoable commit.
 
 **Switching carries the numbers across** (`alignModePatch`, App's `setAlignMode`; AUTO here is
 whichever AUTO, CORNER or TERRAIN):

@@ -150,16 +150,27 @@ const cases = [
   // Storage filled to the browser's own limit: each way of adding to the garage says so and changes nothing.
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, garage: 'v3', full: true,
     name: 'pro · horizon · desktop · a full browser storage refuses garage saves' },
-  // DECODE's IMPORT TUNE on a tune left on BOTTOM G's: the springs and dampers land as typed, and a
-  // reload changes nothing (Beginner's modes are already locked). Seeded once, so the reload reads
-  // what the page wrote.
-  ...['intermediate', 'beginner'].map(tier => ({ tier, game: 'horizon', viewport: DESKTOP, seen: true, decode: true,
-    fe: { rideStiffMode: 'bottomG', rideBottomG: 2.5, rideRef: 'front' }, ch: { rideHeightF: 0.12, rideHeightR: 0.12 },
-    name: `${tier} · horizon · desktop · a DECODE import lands as typed and survives a reload` })),
-  // The same import under a layout holding DAMPERS: the card says so, and the dampers stay.
+  // DECODE's IMPORT TUNE with springs and dampers typed, on a tune left on BOTTOM G's (and at PRO on a PHASE
+  // target, whose inputs the table's solve must share): the output prints the table's YOU GET, a reload
+  // changes nothing, and one ↩ takes it all back. Seeded once, so the reload reads what the page wrote.
+  ...[...['intermediate', 'pro'].flatMap(tier => GAMES.map(game => [tier, game])), ['beginner', 'horizon']].map(([tier, game]) => ({
+    tier, game, viewport: DESKTOP, seen: true, decode: 'import', ch: { rideHeightF: 0.12, rideHeightR: 0.12 },
+    fe: { rideStiffMode: 'bottomG', rideBottomG: 2.5, rideRef: 'front', ...(tier === 'pro' ? { arbBalTargetMode: 'phase', arbBalMode: 'mech' } : {}) },
+    name: `${tier} · ${game} · desktop · a DECODE import prints what YOU GET said` })),
+  ...Object.entries({
+    weight: 'DECODE keeps typed springs through a weight edit, and untyped dampers follow the tune',
+    reopen: 'DECODE keeps what was typed through a close, and START OVER clears it',
+    stale: 'DECODE ignores an entry from the old window, another game or with bad numbers',
+    range: 'DECODE keeps a rebound past the range on screen, with its reason',
+    align: 'DECODE imports an alignment typed alone, and nothing else',
+  }).map(([decode, name]) => ({ tier: 'intermediate', game: decode === 'align' ? 'motorsport' : 'horizon', viewport: DESKTOP, seen: true, decode, name: `intermediate · desktop · ${name}` })),
+  // The same import under a layout holding DAMPERS: the table and the card say so, the dampers stay, and
+  // SAVE TO GARAGE's build has the typed ones.
   { tier: 'intermediate', game: 'horizon', viewport: DESKTOP, seen: true, decode: 'held', fe: { reboundZeta: 81, dampingBias: 12 },
     seed: { suspos_layouts_v1: { layouts: [{ id: 'l1', name: 'MINE', held: ['dampers'] }], assign: { intermediate: { horizon: 'l1' } } } },
     name: 'intermediate · horizon · desktop · a DECODE import keeps the dampers a layout holds' },
+  ...[['beginner', 'horizon'], ['intermediate', 'beamng']].map(([tier, game]) => ({ tier, game, viewport: NARROW, seen: true, decode: 'narrow',
+    name: `${tier} · ${game} · 375 px · DECODE's table fits` })),
   // MANUAL springs and dampers: clicked in, typed, and left alone by the car; at INT and PRO in every game,
   // and on a narrow phone.
   ...[...['intermediate', 'pro'].flatMap(tier => GAMES.map(game => [tier, game, DESKTOP])), ['pro', 'horizon', NARROW]]
@@ -383,53 +394,170 @@ async function resetProblems(page, tier) {
   return problems;
 }
 
-// IMPORT TUNE with the example numbers (400/300 lb/in, rebound 5/5, bump 3/3, bars 20/20).
-// held: a layout holds DAMPERS, so the springs land and the damper settings stay.
-async function decodeProblems(page, tier, held) {
-  const problems = [];
+// Tune Check's DECODE, a scenario each (`how`): see their comments in `cases`.
+async function decodeProblems(page, how, tier, game) {
+  const problems = [], wait = ms => page.waitForTimeout(ms);
   const click = re => page.evaluate(r => {
     const b = [...document.querySelectorAll('button')].find(b => new RegExp(r).test(b.textContent.trim()) && b.offsetParent && !b.disabled);
     b?.click();
     return !!b;
   }, re);
-  const dampers = () => page.evaluate(() => {
-    const fe = JSON.parse(localStorage.getItem('suspos_fe_v8'));
-    return ['dampCharMode', 'dampBalMode', 'dampingMode', 'bumpBalMode', 'reboundZeta', 'dampingBias', 'bumpRatio', 'bumpZeta', 'bumpDampingBias'].map(k => `${k} ${fe[k]}`).join(', ');
-  });
-  const set = await dampers();
-  for (const re of ['^⋯', '^CHECK', '^DECODE$', '^DECODE THE EXAMPLE NUMBERS$', '^IMPORT TUNE$', '^✕$']) {
-    if (re === '^✕$') await page.evaluate(() => document.querySelector('[aria-label="Close Tune Check"]').click());
-    else if (!(await click(re))) return [`no button ${re}`];
-    await page.waitForTimeout(300);
-    if (/EXAMPLE/.test(re) && !!(await page.$('[data-decode-limit="held"]')) !== !!held) problems.push(`the held line is ${held ? 'missing' : 'up with nothing held'}`);
-  }
-  await page.waitForTimeout(700);
-  // A row prints its value and unit on separate lines.
-  const out = () => page.$eval('#zone-output', e => e.innerText.replace(/\n(?=lb\/in|\/ \d)/g, ' '));
-  const before = await out();
-  for (const rate of ['400 lb/in', '300 lb/in']) if (!before.includes(rate)) problems.push(`no ${rate} spring after the import: ${before.match(/\d+ lb\/in/g)}`);
-  const mode = await page.evaluate(() => JSON.parse(localStorage.getItem('suspos_fe_v8')).rideStiffMode);
-  // INT imports into MANUAL; Beginner has none, so its springs become a Hz.
-  if (mode !== (tier === 'beginner' ? 'hz' : 'man')) problems.push(`Ride Stiffness is left on ${mode}`);
-  if (held) {
-    const now = await dampers();
-    if (now !== set) problems.push(`the held dampers moved: ${set} -> ${now}`);
+  const must = async re => { if (!(await click(re))) problems.push(`no button ${re}`); await wait(250); };
+  const open = async () => { await must('^⋯'); await must('^CHECK'); await must('^DECODE$'); };
+  const close = async () => { await page.evaluate(() => document.querySelector('[aria-label="Close Tune Check"]').click()); await wait(700); };
+  // The window comes before the sidebar in the page, so a label both have finds the window's box.
+  const type = async (label, v) => {
+    const box = await page.$(`input.num[aria-label="${label}"]`);
+    if (!box) { problems.push(`no ${label} box`); return; }
+    await box.evaluate(e => e.focus());
+    await wait(50);
+    await box.fill(String(v));
+    await box.evaluate(e => e.blur());
+    await wait(150);
+  };
+  const read = labels => page.evaluate(ls => ls.map(l => parseFloat(document.querySelector(`input.num[aria-label="${l}"]`)?.value ?? 'NaN')), labels);
+  const SPRINGS = ['Spring Rate Front', 'Spring Rate Rear'], DAMPERS = ['Rebound Front', 'Rebound Rear', 'Bump Front', 'Bump Rear'];
+  const k = game === 'beamng' ? 1000 : 1, SPR = game === 'beamng' ? [70000, 52500] : [400, 300], DMP = [5, 5, 3, 3].map(v => v * k);
+  const fill = async (labels, vals) => { for (const [i, l] of labels.entries()) await type(l, vals[i]); };
+  // What the output prints for a table row, by the row's id.
+  const OUT = { spr: ['springF', 'springR'], reb: ['rebF', 'rebR'], bump: ['bumpF', 'bumpR'], arb: ['arbF', 'arbR'], camber: ['camberF', 'camberR'], toe: ['toeF', 'toeR'], caster: ['caster'] };
+  const out = () => page.evaluate(o => Object.fromEntries(Object.entries(o).map(([id, ks]) => [id,
+    ks.map(k => parseFloat(document.querySelector(`#zone-output [data-flag-spot="out.${k}"]`)?.children[2]?.textContent ?? 'NaN'))])), OUT);
+  const text = () => page.$eval('#zone-output', e => e.innerText);
+  const rows = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('table[data-decode-table] [data-row]')].map(r => {
+    const nums = e => (e.innerText.match(/-?\d+(\.\d+)?/g) ?? []).map(Number), td = r.querySelectorAll('td');
+    return [r.dataset.row, { mark: r.dataset.mark, typed: nums(td[0]), got: nums(td[1]), text: r.innerText.replace(/\s+/g, ' '), hidden: r.querySelector('.vh')?.textContent }];
+  })));
+  const groups = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-decode-group]')].map(e => [e.dataset.decodeGroup, e.innerText.includes('TYPED')])));
+  const fe = () => page.evaluate(() => localStorage.getItem('suspos_fe_v8'));
+  const eq = (got, want, what) => { if (JSON.stringify(got) !== JSON.stringify(want)) problems.push(`${what}: ${JSON.stringify(got)}, not ${JSON.stringify(want)}`); };
+  const press = async t => { await page.evaluate(t => [...document.querySelectorAll('button')].find(b => b.title.startsWith(t) && b.offsetParent)?.click(), t); await wait(700); };
+  await wait(500);
+
+  if (how === 'stale') {
+    const vals = { spr: { f: 111, r: 112 }, dmp: { rebF: 1, rebR: 2, bumpF: 3, bumpR: 4 }, arb: { f: 5, r: 6 } }, typed = { spr: true, dmp: true, arb: true };
+    for (const [what, seed] of Object.entries({
+      'the old key': { suspos_ck_decode_v1: { gameMode: 'horizon', ...vals, entered: true, alEntered: false } },
+      'another game': { suspos_ck_decode_v2: { gameMode: 'beamng', typed, vals } },
+      'a missing number': { suspos_ck_decode_v2: { gameMode: 'horizon', typed, vals: { ...vals, spr: { f: 111, r: null } } } },
+      'no vals': { suspos_ck_decode_v2: { gameMode: 'horizon', typed } },
+    })) {
+      await page.evaluate(s => { sessionStorage.removeItem('suspos_ck_decode_v2'); for (const [k, v] of Object.entries(s)) sessionStorage.setItem(k, JSON.stringify(v)); }, seed);
+      await open();
+      if (Object.values(await groups()).some(Boolean) || await page.$('[data-decode-table]')) problems.push(`${what}: opened with something typed`);
+      eq(await read(SPRINGS), (await out()).spr, `${what}: the spring boxes`);
+      await close();
+    }
     return problems;
   }
-  // Beginner's rear dampers follow its one damping ratio, so only INT's print as typed.
-  if (tier === 'intermediate') {
-    const clicks = before.match(/\d+\.\d \/ 20(?!\d)/g) ?? [];
-    if (clicks.filter(c => c === '5.0 / 20').length !== 2 || clicks.filter(c => c === '3.0 / 20').length !== 2)
-      problems.push(`the damper rows read ${clicks.join(', ')}, not 5.0 twice and 3.0 twice`);
+
+  const live = await out(), feBefore = await fe();
+  await open();
+  if (await page.$('[data-decode-table]')) problems.push('a table with nothing typed');
+  if (await click('^(IMPORT TUNE|SAVE TO GARAGE)$')) problems.push('an import button with nothing typed');
+  // Untouched, every box shows the live tune.
+  eq(await read(SPRINGS), live.spr, 'the spring boxes on opening');
+  eq(await read(DAMPERS), [...live.reb, ...live.bump], 'the damper boxes on opening');
+
+  if (how === 'weight') {
+    await fill(SPRINGS, [410, 310]);
+    await type('Weight', 4300); await wait(300);
+    eq(await read(SPRINGS), [410, 310], 'the typed springs after a weight edit');
+    const now = await out(), dampers = [...now.reb, ...now.bump];
+    eq(await read(DAMPERS), dampers, 'the damper boxes after a weight edit');
+    if (dampers.join() === [...live.reb, ...live.bump].join()) problems.push('the weight edit moved no damper, so this proves nothing');
+    eq(await groups(), { al: false, arb: false, spr: true, dmp: false }, 'typed groups');
+    return problems;
   }
+  if (how === 'reopen') {
+    await fill(SPRINGS, SPR); await type('Camber F', -2.2);
+    await close(); await open();
+    eq(await groups(), { al: true, arb: false, spr: true, dmp: false }, 'typed groups after a close');
+    eq(await read([...SPRINGS, 'Camber F']), [...SPR, -2.2], 'the boxes after a close');
+    await must('^START OVER$');
+    eq(Object.values(await groups()).some(Boolean), false, 'something typed after START OVER');
+    eq(await read(SPRINGS), live.spr, 'the spring boxes after START OVER');
+    // The number a box already shows is still an entry when it is typed.
+    await type(SPRINGS[0], live.spr[0]);
+    eq((await groups()).spr, true, 'springs typed as they already were');
+    return problems;
+  }
+  if (how === 'range') {
+    await type('Rebound Front', 24);
+    eq(await read(['Rebound Front']), [24], 'the box');
+    const r = (await rows()).reb;
+    eq([r.mark, r.typed[0], r.got[0]], ['miss', 24, 20], 'the rebound row');
+    if (!r.text.includes("Outside this game's range (1–20).")) problems.push(`the rebound row gives no reason: ${r.text}`);
+    eq(r.hidden, 'off', "the ✗'s hidden text");
+    await must('^IMPORT TUNE$'); await close();
+    eq((await out()).reb[0], 20, 'the output');
+    return problems;
+  }
+  if (how === 'align') {
+    const boxes = ['Camber F', 'Camber R', 'Toe F', 'Toe R', 'Caster'], vals = [-2.4, -1.6, 0.2, -0.1, 6.1];
+    await fill(boxes, vals);
+    const t = await rows();
+    eq(['camber', 'toe', 'caster'].map(id => t[id].mark), ['ok', 'ok', 'ok'], 'the alignment marks');
+    if (await page.evaluate(() => document.body.innerText.includes('Hz FRONT'))) problems.push('the Hz readout shows with no springs or dampers typed');
+    await must('^IMPORT TUNE$'); await close();
+    const now = await out();
+    eq([...now.camber, ...now.toe, ...now.caster], vals, 'the output');
+    if ((await fe()) !== feBefore) problems.push('an alignment import changed the springs, dampers or bars');
+    return problems;
+  }
+
+  await fill(SPRINGS, SPR); await fill(DAMPERS, DMP);
+  if (how === 'narrow') await type('Rebound Front', 24 * k);
+  const t = await rows();
+  eq(['spr', 'reb', 'bump', 'arb'].map(id => id in t), [true, true, true, true], 'the rows');
+  if (!/keeps your settings/.test(t.arb.text) || !/not typed/.test(t.arb.text)) problems.push(`the bars row reads "${t.arb.text}"`);
+  if (!!(await page.$('[data-decode-limit="held"]')) !== (how === 'held')) problems.push(`the held line is ${how === 'held' ? 'missing' : 'up with nothing held'}`);
+  if (how === 'narrow') {
+    const wide = await page.evaluate(() => {
+      const t = document.querySelector('table[data-decode-table]'), card = t.closest('.card').getBoundingClientRect(), bad = [];
+      if (document.documentElement.scrollWidth > innerWidth) bad.push(`the page is ${document.documentElement.scrollWidth}px wide`);
+      for (let e = t.parentElement; e && e !== document.body; e = e.parentElement) if (e.scrollWidth > e.clientWidth + 1) bad.push(`${e.className || e.tagName} scrolls sideways`);
+      for (const c of t.querySelectorAll('*')) { const r = c.getBoundingClientRect(); if (r.width > 1 && (r.right > card.right || r.left < card.left)) { bad.push(`"${c.textContent}" runs past the card`); break; } }
+      return bad;
+    });
+    return [...problems, ...wide];
+  }
+  // Beginner has one damping ratio for both axles, so an even pair of clicks on uneven springs can miss there.
+  if (tier !== 'beginner') eq((how === 'held' ? ['spr'] : ['spr', 'reb', 'bump']).map(id => t[id].mark), how === 'held' ? ['ok'] : ['ok', 'ok', 'ok'], 'the marks');
+  for (const id of ['spr', 'reb', 'bump']) eq(t[id].typed, id === 'spr' ? SPR : id === 'reb' ? DMP.slice(0, 2) : DMP.slice(2), `${id} TYPED`);
+  if (how === 'held') {
+    if (!t.reb.text.includes('Held in your layout.')) problems.push(`the rebound row reads "${t.reb.text}"`);
+    await must('^SAVE TO GARAGE$');
+    if ((await fe()) !== feBefore) problems.push('SAVE TO GARAGE changed the live tune');
+    const build = await page.evaluate(() => JSON.parse(localStorage.getItem('suspos_garage_v3')).find(r => r.kind === 'build')?.fe);
+    eq(build && [build.rideManF, build.rideManR, build.rebManF, build.rebManR, build.bumpManF, build.bumpManR], [...SPR, ...DMP], 'the saved build');
+  }
+  await must('^IMPORT TUNE$'); await close();
+  const after = await text(), now = await out();
+  for (const id of Object.keys(t)) eq(now[id], t[id].got, `the output's ${id} against YOU GET`);
+  eq(now.spr, SPR, 'the output springs against the typed ones');
+  const mode = JSON.parse(await fe()).rideStiffMode;
+  // INT and PRO import into MANUAL; Beginner has none, so its springs become a Hz.
+  if (mode !== (tier === 'beginner' ? 'hz' : 'man')) problems.push(`Ride Stiffness is left on ${mode}`);
+  if (how === 'held') {
+    const pick = s => { const f = JSON.parse(s); return ['dampCharMode', 'dampBalMode', 'dampingMode', 'bumpBalMode', 'reboundZeta', 'dampingBias', 'bumpRatio', 'bumpZeta', 'bumpDampingBias'].map(k => `${k} ${f[k]}`).join(', '); };
+    eq(pick(await fe()), pick(feBefore), 'the held dampers');
+    return problems;
+  }
+  const same = (got, want, what) => {
+    if (got === want) return;
+    const a = want.split('\n'), b = got.split('\n'), i = a.findIndex((l, n) => l !== b[n]);
+    problems.push(`${what} changed the output at line ${i}: "${a[i]}" -> "${b[i]}"`);
+  };
+  eq(await fe() === feBefore, false, 'the import changed nothing');
+  await press('Undo');
+  eq(await out(), live, 'one ↩');
+  if ((await fe()) !== feBefore) problems.push('one ↩ did not put the settings back');
+  await press('Redo');
   await page.reload();
   await page.waitForSelector('#zone-output', { state: 'attached', timeout: 15000 });
-  await page.waitForTimeout(1000);
-  const after = await out();
-  if (after !== before) {
-    const a = before.split('\n'), b = after.split('\n'), i = a.findIndex((l, n) => l !== b[n]);
-    problems.push(`a reload changed the output at line ${i}: "${a[i]}" -> "${b[i]}"`);
-  }
+  await wait(1000);
+  same(await text(), after, 'a reload');
   return problems;
 }
 
@@ -757,7 +885,8 @@ async function fullProblems(page) {
   await click('^⋯'); await wait(150);
   await click('^CHECK'); await wait(400);
   await click('^DECODE$'); await wait(200);
-  await click('^DECODE THE EXAMPLE NUMBERS$'); await wait(200);
+  await page.fill('input.num[aria-label="Spring Rate Front"]', '400');
+  await page.press('input.num[aria-label="Spring Rate Front"]', 'Enter'); await wait(200);
   await page.fill('[data-decode-save] input', 'Decoded kept');
   if (!(await click('^SAVE TO GARAGE$', '[data-decode-save]'))) problems.push('no SAVE TO GARAGE');
   await check('SAVE TO GARAGE', async () => (await page.inputValue('[data-decode-save] input')) === 'Decoded kept' ? [] : ['the typed name went']);
@@ -983,7 +1112,7 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
 
     if (full) problems.push(...await fullProblems(page));
     if (manual) problems.push(...await manualProblems(page, manual, tier, game, viewport));
-    if (decode) problems.push(...await decodeProblems(page, tier, decode === 'held'));
+    if (decode) problems.push(...await decodeProblems(page, decode, tier, game));
     if (badModes) {
       const st = await page.evaluate(() => ['ch', 'fe', 'dr'].map(k => localStorage.getItem(`suspos_${k}_v8`)));
       if (st.some(x => x.includes('nope'))) problems.push('a bad mode is still stored');

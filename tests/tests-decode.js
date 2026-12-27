@@ -25,7 +25,7 @@ const M = new Function(
   slice('const KG_TO_LB=', 'const arbRowMeta=') + '\n' +
   slice('const computeCheck=', '// NOTE: arrays fall through') + '\n' +
   slice('const BEG_LOCK=', '// Vehicle DNA factory archetypes') +
-  '\nreturn{computeCheck,checkToWheel,decodeFe,decodeLimits,DECODE_LIMIT_COPY,decodeCurrent,decodeImport,decodeResult,decodeRows,' +
+  '\nreturn{computeCheck,checkToWheel,decodeFe,decodeLimits,DECODE_LIMIT_COPY,decodeCurrent,decodePatch,decodeImport,decodeResult,decodeRows,' +
   'computeTune,feelToPhysics,solveTune,resolveFeEffective,computeAlignment,alignOut,alignInGame,begLockFe,printedTuneKey,springUnit,bottomGOf,' +
   'DEF_CH,DEF_FE,DEF_DR,GAME_LIMITS,DAMPING_CALIBRATION,LB_IN_TO_NM,PHYS_SNAP,BEG_LOCK,cornerMasses,isPhysical,limitsOf,arbOut,jbAdj};'
 )();
@@ -117,6 +117,19 @@ t('every reason has its words, and the modal\'s own id', () => {
 t('every reason\'s words are quoted in HINTS.md', () => {
   const hints = fs.readFileSync(path.join(__dirname, '..', 'docs', 'HINTS.md'), 'utf8');
   for (const [k, v] of Object.entries(M.DECODE_LIMIT_COPY)) assert(hints.includes(v), `${k} is not in HINTS.md`);
+});
+t('the import patch holds only what was typed, a half left out when nothing in it was', () => {
+  const vals = { spr: { f: 400, r: 300 }, dmp: { rebF: 5, rebR: 5, bumpF: 3, bumpR: 3 }, arb: { f: 20, r: 28 },
+    al: { camberF: -2, camberR: -1, toeF: 0.1, toeR: 0, caster: 6 } };
+  const at = (tier, typed) => M.decodePatch({ ch: M.DEF_CH, fe: M.DEF_FE, dr: M.DEF_DR,
+    tune: { springF: 260, springR: 340 }, gameMode: 'horizon', tier, phaseIn: null }, vals, typed);
+  for (const tier of ['beginner', 'pro']) {
+    eq(at(tier, {}), {});
+    eq(Object.keys(at(tier, { arb: true }).fe).sort(), ['arbBalMode', 'arbManF', 'arbManR', 'arbMode']);
+    for (const g of ['spr', 'dmp', 'arb']) eq(Object.keys(at(tier, { [g]: true })), ['fe']);
+  }
+  eq(Object.keys(at('pro', { al: true })), ['dr']);
+  eq(Object.keys(at('pro', { al: true, dmp: true })), ['fe', 'dr']);
 });
 t('prev is not mutated', () => {
   const prev = { ...M.DEF_FE, rideRef: 'rear' }, before = JSON.stringify(prev);
