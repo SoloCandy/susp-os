@@ -4254,7 +4254,7 @@ readings taken in the game*.
 
 Its ⓘ:
 
-> The tune read back as Hz and damping ratios. Rebound and bump each get their own front/rear split; a split wider than ±50 bias lands close rather than exact.
+> The tune read back as Hz and damping ratios. Anything that can't land as typed is named under the numbers.
 
 **MEASURE → step 1's table.** NAT BAL and SPRING SPLITS share one table, with no ⓘ: each row's
 springs are boxes in the row and a status sits under each reading. The NAT BAL row's box is Measure

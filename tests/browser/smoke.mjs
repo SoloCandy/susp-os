@@ -152,6 +152,10 @@ const cases = [
   ...['intermediate', 'beginner'].map(tier => ({ tier, game: 'horizon', viewport: DESKTOP, seen: true, decode: true,
     fe: { rideStiffMode: 'bottomG', rideBottomG: 2.5, rideRef: 'front' }, ch: { rideHeightF: 0.12, rideHeightR: 0.12 },
     name: `${tier} · horizon · desktop · a DECODE import lands as typed and survives a reload` })),
+  // The same import under a layout holding DAMPERS: the card says so, and the dampers stay.
+  { tier: 'intermediate', game: 'horizon', viewport: DESKTOP, seen: true, decode: 'held', fe: { reboundZeta: 81, dampingBias: 12 },
+    seed: { suspos_layouts_v1: { layouts: [{ id: 'l1', name: 'MINE', held: ['dampers'] }], assign: { intermediate: { horizon: 'l1' } } } },
+    name: 'intermediate · horizon · desktop · a DECODE import keeps the dampers a layout holds' },
   // Every saved mode replaced with one no control accepts: the page loads on the defaults, the rest kept.
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, badModes: true, ch: { weight: 3300, layout: 'nope' },
     fe: { rideStiffness: 2.4, schemaV: 3, ...Object.fromEntries(['dampingMode', 'dampCharMode', 'dampBalMode', 'bumpBalMode', 'arbMode',
@@ -353,17 +357,24 @@ async function resetProblems(page, tier) {
 }
 
 // IMPORT TUNE with the example numbers (400/300 lb/in, rebound 5/5, bump 3/3, bars 20/20).
-async function decodeProblems(page, tier) {
+// held: a layout holds DAMPERS, so the springs land and the damper settings stay.
+async function decodeProblems(page, tier, held) {
   const problems = [];
   const click = re => page.evaluate(r => {
     const b = [...document.querySelectorAll('button')].find(b => new RegExp(r).test(b.textContent.trim()) && b.offsetParent && !b.disabled);
     b?.click();
     return !!b;
   }, re);
+  const dampers = () => page.evaluate(() => {
+    const fe = JSON.parse(localStorage.getItem('suspos_fe_v8'));
+    return ['dampCharMode', 'dampBalMode', 'dampingMode', 'bumpBalMode', 'reboundZeta', 'dampingBias', 'bumpRatio', 'bumpZeta', 'bumpDampingBias'].map(k => `${k} ${fe[k]}`).join(', ');
+  });
+  const set = await dampers();
   for (const re of ['^⋯', '^CHECK', '^DECODE$', '^DECODE THE EXAMPLE NUMBERS$', '^IMPORT TUNE$', '^✕$']) {
     if (re === '^✕$') await page.evaluate(() => document.querySelector('[aria-label="Close Tune Check"]').click());
     else if (!(await click(re))) return [`no button ${re}`];
     await page.waitForTimeout(300);
+    if (/EXAMPLE/.test(re) && !!(await page.$('[data-decode-limit="held"]')) !== !!held) problems.push(`the held line is ${held ? 'missing' : 'up with nothing held'}`);
   }
   await page.waitForTimeout(700);
   // A row prints its value and unit on separate lines.
@@ -372,6 +383,11 @@ async function decodeProblems(page, tier) {
   for (const rate of ['400 lb/in', '300 lb/in']) if (!before.includes(rate)) problems.push(`no ${rate} spring after the import: ${before.match(/\d+ lb\/in/g)}`);
   const mode = await page.evaluate(() => JSON.parse(localStorage.getItem('suspos_fe_v8')).rideStiffMode);
   if (mode !== 'hz') problems.push(`Ride Stiffness is left on ${mode}`);
+  if (held) {
+    const now = await dampers();
+    if (now !== set) problems.push(`the held dampers moved: ${set} -> ${now}`);
+    return problems;
+  }
   // Beginner's rear dampers follow its one damping ratio, so only INT's print as typed.
   if (tier === 'intermediate') {
     const clicks = before.match(/\d+\.\d \/ 20(?!\d)/g) ?? [];
@@ -672,7 +688,7 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
     }
 
     if (full) problems.push(...await fullProblems(page));
-    if (decode) problems.push(...await decodeProblems(page, tier));
+    if (decode) problems.push(...await decodeProblems(page, tier, decode === 'held'));
     if (badModes) {
       const st = await page.evaluate(() => ['ch', 'fe', 'dr'].map(k => localStorage.getItem(`suspos_${k}_v8`)));
       if (st.some(x => x.includes('nope'))) problems.push('a bad mode is still stored');

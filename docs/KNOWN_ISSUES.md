@@ -441,6 +441,13 @@ The other things that can't land as typed:
 app's own solver never produces. The card names each limit the typed tune hits
 (`decodeLimits`, words in `DECODE_LIMIT_COPY`).
 
+**In Forza the front can move too.** When the rear can't land as typed and where it lands is past the
+click floor or ceiling, the solve scales both axles of that stroke to fit, so the front moves with it: in
+Horizon on the default car, 16/16 rebound on 250/2500 lb/in springs lands at 13.2/20. The split's line
+still says the front is matched. `decodeLimits` works in ζ and has no masses to turn it into clicks, so it
+can't see this. It takes extreme numbers, such as very different front and rear springs or a damper near 1
+click or the top.
+
 ---
 
 ## Documented — RESPONSE's damping terms saturate above ζ 115%
@@ -1420,6 +1427,12 @@ own and Beginner's note names what changed. Back in Intermediate or Pro, ↩ ret
 Beginner, ↩ restores the old modes for an instant and the tier effect locks them again, so the
 step looks like it did nothing. Not lifting the lock for an undo is deliberate: Beginner's
 sliders assume those modes (Balance writes WEIGHT's ARB Bias, Damping writes rebound ζ).
+
+## Open — a build from INT or PRO loaded in Beginner locks its modes only on a reload
+
+`garageLoadBuild` writes the build as saved, and the tier effect that applies `BEG_LOCK` runs on a tier
+change, an undo or a page load, not on a garage load. So a build with a front/rear damper split shows that
+split in Beginner until the page reloads, then the lock zeroes Damping Bias and the rear dampers change.
 
 ## Accepted — Beginner's Balance can't round-trip a spring ratio at its clamp
 

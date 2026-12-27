@@ -4958,10 +4958,22 @@ const checkArbRs=(ch,ax,menu)=>{
 };
 
 // ── DECODE import ──
-// The bias whose split gives back two typed ζ: STANDARD anchored front runs zR = zF·2^(−bias/50).
-// Each ζ is floored first, as the solve floors it, so a 0 damper asks for the softest end rather
-// than an even split.
-const decodeBias=(zF,zR)=>Math.max(-50,Math.min(50,50*Math.log2(Math.max(DAMP_ZETA_FLOOR,zF)/Math.max(DAMP_ZETA_FLOOR,zR))));
+// What the import aims for, read by decodeFe and decodeLimits both so they can't disagree. The Hz
+// are held to what the app sets. `z` is each typed damper's ζ on the spring it will run on: the same
+// damper on a spring held to another Hz reads a different ζ (∝ 1/Hz). `held` is z in the range the
+// solve gives it. The front/rear splits come from held: taken from a ζ past its range, the axle that
+// was in range moved too.
+const decodeAim=(ck,tier)=>{
+  const beg=tier==='beginner',hzF=clampHz(ck.hF);
+  const mult=Math.max(0.5,Math.min(3,clampHz(ck.hR)/hzF)),hzR=beg?hzF*mult:clampHz(ck.hR);
+  const z={rebF:ck.zRebF*ck.hF/hzF,rebR:ck.zRebR*ck.hR/hzR,bumpF:ck.zBmpF*ck.hF/hzF,bumpR:ck.zBmpR*ck.hR/hzR};
+  const hold=(v,hi)=>Math.max(DAMP_ZETA_FLOOR,Math.min(hi,v));
+  const rebF=hold(z.rebF,DAMP_ZETA_CEIL);
+  return{hzF,hzR,mult,z,held:{rebF,rebR:hold(z.rebR,DAMP_ZETA_CEIL),
+    bumpF:hold(z.bumpF,beg?rebF:LANDING_ZETA_MAX),bumpR:hold(z.bumpR,beg?rebF:DAMP_ZETA_CEIL)}};
+};
+// The bias whose split gives back two held ζ: STANDARD anchored front runs zR = zF·2^(−bias/50).
+const decodeBias=(zF,zR)=>Math.max(-50,Math.min(50,50*Math.log2(zF/zR)));
 // Tune Check's decoded numbers (computeCheck's `ck`, and the bars as typed) → prev with the fields
 // that reproduce them replaced. One function for both of its buttons, so they can't differ.
 // The front is the anchor (rideRef 'front', STANDARD), so the front lands on its own slider and the
@@ -4971,19 +4983,18 @@ const decodeBias=(zF,zR)=>Math.max(-50,Math.min(50,50*Math.log2(Math.max(DAMP_ZE
 // decodeLimits' to name.
 const decodeFe=(prev,ck,arb,{ch,gameMode,tier})=>{
   const beg=tier==='beginner',lim=limitsOf(gameMode);
-  const hzF=clampHz(ck.hF),hzR=clampHz(ck.hR);
-  const zeta=(z,hi)=>Math.max(DAMP_ZETA_FLOOR,Math.min(hi,z));
+  const{hzF,hzR,mult,held}=decodeAim(ck,tier);
   const bar=(ax,v)=>isPhysical(gameMode)?checkArbRs(ch,ax,v):Math.max(1,Math.min(lim.arb,v));
   return{...prev,
     rideStiffMode:'hz',rideRef:'front',rideStiffness:hzF,
-    ...(beg?{rearHzMode:'multiplier',rearHzMult:Math.max(0.5,Math.min(3,hzR/hzF))}
-      :{rearHzMode:'independent',rearHzMan:hzR}),
-    dampCharMode:'zeta',dampBalMode:'standard',reboundZeta:zeta(ck.zRebF,DAMP_ZETA_CEIL),
-    dampingBias:beg?0:decodeBias(ck.zRebF,ck.zRebR),
-    ...(beg?{dampingMode:'ratio',bumpRatio:ck.zRebF>0?Math.max(1,Math.min(100,100*ck.zBmpF/ck.zRebF)):56,
+    // The multiplier in every tier: a switch to Beginner locks MULTIPLIER on whatever is stored.
+    rearHzMult:mult,...(beg?{rearHzMode:'multiplier'}:{rearHzMode:'independent',rearHzMan:hzR}),
+    dampCharMode:'zeta',dampBalMode:'standard',reboundZeta:held.rebF,
+    dampingBias:beg?0:decodeBias(held.rebF,held.rebR),
+    ...(beg?{dampingMode:'ratio',bumpRatio:Math.max(1,Math.min(100,100*held.bumpF/held.rebF)),
         bumpBalMode:'same',bumpDampingBias:0}
-      :{dampingMode:'independent',bumpZeta:zeta(ck.zBmpF,LANDING_ZETA_MAX),
-        bumpBalMode:'standard',bumpDampingBias:decodeBias(ck.zBmpF,ck.zBmpR)}),
+      :{dampingMode:'independent',bumpZeta:held.bumpF,
+        bumpBalMode:'standard',bumpDampingBias:decodeBias(held.bumpF,held.bumpR)}),
     // fe.arbMan* is roll stiffness, so a physical mode's typed N/m goes through checkArbRs.
     arbMode:'man',arbBalMode:beg?'weight':'manual',arbManF:bar('F',arb.f),arbManR:bar('R',arb.r)};
 };
@@ -4992,22 +5003,21 @@ const decodeFe=(prev,ck,arb,{ch,gameMode,tier})=>{
 const decodeLimits=(ck,{gameMode,tier})=>{
   const beg=tier==='beginner';
   const over=(a,b)=>a>b*(1+1e-6),under=(a,b)=>a<b*(1-1e-6);
-  const z=v=>Math.max(DAMP_ZETA_FLOOR,v);
+  const{hzF,z,held}=decodeAim(ck,tier);
   // Front to rear split in log2: 1 is 2:1, the widest ±50 bias reaches.
-  const split=(a,b)=>Math.abs(Math.log2(z(a)/z(b)));
-  const mult=clampHz(ck.hR)/clampHz(ck.hF);
-  const hz=[ck.hF,ck.hR],zetas=[ck.zRebF,ck.zRebR,ck.zBmpF,ck.zBmpR];
+  const rebSplit=Math.abs(Math.log2(held.rebF/held.rebR)),bumpSplit=Math.abs(Math.log2(held.bumpF/held.bumpR));
+  const ratio=clampHz(ck.hR)/hzF,hz=[ck.hF,ck.hR];
   return[
     ['hzLow',hz.some(h=>under(h,HZ_MIN))],
     ['hzHigh',hz.some(h=>over(h,HZ_MAX))],
-    ['begHz',beg&&(under(mult,0.5)||over(mult,3))],
-    ['dampLow',zetas.some(v=>under(v,DAMP_ZETA_FLOOR))],
-    ['rebHigh',over(ck.zRebF,DAMP_ZETA_CEIL)||over(ck.zRebR,DAMP_ZETA_CEIL)],
-    ['bumpHigh',!beg&&(over(ck.zBmpF,LANDING_ZETA_MAX)||over(ck.zBmpR,DAMP_ZETA_CEIL))],
-    ['rebSplit',!beg&&over(split(ck.zRebF,ck.zRebR),1)],
-    ['bumpSplit',!beg&&over(split(ck.zBmpF,ck.zBmpR),1)],
-    ['begBump',beg&&over(ck.zBmpF,ck.zRebF)],
-    ['begSplit',beg&&(split(ck.zRebF,ck.zRebR)>0.03||split(ck.zBmpF,ck.zBmpR)>0.03)],
+    ['begHz',beg&&(under(ratio,0.5)||over(ratio,3))],
+    ['dampLow',Object.values(z).some(v=>under(v,DAMP_ZETA_FLOOR))],
+    ['rebHigh',over(z.rebF,DAMP_ZETA_CEIL)||over(z.rebR,DAMP_ZETA_CEIL)],
+    ['bumpHigh',!beg&&(over(z.bumpF,LANDING_ZETA_MAX)||over(z.bumpR,DAMP_ZETA_CEIL))],
+    ['rebSplit',!beg&&over(rebSplit,1)],
+    ['bumpSplit',!beg&&over(bumpSplit,1)],
+    ['begBump',beg&&(over(z.bumpF,held.rebF)||over(z.bumpR,held.rebF))],
+    ['begSplit',beg&&(rebSplit>0.03||bumpSplit>0.03)],
   ].flatMap(([id,hit])=>hit?[id]:[]);
 };
 // The words for each id. 'held' is the modal's own: a layout holding settings is nothing ck shows.
@@ -12505,7 +12515,7 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,curr
 
               <Card title="STEP 2 · DECODED TUNE" accent
                 headerRight={<CkChip on={ckEntered||alIn}>{ckEntered||alIn?'READY':'NEEDS STEP 1'}</CkChip>}
-                hint="The tune read back as Hz and damping ratios. Rebound and bump each get their own front/rear split; a split wider than ±50 bias lands close rather than exact." hintTerm="tune-check">
+                hint="The tune read back as Hz and damping ratios. Anything that can't land as typed is named under the numbers." hintTerm="tune-check">
                 {/* Hidden rather than dimmed while nothing is entered: the point of the gate is that
                     there is no decode yet, and a greyed-out number is still a number on screen. */}
                 {!ckEntered&&!alIn

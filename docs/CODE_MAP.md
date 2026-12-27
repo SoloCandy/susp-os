@@ -326,8 +326,8 @@ matchers),
 `bottomGStep` (BOTTOM G's one decision per fire — resolve, mirror or stay dormant
 — which App's effect only feeds and applies; pure so `tests-ride.js` can drive
 it). `computeCheck` backs the TUNE CHECK reverse calculator, and beside it `decodeFe` turns its
-decode into the tune that gives the typed numbers back, `decodeLimits` naming why one won't
-(their words in `DECODE_LIMIT_COPY`; `tests-decode.js`).
+decode into the tune that gives the typed numbers back, `decodeLimits` naming why one won't, both
+reading what the import aims for from `decodeAim` (the words in `DECODE_LIMIT_COPY`; `tests-decode.js`).
 
 In `App()` the chain is `resolveFeEffective` → `solveTune` (`feelToPhysics` →
 `computeTune`, repeated for the Forza target modes) → everything else, each in its
@@ -1473,7 +1473,8 @@ order, the button's state, and every link target having a place to open. It buil
 **`tests-decode.js` reads `index.html` the same way** and covers Tune Check's DECODE import
 (`decodeFe`, `decodeLimits`): typed numbers put through the real solver come back as typed, each
 limit is named, every limit's words are in HINTS.md, and a seeded run over every game and tier fails
-on a miss that names none. It drives the pure functions only; `smoke.mjs` imports the example numbers
+on a value that misses with no limit named for it. Another seeded run starts from random previous tunes.
+It drives the pure functions only; `smoke.mjs` imports the example numbers
 through `CheckerModal` and reloads.
 
 **`tests-dna.js` reads `index.html` the same way**, for the same reason: the DNA

@@ -20,8 +20,15 @@ reintroduce this”. Newest first, matching the order they were written in.
   Stiffness to HZ, so a moment later the springs went back to the g target (400/300 lb/in became 440/329).
 - **The limits were silent** apart from a split past the bias range: springs outside 0.5–6 Hz, ζ past the
   floor or ceiling, and held settings changed the result with nothing said. Each now has a line.
-- **Beginner's rear dampers changed on reload.** The import wrote a Damping Bias that Beginner's locked
-  modes zero on the next load. It now writes those modes as they will stay, and says the split moves.
+- **An import made in Beginner changed its rear dampers on reload.** It wrote a Damping Bias that
+  Beginner's locked modes zero on the next load. It now writes those modes as they will stay, and says the
+  split moves.
+- **An INT or PRO import moved its rear spring on a switch to Beginner.** It left the old Hz multiplier
+  stored, which Beginner's lock then used (400/300 lb/in became 400/532). It now stores the typed ratio too.
+- **A value past its range moved its neighbour.** The splits were taken from the typed ζ before it was held
+  to its range, so 16/10 rebound on 150 lb/in springs gave 12.6/7.9, not 12.6/10. A damper on a spring held to
+  6 Hz kept its ζ rather than its clicks. The import and its warnings now read one set of held values
+  (`decodeAim`).
 
 ## Fixed — a landing verdict nothing else agreed with, and a stagger figure read as a share (December 2026)
 
