@@ -445,8 +445,9 @@ app's own solver never produces. The card names each limit the typed tune hits
 click floor or ceiling, the solve scales both axles of that stroke to fit, so the front moves with it: in
 Horizon on the default car, 16/16 rebound on 250/2500 lb/in springs lands at 13.2/20. The split's line
 still says the front is matched. `decodeLimits` works in ζ and has no masses to turn it into clicks, so it
-can't see this. It takes extreme numbers, such as very different front and rear springs or a damper near 1
-click or the top.
+can't see this. INT and PRO need extreme numbers for it, such as very different front and rear springs.
+Beginner meets it more easily, because one ratio for both axles asks more clicks of the stiffer one: 15/15
+rebound on 400/900 lb/in lands at 13.9/20, and `begSplit` mentions only the rear.
 
 ---
 
