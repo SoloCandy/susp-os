@@ -24,7 +24,7 @@ const M = new Function(
   slice('const KG_TO_LB=', 'const arbRowMeta=') + '\n' +
   slice('const computeCheck=', '// NOTE: arrays fall through') +
   '\nreturn{computeCheck,checkToWheel,decodeFe,decodeLimits,DECODE_LIMIT_COPY,computeTune,feelToPhysics,' +
-  'DEF_CH,DEF_FE,GAME_LIMITS,DAMPING_CALIBRATION,LB_IN_TO_NM,PHYS_SNAP,cornerMasses,isPhysical,limitsOf};'
+  'DEF_CH,DEF_FE,GAME_LIMITS,DAMPING_CALIBRATION,LB_IN_TO_NM,PHYS_SNAP,cornerMasses,isPhysical,limitsOf,arbOut,jbAdj};'
 )();
 
 let pass = 0, fail = 0;
@@ -107,6 +107,25 @@ t('Beginner gets its own modes already locked', () => {
   const { fe } = rt('horizon', 'beginner', {}, [400, 300], [6, 4, 3, 2], [20, 20]);
   eq(['rearHzMode', 'dampCharMode', 'dampBalMode', 'dampingBias', 'bumpBalMode', 'bumpDampingBias', 'arbBalMode', 'dampingMode']
     .map(k => fe[k]), ['multiplier', 'zeta', 'standard', 0, 'same', 0, 'weight', 'ratio']);
+});
+
+// The sweep below leaves the bars out, and a physical mode's go through checkArbRs rather than the
+// click clamp, so they get their own round trip: through arbOut, as the output card prints them.
+t('bars come back in every game and tier', () => {
+  const amr = { arbMotionRatioF: 0.7, arbMotionRatioR: 0.85 };
+  for (const gm of Object.keys(M.GAME_LIMITS)) {
+    const phys = M.isPhysical(gm), lim = M.limitsOf(gm);
+    for (const tier of ['beginner', 'intermediate', 'pro'])
+      for (const [name, chOver] of CHS) for (const typed of phys ? [[20000, 85000], [60000, 30000]] : [[20, 28], [33.3, 6.7]]) {
+        const over = { ...chOver, ...(phys ? amr : {}) }, ch = { ...M.DEF_CH, ...over };
+        const { tune } = rt(gm, tier, over, [400, 300], [5000, 5000, 3000, 3000].map(v => phys ? v : v / 1000), typed);
+        ['F', 'R'].forEach((ax, i) => {
+          const got = M.arbOut(tune[`arb${ax}`], lim, ch[`track${ax}`], ch[`arbMotionRatio${ax}`], M.jbAdj(ch, 'Arb', ax)).value;
+          assert(Math.abs(got - typed[i]) <= (phys ? M.PHYS_SNAP.arb : 0),
+            `${gm} ${tier} ${name} arb${ax}: got ${got}, typed ${typed[i]}`);
+        });
+      }
+  }
 });
 
 // ── seeded search for silent misses ──
