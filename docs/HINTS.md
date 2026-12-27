@@ -3625,6 +3625,10 @@ ROLL, which has no CYCLE 2:
 
 > Each axle settling back to ride height after one bump. Strip = ±10% of the initial displacement; dashed line = settle time (last exit from the strip); ring = first ride-height crossing.
 
+BUMP:
+
+> Both axles after a step up in the road; the rear starts when its wheel gets there. White = the car's lean, dashed = the same car with equal Hz. ROCK-BACK = the largest nose-down swing, as % of the bump.
+
 LANDING, now its own chart under WILL IT BOTTOM OUT? (`{zone}` is `BUMP_STOP_ZONE` as a %, `{unit}` the CHASSIS length unit, cm or in):
 
 > A landing per axle, from BUMP MODE → LANDING's drop, or outside LANDING the drop your bump catches: the first stroke is bump. Height = compression from rest in {unit}. Dashed lines = each axle's bump stops: ride height less the top {zone}%; ring = peak.

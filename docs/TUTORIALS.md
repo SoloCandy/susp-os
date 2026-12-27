@@ -494,7 +494,7 @@ Every card focuses `visuals`; `visQ` names the group it opens and `need` what it
 | 7 | GRIP USE | `visGrip` | `visuals.q.grip.use`, `visuals.q.grip.notes` | pro | Meters, the amber 5%, LIMIT, the verdict; hatching and pitch on ENTRY / EXIT. |
 | 8 | How Does It Ride? | `visRide` | `visuals.q.ride` | — | Settle time from DYNAMICS; BUMP > REB. |
 | 9 | Hz & Damping Tracks | `visRide` | `visuals.q.ride.hz`, `visuals.q.ride.damp` | — | RIDE Hz bands and ratio; REBOUND / BUMP ζ on one scale; whose rings these are. |
-| 10 | DYNAMICS | `visRide` | `visuals.q.ride.dynamics` | — | Settle line and band; neutral ring; CYCLE 2; ROLL. |
+| 10 | DYNAMICS | `visRide` | `visuals.q.ride.dynamics` | — | Settle line and band; neutral ring; CYCLE 2; ROLL; BUMP. |
 | 11 | Will It Bottom Out? | `visBottom` | `visuals.q.bottom` | — | Sag and landing; the answer's grades; the ride-height gate. |
 | 12 | SAG vs LOAD | `visBottom` | `visuals.q.bottom.sag` | cg | Ride-height line; vertical and outside-wheel lines; the risk grades. |
 | 13 | LANDING | `visBottom` | `visuals.q.bottom.landing` | cg | Compression in distance; each axle's BUMP STOPS line; peak ring; the drop the bump catches. |
@@ -883,7 +883,7 @@ In BeamNG (`bng`):
 
 #### 10. DYNAMICS
 
-> Each axle's trace after one bump, settling back to ride height. The dashed line is the settle time, the last moment the trace leaves the ±10% band; the ring is its first crossing of ride height. CYCLE 2 is how high the second bounce starts, as a share of the first. ROLL shows the same with the bars' stiffness added and no damping of their own.
+> Each axle's trace after one bump, settling back to ride height. The dashed line is the settle time, the last moment the trace leaves the ±10% band; the ring is its first crossing of ride height. CYCLE 2 is how high the second bounce starts, as a share of the first. ROLL shows the same with the bars' stiffness added and no damping of their own. BUMP starts the rear late, as on the road.
 
 #### 11. Will It Bottom Out?
 

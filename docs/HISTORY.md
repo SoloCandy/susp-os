@@ -11,6 +11,15 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Added — a BUMP view on the DYNAMICS chart (December 2026)
+
+RIDE starts both axles at the same moment, so it can't show what FLAT RIDE is for: the rear wheel reaches a bump
+later, and a stiffer rear catches the front up. BUMP starts the rear late and draws the car's lean, against the same
+car with equal Hz. The model and figures are in [PHYSICS.md](PHYSICS.md#rock-back-what-dynamics-bump-view-measures).
+
+The three views share one time window, so RIDE's and ROLL's now allow for the rear's delay too. That widens some stiff
+tunes: 3.2 / 3.52 Hz at 70/39 goes from 0.5 s to 0.75 s.
+
 ## Fixed — DYNAMICS settle read about half just under 59% rebound (December 2026)
 
 DYNAMICS drew its trace with a 300-step Euler over a window of at least 1.5 s. The stiffer the axle, the

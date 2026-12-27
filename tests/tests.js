@@ -1120,7 +1120,7 @@ console.log('\nmirror vs app (reads index.html)');
     'resolveArbBalTarget,computeDiff,computeAlignment,rsToHz,hzToRs,flatRideRearHz,solveSpring,' +
     'solveDampRaw,solveTune,resolveFeEffective,dampRate,settleTimeFromZeta,rateToZeta,settleZetas,' +
     'balancedZetas,forceZetas,impliedZeta,DAMP_BAL_MODE_DEC,migrateDampBalMode,' +
-    'peakCompressionFactor,landingTravel,bottomGOf,hzOfBottomG,sagLinesOf,landingCatchDrop,landingBumpZeta,landingPeakOf,landingStrokeOf,landingWindowOf,landingTraceOf,computeOscillation,traceSettle,traceCross,DYN_WINDOWS,DYN_WINDOW_MAX,dynWindowOf,cycleResidual,landingRef,clampLandingPct,landingSeedPct,bumpAnchorOf,seedKeep,switchSeed,holdSeed,printSeeded,printedTuneKey,springUnit,holdHzMult,hzStopDir,settleRefHz,LANDING_PCT_MIN,LANDING_PCT_MAX,LANDING_ZETA_MIN,LANDING_ZETA_MAX,' +
+    'peakCompressionFactor,landingTravel,bottomGOf,hzOfBottomG,sagLinesOf,landingCatchDrop,landingBumpZeta,landingPeakOf,landingStrokeOf,landingWindowOf,landingTraceOf,computeOscillation,traceSettle,traceCross,DYN_WINDOWS,DYN_WINDOW_MAX,dynWindowOf,BUMP_MPH,bumpMphOf,bumpDelayOf,rockBackOf,cycleResidual,landingRef,clampLandingPct,landingSeedPct,bumpAnchorOf,seedKeep,switchSeed,holdSeed,printSeeded,printedTuneKey,springUnit,holdHzMult,hzStopDir,settleRefHz,LANDING_PCT_MIN,LANDING_PCT_MAX,LANDING_ZETA_MIN,LANDING_ZETA_MAX,' +
     'BUMP_STOP_ZONE,DAMP_ZETA_FLOOR,DNA_AXES,SETTLE_TARGET_MAX,PHYS_SNAP,floorDampPair,splitDampZetas,catchZetas,catchFloorOf,casterSteerCamber,CASTER_REF_STEER,' +
     'recommendedCenterOf,autoCenterOf,centerOfsFor,drCenterOfsOn,exitSplitOf,phaseRsOf,phaseTermsAt,EXIT_G,massText,landingDropOf,landingAxesOf,landingTicksOf,mixHex,splitFR,hasRideHeights,travelModesOf,RH_LEGACY_F,RH_LEGACY_R,ownBumpBalMode,cgEstMmOf,damperMetrics};'
   )();
@@ -2002,6 +2002,46 @@ console.log('\nmirror vs app (reads index.html)');
           assertEq(`window: the same from 57 to 60% rebound at ${hz} Hz`, new Set([57, 58, 59, 60].map(z => dur(ax(hz, z, z * 0.56)))).size, 1);
         assertEq('window: every tick step divides its window',
           A.DYN_WINDOWS.every(([d, t]) => Math.abs(d / t - Math.round(d / t)) < 1e-9), true);
+        // BUMP: the rear is the same trace, started wheelbase / speed late.
+        const tau = A.bumpDelayOf(2.7, 70), flat = 1 / (1 / 1.75 - tau);
+        assert('bump: rear starts late by wheelbase / speed (s)', tau, 0.0863, 0.0001);
+        const p0 = A.computeOscillation(2.1, 70, 39, 1), pd = A.computeOscillation(2.1, 70, 39, 1, 300, 0.1);
+        assertEq('bump: the rear waits at 1', pd.slice(0, 31).every(p => p.x === 1), true);
+        assert('bump: then follows the same trace', Math.max(...pd.slice(30).map((p, i) => Math.abs(p.x - p0[i].x))), 0, 1e-9);
+        assertEq('bump: time still runs from the front\'s bump', pd[300].t, 1);
+        // rk4 again, so rock-back isn't checked against the trace it is made of. Same grid for both axles.
+        {
+          const N = 40000, dur4 = 4, k = Math.round(tau / dur4 * N), f = rk4(1.75, 40, 22, dur4, N), r = rk4(2.1, 40, 22, dur4, N);
+          let rb = 0; for (let i = 0; i <= N; i++) rb = Math.max(rb, f[i].x - (i < k ? 1 : r[i - k].x));
+          assert('rock-back: 40/22 at ×1.2 matches RK4', A.rockBackOf(ax(1.75, 40, 22), ax(2.1, 40, 22), tau), rb * 100, 0.02);
+        }
+        // 1.75 Hz front, 70 mph, 2.7 m: [rebound, bump, equal Hz, FLAT RIDE, ×1.5], the table in docs/PHYSICS.md
+        for (const [r, b, eq, fr, x15] of [[70, 39, 2.560, 0.440, 1.902], [55, 31, 7.664, 2.007, 4.358], [40, 22, 17.105, 5.228, 13.196]])
+          for (const [name, hz, want] of [['equal Hz', 1.75, eq], ['FLAT RIDE', flat, fr], ['×1.5', 2.625, x15]])
+            assert(`rock-back: ${r}/${b}, ${name}`, A.rockBackOf(ax(1.75, r, b), ax(hz, r, b), tau), want, 0.01);
+        assert('rock-back: 20/11 at ×1.2, whatever the window shows', A.rockBackOf(ax(1.75, 20, 11), ax(2.1, 20, 11), tau), 14.65, 0.01);
+        assert('rock-back: soft springs need the long span', A.rockBackOf(ax(0.5, 10, 5), ax(0.6, 10, 5), tau), 60.86, 0.02);
+        for (const hz of [1.75, 2.5]) for (const mph of [50, 70, 110]) {
+          const d = A.bumpDelayOf(2.7, mph), f = ax(hz, 70, 39);
+          assertEq(`rock-back: FLAT RIDE beats equal Hz at ${hz} Hz, ${mph} mph`,
+            A.rockBackOf(f, ax(1 / (1 / hz - d), 70, 39), d) < A.rockBackOf(f, f, d), true);
+        }
+        assertEq('rock-back: a 200 m wheelbase is a number', Number.isFinite(A.rockBackOf(ax(1.75, 70, 39), ax(2.1, 130, 60), A.bumpDelayOf(200, 60))), true);
+        const sp = (rearHzMode, arbBalMode, v) => A.bumpMphOf({ rearHzMode, arbBalMode }, v);
+        assertEq('bump speed: FLAT RIDE uses Target Speed', sp('flatRide', 'weight', 110), 110);
+        assertEq('bump speed: OFF', sp('flatRide', 'weight', 200), A.BUMP_MPH);
+        assertEq('bump speed: another Hz mode', sp('multiplier', 'weight', 110), 70);
+        assertEq('bump speed: CO-SOLVE overrides a stored FLAT RIDE', sp('flatRide', 'coSolve', 110), 70);
+        {
+          const mph = fe => A.bumpMphOf(A.solveTune(A.DEF_CH, A.resolveFeEffective(A.DEF_CH, fe), 'horizon').physics, 110);
+          const fe = { ...A.DEF_FE, rearHzMode: 'flatRide' };
+          assertEq('bump speed: a solved FLAT RIDE tune', mph(fe), 110);
+          assertEq('bump speed: MANUAL springs override a stored FLAT RIDE', mph({ ...fe, rideStiffMode: 'man', rideManF: 500, rideManR: 450 }), 70);
+          assertEq('bump speed: a solved CO-SOLVE tune', mph({ ...fe, arbBalMode: 'coSolve' }), 70);
+        }
+        const late = (hz, r, b) => ({ ...ax(hz, r, b), delay: tau });
+        assertEq('window: the delay leaves the default at 1 s', dur(ax(1.75, 70, 39), late(2.1, 70, 39)), 1);
+        assertEq('window: the delay can widen a stiff one', dur(ax(3.2, 70, 39), late(3.52, 70, 39)), 0.75);
       }
       const firstReturn = (hz, r, b) => {
         // Window: 1.2 × one cycle (two half damped periods), long enough for the return peak.
@@ -2059,7 +2099,7 @@ console.log('\nmirror vs app (reads index.html)');
       // The label sits on the RIDE trace, so it must be fed what the trace is: the same per-axle
       // fReb/fBmp/rReb/rBmp the chart draws and measures (including ROLL's scaling, which is 1 in
       // RIDE), and hidden in ROLL. JSX is not executable here, so this is checked as source text.
-      const dyn = slice("const roll=dynView==='roll';", 'const visLandingBody=');
+      const dyn = slice("const roll=dynView==='roll',bump=dynView==='bump';", 'const visLandingBody=');
       const calls = [...dyn.matchAll(/cycleResidual\(([^)]*)\)/g)].map(m => m[1].replace(/\s/g, ''));
       assertEq('cycle residual: DYNAMICS calls it with fReb,fBmp and rReb,rBmp only', JSON.stringify(calls), JSON.stringify(['fReb,fBmp', 'rReb,rBmp']));
       for (const f of ['computeOscillation', 'traceSettle'])
@@ -2067,7 +2107,7 @@ console.log('\nmirror vs app (reads index.html)');
           [`${f}(fHzV,fReb,fBmp`, `${f}(rHzV,rReb,rBmp`].every(c => dyn.includes(c)), true);
       assertEq('cycle residual: those four are each assigned once (const), never re-bound',
         ['fReb', 'fBmp', 'rReb', 'rBmp'].every(n => (dyn.match(new RegExp(`\\b${n}\\s*=(?!=)`, 'g')) || []).length === 1 && new RegExp(`const ${n}=`).test(dyn)), true);
-      assertEq('cycle residual: the readout is hidden in ROLL', /\{!roll&&\(\(\)=>\{[^]*?data-cycle-residual/.test(dyn), true);
+      assertEq('cycle residual: the readout is hidden in ROLL and BUMP', /\{!roll&&!bump&&\(\(\)=>\{[^]*?data-cycle-residual/.test(dyn), true);
     }
     // The 1% floor keeps the front/rear ratio instead of flattening it. One floor for every ζ setting.
     {

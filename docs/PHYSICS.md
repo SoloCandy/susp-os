@@ -1034,6 +1034,36 @@ is still not addressed:
   against the real response an aggressive target would be better served
   near ζ≈59% than at 100%. See [HISTORY.md](HISTORY.md).
 
+### Rock-back: what DYNAMICS' BUMP view measures
+
+The road steps up by one bump height. Each axle is then a release from rest, one bump from its new ride
+height, which is exactly `computeOscillation`'s start; the rear's is held for `bumpDelayOf`, wheelbase / speed.
+Lean is rear minus front, so positive is nose up. The front moves first, so the first lean is always nose up,
+and **rock-back** (`rockBackOf`) is the largest nose-down lean after it, as a % of the bump.
+
+1.75 Hz front, 70 mph, 2.7 m wheelbase (the rear starts 0.086 s late):
+
+| Rebound / bump ζ | Equal Hz | FLAT RIDE (×1.18) | ×1.5 |
+|---|---|---|---|
+| 70/39 | 2.6% | 0.4% | 1.9% |
+| 55/31 | 7.7% | 2.0% | 4.4% |
+| 40/22 | 17.1% | 5.2% | 13.2% |
+
+At 70/39, FLAT RIDE beat equal Hz at 1.75 and 2.5 Hz and at 50, 70 and 110 mph (`tests.js`). It is not always the
+exact minimum: there the default ×1.20 gives 0.3%.
+
+Firm damping ends the advantage. With bump at 56% of rebound, equal Hz falls to nothing while FLAT RIDE creeps up,
+and they cross between 92 and 95% rebound; at 110% they read 0.0% and 0.2%. More damping doesn't always lower
+rock-back either: at ×1.5 it goes from 1.9% at 70% rebound to 2.9% at 90%.
+
+- **Speed** (`bumpMphOf`): Target Speed while FLAT RIDE sets the rear Hz, else 70 mph: also at OFF, and under
+  CO-SOLVE or MANUAL springs, which override a stored FLAT RIDE.
+- **A fixed span** (`BUMP_SPAN`), not the drawn window. The window steps between sizes, and rock-back read over it
+  would step too: 20/11 gave 11.6% over 0.75 s and 14.6% over 2 s. Very soft springs peak late: 0.5 / 0.6 Hz at 10/5
+  reads 59.5% over 4 s and 60.9% over 8 s.
+- **Left out:** the kick a sharp edge sends through the dampers (a true step with no tyre exaggerates it), the
+  tyre, and the body tying the two axles together.
+
 `computeTune` re-runs whichever of TIME SYNC, HYBRID or EQUAL FORCE is active a second time
 after CO-SOLVE resolves `effectiveRHz`, so the settle-time or force split
 matches the *post*-CO-SOLVE rear Hz rather than the pre-solve value
