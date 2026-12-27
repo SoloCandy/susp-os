@@ -11,6 +11,14 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Fixed — a landing verdict nothing else agreed with, and a stagger figure read as a share (December 2026)
+
+- **WILL IT BOTTOM OUT?** could answer LANDING INTO STOPS on a peak past 100% by a damper step's rounding alone,
+  after the flags and the LANDING chart had stopped counting that. All three now ask `landingStopsOf`.
+- **The Balance Guide's stagger line** said "Tyre stagger makes −5.8% of this" under a GRIP BIAS of −7.4%.
+  That reads as a small share, but it was most of the figure, and it meant nothing when the two had opposite
+  signs. It now says how many percentage points stagger shifts GRIP BIAS by.
+
 ## Changed — five flags that were up on ordinary tunes (December 2026)
 
 Measured on random cars with every slider inside its TYPICAL band. A flag that is nearly always up

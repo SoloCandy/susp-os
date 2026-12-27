@@ -47,7 +47,7 @@ const NAMES = ['DEF_CH', 'DEF_FE', 'DEF_DR', 'resolveFeEffective', 'solveTune', 
   'BRAKE_BIAS_MIN', 'BRAKE_BIAS_MAX', 'HZ_MIN', 'HZ_MAX', 'KG_TO_LB', 'natBalRefOf', 'PRESET_SAVES', 'presetExitOf',
   'HIDE_BY_ID', 'HIDE_ITEMS', 'hideItemTiers', 'FLAG_BEG_SPOTS', 'flagsOf', 'arbAdviceOf',
   'SECTION_VIS', 'flagSecOf', 'flagGroupsOf', 'flagButtonOf', 'flagsBySpot', 'flagSpotWhere', 'outCardOf', 'flagResultOf',
-  'BEG_LOCK', 'hzClampedOf', 'flagGone', 'flagRowsMissed', 'flagMissedAt'];
+  'BEG_LOCK', 'hzClampedOf', 'flagGone', 'flagRowsMissed', 'flagMissedAt', 'landingStopsOf'];
 const M = new Function('localStorage',
   slice('// ── colour meanings ──', 'const arbRowMeta=') + '\n' +
   slice('const GUIDE_STAGGER_WARN=', '// The Balance Guide\'s MOVE line') + '\n' +
@@ -539,6 +539,26 @@ t('Bump Bias asking one end to catch less is a Risk, and says so', () => {
 t('landing never reports the bump stops for a rounding', () => {
   const l = ORDINARY.flatMap(c => LAND.map(x => withFe(c, x))).filter(c => { const l = ids(c); return l.includes('susp.bumpStops') && !l.includes('damp.landing'); });
   return l.length ? `${l.length}: ${JSON.stringify(l[0].fe)}` : '';
+});
+t('WILL IT BOTTOM OUT? reads LANDING INTO STOPS exactly when a flag names the landing', () => {
+  const out = []; let rounding = 0, into = 0;
+  for (const c of ORDINARY) for (const l of LAND) for (const landingPct of [c.fe.landingPct, 90, 140]) {
+    const x = ctxOf(withFe(c, { ...l, landingPct })), got = M.landingStopsOf(x.tune, x.physics, x.ch, x.fe.gameMode);
+    const named = M.flagsOf(x).some(f => f.id === 'damp.landing' || f.id === 'susp.bumpStops');
+    if (named) into++;
+    else if (M.landingAxesOf(x.tune, x.physics, x.ch, x.physics.landingDrop).some(a => Math.round(a.peak * 100) > 100)) rounding++;
+    if ((got.F || got.R) !== named) out.push(`${JSON.stringify(x.fe)}: ${JSON.stringify(got)}, flagged ${named}`);
+  }
+  return !into || !rounding ? `into ${into}, rounding ${rounding}` : out.length ? `${out.length}, first ${out[0]}` : '';
+});
+t('nothing is into the stops outside LANDING, or without ride heights', () => [{ ch: RH }, { ch: RH, fe: { dampingMode: 'independent', rideRef: 'rear' } }, { fe: { dampingMode: 'landing' } }].map(c => {
+  const x = ctxOf(c), s = M.landingStopsOf(x.tune, x.physics, x.ch, x.fe.gameMode);
+  return s.F || s.R ? JSON.stringify(c) : null;
+}).find(Boolean));
+t('the VISUALS answer and the LANDING chart both ask landingStopsOf', () => (/visBottomAnswer\(\{rh:true,[^}]*stops:stops\.F\|\|stops\.R/.test(SRC) && /over=a=>stops\[a\.k\]/.test(SRC)) || 'not wired');
+t('the stagger line gives percentage points, not a share of GRIP BIAS', () => {
+  const s = SRC.match(/data-stagger-note[^>]*>\s*([^\n]+)/)?.[1] ?? '';
+  return (/shifts this by \{[^}]*\} percentage points/.test(s) && !/% of this/.test(s)) || s;
 });
 t('bump lifted off the floor is a Risk alone; rebound, or a ceiling, is still Missed', () => {
   const l = c => get(c, 'damp.clicks')?.level;
