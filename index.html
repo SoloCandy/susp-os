@@ -11325,7 +11325,7 @@ const flagsOf=({ch,fe,dr,tier,physics,tune,target,arbAdvice,lim,metric,autoAlign
     const pins=[['front',tune.arbF],['rear',tune.arbR]].map(([s,v])=>[s,arbStopOf(v,arbLim)]).filter(([,p])=>p);
     const over=tune.arbShare>physics.arbShareMan,to=arbAdvice.share;
     add('arb.shareTarget','missed','ARB Share not reached',{
-      detail:[`ARB Share ${Math.round(physics.arbShareMan)}% couldn't be held — the bars supply ${tune.arbShare.toFixed(1)}% of the roll stiffness.`
+      detail:[`ARB Share ${+physics.arbShareMan.toFixed(1)}% couldn't be held — the bars supply ${tune.arbShare.toFixed(1)}% of the roll stiffness.`
         +(pins.length?` The ${pins.map(([s,p])=>`${s} bar is at its ${p==='FLOOR'?'floor':'ceiling'}`).join(' and the ')}.`:'')],
       fix:[`${over?'Stiffer':'Softer'} springs ${over?'shrink':'grow'} the bars' share${to==null?'':`, or ${to>physics.arbShareMan?'raise':'lower'} ARB Share % to ${to}%`}.`,WARN],
       control:pick('arb.share'),sources:ARB_OUT,fp:[physics.arbShareMan,tune.arbShare]});

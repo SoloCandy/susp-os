@@ -20,7 +20,8 @@ reached" named a 1-WHEEL % from a formula (`reachR`) that let a bar go to zero, 
 floor and the click ceiling often left the target missed at the figure given. Both now come from
 `arbAdviceOf`, which solves the tune at each setting and names one that clears the flag, or none.
 `reachR` is gone. The old test skipped every case with a bar on its stop, which is where the bug was:
-a test of advice has to apply the advice and look again.
+a test of advice has to apply the advice and look again. The share flag also prints a half-step request as
+typed: rounded, 6.5% read as "7% couldn't be held" beside advice to set 7%.
 
 ## Fixed — a held One-Wheel Coupling gave no mode warning (December 2026)
 

@@ -460,12 +460,15 @@ for (const gameMode of GAMES) for (const frontBias of [38, 45, 52, 60]) for (con
 const withFe = (c, f) => ({ ...c, fe: { ...c.fe, ...f } });
 t('ARB Share\'s suggested % holds once it is set, and is not in the wrong direction', () => {
   let named = 0; const bad = [];
-  for (const g of ADVICE_GRID) for (const bal of [{}, mech(0.4), mech(0.6), { ...mech(0.6), arbBalMode: 'coSolve' }]) for (const arbShareMan of [0, 1, 40, 80]) {
+  for (const g of ADVICE_GRID) for (const bal of [{}, mech(0.4), mech(0.6), { ...mech(0.6), arbBalMode: 'coSolve' }]) for (const arbShareMan of [0, 1, 4.5, 6.5, 20.5, 40, 80]) {
     const c = withFe(g, { ...bal, arbMode: 'share', arbShareMan }), f = get(c, 'arb.shareTarget');
     if (!f) continue;
     const m = /(raise|lower) ARB Share % (?:toward|to) (\d+)%/.exec(textOf(f.fix));
     if (!m) continue;
     named++;
+    // The request as printed (half steps included) is never the figure suggested.
+    const [, asked] = /ARB Share ([\d.]+)% couldn't be held/.exec(f.detail[0]);
+    if (+asked !== arbShareMan || +asked === +m[2]) bad.push(`${JSON.stringify(c)}: ${f.detail[0]} ${m[0]}`);
     if ((m[1] === 'raise') !== (+m[2] > arbShareMan) || get(withFe(c, { arbShareMan: +m[2] }), 'arb.shareTarget')) bad.push(`${JSON.stringify(c)}: ${m[0]}`);
   }
   return named < 50 ? `only ${named} named a figure` : !bad.length || `${bad.length} of ${named}, first ${bad[0]}`;
