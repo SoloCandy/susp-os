@@ -7,7 +7,8 @@
 // a tune that does not touch the camber target must print bit-identically. Re-running this on a
 // later ref makes a different fixture: don't, unless what it prints is what you mean to pin.
 // A deliberate print change re-pins only the rows it moves and keeps every code as recorded (the
-// December 2026 retirement of AUTO's alignment band did: docs/HISTORY.md).
+// December 2026 retirement of AUTO's alignment band did, and DAMPING_CALIBRATION 0.001 after it:
+// docs/HISTORY.md).
 //
 //   node tests/fixtures/make-build-golden.js <ref> > tests/fixtures/build-golden.json
 //

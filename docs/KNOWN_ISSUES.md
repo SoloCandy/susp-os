@@ -559,6 +559,19 @@ fallback would mean working out containment in script after every render, since 
 appear or vanish while a step is open (switching a mode under the guide), and keeping it in
 step with the CSS by hand; for a fade on browsers that old, that was judged not worth it.
 
+## Open — the damper click scale is unmeasured in landings, in Motorsport and past 3 clicks
+
+`DAMPING_CALIBRATION` was measured in Forza Horizon 6 from the bounce after speed bumps, at 1 to 3
+clicks ([PHYSICS.md](PHYSICS.md#damper-click-scale)). Three uses go past that:
+
+- **Hard landings.** BUMP MODE → LANDING applies the same scale to an impact, where the damper moves
+  much faster. If Forza's dampers are weaker there, a landing catches less than the Catch row says.
+  At the old 741 N·s/m per click, a 2,223 lb car asked for a 300% drop would catch about 224%.
+  There is no evidence of that; it has not been tested. A second constant for LANDING alone would be a
+  guess, and would make one click mean two different ζ in the same table.
+- **Motorsport** shares the constant. All the data is from Horizon.
+- **More than 3 clicks** assumes each click adds the same again, as 1 to 3 did within the ±20%.
+
 ## Open — LANDING solves one linear coefficient against a rigid floor
 
 BUMP MODE → LANDING (see [PHYSICS.md](PHYSICS.md#landing-bump-mode)) is a guide figure,
@@ -648,7 +661,7 @@ sits at the cap rather than where the split's proportion would put it. RATIO's b
 times each axle's rebound, so it inherits the cap; INDEPENDENT and LANDING split one anchor by the
 proportion, so no anchor gives both axles. Example: REAR ride reference, SYNC, rebound 90%, ratio
 56% — RATIO's front bump is 56% (100 × 0.56), any anchor splits to 60.5% front for 50.4% rear, and
-the front moves 5.2 → 5.6 clicks. HYBRID averages SYNC in, so it shares this. The one-anchor
+the front moves 3.9 → 4.2 clicks. HYBRID averages SYNC in, so it shares this. The one-anchor
 model is the point of INDEPENDENT, so it stays.
 
 ## Limitation — a few mode switches still move the tune
@@ -854,8 +867,8 @@ tip can essentially never recommend adjusting diff/brakes unless
 spring/ARB sit at *exact* neutral defaults.
 
 Unlike `ARB_RS_SCALE`, `DAMPING_CALIBRATION`, `TIRE_LOAD_SENS`, and
-`TIRE_MECH_SCALE` — all tied in [PHYSICS.md](PHYSICS.md) to SimHub telemetry and Stage 2
-testing across three real cars — `DIFF_BIAS_SCALE` and `BRAKE_BIAS_SCALE`
+`TIRE_MECH_SCALE` — all tied in [PHYSICS.md](PHYSICS.md) to game telemetry or Stage 2
+testing on real cars — `DIFF_BIAS_SCALE` and `BRAKE_BIAS_SCALE`
 have no documented calibration methodology at all. `tests.js` only asserts
 *sign* for `bDiffAccel`/`bDiffDecel`, never magnitude; `BRAKE_BIAS_SCALE`
 has zero references anywhere in `tests.js`. Git history confirms neither

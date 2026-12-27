@@ -21,7 +21,7 @@ const LB_IN_TO_NM = 175.126790921;
 const MPH_TO_MS = 0.44704;
 // NOTE: app now uses rollCenterHeight(ch)=ch.cgHeight*0.20 (not a fixed constant)
 const rollCenterHeight = ch => ch.cgHeight * 0.20;
-const DAMPING_CALIBRATION = 0.00135;
+const DAMPING_CALIBRATION = 0.001;
 const GAME_LIMITS = { horizon: { damping: 20, arb: 65 }, motorsport: { damping: 40, arb: 40 },
                       beamng: { damping: null, arb: null, physical: true } };
 
@@ -2168,10 +2168,11 @@ console.log('\nmirror vs app (reads index.html)');
       assertEq('catch beamng floor: the front firms past its 1%-floor solve to match', tune.bumpF > at1F, true);
     }
     // At the click ceiling EQUAL CATCH caps each axle on its own. Scaling the pair down kept a ratio
-    // that is not its balance and left both short: 4500 lb, 40% front, 80 mm, 600% drop, 2.5 Hz caught
-    // 376 and 388 mm of a 480 mm drop. The front can catch it; only the capped rear falls short.
+    // that is not its balance and left both short: at 4500 lb (0.00135 clicks per N·s/m then), 40% front,
+    // 80 mm, 600% drop, 2.5 Hz it caught 376 and 388 mm of a 480 mm drop. The front can catch it; only
+    // the capped rear falls short.
     {
-      const chc = { ...A.DEF_CH, weight: 4500, frontBias: 40, rideHeightF: 0.08, rideHeightR: 0.08 };
+      const chc = { ...A.DEF_CH, weight: 6000, frontBias: 40, rideHeightF: 0.08, rideHeightR: 0.08 };
       const fe = { ...A.DEF_FE, gameMode: 'horizon', dampingMode: 'landing', landingPct: 600, bumpBalMode: 'catch', rideStiffness: 2.5 };
       const { physics, tune } = A.solveTune(chc, A.resolveFeEffective(chc, fe), 'horizon');
       const cF = A.landingCatchDrop(tune.bumpZetaF, tune.fHz, 0.08);

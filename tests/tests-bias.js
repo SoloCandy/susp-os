@@ -209,13 +209,13 @@ console.log('\nPresets keep their tune');
 // one did, and Damping Bias's in Task 1. The bars may land one 0.1 click apart (the bias is refit to
 // 0.5, a 0.001 balance step); the Mech Balance holds to 0.01 and the dampers exactly.
 const PRESET_T0 = {
-  STREET: { arbF: 4.8, arbR: 3.9, mech: 0.5178, rebF: 6.3, rebR: 6.7 },
-  TRACK: { arbF: 7.6, arbR: 7.3, mech: 0.4889, rebF: 7.2, rebR: 6.6 },
-  RALLY: { arbF: 14.1, arbR: 10.6, mech: 0.4755, rebF: 5.8, rebR: 5.9 },
-  DRIFT: { arbF: 10.2, arbR: 13.5, mech: 0.5624, rebF: 6.9, rebR: 6.8 },
-  RACE: { arbF: 20.4, arbR: 19.6, mech: 0.4558, rebF: 13.3, rebR: 10.2 },
-  OFFROAD: { arbF: 12.7, arbR: 8.8, mech: 0.4398, rebF: 2.6, rebR: 2.3 },
-  DRAG: { arbF: 18, arbR: 17.3, mech: 0.4534, rebF: 5.2, rebR: 5.1 },
+  STREET: { arbF: 4.8, arbR: 3.9, mech: 0.5178, rebF: 4.7, rebR: 5 },
+  TRACK: { arbF: 7.6, arbR: 7.3, mech: 0.4889, rebF: 5.3, rebR: 4.9 },
+  RALLY: { arbF: 14.1, arbR: 10.6, mech: 0.4755, rebF: 4.3, rebR: 4.3 },
+  DRIFT: { arbF: 10.2, arbR: 13.5, mech: 0.5624, rebF: 5.1, rebR: 5 },
+  RACE: { arbF: 20.4, arbR: 19.6, mech: 0.4558, rebF: 9.9, rebR: 7.5 },
+  OFFROAD: { arbF: 12.7, arbR: 8.8, mech: 0.4398, rebF: 1.9, rebR: 1.7 },
+  DRAG: { arbF: 18, arbR: 17.3, mech: 0.4534, rebF: 3.8, rebR: 3.8 },
 };
 t('presets hold their tune: bars within a click, Mech Balance to 0.01, rebound exact', () => {
   const bad = [];

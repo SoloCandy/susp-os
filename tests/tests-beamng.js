@@ -259,7 +259,7 @@ for (const [label, over] of CHS) {
 
 t('an extreme setup that pins horizon is left unclamped in beamng', () => {
   const over = { weight: 5200, trackF: 1.7, trackR: 1.7 };
-  const fe = { rearHzMode: 'independent', rearHzInd: 3.4, reboundZeta: 110 };
+  const fe = { rearHzMode: 'independent', rearHzInd: 3.4, reboundZeta: 150 };
   if (!solve(over, fe, 'horizon').tune.dampingClamped)
     throw new Error('fixture no longer pins horizon — pick a harsher one');
   if (solve(over, fe, 'beamng').tune.dampingClamped)
