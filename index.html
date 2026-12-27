@@ -16624,9 +16624,9 @@ function App(){
   const bumpFloorNote=()=>{
     const r=physMode?null:typicalOf('bumpZeta',dr.buildType,ch.layout);
     if(!r)return null;
-    const fl=catchFloorOf(fe.gameMode,physics.frontHz,tune.rHzTarget??tune.rHz,cornerMasses(ch)),z=Math.min(fl.zF,fl.zR);
+    const fl=catchFloorOf(fe.gameMode,physics.frontHz,tune.rHzTarget??tune.rHz,cornerMasses(ch)),z=Math.round(Math.min(fl.zF,fl.zR));
     return z>r[1]&&<div data-bump-floor style={{fontSize:11,color:T_MUTED,lineHeight:1.5,margin:'-4px 0 10px'}}>
-      {`Forza's softest bump, 1 click, is about ${Math.round(z)}% ζ on this car, firmer than ${buildLabelOf(dr.buildType)}'s usual ${r[0]}–${r[1]}%. 1 click is as close as the game allows.`}</div>;
+      {`Forza's softest bump, 1 click, is about ${z}% ζ on this car, firmer than ${buildLabelOf(dr.buildType)}'s usual ${r[0]}–${r[1]}%. 1 click is as close as the game allows.`}</div>;
   };
 
   // ── VISUALS placement ──
