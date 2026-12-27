@@ -1605,17 +1605,24 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
           const ys = [...(svg?.querySelectorAll('polyline') ?? [])].flatMap(p => p.getAttribute('points').trim().split(/\s+/).map(q => +q.split(',')[1]));
           return { on: btn(v).classList.contains('on'), h: c.height, top: btn(v).getBoundingClientRect().top - c.top,
             axis: [...(svg?.querySelectorAll('[data-dyn-tick]') ?? [])].map(t => t.textContent).join(' '),
-            lo: Math.min(...ys), hi: Math.max(...ys) };
+            lo: Math.min(...ys), hi: Math.max(...ys), nan: /NaN/.test(card.innerHTML), text: card.querySelector('[data-dyn-readouts]')?.innerText ?? '',
+            lean: !!card.querySelector('[data-dyn-lean]'), equal: !!card.querySelector('[data-dyn-equal]') };
         }, v);
         if (shown && (await page.$('[data-dyn-card]'))) {
-          const roll = await dyn('ROLL'), ride = await dyn('RIDE');
-          if (roll.noButtons || ride.noButtons) problems.push('DYNAMICS: RIDE / ROLL do not end the card');
+          const roll = await dyn('ROLL'), bump = await dyn('BUMP'), ride = await dyn('RIDE');
+          if (roll.noButtons || bump.noButtons || ride.noButtons) problems.push('DYNAMICS: RIDE / ROLL / BUMP do not end the card');
           else {
-            if (!roll.on || !ride.on) problems.push('DYNAMICS: a view button did not switch the view');
-            if (Math.abs(roll.h - ride.h) > 0.5 || Math.abs(roll.top - ride.top) > 0.5) problems.push(`DYNAMICS moves with the view: ${JSON.stringify({ ride, roll })}`);
-            if (!/^0 .* s$/.test(ride.axis) || ride.axis !== roll.axis) problems.push(`DYNAMICS time axis: RIDE "${ride.axis}", ROLL "${roll.axis}"`);
-            for (const [k, r] of Object.entries({ RIDE: ride, ROLL: roll }))
+            if (!roll.on || !bump.on || !ride.on) problems.push('DYNAMICS: a view button did not switch the view');
+            if (!/^0 .* s$/.test(ride.axis)) problems.push(`DYNAMICS time axis: "${ride.axis}"`);
+            for (const [k, r] of Object.entries({ RIDE: ride, ROLL: roll, BUMP: bump })) {
+              if (Math.abs(r.h - ride.h) > 0.5 || Math.abs(r.top - ride.top) > 0.5) problems.push(`DYNAMICS moves from RIDE to ${k}: ${JSON.stringify({ ride, [k]: r })}`);
+              if (r.axis !== ride.axis) problems.push(`DYNAMICS time axis: RIDE "${ride.axis}", ${k} "${r.axis}"`);
               if (!(r.lo >= 0 && r.hi <= 168)) problems.push(`DYNAMICS ${k} leaves its plot: y ${r.lo} to ${r.hi}`);
+              if (r.nan) problems.push(`DYNAMICS ${k} draws NaN`);
+            }
+            if (!bump.lean || ride.lean || roll.lean) problems.push('DYNAMICS: the lean line belongs to BUMP alone');
+            if (!/ROCK-BACK (<0\.1|\d+\.\d)%/.test(bump.text) || !/\d+ (MPH|KM\/H) · REAR \+\d+\.\d\d S/.test(bump.text)) problems.push(`DYNAMICS BUMP readouts: "${bump.text}"`);
+            if (bump.equal !== /EQUAL HZ/.test(bump.text)) problems.push('DYNAMICS BUMP: the equal-Hz line and its figure must come together');
           }
         } else if (shown) problems.push('no DYNAMICS card');
       }

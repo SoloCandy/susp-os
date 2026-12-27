@@ -499,6 +499,15 @@ optimum sat at about the TIME SYNC value. Not worth a fifth mode.
 Result: FLAT RIDE + TIME SYNC is effectively the lowest-pitch pairing; the
 glossary and [SLIDERS.md](SLIDERS.md) say so.
 
+## Considered and rejected — a grade for rock-back, or a total-pitch figure
+
+DYNAMICS' BUMP view prints rock-back (`rockBackOf`) as plain text. It has no band, grade or target, because more
+damping lowers it as well as the right rear Hz, so a target would push damping up for the wrong reason.
+
+Total pitch, the obvious other figure, always favours a stiffer rear, even past FLAT RIDE, so it can't show FLAT
+RIDE working. Plotting pitch against speed shows no dip at Target Speed either. A rounded bump was tried in place of a
+step: the car rocks back coming down its far side whatever the springs do, which hides the difference.
+
 ## Considered and rejected — a META tier for wide-rear-tyre builds
 
 Meta builds (very wide rear tyres for cheap PI, paired with near-floor front / near-ceiling

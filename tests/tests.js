@@ -2099,7 +2099,7 @@ console.log('\nmirror vs app (reads index.html)');
       // The label sits on the RIDE trace, so it must be fed what the trace is: the same per-axle
       // fReb/fBmp/rReb/rBmp the chart draws and measures (including ROLL's scaling, which is 1 in
       // RIDE), and hidden in ROLL. JSX is not executable here, so this is checked as source text.
-      const dyn = slice("const roll=dynView==='roll';", 'const visLandingBody=');
+      const dyn = slice("const roll=dynView==='roll',bump=dynView==='bump';", 'const visLandingBody=');
       const calls = [...dyn.matchAll(/cycleResidual\(([^)]*)\)/g)].map(m => m[1].replace(/\s/g, ''));
       assertEq('cycle residual: DYNAMICS calls it with fReb,fBmp and rReb,rBmp only', JSON.stringify(calls), JSON.stringify(['fReb,fBmp', 'rReb,rBmp']));
       for (const f of ['computeOscillation', 'traceSettle'])
@@ -2107,7 +2107,7 @@ console.log('\nmirror vs app (reads index.html)');
           [`${f}(fHzV,fReb,fBmp`, `${f}(rHzV,rReb,rBmp`].every(c => dyn.includes(c)), true);
       assertEq('cycle residual: those four are each assigned once (const), never re-bound',
         ['fReb', 'fBmp', 'rReb', 'rBmp'].every(n => (dyn.match(new RegExp(`\\b${n}\\s*=(?!=)`, 'g')) || []).length === 1 && new RegExp(`const ${n}=`).test(dyn)), true);
-      assertEq('cycle residual: the readout is hidden in ROLL', /\{!roll&&\(\(\)=>\{[^]*?data-cycle-residual/.test(dyn), true);
+      assertEq('cycle residual: the readout is hidden in ROLL and BUMP', /\{!roll&&!bump&&\(\(\)=>\{[^]*?data-cycle-residual/.test(dyn), true);
     }
     // The 1% floor keeps the front/rear ratio instead of flattening it. One floor for every ζ setting.
     {

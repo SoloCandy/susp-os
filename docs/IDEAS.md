@@ -316,3 +316,14 @@ simply no longer sets a floor if it ever should change.
 - **Presets and share codes stay integer-valued** regardless — no factory preset
   needs a half step, and codes written before the change are unaffected either
   way.
+
+---
+
+## DYNAMICS BUMP: sliders for speed and drop size
+
+The BUMP view takes its speed from Target Speed, or 70 mph, and shows heights as a share of the bump. Two sliders on
+the card would let you try others.
+
+- **Speed** changes how late the rear starts, so it changes the shapes and the rock-back figure.
+- **Drop size** would change heights in cm or inches but no shape or percentage, because the model is linear. It only
+  earns its place if the chart gains a height axis.

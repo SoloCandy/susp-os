@@ -362,7 +362,7 @@ it overshoots, and how ride Hz and damping interact.
 - **Trace:** `computeOscillation`, which switches between rebound and bump ζ by the
   sign of the velocity, so bump is fully represented here. Each half-cycle is one closed-form
   stroke from rest (`strokeOf`), so the curve is exact.
-- **RIDE / ROLL toggle** (full width, ending the card, session-only `dynView`, not persisted): ROLL
+- **RIDE / ROLL / BUMP toggle** (full width, ending the card, session-only `dynView`, not persisted): ROLL
   scales each axle's ζ by `s = √(rsSp/(rsSp+rsAb))` and its Hz by `1/s` — the bar
   adds roll stiffness without damping. Same band, markers and readouts. A
   comparison view: roll centres and chassis coupling are ignored. LANDING, once a third view, is
@@ -372,14 +372,15 @@ it overshoots, and how ride Hz and damping interact.
   `traceSettle`, so all three quote the same number.
 - **Window:** `dynWindowOf`: 0.5, 0.75, 1, 2 or 4 s, the smallest that holds every axle's need in
   RIDE and in ROLL, so switching views keeps the scale. An axle needs 1.5 periods, or 1.1 × its
-  settle time if longer. Counting damped cycles instead would make the scale jump near critical.
+  settle time if longer; RIDE's rear adds BUMP's delay, which can widen a stiff
+  tune's window. Counting damped cycles instead would make the scale jump near critical.
 - **Axes:** a 280 × 180 frame. Time runs across, with a hairline and a label at each of the
   window's tick steps (`DYN_WINDOWS`), the last carrying the unit. Displacement is vertical, up =
   compressed, and the centre line is ride height. The height fits the tune: ride height sits low for a
   well-damped trace and moves up for a bouncy one, so the overshoot never clips, with room under it for
   the ±10% strip at least.
 - **Card height:** the same in every view and for every tune, so the view buttons under the readouts
-  don't move. The readout block is always three lines tall; ROLL leaves the third empty.
+  don't move. The readout block is always three lines tall; ROLL and BUMP leave the third empty.
 
 | Mark | Meaning |
 |---|---|
@@ -402,7 +403,7 @@ or past 100% never turns round, and that axle reads `NO RETURN`; under 0.05% rea
 - **Exact:** it is the height of the drawn trace's first return peak.
 - **Plain text** in the chart's neutral readout colour (`#cbd5e1`, as LANDING's DROP line): no
   band, verdict or colour grade. It is a fact about the curve, not a rating.
-- **Hidden in ROLL**, where ζ is scaled by the spring share.
+- **Hidden in ROLL**, where ζ is scaled by the spring share, and in BUMP, which has its own readouts.
 - **One line**, the readouts' third. The widest case, `NO RETURN` on both axles, is about 210 px, so it never wraps.
 - **No rebound + bump sum** anywhere on the chart: at the same sum the split changes the decay,
   so a sum would claim what the model doesn't. [HISTORY.md](HISTORY.md) has the figures.
@@ -423,6 +424,29 @@ This settle figure deliberately differs from the analytic one the DAMPERS card
 quotes. The analytic figure sees rebound ζ only, and SETTLE TIME mode back-solves
 against it, so changing it would break that round trip. The chart's ⓘ links to its
 `dynamics-chart` glossary entry, which says so; the hint itself is too short to.
+
+#### BUMP
+
+Whether the axles come back together after one bump: the thing FLAT RIDE sets the rear Hz for. RIDE's curves,
+with the rear held at its start until its wheel reaches the bump (`bumpDelayOf`, wheelbase / speed), and the car's
+lean under them.
+
+| Mark | Meaning |
+|---|---|
+| blue / orange trace | front / rear displacement, as in RIDE; the rear flat until its wheel arrives |
+| dashed orange line | when the rear wheel arrives. Left out when that is past the window |
+| white line, lower half | lean: rear minus front. Up is NOSE UP, down NOSE DOWN |
+| dashed grey line | the same car with the rear on the front's Hz (its own ζ). Left out when the two are within 0.005 Hz |
+
+- **One scale** for both halves, so a 2% lean looks like 2%. The plot is shared out by what each half needs, so
+  nothing clips. No ±10% strip, settle lines or rings: they belong to RIDE.
+- **Speed** (`bumpMphOf`): Target Speed while FLAT RIDE sets the rear Hz, else 70 mph. Printed in the user's speed
+  unit, not set here.
+- **Readouts:** `ROCK-BACK 0.3% · EQUAL HZ 2.6%`, the largest nose-down lean (`rockBackOf`) for this car and for the
+  dashed one, over a fixed span rather than the drawn window; then `70 MPH · REAR +0.09 S`. Under 0.05% reads
+  `<0.1%`. Plain text with no band or grade: more damping lowers it too
+  ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
+- **The model** and what it leaves out are in [PHYSICS.md](PHYSICS.md#rock-back-what-dynamics-bump-view-measures).
 
 ## WILL IT BOTTOM OUT?
 

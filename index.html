@@ -15430,7 +15430,7 @@ const TUTORIALS={
      glossary:['vis-ride']},
     {title:'DYNAMICS',
      focus:['visuals'],visQ:'visRide',spot:['visuals.q.ride.dynamics'],
-     body:'Each axle\'s trace after one bump, settling back to ride height. The dashed line is the settle time, the last moment the trace leaves the ±10% band; the ring is its first crossing of ride height. CYCLE 2 is how high the second bounce starts, as a share of the first. ROLL shows the same with the bars\' stiffness added and no damping of their own.',
+     body:'Each axle\'s trace after one bump, settling back to ride height. The dashed line is the settle time, the last moment the trace leaves the ±10% band; the ring is its first crossing of ride height. CYCLE 2 is how high the second bounce starts, as a share of the first. ROLL shows the same with the bars\' stiffness added and no damping of their own. BUMP starts the rear late, as on the road.',
      glossary:['dynamics-chart']},
     {title:'Will It Bottom Out?',
      focus:['visuals'],visQ:'visBottom',spot:['visuals.q.bottom'],
@@ -15673,7 +15673,7 @@ const GLOSSARY=[
     {id:'vis-ride',term:'How Does It Ride and Settle?',tier:'intermediate',def:"The VISUALS question about ride and damping. Its header gives the slower axle's settle time after one bump, measured off the DYNAMICS RIDE trace (SETTLES 0.71 S, or >4.00 S when it runs past the chart). It adds BUMP > REB when an axle's bump ζ is above its rebound.\n\nRIDE Hz puts front and rear on one SOFT to RACE scale (0.5–6.0 Hz), R/F × in the header; the header and an axle turn amber when that axle was held at the Hz limit. REBOUND ζ and BUMP ζ share one 1–200% scale. REBOUND ζ is zoned BOUNCY below 40, SOFT to 70, FIRM to 100, OVERDAMPED beyond. BUMP ζ uses bump's own bands (COMFORT, ROAD, SPORT, FIRM, named beside each value) and rings each axle's rebound, so bump below rebound reads across; its header gives bump as a % of rebound, and a dot past its ring means bump exceeds rebound.\n\nThe hollow rings on RIDE Hz answer the balance question, WHICH WAY WILL IT LEAN?: grey marks where the derived axle (the one Ride Reference does not fix) would sit for springs alone to carry natural balance, green the same for the Balance Target once one is set. DYNAMICS, below, draws the settling itself.",see:['dynamics-chart','hz','zeta','settle-time']},
     {id:'vis-bottom',term:'Will It Bottom Out?',tier:'intermediate',def:"The VISUALS question about travel. Its header takes the worse of two checks. SAG vs LOAD rates the load that bottoms each axle from rest: LOW from 2.0 g, MED below 2.0 g, HIGH below 1.5 g, BOTTOMS at 1 g or less. LANDING drops the car and reads LANDING INTO STOPS when, under BUMP MODE LANDING, an axle's peak passes the bump stops. It names the worse axle, front on a tie.\n\nBoth charts need the ride heights, so until both are entered in CHASSIS the group reads NEEDS RIDE HEIGHT and says where to enter them.",see:['sag-vs-load','landing','bottoming','ride-height']},
     {id:'vis-tyre',term:'Is the Tyre Flat on the Road?',tier:'intermediate',def:"The VISUALS question about camber, in Forza modes. Its header compares the outside tyre's dynamic camber, the static camber plus each axle's gain at this tune's body roll (×0.7 on RALLY, ×0.6 on OFFROAD: a loose surface's grip), with the camber target (ALIGNMENT's Camber Target, or the build's default): ON TARGET within 0.25° on both axles, otherwise the axle furthest off (F 0.6° OFF). It turns amber when an alignment value sits at its limit.\n\nCAMBER vs ROLL draws that camber against roll; RANGES puts each alignment value on its range beside AUTO's.",see:['camber','align-mode','build-type']},
-    {id:'dynamics-chart',term:'DYNAMICS Chart',tier:'intermediate',def:"A chart in VISUALS' HOW DOES IT RIDE AND SETTLE? of each axle's damped step response: the trace starts displaced, as after one bump or corner, and settles to ride height (front blue, rear orange). The shaded strip is ±10% of that initial displacement. The dashed line is settle time, the last moment the trace leaves the strip, measured on the same curve, so it reflects the bump/rebound split, not just rebound ζ. The ring is the first ride-height crossing, a rise-speed marker. Both read out below, with CYCLE 2 under them in RIDE: how much of the bump each axle has left after one full cycle (see Cycle Residual).\n\nTwo correct results look wrong: past roughly 60% ζ the dashed line can land before the ring, because the trace enters the strip on the way down and stays; and it falls in steps as rebound ζ rises, each step one overshoot peak dropping inside the strip. The quickest settle is not at critical damping.\n\nThe DAMPERS rows quote a quick estimate from rebound ζ and Hz alone, blind to bump damping: long below about 79% ζ, short above (about 40% at 100%). SETTLE TIME mode back-solves against it, so the two differ on purpose. RIDE / ROLL switches to roll response: the ARB adds stiffness without damping, so roll ζ = ζ × √(spring share) and roll Hz = Hz ÷ √(spring share); a comparison that ignores roll centres and chassis coupling.\n\nLANDING, its own chart under WILL IT BOTTOM OUT?, drops the car a set height, so each axle's first stroke is bump: inside BUMP MODE → LANDING, its Drop; outside it, the drop your bump already catches on the RIDE REF. axle, which is what LANDING would open on, so the chart reads the same in every BUMP MODE. Height is compression from rest in your length unit, one scale for both axles, and each axle has its own dashed bump-stop line at its travel (ride height less the top 12%): a ring past its line means that axle's bump lets the drop into the stops at this Hz and ride height. The peak is the LANDING solve's own figure, not an estimate. Inside BUMP MODE → LANDING the ride-reference axle peaks on the line by design. It needs both ride heights entered in CHASSIS.",see:['settle-time','zeta','rebound-mode','bump','landing','cycle-residual']},
+    {id:'dynamics-chart',term:'DYNAMICS Chart',tier:'intermediate',def:"A chart in VISUALS' HOW DOES IT RIDE AND SETTLE? of each axle's damped step response: the trace starts displaced, as after one bump or corner, and settles to ride height (front blue, rear orange). The shaded strip is ±10% of that initial displacement. The dashed line is settle time, the last moment the trace leaves the strip, measured on the same curve, so it reflects the bump/rebound split, not just rebound ζ. The ring is the first ride-height crossing, a rise-speed marker. Both read out below, with CYCLE 2 under them in RIDE: how much of the bump each axle has left after one full cycle (see Cycle Residual).\n\nTwo correct results look wrong: past roughly 60% ζ the dashed line can land before the ring, because the trace enters the strip on the way down and stays; and it falls in steps as rebound ζ rises, each step one overshoot peak dropping inside the strip. The quickest settle is not at critical damping.\n\nThe DAMPERS rows quote a quick estimate from rebound ζ and Hz alone, blind to bump damping: long below about 79% ζ, short above (about 40% at 100%). SETTLE TIME mode back-solves against it, so the two differ on purpose. ROLL switches to roll response: the ARB adds stiffness without damping, so roll ζ = ζ × √(spring share) and roll Hz = Hz ÷ √(spring share); a comparison that ignores roll centres and chassis coupling.\n\nBUMP drives both axles up one step in the road. The rear starts late by wheelbase ÷ speed: Target Speed under FLAT RIDE, otherwise 70 mph. The white line is rear minus front, so up is nose up, on the axles' own scale; the dashed one is the same car with the rear at the front's Hz. ROCK-BACK is the largest nose-down swing after that first nose-up lean, as a % of the bump, over a fixed time. FLAT RIDE keeps it low by letting the rear catch the front up. More damping lowers it too, so it is not a target. The model leaves out the kick a sharp edge sends through the dampers, the tyre, and the body tying the two axles together.\n\nLANDING, its own chart under WILL IT BOTTOM OUT?, drops the car a set height, so each axle's first stroke is bump: inside BUMP MODE → LANDING, its Drop; outside it, the drop your bump already catches on the RIDE REF. axle, which is what LANDING would open on, so the chart reads the same in every BUMP MODE. Height is compression from rest in your length unit, one scale for both axles, and each axle has its own dashed bump-stop line at its travel (ride height less the top 12%): a ring past its line means that axle's bump lets the drop into the stops at this Hz and ride height. The peak is the LANDING solve's own figure, not an estimate. Inside BUMP MODE → LANDING the ride-reference axle peaks on the line by design. It needs both ride heights entered in CHASSIS.",see:['settle-time','zeta','rebound-mode','bump','flat-ride','landing','cycle-residual']},
     {id:'cycle-residual',term:'Cycle Residual',tier:'intermediate',def:"Cycle residual is how much of a bump is still there after one full cycle, as a % of where it started. The DYNAMICS chart prints it per axle under its RIDE trace as CYCLE 2, the height the trace starts its second cycle at.\n\nEach half-cycle runs from one peak to the next on a single stroke and keeps a fixed share of its height: e^(−πζ/√(1−ζ²)), with ζ as a fraction. The trace starts displaced, so the first half is rebound and the second bump, and the residual is the two shares multiplied. 70% rebound keeps 4.6% and 39% bump keeps 26%, so the default leaves 1.2%. Hz sets how long a cycle takes, not how much it keeps.\n\nBecause the shares multiply, rebound plus bump does not set the decay. At the same total of 100, a 50/50 split leaves 2.7% after one cycle, 70/30 leaves 1.7% and 80/20 0.8%: moving damping to the firmer stroke cuts its share by more than the softer stroke's grows, so an uneven split settles faster than an even one with the same sum. That is also why the damper table's bump/rebound mean is only a rough overall figure.\n\nNO RETURN means a stroke is at or past critical damping (100%): it creeps back without turning round, so there is no second cycle to measure. The figure is exact for the model, and it is the height of the drawn trace's first return peak. The model is linear and leaves out the tyre, the bump stops and the other axle.",see:['dynamics-chart','bump-zeta','rebound','damper-table']},
     {id:'sag-vs-load',term:'SAG vs LOAD',tier:'intermediate',def:"A chart in VISUALS' WILL IT BOTTOM OUT? of suspension compression from rest against load, per axle, shown once both ride heights are entered. Ride height is the car at rest, so the solid line starts at 0 at 1 g (the ring) and climbs one static sag per extra g (compression scales linearly with vertical wheel load; mass cancels out of the spring/frequency relation). The dashed line is your ride height: where the solid line reaches it (filled dot, bottoms ≈ g) is the vertical load that bottoms that axle, 1 + ride height ÷ static sag.\n\nThe faint short-dashed line is the outside wheel's compression as the body rolls in a corner, from 0 at 0 g lateral (the tune's roll per g, times half the track); its hollow ring gives the lateral g that bottoms that wheel from roll alone. The F and R tags in the header rate the bottom-out g: HIGH below 1.5 g, MED below 2.0 g, LOW from 2.0 g, BOTTOMED at 1 g or less (already on the stops at rest).\n\nThe shaded top 12% of travel is a reminder that real springs stiffen near the bump stop, so near the top this linear line reads softer than the real spring. It does not combine cornering with braking or bump load, and treats the axles independently.",see:['sag','bottoming','load-transfer','ride-ref']},
   ]},
@@ -16801,7 +16801,7 @@ function App(){
   // A load opens the sections the active layout starts open (its startOpen); nothing else does.
   const[open,setOpen]=useState(()=>({mine:false,chassis:false,build:false,balance:false,ride:false,dampers:false,arb:false,drivetrain:false,alignment:false,brakes:false,balanceExpanded:false,factoryOpen:true,visuals:false,visLean:true,visGrip:false,visRide:false,visBottom:false,visTyre:false,
     ...Object.fromEntries((activeLayout?.startOpen??[]).map(k=>[k,true]))}));
-  // DYNAMICS chart RIDE / ROLL view (LANDING is its own chart under WILL IT BOTTOM OUT?). Session-only UI state, deliberately not persisted.
+  // DYNAMICS chart RIDE / ROLL / BUMP view (LANDING is its own chart under WILL IT BOTTOM OUT?). Session-only UI state, deliberately not persisted.
   const[dynView,setDynView]=useState('ride');
   // GRIP USE's phase view (MID / ENTRY / EXIT). Session-only UI state, deliberately not persisted.
   const[gripPhase,setGripPhase]=useState('mid');
@@ -18476,19 +18476,20 @@ function App(){
   // Its green target marks, as ROLL SPLIT's: only while something solves toward the target.
   const visTarget=hasBalTargetSolve(fe)?feEffective.arbBalTarget:null;
   const suspTrackProps=()=>({tune,physics,natBal:natMechBalance,target:visTarget,arbLimit:lim.arb??Math.max(1,tune.arbF,tune.arbR)*1.25,physical:physMode,dispF:arbOut(tune.arbF,lim,ch.trackF,ch.arbMotionRatioF,jbAdj(ch,'Arb','F')).value,dispR:arbOut(tune.arbR,lim,ch.trackR,ch.arbMotionRatioR,jbAdj(ch,'Arb','R')).value,clamped:hzClamped});
-  // HOW DOES IT RIDE AND SETTLE?'s step response: RIDE / ROLL. Called as a function, as visualsBody is.
+  // HOW DOES IT RIDE AND SETTLE?'s step response: RIDE / ROLL / BUMP. Called as a function, as visualsBody is.
   const visDynBody=()=>{
-                // RIDE / ROLL end the card, full width. LANDING is its own chart under WILL IT BOTTOM OUT?.
+                // RIDE / ROLL / BUMP end the card, full width. LANDING is its own chart under WILL IT BOTTOM OUT?.
                 const viewSeg=(<OptionSeg label="Dynamics view">
                   {[['ride','RIDE','Ride (heave) response per axle.'],
-                    ['roll','ROLL','Roll response per axle: the ARB adds roll stiffness without damping. A comparison view only.']].map(([k,l,tt])=>
+                    ['roll','ROLL','Roll response per axle: the ARB adds roll stiffness without damping. A comparison view only.'],
+                    ['bump','BUMP','Both axles over one bump, the rear late by wheelbase ÷ speed.']].map(([k,l,tt])=>
                     <button key={k} className={`tog${dynView===k?' on':''}`} title={tt} onClick={()=>setDynView(k)}>{l}</button>)}
                 </OptionSeg>);
                 const boxStyle={background:'#0a0f1a',border:'1px solid #1e293b',borderRadius:3,padding:'6px 8px',marginBottom:6,display:'flex',flexDirection:'column',gap:4};
                 // ROLL view: the same damper and spring plus an undamped bar, per axle —
                 // s = √(rsSp/(rsSp+rsAb)); ζ scales by s, frequency by 1/s. Settle and neutral
                 // markers are the same definitions applied to the roll trace.
-                const roll=dynView==='roll';
+                const roll=dynView==='roll',bump=dynView==='bump';
                 const sh=(sp,ab)=>(sp+ab)>0?Math.sqrt(sp/(sp+ab)):1;
                 const rollF=sh(tune.rsSpF??0,tune.rsAbF??0),rollR=sh(tune.rsSpR??0,tune.rsAbR??0);
                 const sF=roll?rollF:1,sR=roll?rollR:1;
@@ -18509,21 +18510,32 @@ function App(){
                 // sliding as ζ rises, and the quickest settle is not at critical damping.
                 // docs/PHYSICS.md carries the derivation, the exact figures either side of the step,
                 // and the textbook cross-check.
+                // BUMP: RIDE's curves with the rear held until its wheel reaches the bump.
+                const bumpMph=bumpMphOf(physics,fe.targetSpeed),delay=bumpDelayOf(ch.wheelbase,bumpMph);
                 // One window for every view, so switching compares like with like: each axle in RIDE
-                // (share 1) and in ROLL.
-                const{durSec,tick}=dynWindowOf([[1,1],[rollF,rollR]].flatMap(([f,rr])=>[
-                  {hz:tune.fHz/(f||1),reb:zFReb*f,bmp:zFBmp*f},{hz:tune.rHz/(rr||1),reb:zRReb*rr,bmp:zRBmp*rr}]));
-                const frontPts=computeOscillation(fHzV,fReb,fBmp,durSec),rearPts=computeOscillation(rHzV,rReb,rBmp,durSec);
+                // (share 1, the rear late as in BUMP) and in ROLL.
+                const{durSec,tick}=dynWindowOf([[1,1,delay],[rollF,rollR,0]].flatMap(([f,rr,d])=>[
+                  {hz:tune.fHz/(f||1),reb:zFReb*f,bmp:zFBmp*f},{hz:tune.rHz/(rr||1),reb:zRReb*rr,bmp:zRBmp*rr,delay:d}]));
+                const frontPts=computeOscillation(fHzV,fReb,fBmp,durSec),rearPts=computeOscillation(rHzV,rReb,rBmp,durSec,300,bump?delay:0);
                 const fSettle=traceSettle(fHzV,fReb,fBmp),rSettle=traceSettle(rHzV,rReb,rBmp);
                 // The plot is y 0-168, the axis labels the rest. Height fits the tune: ride height sits
                 // low for a well-damped trace and moves up for a bouncy one, so nothing clips, with
                 // room under it for the ±10% strip at least.
                 const W=280,H=180,plotH=168,xScale=W/durSec;
-                const below=Math.max(0.14,...frontPts.map(p=>-p.x),...rearPts.map(p=>-p.x));
-                const yScale=(plotH-14)/(1+below),midY=6+yScale;
+                const below=Math.max(bump?0.05:0.14,...frontPts.map(p=>-p.x),...rearPts.map(p=>-p.x));
+                // BUMP's lean lines: rear minus front, so up is nose up; dashed, the same car with the rear
+                // on the front's Hz (its own ζ), left out when the two Hz already match. They share the
+                // axles' scale, so the plot is divided by what each half needs: 11 either side of the
+                // divider, 14 at the bottom for NOSE DOWN.
+                const sameHz=Math.abs(tune.fHz-tune.rHz)<0.005;
+                const leanOf=pts=>pts.map((p,i)=>({t:p.t,x:p.x-frontPts[i].x}));
+                const lean=bump?leanOf(rearPts):[],leanEq=bump&&!sameHz?leanOf(computeOscillation(tune.fHz,rReb,rBmp,durSec,300,delay)):[];
+                const leans=[...lean,...leanEq].map(p=>p.x),up=Math.max(0,...leans),down=Math.max(0,...leans.map(x=>-x));
+                const yScale=bump?(plotH-42)/(1+below+up+down):(plotH-14)/(1+below),midY=6+yScale;
+                const divY=midY+below*yScale+11,leanY=divY+11+up*yScale;
                 const ticks=Array.from({length:Math.round(durSec/tick)+1},(_,i)=>i*tick);
                 const label={fontSize:10,fontFamily:'JetBrains Mono, monospace',stroke:'#0a0f1a',strokeWidth:3,paintOrder:'stroke'};
-                const toPolyPts=pts=>pts.map(p=>`${(p.t*xScale).toFixed(1)},${(midY-p.x*yScale).toFixed(1)}`).join(' ');
+                const toPolyPts=(pts,y0=midY)=>pts.map(p=>`${(p.t*xScale).toFixed(1)},${(y0-p.x*yScale).toFixed(1)}`).join(' ');
                 // null = still outside the band at the window edge; pin the line there so it
                 // agrees with the readout's ">" label. Reachable now: a soft, lightly damped tune
                 // (HZ_MIN 0.5 Hz, the 1% ζ floor) can still be moving at the window's edge.
@@ -18538,7 +18550,7 @@ function App(){
                 );
                 return(
                   <div data-dyn-card style={boxStyle}>
-                    <VisSub title="DYNAMICS" hint={dynView==='roll'?'Each axle settling back to ride height after one bump. Strip = ±10% of the initial displacement; dashed line = settle time (last exit from the strip); ring = first ride-height crossing.':'Each axle settling back to ride height after one bump. Strip = ±10% of the initial displacement; dashed line = settle time (last exit); ring = first ride-height crossing. CYCLE 2 = height left after one cycle.'} term="dynamics-chart"/>
+                    <VisSub title="DYNAMICS" hint={bump?'Both axles after a step up in the road; the rear starts when its wheel gets there. White = the car\'s lean, dashed = the same car with equal Hz. ROCK-BACK = the largest nose-down swing, as % of the bump.':roll?'Each axle settling back to ride height after one bump. Strip = ±10% of the initial displacement; dashed line = settle time (last exit from the strip); ring = first ride-height crossing.':'Each axle settling back to ride height after one bump. Strip = ±10% of the initial displacement; dashed line = settle time (last exit); ring = first ride-height crossing. CYCLE 2 = height left after one cycle.'} term="dynamics-chart"/>
                     <svg viewBox={`0 0 ${W} ${H}`} style={{width:'100%',height:'auto',display:'block'}}>
                       {ticks.map((t,i)=>{const x=t*xScale,last=i===ticks.length-1;return(
                         <g key={i}>
@@ -18546,6 +18558,8 @@ function App(){
                           <text data-dyn-tick x={i===0?1:last?W-1:x} y={H-2} textAnchor={i===0?'start':last?'end':'middle'}
                                 {...label} fill={T_MUTED}>{+t.toFixed(2)}{last?' s':''}</text>
                         </g>);})}
+                      <line x1={0} y1={midY} x2={W} y2={midY} stroke="#334155" strokeWidth={1}/>
+                      {!bump&&<>
                       {/* The ±10% band the settle markers are measured against. Without it the
                           dashed line reads as arbitrary — worse, past ζ≈60% it lands BEFORE the
                           neutral ring, which looks impossible until you can see that the trace
@@ -18557,18 +18571,28 @@ function App(){
                       <line x1={0} y1={midY+SETTLE_ENV*yScale} x2={W} y2={midY+SETTLE_ENV*yScale}
                             stroke="#475569" strokeWidth={0.5} strokeDasharray="2 3" opacity={0.7}/>
                       <text x={W-4} y={midY-SETTLE_ENV*yScale-3} textAnchor="end" {...label} fill={T_MUTED}>±10%</text>
-                      <line x1={0} y1={midY} x2={W} y2={midY} stroke="#334155" strokeWidth={1}/>
                       <line x1={fSetX} y1={0} x2={fSetX} y2={plotH} stroke="#38bdf855" strokeWidth={1} strokeDasharray="3 3"/>
                       <line x1={rSetX} y1={0} x2={rSetX} y2={plotH} stroke="#fb923c55" strokeWidth={1} strokeDasharray="3 3"/>
+                      </>}
+                      {bump&&<>
+                        {delay<durSec&&<line x1={delay*xScale} y1={0} x2={delay*xScale} y2={plotH} stroke="#fb923c55" strokeWidth={1} strokeDasharray="3 3"/>}
+                        <line x1={0} y1={divY} x2={W} y2={divY} stroke="#1e293b" strokeWidth={1}/>
+                        <line x1={0} y1={leanY} x2={W} y2={leanY} stroke="#334155" strokeWidth={1}/>
+                        <text x={W-4} y={divY+12} textAnchor="end" {...label} fill={T_MUTED}>NOSE UP</text>
+                        <text x={W-4} y={plotH-4} textAnchor="end" {...label} fill={T_MUTED}>NOSE DOWN</text>
+                        {!sameHz&&<polyline data-dyn-equal points={toPolyPts(leanEq,leanY)} fill="none" stroke="#94a3b8" strokeWidth={1.5} strokeDasharray="3 2" opacity={0.75}/>}
+                        <polyline data-dyn-lean points={toPolyPts(lean,leanY)} fill="none" stroke="#e2e8f0" strokeWidth={1.5} strokeLinejoin="round"/>
+                      </>}
                       <text x={W-6} y={13} textAnchor="end" {...label} fill="#38bdf8">F</text>
                       <text x={W-6} y={25} textAnchor="end" {...label} fill="#fb923c">R</text>
                       <polyline points={toPolyPts(rearPts)}  fill="none" stroke="#fb923c" strokeWidth={1.5} strokeLinejoin="round"/>
                       <polyline points={toPolyPts(frontPts)} fill="none" stroke="#38bdf8" strokeWidth={1.5} strokeLinejoin="round"/>
-                      {crossMarker(rCross,'#fb923c')}
-                      {crossMarker(fCross,'#38bdf8')}
+                      {!bump&&crossMarker(rCross,'#fb923c')}
+                      {!bump&&crossMarker(fCross,'#38bdf8')}
                     </svg>
                     {/* Always three lines tall (RIDE's), so the buttons stay put when the view changes. */}
                     <div data-dyn-readouts style={{display:'flex',flexDirection:'column',gap:2,fontFamily:'var(--font-mono)',lineHeight:'13px',minHeight:43}}>
+                      {!bump&&<>
                       <div style={{display:'flex',gap:12}}>
                         <span style={{fontSize:10,color:'#38bdf8'}}>settle {fSettle!=null?`${fSettle.toFixed(2)}s`:`>${durSec.toFixed(2)}s`}</span>
                         <span style={{fontSize:10,color:'#fb923c'}}>settle {rSettle!=null?`${rSettle.toFixed(2)}s`:`>${durSec.toFixed(2)}s`}</span>
@@ -18577,14 +18601,25 @@ function App(){
                         <span style={{fontSize:10,color:'#38bdf8',opacity:0.75}}>{fCross!=null?`neutral ≈${fCross.toFixed(2)}s`:'no neutral cross'}</span>
                         <span style={{fontSize:10,color:'#fb923c',opacity:0.75}}>{rCross!=null?`neutral ≈${rCross.toFixed(2)}s`:'no neutral cross'}</span>
                       </div>
+                      </>}
                       {/* What one cycle leaves per axle: the first return peak, from the closed form
                           (cycleResidual), fed the same fReb/fBmp/rReb/rBmp as the trace so it
                           describes the curve above. Plain text: a fact about the curve, not a grade.
                           RIDE only; ROLL's scaled ζ would make it a second, roll-only figure. */}
-                      {!roll&&(()=>{
+                      {!roll&&!bump&&(()=>{
                         const pct=r=>r==null?'NO RETURN':r*100<0.05?'<0.1%':`${(r*100).toFixed(1)}%`;
                         return <span data-cycle-residual style={{fontSize:10,color:'#cbd5e1'}}>
                           CYCLE 2 · F {pct(cycleResidual(fReb,fBmp))} · R {pct(cycleResidual(rReb,rBmp))}</span>;
+                      })()}
+                      {/* Rock-back per car, over its own fixed span (rockBackOf). Plain text, not a grade: more
+                          damping lowers it too. */}
+                      {bump&&(()=>{
+                        const pct=v=>v<0.05?'<0.1%':`${v.toFixed(1)}%`,f={hz:tune.fHz,reb:fReb,bmp:fBmp},rk={hz:tune.rHz,reb:rReb,bmp:rBmp};
+                        return(<>
+                          <span data-rock-back style={{fontSize:10,color:'#e2e8f0'}}>ROCK-BACK {pct(rockBackOf(f,rk,delay))}
+                            {!sameHz&&<span style={{color:'#94a3b8'}}> · EQUAL HZ {pct(rockBackOf(f,{...rk,hz:tune.fHz},delay))}</span>}</span>
+                          <span style={{fontSize:10,color:T_MUTED}}>{mSpeed?`${Math.round(bumpMph*KMH_PER_MPH)} KM/H`:`${Math.round(bumpMph)} MPH`} · REAR +{delay.toFixed(2)} S</span>
+                        </>);
                       })()}
                     </div>
                     {viewSeg}
