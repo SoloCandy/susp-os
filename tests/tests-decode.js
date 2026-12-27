@@ -424,7 +424,7 @@ t('a hold that refuses typed springs or bars leaves ARB Balance alone', () => {
     eq([what, got.fe.arbBalMode, got.vals], [what, arbBalMode, M.decodeResult(c, was, {}, null).vals]);
     eq([what, ...rows.map(r => [r.note, r.moved])], [what, ...rows.map(() => [null, null])]);
     eq([what, rows[i].mark, whys(rows[i])], [what, 'miss', ['heldRow']]);
-    // A build has no holds, so SAVE TO GARAGE's patch still brings the balance that goes with the typed numbers.
+    // A build has no holds, so TO GARAGE's patch still brings the balance that goes with the typed numbers.
     eq(M.decodePatch(c, { ...was, ...some }, typed).fe.arbBalMode, some.spr ? 'mech' : 'manual');
   }
   // The other group still lands, and brings its own.
@@ -461,7 +461,7 @@ t('a held damper shows its held result', () => {
   eq([reb.got, reb.mark, whys(reb)], [[c.tune.rebF, c.tune.rebR], 'miss', ['heldRow']]);
   eq([bump.got, bump.mark], [[3, 2.5], 'ok']);
   const v = { ...M.decodeCurrent(c, LBIN, null), dmp };
-  eq(M.decodeImport(c, v, { dmp: true }).fe.rebManF, 12);        // SAVE TO GARAGE takes the typed one
+  eq(M.decodeImport(c, v, { dmp: true }).fe.rebManF, 12);        // TO GARAGE takes the typed one
   eq(M.decodeResult(c, v, { dmp: true }, held).fe.dampCharMode, 'zeta');
 });
 t('heldRow only where the hold changes what the row prints', () => {

@@ -15,6 +15,8 @@
 //      and on other cars within tolerance, or say what they missed.
 //   4. matchCode / mergeMatched: AS SENT is today's merge, the reader keeps their game, and
 //      HOLD, tier, layout and ride heights decide what is offered.
+//   5. A tune typed in Tune Check's DECODE (decodeStage): with every pick AS TYPED it is the tune in
+//      DECODE's table, and the table follows the picks.
 //
 // If the slice() markers below stop matching, index.html has been reorganised — fix the
 // markers rather than deleting the test.
@@ -33,7 +35,8 @@ const has = name => new RegExp(`\\b(const|let|function)\\s+${name}\\b`).test(src
 const MATCH_NAMES = ['MATCH_KEYS', 'MATCH_NEAR', 'targetsOf', 'matchTolerances', 'fitOf', 'matchSolve',
   'senderPhOf', 'scoreOption', 'seedSpecOf', 'balKeyOf', 'matchArbBal', 'matchArbStiff', 'matchRideStiff', 'matchRideBal',
   'matchRebound', 'matchDampBal', 'matchBumpMode', 'matchBumpBal', 'MATCH_SELECTORS', 'MATCH_COPY', 'matchCode',
-  'defaultPicks', 'mergeMatched', 'MATCH_SOLVE_BUDGET', 'matchOptionFe', 'matchValueText', 'manSpringAt', 'dampBiasFor', 'refZeta'];
+  'defaultPicks', 'mergeMatched', 'MATCH_SOLVE_BUDGET', 'matchOptionFe', 'matchValueText', 'manSpringAt', 'dampBiasFor', 'refZeta',
+  'matchPatchOf', 'decodeStage', 'decodePatch', 'decodeResult', 'decodeRows', 'decodeCurrent', 'begLockFe', 'manualOf', 'checkArbRs'];
 
 let solves = 0;
 const M = new Function('countSolve',
@@ -45,6 +48,8 @@ const M = new Function('countSolve',
   'const _solveTune=solveTune;solveTune=(...a)=>{countSolve();return _solveTune(...a);};\n' +
   // fmtSigned (a one-liner far below) prints the picker's signed values (matchValueText).
   slice('const fmtSigned=', '\n') + '\n' +
+  // DECODE's functions, which stage a typed tune here.
+  slice('const computeCheck=', '// ── Balance Guide readouts ──') + '\n' + slice('const BEG_LOCK=', '// Vehicle DNA factory archetypes') + '\n' +
   (src.includes('// ── Share mode matching ──') ? slice('// ── Share mode matching ──', 'const mergeDefaults=') + '\n' : '') +
   slice('const DNA_ARCHETYPES=', 'const Hint=') + '\n' +
   // HIDE_OPTS, heldFields and buildModeOffered: which options a selector offers, as the UI draws it.
@@ -828,6 +833,95 @@ t('a full pass stays within MATCH_SOLVE_BUDGET with every mode MANUAL', () => {
   const own = cost(stage(OWNER));
   console.log(`       (${all} solves MANUAL throughout, ${one} with every row back, ${own} the owner's code)`);
   for (const n of [all, one, own]) assert(n <= M.MATCH_SOLVE_BUDGET, `${n} solves > ${M.MATCH_SOLVE_BUDGET}`);
+});
+
+t('MAN bars print as the menu shows them', () => {
+  const ch = { ...M.DEF_CH, arbMotionRatioF: 0.8 }, back = (ax, v) => M.checkArbRs(ch, ax, v);
+  const text = (g, f) => M.matchValueText('arb.mode', 'man', { ...M.DEF_FE, ...f }, g, ch);
+  assert(text('beamng', { arbManF: back('F', 24000), arbManR: back('R', 10000) }) === '24000 / 10000 N/m', text('beamng', { arbManF: back('F', 24000), arbManR: back('R', 10000) }));
+  assert(text('horizon', { arbManF: 24, arbManR: 9.5 }) === '24.0 / 9.5', text('horizon', { arbManF: 24, arbManR: 9.5 }));
+});
+
+section('a tune typed in DECODE');
+const GRPS = ['spr', 'dmp', 'arb'], DEC_MIXES = [1, 2, 3, 4, 5, 6, 7].map(n => GRPS.filter((_, i) => n >> i & 1));
+const onOf = gs => Object.fromEntries(gs.map(g => [g, true]));
+const valsFor = g => ({ spr: { f: 420, r: 310 }, arb: g === 'beamng' ? { f: 24000, r: 15000 } : { f: 23, r: 14 },
+  dmp: g === 'beamng' ? { rebF: 6500, rebR: 5000, bumpF: 3500, bumpR: 3000 } : { rebF: 8.4, rebR: 6.1, bumpF: 4.2, bumpR: 3.7 } });
+const PH = { brakeBias: 58, driveF: 0 };
+// The live tune as App hands it to DECODE and to LOAD CODE.
+const decCtx = (gameMode, tier, feO = {}, chO = {}) => {
+  let s = { ch: { ...M.DEF_CH, ...chO }, fe: { ...M.DEF_FE, gameMode, ...feO }, dr: { ...M.DEF_DR } };
+  if (tier === 'beginner') s.fe = M.begLockFe(s.ch, s.fe, s.dr.buildType);
+  const { tune } = M.solveTune(s.ch, M.resolveFeEffective(s.ch, s.fe, s.dr.buildType, PH), gameMode, s.dr.buildType, PH);
+  return { ...s, tune, gameMode, tier, phaseIn: PH };
+};
+const staged = (c, on, { picks = {}, held = [], vals = valsFor(c.gameMode) } = {}) => {
+  const hf = M.heldFields(held, c.tier), st = M.decodeStage(c, vals, on, hf);
+  const m = M.matchCode({ sender: st.sender, reader: st.reader, sel: st.sel, carries: 7, tier: c.tier, picks, held, phReader: PH, su: suOf(c.gameMode) ?? undefined });
+  return { m, over: M.matchPatchOf(m), vals, hf, st, got: M.decodeResult(c, vals, on, hf, M.matchPatchOf(m)) };
+};
+const sameFe = (a, b, what) => { for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) assert(JSON.stringify(a[k]) === JSON.stringify(b[k]), `${what}: ${k} ${a[k]} vs ${b[k]}`); };
+const LIVE = [['WEIGHT', {}], ['MECH', { arbBalMode: 'mech' }], ['CO-SOLVE', { arbBalMode: 'coSolve' }], ['CO-SOLVE · PHASE', { arbBalMode: 'coSolve', arbBalTargetMode: 'phase' }],
+  ['BOTTOM G, REAR', { rideStiffMode: 'bottomG', rideRef: 'rear' }], ['MANUAL and MAN', { ...ALL_MAN, arbMode: 'man', arbManF: 9, arbManR: 20, arbBalMode: 'manual' }]];
+
+t('every pick AS TYPED is the tune in DECODE\'s table, whatever was typed over', () => {
+  need('decodeStage', 'matchPatchOf');
+  for (const g of ['horizon', 'motorsport', 'beamng']) for (const tier of ['intermediate', 'pro']) for (const [n, f] of LIVE) for (const gs of DEC_MIXES) {
+    const what = `${g} ${tier} ${n} ${gs}`, c = decCtx(g, tier, f), r = staged(c, onOf(gs));
+    assert(r.m.status === 'matched', `${what}: ${r.m.status}`);
+    assert(r.m.selectors.map(x => x.id).join() === [['spr', 'ride.stiffMode'], ['arb', 'arb.mode'], ['dmp', 'dampers.reboundMode'], ['dmp', 'dampers.bumpMode']].filter(([k]) => gs.includes(k)).map(([, id]) => id).join(), `${what} rows ${r.m.selectors.map(x => x.id)}`);
+    for (const x of r.m.selectors) assert(r.m.picks[x.id] === 'asSent' && pickedOf(r.m, x).fit === 'ok', `${what} ${x.id} ${r.m.picks[x.id]} ${showOpt(pickedOf(r.m, x))}`);
+    assert(!Object.keys(r.over).length, `${what} patch ${JSON.stringify(r.over)}`);
+    sameFe(r.m.fe, M.decodeResult(c, r.vals, onOf(gs), null).fe, what);
+  }
+});
+t('a balance row appears once its group leaves MANUAL or MAN, and the table follows the picks', () => {
+  const PICKS = [{ 'ride.stiffMode': 'hz' }, { 'arb.mode': 'auto' }, { 'dampers.reboundMode': 'zeta' }, { 'dampers.bumpMode': 'independent' },
+    { 'ride.stiffMode': 'hz', 'arb.mode': 'share', 'arb.balMode': 'mech.phase', 'dampers.reboundMode': 'zeta', 'dampers.bumpMode': 'ratio' }];
+  const below = { 'ride.stiffMode': 'ride.hzMode', 'arb.mode': 'arb.balMode', 'dampers.reboundMode': 'dampers.balMode', 'dampers.bumpMode': 'dampers.bumpBalMode' };
+  for (const g of ['horizon', 'beamng']) for (const [n, f] of LIVE) for (const picks of PICKS) {
+    const what = `${g} ${n} ${JSON.stringify(picks)}`, c = decCtx(g, 'pro', f), r = staged(c, onOf(GRPS), { picks });
+    for (const [id, k] of Object.entries(picks)) {
+      assert(r.m.picks[id] === k, `${what}: ${id} picks ${r.m.picks[id]}`);
+      if (below[id]) assert(selOf(r.m, below[id]), `${what}: no ${below[id]}`);
+    }
+    sameFe(r.m.fe, r.got.fe, what);
+    // What the row marks ✓ comes back as typed.
+    const rows = M.decodeRows({ ctx: c, vals: r.vals, typed: onOf(GRPS), held: null, su: M.springUnit('lbin'), was: M.decodeCurrent(c, M.springUnit('lbin'), null), over: r.over });
+    assert(JSON.stringify(rows.find(x => x.id === 'arb').got) === JSON.stringify([r.got.vals.arb.f, r.got.vals.arb.r]), `${what}: the table prints another tune`);
+    if (n === 'WEIGHT' && picks['ride.stiffMode'] && !picks['arb.mode']) assert(rows[0].mark === 'ok', `${what}: springs ${JSON.stringify(rows[0])}`);
+  }
+});
+t('springs typed on CO-SOLVE leave the bars on MECH, as typed or on a picked mode', () => {
+  const c = decCtx('horizon', 'pro', { arbBalMode: 'coSolve' });
+  for (const picks of [{}, { 'ride.stiffMode': 'hz' }]) {
+    const r = staged(c, { spr: true }, { picks });
+    assert(r.m.fe.arbBalMode === 'mech' && r.got.fe.arbBalMode === 'mech', `${JSON.stringify(picks)}: ${r.m.fe.arbBalMode}, ${r.got.fe.arbBalMode}`);
+    sameFe(r.m.fe, r.got.fe, JSON.stringify(picks));
+  }
+  // Not where a layout refuses the springs.
+  assert(staged(c, { spr: true }, { held: ['ride'] }).got.fe.arbBalMode === 'coSolve', 'a refused import ended CO-SOLVE');
+});
+t('an unticked part is as if it was not typed, in Beginner too', () => {
+  for (const tier of ['beginner', 'intermediate']) {
+    const c = decCtx('horizon', tier), v = valsFor('horizon'), live = M.decodeCurrent(c, M.springUnit('lbin'), null);
+    const a = staged(c, { spr: false, dmp: true, arb: false }), b = M.decodeResult(c, { ...live, dmp: v.dmp }, { dmp: true }, null);
+    sameFe(a.got.fe, b.fe, tier);
+    for (const ax of ['f', 'r']) near(a.got.vals.spr[ax], live.spr[ax], 0.5, `${tier}: spring ${ax}`);
+  }
+});
+t('held dampers stay on the car, and the build takes the typed ones', () => {
+  const c = decCtx('horizon', 'pro'), on = { spr: true, dmp: true }, r = staged(c, on, { held: ['dampers'] });
+  assert(selOf(r.m, 'dampers.reboundMode').held, 'the rebound row is not held');
+  for (const k of ['dampCharMode', 'reboundZeta', 'dampingMode']) assert(r.got.fe[k] === c.fe[k], `${k} ${r.got.fe[k]}`);
+  sameFe(r.m.fe, r.got.fe, 'held');
+  const build = M.decodePatch(c, r.vals, on, null, r.over).fe;
+  assert(build.rebManF === 8.4 && build.bumpManR === 3.7 && build.rideManF === 420, JSON.stringify(build));
+});
+t('Beginner has parts and no modes: the patch is the conversion alone', () => {
+  const c = decCtx('horizon', 'beginner'), r = staged(c, onOf(GRPS));
+  assert(r.m.status === 'beginner' && !r.m.selectors.length && !Object.keys(r.over).length, r.m.status);
+  sameFe(r.got.fe, M.decodeResult(c, r.vals, onOf(GRPS), null).fe, 'Beginner');
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -4304,15 +4304,9 @@ START OVER's title: *Clear what was typed, so every box shows this car's tune ag
 or ENTERED once any group is typed. The ALIGNMENT, ANTI-ROLL BARS, SPRING RATES and DAMPING headings each end
 in YOUR TUNE, or TYPED once a box in them is.
 
-**DECODE — the destination line** above the two destinations:
+**The intro**, above step 1:
 
-> IMPORT TUNE puts these numbers on this car; SAVE TO GARAGE keeps them as a build for later.
-
-**SAVE TO GARAGE** (every tier) sits under IMPORT TUNE: a name box (placeholder
-`Decoded {date}`), a destination list — THIS CAR · {car}, or THIS CAR · none loaded, so BUILDS;
-NEW CAR; BUILDS — and the button, which reads SAVED ✓ for a moment after. Its line:
-
-> Keeps the numbers for later: this tune with what you typed in it, saved as a build made on this car. NEW CAR also saves this chassis as a car and makes it yours.
+> Type in a tune that has no share code, exactly as the game shows it. Nothing changes until you load it in step 2 and press APPLY SELECTED.
 
 **STEP 2 · DECODED TUNE** — until something is typed, the chip reads NEEDS STEP 1 and the card says only the first
 of these, or the second where step 1 has no alignment (Beginner, BeamNG):
@@ -4360,9 +4354,12 @@ game's range, BeamNG's slider step, and none of the others. `decodeRows` fills t
 
 > This is as close as your current mode gets.
 
-Under the two buttons, when the active layout holds a setting IMPORT TUNE would write:
+**LOAD DECODED TUNE AS SHARE CODE** sits directly under the table, off until something is typed. It opens the tune
+in LOAD CODE ("A tune from DECODE", under *LOAD CODE matching*). Under it, in Beginner and then at INT and PRO:
 
-> Your layout holds some of these settings: IMPORT TUNE keeps your values there, SAVE TO GARAGE takes the typed ones.
+> Opens LOAD CODE, where you choose which parts to take, then apply them or save them to your garage.
+
+> Opens LOAD CODE, where you keep each part as typed or pick the mode closest to it, then apply it or save it to your garage.
 
 **STEP 1 · ALIGNMENT** (INT+, Forza modes only; first after the vehicle mass, then ARB, springs and damping), above its five fields:
 
@@ -4377,13 +4374,6 @@ past the game's span, `alignSpan`: Forza's menu, never in BeamNG; `{list}` is e.
 DRIVETRAIN ticked and the same condition, an amber line under the boxes:
 
 > The alignment travels as AUTO + offsets, held to the game's range: {list}.
-
-**IMPORT TUNE's line** names what it replaces: a sentence for the springs, dampers and bars typed (`{groups}` is
-e.g. `springs and dampers`), one for the alignment, or both:
-
-> Replaces this car's {groups}. The table above shows what you get.
-
-> The alignment goes into ALIGNMENT's MANUAL exactly as typed; switch to AUTO and the sliders take the closest setting.
 
 Corner masses show in the Weight field's unit (lb or kg). The DECODE and MEASURE tabs carry titles:
 *Read back a tune you already have, from its in-game numbers* and *Calibrate this car from balance
@@ -4464,8 +4454,7 @@ goes — with a current car, then without:
 > No car loaded: SAVE BUILD goes into BUILDS. SAVE CAR starts a car from this chassis.
 
 When the browser has no room for the save, in red under the buttons (`NotSaved`). The name stays typed
-and nothing changes. The same line shows under LOAD CODE's TO GARAGE, DECODE's SAVE TO GARAGE and
-RESTORE:
+and nothing changes. The same line shows under LOAD CODE's TO GARAGE and RESTORE:
 
 > Not saved: browser storage is full. Back up and delete some entries, then try again.
 
@@ -4523,7 +4512,7 @@ A DNA code anywhere else a tune code is read gets:
 
 ## SHARE dialog
 
-The mode picker is four tabs (COPY CODE, LOAD CODE, BACKUP, RESTORE); the primary button of COPY
+SHARE is a dialog: Tab stays inside it, and Escape or a click outside closes it. The mode picker is four tabs (COPY CODE, LOAD CODE, BACKUP, RESTORE); the primary button of COPY
 CODE and LOAD CODE gets the full width, with the others in a row below. The description under the
 tabs — SHARE, LOAD, BACKUP, RESTORE:
 
@@ -4572,7 +4561,7 @@ versions of the app, [CODEC.md](CODEC.md)), so the closest option is picked. CO-
 offered beside MANUAL springs, as in the sidebar.
 
 ARB BALANCE lists every split under each mode
-(`WEIGHT · SAME`, `NEUTRAL · EQUAL ROLL`, `MECH · GRIP`, …); STIFFNESS's MAN bars are in your units.
+(`WEIGHT · SAME`, `NEUTRAL · EQUAL ROLL`, `MECH · GRIP`, …); STIFFNESS's MAN bars are in your units (`24.0 / 9.5`, or the menu's `24000 / 10000 N/m` in BeamNG).
 Each row is solved with the picks above it in force, so a pick re-solves only the rows below it;
 the picked option of each row above is then re-scored and printed from the tune APPLY takes, since a
 balance pick moves the bar share, a CO-SOLVE pick the rear Hz, a damping split the rebound anchor. Fields HOLD keeps are scored as kept, and no
@@ -4619,6 +4608,37 @@ before December 2026 whose CHASSIS was unticked) loads as before, with this line
 CARRIES and no rows:
 
 > Old code — no chassis attached, so modes can't be matched to your car.
+
+**A tune from DECODE** is staged here by LOAD DECODED TUNE AS SHARE CODE. The description under the tabs
+opens with the first line below, or in Beginner, which has no modes, the second; then the third, where `{where}` is the
+car you're on, or BUILDS:
+
+> Keep each part as typed, or pick the mode that comes closest; the table shows what this car would print.
+
+> The table shows what this car would print.
+
+> Nothing changes until APPLY SELECTED, and only ticked parts are taken. TO GARAGE saves the result as a build in {where} instead.
+
+and above the parts:
+
+> From DECODE: typed for this car.
+
+Only the parts typed are listed, each with its numbers and a tick that starts on. These ticks are the import's own: the
+ones you keep for codes are neither read nor changed. An unticked part is left as if it had not been typed. The
+code's own option is labelled
+
+> AS TYPED
+
+and picked on every row, and the targets line starts `typed:`. The matched MANUAL and MAN are not listed beside it, since
+AS TYPED is the MANUAL or MAN that gives back the typed numbers. Alignment has a tick and no modes; its numbers end in:
+
+> Goes into ALIGNMENT's MANUAL exactly as typed.
+
+There is no paste box and no tier line. DECODE's typed vs result table follows the picks, above APPLY SELECTED, then
+BACK (title: *Back to the numbers you typed*) and TO GARAGE. TO GARAGE names the build `Decoded {date}`. When the
+active layout holds a setting the tune would write, above the buttons:
+
+> Your layout holds some of these settings: APPLY SELECTED keeps your values there, TO GARAGE takes the typed ones.
 
 Beginner keeps the plain picker. You keep your own game unless CHASSIS and SPRINGS are both ticked
 (then you take the sender's car as sent); a code's hand-set MAN bars and MANUAL dampers
