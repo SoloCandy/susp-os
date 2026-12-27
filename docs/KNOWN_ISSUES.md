@@ -39,7 +39,7 @@ estimates in whole or part (E), or derived with low confidence (D), and are the 
 
 | Row | Slider | What is estimated |
 |---|---|---|
-| `hz` | Ride / Rear / Avg Stiffness, BEG Stiffness | The centres follow the presets; every width, and all of DRAG, is E. The bands are front-reference figures (the presets are), drawn unchanged when Ride Ref. is REAR or SHARED. In BeamNG they are Forza's figures, shown with no BeamNG run behind them |
+| `hz` | Ride / Rear / Avg Stiffness, BEG Stiffness, Bottom-Out (as g) | The centres follow the presets; every width, and all of DRAG, is E. The bands are front-reference figures (the presets are), drawn unchanged when Ride Ref. is REAR or SHARED. In BeamNG they are Forza's figures, shown with no BeamNG run behind them |
 | `hzMult` | Rear / Front Multiplier, F/R Ratio | DRAG's band |
 | `arbBias` | ARB Bias (WEIGHT, CHASSIS), BEG Balance | Every number (DRAG's is a step either side of its preset's 0). Only the order (OFFROAD < RALLY < STREET < TRACK < DRIFT) comes from `BALANCE_BAND_MARGINS`. Converted to the 0.002 Mech Balance step in 2026-12 on each build's preset, so they inherit the old step's unevenness: STREET's and TRACK's are a step or two wide. Under CHASSIS the band is WEIGHT's, drawn about a different centre |
 | `arbShare` | ARB Share | The widths around the code's defaults |
@@ -47,10 +47,8 @@ estimates in whole or part (E), or derived with low confidence (D), and are the 
 | `autoOffset` | AUTO Offset | Every number; the default is 0 |
 | `arbBasic` | ARB Stiffness (BASIC) | Every number; the default is 50 |
 | `arbWheel` | One-Wheel Coupling | The per-build split of the documented 5–30% |
-| `settleTarget` | Settle Target | The widths, and DRIFT, RALLY and DRAG |
 | `bumpRatio` | Bump Ratio | DRAG's band |
-| `landingPct` | Drop (LANDING) | RALLY's and OFFROAD's bands. The rest are D, low confidence: the drop that gives the build's usual Bump ζ at the middle of its Bottom-Out g band, so they inherit both bands' errors. They say what the damping catches, not what a road car meets |
-| `bottomG` | Front / Rear / Avg Bottom-Out | D, low confidence: preset Hz at assumed ride heights, so on a car with other ride heights the band can sit anywhere on the slider |
+| `landingPct` | Drop (LANDING) | RALLY's and OFFROAD's bands. The rest are D, low confidence: the drop that gives the build's usual Bump ζ at one assumed Bottom-Out g per build (in the row's `src`), so a car that bottoms at another g catches a different drop. They say what the damping catches, not what a road car meets |
 | `brakeShift` | Brake Bias shift | Every number |
 | `brakeDecel` | Decel (GRIP) | Every number |
 | `brakeEntry` | Entry vs MID (ENTRY) | Every number |
@@ -66,8 +64,12 @@ estimates in whole or part (E), or derived with low confidence (D), and are the 
 | `alignOfsToeF`, `alignOfsToeR` | Turn-in, Rear stability (ALIGNMENT) | The ±0.1° width, one step |
 | `alignOfsCaster` | Steering feel (ALIGNMENT) | The ±0.5° width |
 
-DRAG's bands on the bars, brakes, ENTRY, Bottom-Out g and SOLVE EXIT were added in 2026-12 and are the
+DRAG's bands on the bars, brakes, ENTRY and SOLVE EXIT were added in 2026-12 and are the
 least sure: before that DRAG had none there.
+
+OFFROAD's bump bands (`bumpRatio`, `bumpZeta`) are kept below what Forza can do on most cars: 1 click
+is about 25% ζ on a 3,200 lb car at 0.9 Hz, over the 10–22% band. The band is the damping the build
+wants and the limit is the game's, so the app says so under the slider instead of moving the band.
 
 `tests-typical.js` fails if a row whose `src` marks it E, or low confidence, is missing from this
 table. The factory presets are chosen inside these bands (`tests-presets.js`), so an estimate

@@ -1940,8 +1940,8 @@ the springs on every switch. Reading the pre-snap Hz would undo the grid nudge
 `rideRefSwitch` can make in BeamNG.
 
 The sliders follow the same rule. Ride Stiffness (INT/PRO and BEG) shows
-`fe.rideStiffness`, and Bottom-Out shows `fe.rideBottomG`, clamped to the
-slider's range for this ride height, with its box rounded to 0.001 g. Neither
+`fe.rideStiffness`, and Bottom-Out shows `fe.rideBottomG`, clamped to what
+`HZ_MIN`–`HZ_MAX` gives at this ride height (not to its fixed 1.1–10 g ends), with its box rounded to 0.001 g. Neither
 shows the Hz the tune delivers. FeelSlider's wheel steps from the value it is
 bound to (`wheelStepOf`). Bound to BeamNG's snapped `tune.fHz`, which can sit
 more than half a 0.01 step below the stored value at the soft end, a notch

@@ -11,6 +11,35 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Fixed — Settle Target's TYPICAL bracket disagreed with Rebound ζ's (December 2026)
+
+Settle Target had its own row, built on the old presets' targets (0.55 / 0.40 / 0.25 / 1.00 s). Those
+back-solve to 30–46% ζ. When the Rebound ζ bands and presets went up to 40% and over, the seconds
+stayed: STREET's 0.50–0.90 s asked for 19–33% ζ, which the app itself flags UNDERDAMPED, and five of the
+seven presets settled outside their own build's bracket. The row is gone. The slider now draws the
+Rebound ζ band as seconds at the car's own Hz (`settleBandOf`), because fixed seconds would drift from
+the ζ again on any car not at its preset's Hz.
+
+The same check found OFFROAD's usual bump out of Forza's reach since `DAMPING_CALIBRATION` went to 0.001:
+1 click rose from about 19% to 25% ζ there. The band stays; a line under the bump sliders says so.
+
+## Changed — the Bottom-Out slider runs 1.1–10 g on every car (December 2026)
+
+Its ends were 0.5 and 6.0 Hz as g at the ride height: 1.13–19.8 g at 13 cm, 1.30–44.5 g at 30 cm. The
+mode holds a g while the ride height changes, yet the thumb moved because the ends did. And g goes as
+Hz², so STREET's bracket took 8% of the track near the left end. The ends are now fixed
+(`BOTTOM_G_MIN`/`BOTTOM_G_MAX`). They don't clamp, unlike the ARB modes' seeds: switching from HZ on a
+car past an end keeps the exact g and the springs. Spacing the old range by Hz was the other option,
+dropped because the thumb would still have moved with ride height.
+
+## Fixed — Bottom-Out's TYPICAL bracket ignored ride height (December 2026)
+
+It was a fixed g per build, worked out from the preset Hz at assumed ride heights, on a slider whose
+zones move with the real one. With 13 cm of ride height RACE's 3.2–4.5 g meant 2.1–2.6 Hz,
+wholly under its own 2.8–3.8 Hz band, and its own preset sat outside. The row is gone: the slider draws
+the build's Hz band as g at the car's ride height. The bracket now says the usual stiffness for the
+build, not how much bottoming margin it needs, which nothing here has measured.
+
 ## Changed — every slider has a TYPICAL band, for every build and game (December 2026)
 
 The bands first left gaps on purpose: DRAG had them only on Stiffness, the spring ratio, the dampers and
