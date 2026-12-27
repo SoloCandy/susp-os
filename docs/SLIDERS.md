@@ -146,9 +146,10 @@ what a slider or its mode buttons do.
 
 ## Typical bands per build
 
-Most input sliders draw a thin bracket under their labels, `TYPICAL · TRACK`, marking where the
+Every input slider with a track draws a thin bracket under its labels, `TYPICAL · TRACK`, marking where the
 picked build type usually sits (`BUILD_TYPICAL`, through App's `typicalBand` to `SliderTrack`'s
-`typical` prop). It is a third kind of marker, quieter than the zones and separate from them: a
+`typical` prop). The exceptions carry a TYPICAL zone instead: Front Weight Bias (by layout, also on
+CHECK A TUNE's Front Bias) and the MANUAL diff locks (by diff type and layout). It is a third kind of marker, quieter than the zones and separate from them: a
 zone grades the value, the bracket says where this build tends to be. It brightens a little while
 the value is inside. **Guidance only:** nothing clamps to it, nothing stores it, no share code
 carries it, and the solve never reads it.
@@ -165,50 +166,66 @@ carries it, and the solve never reads it.
   slider's under its own Stiffness Mode; Bump ζ's under INDEPENDENT; Drop's under LANDING; Decel's
   under GRIP; Entry vs MID's under ENTRY; Exit vs MID's under SOLVE EXIT. Each of those sliders
   only exists in its mode, so the gate is the slider's own, except ARB Bias's.
-- **BeamNG** hides the bands built on spring frequency, Ride / Rear / Avg Stiffness and
-  Bottom-Out g (`TYPICAL_HZ_KEYS`), until there is BeamNG data to set them from. The rest show.
+- **Every game** shows every band. BeamNG once hid the ones on spring frequency (Stiffness and
+  Bottom-Out g); it now draws the same Hz bands as Forza, next to the same Hz zones and ★, as
+  estimates ([KNOWN_ISSUES.md](KNOWN_ISSUES.md#open--most-typical-bands-per-build-are-estimates-to-check-in-game)).
 - **Target Roll Angle** is a box with no slider, so its band is a sentence at the end of its hint.
 - **The PRO balance targets** take theirs from the Balance Guide's RANGE (`balanceBandOf`), per
   chassis, in each slider's own space: Mech Balance Target NATURAL from natural, MANUAL as is,
   Balance Offset from its mode's anchor (RANGE MID, GRIP TARGET or PHASE TARGET). It replaced the
   RANGE zone those sliders drew.
+- **Bands that move with the car:**
+  - POWER SPLIT and Centre Split (`centerSplit`): points either side of the REC mark, which carries
+    the build and the car. Five points move EXIT about 1%, what the balance bar still calls NEUTRAL.
+  - INDEPENDENT's Rear / Front Hz: no row of its own. It is `hzMult`, the build's rear/front ratio,
+    applied to the axle the stiffness slider sets (`hzManOf`).
+  - The five ALIGNMENT offsets (`alignOfs…`): a width either side of AUTO (or TERRAIN), the same for
+    every build, because the build is already in the value they move.
 - **Units:** each band is in the slider's units as drawn (positive = right), except AUTO Offset's,
-  which is in its stored sign. EXIT and ENTRY are as drawn on every layout (right = LOOSE).
-- **No band**, and why: POWER SPLIT and Centre Split (the REC point already moves with the build);
-  the ALIGNMENT intent sliders (AUTO already varies by build); MANUAL diff locks (banded per diff
-  type already); Target Speed, Independent Hz, Front Weight Bias, Spring Share and EXIT Load.
+  the two camber targets', the ALIGNMENT offsets' (toe + = in) and Target Speed's (mph), which are as
+  stored. EXIT and ENTRY are as drawn on every layout (right = LOOSE).
+- **RWD DRIFT's EXIT** band is the small ease left of 0: its rear lock is already at its cap, so the
+  right half does nothing.
 
-The table, `—` for no band. Which numbers are estimates
-is in [KNOWN_ISSUES.md](KNOWN_ISSUES.md#open--most-typical-bands-per-build-are-estimates-to-check-in-game);
-`tests-typical.js` checks this table against the code, every build covered, `lo < hi`, and every
+The table. Which numbers are estimates is in [KNOWN_ISSUES.md](KNOWN_ISSUES.md#open--most-typical-bands-per-build-are-estimates-to-check-in-game);
+`tests-typical.js` checks this table against the code, that no slider is without a band, every build covered, `lo < hi`, and every
 band inside its slider's range.
 
 | Row | Slider | STREET | TRACK | RACE | DRIFT | RALLY | OFFROAD | DRAG |
 |---|---|---|---|---|---|---|---|---|
 | `hz` | Ride / Rear / Avg Stiffness, BEG Stiffness (Hz) | 1.6..2.3 | 2.2..2.8 | 2.8..3.8 | 1.8..2.6 | 1.3..1.9 | 0.8..1.3 | 1.4..2.2 |
 | `hzMult` | Rear / Front Multiplier, F/R Ratio (×) | 1.05..1.2 | 0.98..1.12 | 0.9..1.05 | 1.15..1.35 | 0.98..1.1 | 0.95..1.08 | 0.85..1 |
-| `arbBias` | ARB Bias (WEIGHT, CHASSIS), BEG Balance | −2..0 | −1..1 | −1..1 | 3..10 | −10..−2 | −26..−8 | — |
-| `arbShare` | ARB Share (%) | 10..20 | 10..25 | 5..20 | 10..25 | 5..12 | 0..8 | — |
-| `arbRoll` | Target Roll Angle (°, in its hint) | 1.5..2.5 | 1.2..2 | 0.6..1.2 | 1..2 | 2..3.5 | 3..5 | — |
-| `autoOffset` | AUTO Offset (%, stored sign) | −10..10 | −20..0 | −40..−15 | −20..10 | 0..30 | 20..50 | — |
-| `arbBasic` | ARB Stiffness, BASIC (%) | 30..55 | 40..65 | 55..85 | 40..70 | 15..40 | 5..25 | — |
-| `arbWheel` | One-Wheel Coupling (%) | 8..15 | 12..25 | 20..35 | 10..25 | 5..10 | 2..8 | — |
+| `arbBias` | ARB Bias (WEIGHT, CHASSIS), BEG Balance | −2..0 | −1..1 | −1..1 | 3..10 | −10..−2 | −26..−8 | −1..1 |
+| `arbShare` | ARB Share (%) | 10..20 | 10..25 | 5..20 | 10..25 | 5..12 | 0..8 | 5..20 |
+| `arbRoll` | Target Roll Angle (°, in its hint) | 1.5..2.5 | 1.2..2 | 0.6..1.2 | 1..2 | 2..3.5 | 3..5 | 1.5..2.5 |
+| `autoOffset` | AUTO Offset (%, stored sign) | −10..10 | −20..0 | −40..−15 | −20..10 | 0..30 | 20..50 | −10..10 |
+| `arbBasic` | ARB Stiffness, BASIC (%) | 30..55 | 40..65 | 55..85 | 40..70 | 15..40 | 5..25 | 15..50 |
+| `arbWheel` | One-Wheel Coupling (%) | 8..15 | 12..25 | 20..35 | 10..25 | 5..10 | 2..8 | 5..15 |
 | `reboundZeta` | Rebound ζ (%), BEG Damping (through `begDampV`) | 40..60 | 40..60 | 55..75 | 50..70 | 45..65 | 40..55 | 40..60 |
 | `settleTarget` | Settle Target (s) | 0.5..0.9 | 0.35..0.6 | 0.2..0.4 | 0.35..0.6 | 0.5..0.8 | 0.8..1.3 | 0.4..0.8 |
 | `bumpRatio` | Bump Ratio (%) | 45..60 | 50..65 | 55..70 | 38..50 | 35..48 | 30..45 | 40..60 |
 | `bumpZeta` | Bump ζ, INDEPENDENT (%) | 15..30 | 20..38 | 30..50 | 20..35 | 16..30 | 10..22 | 15..30 |
 | `dampBias` | Damping Bias, Bump Bias (+ = REAR) | −10..5 | −10..5 | −15..0 | −20..10 | 0..10 | −10..5 | 10..30 |
-| `landingPct` | Drop, LANDING (%) | — | — | — | — | 60..150 | 120..400 | — |
-| `bottomG` | Front / Rear / Avg Bottom-Out (g) | 2.3..3 | 2.8..3.6 | 3.2..4.5 | 2.5..3.5 | 2.3..3.2 | 1.8..2.8 | — |
-| `brakeShift` | Brake Bias shift | −3..2 | −2..3 | −2..3 | 0..5 | −2..4 | −3..2 | — |
-| `brakeDecel` | Decel, GRIP (g) | 0.9..1.2 | 0.9..1.2 | 1.1..1.5 | 0.6..1 | 0.5..0.8 | 0.4..0.7 | — |
-| `brakeEntry` | Entry vs MID, ENTRY (%) | −2..0 | −1..1 | −1..1 | 1..4 | 0..2 | −2..0 | — |
-| `diffExit` | EXIT, BEG Throttle | −15..0 | 0..10 | 0..15 | FWD/AWD 10..30; RWD — | −10..5 | −10..5 | −20..0 |
-| `diffEntry` | ENTRY | −15..0 | −5..5 | −5..10 | 10..25 | 5..20 | −5..10 | — |
-| `diffFrontExit` | EXIT — FRONT AXLE (AWD) | −10..0 | −5..5 | −5..5 | 0..15 | −5..10 | −10..0 | — |
+| `landingPct` | Drop, LANDING (%) | 100..140 | 150..225 | 250..370 | 135..190 | 60..150 | 120..400 | 85..120 |
+| `bottomG` | Front / Rear / Avg Bottom-Out (g) | 2.3..3 | 2.8..3.6 | 3.2..4.5 | 2.5..3.5 | 2.3..3.2 | 1.8..2.8 | 2..2.8 |
+| `brakeShift` | Brake Bias shift | −3..2 | −2..3 | −2..3 | 0..5 | −2..4 | −3..2 | −2..2 |
+| `brakeDecel` | Decel, GRIP (g) | 0.9..1.2 | 0.9..1.2 | 1.1..1.5 | 0.6..1 | 0.5..0.8 | 0.4..0.7 | 0.9..1.2 |
+| `brakeEntry` | Entry vs MID, ENTRY (%) | −2..0 | −1..1 | −1..1 | 1..4 | 0..2 | −2..0 | −2..0 |
+| `diffExit` | EXIT, BEG Throttle | −15..0 | 0..10 | 0..15 | FWD/AWD 10..30; RWD −10..0 | −10..5 | −10..5 | −20..0 |
+| `diffEntry` | ENTRY | −15..0 | −5..5 | −5..10 | 10..25 | 5..20 | −5..10 | −10..0 |
+| `diffFrontExit` | EXIT — FRONT AXLE (AWD) | −10..0 | −5..5 | −5..5 | 0..15 | −5..10 | −10..0 | −10..0 |
 | `camberTarget` | Camber Target, ALIGNMENT (°, stored sign) | −1.3..−0.7 | −1.8..−1.2 | −2.3..−1.7 | −2.8..−2.2 | −1.1..−0.5 | −0.6..0 | −0.5..0 |
 | `restCamber` | Rest Camber, ALIGNMENT TERRAIN (°, stored sign) | −0.8..−0.2 | −1.1..−0.5 | −1.3..−0.7 | −1.8..−1.2 | −1.2..−0.3 | −0.8..0 | −0.3..0.3 |
-| `diffExitTarget` | Exit vs MID, SOLVE EXIT (%) | −2..0 | −1..1 | −1..1 | 2..6 | 0..3 | −2..1 | — |
+| `diffExitTarget` | Exit vs MID, SOLVE EXIT (%) | −2..0 | −1..1 | −1..1 | 2..6 | 0..3 | −2..1 | 3..5 |
+| `centerSplit` | POWER SPLIT, Centre Split (points rear of REC) | −5..5 | −5..5 | −5..5 | −5..5 | −5..5 | −5..5 | −5..5 |
+| `targetSpeed` | Target Speed, FLAT RIDE (mph) | 70..120 | 140..180 | 180..200 | 60..100 | 100..140 | 90..130 | 180..200 |
+| `springShare` | Spring Share, CO-SOLVE (%) | 60..100 | 55..100 | 55..100 | 75..100 | 65..100 | 90..100 | 65..100 |
+| `exitLoad` | EXIT Load, PHASE (g) | 0.15..0.25 | 0.2..0.35 | 0.25..0.4 | 0.2..0.35 | 0.15..0.3 | 0.1..0.2 | 0.35..0.6 |
+| `alignOfsCamberF` | Camber F, ALIGNMENT (° off AUTO, stored sign) | −0.3..0.3 | −0.3..0.3 | −0.3..0.3 | −0.3..0.3 | −0.3..0.3 | −0.3..0.3 | −0.3..0.3 |
+| `alignOfsCamberR` | Camber R, ALIGNMENT (° off AUTO, stored sign) | −0.3..0.3 | −0.3..0.3 | −0.3..0.3 | −0.3..0.3 | −0.3..0.3 | −0.3..0.3 | −0.3..0.3 |
+| `alignOfsToeF` | Turn-in, ALIGNMENT (° off AUTO, stored sign) | −0.1..0.1 | −0.1..0.1 | −0.1..0.1 | −0.1..0.1 | −0.1..0.1 | −0.1..0.1 | −0.1..0.1 |
+| `alignOfsToeR` | Rear stability, ALIGNMENT (° off AUTO, stored sign) | −0.1..0.1 | −0.1..0.1 | −0.1..0.1 | −0.1..0.1 | −0.1..0.1 | −0.1..0.1 | −0.1..0.1 |
+| `alignOfsCaster` | Steering feel, ALIGNMENT (° off AUTO) | −0.5..0.5 | −0.5..0.5 | −0.5..0.5 | −0.5..0.5 | −0.5..0.5 | −0.5..0.5 | −0.5..0.5 |
 
 
 > Keep this in sync with `index.html` whenever a slider's range, mechanism,

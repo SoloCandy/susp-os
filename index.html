@@ -4099,10 +4099,10 @@ const typicalMarks=(r,unit='%')=>!r?{}:r[0]===r[1]
 // ── Typical bands per build ──
 // BUILD_TYPICAL[slider][build] = [lo, hi]: the range a slider usually sits in for that build
 // type, drawn as a thin TYPICAL bracket under the slider (SliderTrack's `typical`). Guidance
-// only: nothing clamps to it, nothing stores it, no share code carries it. null = no band for
-// that build ("—" in the design table); {FWD, RWD, AWD} = a band per layout. Every band is in
-// the slider's own units as drawn (positive = right), except `autoOffset`, which is in its
-// stored sign. `src` says where each row's numbers come from: C anchored on values in the code
+// only: nothing clamps to it, nothing stores it, no share code carries it. Every build has
+// a band in every row; {FWD, RWD, AWD} = a band per layout. Every band is in
+// the slider's own units as drawn (positive = right), except those in the stored field's:
+// `autoOffset`, `camberTarget`, `restCamber`, `targetSpeed`, `centerSplit` and the alignOfs rows. `src` says where each row's numbers come from: C anchored on values in the code
 // (the factory presets as they were before the one-per-build rebuild, LEGACY_PRESET_SAVES_V9,
 // whose names the src strings use; DNA archetype seeds, defaults, code tables), D worked out from code values, E an
 // estimate to check in game (each listed in docs/KNOWN_ISSUES.md), R from published damper
@@ -4111,7 +4111,7 @@ const typicalMarks=(r,unit='%')=>!r?{}:r[0]===r[1]
 // per-slider gating. Today's presets are chosen inside these bands (tests-presets.js). tests-typical.js
 // checks every build is covered, lo < hi, and every band inside its slider's range.
 const BUILD_TYPICAL={
-  // Ride / Rear / Avg Stiffness (and BEG's Ride Stiffness), Hz. Hidden in BeamNG (TYPICAL_HZ_KEYS).
+  // Ride / Rear / Avg Stiffness (and BEG's Ride Stiffness), Hz.
   hz:          {src:'C presets 2.20 / 2.50 / 3.20 / 1.80 / 1.55 / 0.90, DNA GT3 3.30, widths E; DRAG E',
                 street:[1.6,2.3],track:[2.2,2.8],race:[2.8,3.8],drift:[1.8,2.6],rally:[1.3,1.9],offroad:[0.8,1.3],drag:[1.4,2.2]},
   // Rear / Front Multiplier, F/R Ratio: rear Hz over front Hz.
@@ -4122,18 +4122,18 @@ const BUILD_TYPICAL={
   // edge's balance change on that build's preset (DEF_CH, AUTO, Horizon), rounded outward. The old
   // step was small on most builds, so the bands are narrow; OFFROAD's was nearly the new one.
   arbBias:     {src:'D order from BALANCE_BAND_MARGINS (OFFROAD < RALLY < STREET < TRACK = RACE < DRIFT), numbers E, converted to the 0.002 step on each preset',
-                street:[-2,0],track:[-1,1],race:[-1,1],drift:[3,10],rally:[-10,-2],offroad:[-26,-8],drag:null},
+                street:[-2,0],track:[-1,1],race:[-1,1],drift:[3,10],rally:[-10,-2],offroad:[-26,-8],drag:[-1,1]},
   arbShare:    {src:'C default 15, RALLY 8, X COUNTRY 5, DNA 4.5–12.5; E',
-                street:[10,20],track:[10,25],race:[5,20],drift:[10,25],rally:[5,12],offroad:[0,8],drag:null},
+                street:[10,20],track:[10,25],race:[5,20],drift:[10,25],rally:[5,12],offroad:[0,8],drag:[5,20]},
   // Target Roll Angle has no slider: its band goes in its hint.
   arbRoll:     {src:'C default 1.8, TRACK 1.5, MOTORSPT 0.8; E',
-                street:[1.5,2.5],track:[1.2,2.0],race:[0.6,1.2],drift:[1.0,2.0],rally:[2.0,3.5],offroad:[3.0,5.0],drag:null},
+                street:[1.5,2.5],track:[1.2,2.0],race:[0.6,1.2],drift:[1.0,2.0],rally:[2.0,3.5],offroad:[3.0,5.0],drag:[1.5,2.5]},
   autoOffset:  {src:'E (default 0); stored sign',
-                street:[-10,10],track:[-20,0],race:[-40,-15],drift:[-20,10],rally:[0,30],offroad:[20,50],drag:null},
+                street:[-10,10],track:[-20,0],race:[-40,-15],drift:[-20,10],rally:[0,30],offroad:[20,50],drag:[-10,10]},
   arbBasic:    {src:'E (default 50)',
-                street:[30,55],track:[40,65],race:[55,85],drift:[40,70],rally:[15,40],offroad:[5,25],drag:null},
+                street:[30,55],track:[40,65],race:[55,85],drift:[40,70],rally:[15,40],offroad:[5,25],drag:[15,50]},
   arbWheel:    {src:'C docs/SLIDERS.md: default 10, gravel 5–10, tarmac up to 30; E',
-                street:[8,15],track:[12,25],race:[20,35],drift:[10,25],rally:[5,10],offroad:[2,8],drag:null},
+                street:[8,15],track:[12,25],race:[20,35],drift:[10,25],rally:[5,10],offroad:[2,8],drag:[5,15]},
   // No band starts below 40: under 40% the DAMPERS card flags rebound UNDERDAMPED.
   reboundZeta: {src:'R; C presets 30.3 / 36.6 / 45.8 / 60 / 58 / 40.7, DNA 39–57.5; floor 40, the UNDERDAMPED flag',
                 street:[40,60],track:[40,60],race:[55,75],drift:[50,70],rally:[45,65],offroad:[40,55],drag:[40,60]},
@@ -4147,30 +4147,31 @@ const BUILD_TYPICAL={
   // Damping Bias as drawn (+ = REAR); Bump Bias takes the same band.
   dampBias:    {src:'C presets 0 / −3.7 / −7.6 / −14.32 / +3.52 / −3.7, DNA −10..+10; DRAG R',
                 street:[-10,5],track:[-10,5],race:[-15,0],drift:[-20,10],rally:[0,10],offroad:[-10,5],drag:[10,30]},
-  // Drop under LANDING.
-  landingPct:  {src:'E (default 75)',
-                street:null,track:null,race:null,drift:null,rally:[60,150],offroad:[120,400],drag:null},
-  // Front / Rear / Avg Bottom-Out g. Hidden in BeamNG (TYPICAL_HZ_KEYS).
+  // Drop under LANDING. Ride height cancels (landingRef), so a drop follows from Bump ζ and Bottom-Out g.
+  landingPct:  {src:'RALLY and OFFROAD E (default 75); the rest D, the drop their Bump ζ band catches at the middle of their Bottom-Out g band, low confidence',
+                street:[100,140],track:[150,225],race:[250,370],drift:[135,190],rally:[60,150],offroad:[120,400],drag:[85,120]},
+  // Front / Rear / Avg Bottom-Out g.
   bottomG:     {src:'D preset Hz with assumed ride heights, low confidence',
-                street:[2.3,3.0],track:[2.8,3.6],race:[3.2,4.5],drift:[2.5,3.5],rally:[2.3,3.2],offroad:[1.8,2.8],drag:null},
+                street:[2.3,3.0],track:[2.8,3.6],race:[3.2,4.5],drift:[2.5,3.5],rally:[2.3,3.2],offroad:[1.8,2.8],drag:[2.0,2.8]},
   // Brake Bias shift: the centre (REC or GRIP) already includes the build's offset.
   brakeShift:  {src:'E',
-                street:[-3,2],track:[-2,3],race:[-2,3],drift:[0,5],rally:[-2,4],offroad:[-3,2],drag:null},
+                street:[-3,2],track:[-2,3],race:[-2,3],drift:[0,5],rally:[-2,4],offroad:[-3,2],drag:[-2,2]},
   // Decel, under the GRIP Centre.
   brakeDecel:  {src:'E (default 1.0)',
-                street:[0.9,1.2],track:[0.9,1.2],race:[1.1,1.5],drift:[0.6,1.0],rally:[0.5,0.8],offroad:[0.4,0.7],drag:null},
+                street:[0.9,1.2],track:[0.9,1.2],race:[1.1,1.5],drift:[0.6,1.0],rally:[0.5,0.8],offroad:[0.4,0.7],drag:[0.9,1.2]},
   // Entry vs MID, under the ENTRY Centre.
   brakeEntry:  {src:'E',
-                street:[-2,0],track:[-1,1],race:[-1,1],drift:[1,4],rally:[0,2],offroad:[-2,0],drag:null},
-  // The diff EXIT slider as drawn (right = LOOSE on every layout).
+                street:[-2,0],track:[-1,1],race:[-1,1],drift:[1,4],rally:[0,2],offroad:[-2,0],drag:[-2,0]},
+  // The diff EXIT slider as drawn (right = LOOSE on every layout). RWD DRIFT's rear lock is at its cap
+  // (DRIFT_LOCK_MAX), so right of 0 does nothing there: its band is the small ease to the left.
   diffExit:    {src:'C presets −10 / +5 / +10 / +22 / −5 / 0, DNA −5..+20; E',
-                street:[-15,0],track:[0,10],race:[0,15],drift:{FWD:[10,30],AWD:[10,30],RWD:null},rally:[-10,5],offroad:[-10,5],drag:[-20,0]},
+                street:[-15,0],track:[0,10],race:[0,15],drift:{FWD:[10,30],AWD:[10,30],RWD:[-10,0]},rally:[-10,5],offroad:[-10,5],drag:[-20,0]},
   // The diff ENTRY slider as drawn (right = LOOSE).
   diffEntry:   {src:'C presets −10 / 0 / +5 / +18 / +15 / 0, DNA −5..+15',
-                street:[-15,0],track:[-5,5],race:[-5,10],drift:[10,25],rally:[5,20],offroad:[-5,10],drag:null},
+                street:[-15,0],track:[-5,5],race:[-5,10],drift:[10,25],rally:[5,20],offroad:[-5,10],drag:[-10,0]},
   // AWD's FRONT AXLE Exit as drawn (right = LOOSE).
   diffFrontExit:{src:'E',
-                street:[-10,0],track:[-5,5],race:[-5,5],drift:[0,15],rally:[-5,10],offroad:[-10,0],drag:null},
+                street:[-10,0],track:[-5,5],race:[-5,5],drift:[0,15],rally:[-5,10],offroad:[-10,0],drag:[-10,0]},
   // ALIGNMENT's Camber Target (degrees, stored sign; the slider draws it negated, MORE on the right).
   camberTarget:{src:'C CAMBER_TARGET_BY_BUILD, widths E',
                 street:[-1.3,-0.7],track:[-1.8,-1.2],race:[-2.3,-1.7],drift:[-2.8,-2.2],rally:[-1.1,-0.5],offroad:[-0.6,0],drag:[-0.5,0]},
@@ -4179,12 +4180,35 @@ const BUILD_TYPICAL={
   restCamber:{src:'E',
                 street:[-0.8,-0.2],track:[-1.1,-0.5],race:[-1.3,-0.7],drift:[-1.8,-1.2],rally:[-1.2,-0.3],offroad:[-0.8,0],drag:[-0.3,0.3]},
   // Exit vs MID, under SOLVE EXIT.
-  diffExitTarget:{src:'E',
-                street:[-2,0],track:[-1,1],race:[-1,1],drift:[2,6],rally:[0,3],offroad:[-2,1],drag:null},
+  diffExitTarget:{src:'E; DRAG D, where its recommended split puts EXIT (about 4%)',
+                street:[-2,0],track:[-1,1],race:[-1,1],drift:[2,6],rally:[0,3],offroad:[-2,1],drag:[3,5]},
+  // POWER SPLIT (AUTO) and Centre Split (MANUAL), AWD: points rear of the recommended split (REC), which
+  // already carries the build (AWD_SPLIT_BIAS) and the car. typicalBand's `at` puts it on the slider.
+  centerSplit:{src:'D 5 points move EXIT about 1%, PHASE_NEUTRAL, so inside the band the build keeps its exit balance',
+                street:[-5,5],track:[-5,5],race:[-5,5],drift:[-5,5],rally:[-5,5],offroad:[-5,5],drag:[-5,5]},
+  // FLAT RIDE's Target Speed, mph (stored; the slider draws 240 − mph). 200 is OFF, equal Hz.
+  targetSpeed: {src:'D the speeds whose flat-ride ratio comes nearest the build\'s hzMult band at its hz band, 2.7 m wheelbase; E',
+                street:[70,120],track:[140,180],race:[180,200],drift:[60,100],rally:[100,140],offroad:[90,130],drag:[180,200]},
+  // CO-SOLVE's Spring Share, %.
+  springShare: {src:'D what AUTO picks for each preset under RANGE, on four cars; E',
+                street:[60,100],track:[55,100],race:[55,100],drift:[75,100],rally:[65,100],offroad:[90,100],drag:[65,100]},
+  // PHASE's EXIT Load, g.
+  exitLoad:    {src:'E (default 0.20)',
+                street:[0.15,0.25],track:[0.20,0.35],race:[0.25,0.40],drift:[0.20,0.35],rally:[0.15,0.30],offroad:[0.10,0.20],drag:[0.35,0.60]},
+  // The ALIGNMENT offsets (stored sign, degrees off AUTO or TERRAIN). The build is already in the value
+  // they move, so every build has the same width; what the band marks on the car still moves with it.
+  // Named by their dr fields (alignOfsKey).
+  alignOfsCamberF:{src:'E, camberTarget\'s ±0.3',
+                street:[-0.3,0.3],track:[-0.3,0.3],race:[-0.3,0.3],drift:[-0.3,0.3],rally:[-0.3,0.3],offroad:[-0.3,0.3],drag:[-0.3,0.3]},
+  alignOfsCamberR:{src:'E, camberTarget\'s ±0.3',
+                street:[-0.3,0.3],track:[-0.3,0.3],race:[-0.3,0.3],drift:[-0.3,0.3],rally:[-0.3,0.3],offroad:[-0.3,0.3],drag:[-0.3,0.3]},
+  alignOfsToeF:{src:'E, one step of the game\'s slider',
+                street:[-0.1,0.1],track:[-0.1,0.1],race:[-0.1,0.1],drift:[-0.1,0.1],rally:[-0.1,0.1],offroad:[-0.1,0.1],drag:[-0.1,0.1]},
+  alignOfsToeR:{src:'E, one step of the game\'s slider',
+                street:[-0.1,0.1],track:[-0.1,0.1],race:[-0.1,0.1],drift:[-0.1,0.1],rally:[-0.1,0.1],offroad:[-0.1,0.1],drag:[-0.1,0.1]},
+  alignOfsCaster:{src:'E',
+                street:[-0.5,0.5],track:[-0.5,0.5],race:[-0.5,0.5],drift:[-0.5,0.5],rally:[-0.5,0.5],offroad:[-0.5,0.5],drag:[-0.5,0.5]},
 };
-// The bands built on spring frequency. BeamNG's springs are real rates, not Forza's Hz
-// calibration, so these stay hidden there until there is BeamNG data to set them from.
-const TYPICAL_HZ_KEYS=['hz','bottomG'];
 // A slider's band for a build (and layout, for a per-layout row): [lo, hi], or null for none.
 const typicalOf=(key,build,layout)=>{
   const b=BUILD_TYPICAL[key]?.[build??'street'];
@@ -12299,7 +12323,8 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,curr
                   onChange={mMass?v=>setCh(p=>({...p,weight:v*KG_TO_LB})):v=>setCh(p=>({...p,weight:v}))}
                   min={1} max={Infinity} step={1} usual={mMass?[45,8165]:CAR_USUAL.weight}
                   unit={mMass?'kg':'lb'} logScale={true} logMid={mMass?2722:6000}/>
-                <Field label="Front Bias" value={ch.frontBias} onChange={v=>setCh(p=>({...p,frontBias:v}))} min={30} max={70} step={1} unit="%" boxRange={[CH_MIN.frontBias,CH_FRONT_BIAS_MAX]} usual={CAR_USUAL.frontBias}/>
+                <Field label="Front Bias" value={ch.frontBias} onChange={v=>setCh(p=>({...p,frontBias:v}))} min={30} max={70} step={1} unit="%" boxRange={[CH_MIN.frontBias,CH_FRONT_BIAS_MAX]} usual={CAR_USUAL.frontBias}
+                  {...typicalMarks(WEIGHT_BIAS_TYPICAL[ch.layout??'RWD'])}/>
                 {/* In the Weight field's unit: kg under a lb Weight read as a second, unexplained unit. */}
                 <Stat label="Corner mass front" value={mMass?masses.front:masses.front*KG_TO_LB} unit={mMass?'kg':'lb'} decimals={mMass?2:1}/>
                 <Stat label="Corner mass rear" value={mMass?masses.rear:masses.rear*KG_TO_LB} unit={mMass?'kg':'lb'} decimals={mMass?2:1}/>
@@ -16531,17 +16556,17 @@ function App(){
   const physMode=isPhysical(fe.gameMode);
   const arbMode=fe.arbMode??'auto'; // ARB Stiffness Mode with the pre-field default; read by the effects and JSX below
   const arbBalMode=fe.arbBalMode??'weight'; // ARB Balance Mode, likewise
-  // A slider's TYPICAL bracket for this build (BUILD_TYPICAL), as SliderTrack takes it, or null:
-  // none for this build or layout, or a Hz-based band in BeamNG (TYPICAL_HZ_KEYS). `neg` is for a
-  // slider drawn negated from its stored field (AUTO Offset's band is in its stored sign). The
-  // ARB Bias band's own mode gate (WEIGHT and CHASSIS) is at its slider.
-  // map: an increasing function from the row's units to the slider's (Beginner's Damping, which
-  // runs in its own −50..+50 over rebound ζ: begDampV).
-  const typicalBand=(key,{neg=false,map=null}={})=>{
-    if(physMode&&TYPICAL_HZ_KEYS.includes(key))return null;
+  // A slider's TYPICAL bracket for this build (BUILD_TYPICAL), as SliderTrack takes it, or null where
+  // the build or layout has none. `neg` is for a slider drawn negated from its stored field (AUTO
+  // Offset's band is in its stored sign), and `at` is where the row's 0 sits on the slider (REC for the
+  // centre split). The ARB Bias band's own mode gate (WEIGHT and CHASSIS) is at its slider.
+  // map: a monotonic function from the row's units to the slider's (Beginner's Damping, which
+  // runs in its own −50..+50 over rebound ζ: begDampV; INDEPENDENT's Hz, from the ratio: hzManOf).
+  const typicalBand=(key,{neg=false,map=null,at=0}={})=>{
     const r=typicalOf(key,dr.buildType,ch.layout);
-    const f=map??(v=>v);
-    return r&&{lo:f(neg?-r[1]:r[0]),hi:f(neg?-r[0]:r[1]),label:`TYPICAL · ${buildLabelOf(dr.buildType)}`};
+    if(!r)return null;
+    const f=v=>(map?map(v):neg?-v:v)+at,a=f(r[0]),b=f(r[1]);
+    return{lo:Math.min(a,b),hi:Math.max(a,b),label:`TYPICAL · ${buildLabelOf(dr.buildType)}`};
   };
 
   // ── VISUALS placement ──
@@ -19000,6 +19025,7 @@ function App(){
                         :"Offset from GRIP TARGET: 0 cancels the chassis's grip tendency, positive = more rear bias (oversteer), negative = more front (understeer)."} hintTerm="balance-offset"/>{suggestLine('target')}</Hide>
                     {_m==='phase'&&<Hide id="balance.exitLoad"><Field label="EXIT Load" value={phaseInOf(ch,fe).exitG} onChange={v=>pFe('phaseExitG')(Math.max(PHASE_EXIT_G_MIN,Math.min(PHASE_EXIT_G_MAX,+(+v).toFixed(2))))}
                       min={PHASE_EXIT_G_MIN} max={PHASE_EXIT_G_MAX} step={PHASE_EXIT_G_STEP} unit="g"
+                      typical={typicalBand('exitLoad')}
                       hint="How hard you drive out of a corner, in g. PHASE balances EXIT at this load against ENTRY's 0.3 g of braking: more load makes the drivetrain's push or rotation larger, so the target moves further to offset it." hintTerm="target-phase"/></Hide>}
                   </>);
                 })()}
@@ -19321,7 +19347,7 @@ function App(){
                 <FeelSlider label={label} value={flip?-ofs:ofs} onChange={v=>setOfs(flip?-v:v)} min={-r} max={r} step={0.1}
                   leftLabel={left} rightLabel={right}
                   readout={alignRound(ofs)===0?'AUTO':alignFmt(g(ofs))}
-                  refs={[{value:0,label:'AUTO'}]}
+                  refs={[{value:0,label:'AUTO'}]} typical={typicalBand(alignOfsKey(k),{neg:!!flip})}
                   box={{value:g(align[alignRecKey(k)]),unit:'°',dp:1,min:lo,max:hi,
                     onCommit:v=>setOfs(g(v)-base)}}
                   hint={hint} hintTerm="align-intent"/>
@@ -19564,7 +19590,7 @@ function App(){
                   value={(fe.springShareAuto!==false)?(tune.coSolveAutoS??50):(fe.springShare??50)}
                   onChange={pFe('springShare')}
                   min={0} max={100} leftLabel="ARB ONLY" rightLabel="SPRING ONLY"
-                  refs={[{value:50,label:'50/50'}]}
+                  refs={[{value:50,label:'50/50'}]} typical={typicalBand('springShare')}
                   box={{unit:'% SPR'}}
                   readout={`ARB ${100-((fe.springShareAuto!==false)?(tune.coSolveAutoS??50):(fe.springShare??50))}%`}
                   hint="How much of the balance correction comes from rear spring stiffness rather than the ARB split. AUTO searches for it; turn AUTO off to set it here." hintTerm="spring-share"/>
@@ -19745,10 +19771,13 @@ function App(){
               const isShared=rRef==='shared';
               const secLabel=rRef==='rear'?'front':'rear';
               const secHz=rRef==='rear'?physics.frontHz:physics.rearHz;
+              // INDEPENDENT's TYPICAL bracket: the build's rear/front ratio, at the axle you set above.
+              const hzManOf=x=>rRef==='rear'?physics.rearHz/x:physics.frontHz*x;
               return rearHzMode==='flatRide'
               ? <>
                 <Hide id="ride.targetSpeed"><FeelSlider label="Target Speed" value={240-fe.targetSpeed}
                   onChange={v=>pFe('targetSpeed')(240-v)} min={40} max={180} step={5}
+                  typical={typicalBand('targetSpeed',{neg:true,at:240})}
                   leftLabel="OFF" rightLabel="CITY"
                   // The slider runs inverted (240 − speed); the box shows and takes the speed itself,
                   // in the display unit, and stores whole mph inside sanitizeTune's 60–200.
@@ -19835,7 +19864,7 @@ function App(){
                   label={rRef==='rear'?'Front Hz':'Rear Hz'}
                   value={fe.rearHzMan??secHz}
                   onChange={pFe('rearHzMan')} min={HZ_MIN} max={HZ_MAX} step={0.01}
-                  leftLabel={HZ_MIN.toFixed(2)} rightLabel={HZ_MAX.toFixed(2)} bands={HZ_ZONES}
+                  leftLabel={HZ_MIN.toFixed(2)} rightLabel={HZ_MAX.toFixed(2)} bands={HZ_ZONES} typical={typicalBand('hzMult',{map:hzManOf})}
                   box={{value:secHz,unit:'Hz'}}
                   hint={rRef==='rear'
                     ?"Front spring frequency, set by hand; the stiffness slider above still sets the rear."
@@ -20438,6 +20467,7 @@ function App(){
                     leftLabel="FRONT"
                     rightLabel="REAR"
                     refs={[{value:0,label:'50/50'},{value:recommendedCenter-50,label:'REC'}]}
+                    typical={typicalBand('centerSplit',{at:recommendedCenter-50})}
                     hint={powerSplitHint}
                     // The slider is centred on 50 (−5..+40); the box takes the rear % itself, whole.
                     // Both start at AWD_CENTER_MIN, the floor computeDiff applies: they once ran
@@ -20494,6 +20524,7 @@ function App(){
                   </div>
                   {dt!=='sport'&&<Hide id="drive.manCenter"><Field label="Centre Split" value={dr.diffCenter} onChange={pDr('diffCenter')}
                     min={0} max={100} step={1} unit="% rear" refs={[{value:recommendedCenter,label:'REC'}]}
+                    typical={typicalBand('centerSplit',{at:recommendedCenter})}
                     hint={powerSplitHint} hintTerm="power-split"/></Hide>}
                 </>
               ):(
