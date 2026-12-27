@@ -1,6 +1,6 @@
 # MANUAL springs and dampers: design
 
-Date: 2026-12-27. Status: **awaiting approval; nothing built.** Checked against `main` at 6866b95.
+Date: 2026-12-27. Status: **approved by the owner; build plan in `docs/superpowers/plans/2026-12-27-manual-springs-dampers.md`.** Checked against `main` at 6866b95.
 
 ## Summary
 
@@ -30,7 +30,7 @@ before and after.
 2. Built after the DECODE import fixes and before the new DECODE window, so LOAD CODE's chooser is
    built once, around the final modes.
 
-Everything below is a proposal until this spec is approved.
+Everything below was approved with this spec.
 
 ## What each MANUAL does
 
