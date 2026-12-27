@@ -1,6 +1,6 @@
 # DECODE import: design
 
-Date: 2026-12-27. Status: **parts 1 to 3 of the order of work are built; part 4, the LOAD CODE step, is not.** Checked against `main` at 6866b95.
+Date: 2026-12-27. Status: **all four parts of the order of work are built.** Checked against `main` at 6866b95.
 
 ## Summary
 
@@ -163,7 +163,7 @@ The matching engine (`matchCode`) is used as it is. The staged tune is marked as
 2. **MANUAL springs and dampers**: [its own spec](2026-12-27-manual-springs-dampers-design.md).
 3. **DECODE window**: per-group entry, the table, chip, tab and accessibility.
 4. **LOAD CODE step**, which swaps the two buttons for the one. "Escape closes LOAD CODE too", listed under the
-   window changes, is still to do here; `useDialog` is ready for it.
+   window changes, was done here.
 
 ## Tests
 

@@ -11,6 +11,27 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — a decoded tune goes through LOAD CODE (December 2026)
+
+IMPORT TUNE wrote the typed numbers straight onto the car, as MANUAL, and SAVE TO GARAGE had a name box and a folder
+menu of its own. Keeping the exact numbers is right for a copy, but a MANUAL tune doesn't follow the car, and choosing
+other modes meant switching each by hand afterwards. DECODE now has one button, LOAD DECODED TUNE AS SHARE CODE. It
+opens the tune in LOAD CODE, every row on AS TYPED, where any mode can be picked instead, then applied or saved.
+`matchCode` runs as it does for codes. Four things differ, each because the code path would have been wrong:
+
+- **It is not merged by share part.** Typed springs move a CO-SOLVE tune's ARB Balance to MECH, and that field belongs to
+  the ARB part: merging SPRINGS alone dropped it, and the bars ran as WEIGHT, not as the table said. `decodePatch`
+  writes the import, with the picked modes over it, and an unticked part is one that was not typed.
+- **Its ticks are its own.** An ARB tick left off for codes would have dropped typed bars without a word.
+- **The matched MANUAL and MAN are not offered beside AS TYPED.** MAN hits the bars' share of roll with the split you
+  already have, so it read ✓ for bars that were not the ones typed.
+- **Dampers typed on a CO-SOLVE tune are read on the springs already solved.** `matchCode` solves the sender without the
+  app's brake bias, which moved a PHASE target, the rear spring with it, and AS TYPED read ~ on its own car.
+
+Starting a new car from a decode is no longer one step: SAVE CAR first. SHARE became a dialog on the way, so Escape closes
+it and Tab stays inside. LOAD CODE also printed a BeamNG tune's MAN bars as the roll stiffness stored (28830 for a menu
+value of 24000); it now prints the menu's N/m.
+
 ## Changed — Tune Check is a real dialog, and CHECK always opens on DECODE (December 2026)
 
 CHECK reopened whichever tab MEASURE NAT BAL had last asked for. The window had no dialog role or name, left focus on

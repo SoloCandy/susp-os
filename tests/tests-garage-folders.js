@@ -28,7 +28,7 @@ const slice = (a, b) => {
 };
 const FOLDER_NAMES = ['normalizeRecord', 'migrateGarageV2', 'uniqueIds', 'parseBackup', 'GARAGE_V3_KEY',
   'garageReduce', 'carEdited', 'buildLoadMode', 'buildAsCode', 'recordCode', 'importAsRecords',
-  'decodeSaveAction', 'backupOf', 'restoreInto', 'garageGroupOf', 'dropGarageV2',
+  'backupOf', 'restoreInto', 'garageGroupOf', 'dropGarageV2',
   'dnaAsBuild', 'dnaRecordAsBuild', 'convertSavedDna', 'GARAGE_GROUPS', 'dnaRetireStep',
   'factoryBuilds', 'FACTORY_BUILD_DESC', 'dnaCodeAsPending'];
 
@@ -358,27 +358,6 @@ t('a car added with a taken id keeps its build', () => {
   assert(new Set(out.map(r => r.id)).size === 3, 'ids ' + out.map(r => r.id));
   assert(b.carId === car.id, `build points at ${b.carId}, its car is ${car.id}`);
   assert(out.find(r => r.name === 'mine').id === T, 'the kept record moved');
-});
-
-section('DECODE → SAVE TO GARAGE');
-t('decodeSaveAction picks the folder', () => {
-  need('decodeSaveAction');
-  const p = { name: 'D', fe: FE, dr: DR, ch: CH, tier: 'pro' };
-  const car = M.decodeSaveAction('car', 42, p), carNone = M.decodeSaveAction('car', null, p);
-  const builds = M.decodeSaveAction('builds', 42, p), nu = M.decodeSaveAction('new', 42, p);
-  assert(car.type === 'saveBuild' && car.carId === 42, 'this car ' + JSON.stringify(car));
-  assert(carNone.type === 'saveBuild' && carNone.carId === null, 'this car, none loaded');
-  assert(builds.type === 'saveBuild' && builds.carId === null, 'BUILDS');
-  assert(nu.type === 'saveCar' && !('carId' in nu), 'new car ' + JSON.stringify(nu));
-  for (const x of [car, builds, nu]) assert(x.name === 'D' && x.fe === FE && x.dr === DR && x.ch === CH && x.tier === 'pro', 'payload ' + x.type);
-});
-// Both from decodePatch over the same tune and entry; only IMPORT TUNE is told of the layout's holds.
-t('SAVE TO GARAGE and IMPORT TUNE differ only by the layout\'s holds', () => {
-  const body = name => { const i = src.indexOf(`const ${name}=`); assert(i >= 0, `no ${name}`); return src.slice(i, src.indexOf(';\n', i)); };
-  const args = 'decodeCtx,shown,typed';
-  assert(src.includes(`const patch=decodePatch(${args});`), 'SAVE TO GARAGE\'s patch');
-  assert(body('importDecoded').includes(`onImportTune(decodePatch(${args},held))`), 'IMPORT TUNE: ' + body('importDecoded'));
-  assert(/onSaveToGarage\(patch,/.test(body('saveDecoded')), 'SAVE TO GARAGE: ' + body('saveDecoded'));
 });
 
 section('BACKUP and RESTORE');

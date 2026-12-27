@@ -47,7 +47,7 @@ before it, as with plain `useState`. `tests-history.js` runs the shipped hook.
 **The checked write.** `usePersist` returns a third value, `trySet`, for a change that adds what can't be
 typed again. It writes storage *first*; if the browser refuses the write for space it changes
 nothing, on screen or stored (a refused `setItem` leaves the old value intact), and returns `false`.
-So no size estimate is needed. SAVE BUILD, SAVE CAR, LOAD CODE's TO GARAGE and DECODE's SAVE TO GARAGE
+So no size estimate is needed. SAVE BUILD, SAVE CAR, and LOAD CODE's TO GARAGE
 (`garageAdd`) and RESTORE use it, and say `NOT_SAVED_FULL` beside the button. It never raises the
 banner below, since nothing on screen is unsaved. Everything else, garage edits (rename, notes, ↺,
 UPDATE CAR) included, uses the plain setter.
@@ -82,7 +82,7 @@ Writes outside `usePersist` (the migration sentinels) are not tracked.
 | `suspos_baltut_seen_v1` | Whether the Handling Balance bar's own guide has been opened (from its ? GUIDE button). Written, but nothing reads it to open the guide any more: it opened itself on the bar's first expand while this was `false` | `false` |
 | `suspos_onboard_v1` | Whether the first-run onboarding has been seen | `true` |
 | `suspos_garage_v3` | **The garage** (`GARAGE_V3_KEY`): cars and builds as records with a stored `kind` — see the record shapes below | `[]` |
-| `suspos_car_v1` | The current car: a car record's `id`, or `null`. Set by LOAD CAR, SAVE CAR and DECODE's NEW CAR; cleared when that car is deleted or a RESTORE drops it. SAVE BUILD files into it | `null` |
+| `suspos_car_v1` | The current car: a car record's `id`, or `null`. Set by LOAD CAR and SAVE CAR; cleared when that car is deleted or a RESTORE drops it. SAVE BUILD files into it | `null` |
 | `suspos_garage_v2` | The garage before cars held builds (one list of entries, kind derived) — **read-only**, migration source for `suspos_garage_v3`; removed on a later load once v3 holds the garage (`dropGarageV2`) | `[]` |
 | `suspos_dna_retired_v1` | The saved DNAs the garage held when Vehicle DNA was retired, **as they were** (records of kind `'dna'`), written before they were converted into builds (`dnaRetireStep`); `[]` when there were none. Its presence means the conversion has run; a DNA met later (a tab still on an older version, a refused garage write) is converted then and its original added. Never read back by the app: it is the kept copy | *(absent)* |
 | `suspos_dna_v1` | **Retired, no longer read or written.** Vehicle DNA's editor `draft` and the last APPLY as `applied` (`{name, axes, achieved}`). Left where it is on devices that used DNA, never deleted — see [DNA.md](DNA.md) | *(was `{draft: DNA_ARCHETYPES[0], applied: null}`)* |

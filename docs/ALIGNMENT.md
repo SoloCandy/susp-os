@@ -334,7 +334,7 @@ call: the sliders exist to override the recommendation.
 
 **MANUAL.** Five number fields across the game's span (`alignSpan`), for an alignment already in the game. Tune
 Check DECODE feeds it, and that's why it's in INT: DECODE's step 1 has an ALIGNMENT
-block (INT+, Forza modes), and IMPORT TUNE writes it here with `alignManual: true`. Only the
+block (INT+, Forza modes), and loading it through LOAD CODE writes it here with `alignManual: true`. Only the
 groups typed are imported, so an alignment goes in without the suspension, and the other way
 round, in one undoable commit.
 

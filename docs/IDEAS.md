@@ -43,7 +43,7 @@ MANUAL") and [CODEC.md](CODEC.md). The slider ranges are first guesses, to be tu
 
 ### Phase 3 — Tune Check DECODE: alignment (shipped)
 
-DECODE's step 1 takes an optional alignment, and IMPORT TUNE writes it into MANUAL. Now described
+DECODE's step 1 takes an optional alignment, and applying it in LOAD CODE writes it into MANUAL. Now described
 in [ALIGNMENT.md](ALIGNMENT.md) ("Intent and MANUAL").
 
 ### Phase 4 — VISUALS: ALIGNMENT group (shipped)

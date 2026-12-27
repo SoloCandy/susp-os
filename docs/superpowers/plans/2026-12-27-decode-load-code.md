@@ -67,7 +67,7 @@ LOAD CODE's panel draws it with its own ticks, words and table.
 - `matchPatchOf(match, picks) → fe patch`, used by `mergeMatched`.
 - `MATCH_COPY.asTyped = 'AS TYPED'`.
 
-- [ ] **Step 1: Failing tests** in a new `tests-match.js` section, DECODE staged:
+- [x] **Step 1: Failing tests** in a new `tests-match.js` section, DECODE staged:
   - every pick AS TYPED: over the three games, INT and PRO, every mix of groups and tunes on WEIGHT, MECH and
     CO-SOLVE, `match.fe` equals `decodeResult(…).fe`, `matchPatchOf` is `{}` and every selector's pick is
     `asSent`, marked ✓
@@ -78,8 +78,8 @@ LOAD CODE's panel draws it with its own ticks, words and table.
   - `unticked`: `decodeStage` with springs off equals one with only the dampers typed, Beginner included
   - `held dampers`: the reader's dampers in the held patch's result, the typed ones without holds
   - Beginner: `status` is `beginner` and the patch is `decodePatch`'s own
-- [ ] **Step 2:** `node tests/tests-match.js`: the new section fails.
-- [ ] **Step 3:** Implement. **Step 4:** `tests-match.js`, `tests-decode.js` pass.
+- [x] **Step 2:** `node tests/tests-match.js`: the new section fails.
+- [x] **Step 3:** Implement. **Step 4:** `tests-match.js`, `tests-decode.js` pass.
 
 ### Task 2: SHARE as a dialog
 
@@ -88,10 +88,10 @@ LOAD CODE's panel draws it with its own ticks, words and table.
 **Produces:** `DialogBox({onClose, ...div props})`, a `<div>` with the dialog attributes that calls
 `useDialog`, so the inline data modal can use the hook. Title id `share-title`.
 
-- [ ] **Step 1: Failing browser case** `dialog: 'share'`, desktop and 375 px: SHARE opens a dialog named SHARE
+- [x] **Step 1: Failing browser case** `dialog: 'share'`, desktop and 375 px: SHARE opens a dialog named SHARE
   with focus in it, Tab stays inside on COPY CODE and LOAD CODE, Escape closes it and focus returns to the
   opener; Escape with the glossary open closes only the glossary.
-- [ ] **Step 2:** Implement, run the case, pass.
+- [x] **Step 2:** Implement, run the case, pass.
 
 ### Task 3: The button, the panel and the garage
 
@@ -102,7 +102,7 @@ LOAD CODE's panel draws it with its own ticks, words and table.
 `onImportTune`, `onSaveToGarage` and `currentCarName`; `pending` as `{from:'decode', gameMode, vals, typed, on}`.
 `decodeSaveAction` goes: App files the build with `{type:'saveBuild', carId: current car or null}`.
 
-- [ ] **Step 1: Browser cases.** The existing `decode` cases go through the button and APPLY SELECTED or TO
+- [x] **Step 1: Browser cases.** The existing `decode` cases go through the button and APPLY SELECTED or TO
   GARAGE instead of the old buttons, keeping every check they make. New:
   - `load`: a standing ARB tick turned off, bars typed; the panel lists ARB alone, ticked, no CHASSIS, no
     DRIVETRAIN, no paste box, no tier line; AS TYPED picked on each row; nothing live changes until APPLY; the
@@ -110,12 +110,12 @@ LOAD CODE's panel draws it with its own ticks, words and table.
   - `pick`: a non-MANUAL STIFFNESS picked; the row below appears; the output prints the panel's table
   - `back`: BACK returns to DECODE with the typed numbers; Escape closes; SHARE then has nothing staged
   - LOAD CODE's panel at 375 px does not scroll sideways, in Beginner and in BeamNG
-- [ ] **Step 2:** Run them: they fail. **Step 3:** Implement. **Step 4:** They pass.
-- [ ] **Step 5: Docs, same commit:** HINTS (Tune Check, SHARE dialog, LOAD CODE matching), HISTORY, CODE_MAP,
+- [x] **Step 2:** Run them: they fail. **Step 3:** Implement. **Step 4:** They pass.
+- [x] **Step 5: Docs, same commit:** HINTS (Tune Check, SHARE dialog, LOAD CODE matching), HISTORY, CODE_MAP,
   KNOWN_ISSUES (the garage and holds entry), PERSISTENCE, ALIGNMENT, the `tune-check` and `share-code`
   glossary entries, the spec's status line.
 
 ### Task 4: Everything together
 
-- [ ] All suites, `../parity.sh`, all browser shards. Look at the page: desktop and 375 px; Beginner, INT, PRO;
+- [x] All suites, `../parity.sh`, all browser shards. Look at the page: desktop and 375 px; Beginner, INT, PRO;
   Forza and BeamNG. Read the whole branch diff once as a reviewer. Commit; report; do not push.

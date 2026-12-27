@@ -179,12 +179,12 @@ twice); a BACKUP from the old tab before reloading restores them into the new ga
 migrates v2 files). Not handled because it needs two tabs across a deploy, and merging the two
 lists again would risk duplicating everything.
 
-## Decided — DECODE's SAVE TO GARAGE keeps the decoded values where layout HOLDs would not
+## Decided — a decoded tune's TO GARAGE keeps the typed values where layout HOLDs would not
 
-IMPORT TUNE goes through `commit`, so a held section keeps its value on the live tune. SAVE TO
-GARAGE saves the decoded tune itself, holds aside: the holds apply again when the build is loaded,
-so a held value is still kept then. The cost: with holds on, the saved build is not the tune
-IMPORT TUNE would have left on screen.
+APPLY SELECTED goes through `commit`, so a held section keeps its value on the live tune. TO GARAGE
+saves the decoded tune itself, holds aside: the holds apply again when the build is loaded, so a
+held value is still kept then. The cost: with holds on, the saved build is not the tune APPLY
+SELECTED would have left on screen, nor the one the table shows. A line above the buttons says so.
 
 ## Limitation — holding only a blank MANUAL spring box lets a DECODE import end CO-SOLVE
 

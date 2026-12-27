@@ -152,7 +152,7 @@ const cases = [
   // Storage filled to the browser's own limit: each way of adding to the garage says so and changes nothing.
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, garage: 'v3', full: true,
     name: 'pro · horizon · desktop · a full browser storage refuses garage saves' },
-  // DECODE's IMPORT TUNE with springs and dampers typed, on a tune left on BOTTOM G's (and at PRO on a PHASE
+  // A DECODE import, applied in LOAD CODE, with springs and dampers typed, on a tune left on BOTTOM G's (and at PRO on a PHASE
   // target, whose inputs the table's solve must share): the output prints the table's YOU GET, a reload
   // changes nothing, and one ↩ takes it all back. Seeded once, so the reload reads what the page wrote.
   ...[...['intermediate', 'pro'].flatMap(tier => GAMES.map(game => [tier, game])), ['beginner', 'horizon']].map(([tier, game]) => ({
@@ -166,9 +166,13 @@ const cases = [
     range: 'DECODE keeps a rebound past the range on screen, with its reason',
     align: 'DECODE imports an alignment typed alone, and nothing else',
   }).map(([decode, name]) => ({ tier: 'intermediate', game: decode === 'align' ? 'motorsport' : 'horizon', viewport: DESKTOP, seen: true, decode, name: `intermediate · desktop · ${name}` })),
+  // LOAD CODE's panel for a decoded tune: its own ticks, a mode picked per row, and the ways out of it.
+  ...[['intermediate', 'horizon', 'ticks', 'a decoded tune has its own ticks in LOAD CODE'], ['pro', 'horizon', 'pick', 'a decoded tune on picked modes prints what the table said'],
+    ['pro', 'beamng', 'pick', 'a decoded tune on picked modes prints what the table said'], ['intermediate', 'horizon', 'back', 'BACK and Escape from a decoded tune']]
+    .map(([tier, game, decode, name]) => ({ tier, game, viewport: DESKTOP, seen: true, decode, name: `${tier} · ${game} · desktop · ${name}` })),
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, decode: 'cosolve', fe: { arbBalMode: 'coSolve' }, name: 'pro · desktop · DECODE says when an import ends CO-SOLVE' },
   // The same import under a layout holding DAMPERS: the table and the card say so, the dampers stay, and
-  // SAVE TO GARAGE's build has the typed ones.
+  // TO GARAGE's build has the typed ones.
   { tier: 'intermediate', game: 'horizon', viewport: DESKTOP, seen: true, decode: 'held', fe: { reboundZeta: 81, dampingBias: 12 },
     seed: { suspos_layouts_v1: { layouts: [{ id: 'l1', name: 'MINE', held: ['dampers'] }], assign: { intermediate: { horizon: 'l1' } } } },
     name: 'intermediate · horizon · desktop · a DECODE import keeps the dampers a layout holds' },
@@ -184,7 +188,8 @@ const cases = [
     tooltip: 'Escape closes an open tooltip before Tune Check',
     behind: 'the page behind Tune Check takes no focus and no Escape',
     undo: 'Ctrl+Z and redo work with Tune Check open',
-  }).flatMap(([dialog, name]) => [DESKTOP, ...(dialog === 'open' || dialog === 'tab' ? [NARROW] : [])].map(viewport => ({
+    share: 'SHARE keeps Tab inside, and Escape closes it',
+  }).flatMap(([dialog, name]) => [DESKTOP, ...(dialog === 'open' || dialog === 'tab' || dialog === 'share' ? [NARROW] : [])].map(viewport => ({
     tier: 'pro', game: 'horizon', viewport, seen: true, dialog,
     ch: dialog === 'tab' || dialog === 'reading' ? { useMeasuredNatBal: true, measuredNatBal: 0.5, measuredNatBalHz: 2.2 } : {},
     name: `pro · horizon · ${viewport === NARROW ? '375 px' : 'desktop'} · ${name}` }))),
@@ -454,6 +459,19 @@ async function decodeProblems(page, how, tier, game) {
   const groups = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-decode-group]')].map(e => [e.dataset.decodeGroup, e.innerText.includes('TYPED')])));
   const fe = () => page.evaluate(() => localStorage.getItem('suspos_fe_v8'));
   const eq = (got, want, what) => { if (JSON.stringify(got) !== JSON.stringify(want)) problems.push(`${what}: ${JSON.stringify(got)}, not ${JSON.stringify(want)}`); };
+  const toGame = async g => { await page.locator('button[aria-label="Game, level and units"]').click(); await page.getByRole('button', { name: g, exact: true }).click(); await page.keyboard.press('Escape'); await wait(700); };
+  const LOAD = '^LOAD DECODED TUNE AS SHARE CODE$';
+  // Through LOAD CODE as it opens, every pick AS TYPED (Beginner has none); its table must be DECODE's.
+  const load = async () => {
+    const was = await rows(), f = await fe();
+    await must(LOAD); await wait(200);
+    if (!(await page.$('[data-from-decode]'))) { problems.push('no tune from DECODE in LOAD CODE'); return; }
+    eq(await rows(), was, "LOAD CODE's table against DECODE's");
+    const picks = await page.evaluate(() => [...document.querySelectorAll('[data-match-sel] input:checked')].map(e => 'asSent' in e.closest('[data-match-opt]').dataset));
+    if (picks.includes(false) || (tier === 'beginner') !== !picks.length && how !== 'align' && how !== 'heldRide') problems.push(`AS TYPED is not picked throughout: ${picks}`);
+    if ((await fe()) !== f) problems.push('loading changed the live tune');
+  };
+  const apply = async () => { await load(); await must('^APPLY SELECTED$'); await wait(700); if (await page.$('[data-from-decode]')) problems.push('LOAD CODE stayed open'); };
   const press = async t => { await page.evaluate(t => [...document.querySelectorAll('button')].find(b => b.title.startsWith(t) && b.offsetParent)?.click(), t); await wait(700); };
   await wait(500);
 
@@ -477,7 +495,7 @@ async function decodeProblems(page, how, tier, game) {
   const live = await out(), feBefore = await fe();
   await open();
   if (await page.$('[data-decode-table]')) problems.push('a table with nothing typed');
-  if (await click('^(IMPORT TUNE|SAVE TO GARAGE)$')) problems.push('an import button with nothing typed');
+  if (await click(LOAD)) problems.push('the button is on with nothing typed');
   // Step 1 has an alignment to type only at INT and up in Forza.
   const empty = `Type your tune's springs, dampers${tier === 'beginner' || game === 'beamng' ? ' or bars' : ', bars or alignment'} in step 1. The boxes start on this car's own tune.`;
   if (!(await page.evaluate(t => document.body.innerText.includes(t), empty))) problems.push(`the empty card does not read "${empty}"`);
@@ -515,7 +533,7 @@ async function decodeProblems(page, how, tier, game) {
     eq([r.mark, r.typed[0], r.got[0]], ['miss', 24, 20], 'the rebound row');
     if (!r.text.includes("Outside this game's range (1–20).")) problems.push(`the rebound row gives no reason: ${r.text}`);
     eq(r.hidden, 'off', "the ✗'s hidden text");
-    await must('^IMPORT TUNE$'); await close();
+    await apply();
     eq((await out()).reb[0], 20, 'the output');
     return problems;
   }
@@ -528,14 +546,14 @@ async function decodeProblems(page, how, tier, game) {
     };
     await fill(SPRINGS, SPR);
     const bars = await says('arb', "CO-SOLVE can't run on typed springs, so ARB Balance goes to MECH.");
-    await must('^IMPORT TUNE$'); await close();
+    await apply();
     eq([await mode(), (await out()).arb], ['auto,mech', bars], 'after typed springs');
     await press('Undo');
     eq(await mode(), 'auto,coSolve', 'one ↩');
     await open(); await must('^START OVER$');
     await fill(['ARB Front', 'ARB Rear'], [30, 12]);
     const springs = await says('spr', 'Typed bars end CO-SOLVE, so the springs go back to your own settings.');
-    await must('^IMPORT TUNE$'); await close();
+    await apply();
     eq([await mode(), (await out()).spr], ['man,manual', springs], 'after typed bars');
     return problems;
   }
@@ -546,8 +564,10 @@ async function decodeProblems(page, how, tier, game) {
     eq([t.spr.mark, t.spr.got, t.arb.got], ['miss', live.spr, live.arb], 'the rows');
     if (!t.spr.text.includes('Held in your layout.')) problems.push(`the springs row reads "${t.spr.text}"`);
     if (!t.arb.text.includes('keeps your settings')) problems.push(`the bars row reads "${t.arb.text}"`);
+    await load();
     if (!(await page.$('[data-decode-limit="held"]'))) problems.push('no line on the layout\'s holds');
-    await must('^IMPORT TUNE$'); await close();
+    if (!(await page.evaluate(() => document.querySelector('[data-match-sel="ride.stiffMode"]').innerText.includes('held — not loaded')))) problems.push('the held springs are offered modes');
+    await must('^APPLY SELECTED$'); await wait(700);
     eq(await out(), live, 'the output');
     if (await text() !== before) problems.push('the import changed the output\'s text');
     eq(JSON.parse(await fe()).arbBalMode, 'coSolve', 'ARB Balance');
@@ -556,7 +576,10 @@ async function decodeProblems(page, how, tier, game) {
   if (how === 'garage') {
     await fill(SPRINGS, SPR); await fill(DAMPERS, DMP);
     const t = await rows();
-    await must('^SAVE TO GARAGE$'); await close();
+    await load(); await must('^TO GARAGE$'); await wait(500);
+    if (await page.$('[data-from-decode]')) problems.push('LOAD CODE stayed open');
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('suspos_garage_v3')).filter(r => r.kind === 'build').map(r => [r.name.replace(/ .*/, ''), r.carId]));
+    eq(saved, [['Decoded', null]], 'the saved build with no car loaded');
     eq(await out(), live, 'the output after saving');
     await page.evaluate(() => document.querySelector('[title="Open your garage"]').click()); await wait(400);
     if (!(await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'LOAD BUILD' && !b.closest('[data-factory-build]')); b?.click(); return !!b; }))) return [...problems, 'no saved build to load'];
@@ -565,6 +588,17 @@ async function decodeProblems(page, how, tier, game) {
     const now = await out();
     for (const id of Object.keys(t)) eq(now[id], t[id].got, `the loaded build's ${id} against YOU GET`);
     if (now.spr.join() === live.spr.join()) problems.push('the build loaded the tune already there, so this proves nothing');
+    // On a car, the build goes into it, and the panel says so first.
+    if (tier === 'pro') {
+      if (!(await page.$('[data-spot="garage.save"] input'))) await page.evaluate(() => document.querySelector('[title="Open your garage"]').click());
+      await wait(300);
+      await page.fill('[data-spot="garage.save"] input', 'My car'); await must('^SAVE CAR$'); await wait(300);
+      await open(); await load();
+      if (!(await page.evaluate(() => document.body.innerText.includes('TO GARAGE saves the result as a build in My car instead.')))) problems.push('the panel does not name the car');
+      await must('^TO GARAGE$'); await wait(400);
+      const r = await page.evaluate(() => JSON.parse(localStorage.getItem('suspos_garage_v3'))), car = r.find(x => x.kind === 'car')?.id;
+      eq(r.filter(x => x.kind === 'build' && x.name.startsWith('Decoded')).map(x => x.carId === car).sort(), [false, true], 'the decoded builds in the car');
+    }
     return problems;
   }
   if (how === 'align') {
@@ -573,10 +607,79 @@ async function decodeProblems(page, how, tier, game) {
     const t = await rows();
     eq(['camber', 'toe', 'caster'].map(id => t[id].mark), ['ok', 'ok', 'ok'], 'the alignment marks');
     if (await page.evaluate(() => document.body.innerText.includes('Hz FRONT'))) problems.push('the Hz readout shows with no springs or dampers typed');
-    await must('^IMPORT TUNE$'); await close();
+    await apply();
     const now = await out();
     eq([...now.camber, ...now.toe, ...now.caster], vals, 'the output');
     if ((await fe()) !== feBefore) problems.push('an alignment import changed the springs, dampers or bars');
+    return problems;
+  }
+
+  if (how === 'ticks') {
+    // A standing LOAD CODE tick turned off is for codes: it neither drops typed bars nor moves.
+    const arb = () => page.evaluate(() => [...document.querySelectorAll('label')].find(l => l.textContent.startsWith('ARB') && l.querySelector('[type=checkbox]'))?.querySelector('input').checked);
+    const untick = l => page.evaluate(l => [...document.querySelectorAll('label')].find(e => e.textContent.startsWith(l) && e.querySelector('[type=checkbox]')).querySelector('input').click(), l);
+    await close(); await must('^SHARE$'); await must('^LOAD CODE$'); await untick('ARB'); await wait(150);
+    eq(await arb(), false, 'the standing ARB tick, turned off');
+    await page.keyboard.press('Escape'); await wait(300);
+    await open(); await fill(['ARB Front', 'ARB Rear'], [30, 12]); await type('Camber F', -2.2);
+    await load();
+    const parts = () => page.evaluate(() => [...document.querySelectorAll('[data-from-decode] label input[type=checkbox]')].map(e => `${e.closest('label').innerText.split('\n')[0]} ${e.checked}`));
+    eq(await parts(), ['ARB true', 'ALIGNMENT true'], 'the parts');
+    const said = await page.evaluate(() => [document.querySelector('[data-from-decode]').innerText, !!document.querySelector('textarea')]);
+    eq(said[1], false, 'a paste box');
+    for (const [w, want] of [['From DECODE: typed for this car.', true], ['typed: ', true], ['AS TYPED MAN', true], ['AS SENT', false], ['sender', false], ['CHASSIS', false], ['DRIVETRAIN', false], ['tier', false]])
+      if (said[0].includes(w) !== want) problems.push(`the panel ${want ? 'lacks' : 'has'} "${w}"`);
+    // Unticked, a part is as if it was not typed.
+    await untick('ARB'); await wait(250);
+    eq(['typed' in (await rows()).arb && (await rows()).arb.mark, (await rows()).camber.mark], ['keep', 'ok'], 'the rows with ARB unticked');
+    await untick('ALIGNMENT'); await wait(250);
+    if (await click('^(APPLY SELECTED|TO GARAGE)$')) problems.push('a button is on with nothing ticked');
+    await untick('ARB'); await wait(250);
+    const t = await rows();
+    await must('^APPLY SELECTED$'); await wait(700);
+    const now = await out();
+    // Camber is AUTO's, which follows the bars: its row says to where.
+    eq([now.arb, now.camber, t.camber.mark], [[30, 12], t.camber.got, 'keep'], 'the output with only ARB ticked');
+    await must('^SHARE$'); await must('^LOAD CODE$');
+    eq(await arb(), false, 'the standing ARB tick afterwards');
+    if (await page.$('[data-from-decode]')) problems.push('the decoded tune is still staged');
+    return problems;
+  }
+  if (how === 'pick') {
+    await fill(SPRINGS, SPR); await fill(DAMPERS, DMP); await fill(['ARB Front', 'ARB Rear'], [30, 12].map(v => v * k));
+    await load();
+    const sels = () => page.evaluate(() => [...document.querySelectorAll('[data-match-sel]')].map(e => e.dataset.matchSel));
+    eq(await sels(), ['ride.stiffMode', 'dampers.reboundMode', 'dampers.bumpMode', 'arb.mode'], 'the rows on MANUAL and MAN');
+    // AS TYPED is the only MANUAL or MAN offered, printed as it was typed.
+    const man = await page.evaluate(() => [...document.querySelectorAll('[data-match-opt="man"]')].map(e => `${'asSent' in e.dataset} ${e.innerText.replace(/\s+/g, ' ')}`));
+    if (man.length !== 4 || man.some(m => !/^true AS TYPED MAN/.test(m))) problems.push(`the MANUAL options are ${man.join(' | ')}`);
+    if (!man[3].includes(game === 'beamng' ? '30000 / 12000 N/m' : '30.0 / 12.0')) problems.push(`the typed bars print as "${man[3]}"`);
+    const pick = async (id, key) => { await page.locator(`[data-match-sel="${id}"] [data-match-opt="${key}"]:not([data-as-sent]) input`).click(); await wait(300); };
+    await pick('ride.stiffMode', 'hz'); await pick('arb.mode', 'share'); await pick('arb.balMode', 'mech.phase'); await pick('dampers.reboundMode', 'zeta');
+    eq(await sels(), ['ride.stiffMode', 'ride.hzMode', 'dampers.reboundMode', 'dampers.balMode', 'dampers.bumpMode', 'arb.mode', 'arb.balMode'], 'the rows with modes picked');
+    if ((await fe()) !== feBefore) problems.push('picking changed the live tune');
+    const t = await rows();
+    await must('^APPLY SELECTED$'); await wait(700);
+    const now = await out(), f = JSON.parse(await fe());
+    for (const id of ['spr', 'reb', 'bump', 'arb']) eq(now[id], t[id].got, `the output's ${id} against the table`);
+    eq([f.rideStiffMode, f.arbMode, f.arbBalMode, f.arbBalTargetMode, f.dampCharMode, f.dampingMode], ['hz', 'share', 'mech', 'phase', 'zeta', 'man'], 'the modes');
+    await press('Undo');
+    if ((await fe()) !== feBefore) problems.push('one ↩ did not put the settings back');
+    return problems;
+  }
+  if (how === 'back') {
+    await fill(SPRINGS, SPR); await load(); await must('^BACK$');
+    eq([await read(SPRINGS), await groups()], [SPR, { al: false, arb: false, spr: true, dmp: false }], 'DECODE after BACK');
+    await load(); await page.keyboard.press('Escape'); await wait(300);
+    if (await page.$('[data-from-decode]')) problems.push('Escape left LOAD CODE open');
+    if ((await fe()) !== feBefore) problems.push('closing changed the live tune');
+    await must('^SHARE$'); await must('^LOAD CODE$');
+    if (!(await page.$('textarea')) || await page.$('[data-from-decode]')) problems.push('the decoded tune is still staged');
+    await page.keyboard.press('Escape'); await wait(300);
+    // An undo that changes the game leaves the numbers in the other one's units: back to DECODE, which drops them.
+    await toGame('MOTORSPORT'); await open(); await fill(SPRINGS, SPR); await load();
+    await page.keyboard.press('Control+z'); await wait(700);
+    eq([JSON.parse(await fe()).gameMode, !!(await page.$('[data-from-decode]')), (await groups()).spr], ['horizon', false, false], 'after an undo of the game');
     return problems;
   }
 
@@ -585,28 +688,40 @@ async function decodeProblems(page, how, tier, game) {
   const t = await rows();
   eq(['spr', 'reb', 'bump', 'arb'].map(id => id in t), [true, true, true, true], 'the rows');
   if (!/keeps your settings/.test(t.arb.text) || !/not typed/.test(t.arb.text)) problems.push(`the bars row reads "${t.arb.text}"`);
-  if (!!(await page.$('[data-decode-limit="held"]')) !== (how === 'held')) problems.push(`the held line is ${how === 'held' ? 'missing' : 'up with nothing held'}`);
   if (how === 'narrow') {
-    const wide = await page.evaluate(() => {
-      const t = document.querySelector('table[data-decode-table]'), card = t.closest('.card').getBoundingClientRect(), bad = [];
+    const wide = () => page.evaluate(() => {
+      const t = document.querySelector('table[data-decode-table]'), card = t.closest('.card,[data-from-decode]').getBoundingClientRect(), bad = [];
       if (document.documentElement.scrollWidth > innerWidth) bad.push(`the page is ${document.documentElement.scrollWidth}px wide`);
       for (let e = t.parentElement; e && e !== document.body; e = e.parentElement) if (e.scrollWidth > e.clientWidth + 1) bad.push(`${e.className || e.tagName} scrolls sideways`);
       for (const c of t.querySelectorAll('*')) { const r = c.getBoundingClientRect(); if (r.width > 1 && (r.right > card.right || r.left < card.left)) { bad.push(`"${c.textContent}" runs past the card`); break; } }
       return bad;
     });
-    return [...problems, ...wide];
+    problems.push(...await wide());
+    await load();
+    problems.push(...(await wide()).map(p => `LOAD CODE: ${p}`));
+    // The longest rows: every mode shown, on a pick that brings the balance row.
+    if (tier !== 'beginner') {
+      await page.locator('[data-match-sel="ride.stiffMode"] [data-match-opt="hz"] input').click(); await wait(300);
+      while (await click('^SHOW ALL$')) await wait(100);
+      problems.push(...(await wide()).map(p => `LOAD CODE with a mode picked: ${p}`));
+    }
+    return problems;
   }
   // Beginner has one damping ratio for both axles, so an even pair of clicks on uneven springs can miss there.
   if (tier !== 'beginner') eq((how === 'held' ? ['spr'] : ['spr', 'reb', 'bump']).map(id => t[id].mark), how === 'held' ? ['ok'] : ['ok', 'ok', 'ok'], 'the marks');
   for (const id of ['spr', 'reb', 'bump']) eq(t[id].typed, id === 'spr' ? SPR : id === 'reb' ? DMP.slice(0, 2) : DMP.slice(2), `${id} TYPED`);
   if (how === 'held') {
     if (!t.reb.text.includes('Held in your layout.')) problems.push(`the rebound row reads "${t.reb.text}"`);
-    await must('^SAVE TO GARAGE$');
-    if ((await fe()) !== feBefore) problems.push('SAVE TO GARAGE changed the live tune');
+    await load();
+    if (!(await page.$('[data-decode-limit="held"]'))) problems.push('no line on the layout\'s holds');
+    await must('^TO GARAGE$'); await wait(500);
+    if ((await fe()) !== feBefore) problems.push('TO GARAGE changed the live tune');
     const build = await page.evaluate(() => JSON.parse(localStorage.getItem('suspos_garage_v3')).find(r => r.kind === 'build')?.fe);
     eq(build && [build.rideManF, build.rideManR, build.rebManF, build.rebManR, build.bumpManF, build.bumpManR], [...SPR, ...DMP], 'the saved build');
+    await open();
+    eq(await read(SPRINGS), SPR, 'the typed springs after TO GARAGE');
   }
-  await must('^IMPORT TUNE$'); await close();
+  await apply();
   const after = await text(), now = await out();
   for (const id of Object.keys(t)) eq(now[id], t[id].got, `the output's ${id} against YOU GET`);
   eq(now.spr, SPR, 'the output springs against the typed ones');
@@ -725,9 +840,6 @@ async function dialogProblems(page, how, viewport) {
     await page.keyboard.type('444'); await key('Enter'); await field(F).click(); await key('ArrowUp'); await key('Escape'); await back('Escape in a typed group', '444', ['spr']);
     await field('ARB Front').click(); await key('ArrowUp'); eq(await groups(), ['arb', 'spr'], 'both groups'); await key('Escape');
     eq(await groups(), ['spr'], 'only the bars go back');
-    const name = box.locator('[data-decode-save] input');
-    await name.click(); await page.keyboard.type('My tune'); await key('Escape');
-    eq([await isOpen(), await name.inputValue()], [true, ''], 'Escape in a typed build name');
     // With nothing left to undo, Escape is the window's.
     await key('Escape'); eq(await isOpen(), false, 'open after an Escape with nothing to undo');
     await check(); eq(await groups(), ['spr'], 'the typed springs after closing with Escape');
@@ -757,6 +869,28 @@ async function dialogProblems(page, how, viewport) {
     return problems;
   }
   const gloss = () => page.locator('[aria-label="Close glossary"]').count();
+  if (how === 'share') {
+    const share = page.getByRole('dialog', { name: 'SHARE', exact: true }), btn = page.getByRole('button', { name: 'SHARE', exact: true }).first();
+    const inside = () => share.evaluate(d => d === document.activeElement ? 'dialog' : d.contains(document.activeElement) ? 'inside' : 'outside');
+    if (viewport === NARROW) await more.click();
+    const opener = await btn.count() ? btn : page.getByRole('menuitem', { name: /^SHARE/ });
+    await opener.click(); await wait(200);
+    eq([await share.count(), await share.getAttribute('aria-modal')], [1, 'true'], 'a modal dialog named SHARE');
+    eq(await inside(), 'dialog', 'focus on opening');
+    for (const tab of ['COPY CODE', 'LOAD CODE']) {
+      await share.getByRole('tab', { name: tab }).click(); await wait(100);
+      for (const k of ['Tab', 'Shift+Tab']) for (let i = 0; i < 20; i++) {
+        await page.keyboard.press(k); await wait(15);
+        if (await inside() !== 'inside') { problems.push(`${tab}, ${k} ${i + 1}: focus is ${await inside()}`); break; }
+      }
+    }
+    await share.locator('[data-term-link]').click(); await wait(200);
+    eq(await gloss(), 1, 'the glossary');
+    await key('Escape'); eq([await gloss(), await share.count()], [0, 1], 'glossary and window after Escape');
+    await key('Escape'); eq(await share.count(), 0, 'open after the second Escape');
+    eq(await page.evaluate(() => /^(SHARE|⋯)/.test(document.activeElement.textContent.trim())), true, 'focus back on its opener or ⋯');
+    return problems;
+  }
   if (how === 'glossary') {
     await check();
     const link = page.locator('[data-term-link="tune-check"]');
@@ -808,7 +942,9 @@ async function dialogProblems(page, how, viewport) {
     const live = await out();
     await check();
     for (const [i, l] of SPR.entries()) { await field(l).click(); await wait(50); await page.keyboard.type(['400', '300'][i]); await key('Enter'); }
-    await box.getByRole('button', { name: 'IMPORT TUNE', exact: true }).click(); await wait(700);
+    await box.getByRole('button', { name: 'LOAD DECODED TUNE AS SHARE CODE', exact: true }).click(); await wait(300);
+    await page.getByRole('button', { name: 'APPLY SELECTED', exact: true }).click(); await wait(700);
+    await check(); await page.locator('[aria-label="Close Tune Check"]').focus();
     const got = await out();
     if (got.slice(0, 2).join() !== '400,300' || got.slice(2).join() === live.slice(2).join()) problems.push(`the import printed ${got} from ${live}, so this proves little`);
     await now(got, 'after the import');
@@ -817,7 +953,7 @@ async function dialogProblems(page, how, viewport) {
     eq(await out(), got, 'the output after Ctrl+Z in a box');
     // Typed again, since the box's own undo has left Escape nothing to put back.
     await page.keyboard.type('7'); await key('Escape');
-    await box.getByRole('button', { name: /^IMPORT(ED|\sTUNE)/ }).focus(); // IMPORTED ✓ for a moment after
+    await page.locator('[aria-label="Close Tune Check"]').focus();
     for (const redo of ['Control+Shift+z', 'Control+y']) {
       await key('Control+z'); await wait(500); await now(live, 'after Ctrl+Z');
       await key(redo); await wait(500); await now(got, `after ${redo}`);
@@ -1102,8 +1238,8 @@ async function manualProblems(page, how, tier, game, viewport) {
   return problems;
 }
 
-// SAVE, TO GARAGE, DECODE's save and RESTORE on a full storage: the line shows, and the garage, the typed
-// name and the open dialog stay as they were. With room again, SAVE works.
+// SAVE, TO GARAGE (a code's and DECODE's) and RESTORE on a full storage: the line shows, and the garage, the
+// typed name and the open dialog stay as they were. With room again, SAVE works.
 async function fullProblems(page) {
   const problems = [];
   const wait = ms => page.waitForTimeout(ms);
@@ -1162,14 +1298,15 @@ async function fullProblems(page) {
   await click('^DECODE$'); await wait(200);
   await page.fill('input.num[aria-label="Spring Rate Front"]', '400');
   await page.press('input.num[aria-label="Spring Rate Front"]', 'Enter'); await wait(200);
-  await page.fill('[data-decode-save] input', 'Decoded kept');
-  if (!(await click('^SAVE TO GARAGE$', '[data-decode-save]'))) problems.push('no SAVE TO GARAGE');
-  await check('SAVE TO GARAGE', async () => (await page.inputValue('[data-decode-save] input')) === 'Decoded kept' ? [] : ['the typed name went']);
+  if (!(await click('^LOAD DECODED TUNE AS SHARE CODE$'))) problems.push('no LOAD DECODED TUNE');
+  await wait(300);
+  if (!(await click('^TO GARAGE$'))) problems.push('no TO GARAGE for a decoded tune');
+  await check("DECODE's TO GARAGE", async () => (await page.$('[data-from-decode]')) ? [] : ['the staged tune went']);
   await page.evaluate(() => localStorage.removeItem('fill'));
-  await click('^SAVE TO GARAGE$', '[data-decode-save]');
+  await click('^TO GARAGE$');
   await wait(150);
   if (await line()) problems.push('with room again the line stayed');
-  if (!(await stored()).includes('Decoded kept')) problems.push('with room again nothing was saved');
+  if (!(await stored()).includes('"Decoded ')) problems.push('with room again nothing was saved');
   await page.keyboard.press('Escape');
   return problems;
 }
