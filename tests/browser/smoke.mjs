@@ -186,6 +186,12 @@ const cases = [
     tier: 'pro', game: 'horizon', viewport, seen: true, dialog,
     ch: dialog === 'tab' || dialog === 'reading' ? { useMeasuredNatBal: true, measuredNatBal: 0.5, measuredNatBalHz: 2.2 } : {},
     name: `pro · horizon · ${viewport === NARROW ? '375 px' : 'desktop'} · ${name}` }))),
+  // A layout holding RIDE refuses the typed springs, and the CO-SOLVE they would have ended stays.
+  { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, decode: 'heldRide', fe: { arbBalMode: 'coSolve' },
+    seed: { suspos_layouts_v1: { layouts: [{ id: 'l1', name: 'MINE', held: ['ride'] }], assign: { pro: { horizon: 'l1' } } } },
+    name: 'pro · horizon · desktop · a DECODE import a layout refuses changes nothing' },
+  ...[['pro', 'horizon'], ['intermediate', 'beamng'], ['beginner', 'horizon']].map(([tier, game]) => ({ tier, game, viewport: DESKTOP, seen: true, decode: 'garage',
+    name: `${tier} · ${game} · desktop · a DECODE build loads back as YOU GET said` })),
   // MANUAL springs and dampers: clicked in, typed, and left alone by the car; at INT and PRO in every game,
   // and on a narrow phone.
   ...[...['intermediate', 'pro'].flatMap(tier => GAMES.map(game => [tier, game, DESKTOP])), ['pro', 'horizon', NARROW]]
@@ -531,6 +537,34 @@ async function decodeProblems(page, how, tier, game) {
     eq([await mode(), (await out()).spr], ['man,manual', springs], 'after typed bars');
     return problems;
   }
+  if (how === 'heldRide') {
+    const before = await text();
+    await fill(SPRINGS, SPR);
+    const t = await rows();
+    eq([t.spr.mark, t.spr.got, t.arb.got], ['miss', live.spr, live.arb], 'the rows');
+    if (!t.spr.text.includes('Held in your layout.')) problems.push(`the springs row reads "${t.spr.text}"`);
+    if (!t.arb.text.includes('keeps your settings')) problems.push(`the bars row reads "${t.arb.text}"`);
+    if (!(await page.$('[data-decode-limit="held"]'))) problems.push('no line on the layout\'s holds');
+    await must('^IMPORT TUNE$'); await close();
+    eq(await out(), live, 'the output');
+    if (await text() !== before) problems.push('the import changed the output\'s text');
+    eq(JSON.parse(await fe()).arbBalMode, 'coSolve', 'ARB Balance');
+    return problems;
+  }
+  if (how === 'garage') {
+    await fill(SPRINGS, SPR); await fill(DAMPERS, DMP);
+    const t = await rows();
+    await must('^SAVE TO GARAGE$'); await close();
+    eq(await out(), live, 'the output after saving');
+    await page.evaluate(() => document.querySelector('[title="Open your garage"]').click()); await wait(400);
+    if (!(await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'LOAD BUILD' && !b.closest('[data-factory-build]')); b?.click(); return !!b; }))) return [...problems, 'no saved build to load'];
+    await wait(900);
+    if (await click('^APPLY SELECTED$')) problems.push('a build made on this car went through LOAD CODE');
+    const now = await out();
+    for (const id of Object.keys(t)) eq(now[id], t[id].got, `the loaded build's ${id} against YOU GET`);
+    if (now.spr.join() === live.spr.join()) problems.push('the build loaded the tune already there, so this proves nothing');
+    return problems;
+  }
   if (how === 'align') {
     const boxes = ['Camber F', 'Camber R', 'Toe F', 'Toe R', 'Caster'], vals = [-2.4, -1.6, 0.2, -0.1, 6.1];
     await fill(boxes, vals);
@@ -682,6 +716,9 @@ async function dialogProblems(page, how, viewport) {
     await key('ArrowUp'); await key('ArrowDown'); await key('Escape'); await back('Escape after ↑ and ↓');
     await field(F).hover(); await page.mouse.wheel(0, -100); await wait(150); eq(await groups(), ['spr'], 'the wheel takes the springs');
     await key('Escape'); await back('Escape after the wheel');
+    // The number it already shows is an entry too, so Escape has that to take back.
+    await page.keyboard.type(live); await key('Escape'); await back('Escape after typing the same number');
+    await page.keyboard.type('7'); await key('Control+z'); await key('Escape'); await back('Escape after the box\'s own Ctrl+Z');
     // A group typed before this edit stays typed, at what it was.
     await page.keyboard.type('444'); await key('Enter'); await field(F).click(); await key('ArrowUp'); await key('Escape'); await back('Escape in a typed group', '444', ['spr']);
     await field('ARB Front').click(); await key('ArrowUp'); eq(await groups(), ['arb', 'spr'], 'both groups'); await key('Escape');
@@ -701,6 +738,10 @@ async function dialogProblems(page, how, viewport) {
     if (!(await read.nth(n - 4).inputValue())) problems.push('the box did not take its prediction');
     await key('Escape');
     eq([await isOpen(), await read.nth(n - 4).inputValue()], [true, ''], 'Escape in a predicted reading');
+    // NAT BAL typed as it stands is a retake, so Escape drops it first.
+    const nat = box.getByLabel('Measured natural balance', { exact: true });
+    await nat.click(); await wait(50); await page.keyboard.type('0.50'); await key('Escape');
+    eq([await isOpen(), await nat.inputValue()], [true, '0.50'], 'Escape in NAT BAL typed as it was');
     await read.nth(n - 4).click(); await key('Enter');
     eq(await read.nth(n - 3).evaluate(e => e === document.activeElement), true, 'Enter moves to the next reading');
     eq(await isOpen(), true, 'open after Enter');

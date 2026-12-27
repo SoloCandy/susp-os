@@ -29,6 +29,17 @@ the boxes in it, and one on `document` runs after the layout panel's, which woul
 `<html>`, between the two, and an open tooltip on `<body>`, just before it. A MEASURE step 2 box cleared its
 prediction on Escape without using up the key, which would have closed the window as well.
 
+## Fixed — a DECODE import moved the tune for numbers the layout refused (December 2026)
+
+Springs typed on CO-SOLVE take ARB Balance to MECH, and typed bars take it off CO-SOLVE or MECH. The import wrote that
+change even when the layout held Stiffness Mode, ARB Stiffness Mode or the whole RIDE section. The typed numbers were
+refused, the balance changed anyway, and springs and bars moved for nothing, under a line blaming springs that never
+landed. `decodePatch` now takes the holds and leaves ARB Balance out with the group it belongs to. SAVE TO GARAGE
+passes none, since a build has no holds. Its line said it saved what IMPORT TUNE would write, which a hold makes untrue.
+
+Escape had a gap of the same kind. Typing the number a DECODE box already shows enters the group on blur, but Escape
+saw no difference in the text and closed the window. It now follows the blur's rule.
+
 ## Changed — springs and dampers can be typed: MANUAL (December 2026)
 
 Only the bars could be typed (MAN). A known tune's springs and dampers had to be reached through Hz and ζ, which then

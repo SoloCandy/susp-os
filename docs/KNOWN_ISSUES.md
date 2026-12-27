@@ -186,6 +186,14 @@ GARAGE saves the decoded tune itself, holds aside: the holds apply again when th
 so a held value is still kept then. The cost: with holds on, the saved build is not the tune
 IMPORT TUNE would have left on screen.
 
+## Limitation — holding only a blank MANUAL spring box lets a DECODE import end CO-SOLVE
+
+A layout can hold Front Spring (MANUAL) or Rear Spring (MANUAL) alone. If that box is blank on the tune, an import of
+typed springs keeps the blank, and MANUAL needs both numbers, so neither spring lands. Stiffness Mode itself was not held,
+so ARB Balance still goes from CO-SOLVE to MECH and the bars move. The table shows it before the import: the springs read
+✗, *Held in your layout*, though the bars' line gives typed springs as the cause. Left alone because it takes a box held
+while MANUAL was on and then a tune that never used MANUAL. ↩ takes the import back; releasing the hold avoids it.
+
 ## Limitation — an app older than codec id 90 reads a split ARB scale as the front scale on both axles
 
 A car whose MEASURE ARB found the axles differ shares its rear click scale as id 90

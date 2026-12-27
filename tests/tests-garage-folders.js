@@ -372,9 +372,12 @@ t('decodeSaveAction picks the folder', () => {
   assert(nu.type === 'saveCar' && !('carId' in nu), 'new car ' + JSON.stringify(nu));
   for (const x of [car, builds, nu]) assert(x.name === 'D' && x.fe === FE && x.dr === DR && x.ch === CH && x.tier === 'pro', 'payload ' + x.type);
 });
-t('SAVE TO GARAGE saves what IMPORT TUNE would', () => {
+// Both from decodePatch over the same tune and entry; only IMPORT TUNE is told of the layout's holds.
+t('SAVE TO GARAGE and IMPORT TUNE differ only by the layout\'s holds', () => {
   const body = name => { const i = src.indexOf(`const ${name}=`); assert(i >= 0, `no ${name}`); return src.slice(i, src.indexOf(';\n', i)); };
-  assert(/onImportTune\(patch\)/.test(body('importDecoded')), 'IMPORT TUNE: ' + body('importDecoded'));
+  const args = 'decodeCtx,shown,typed';
+  assert(src.includes(`const patch=decodePatch(${args});`), 'SAVE TO GARAGE\'s patch');
+  assert(body('importDecoded').includes(`onImportTune(decodePatch(${args},held))`), 'IMPORT TUNE: ' + body('importDecoded'));
   assert(/onSaveToGarage\(patch,/.test(body('saveDecoded')), 'SAVE TO GARAGE: ' + body('saveDecoded'));
 });
 

@@ -4312,7 +4312,7 @@ in YOUR TUNE, or TYPED once a box in them is.
 `Decoded {date}`), a destination list — THIS CAR · {car}, or THIS CAR · none loaded, so BUILDS;
 NEW CAR; BUILDS — and the button, which reads SAVED ✓ for a moment after. Its line:
 
-> Keeps the numbers for later: the same tune IMPORT TUNE would write, saved as a build made on this car. NEW CAR also saves this chassis as a car and makes it yours.
+> Keeps the numbers for later: this tune with what you typed in it, saved as a build made on this car. NEW CAR also saves this chassis as a car and makes it yours.
 
 **STEP 2 · DECODED TUNE** — until something is typed, the chip reads NEEDS STEP 1 and the card says only the first
 of these, or the second where step 1 has no alignment (Beginner, BeamNG):

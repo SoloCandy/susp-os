@@ -27,7 +27,7 @@ const M = new Function(
   slice('const BEG_LOCK=', '// Vehicle DNA factory archetypes') +
   '\nreturn{computeCheck,checkToWheel,decodeFe,decodeLimits,DECODE_LIMIT_COPY,decodeCurrent,decodePatch,decodeImport,decodeResult,decodeRows,' +
   'computeTune,feelToPhysics,solveTune,resolveFeEffective,computeAlignment,alignOut,alignInGame,begLockFe,printedTuneKey,springUnit,bottomGOf,' +
-  'DEF_CH,DEF_FE,DEF_DR,GAME_LIMITS,DAMPING_CALIBRATION,LB_IN_TO_NM,PHYS_SNAP,BEG_LOCK,cornerMasses,isPhysical,limitsOf,arbOut,jbAdj};'
+  'manualOf,DEF_CH,DEF_FE,DEF_DR,GAME_LIMITS,DAMPING_CALIBRATION,LB_IN_TO_NM,PHYS_SNAP,BEG_LOCK,cornerMasses,isPhysical,limitsOf,arbOut,jbAdj};'
 )();
 
 let pass = 0, fail = 0;
@@ -411,6 +411,38 @@ t('an untyped row says so when the import ends CO-SOLVE, judged on what lands', 
   // same tune never on CO-SOLVE, with the same bars, since Ride Balance MECH solves the rear around them.
   for (const over of [{}, { rideRef: 'rear' }, { rearHzMode: 'multiplier', rearHzMult: 1.3 }, { rearHzMode: 'mech' }])
     eq(rowsFor('horizon', 'pro', { arb }, { ...co, ...over })[0].got, rowsFor('horizon', 'pro', { arb }, { ...over, arbBalMode: 'weight' })[0].got);
+});
+// The ARB Balance change comes with the typed numbers: refused by a hold, it would move the tune for nothing.
+t('a hold that refuses typed springs or bars leaves ARB Balance alone', () => {
+  const spr = { f: 400, r: 300 }, arb = { f: 30, r: 12 }, held = fe => ({ ch: [], fe, dr: [] });
+  const RIDE = JSON.parse(/key:'ride',[^\n]*fields:\['fe',(\[[^\]]*\])\]/.exec(src)[1].replace(/'/g, '"')), STIFF = ['rideStiffMode', 'rideManF', 'rideManR'];
+  for (const [what, some, fe, arbBalMode] of [['RIDE', { spr }, RIDE, 'coSolve'], ['Stiffness Mode', { spr }, STIFF, 'coSolve'],
+    ['ARB Stiffness Mode', { arb }, ['arbMode'], 'coSolve'], ['ARB Stiffness Mode, on MECH', { arb }, ['arbMode'], 'mech']]) {
+    const c = ctx('horizon', 'pro', { arbBalMode }), was = M.decodeCurrent(c, LBIN, null), typed = Object.fromEntries(Object.keys(some).map(k => [k, true]));
+    const rows = rowsOf(c, some, { held: held(fe) }), i = some.spr ? 0 : 3;
+    const got = M.decodeResult(c, { ...was, ...some }, typed, held(fe));
+    eq([what, got.fe.arbBalMode, got.vals], [what, arbBalMode, M.decodeResult(c, was, {}, null).vals]);
+    eq([what, ...rows.map(r => [r.note, r.moved])], [what, ...rows.map(() => [null, null])]);
+    eq([what, rows[i].mark, whys(rows[i])], [what, 'miss', ['heldRow']]);
+    // A build has no holds, so SAVE TO GARAGE's patch still brings the balance that goes with the typed numbers.
+    eq(M.decodePatch(c, { ...was, ...some }, typed).fe.arbBalMode, some.spr ? 'mech' : 'manual');
+  }
+  // The other group still lands, and brings its own.
+  const co = ctx('horizon', 'pro', { arbBalMode: 'coSolve' });
+  const both = fe => M.decodeResult(co, { ...M.decodeCurrent(co, LBIN, null), spr, arb }, { spr: true, arb: true }, held(fe));
+  eq([both(RIDE).fe.arbBalMode, both(RIDE).vals.arb], ['manual', arb]);
+  eq([both(['arbMode']).fe.arbBalMode, both(['arbMode']).fe.rideManF], ['mech', 400]);
+  // Bars already on MAN take the typed numbers, whatever balance is stored under them.
+  const man = rowsFor('horizon', 'pro', { arb }, { arbMode: 'man', arbManF: 20, arbManR: 20, arbBalMode: 'coSolve' }, { held: held(['arbMode']) });
+  eq([man[3].got, man[3].mark, man[0].moved], [[30, 12], 'ok', null]);
+});
+t('Beginner\'s ARB Balance is its lock\'s, whatever is held', () => {
+  const c = ctx('horizon', 'beginner'), vals = { ...M.decodeCurrent(c, LBIN, null), spr: { f: 400, r: 300 }, arb: { f: 30, r: 12 } };
+  for (const typed of [{ spr: true }, { arb: true }]) for (const fe of [['rideStiffMode'], ['arbMode']]) {
+    const held = { ch: [], fe, dr: [] }, was = M.decodePatch(c, vals, typed).fe, now = M.decodePatch(c, vals, typed, held).fe;
+    eq(Object.keys(was).filter(k => k !== 'arbBalMode' && was[k] !== now[k]), []);
+    eq(M.decodeResult(c, vals, typed, held).fe.arbBalMode, 'weight');
+  }
 });
 t('past the range: 24 clicks prints 20, ✗, and says why', () => {
   const [, reb] = rowsFor('horizon', 'pro', { dmp: { rebF: 24, rebR: 16, bumpF: 3, bumpR: 3 } });
