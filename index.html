@@ -5294,81 +5294,180 @@ const checkArbRs=(ch,ax,menu)=>{
 };
 
 // ── DECODE import ──
-// What the import aims for, read by decodeFe and decodeLimits both so they can't disagree. The Hz
+// INT and PRO import into MANUAL, which holds the typed numbers themselves. Beginner has no MANUAL, so
+// its springs and dampers are converted: decodeAim, decodeFe and decodeLimits are Beginner's alone.
+//
+// What Beginner's import aims for, read by decodeFe and decodeLimits both so they can't disagree. The Hz
 // are held to what the app sets. `z` is each typed damper's ζ on the spring it will run on: the same
 // damper on a spring held to another Hz reads a different ζ (∝ 1/Hz). `held` is z in the range the
-// solve gives it. The front/rear splits come from held: taken from a ζ past its range, the axle that
-// was in range moved too.
-const decodeAim=(ck,tier)=>{
-  const beg=tier==='beginner',hzF=clampHz(ck.hF);
-  const mult=Math.max(0.5,Math.min(3,clampHz(ck.hR)/hzF)),hzR=beg?hzF*mult:clampHz(ck.hR);
+// solve gives it, and reb and bump the one ζ each stroke gets. Typed springs land on a front Ride
+// Reference, so the front dampers are matched; `ref` is for dampers typed without springs, which run on
+// the current tune's own springs, as they are, and on its own Ride Reference.
+const decodeAim=(ck,ref)=>{
+  const hzF=ref?ck.hF:clampHz(ck.hF),mult=Math.max(0.5,Math.min(3,clampHz(ck.hR)/hzF)),hzR=ref?ck.hR:hzF*mult;
   const z={rebF:ck.zRebF*ck.hF/hzF,rebR:ck.zRebR*ck.hR/hzR,bumpF:ck.zBmpF*ck.hF/hzF,bumpR:ck.zBmpR*ck.hR/hzR};
   const hold=(v,hi)=>Math.max(DAMP_ZETA_FLOOR,Math.min(hi,v));
-  const rebF=hold(z.rebF,DAMP_ZETA_CEIL);
-  return{hzF,hzR,mult,z,held:{rebF,rebR:hold(z.rebR,DAMP_ZETA_CEIL),
-    bumpF:hold(z.bumpF,beg?rebF:LANDING_ZETA_MAX),bumpR:hold(z.bumpR,beg?rebF:DAMP_ZETA_CEIL)}};
+  const reb=hold(refZeta(ref,z.rebF,z.rebR),DAMP_ZETA_CEIL),bump=hold(refZeta(ref,z.bumpF,z.bumpR),reb);
+  return{hzF,mult,z,reb,bump,held:{rebF:hold(z.rebF,DAMP_ZETA_CEIL),rebR:hold(z.rebR,DAMP_ZETA_CEIL),
+    bumpF:hold(z.bumpF,reb),bumpR:hold(z.bumpR,reb)}};
 };
-// The bias whose split gives back two held ζ: STANDARD anchored front runs zR = zF·2^(−bias/50).
-const decodeBias=(zF,zR)=>Math.max(-50,Math.min(50,50*Math.log2(zF/zR)));
-// Tune Check's decoded numbers (computeCheck's `ck`, and the bars as typed) → prev with the fields
-// that reproduce them replaced. One function for both of its buttons, so they can't differ.
-// The front is the anchor (rideRef 'front', STANDARD), so the front lands on its own slider and the
-// rear is a ratio or bias off it. Nothing is rounded: a rounded Hz or ζ moved the printed click.
-// Beginner writes what BEG_LOCK would force on the next render anyway, and keeps BUMP RATIO
-// because its Damping slider is meant to carry bump with it. What can't come back as typed is
-// decodeLimits' to name.
-const decodeFe=(prev,ck,arb,{ch,gameMode,tier})=>{
-  const beg=tier==='beginner',lim=limitsOf(gameMode);
-  const{hzF,hzR,mult,held}=decodeAim(ck,tier);
-  const bar=(ax,v)=>isPhysical(gameMode)?checkArbRs(ch,ax,v):Math.max(1,Math.min(lim.arb,v));
+// Typed bars as MAN holds them, every tier's: fe.arbMan* is roll stiffness, so a physical mode's typed
+// N/m goes through checkArbRs. 'manual' runs as WEIGHT and lights no Balance Mode button.
+const decodeBars=(arb,{ch,gameMode,tier})=>{
+  const bar=(ax,v)=>isPhysical(gameMode)?checkArbRs(ch,ax,v):Math.max(1,Math.min(limitsOf(gameMode).arb,v));
+  return{arbMode:'man',arbBalMode:tier==='beginner'?'weight':'manual',arbManF:bar('F',arb.f),arbManR:bar('R',arb.r)};
+};
+// Beginner's import: the decoded numbers (computeCheck's `ck`, and the bars as typed) → prev with the
+// fields that come closest to them replaced. Nothing is rounded: a rounded Hz or ζ moved the printed
+// click. It writes what BEG_LOCK would force on the next render anyway, and keeps BUMP RATIO because
+// Beginner's Damping slider is meant to carry bump with it. What can't come back as typed is
+// decodeLimits' to name. Which of the spring and damper fields belong to which group is DECODE_BEG_KEYS'.
+const decodeFe=(prev,ck,arb,{ch,gameMode,ref})=>{
+  const{hzF,mult,reb,bump}=decodeAim(ck,ref);
   return{...prev,
-    rideStiffMode:'hz',rideRef:'front',rideStiffness:hzF,
-    // The multiplier in every tier: a switch to Beginner locks MULTIPLIER on whatever is stored.
-    rearHzMult:mult,...(beg?{rearHzMode:'multiplier'}:{rearHzMode:'independent',rearHzMan:hzR}),
-    dampCharMode:'zeta',dampBalMode:'standard',reboundZeta:held.rebF,
-    dampingBias:beg?0:decodeBias(held.rebF,held.rebR),
-    ...(beg?{dampingMode:'ratio',bumpRatio:Math.max(1,Math.min(100,100*held.bumpF/held.rebF)),
-        bumpBalMode:'same',bumpDampingBias:0}
-      :{dampingMode:'independent',bumpZeta:held.bumpF,
-        bumpBalMode:'standard',bumpDampingBias:decodeBias(held.bumpF,held.bumpR)}),
-    // fe.arbMan* is roll stiffness, so a physical mode's typed N/m goes through checkArbRs.
-    arbMode:'man',arbBalMode:beg?'weight':'manual',arbManF:bar('F',arb.f),arbManR:bar('R',arb.r)};
+    rideStiffMode:'hz',rideRef:ref??'front',rideStiffness:hzF,rearHzMode:'multiplier',rearHzMult:mult,
+    dampCharMode:'zeta',dampBalMode:'standard',reboundZeta:reb,dampingBias:0,
+    dampingMode:'ratio',bumpRatio:Math.max(1,Math.min(100,100*bump/reb)),bumpBalMode:'same',bumpDampingBias:0,
+    ...decodeBars(arb,{ch,gameMode,tier:'beginner'})};
 };
-// Why the import won't give back the typed numbers, as ids in DECODE_LIMIT_COPY. A value sitting
+const DECODE_BEG_KEYS={
+  spr:['rideStiffMode','rideRef','rideStiffness','rearHzMode','rearHzMult'],
+  dmp:['dampCharMode','dampBalMode','reboundZeta','dampingBias','dampingMode','bumpRatio','bumpBalMode','bumpDampingBias'],
+};
+// Why Beginner's import won't give back the typed numbers, as ids in DECODE_LIMIT_COPY. A value sitting
 // on a limit, to within float error, is not past it.
-const decodeLimits=(ck,{gameMode,tier})=>{
-  const beg=tier==='beginner';
+const decodeLimits=(ck,ref)=>{
   const over=(a,b)=>a>b*(1+1e-6),under=(a,b)=>a<b*(1-1e-6);
-  const{hzF,z,held}=decodeAim(ck,tier);
-  // Front to rear split in log2: 1 is 2:1, the widest ±50 bias reaches.
-  const rebSplit=Math.abs(Math.log2(held.rebF/held.rebR)),bumpSplit=Math.abs(Math.log2(held.bumpF/held.bumpR));
+  const{hzF,z,reb,held}=decodeAim(ck,ref);
+  // Front to rear split in log2: 1 is 2:1.
+  const split=(f,r)=>Math.abs(Math.log2(f/r))>0.03;
   const ratio=clampHz(ck.hR)/hzF,hz=[ck.hF,ck.hR];
   return[
     ['hzLow',hz.some(h=>under(h,HZ_MIN))],
     ['hzHigh',hz.some(h=>over(h,HZ_MAX))],
-    ['begHz',beg&&(under(ratio,0.5)||over(ratio,3))],
+    ['begHz',under(ratio,0.5)||over(ratio,3)],
     ['dampLow',Object.values(z).some(v=>under(v,DAMP_ZETA_FLOOR))],
     ['rebHigh',over(z.rebF,DAMP_ZETA_CEIL)||over(z.rebR,DAMP_ZETA_CEIL)],
-    ['bumpHigh',!beg&&(over(z.bumpF,LANDING_ZETA_MAX)||over(z.bumpR,DAMP_ZETA_CEIL))],
-    ['rebSplit',!beg&&over(rebSplit,1)],
-    ['bumpSplit',!beg&&over(bumpSplit,1)],
-    ['begBump',beg&&(over(z.bumpF,held.rebF)||over(z.bumpR,held.rebF))],
-    ['begSplit',beg&&(rebSplit>0.03||bumpSplit>0.03)],
+    ['begBump',over(z.bumpF,reb)||over(z.bumpR,reb)],
+    ['begSplit',split(held.rebF,held.rebR)||split(held.bumpF,held.bumpR)],
   ].flatMap(([id,hit])=>hit?[id]:[]);
 };
-// The words for each id. 'held' is the modal's own: a layout holding settings is nothing ck shows.
+// The words for each reason, in the order decodeRows gives them; it fills the {…}. 'held' is the modal's
+// own: a layout holding settings is nothing the numbers show.
 const DECODE_LIMIT_COPY={
+  heldRow:'Held in your layout.',
+  range:'Outside this game\'s range ({lo}–{hi}).',
   hzLow:'A spring is softer than the app can set (0.5 Hz), so it lands stiffer.',
   hzHigh:'A spring is stiffer than the app can set (6 Hz), so it lands softer.',
   begHz:'Beginner keeps the rear frequency within 0.5–3× the front, so the rear spring lands as close as it can.',
   dampLow:'A damper is softer than the app can set (1% ζ), so it lands firmer.',
   rebHigh:'Rebound tops out at 200% ζ on these springs, so it lands softer.',
-  bumpHigh:'Bump tops out on these springs (115% ζ front, 200% rear), so it lands softer.',
-  rebSplit:'The rebound split is wider than Damping Bias reaches (2:1), so the front is matched and the rear lands as close as it can.',
-  bumpSplit:'The bump split is wider than Bump Bias reaches (2:1), so the front is matched and the rear lands as close as it can.',
   begBump:'Beginner keeps bump at or below rebound, so bump lands softer.',
   begSplit:'Beginner uses the same damping ratio front and rear, so the rear dampers land away from what you typed.',
+  step:'SUSP.OS prints this in steps of {step}.',
+  close:'This is as close as your current mode gets.',
   held:'Your layout holds some of these settings: IMPORT TUNE keeps your values there, SAVE TO GARAGE takes the typed ones.',
+};
+// ── DECODE by group ──
+// The four functions Tune Check's DECODE runs on. vals is a tune in the game's own menu units:
+// {spr:{f,r}, dmp:{rebF,rebR,bumpF,bumpR}, arb:{f,r}, al:{camberF…caster}}, springs in lb/in in every
+// game and toe in the game's sign (al null where no alignment is offered). typed is {spr,dmp,arb,al}
+// booleans, one per group. ctx is the live tune: {ch,fe,dr,tune,gameMode,tier,phaseIn}, as App solved it.
+//
+// The current tune as the output cards print it, rounded as they round it. align is alignOut's, or null.
+const decodeCurrent=(ctx,su,align)=>{
+  const{ch,tune,gameMode}=ctx,lim=limitsOf(gameMode),at=o=>+o.value.toFixed(o.decimals)+0;
+  const spr=ax=>at(springOutAx(ch,tune,gameMode,su,ax))/(isPhysical(gameMode)?LB_IN_TO_NM:su.f);
+  const dmp=(kind,ax)=>at(dampOut(tune[kind.toLowerCase()+ax],lim,dampMr(ch,ax),jbAdj(ch,kind,ax)));
+  return{spr:{f:spr('F'),r:spr('R')},
+    dmp:{rebF:dmp('Reb','F'),rebR:dmp('Reb','R'),bumpF:dmp('Bump','F'),bumpR:dmp('Bump','R')},
+    arb:{f:at(arbOutAx(ch,tune,lim,'F')),r:at(arbOutAx(ch,tune,lim,'R'))},
+    al:align&&Object.fromEntries(ALIGN_KEYS.map(k=>[k,+alignInGame(k,align[alignRecKey(k)],gameMode).toFixed(1)+0]))};
+};
+// What Beginner's conversion reads: the typed numbers as Hz and ζ, on the current tune's springs and Ride
+// Reference (ref) when no springs were typed.
+const decodeCk=(ctx,vals,typed)=>{
+  const{ch,fe,tune,gameMode}=ctx,phys=isPhysical(gameMode),wheel=phys?checkToWheel(ch,vals.spr,vals.dmp):vals;
+  return{ref:typed.spr?undefined:fe.rideRef??'front',
+    ck:computeCheck(typed.spr?wheel.spr:{f:tune.springF,r:tune.springR},wheel.dmp,cornerMasses(ch),phys?1:DAMPING_CALIBRATION)};
+};
+// The fields each typed group writes, as {spr,dmp,arb} fe patches and an al dr patch.
+const decodePatches=(ctx,vals,typed)=>{
+  const{ch,fe,gameMode,tier}=ctx,phys=isPhysical(gameMode),out={};
+  if(typed.arb)out.arb=decodeBars(vals.arb,ctx);
+  if(tier==='beginner'){
+    if(!typed.spr&&!typed.dmp)return out;
+    const{ck,ref}=decodeCk(ctx,vals,typed),all=decodeFe({},ck,vals.arb,{ch,gameMode,ref});
+    for(const g of['spr','dmp'])if(typed[g])out[g]=Object.fromEntries(DECODE_BEG_KEYS[g].map(k=>[k,all[k]]));
+    return out;
+  }
+  if(typed.spr){
+    const at=(ax,v)=>holdManSpring(manSpringAt(ch,gameMode,{f:1},ax,phys?v*LB_IN_TO_NM:v)); // vals' springs are lb/in, not UNITS'
+    // CO-SOLVE can't run on typed springs: MECH keeps its target, as the MANUAL button has it (manualInSeed).
+    const co=fe.arbBalMode==='coSolve'&&(fe.arbMode??'auto')!=='man'&&!manualOf(fe).spring;
+    out.spr={rideStiffMode:'man',rideManF:at('F',vals.spr.f),rideManR:at('R',vals.spr.r),...(co?{arbBalMode:'mech'}:{})};
+  }
+  if(typed.dmp){
+    const at=(kind,ax)=>holdManDamp(manDampAt(ch,gameMode,kind,ax,vals.dmp[kind.toLowerCase()+ax]),gameMode);
+    out.dmp={dampCharMode:'man',rebManF:at('Reb','F'),rebManR:at('Reb','R'),dampingMode:'man',bumpManF:at('Bump','F'),bumpManR:at('Bump','R')};
+  }
+  if(typed.al)out.al={alignManual:true,...Object.fromEntries(ALIGN_KEYS.map(k=>[alignManKey(k),alignInGame(k,vals.al[k],gameMode)]))};
+  return out;
+};
+// The current tune with only the typed groups replaced. The bars' ARB Balance goes over the springs'.
+const decodeImport=(ctx,vals,typed)=>{
+  const p=decodePatches(ctx,vals,typed);
+  return{fe:{...ctx.fe,...p.spr,...p.dmp,...p.arb},dr:{...ctx.dr,...p.al}};
+};
+// What IMPORT TUNE would leave on the car: the import with a layout's held fields (held: heldFields'
+// {fe,dr}) put back as App's setFe does, then Beginner's lock, solved as App solves. vals is what the
+// game would then show, its springs left unrounded: which decimals they print at is UNITS' to say.
+const decodeResult=(ctx,vals,typed,held)=>{
+  const{ch,gameMode,tier,phaseIn}=ctx,imp=decodeImport(ctx,vals,typed),beg=tier==='beginner';
+  const dr={...imp.dr,...Object.fromEntries((held?.dr??[]).map(k=>[k,ctx.dr[k]]))},build=dr.buildType;
+  const own={...imp.fe,...heldFeValues(ctx.fe,imp.fe,held?.fe??[])},fe=beg?begLockFe(ch,own,build):own;
+  const{tune}=solveTune(ch,resolveFeEffective(ch,fe,build,phaseIn),gameMode,build,phaseIn);
+  const align=beg||isPhysical(gameMode)?null
+    :alignOut(computeAlignment(ch,tune,ch.layout,build,dr.alignCamberTarget,dr.alignAuto,dr.alignRestTarget),dr,tier,gameMode);
+  return{fe,dr,vals:decodeCurrent({...ctx,tune},{f:1,label:'lb/in',dp:9},align)};
+};
+// The typed vs result table, a row per output: {id, typed, got, mark, reasons, moved}. typed, got and moved
+// are [front, rear] (caster's one number) as the table prints them, springs in su's unit or N/m. typed and
+// mark are null on an untyped row; moved is its old pair when the import changes what it prints. mark is
+// ✓ 'ok', ~ 'near' (within twice ✓'s limit) or ✗ 'miss', on the worse axle. was is decodeCurrent's vals for
+// the live tune; its al says whether alignment is offered. BeamNG's ✓ is never tighter than half a menu
+// step: a bar typed 10,500 prints 10,000 or 11,000 on a correct import.
+const decodeRows=({ctx,vals,typed,held,was,su})=>{
+  const{gameMode,tier}=ctx,phys=isPhysical(gameMode),lim=limitsOf(gameMode);
+  const patches=decodePatches(ctx,vals,typed),{vals:got}=decodeResult(ctx,vals,typed,held);
+  const limits=tier==='beginner'&&(typed.spr||typed.dmp)?(({ck,ref})=>decodeLimits(ck,ref))(decodeCk(ctx,vals,typed)):[];
+  const spring=v=>+(v*(phys?LB_IN_TO_NM:su.f)).toFixed(phys?0:su.dp);
+  const say=(id,fill={})=>({id,text:DECODE_LIMIT_COPY[id].replace(/\{(\w+)\}/g,(_,k)=>fill[k])});
+  const DMP=['dampLow','rebHigh','begBump','begSplit'];
+  return[
+    {id:'spr',g:'spr',keys:['f','r'],at:spring,step:PHYS_SNAP.spring,unit:'N/m',why:['hzLow','hzHigh','begHz']},
+    {id:'reb',g:'dmp',keys:['rebF','rebR'],abs:0.5,hi:lim.damping,step:PHYS_SNAP.damp,unit:'N/m/s',why:DMP},
+    {id:'bump',g:'dmp',keys:['bumpF','bumpR'],abs:0.5,hi:lim.damping,step:PHYS_SNAP.damp,unit:'N/m/s',why:DMP},
+    {id:'arb',g:'arb',keys:['f','r'],abs:0.5,hi:lim.arb,step:PHYS_SNAP.arb,unit:'N/m',why:[]},
+    ...(was.al&&got.al?[['camber',['camberF','camberR']],['toe',['toeF','toeR']],['caster',['caster']]]
+      .map(([id,keys])=>({id,g:'al',keys,abs:0.05,why:[]})):[]),
+  ].map(({id,g,keys,at=v=>v,abs,hi,step,unit,why})=>{
+    const of=v=>keys.map(k=>at(v[g][k])),now=of(got);
+    if(!typed[g]){
+      const old=of(was);
+      return{id,typed:null,got:now,mark:null,reasons:[],moved:old.some((v,i)=>v!==now[i])?old:null};
+    }
+    const want=of(vals),off=want.map((v,i)=>Math.abs(v-now[i]));
+    const within=n=>want.every((v,i)=>off[i]<=n*(phys?Math.max(0.02*Math.abs(v),step/2):abs??0.02*Math.abs(v))+1e-9);
+    const mark=within(1)?'ok':within(2)?'near':'miss',reasons=[];
+    if(mark!=='ok'){
+      if((held?.[g==='al'?'dr':'fe']??[]).some(k=>k in patches[g]))reasons.push(say('heldRow'));
+      if(hi!=null&&want.some(v=>v<1||v>hi))reasons.push(say('range',{lo:1,hi}));
+      reasons.push(...why.filter(k=>limits.includes(k)).map(k=>say(k)));
+      if(!reasons.length)reasons.push(phys&&off.every(d=>d<=step)?say('step',{step:`${step} ${unit}`}):say('close'));
+    }
+    return{id,typed:want,got:now,mark,reasons,moved:null};
+  });
 };
 
 // ── Balance Guide readouts ──
@@ -12803,17 +12902,20 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,curr
   // tune read back at Motion Ratio ≠ 1 decoded to a different Hz and ζ than its card printed.
   const ckWheel=useMemo(()=>phys?checkToWheel(ch,ckSpr,ckDmp):{spr:ckSpr,dmp:ckDmp},[ch,ckSpr,ckDmp,phys]);
   const ck=useMemo(()=>computeCheck(ckWheel.spr,ckWheel.dmp,masses,phys?1:DAMPING_CALIBRATION),[ckWheel,masses,phys]);
-  // The decoded numbers as one fe patch, shared by both buttons below: IMPORT TUNE writes it to
-  // the sidebar, SAVE TO GARAGE keeps it as a build.
-  const decodedFe=prev=>decodeFe(prev,ck,ckArb,{ch,gameMode,tier});
-  const limits=decodeLimits(ck,{gameMode,tier});
-  // Whether IMPORT TUNE will put a held value back over one it writes: decodeFe on an empty prev
+  // The typed tune over the live one, shared by both buttons below: IMPORT TUNE writes it to the
+  // sidebar, SAVE TO GARAGE keeps it as a build. Springs, dampers and bars always go together here, so
+  // decodeImport never reads the current tune's springs.
+  const decoded=(fe,dr,typed)=>decodeImport({ch,fe,dr,tune:null,gameMode,tier,phaseIn:null},{spr:ckSpr,dmp:ckDmp,arb:ckArb,al:ckAl},typed);
+  const decodedFe=prev=>decoded(prev,{},{spr:true,dmp:true,arb:true}).fe;
+  // INT and PRO import into MANUAL, which has none of Beginner's limits.
+  const limits=tier==='beginner'?decodeLimits(ck):[];
+  // Whether IMPORT TUNE will put a held value back over one it writes: decodedFe on an empty prev
   // holds just the fields it writes.
   const heldHit=(ckEntered&&held.fe.some(k=>k in decodedFe({})))
     ||(alIn&&held.dr.some(k=>k==='alignManual'||ALIGN_KEYS.map(alignManKey).includes(k)));
   // One commit for both: the suspension as an fe patch when step 1's suspension was entered, the
   // alignment into MANUAL when its own fields were. Each half is left out when it was not typed.
-  const decodedDr=p=>({...p,alignManual:true,...Object.fromEntries(ALIGN_KEYS.map(k=>[alignManKey(k),alignInGame(k,ckAl[k],gameMode)]))});
+  const decodedDr=prev=>decoded({},prev,{al:true}).dr;
   const toeWord=k=>{const m=alignInGame(k,ckAl[k],gameMode);return m>0?' (in)':m<0?' (out)':'';};
   const importDecoded=()=>{onImportTune(ckEntered?decodedFe:null,alIn?decodedDr:null);flash(setImported);};
   // The same tune IMPORT TUNE would write, saved into the garage instead; the live tune is left alone.

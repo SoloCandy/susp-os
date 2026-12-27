@@ -4312,9 +4312,9 @@ NEW CAR; BUILDS — and the button, which reads SAVED ✓ for a moment after. It
 
 > The numbers in step 1 are stock examples, not a tune, so nothing is decoded yet. Overwrite the springs, dampers or bars with your tune's values and the decode appears here.
 
-**Under the decoded numbers** (every tier), one amber line for each reason IMPORT TUNE and SAVE TO
-GARAGE won't give back what was typed, from `DECODE_LIMIT_COPY`; which of these can show depends on the
-tier:
+**Under the decoded numbers** (Beginner only: INT and PRO import into MANUAL, which has none of these
+limits), one amber line for each reason IMPORT TUNE and SAVE TO GARAGE won't give back what was typed,
+from `DECODE_LIMIT_COPY`:
 
 > A spring is softer than the app can set (0.5 Hz), so it lands stiffer.
 
@@ -4326,17 +4326,23 @@ tier:
 
 > Rebound tops out at 200% ζ on these springs, so it lands softer.
 
-> Bump tops out on these springs (115% ζ front, 200% rear), so it lands softer.
-
-> The rebound split is wider than Damping Bias reaches (2:1), so the front is matched and the rear lands as close as it can.
-
-> The bump split is wider than Bump Bias reaches (2:1), so the front is matched and the rear lands as close as it can.
-
 > Beginner keeps bump at or below rebound, so bump lands softer.
 
 > Beginner uses the same damping ratio front and rear, so the rear dampers land away from what you typed.
 
-And one more below them, when the active layout holds a setting IMPORT TUNE would write (an entered
+`decodeRows` gives those as reasons too, for a typed row that lands off, with four more: a layout holds
+one of the group's settings, a damper or bar was typed outside the game's range, BeamNG's slider step, and
+none of the others. It fills the `{…}`. No screen shows these four yet:
+
+> Held in your layout.
+
+> Outside this game's range ({lo}–{hi}).
+
+> SUSP.OS prints this in steps of {step}.
+
+> This is as close as your current mode gets.
+
+And one more below the amber lines, when the active layout holds a setting IMPORT TUNE would write (an entered
 suspension or alignment):
 
 > Your layout holds some of these settings: IMPORT TUNE keeps your values there, SAVE TO GARAGE takes the typed ones.

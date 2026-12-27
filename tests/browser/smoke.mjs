@@ -409,7 +409,8 @@ async function decodeProblems(page, tier, held) {
   const before = await out();
   for (const rate of ['400 lb/in', '300 lb/in']) if (!before.includes(rate)) problems.push(`no ${rate} spring after the import: ${before.match(/\d+ lb\/in/g)}`);
   const mode = await page.evaluate(() => JSON.parse(localStorage.getItem('suspos_fe_v8')).rideStiffMode);
-  if (mode !== 'hz') problems.push(`Ride Stiffness is left on ${mode}`);
+  // INT imports into MANUAL; Beginner has none, so its springs become a Hz.
+  if (mode !== (tier === 'beginner' ? 'hz' : 'man')) problems.push(`Ride Stiffness is left on ${mode}`);
   if (held) {
     const now = await dampers();
     if (now !== set) problems.push(`the held dampers moved: ${set} -> ${now}`);
