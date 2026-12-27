@@ -1991,6 +1991,8 @@ console.log('\nmirror vs app (reads index.html)');
         assertEq('settle: undamped (bars doing all the roll work)', A.traceSettle(1.75, 0, 0), null);
         assertEq('crossing: none at critical', A.traceCross(1.75, 100), null);
         assert('crossing: 98% rebound, past the window', A.traceCross(1.75, 98), 1.35, 0.05);
+        // Just under critical the crossing runs out to 20 s, for an overshoot far too small to see.
+        for (const z of [99.9, 99.97, 99.99]) assertEq(`crossing: none within the longest window at ${z}%`, A.traceCross(1.75, z), null);
         const ax = (hz, reb, bmp) => ({ hz, reb, bmp }), dur = (...a) => A.dynWindowOf(a).durSec;
         assertEq('window: default', dur(ax(1.75, 70, 39), ax(2.1, 70, 39)), 1);
         assertEq('window: stiff', dur(ax(3.2, 70, 39), ax(3.52, 70, 39)), 0.5);

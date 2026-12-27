@@ -1467,10 +1467,13 @@ const traceSettle=(hz,zetaReb100,zetaBump100)=>{
   return t0+hi;
 };
 // The first ride-height crossing, in seconds: rebound only, as it is on the first stroke. null at or
-// past critical, which never crosses.
+// past critical, which never crosses, and when it falls after DYN_WINDOW_MAX: just under critical it
+// runs out to 20 s, for an overshoot far too small to see.
 const traceCross=(hz,zetaReb100)=>{
   const z=zetaReb100/100;
-  return z<1-1e-6?(Math.PI-Math.acos(z))/(2*Math.PI*hz*Math.sqrt(1-z*z)):null;
+  if(z>=1-1e-6)return null;
+  const t=(Math.PI-Math.acos(z))/(2*Math.PI*hz*Math.sqrt(1-z*z));
+  return t<=DYN_WINDOW_MAX?t:null;
 };
 // The chart's window for these axles ({hz,reb,bmp}, ζ in %): the longest need, rounded up to a
 // DYN_WINDOWS step so similar tunes share a scale. 1.5/Hz, as landingWindowOf's, shows the second

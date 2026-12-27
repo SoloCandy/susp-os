@@ -390,7 +390,7 @@ it overshoots, and how ride Hz and damping interact.
 
 Readouts per axle: `settle Xs` (or `>4.00s` when the trace is still outside the band
 then, with the dashed line pinned to the window's edge), and `neutral ≈Xs` (or
-`no neutral cross` for an overdamped trace that never crosses).
+`no neutral cross` for a trace that never crosses, or not within 4 s, as just under critical).
 
 Under them, in RIDE only, one line: `CYCLE 2 · F x% · R y%`, the height the trace starts
 its second cycle at, as a % of the first. It is `cycleResidual(rebound ζ, bump ζ)`, fed the
