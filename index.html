@@ -2452,12 +2452,13 @@ const manArbRsOf=(ch,fe)=>{
 // the user typed. See docs/PHYSICS.md "MANUAL springs and dampers".
 const manualOf=fe=>{
   const pair=(on,f,r,hold)=>on&&Number.isFinite(f)&&Number.isFinite(r)?[hold(f),hold(r)]:null;
-  const top=isPhysical(fe.gameMode)?Infinity:limitsOf(fe.gameMode).damping;
-  const lift=v=>Math.max(1,v),damp=v=>Math.min(top,lift(v));
-  return{spring:pair(fe.rideStiffMode==='man',fe.rideManF,fe.rideManR,lift),
+  const damp=v=>holdManDamp(v,fe.gameMode);
+  return{spring:pair(fe.rideStiffMode==='man',fe.rideManF,fe.rideManR,holdManSpring),
          reb:pair(fe.dampCharMode==='man',fe.rebManF,fe.rebManR,damp),
          bump:pair(fe.dampingMode==='man',fe.bumpManF,fe.bumpManR,damp)};
 };
+const holdManSpring=v=>Math.max(1,v);
+const holdManDamp=(v,gm)=>Math.max(1,Math.min(isPhysical(gm)?Infinity:limitsOf(gm).damping,v));
 // The Hz a wheel rate (lb/in) gives one corner's mass (kg): solveSpring inverted.
 const hzOfSpring=(lbIn,mass)=>Math.sqrt(lbIn*LB_IN_TO_NM/mass)/(2*Math.PI);
 // The anchor ζ a typed front/rear pair amounts to on a Ride Reference: its own axle's, or under SHARED
@@ -2500,6 +2501,36 @@ const crossArbUnits=(fe,ch,fromMode)=>{
     next.arbManR=conv(fe.arbManR,kR);
   }
   return next;
+};
+// The same for MANUAL dampers, called wherever crossArbUnits is and with the same arguments: fe still
+// holds `fromMode`'s units and already names the game it is going to. 1 click is 1,000 N/m/s
+// (DAMPING_CALIBRATION), so a value converts exactly and is then rounded to the new game's step. It is
+// read as the old game runs it and held to the new game's range (holdManDamp), which is all a change
+// between two click games does. Every finite value converts, its mode on or not: unlike the bars',
+// a stored pair comes back with its mode. The springs are lb/in in every game and need nothing.
+const MAN_DAMP_KEYS=['rebManF','rebManR','bumpManF','bumpManR'];
+const crossDampUnits=(fe,fromMode)=>{
+  const gm=fe.gameMode,toPhys=isPhysical(gm),fromPhys=isPhysical(fromMode);
+  if(gm===fromMode)return fe;
+  const conv=v=>toPhys===fromPhys?v:toPhys?roundTo(v/DAMPING_CALIBRATION,PHYS_SNAP.damp):Math.round(v*DAMPING_CALIBRATION*10)/10;
+  return{...fe,...Object.fromEntries(MAN_DAMP_KEYS.filter(k=>Number.isFinite(fe[k]))
+    .map(k=>[k,holdManDamp(conv(holdManDamp(fe[k],fromMode)),gm)]))};
+};
+// A MANUAL mode needs both its values (manualOf): without them it goes back to its default, or its
+// button would show a mode that isn't running. A value that is no number is a blank. Shared by a stored fe
+// (repairFe) and a decoded one (sanitizeTune); the same object when there is nothing to change.
+const MAN_MODES=[['rideStiffMode','spring'],['dampCharMode','reb'],['dampingMode','bump']];
+const repairManual=fe=>{
+  const man=manualOf(fe),bad=['rideManF','rideManR',...MAN_DAMP_KEYS].filter(k=>fe[k]!=null&&!Number.isFinite(fe[k]));
+  const off=MAN_MODES.filter(([k,group])=>fe[k]==='man'&&!man[group]);
+  return bad.length||off.length?{...fe,...Object.fromEntries([...bad.map(k=>[k,null]),...off.map(([k])=>[k,DEF_FE[k]])])}:fe;
+};
+// The fe values a load leaves alone (HOLD), as a patch over the fe it brings: cur's own, its MANUAL
+// dampers in the units of the game the load ends in. That is cur's own game when gameMode is held too.
+const heldFeValues=(cur,next,keys)=>{
+  const own=Object.fromEntries(keys.map(k=>[k,cur[k]]));
+  const{gameMode,...vals}=crossDampUnits({...own,gameMode:'gameMode'in own?own.gameMode:next.gameMode},cur.gameMode);
+  return'gameMode'in own?{...vals,gameMode}:vals;
 };
 
 const feelToPhysics=(ch,fe)=>{
@@ -4812,6 +4843,61 @@ const seedSpecOf=(to,src)=>{
   }
   return null;
 };
+// A Damping/Bump Bias (stored sign, + = FRONT), unrounded, giving rear ÷ front ζ = ratio under Balance
+// Mode `mode`. STANDARD is closed form: the other axle × 2^(displayed/50) whichever axle is the
+// reference, so ratio = 2^(−stored/50). The others go through splitDampZetas on the solve's Hz and
+// corner masses, as the mode suggestions do (dampSuggestion), and land on the nearer end when ratio is
+// past their reach. solved: {ch, physics, tune}; steps: the bisection's.
+const dampBiasFor=(mode,ratio,{ch,physics,tune},anchor,steps=40)=>{
+  if(!(ratio>0))return 0;
+  if(mode==='standard')return Math.max(-50,Math.min(50,-50*Math.log2(ratio)));
+  const mc=cornerMasses(ch),rHz=tune.rHzTarget??tune.rHz;
+  const f=b=>{const z=splitDampZetas(mode,physics.rideRef,mc.front,physics.frontHz,mc.rear,rHz,anchor,b);return z.zF>0?z.zR/z.zF:1;};
+  return bisectFor(f,ratio,-50,50,steps)??(Math.abs(f(-50)-ratio)<Math.abs(f(50)-ratio)?-50:50);
+};
+// A MANUAL tune in the modes that solve: the HZ, CHARACTER and BUMP RATIO (and INDEPENDENT) values
+// nearest to it, for the groups on MANUAL; {} when none is. Typed values are read from the solved tune's
+// own Hz and ζ, not physics.baseZeta/bumpZeta: under a stored CO-SOLVE on Ride Ref. REAR or SHARED those
+// are of the rear Hz before it was solved. manualExact is unrounded, for a mode switch to round as its tune allows;
+// manualEquivalents rounds to 0.001, for a share code and Beginner. The modes stay as they are, except
+// the two an app that doesn't know MANUAL would solve the springs again with: Ride Balance becomes
+// MULTIPLIER (INDEPENDENT holds the springs too, but runs as FLAT RIDE on SHARED) and CO-SOLVE WEIGHT.
+// Under MANUAL springs neither changes what this version prints.
+const manualExact=(ch,fe,build)=>{
+  const man=manualOf(fe),out={};
+  if(!man.spring&&!man.reb&&!man.bump)return out;
+  const{physics,tune}=solveTune(ch,resolveFeEffective(ch,fe,build,null),fe.gameMode,build,null);
+  const cl=(v,lo,hi)=>Math.max(lo,Math.min(hi,v)),solved={ch,physics,tune},ref=physics.rideRef;
+  if(man.spring){
+    const f=tune.fHz,r=tune.rHz;
+    out.rideStiffness=clampHz(ref==='rear'?r:ref==='shared'?(f+r)/2:f);
+    out.rearHzMult=cl(r/f,0.5,3);
+    out.rearHzMan=clampHz(ref==='rear'?f:r);
+    if(fe.rearHzMode!=='independent'||ref==='shared')out.rearHzMode='multiplier';
+    if(fe.arbBalMode==='coSolve')out.arbBalMode='weight';
+  }
+  const reb=refZeta(ref,tune.zetaF,tune.zetaR);
+  if(man.reb){
+    out.reboundZeta=cl(reb,DAMP_ZETA_FLOOR,DAMP_ZETA_CEIL);
+    out.dampingBias=dampBiasFor(physics.dampBalMode,tune.zetaR/tune.zetaF,solved,out.reboundZeta);
+  }
+  if(man.bump){
+    const bump=refZeta(ref,tune.bumpZetaF,tune.bumpZetaR);
+    // EQUAL CATCH is LANDING's alone: under BUMP RATIO it runs as SAME, whose split is rebound's.
+    const own=ownBumpBalMode(fe.bumpBalMode,'ratio',hasRideHeights(ch));
+    // What BUMP RATIO is a percentage of: the rebound anchor, or each axle's own rebound where bump
+    // shares a mode other than STANDARD. Rebound that isn't MANUAL has its anchor in baseZeta, which on
+    // SHARED isn't the mean of the pair it gives, nor what a pair scaled to the click range implies.
+    const base=man.reb||!own&&physics.dampBalMode!=='standard'?reb:physics.baseZeta;
+    out.bumpRatio=cl(100*bump/base,1,100);
+    out.bumpZeta=cl(bump,DAMP_ZETA_FLOOR,LANDING_ZETA_MAX);
+    // Solved on BUMP RATIO's own anchor, which can pass bumpZeta's ceiling under firm rebound.
+    if(own)out.bumpDampingBias=dampBiasFor(own,tune.bumpZetaR/tune.bumpZetaF,solved,cl(base*out.bumpRatio/100,DAMP_ZETA_FLOOR,DAMP_ZETA_CEIL));
+  }
+  return out;
+};
+const manualEquivalents=(ch,fe,build)=>Object.fromEntries(Object.entries(manualExact(ch,fe,build))
+  .map(([k,v])=>[k,typeof v==='number'?Math.round(v*1000)/1000||0:v]));
 const switchSeed=(to,ctx)=>{
   const{ch,fe,physics:ph,tune}=ctx;
   // The seed holds the tune on screen if any value can. Where none can (the switches
@@ -5450,20 +5536,8 @@ const matchRebound=(ctx,T)=>{
     out.push({key:k,patch:matchReboundAnchor(ctx,{},k,T)});
   return out;
 };
-// A Damping/Bump Bias (stored sign, + = FRONT) giving rear ÷ front = ratio under mode k. STANDARD is
-// closed form: the other axle × 2^(displayed/50) whichever axle is the reference, so ratio =
-// 2^(−stored/50). The others go through splitDampZetas on the solve's Hz and corner masses, as the
-// mode suggestions do (dampSuggestion), and land on the nearer end when ratio is past their reach.
-const matchDampBias=(k,ratio,{ch,physics,tune},anchor)=>{
-  const cl=b=>Math.max(-50,Math.min(50,Math.round(b)));
-  if(!(ratio>0))return 0;
-  if(k==='standard')return cl(-50*Math.log2(ratio));
-  const mc=cornerMasses(ch),rHz=tune.rHzTarget??tune.rHz;
-  const f=b=>{const z=splitDampZetas(k,physics.rideRef,mc.front,physics.frontHz,mc.rear,rHz,anchor,b);return z.zF>0?z.zR/z.zF:1;};
-  const b=bisectFor(f,ratio,-50,50,16);
-  if(b!=null)return cl(b);
-  return Math.abs(f(-50)-ratio)<Math.abs(f(50)-ratio)?-50:50;
-};
+// dampBiasFor in the sliders' whole steps, which is how a match is offered.
+const matchDampBias=(k,ratio,solved,anchor)=>Math.round(dampBiasFor(k,ratio,solved,anchor,16));
 const DAMP_BAL_KEYS=['standard','sync','hybrid','neutral'];
 // Damping Balance: each mode's bias for the sender's rear ÷ front rebound split, with the rebound
 // anchor refitted in the rebound mode in force so the front axle stays on its target: scored on both.
@@ -5630,12 +5704,14 @@ const matchClosest=(sel,ownKey)=>{
 const matchDefaultOf=sel=>sel.held?null:sel.options.find(o=>o.asSent)?.available?'asSent':sel.closest;
 const defaultPicks=match=>Object.fromEntries((match?.selectors??[]).map(x=>[x.id,matchDefaultOf(x)]));
 // The incoming tune as it lands on the reader: in the reader's game unless CHASSIS and SPRINGS are
-// both taken (the sender's car, as sent), with the code's MAN bars carried into the reader's units.
+// both taken (the sender's car, as sent), with the code's MAN bars and MANUAL dampers carried into the
+// reader's units.
 const matchIncoming=(cur,incoming,sel)=>{
   const gm=cur.fe?.gameMode??DEF_FE.gameMode;
   if(sel?.ch&&sel?.ride||!incoming?.fe||incoming.fe.gameMode===gm)return incoming;
   const ch={...DEF_CH,...(sel?.ch?incoming.ch:cur.ch)};
-  return{...incoming,fe:crossArbUnits({...incoming.fe,gameMode:gm},ch,incoming.fe.gameMode)};
+  const from=incoming.fe.gameMode;
+  return{...incoming,fe:crossDampUnits(crossArbUnits({...incoming.fe,gameMode:gm},ch,from),from)};
 };
 // The PHASE inputs on the car the code lands on, as App builds them after APPLY: the drive split
 // from the merged layout and centre diff; under ENTRY Centre the merged BRK target; otherwise the
@@ -5670,7 +5746,10 @@ const matchCode=({sender,carries,reader,sel,picks={},tier,held=[],hidden=[],phRe
   const merged=mergeTune(reader,matchIncoming(reader,{ch:sCh,fe:sFe,dr:sDr},sel),sel);
   // Held fields are scored as APPLY leaves them: the reader's own (commit keeps them), and no
   // option's patch writes one.
-  const hf=heldFields(held,tier),keep=(g,a)=>{const o={...a};for(const k of hf[g])if(reader[g]&&k in reader[g])o[k]=reader[g][k];return o;};
+  const hf=heldFields(held,tier),keep=(g,a)=>{
+    const own=reader[g]??{},keys=hf[g].filter(k=>k in own);
+    return{...a,...(g==='fe'?heldFeValues(own,a,keys):Object.fromEntries(keys.map(k=>[k,own[k]])))};
+  };
   const ch=keep('ch',{...DEF_CH,...merged.ch}),dr=keep('dr',{...DEF_DR,...merged.dr}),game=merged.fe.gameMode??DEF_FE.gameMode;
   const heldFe=new Set(hf.fe),hid=new Set(hidden);
   const unheld=p=>Object.fromEntries(Object.entries(p).filter(([k])=>!heldFe.has(k)));
@@ -13453,8 +13532,8 @@ const GAME_MODE_ENC={'horizon':0,'motorsport':1,'beamng':2};
 const GAME_MODE_DEC=['horizon','motorsport','beamng'];
 // 'landing':2 appended like beamng above: an older client decodes it to undefined and
 // sanitizeTune's includes() check drops it back to ratio. Never renumber.
-const DAMPING_MODE_ENC={'ratio':0,'independent':1,'landing':2};
-const DAMPING_MODE_DEC=['ratio','independent','landing'];
+const DAMPING_MODE_ENC={'ratio':0,'independent':1,'landing':2,'man':3};
+const DAMPING_MODE_DEC=['ratio','independent','landing','man'];
 const REAR_HZ_MODE_ENC={'flatRide':0,'independent':1,'multiplier':2,'mech':3,'shared':4};
 const REAR_HZ_MODE_DEC=['flatRide','independent','multiplier','mech','shared'];
 const ARB_MODE_ENC={'auto':0,'roll':1,'share':2,'man':4,'basic':5,'wheel':6};
@@ -13609,7 +13688,7 @@ const CODEC_FIELDS=[
   {id:48,group:'fe',key:'settleBias'},
   {id:49,group:'fe',key:'settleMode',bool:true},
   {id:50,group:'fe',key:'settleTarget'},
-  {id:51,group:'fe',key:'dampCharMode',enc:{zeta:0,settle:1},dec:['zeta','settle']},
+  {id:51,group:'fe',key:'dampCharMode',enc:{zeta:0,settle:1,man:2},dec:['zeta','settle','man']},
   {id:52,group:'dr',key:'diffType',enc:DIFF_TYPE_ENC,dec:DIFF_TYPE_DEC},
   // 53: 0 was stored as 'manual' before RANGE and MANUAL existed; it always meant NATURAL (offset
   // from natural). The alias keeps a persisted 'manual' encoding as 0. MANUAL is 'abs' (3), PHASE 4.
@@ -13649,7 +13728,7 @@ const CODEC_FIELDS=[
   // 63/64: BOTTOM G's stiffness-input mode. rideBottomG is a stored TARGET, not a
   // calibration input to a value that already travels — it's meant to actively re-solve
   // rideStiffness (id 7) against whatever chassis it's applied to. See docs/CODEC.md.
-  {id:63,group:'fe',key:'rideStiffMode',enc:{'hz':0,'bottomG':1},dec:['hz','bottomG']},
+  {id:63,group:'fe',key:'rideStiffMode',enc:{'hz':0,'bottomG':1,'man':2},dec:['hz','bottomG','man']},
   // 123 (was 64): the target as bottom-out g from rest (bottomGOf). 64 is retired: CODEC_LEGACY_FE.
   {id:123,group:'fe',key:'rideBottomG'},
   // MANUAL springs and dampers (manualOf). 133–136's units follow id 10, like 46/47's. docs/CODEC.md.
@@ -13784,7 +13863,10 @@ const encodeTune=(ch,fe,dr,tier,carries=CARRY_ALL)=>{
   // Id 28 sends the split the sender's car runs: under AUTO that is REC plus the nudge on this
   // chassis, so an app from before id 128 loads the split the sender saw.
   const drOut=!dr.diffManual&&typeof dr.diffCenterOfs==='number'?{...dr,diffCenter:autoCenterOf(ch,dr)}:dr;
-  const src={ch,fe,dr:drOut,meta:{tier:tierOf(tier),carries:c===CARRY_ALL?null:c}};
+  // An app from before MANUAL skips ids 131–136 and reads its modes as HZ, CHARACTER and BUMP RATIO, so
+  // those modes' own values go out set to the same tune (manualEquivalents; {} with MANUAL off).
+  const feOut={...fe,...manualEquivalents(ch,fe,dr.buildType??DEF_DR.buildType)};
+  const src={ch,fe:feOut,dr:drOut,meta:{tier:tierOf(tier),carries:c===CARRY_ALL?null:c}};
   const same=(a,b)=>typeof a==='number'&&typeof b==='number'?Math.abs(a-b)<1e-9:a===b;
   const pairs=[];
   for(const f of CODEC_FIELDS){
@@ -13969,6 +14051,8 @@ const mergeTune=(current,incoming,parts)=>{
   // lands the code in the reader's game first (matchIncoming), unless CHASSIS and SPRINGS are both
   // taken. The helper's solveCode still relies on SPRINGS bringing gameMode here.
   if(parts?.ride&&!parts.arb)out.fe=crossArbUnits(out.fe,out.ch,current.fe?.gameMode);
+  // The same for the reader's own MANUAL dampers when DAMPERS isn't taken.
+  if(parts?.ride&&!parts.damp)out.fe=crossDampUnits(out.fe,current.fe?.gameMode);
   // A DRIVETRAIN from a code made before id 128: its 28 becomes a nudge on the car it lands on,
   // so it applies exactly that split and follows the car from here.
   if(out.dr.diffCenterOfs==null)out.dr=drCenterOfsOn(out.dr,out.ch);
@@ -13996,14 +14080,15 @@ const partDiffers=(current,incoming,partId)=>{
 // against the values its control accepts. A bad one used to win every reload: gameMode crashed the
 // app, the rest left a setting no button showed. Legacy values a migration or a solver still reads stay
 // valid (arbBalMode 'man' and 'manual', arbBalTargetMode 'manual'). Modes only: numbers aren't
-// checked. A new mode field needs a row here; tests-share.js fails if a codec enum has none.
+// checked, except the ones a MANUAL mode needs (repairManual). A new mode field needs a row here;
+// tests-share.js fails if a codec enum has none.
 const PERSISTED_MODES={
   ch:{layout:LAYOUT_DEC},
-  fe:{gameMode:GAME_MODE_DEC,dampingMode:DAMPING_MODE_DEC,dampCharMode:['zeta','settle'],
+  fe:{gameMode:GAME_MODE_DEC,dampingMode:DAMPING_MODE_DEC,dampCharMode:['zeta','settle','man'],
       dampBalMode:DAMP_BAL_MODE_DEC,bumpBalMode:BUMP_BAL_MODE_DEC,
       arbMode:ARB_MODE_DEC,arbBalMode:ARB_BAL_MODE_DEC,
       arbBalTargetMode:['natural','grip','range','abs','phase','manual'],
-      rearHzMode:REAR_HZ_MODE_DEC,rideRef:RIDE_REF_DEC,rideStiffMode:['hz','bottomG']},
+      rearHzMode:REAR_HZ_MODE_DEC,rideRef:RIDE_REF_DEC,rideStiffMode:['hz','bottomG','man']},
   dr:{buildType:BUILD_DEC,diffType:DIFF_TYPE_DEC,diffSplitMode:['set','exit'],
       brakeCentre:BRAKE_CENTRE_DEC,alignAuto:ALIGN_AUTO_DEC},
 };
@@ -14023,7 +14108,7 @@ const repairFe=(fe,raw)=>{
   const g=GAME_MODE_DEC.includes(fe?.gameMode)?fe:{...fe,gameMode:DEF_FE.gameMode};
   const out=!raw||typeof raw!=='object'||raw.schemaV>=FE_SCHEMA?g
     :migrateFeTargets({...g,schemaV:raw.schemaV},storedCh(),{...DEF_DR,...storedJson('suspos_dr_v8')});
-  return repairModes(out,PERSISTED_MODES.fe,DEF_FE);
+  return repairManual(repairModes(out,PERSISTED_MODES.fe,DEF_FE));
 };
 // Persisted chassis: migrates the record as STORED (raw), not as merged with DEF_CH, whose schemaV
 // would mark it current. Its modes are the stored fe's, read here because usePersist repairs each
@@ -14046,7 +14131,7 @@ const sanitizeTune=({ch,fe,dr})=>{
     &&[`measuredTyreHzF${i}`,`measuredTyreHzR${i}`,`measuredTyreBal${i}`].every(k=>n(ch?.[k],null)!=null));
   // Resolved here rather than inline below, because arbManF/arbManR need it too.
   const sgm=GAME_MODE_DEC.includes(fe?.gameMode)?fe.gameMode:DEF_FE.gameMode;
-  // arbManF/arbManR are the one pair of fe fields whose UNITS depend on gameMode: Forza clicks
+  // arbManF/arbManR, like the MANUAL dampers below, have UNITS that depend on gameMode: Forza clicks
   // in a click mode, roll stiffness in a physical one (App's conversion effect multiplies by
   // arbClickRsOf(ch,axle), so 20 clicks becomes ~26,000). Clamping both to a hardcoded 1..65
   // silently destroyed every shared BeamNG tune with ARB mode MAN -- the bars arrived at 65 and
@@ -14128,7 +14213,7 @@ const sanitizeTune=({ch,fe,dr})=>{
   const _snb=natDisplayOf(sch,sgm);
   return{
     ch: sch,
-    fe:{
+    fe:repairManual({
       rideStiffness:    (()=>{const rs=n(fe?.rideStiffness,DEF_FE.rideStiffness);const hz=rs>6?0.8+(rs/100)*2.7:rs;return clampHz(Math.round(hz*1000)/1000);})(),
       arbBias:          cl(fe?.arbBias,          -50,   50,  DEF_FE.arbBias),
       arbBalTarget:     fe?.arbBalTarget==null?null:cl(fe.arbBalTarget,BAL_TARGET_MIN-_snb,BAL_TARGET_MAX-_snb,0),
@@ -14172,7 +14257,7 @@ const sanitizeTune=({ch,fe,dr})=>{
       rearHzMan:        cl(fe?.rearHzMan,          HZ_MIN, HZ_MAX, DEF_FE.rearHzMan),
       rearHzMult:       cl(fe?.rearHzMult,         0.5,  3.0, DEF_FE.rearHzMult),
       rideRef:          ['front','rear','shared'].includes(fe?.rideRef)?fe.rideRef:'front',
-      rideStiffMode:    ['hz','bottomG'].includes(fe?.rideStiffMode)?fe.rideStiffMode:'hz',
+      rideStiffMode:    ['hz','bottomG','man'].includes(fe?.rideStiffMode)?fe.rideStiffMode:'hz',
       // A target with a per-chassis range (BOTTOM G's at HZ_MIN/HZ_MAX on this ride height), so
       // the floor is the lowest any legal ride height allows. Ride height has no ceiling, so
       // neither has this.
@@ -14181,12 +14266,16 @@ const sanitizeTune=({ch,fe,dr})=>{
       arbManF:          cl(fe?.arbManF, arbManB.lo, arbManB.hi, arbManB.def),
       arbManR:          cl(fe?.arbManR, arbManB.lo, arbManB.hi, arbManB.def),
       settleTarget:     cl(fe?.settleTarget,      0.10,  4.00,  DEF_FE.settleTarget),
-      dampCharMode:     fe?.dampCharMode==='settle'?'settle':'zeta',
+      dampCharMode:     ['zeta','settle','man'].includes(fe?.dampCharMode)?fe.dampCharMode:'zeta',
       arbBalTargetMode: balTargetModeOf(fe??{}),
       arbBalAbs:        cl(fe?.arbBalAbs, BAL_TARGET_MIN, BAL_TARGET_MAX, DEF_FE.arbBalAbs),
       arbBalDelta:      cl(fe?.arbBalDelta,       -0.20, 0.20, DEF_FE.arbBalDelta),
       phaseExitG:       cl(fe?.phaseExitG, PHASE_EXIT_G_MIN, PHASE_EXIT_G_MAX, DEF_FE.phaseExitG),
-    },
+      // MANUAL springs and dampers: null (or anything not a number) = never typed, else held to what
+      // the code's own game runs, as manualOf holds them.
+      ...Object.fromEntries(['rideManF','rideManR'].map(k=>[k,n(fe?.[k],null)==null?null:holdManSpring(fe[k])])),
+      ...Object.fromEntries(MAN_DAMP_KEYS.map(k=>[k,n(fe?.[k],null)==null?null:holdManDamp(fe[k],sgm)])),
+    }),
     dr:{
       buildType:      BUILD_DEC.includes(dr?.buildType)?dr.buildType:DEF_DR.buildType,
       diffType:       DIFF_TYPE_DEC.includes(dr?.diffType)?dr.diffType:DEF_DR.diffType,
@@ -15643,11 +15732,13 @@ function App(){
     const cur=snapRef.current[state];
     return p=>{
       const next=typeof v==='function'?v(p):v;
-      const same=k=>JSON.stringify(next?.[k]??null)===JSON.stringify(cur?.[k]??null);
-      const back=keys.filter(k=>!same(k));
+      const same=(k,own=cur)=>JSON.stringify(next?.[k]??null)===JSON.stringify(own?.[k]??null);
+      // Held MANUAL dampers go back in the units of the game this write ends in (heldFeValues).
+      const own=state==='fe'?heldFeValues(cur,next,keys):cur;
+      const back=keys.filter(k=>!same(k,own));
       back.forEach(k=>keptRef.current.set(state+'.'+k,next?.[k]));
       for(const k of Object.keys(next??{}))if(!keys.includes(k)&&!same(k))changedRef.current.set(state+'.'+k,[cur?.[k],next[k]]);
-      return back.length?{...next,...Object.fromEntries(back.map(k=>[k,cur[k]]))}:next;
+      return back.length?{...next,...Object.fromEntries(back.map(k=>[k,own[k]]))}:next;
     };
   };
   const setCh=v=>{recordChange();setChRaw(holdWrite('ch',v));};
@@ -17106,10 +17197,11 @@ function App(){
     return{header,head,front:axle('f'),rear:axle('r')};
   })();
   // Crossing between a click-scale mode and a physical-unit one changes what arbMan{F,R} MEAN, so
-  // the game-mode selector carries them across (crossArbUnits) in the same update that changes
-  // the mode. Not an effect on physMode: LOAD CODE, LOAD BUILD, presets and undo all change the
-  // mode too, with bars already in the new mode's units, and an effect cannot tell them apart.
-  const switchGameMode=gm=>setFe(p=>crossArbUnits({...p,gameMode:gm},ch,p.gameMode));
+  // the game-mode selector carries them across (crossArbUnits), and MANUAL dampers with them
+  // (crossDampUnits), in the same update that changes the mode. Not an effect on physMode: LOAD CODE,
+  // LOAD BUILD, presets and undo all change the mode too, with values already in the new mode's units,
+  // and an effect cannot tell them apart.
+  const switchGameMode=gm=>setFe(p=>crossDampUnits(crossArbUnits({...p,gameMode:gm},ch,p.gameMode),p.gameMode));
   // Switching between two click-scale modes with different ARB ceilings (e.g. HORIZON's 65 vs
   // MOTORSPORT's 40) doesn't change what arbManF/arbManR mean, so crossArbUnits leaves it alone —
   // but a value valid under the old ceiling can exceed the new one, and nothing else reclamps
@@ -17551,8 +17643,8 @@ function App(){
   const loadPreset=i=>{
     const s=PRESET_SAVES[i];if(!s)return;
     // Presets spread DEF_FE, so they carry gameMode:'horizon'. The game is the user's, not the
-    // preset's: keep the current one. No preset uses ARB MAN or BASIC, the only fe fields whose
-    // units depend on the game (crossArbUnits), so nothing else needs converting.
+    // preset's: keep the current one. No preset uses ARB MAN or BASIC, or MANUAL dampers, the only fe
+    // fields whose units depend on the game (crossArbUnits, crossDampUnits), so nothing else converts.
     let adjustedFe={...DEF_FE,...s.fe,gameMode:fe.gameMode};
     // Hz is already weight-neutral (spring rate = Hz² × cornerMass), so no scaling needed.
     // Beginner's lock (BEG_LOCK), the same table the tier effect and the switch into Beginner

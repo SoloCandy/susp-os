@@ -219,7 +219,12 @@ conversion, WEIGHT/CHASSIS bar dilution and the bisected spring Hz ratio both Ri
 `resolveCoSolveSpringShare` both call it, so Auto Spring Share judges the budget the tune gets), `arbSplitOf` (every Balance Mode's front/rear split of a bar budget, from `computeTune`'s `arbSplit` context: the one copy, which `computeTune` reads at its final budget and `arbCapBudget` at each budget it tries), `arbCapBudget` (ARB Stiffness 1-WHEEL %'s budget: the largest first-crossing B whose split keeps each axle's bar at or under 2r × its springs' roll stiffness, and the binding axle; `computeTune`, CO-SOLVE's `simUtil` and `feelToPhysics`'s `shareOf` all call it) and `wheelCouplingOf` (one axle's r = rsAb/(2·rsSp), read into `tune.arbWheel` in every mode),
 `manArbIn` / `manArbRsOf` (MAN's typed bars clamped as `computeTune` reads them,
 and as roll stiffness), `crossArbUnits` (carries MAN bars across a click/physical game-mode
-change; the game-mode selector and `mergeTune`'s SPRINGS-without-ARB case call it), `manualOf` (MANUAL springs, rebound
+change; the game-mode selector and `mergeTune`'s SPRINGS-without-ARB case call it), `crossDampUnits` (the same for
+MANUAL dampers, called beside it), `heldFeValues` (what HOLD puts back over a load, MANUAL dampers in the units of the game it
+ends in; `holdWrite` and `matchCode` call it), `repairManual` (a MANUAL mode without both values back to its default),
+`dampBiasFor` (the unrounded bias giving a front/rear ζ split under a Balance Mode; `matchDampBias` rounds it), `manualExact` /
+`manualEquivalents` (a MANUAL tune's nearest HZ, CHARACTER and BUMP RATIO values, unrounded and to 0.001; `encodeTune` sends the
+rounded ones for older versions), `manualOf` (MANUAL springs, rebound
 and bump as typed pairs, or `null`: the one test for "is MANUAL on", so never compare a mode with `'man'` instead),
 `hzOfSpring` (a wheel rate's Hz), `refZeta` (the anchor ζ a typed pair amounts to on a Ride Reference), `bumpLikeRebound` / `bumpOfRebound`
 (bump under MANUAL rebound; `feelToPhysics` and `computeTune` both call them), `tyreWidths` / `tireCorrOf` (section widths with the 265 mm
@@ -812,7 +817,7 @@ pins (`repairHeld`); the `persist` flag is then dropped.
 
 The hold is applied in the recording setters (`setCh` / `setFe` / `setDr` / `setAl` →
 `holdWrite`). While `inCommitRef` is set, a write keeps each held key at its pre-commit value
-(`snapRef.current`) and records it in `keptRef` (each kept key → the value the load wanted), and
+(`snapRef.current`, through `heldFeValues` so MANUAL dampers follow a change of game) and records it in `keptRef` (each kept key → the value the load wanted), and
 every other key the commit changed in `changedRef` (→ [before, after]). `commit` then sets
 `holdNote` (the sidebar's "HOLD kept n…" line, naming the layout that held), or clears it.
 `holdWarnings` adds one line per held control the commit kept whose mode (`HOLD_DEPS`, each held
@@ -1031,7 +1036,7 @@ and props passed to components. `setChRaw`/`setFeRaw`/`setDrRaw`/`setAlRaw` bypa
 history and are for effects that *derive* state — the mount migrations, RIDE HEIGHT
 → CG, BEG/INT geometry scaling and mode fallbacks, BOTTOM G, the ARB ceiling reclamp — and
 for the restore itself. The ARB unit conversion across a click/physical game-mode change is
-not an effect: the game-mode selector does it (`switchGameMode` → `crossArbUnits`) in the
+not an effect: the game-mode selector does it (`switchGameMode` → `crossArbUnits`, and `crossDampUnits` for MANUAL dampers) in the
 same recorded update, because an effect on `physMode` cannot tell a switch from a load. An effect that
 used a recording setter would open a step of its own whenever it fires, and would
 empty the redo stack right after an undo.
@@ -1549,4 +1554,4 @@ non-trivial edit:
 21. `node tests/tests-decode.js` after touching `decodeFe`, `decodeLimits`, `computeCheck`, or how
    `feelToPhysics` and `computeTune` read the fields `decodeFe` writes.
 22. `node tests/tests-manual.js` after touching `manualOf`, the damper or spring half of `feelToPhysics` or
-   `computeTune`, `hasBalTargetSolve`, or `hasArbBiasSolve`.
+   `computeTune`, `hasBalTargetSolve`, `hasArbBiasSolve`, `manualExact`, `crossDampUnits`, `heldFeValues` or `repairManual`.

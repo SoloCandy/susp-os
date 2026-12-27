@@ -222,10 +222,11 @@ History holds the tune (`ch`, `fe`, `dr`, `al`), nothing else:
 ## Limitation — the ARB share part is not self-describing; LOAD CODE converts, `mergeTune` alone does not
 
 `SHARE_PARTS` puts `gameMode` in the **`ride`** part (labelled SPRINGS) and
-`arbManF`/`arbManR` in the **`arb`** part. Those two ids are the only ones in the
-codec whose *units* depend on `gameMode` — clicks in a click mode, roll stiffness
-in a physical one (see [CODEC.md](CODEC.md) ids 46/47). So the ARB part carries
-values that cannot be read without another part.
+`arbManF`/`arbManR` in the **`arb`** part. Their *units* depend on `gameMode` — clicks
+in a click mode, roll stiffness in a physical one (see [CODEC.md](CODEC.md) ids 46/47).
+So the ARB part carries values that cannot be read without another part. The same goes
+for MANUAL dampers (`rebMan{F,R}`, `bumpMan{F,R}`) in the **`damp`** part, and everything
+below holds for them too, with `crossDampUnits` in `crossArbUnits`' place.
 
 The LOAD CODE picker no longer meets this: `mergeMatched` lands the code in the
 reader's game first and converts the code's MAN bars with `crossArbUnits` on the
@@ -541,7 +542,8 @@ pin, so the ones not on show are still visible there.
 HOLD writes held settings back once a load or RESET has run (`holdWrite`). Nothing upstream
 knows about them.
 - **Switching game mode** converts MAN anti-roll bar values between Forza clicks and BeamNG
-  N/m (`crossArbUnits`), which is not a commit, so a held 1 / 65 becomes the BeamNG equivalent.
+  N/m (`crossArbUnits`), and MANUAL dampers between clicks and N/m/s (`crossDampUnits`), which is not
+  a commit, so a held 1 / 65 becomes the BeamNG equivalent.
   That is deliberate: holding the raw numbers across the switch would hold the wrong stiffness.
 - **A held setting can sit in a combination the load never meant.** For example, a held ARB MAN
   under a build that expected AUTO. The tune is still valid, since every combination the

@@ -9,6 +9,9 @@
 //   3. What the modes left running do around typed values: ARB Balance, BUMP RATIO, INDEPENDENT,
 //      LANDING and Bump Balance.
 //   4. A MANUAL mode missing a value runs as its default, and extreme values stay finite.
+//   5. Share codes: a MANUAL tune round-trips, and an app from before MANUAL reads a close one.
+//   6. Dampers change units with the game wherever the values stay while the game changes.
+//   7. A saved or shared MANUAL mode missing a value loads as its default.
 //
 // If the slice() markers below stop matching, index.html has been reorganised — fix the
 // markers rather than deleting the test.
@@ -26,8 +29,11 @@ const slice = (a, b) => {
 const M = new Function(
   slice('// ── colour meanings ──', 'const arbRowMeta=') + '\n' +
   slice('const DEF_CH=', 'const BRAKE_BIAS_SCALE=') + '\n' +
-  slice('const GAME_MODE_ENC=', 'const CODEC_FIELDS=') +
-  '\nreturn{DEF_CH,DEF_FE,solveTune,resolveFeEffective,printedTuneKey,springUnit,limitsOf,isPhysical,mrDiv,dampMr,' +
+  slice('// ── Share mode matching ──', 'const mergeDefaults=') + '\n' +
+  slice('const GAME_MODE_ENC=', 'const CODEC_FIELDS=') + '\n' +
+  slice('const CODEC_FIELDS=', 'const useTwoTap=') +
+  '\nreturn{DEF_CH,DEF_FE,DEF_DR,encodeTune,decodeTune,sanitizeTune,repairFe,mergeTune,matchIncoming,CARRY_BIT,' +
+  ['manualEquivalents', 'manualExact', 'crossDampUnits', 'heldFeValues'].map(n => `${n}:typeof ${n}==="undefined"?null:${n}`).join(',') + ',solveTune,resolveFeEffective,printedTuneKey,springUnit,limitsOf,isPhysical,mrDiv,dampMr,' +
   'LB_IN_TO_NM,DAMP_ZETA_FLOOR,DAMP_ZETA_CEIL,hasBalTargetSolve,' +
   'manualOf:typeof manualOf==="undefined"?null:manualOf,refZeta:typeof refZeta==="undefined"?null:refZeta};'
 )();
@@ -240,6 +246,187 @@ t('physics and tune agree on typed dampers', () => {
     for (const z of ['zetaF', 'zetaR', 'bumpZetaF', 'bumpZetaR']) near(p[z], tune[z], tol, `${gm} ${dampingMode} ${z}`);
     eq([p.springMan, p.rebMan, p.bumpMan], [[400, 300], [6 * k, 4 * k], dampingMode === 'man' ? [3.6 * k, 2.4 * k] : null]);
   }
+});
+
+section('share codes');
+
+const MAN_KEYS = ['rideManF', 'rideManR', 'rebManF', 'rebManR', 'bumpManF', 'bumpManR'], MAN_MODES = ['rideStiffMode', 'dampCharMode', 'dampingMode'];
+const pickKeys = (o, ks) => Object.fromEntries(ks.map(k => [k, o[k]]));
+const decoded = (ch, fe) => M.sanitizeTune(M.decodeTune(M.encodeTune(ch, fe, M.DEF_DR, 'pro')));
+// The tune an app from before MANUAL reads: it skips ids 131-136 and turns an unknown mode index into the default.
+const asOldReader = code => {
+  const d = M.decodeTune(code);
+  for (const k of MAN_KEYS) delete d.fe[k];
+  for (const k of MAN_MODES) if (d.fe[k] === 'man') d.fe[k] = M.DEF_FE[k];
+  return M.sanitizeTune(d);
+};
+// A random tune with random groups on MANUAL, its values on the game's grid and inside its range.
+const randMan = (r, gm, on = [r.rnd() < 0.6, r.rnd() < 0.6, r.rnd() < 0.6]) => {
+  const ph = M.isPhysical(gm), ch = randCh(r, gm), fe = randFe(r, gm), spr = () => ph ? 500 * r.int(30, 180) / M.LB_IN_TO_NM : r.int(150, 1000);
+  const dmp = () => ph ? 100 * r.int(10, 150) : r.int(10, M.limitsOf(gm).damping * 10) / 10;
+  if (on[0]) Object.assign(fe, { rideStiffMode: 'man', rideManF: spr(), rideManR: spr() });
+  if (on[1]) Object.assign(fe, { dampCharMode: 'man', rebManF: dmp(), rebManR: dmp() });
+  if (on[2]) Object.assign(fe, { dampingMode: 'man', bumpManF: dmp(), bumpManR: dmp() });
+  return { ch, fe, on };
+};
+
+t('a MANUAL code round-trips', () => {
+  const r = seeded(21);
+  for (let i = 0; i < 500; i++) {
+    const { ch, fe } = randMan(r, GAMES[i % 3]), d = decoded(ch, fe);
+    eq(pickKeys(d.fe, [...MAN_KEYS, ...MAN_MODES]), pickKeys(fe, [...MAN_KEYS, ...MAN_MODES]), `tune ${i}`);
+    eq(keyOf(d.ch, d.fe), keyOf(ch, fe), `tune ${i} prints`);
+  }
+});
+t('the enum indices are the permanent ones', () => {
+  const pairs = atob(M.encodeTune(CH, ALL_MAN, M.DEF_DR, 'pro')).split('|');
+  for (const p of ['11:3', '51:2', '63:2', '131:400', '132:300', '133:6', '134:4', '135:3.6', '136:2.4']) assert(pairs.includes(p), `${p} missing from ${pairs}`);
+});
+t('a code with no MANUAL mode on carries only what is stored', () => {
+  eq(M.manualEquivalents(CH, M.DEF_FE, 'street'), {});
+  eq(M.manualEquivalents(CH, { ...ALL_MAN, rideStiffMode: 'hz', dampCharMode: 'zeta', dampingMode: 'ratio' }, 'street'), {});
+  const only = M.manualEquivalents(CH, { ...M.DEF_FE, ...MAN_BMP }, 'street');
+  eq(Object.keys(only).sort(), ['bumpRatio', 'bumpZeta'], 'bump alone');
+});
+t('an older version reads a close tune', () => {
+  const old = asOldReader(M.encodeTune(CH, { ...ALL_MAN, rearHzMode: 'flatRide' }, M.DEF_DR, 'pro'));
+  eq([old.fe.rideStiffMode, old.fe.dampCharMode, old.fe.dampingMode, old.fe.rearHzMode], ['hz', 'zeta', 'ratio', 'multiplier']);
+  const { tune } = run(old.ch, old.fe);
+  near(tune.springF, 400, 1); near(tune.springR, 300, 1); near(tune.rebF, 6, 0.1); near(tune.rebR, 4, 0.1);
+});
+t('an older version keeps the springs, and rebound and bump where its modes can hold them', () => {
+  const r = seeded(22), seen = { spring: 0, reb: 0, bump: 0, shared: 0 };
+  for (let i = 0; i < 3000; i++) {
+    const gm = GAMES[i % 3], ph = M.isPhysical(gm), { ch, fe, on } = randMan(r, gm), at = `tune ${i} ${gm} ${fe.rideRef} [${on}]`;
+    // Bump at 40 to 90% of rebound per axle: a random pair is mostly past BUMP RATIO's 100%.
+    if (on[2]) { const t0 = run(ch, fe).tune, of = v => ph ? 100 * Math.ceil(v * r.int(40, 90) / 1e4) : Math.max(1, Math.round(v * r.int(40, 90) / 10) / 10); Object.assign(fe, { bumpManF: of(t0.rebF), bumpManR: of(t0.rebR) }); }
+    const a = run(ch, fe).tune, o = asOldReader(M.encodeTune(ch, fe, M.DEF_DR, 'pro')), b = run(o.ch, o.fe).tune;
+    const inBand = Math.min(a.fHz, a.rHz) > 0.5 && Math.max(a.fHz, a.rHz) < 6 && a.rHz / a.fHz > 0.5 && a.rHz / a.fHz < 3;
+    // 0.001 Hz of rounding on each axle, and BeamNG's half step of 250 N/m.
+    if (on[0] && inBand) { seen.spring++; for (const k of ['springF', 'springR']) near(b[k], a[k], a[k] * 0.004 + (ph ? 1.5 : 0), `${at} ${k}`); }
+    if (on[0] && !inBand) continue;
+    const step = ph ? 101 : 0.101, split = (z1, z2, m = 1) => Math.abs(Math.log2(z2 / z1)) < m;
+    // STANDARD reaches a 2:1 split at any ζ; the other modes' reach depends on the car, and a bias short
+    // of the slider's end says the split was inside it. Not on SHARED, where only STANDARD's anchor is
+    // the mean refZeta takes, so the others land near it: EQUAL FORCE within 10%.
+    // TIME SYNC and HYBRID there cap a firm axle at critical damping, which can leave them well short.
+    const reach = (mode, bias, z1, z2) => mode === 'standard' ? split(z1, z2) : mode !== 'catch' && fe.rideRef !== 'shared' && Math.abs(bias) < 49.9;
+    const rebOk = !on[1] || reach(fe.dampBalMode, o.fe.dampingBias, a.zetaF, a.zetaR) && Math.max(a.zetaF, a.zetaR) <= 200;
+    if (on[1] && rebOk) { seen.reb++; for (const k of ['rebF', 'rebR']) near(b[k], a[k], step, `${at} ${k}`); }
+    if (on[1] && fe.rideRef === 'shared' && fe.dampBalMode === 'neutral' && Math.abs(o.fe.dampingBias) < 49.9 && Math.max(a.zetaF, a.zetaR) <= 200) {
+      seen.shared++; for (const k of ['rebF', 'rebR']) near(b[k], a[k], a[k] * 0.1 + step, `${at} ${k}, EQUAL FORCE on SHARED`);
+    }
+    const anchor = M.refZeta(fe.rideRef, a.bumpZetaF, a.bumpZetaR) / M.refZeta(fe.rideRef, a.zetaF, a.zetaR);
+    if (on[2] && rebOk && fe.bumpBalMode !== 'same' && reach(fe.bumpBalMode, o.fe.bumpDampingBias, a.bumpZetaF, a.bumpZetaR) && anchor <= 1) {
+      seen.bump++; for (const k of ['bumpF', 'bumpR']) near(b[k], a[k], step, `${at} ${k}`);
+    }
+  }
+  assert(seen.spring > 1000 && seen.reb > 400 && seen.bump > 200 && seen.shared > 40, `too few checked: ${JSON.stringify(seen)}`);
+});
+t('equivalents are finite, in range and on the 0.001 grid, and match their exact values', () => {
+  const RANGE = { rideStiffness: [0.5, 6], rearHzMult: [0.5, 3], rearHzMan: [0.5, 6], reboundZeta: [1, 200], dampingBias: [-50, 50], bumpRatio: [1, 100], bumpZeta: [1, 115], bumpDampingBias: [-50, 50] };
+  const r = seeded(23);
+  const check = (ch, fe, at) => {
+    const p = M.manualEquivalents(ch, fe, 'street'), x = M.manualExact(ch, fe, 'street');
+    eq(Object.keys(p), Object.keys(x), at);
+    for (const [k, v] of Object.entries(p)) if (typeof v === 'number') {
+      assert(v >= RANGE[k][0] && v <= RANGE[k][1] && Math.abs(v * 1000 - Math.round(v * 1000)) < 1e-6, `${at} ${k} = ${v}`);
+      near(v, x[k], 0.000501, `${at} ${k}`);
+    }
+  };
+  for (let i = 0; i < 600; i++) { const { ch, fe } = randMan(r, GAMES[i % 3]); check(ch, fe, `tune ${i}`); }
+  for (const lb of [0, 20000]) for (const d of [0, 60000]) for (const gameMode of GAMES) for (const rideRef of REFS) for (const m of ['standard', 'sync', 'hybrid', 'neutral'])
+    check(CH, { ...ALL_MAN, gameMode, rideRef, dampBalMode: m, bumpBalMode: m, rideManF: lb, rebManR: d, bumpManF: d }, `${lb} ${d} ${gameMode} ${rideRef} ${m}`);
+});
+t('under MANUAL springs an older version solves no spring of its own', () => {
+  for (const rideRef of REFS) for (const rearHzMode of ['flatRide', 'independent', 'multiplier', 'mech', 'shared']) for (const arbBalMode of ['weight', 'coSolve', 'mech']) {
+    const fe = { ...ALL_MAN, rideRef, rearHzMode, arbBalMode }, p = M.manualEquivalents(CH, fe, 'street'), at = `${rideRef} ${rearHzMode} ${arbBalMode}`;
+    // INDEPENDENT holds the springs too, except on SHARED, where it runs FLAT RIDE.
+    eq(p.rearHzMode ?? rearHzMode, rearHzMode === 'independent' && rideRef !== 'shared' ? 'independent' : 'multiplier', at);
+    eq(p.arbBalMode ?? arbBalMode, arbBalMode === 'coSolve' ? 'weight' : arbBalMode, at);
+    const o = asOldReader(M.encodeTune(CH, fe, M.DEF_DR, 'pro')), { tune } = run(o.ch, o.fe);
+    near(tune.springF, 400, 1, at); near(tune.springR, 300, 1, at);
+    eq(keyOf(CH, decoded(CH, fe).fe), keyOf(CH, fe), `${at}: this version prints the same`);
+  }
+});
+t('MANUAL rebound under a stored CO-SOLVE on REAR and SHARED uses the solved rear Hz', () => {
+  // physics.baseZeta is worked out before CO-SOLVE moves the rear; the tune's own ζ is what the car has.
+  let apart = 0;
+  for (const rideRef of ['rear', 'shared']) {
+    const fe = { ...M.DEF_FE, ...MAN_REB, rideRef, arbBalMode: 'coSolve' }, { physics, tune } = run(CH, fe);
+    const want = M.refZeta(rideRef, tune.zetaF, tune.zetaR);
+    near(M.manualExact(CH, fe, 'street').reboundZeta, want, 1e-9, rideRef);
+    apart = Math.max(apart, Math.abs(physics.baseZeta - want));
+    const o = asOldReader(M.encodeTune(CH, fe, M.DEF_DR, 'pro')), b = run(o.ch, o.fe).tune;
+    near(b.rebF, 6, 0.1, rideRef); near(b.rebR, 4, 0.1, rideRef);
+  }
+  assert(apart > 1, `the stale ζ is only ${apart} away, so this proves nothing`);
+});
+
+section('crossing games');
+
+t('Forza → BeamNG → Forza returns the same clicks', () => {
+  const b = M.crossDampUnits({ ...ALL_MAN, gameMode: 'beamng' }, 'horizon');
+  eq([b.rebManF, b.rebManR, b.bumpManF, b.bumpManR], [6000, 4000, 3600, 2400]);
+  eq(M.crossDampUnits({ ...b, gameMode: 'horizon' }, 'beamng').rebManF, 6);
+  for (const gm of ['horizon', 'motorsport']) for (let c = 10; c <= M.limitsOf(gm).damping * 10; c++) {
+    const v = M.crossDampUnits({ ...M.crossDampUnits({ ...ALL_MAN, rebManF: c / 10, gameMode: 'beamng' }, gm), gameMode: gm }, 'beamng').rebManF;
+    eq(v, c / 10, gm);
+  }
+});
+t('Motorsport to Horizon holds clicks to 20', () => {
+  eq(M.crossDampUnits({ ...ALL_MAN, rebManF: 35, gameMode: 'horizon' }, 'motorsport').rebManF, 20);
+  eq(M.crossDampUnits({ ...ALL_MAN, rebManF: 15, gameMode: 'motorsport' }, 'horizon'), { ...ALL_MAN, rebManF: 15, gameMode: 'motorsport' });
+});
+t('values convert whether or not their mode is on, and blanks stay blank', () => {
+  const b = M.crossDampUnits({ ...M.DEF_FE, rebManF: 5, rebManR: 4, bumpManF: 3, bumpManR: null, gameMode: 'beamng' }, 'horizon');
+  eq(pickKeys(b, MAN_KEYS.slice(2)), { rebManF: 5000, rebManR: 4000, bumpManF: 3000, bumpManR: null });
+  // Read as the old game runs them, rounded to 0.1 click, and held to the new game's 1 to 20.
+  const c = M.crossDampUnits({ ...M.DEF_FE, rebManF: 300, rebManR: 4260, bumpManF: 26000, bumpManR: 1000, gameMode: 'horizon' }, 'beamng');
+  eq(pickKeys(c, MAN_KEYS.slice(2)), { rebManF: 1, rebManR: 4.3, bumpManF: 20, bumpManR: 1 });
+  eq(M.crossDampUnits({ ...M.DEF_FE, rebManF: 25, gameMode: 'beamng' }, 'horizon').rebManF, 20000, 'a value Horizon holds to 20');
+  const same = { ...ALL_MAN, rebManF: 35 }; assert(M.crossDampUnits(same, 'horizon') === same, 'no change of game, no change of fe');
+});
+
+const CODE_TUNE = (fe = {}) => ({ ch: { ...CH }, fe: { ...ALL_MAN, ...fe }, dr: { ...M.DEF_DR } });
+t('DAMPERS taken into another game are converted', () => {
+  const cur = CODE_TUNE({ ...M.DEF_FE, gameMode: 'beamng' }), sel = { damp: true };
+  const inc = M.matchIncoming(cur, CODE_TUNE(), sel), out = M.mergeTune(cur, inc, sel);
+  eq([inc.fe.gameMode, inc.fe.rebManF, out.fe.gameMode, out.fe.dampCharMode], ['beamng', 6000, 'beamng', 'man']);
+  eq([out.fe.rebManF, out.fe.rebManR, out.fe.bumpManF, out.fe.bumpManR], [6000, 4000, 3600, 2400]);
+});
+t('SPRINGS taken without DAMPERS convert the reader\'s own', () => {
+  const code = CODE_TUNE({ gameMode: 'beamng', rebManF: 9000, rebManR: 9000 }), sel = { ch: true, ride: true };
+  const cur = CODE_TUNE(), out = M.mergeTune(cur, M.matchIncoming(cur, code, sel), sel);
+  eq([out.fe.gameMode, out.fe.rebManF, out.fe.bumpManR], ['beamng', 6000, 2400]);
+  // With DAMPERS taken too they are the code's, already in its units.
+  eq(M.mergeTune(cur, code, { ...sel, damp: true }).fe.rebManF, 9000);
+});
+t('held values keep their meaning when the load changes the game', () => {
+  const cur = { ...ALL_MAN }, next = { ...M.DEF_FE, gameMode: 'beamng' };
+  eq(M.heldFeValues(cur, next, ['rebManF', 'rebManR', 'rideManF', 'reboundZeta']), { rebManF: 6000, rebManR: 4000, rideManF: 400, reboundZeta: 70 });
+  eq(M.heldFeValues(cur, { ...next, gameMode: 'horizon' }, ['rebManF']), { rebManF: 6 }, 'same game');
+  eq(M.heldFeValues(cur, next, ['rebManF', 'gameMode']), { rebManF: 6, gameMode: 'horizon' }, 'the game is held too');
+  eq(M.heldFeValues(cur, next, ['arbManF', 'bumpManF']), { arbManF: M.DEF_FE.arbManF, bumpManF: 3600 }, 'only the dampers convert');
+});
+
+section('missing and bad values');
+
+t('a MANUAL mode with a missing or bad value loads as its default', () => {
+  for (const [o, k, mode] of [[MAN_SPR, 'rideMan', 'rideStiffMode'], [MAN_REB, 'rebMan', 'dampCharMode'], [MAN_BMP, 'bumpMan', 'dampingMode']])
+    for (const ax of ['F', 'R']) for (const bad of [null, NaN, 'x']) {
+      const fe = { ...M.DEF_FE, ...o, [k + ax]: bad }, other = k + (ax === 'F' ? 'R' : 'F'), at = `${k}${ax} ${bad}`;
+      for (const [name, out] of [['sanitizeTune', M.sanitizeTune({ ch: CH, fe, dr: M.DEF_DR }).fe], ['repairFe', M.repairFe(fe, fe)]]) {
+        eq([out[mode], out[k + ax], out[other]], [M.DEF_FE[mode], null, o[other]], `${name} ${at}`);
+        assert(printed(CH, out).every(Number.isFinite), `${name} ${at} prints ${printed(CH, out)}`);
+      }
+    }
+  const good = { ...ALL_MAN }; assert(M.repairFe(good, good) === good, 'a good MANUAL record was rebuilt');
+  eq(M.sanitizeTune({ ch: CH, fe: good, dr: M.DEF_DR }).fe.dampingMode, 'man');
+});
+t('a code\'s values are held to its own game', () => {
+  const of = (gameMode, v) => { const f = M.sanitizeTune({ ch: CH, fe: { ...ALL_MAN, gameMode, rideManF: v, rebManF: v, bumpManR: v }, dr: M.DEF_DR }).fe; return [f.rideManF, f.rebManF, f.bumpManR]; };
+  for (const [gm, top] of [['horizon', 20], ['motorsport', 40], ['beamng', 60000]]) { eq(of(gm, 60000), [60000, top, top], gm); eq(of(gm, 0), [1, 1, 1], gm); }
 });
 
 section('extremes');

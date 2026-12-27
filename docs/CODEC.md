@@ -91,7 +91,7 @@ value needs no bump (see "Extending an enum").
 | 8 | fe | arbBias | raw number. A Mech Balance step of 0.002 per unit from the Balance Mode's centre (`ARB_BIAS_GAIN`); until 2026-12 it was 0.4 points of bar split per unit. Old codes keep the number and take the new reading, with no migration ([HISTORY.md](HISTORY.md)) |
 | 9 | fe | targetSpeed | raw number |
 | 10 | fe | gameMode | enum (`GAME_MODE_ENC/DEC`) — `beamng:2` appended; see note below |
-| 11 | fe | dampingMode | enum (`DAMPING_MODE_ENC/DEC`) |
+| 11 | fe | dampingMode | enum (`DAMPING_MODE_ENC/DEC`); `man` = MANUAL bump, see [MANUAL and older versions](#manual-springs-and-dampers-and-older-versions) |
 | 12 | fe | reboundZeta | raw number — up to 6 decimals (rarely unrounded) when seeded by a mode switch (`switchSeed`) |
 | 13 | fe | bumpRatio | raw number — whole percent from the slider, up to 3 decimals when seeded by a BUMP MODE switch |
 | 14 | fe | bumpZeta | raw number — whole percent from the slider, up to 3 decimals when seeded by a BUMP MODE switch |
@@ -130,7 +130,7 @@ value needs no bump (see "Extending an enum").
 | 48 | fe | settleBias | raw number — **decode-only**, see semantic-change note below |
 | 49 | fe | settleMode | bool — **decode-only**, see semantic-change note below |
 | 50 | fe | settleTarget | raw number — up to 6 decimals (rarely unrounded) when seeded by a mode switch (`switchSeed`) |
-| 51 | fe | dampCharMode | enum (`{zeta:0,settle:1}`) |
+| 51 | fe | dampCharMode | enum (`{zeta:0,settle:1,man:2}`); `man` = MANUAL rebound |
 | 52 | dr | diffType | enum (`DIFF_TYPE_ENC/DEC`) |
 | 53 | fe | arbBalTargetMode | enum (`{natural:0,grip:1,range:2,abs:3,phase:4}`; a legacy `manual` also encodes as 0) — see note |
 | 54 | fe | arbBalDelta | raw number |
@@ -142,7 +142,7 @@ value needs no bump (see "Extending an enum").
 | 60 | ch | useMeasuredNatBal | bool |
 | 61 | ch | measuredNatBal | raw number |
 | 62 | fe | dampBalMode | enum (`DAMP_BAL_MODE_ENC/DEC`) |
-| 63 | fe | rideStiffMode | enum (`'hz'`:0, `'bottomG'`:1) |
+| 63 | fe | rideStiffMode | enum (`'hz'`:0, `'bottomG'`:1, `'man'`:2); `'man'` = MANUAL springs |
 | 65 | ch | rideHeightF | raw number |
 | 66 | ch | rideHeightR | raw number |
 | 67 | fe | arbNeutralEqual | bool |
@@ -514,7 +514,8 @@ the game rule:
 - **The reader keeps their game** unless CHASSIS and SPRINGS are both ticked (then the sender's car
   arrives as sent, game included). The code's MAN bars (ids 46/47) are converted from the sender's
   game into the reader's with `crossArbUnits`, on the chassis the bars land on (the code's when
-  CHASSIS is ticked, the reader's otherwise). This applies to every code, old ones included.
+  CHASSIS is ticked, the reader's otherwise), and its MANUAL dampers (133–136) with `crossDampUnits`.
+  This applies to every code, old ones included.
 - **A code without the `ch` bit is an old code:** no matching, the plain picker (a garage COPY CODE
   of a build with no `madeOn`, or a SHARE code from before SHARE always wrote the chassis whose CHASSIS
   was unticked). Without `fe`, or at Beginner, there is nothing to match either.
@@ -622,12 +623,37 @@ through `sanitizeTune`'s `BUILD_DEC.includes(...)` as STREET: the springs, dampe
 code are unchanged, but the alignment, diff, brake and Balance Guide band it recommends are
 STREET's, not RACE's.
 
+### MANUAL springs and dampers, and older versions
+
+`man` was appended to ids 11, 51 and 63 with no version bump. An app from before it skips ids 131–136,
+reads the unknown index as the default, and so runs HZ, CHARACTER and BUMP RATIO on whatever those
+modes last held. To give it a close tune instead of a stale one, `encodeTune` overwrites those modes'
+fields for each group on MANUAL (`manualEquivalents`, solved on the code's own chassis and build type,
+rounded to 0.001); a code with no MANUAL mode on is unchanged.
+
+| MANUAL group | Fields sent as the tune's equivalents |
+|---|---|
+| Springs | `rideStiffness`, `rearHzMult`, `rearHzMan`; `rearHzMode` as `multiplier` and `arbBalMode` `coSolve` as `weight`, since an older version would solve the springs again with them. INDEPENDENT is sent as it is, except on Ride Ref. SHARED, where it runs FLAT RIDE |
+| Rebound | `reboundZeta`, `dampingBias` under the stored Damping Balance Mode |
+| Bump | `bumpRatio`, `bumpZeta`, and `bumpDampingBias` when Bump Balance has a mode of its own |
+
+So a code from a MANUAL tune does not carry the sender's stored values of those fields. This version
+prints the same tune either way. They cannot always be exact for the older one: springs outside
+0.5–6 Hz, a damper split past the mode's reach (2:1 under STANDARD), bump above rebound, or bump split
+unlike rebound with Bump Balance on SAME land as near as the mode goes. Under Ride Ref. SHARED only
+STANDARD holds a rebound pair; TIME SYNC and HYBRID can read much softer above critical damping.
+
+`sanitizeTune` holds the values to what the code's own game runs (springs at least 1, dampers 1 to the
+click ceiling, at least 1 in BeamNG), reads anything that is not a number as `null`, and turns a MANUAL
+mode without both its values into its default (`repairManual`).
+
 ### ids 46/47 (`arbManF`/`arbManR`) and 133–136 have units that follow id 10
 
 Everything else the codec carries means the same thing in every game mode. The typed
 dampers (133–136, `rebMan{F,R}` / `bumpMan{F,R}`) are clicks in a click mode and N/m/s at the
-wheel in a physical one; the typed springs (131/132) are lb/in at the wheel in every mode. The
-rest of this note is the bars: they are **Forza clicks** (1..that mode's ceiling) when `gameMode` is
+wheel in a physical one, 1 click to 1,000 N/m/s (`crossDampUnits`, called wherever `crossArbUnits`
+is: they convert whether or not their mode is on); the typed springs (131/132) are lb/in at the wheel
+in every mode. The rest of this note is the bars: they are **Forza clicks** (1..that mode's ceiling) when `gameMode` is
 a click mode, and **roll stiffness** when it is a physical one. The game-mode
 selector converts between the two by each axle's `arbClickRsOf(ch, axle)` — its click
 scale times its own track² (`crossArbUnits`), so
@@ -648,10 +674,10 @@ mode — crushed every shared BeamNG MAN tune to 65 and let a MOTORSPORT code ke
 value above its real 40-click limit. See [HISTORY.md](HISTORY.md).
 
 **A consequence worth knowing when editing `SHARE_PARTS`:** `gameMode` rides with
-`ride` and ids 46/47 ride with `arb`, so the ARB part is not self-describing —
-taking it alone from a code written in a different kind of mode would import numbers
+`ride`, ids 46/47 ride with `arb` and 133–136 with `damp`, so neither part is self-describing —
+taking one alone from a code written in a different kind of mode would import numbers
 in the wrong units. The split is unchanged; LOAD CODE lands the code in the reader's
-game first and converts the code's MAN bars with `crossArbUnits` (`matchIncoming`,
+game first and converts the code's MAN bars and MANUAL dampers (`matchIncoming`,
 see [Matching](#matching--what-load-code-does-with-springs-arb-and-dampers)), so the
 combination that bit (the `arbUnitClash` warning) no longer arises in the picker. If
 you move either field between parts, that conversion is what to revisit. See
@@ -671,7 +697,7 @@ undocumented.
 |---|---|
 | `DIFF_TYPE_DEC` | 0 `race` · 1 `sport` · 2 `rally` · 3 `offroad` · 4 `drift` |
 | `GAME_MODE_DEC` | 0 `horizon` · 1 `motorsport` · 2 `beamng` |
-| `DAMPING_MODE_DEC` | 0 `ratio` · 1 `independent` · 2 `landing` |
+| `DAMPING_MODE_DEC` | 0 `ratio` · 1 `independent` · 2 `landing` · 3 `man` |
 | `REAR_HZ_MODE_DEC` | 0 `flatRide` · 1 `independent` · 2 `multiplier` · 3 `mech` · 4 `shared` |
 | `ARB_MODE_DEC` | 0 `auto` · 1 `roll` · 2 `share` · 3 `auto` · 4 `man` · 5 `basic` · 6 `wheel` (UI: 1-WHEEL %) |
 | `ARB_BAL_MODE_DEC` | 0 `weight` · 1 `mech` · 2 `coSolve` · 3 `man` · 4 `neutral` · 5 `chassis` · 6 `manual` |
