@@ -1421,8 +1421,7 @@ const strokeOf=(wn,z)=>{
 };
 // An axle let go one bump from ride height (x=1), settling: rebound ζ while it moves back, bump ζ on
 // the return, and so on. ζ changes only where v crosses 0, at a peak, so every stroke starts from
-// rest and the trace is exact: no time step to
-// miss part of a peak, as the stepped version did (docs/HISTORY.md).
+// rest and the trace is exact. A stepped version drew the peaks small (docs/HISTORY.md).
 const computeOscillation=(hz,zetaReb100,zetaBump100,durationSec,nPts=300)=>{
   const wn=2*Math.PI*hz,strokes=[strokeOf(wn,zetaReb100/100),strokeOf(wn,zetaBump100/100)];
   const pts=[];let k=0,t0=0,amp=1;
