@@ -639,9 +639,12 @@ rounded to 0.001); a code with no MANUAL mode on is unchanged.
 
 So a code from a MANUAL tune does not carry the sender's stored values of those fields. This version
 prints the same tune either way. They cannot always be exact for the older one: springs outside
-0.5–6 Hz, a damper split past the mode's reach (2:1 under STANDARD), bump above rebound, or bump split
-unlike rebound with Bump Balance on SAME land as near as the mode goes. EQUAL FORCE on SHARED lands
-near the pair, not on it (rebound within 10% while its bias is inside its range).
+0.5–6 Hz, a damper split past the mode's reach (2:1 under STANDARD), bump above rebound, bump split
+unlike rebound with Bump Balance on SAME, or an axle on the 200% ζ ceiling land as near as the mode
+goes. Solved rebound at the click ceiling is no such case: `bumpRatio` is taken from the rebound ζ before
+the pair is scaled down, as BUMP RATIO takes it. EQUAL FORCE on SHARED lands
+near the pair, not on it: the split is held, but both axles read firmer by the arithmetic over the
+geometric mean of the axles' mass × Hz (13% where one is 2.7 times the other).
 
 `sanitizeTune` holds the values to what the code's own game runs (springs at least 1, dampers 1 to the
 click ceiling, at least 1 in BeamNG), reads anything that is not a number as `null`, and turns a MANUAL

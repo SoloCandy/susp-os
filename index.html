@@ -4891,10 +4891,15 @@ const manualExact=(ch,fe,build,carried=false)=>{
     const bump=refZeta(ref,tune.bumpZetaF,tune.bumpZetaR);
     // EQUAL CATCH is LANDING's alone: under BUMP RATIO it runs as SAME, whose split is rebound's.
     const own=ownBumpBalMode(fe.bumpBalMode,'ratio',hasRideHeights(ch));
-    // What BUMP RATIO is a percentage of: the rebound anchor, or each axle's own rebound where bump
-    // shares a mode other than STANDARD. Rebound that isn't MANUAL has its anchor in baseZeta, which on
-    // SHARED isn't the mean of the pair it gives, nor what a pair scaled to the click range implies.
-    const base=man.reb||!own&&physics.dampBalMode!=='standard'?reb:physics.baseZeta;
+    // What BUMP RATIO is a percentage of: the rebound anchor, or each axle's own rebound ζ where bump
+    // shares a mode other than STANDARD. Solved rebound is taken as computeTune splits it, on the solved
+    // rear Hz (physics.zetaF/zetaR are from before CO-SOLVE) and before the pair is scaled to the click
+    // range, which BUMP RATIO never sees: printed rebound at the ceiling would give too high a ratio.
+    const mc=cornerMasses(ch),asSplit=()=>{
+      const z=splitDampZetas(physics.dampBalMode,ref,mc.front,physics.frontHz,mc.rear,tune.rHzTarget,physics.baseZeta,physics.dampingBias);
+      return refZeta(ref,z.zF,z.zR);
+    };
+    const base=man.reb?reb:own||physics.dampBalMode==='standard'?physics.baseZeta:asSplit();
     out.bumpRatio=cl(100*bump/base,1,100);
     out.bumpZeta=cl(bump,DAMP_ZETA_FLOOR,LANDING_ZETA_MAX);
     // Solved on BUMP RATIO's own anchor, which can pass bumpZeta's ceiling under firm rebound.
@@ -4904,8 +4909,9 @@ const manualExact=(ch,fe,build,carried=false)=>{
   }
   return out;
 };
+// +0 turns −0 into 0 and leaves a NaN to be seen.
 const manualEquivalents=(ch,fe,build)=>Object.fromEntries(Object.entries(manualExact(ch,fe,build,true))
-  .map(([k,v])=>[k,typeof v==='number'?Math.round(v*1000)/1000||0:v]));
+  .map(([k,v])=>[k,typeof v==='number'?Math.round(v*1000)/1000+0:v]));
 const switchSeed=(to,ctx)=>{
   const{ch,fe,physics:ph,tune}=ctx;
   // The seed holds the tune on screen if any value can. Where none can (the switches

@@ -296,12 +296,18 @@ t('an older version reads a close tune', () => {
   near(tune.springF, 400, 1); near(tune.springR, 300, 1); near(tune.rebF, 6, 0.1); near(tune.rebR, 4, 0.1);
 });
 t('an older version keeps the springs, and rebound and bump where its modes can hold them', () => {
-  const r = seeded(22), seen = { spring: 0, reb: 0, bump: 0, shared: 0 };
-  for (let i = 0; i < 3000; i++) {
+  const r = seeded(22), seen = { spring: 0, reb: 0, bump: 0, shared: 0, same: 0, ceil: 0, coSolve: 0, firm: 1 };
+  for (let i = 0; i < 6000; i++) {
     const gm = GAMES[i % 3], ph = M.isPhysical(gm), { ch, fe, on } = randMan(r, gm), at = `tune ${i} ${gm} ${fe.rideRef} [${on}]`;
-    // Bump at 40 to 90% of rebound per axle: a random pair is mostly past BUMP RATIO's 100%.
-    if (on[2]) { const t0 = run(ch, fe).tune, of = v => ph ? 100 * Math.ceil(v * r.int(40, 90) / 1e4) : Math.max(1, Math.round(v * r.int(40, 90) / 10) / 10); Object.assign(fe, { bumpManF: of(t0.rebF), bumpManR: of(t0.rebR) }); }
-    const a = run(ch, fe).tune, o = asOldReader(M.encodeTune(ch, fe, M.DEF_DR, 'pro')), b = run(o.ch, o.fe).tune;
+    // Firm rebound on some, so that its pair is scaled down to the click ceiling.
+    if (!on[1] && i % 2) Object.assign(fe, { dampCharMode: 'zeta', reboundZeta: r.int(80, 180), rideStiffness: r.int(200, 450) / 100, ...(on[2] ? { bumpBalMode: r.pick(['same', 'catch']) } : {}) });
+    // Bump under SAME, and under EQUAL CATCH, which BUMP RATIO runs as SAME, has no bias to hold an odd pair:
+    // it is typed as BUMP RATIO prints it. Elsewhere it is 40 to 90% of rebound per axle: a random pair is
+    // mostly past BUMP RATIO's 100%.
+    const linked = ['same', 'catch'].includes(fe.bumpBalMode);
+    if (on[2] && linked) { const t0 = run(ch, { ...fe, dampingMode: 'ratio' }).tune; Object.assign(fe, { bumpManF: t0.bumpF, bumpManR: t0.bumpR }); }
+    else if (on[2]) { const t0 = run(ch, fe).tune, of = v => ph ? 100 * Math.ceil(v * r.int(40, 90) / 1e4) : Math.max(1, Math.round(v * r.int(40, 90) / 10) / 10); Object.assign(fe, { bumpManF: of(t0.rebF), bumpManR: of(t0.rebR) }); }
+    const { tune: a, physics: ap } = run(ch, fe), o = asOldReader(M.encodeTune(ch, fe, M.DEF_DR, 'pro')), b = run(o.ch, o.fe).tune;
     const inBand = Math.min(a.fHz, a.rHz) > 0.5 && Math.max(a.fHz, a.rHz) < 6 && a.rHz / a.fHz > 0.5 && a.rHz / a.fHz < 3;
     // 0.001 Hz of rounding on each axle, and BeamNG's half step of 250 N/m.
     if (on[0] && inBand) { seen.spring++; for (const k of ['springF', 'springR']) near(b[k], a[k], a[k] * 0.004 + (ph ? 1.5 : 0), `${at} ${k}`); }
@@ -309,20 +315,53 @@ t('an older version keeps the springs, and rebound and bump where its modes can 
     const step = ph ? 101 : 0.101, split = (z1, z2, m = 1) => Math.abs(Math.log2(z2 / z1)) < m;
     // STANDARD reaches a 2:1 split at any ζ, and TIME SYNC and HYBRID on SHARED are sent as STANDARD. The
     // other modes' reach depends on the car: a bias short of the slider's end says the split was inside it.
-    // EQUAL FORCE on SHARED is sent as it is; its anchor isn't quite refZeta's mean, so it lands within 10%.
+    // EQUAL FORCE on SHARED is sent as it is. Its anchor isn't refZeta's mean: it reads firmer by the
+    // arithmetic over the geometric mean of the axles' mass × Hz.
     const reach = (mode, bias, z1, z2) => mode === 'standard' || fe.rideRef === 'shared' && ['sync', 'hybrid'].includes(mode) ? split(z1, z2)
       : mode !== 'catch' && fe.rideRef !== 'shared' && Math.abs(bias) < 49.9;
     const rebOk = !on[1] || reach(fe.dampBalMode, o.fe.dampingBias, a.zetaF, a.zetaR) && Math.max(a.zetaF, a.zetaR) <= 200;
     if (on[1] && rebOk) { seen.reb++; for (const k of ['rebF', 'rebR']) near(b[k], a[k], step, `${at} ${k}`); }
     if (on[1] && fe.rideRef === 'shared' && fe.dampBalMode === 'neutral' && Math.abs(o.fe.dampingBias) < 49.9 && Math.max(a.zetaF, a.zetaR) <= 200) {
-      seen.shared++; for (const k of ['rebF', 'rebR']) near(b[k], a[k], a[k] * 0.1 + step, `${at} ${k}, EQUAL FORCE on SHARED`);
+      const x = a.springR / a.rHz / (a.springF / a.fHz), firm = (1 + x) / (2 * Math.sqrt(x)); seen.shared++; seen.firm = Math.max(seen.firm, firm);
+      for (const k of ['rebF', 'rebR']) assert(b[k] > a[k] * 0.99 - step && b[k] < a[k] * firm * 1.01 + step, `${at} ${k}, EQUAL FORCE on SHARED: got ${b[k]}, want ${a[k]} to × ${firm}`);
     }
     const anchor = M.refZeta(fe.rideRef, a.bumpZetaF, a.bumpZetaR) / M.refZeta(fe.rideRef, a.zetaF, a.zetaR);
-    if (on[2] && rebOk && fe.bumpBalMode !== 'same' && reach(fe.bumpBalMode, o.fe.bumpDampingBias, a.bumpZetaF, a.bumpZetaR) && anchor <= 1) {
+    if (on[2] && rebOk && !linked && reach(fe.bumpBalMode, o.fe.bumpDampingBias, a.bumpZetaF, a.bumpZetaR) && anchor <= 1) {
       seen.bump++; for (const k of ['bumpF', 'bumpR']) near(b[k], a[k], step, `${at} ${k}`);
     }
+    // Not where an axle was stopped on its own, which no one percentage gives back: the 200% ceiling (ap's
+    // ζ, before the pair is scaled to the click range), or MANUAL rebound's smallest step.
+    const capped = Math.max(ap.zetaF, ap.zetaR) >= M.DAMP_ZETA_CEIL - 1;
+    if (on[2] && rebOk && linked && !capped && !(on[1] && Math.min(a.bumpF, a.bumpR) <= (ph ? 100 : 1))) {
+      seen.same++; if (a.dampClamp.reb === 'ceil' && fe.dampBalMode !== 'standard') seen.ceil++; if (fe.arbBalMode === 'coSolve' && !on[0]) seen.coSolve++;
+      // The ratio is read off the Ride Ref. axle's printed bump, so its half step carries to the other.
+      const ref = fe.rideRef === 'rear' ? a.bumpR : fe.rideRef === 'front' ? a.bumpF : Math.min(a.bumpF, a.bumpR);
+      for (const k of ['bumpF', 'bumpR']) near(b[k], a[k], step + a[k] * 0.51 * step / ref, `${at} ${k}, ${fe.bumpBalMode}`);
+    }
   }
-  assert(seen.spring > 1000 && seen.reb > 400 && seen.bump > 200 && seen.shared > 40, `too few checked: ${JSON.stringify(seen)}`);
+  assert(seen.spring > 1000 && seen.reb > 400 && seen.bump > 200 && seen.shared > 40 && seen.same > 300 && seen.ceil > 40 && seen.coSolve > 60, `too few checked: ${JSON.stringify(seen)}`);
+});
+t('bump typed as BUMP RATIO printed it comes back when rebound is at the click ceiling', () => {
+  // The ceiling scales the rebound pair down after BUMP RATIO has read it, so printed rebound gives too high a ratio.
+  const ch = { ...CH, weight: 4200, frontBias: 60, layout: 'FWD' };
+  const base = { ...M.DEF_FE, rideStiffness: 3, dampBalMode: 'sync', reboundZeta: 110, bumpRatio: 50 };
+  const first = run(ch, base).tune;
+  eq([first.rebF, first.rebR, first.bumpF, first.bumpR], [20, 7.8, 11.9, 4.6]);
+  let n = 0;
+  // CO-SOLVE moves the rear Hz after physics' own ζ pair is worked out; HYBRID and TIME SYNC split on it.
+  for (const o of [{}, { arbBalMode: 'coSolve' }]) for (const rideRef of REFS) for (const dampBalMode of ['sync', 'hybrid', 'neutral']) for (const bumpBalMode of ['same', 'catch']) {
+    // REAR and SHARED take a firmer car to bring the front to the ceiling.
+    const fe = { ...base, ...o, ...(rideRef === 'front' ? {} : { rideStiffness: 4, reboundZeta: 130 }), rideRef, dampBalMode, bumpBalMode }, was = run(ch, fe).tune, at = `${JSON.stringify(o)} ${rideRef} ${dampBalMode} ${bumpBalMode}`;
+    if (was.dampClamp.reb === 'ceil') n++;
+    const man = { ...fe, dampingMode: 'man', bumpManF: was.bumpF, bumpManR: was.bumpR };
+    const old = asOldReader(M.encodeTune(ch, man, M.DEF_DR, 'pro'));
+    near(M.manualExact(ch, man, 'street').bumpRatio, 50, 1, `${at} ratio`);
+    for (const [who, c, f] of [['old reader', old.ch, old.fe], ['manualExact', ch, { ...man, ...M.manualExact(ch, man, 'street'), dampingMode: 'ratio' }]]) {
+      const { tune } = run(c, f);
+      for (const k of ['bumpF', 'bumpR']) near(tune[k], was[k], Math.max(0.101, was[k] * 0.02), `${at} ${who} ${k}`);
+    }
+  }
+  assert(n > 25, `only ${n} of 36 at the ceiling`);
 });
 t('equivalents are finite, in range and on the 0.001 grid, and match their exact values', () => {
   const RANGE = { rideStiffness: [0.5, 6], rearHzMult: [0.5, 3], rearHzMan: [0.5, 6], reboundZeta: [1, 200], dampingBias: [-50, 50], bumpRatio: [1, 100], bumpZeta: [1, 115], bumpDampingBias: [-50, 50] };
@@ -333,6 +372,7 @@ t('equivalents are finite, in range and on the 0.001 grid, and match their exact
     const std = { dampingBias: p.dampBalMode, bumpDampingBias: p.bumpBalMode };
     eq(Object.keys(p).filter(k => !['dampBalMode', 'bumpBalMode'].includes(k)), Object.keys(x), at);
     for (const [k, v] of Object.entries(p)) if (typeof v === 'number') {
+      assert(Number.isFinite(x[k]), `${at} exact ${k} = ${x[k]}`);
       assert(v >= RANGE[k][0] && v <= RANGE[k][1] && Math.abs(v * 1000 - Math.round(v * 1000)) < 1e-6, `${at} ${k} = ${v}`);
       if (!std[k]) near(v, x[k], 0.000501, `${at} ${k}`);
     }
