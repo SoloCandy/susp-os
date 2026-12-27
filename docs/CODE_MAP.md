@@ -285,15 +285,15 @@ envelope's saturation check so the clamp and the flag for hitting it cannot
 disagree),
 `computeOscillation`
 (damped step response — sample points for the VISUALS DYNAMICS chart; pure,
-takes Hz + rebound/bump ζ + a duration), `cycleResidual` (the DYNAMICS RIDE view's
+takes Hz + rebound/bump ζ + a duration; exact, one closed-form `strokeOf` per half-cycle), `cycleResidual` (the DYNAMICS RIDE view's
 CYCLE 2 readout: what one full cycle of that trace leaves, the closed form
 `exp(−πζ/√(1−ζ²))` per stroke multiplied, rebound then bump, so it takes no Hz; null when
-either stroke is ≥ 100%. Closed form on purpose, since the 300-step trace reads that peak low.
-The chart feeds it the same per-axle ζ it passes `measureSettle`), `measureSettle` (the ±10%-band
-settle time measured off `computeOscillation`'s trace via `curveSettle`,
-with the two-pass window fit — shared by the DYNAMICS chart's dashed markers
-and the DAMPERS table's Settle-row MEAS hover so both quote the same number; the chart's
-own `firstCrossing` reads the neutral crossing off the same points),
+either stroke is ≥ 100%. The chart feeds it the same per-axle ζ it draws), `traceSettle` (the
+±10%-band settle time of that trace, solved from the strokes; null past `DYN_WINDOW_MAX` —
+shared by the DYNAMICS chart's dashed markers, the ride answer line and the DAMPERS table's
+Settle-row MEAS hover so all quote the same number), `traceCross` (its first ride-height
+crossing, the chart's ring), `dynWindowOf` (the chart's time window and tick step, from
+`DYN_WINDOWS`),
 `landingPeakOf` / `landingStrokeOf` / `landingWindowOf` / `landingTraceOf` (the LANDING chart
 under WILL IT BOTTOM OUT?: an axle's peak as a fraction of its travel to the bump stops, from
 `landingCatchDrop`; the closed-form bump stroke to that peak; the shared window; and the trace,

@@ -100,7 +100,7 @@ about four words and a figure. Amber only for a Missed flag, so only the tyre li
 |---|---|---|---|
 | lean | the balance bar's MID headline figure, `hbVal` (`visLeanAnswer`, through `balWord`) | `NEUTRAL`, or PUSH / LOOSE (STRONG past the strong band) and the figure: `LOOSE +1.2%` in PRO, `PUSH −4 PTS` in INT | never |
 | grip | `gripUseOf` at the group's phase (`visGripAnswer`) | `{PHASE} · EVEN` when the axle with grip to spare has under 2% of it, else `{PHASE} · FRONT FIRST · R 12% SPARE` | never |
-| ride | the DYNAMICS RIDE trace's settle (`measureSettle`, `visRideAnswer`) | `SETTLES 0.71 S`, the slower axle; `>4.00 S` when one runs past the window; adds `· BUMP > REB` when bump crosses above rebound (`dampZetasOf`, the DAMPERS table's 0.5-point margin) | never |
+| ride | the DYNAMICS RIDE trace's settle (`traceSettle`, `visRideAnswer`) | `SETTLES 0.71 S`, the slower axle; `>4.00 S` when one runs past the window; adds `· BUMP > REB` when bump crosses above rebound (`dampZetasOf`, the DAMPERS table's 0.5-point margin) | never |
 | bottom | SAG's risk (`bottomGOf`, `bottomRiskOf`) and whether an axle lands into its bump stops (`landingStopsOf`), worst first (`visBottomAnswer`) | `F BOTTOMS`, `LANDING INTO STOPS` (a peak rounding past 100% by more than half a damper step's rounding, as the LANDING chart and the `susp.bumpStops` flag judge it, under BUMP MODE LANDING only: outside it the drop is the one the reference axle can just catch, so the softer axle passes by design), `R HIGH RISK`, `F MED RISK`, `LOW RISK`; the axle with the lower bottom-out g, front on a tie; `NEEDS RIDE HEIGHT` without ride heights | never |
 | tyre | CAMBER vs ROLL's `dyn` figures against `computeAlignment`'s target (`visTyreAnswer`) | `ON TARGET` within 0.25° on both axles, else the worse, `F 0.6° OFF`; under TERRAIN, which aims at rest, `TERRAIN · F −2.6° at roll` | any `align.limit` value |
 
@@ -360,15 +360,19 @@ it overshoots, and how ride Hz and damping interact.
   `tune.zetaF`/`bumpZetaF`/`zetaR`/`bumpZetaR`. The fallbacks are the anchor
   `physics.reboundZeta` / `physics.bumpZeta`, then 70 / 39.
 - **Trace:** `computeOscillation`, which switches between rebound and bump ζ by the
-  sign of the velocity, so bump is fully represented here.
+  sign of the velocity, so bump is fully represented here. Each half-cycle is one closed-form
+  stroke from rest (`strokeOf`), so the curve is exact.
 - **RIDE / ROLL toggle** (full width above the chart, session-only `dynView`, not persisted): ROLL
   scales each axle's ζ by `s = √(rsSp/(rsSp+rsAb))` and its Hz by `1/s` — the bar
   adds roll stiffness without damping. Same band, markers and readouts. A
   comparison view: roll centres and chassis coupling are ignored. LANDING, once a third view, is
   its own chart under [WILL IT BOTTOM OUT?](#landing). The chart's ⓘ follows the view.
-- **Window and measurement:** `measureSettle`, shared with the DAMPERS table's
-  Settle-row MEAS figure so the two quote the same number. The window is sized from the settle
-  time, between 1.5 s and a 4 s cap.
+- **Measurement:** `traceSettle` and `traceCross`, solved on the trace rather than read off the
+  plotted points. The DAMPERS table's Settle-row MEAS and the ride answer line use the same
+  `traceSettle`, so all three quote the same number.
+- **Window:** `dynWindowOf`: 0.5, 0.75, 1, 2 or 4 s, the smallest that holds every axle's need in
+  RIDE and in ROLL, so switching views keeps the scale. An axle needs 1.5 periods, or 1.1 × its
+  settle time if longer. Counting damped cycles instead would make the scale jump near critical.
 - **Axes:** a 280 × 80 frame. The centre line is ride height; displacement is
   vertical. There is no numeric axis because the readouts below carry the numbers.
 
@@ -376,23 +380,21 @@ it overshoots, and how ride Hz and damping interact.
 |---|---|
 | shaded strip, labelled ±10% | the settle band (`SETTLE_ENV`), which the settle time is measured against |
 | blue / orange trace | front / rear displacement |
-| dashed vertical line | settle time: the **last** time the trace leaves the ±10% band, interpolated |
-| small ring on the centre line | the first neutral (ride-height) crossing, interpolated: a rise-speed marker, not a settle marker |
+| dashed vertical line | settle time: the **last** time the trace leaves the ±10% band |
+| small ring on the centre line | the first neutral (ride-height) crossing: a rise-speed marker, not a settle marker. None when it falls after the window; the readout still gives it |
 
-Readouts per axle: `settle Xs` (or `>durSec` when the trace is still outside the band
-at the window edge, with the dashed line pinned to that edge), and `neutral ≈Xs` (or
+Readouts per axle: `settle Xs` (or `>4.00s` when the trace is still outside the band
+then, with the dashed line pinned to the window's edge), and `neutral ≈Xs` (or
 `no neutral cross` for an overdamped trace that never crosses).
 
 Under them, in RIDE only, one line: `CYCLE 2 · F x% · R y%`, the height the trace starts
 its second cycle at, as a % of the first. It is `cycleResidual(rebound ζ, bump ζ)`, fed the
-same `fReb`/`fBmp`/`rReb`/`rBmp` the chart passes to `measureSettle`, so it describes the
+same `fReb`/`fBmp`/`rReb`/`rBmp` the chart draws, so it describes the
 curve above it. Each half-cycle is one stroke from rest and keeps `exp(−πζ/√(1−ζ²))` of its
 height, rebound then bump, so the figure is the two multiplied and Hz drops out. A stroke at
 or past 100% never turns round, and that axle reads `NO RETURN`; under 0.05% reads `<0.1%`.
 
-- **Closed form, not measured:** the drawn trace is `computeOscillation`'s 300-step Euler, which
-  reads that peak low: about 1% low at light damping and 1.5 Hz, 11–26% for the default 70/39
-  between 1.5 and 3.5 Hz, and over half at 80/20 and 5 Hz. The RIDE ⓘ says the curve reads it low.
+- **Exact:** it is the height of the drawn trace's first return peak.
 - **Plain text** in the chart's neutral readout colour (`#cbd5e1`, as LANDING's DROP line): no
   band, verdict or colour grade. It is a fact about the curve, not a rating.
 - **Hidden in ROLL**, where ζ is scaled by the spring share.
@@ -496,8 +498,8 @@ bump stops.
   figure, exactly 1 at the drop the bump catches, so inside BUMP MODE → LANDING the RIDE REF. axle
   peaks on the line by design (below it at FLOOR, above it at ⚠ MAX).
 - **Trace:** `landingTraceOf`. The bump stroke up to the peak is the closed form (`landingStrokeOf`,
-  the same three damping cases as `peakCompressionFactor`), not integrated: `computeOscillation`'s
-  fixed-step Euler loses several percent of a short, stiff stroke's peak. From the peak on it is
+  the same three damping cases as `peakCompressionFactor`), because it starts with
+  speed rather than from rest. From the peak on it is
   `computeOscillation` (the RIDE view's trace, which starts displaced at rest) scaled by the
   peak, so rebound and the later strokes behave as there. `tests.js` checks the drawn maximum
   against `landingPeakOf` and the independent `V·factor/ωn`, and the tail against

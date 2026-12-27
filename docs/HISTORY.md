@@ -11,6 +11,24 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Fixed — DYNAMICS settle read about half just under 59% rebound (December 2026)
+
+DYNAMICS drew its trace with a 300-step Euler over a window of at least 1.5 s. The stiffer the axle, the
+fewer steps each stroke got, and the smaller its overshoot was drawn: 12% small at 1.75 Hz and 21% at 3.2 Hz
+(70/39). Settle was then measured off those points. Just under 59.1% rebound the first overshoot really does
+leave the ±10% band, but the shrunken one stayed inside, so 3.2 Hz at 58% read 0.11 s for a true 0.21 s.
+The DAMPERS row's MEAS and the ride answer line shared the number. A PHYSICS note had measured the step off
+the same trace and so put it between 58% and 59%; it is between 59% and 60%.
+
+ζ switches only at a peak, where the axle is at rest, so every half-cycle has a closed form. The trace now uses
+it (`strokeOf`), and settle and the ride-height crossing are solved from it (`traceSettle`, `traceCross`) instead
+of read off points. `measureSettle` and `curveSettle`, with the two-pass window fit they needed, are gone. More
+substeps would have left up to 2% of the error at several times the cost. No tune output changed: SETTLE TIME
+solves against the analytic Settle row, which this leaves alone.
+
+The old CYCLE 2 test checked its closed form against a fine-step run of the same integrator. That would now
+compare a formula with itself, so the tests carry their own RK4.
+
 ## Changed — a decoded tune goes through LOAD CODE (December 2026)
 
 IMPORT TUNE wrote the typed numbers straight onto the car, as MANUAL, and SAVE TO GARAGE had a name box and a folder

@@ -960,9 +960,8 @@ right but not the amplitude (0.977s vs 1.009s at ζ=200%).
 That is acceptable for what it feeds — a per-axle spec figure, and the
 SETTLE TIME back-solve, which only has to invert *consistently* — but it is
 why the VISUALS DYNAMICS chart does **not** use it for its dashed settle
-markers. That chart measures settle with `measureSettle` (`curveSettle`
-over the plotted `computeOscillation` points) (last sample pair straddling |x|=0.1,
-interpolated), which lands within ~1-2% of the closed-form answer and also
+markers. That chart uses `traceSettle`: the last exit from the ±10% band, solved on the
+exact trace (`computeOscillation`, one closed-form stroke per half-cycle), so it also
 picks up the rebound/bump ζ alternation `settleTimeFromZeta` cannot see —
 it takes rebound ζ only. So the chart's readout sits **above** the DAMPERS
 figure past ζ≈79% and below it under that; both are correct for what they
@@ -970,7 +969,7 @@ measure, and the chart's `dynamics-chart` glossary entry (linked from its ⓘ) s
 
 The DAMPERS table (label | FRONT | REAR; rows Rebound ζ, Bump ζ, Settle,
 Force, Roll ζ) quotes the analytic figure in its **Settle** row (what SETTLE
-TIME mode targets); that row's hover text adds **MEAS**, `measureSettle`'s
+TIME mode targets); that row's hover text adds **MEAS**, `traceSettle`'s
 bump-aware figure, identical to the chart's. The **Bump ζ** row's hover adds **AVG ζ**,
 `(rebound ζ + bump ζ)/2` per axle — an asymmetric damper removes roughly as
 much energy per cycle as a symmetric one at the mean, so it approximates how
@@ -1027,9 +1026,8 @@ is still not addressed:
   from `SETTLE_ENV`). Only rebound ζ moves it: `computeOscillation` starts
   from a displaced, still body, so the first overshoot is entirely rebound
   stroke, and once it stays in the band every later peak (bump stroke
-  included) is smaller. Measured off that model at 1.4, 1.75 and 2.5 Hz, with
-  bump at 56% and 100% of rebound, the step sits between 58% and 59% every
-  time and bump changes the settle by under 1%.
+  included) is smaller. So the step sits between 59% and 60% at every Hz, whatever
+  the bump.
 - SETTLE TIME Rebound Mode clamps its back-solve at ζ=100% on the stated
   grounds that critical damping is "the true fastest achievable". That
   holds inside the envelope model it inverts, and is self-consistent, but
@@ -2180,9 +2178,8 @@ Switching in seeds the % that the current bump anchor already catches
 ([VISUALS.md](VISUALS.md#landing)), in fractions of each axle's travel. Its peak is
 `landingPeakOf = √(drop / landingCatchDrop)`, which follows from the formulas above (peak goes
 as V, V as √drop) and reads exactly 1 at the drop a bump catches. The first stroke is drawn
-from the closed form behind `peakCompressionFactor` (`landingTraceOf`), not integrated:
-`computeOscillation`'s fixed-step Euler loses several percent of the peak on a short, stiff,
-well-damped stroke, which a verdict line can't afford. At the peak the axle is displaced with
+from the closed form behind `peakCompressionFactor` (`landingTraceOf`), because it starts with
+speed rather than from rest. At the peak the axle is displaced with
 zero velocity, `computeOscillation`'s own starting state, so the rest of the trace is that
 function's (the RIDE view's) scaled by the peak.
 

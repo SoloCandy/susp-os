@@ -1120,7 +1120,7 @@ console.log('\nmirror vs app (reads index.html)');
     'resolveArbBalTarget,computeDiff,computeAlignment,rsToHz,hzToRs,flatRideRearHz,solveSpring,' +
     'solveDampRaw,solveTune,resolveFeEffective,dampRate,settleTimeFromZeta,rateToZeta,settleZetas,' +
     'balancedZetas,forceZetas,impliedZeta,DAMP_BAL_MODE_DEC,migrateDampBalMode,' +
-    'peakCompressionFactor,landingTravel,bottomGOf,hzOfBottomG,sagLinesOf,landingCatchDrop,landingBumpZeta,landingPeakOf,landingStrokeOf,landingWindowOf,landingTraceOf,computeOscillation,cycleResidual,landingRef,clampLandingPct,landingSeedPct,bumpAnchorOf,seedKeep,switchSeed,holdSeed,printSeeded,printedTuneKey,springUnit,holdHzMult,hzStopDir,settleRefHz,LANDING_PCT_MIN,LANDING_PCT_MAX,LANDING_ZETA_MIN,LANDING_ZETA_MAX,' +
+    'peakCompressionFactor,landingTravel,bottomGOf,hzOfBottomG,sagLinesOf,landingCatchDrop,landingBumpZeta,landingPeakOf,landingStrokeOf,landingWindowOf,landingTraceOf,computeOscillation,traceSettle,traceCross,DYN_WINDOWS,DYN_WINDOW_MAX,dynWindowOf,cycleResidual,landingRef,clampLandingPct,landingSeedPct,bumpAnchorOf,seedKeep,switchSeed,holdSeed,printSeeded,printedTuneKey,springUnit,holdHzMult,hzStopDir,settleRefHz,LANDING_PCT_MIN,LANDING_PCT_MAX,LANDING_ZETA_MIN,LANDING_ZETA_MAX,' +
     'BUMP_STOP_ZONE,DAMP_ZETA_FLOOR,DNA_AXES,SETTLE_TARGET_MAX,PHYS_SNAP,floorDampPair,splitDampZetas,catchZetas,catchFloorOf,casterSteerCamber,CASTER_REF_STEER,' +
     'recommendedCenterOf,autoCenterOf,centerOfsFor,drCenterOfsOn,exitSplitOf,phaseRsOf,phaseTermsAt,EXIT_G,massText,landingDropOf,landingAxesOf,landingTicksOf,mixHex,splitFR,hasRideHeights,travelModesOf,RH_LEGACY_F,RH_LEGACY_R,ownBumpBalMode,cgEstMmOf,damperMetrics};'
   )();
@@ -1886,7 +1886,7 @@ console.log('\nmirror vs app (reads index.html)');
     }
     // DYNAMICS → LANDING view. Its peak is the verdict (the bump-stop line is 1), so the drawn
     // trace has to top out where the LANDING solve says, across stiff short strokes too, where
-    // computeOscillation's own Euler misses the peak by several percent.
+    // a coarse integration would miss the peak by several percent.
     {
       let worstPk = 0, worstMax = 0, worstTail = 0, rises = true;
       for (const hz of [0.8, 1.5, 2.5, 3.5, 5])
@@ -1948,13 +1948,63 @@ console.log('\nmirror vs app (reads index.html)');
       assertEq('landing view: no travel (0 Hz) → no peak', A.landingPeakOf(0.05, 50, 0, 0.30), null);
     }
     // DYNAMICS → RIDE's CYCLE 2: cycleResidual is the closed form for computeOscillation's first
-    // return peak. Checked against a fine-step run of the app's own integrator (where Euler's
-    // error is negligible), not against a second copy of the formula.
+    // return peak. Checked against rk4, a fine-step integration that shares nothing with the app,
+    // not against a second copy of the formula. So are the drawn trace, settle and crossing.
     {
+      // x'' = −ωn²x − 2ζωn·v from x = 1 at rest; ζ is rebound while v ≤ 0, else bump.
+      const rk4 = (hz, reb, bump, dur, n) => {
+        const w = 2 * Math.PI * hz, h = dur / n, pts = [{ t: 0, x: 1 }];
+        const acc = (x, v) => -w * w * x - 2 * ((v <= 0 ? reb : bump) / 100) * w * v;
+        let x = 1, v = 0;
+        for (let i = 1; i <= n; i++) {
+          const a1 = acc(x, v), v2 = v + h / 2 * a1, a2 = acc(x + h / 2 * v, v2);
+          const v3 = v + h / 2 * a2, a3 = acc(x + h / 2 * v2, v3), v4 = v + h * a3, a4 = acc(x + h * v3, v4);
+          x += h / 6 * (v + 2 * v2 + 2 * v3 + v4); v += h / 6 * (a1 + 2 * a2 + 2 * a3 + a4);
+          pts.push({ t: i * h, x });
+        }
+        return pts;
+      };
+      {
+        let worstX = 0, worstSettle = 0, worstCross = 0, nullsAgree = true;
+        const N = 30000;
+        for (const hz of [0.5, 1, 1.75, 3.2, 6])
+          for (const [reb, bump] of [[70, 39], [58, 32], [60, 34], [20, 11], [1, 1], [99, 60], [100, 56], [130, 115], [40, 95], [200, 200]]) {
+            const ref = rk4(hz, reb, bump, 4, N);
+            A.computeOscillation(hz, reb, bump, 4).forEach((p, i) => { worstX = Math.max(worstX, Math.abs(p.x - ref[i * N / 300].x)); });
+            let i = N; while (i > 0 && Math.abs(ref[i].x) < 0.1) i--;
+            const s = A.traceSettle(hz, reb, bump);
+            if ((i === N) !== (s === null)) nullsAgree = false;
+            else if (s !== null) worstSettle = Math.max(worstSettle, Math.abs(s - ref[i].t));
+            const k = ref.findIndex(p => p.x < 0), c = A.traceCross(hz, reb);
+            if (k >= 0) worstCross = Math.max(worstCross, c === null ? Infinity : Math.abs(c - ref[k].t));
+            else if (c !== null && c < 4) worstCross = Infinity;
+          }
+        assert('trace: worst difference from RK4', worstX, 0, 1e-5);
+        assert('settle: worst difference from RK4 (s)', worstSettle, 0, 0.001);
+        assertEq('settle: null exactly where RK4 is still outside the band at 4 s', nullsAgree, true);
+        assert('crossing: worst difference from RK4 (s)', worstCross, 0, 0.001);
+        assertEq('trace: nPts + 1 points', A.computeOscillation(2, 70, 39, 1).length, 301);
+        assert('settle: 1.75 Hz 70/39', A.traceSettle(1.75, 70, 39), 0.2393, 0.0005);
+        // The coarse trace drew this overshoot inside the band, and read 0.11 s.
+        assert('settle: 3.2 Hz 58/32.48 is not cut short', A.traceSettle(3.2, 58, 32.48), 0.2104, 0.0005);
+        assertEq('settle: still moving at 4 s', A.traceSettle(0.5, 1, 1), null);
+        assertEq('settle: undamped (bars doing all the roll work)', A.traceSettle(1.75, 0, 0), null);
+        assertEq('crossing: none at critical', A.traceCross(1.75, 100), null);
+        assert('crossing: 98% rebound, past the window', A.traceCross(1.75, 98), 1.35, 0.05);
+        const ax = (hz, reb, bmp) => ({ hz, reb, bmp }), dur = (...a) => A.dynWindowOf(a).durSec;
+        assertEq('window: default', dur(ax(1.75, 70, 39), ax(2.1, 70, 39)), 1);
+        assertEq('window: stiff', dur(ax(3.2, 70, 39), ax(3.52, 70, 39)), 0.5);
+        assertEq('window: bouncy', dur(ax(1.75, 20, 11), ax(2.1, 20, 11)), 2);
+        assertEq('window: never settles', dur(ax(0.5, 1, 1)), A.DYN_WINDOW_MAX);
+        for (const hz of [1.75, 2.5, 3.2])
+          assertEq(`window: the same from 57 to 60% rebound at ${hz} Hz`, new Set([57, 58, 59, 60].map(z => dur(ax(hz, z, z * 0.56)))).size, 1);
+        assertEq('window: every tick step divides its window',
+          A.DYN_WINDOWS.every(([d, t]) => Math.abs(d / t - Math.round(d / t)) < 1e-9), true);
+      }
       const firstReturn = (hz, r, b) => {
         // Window: 1.2 × one cycle (two half damped periods), long enough for the return peak.
         const half = z => 0.5 / (hz * Math.sqrt(Math.max(1e-4, 1 - (z / 100) ** 2)));
-        const pts = A.computeOscillation(hz, r, b, 1.2 * (half(Math.min(r, 99)) + half(Math.min(b, 99))), 200000);
+        const pts = rk4(hz, r, b, 1.2 * (half(Math.min(r, 99)) + half(Math.min(b, 99))), 20000);
         const k = pts.findIndex(p => p.x < 0);
         if (k < 0) return { crossed: false, peak: null };
         let mx = -Infinity;
@@ -2005,12 +2055,14 @@ console.log('\nmirror vs app (reads index.html)');
         assert(`cycle residual: the same ζ pair on ${m}'s Hz (${tune.fHz.toFixed(2)}) keeps the same share (points)`,
           firstReturn(tune.fHz, ...pair).peak * 100, A.cycleResidual(...pair) * 100, 0.1);
       // The label sits on the RIDE trace, so it must be fed what the trace is: the same per-axle
-      // fReb/fBmp/rReb/rBmp the chart passes measureSettle (including ROLL's scaling, which is 1 in
+      // fReb/fBmp/rReb/rBmp the chart draws and measures (including ROLL's scaling, which is 1 in
       // RIDE), and hidden in ROLL. JSX is not executable here, so this is checked as source text.
       const dyn = slice("const roll=dynView==='roll';", 'const visLandingBody=');
       const calls = [...dyn.matchAll(/cycleResidual\(([^)]*)\)/g)].map(m => m[1].replace(/\s/g, ''));
       assertEq('cycle residual: DYNAMICS calls it with fReb,fBmp and rReb,rBmp only', JSON.stringify(calls), JSON.stringify(['fReb,fBmp', 'rReb,rBmp']));
-      assertEq('cycle residual: the trace is measureSettle(fHzV,fReb,fBmp,rHzV,rReb,rBmp,…)', /measureSettle\(fHzV,fReb,fBmp,rHzV,rReb,rBmp,/.test(dyn), true);
+      for (const f of ['computeOscillation', 'traceSettle'])
+        assertEq(`cycle residual: ${f} gets the same per-axle Hz and ζ`,
+          [`${f}(fHzV,fReb,fBmp`, `${f}(rHzV,rReb,rBmp`].every(c => dyn.includes(c)), true);
       assertEq('cycle residual: those four are each assigned once (const), never re-bound',
         ['fReb', 'fBmp', 'rReb', 'rBmp'].every(n => (dyn.match(new RegExp(`\\b${n}\\s*=(?!=)`, 'g')) || []).length === 1 && new RegExp(`const ${n}=`).test(dyn)), true);
       assertEq('cycle residual: the readout is hidden in ROLL', /\{!roll&&\(\(\)=>\{[^]*?data-cycle-residual/.test(dyn), true);
