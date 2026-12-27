@@ -1,0 +1,261 @@
+// SUSP.OS — MANUAL springs and dampers tests
+// Run with: node tests/tests-manual.js
+// No dependencies required.
+//
+// Reads index.html like tests-share.js and drives the real solveTune. What it guards:
+//   1. MANUAL off: 600 random tunes print as they did before MANUAL existed (manual-golden.json).
+//   2. Typed springs and dampers print back exactly, in every game and beside every other mode, and
+//      no weight, bias, Ride Ref. or stored spring-solving mode moves them.
+//   3. What the modes left running do around typed values: ARB Balance, BUMP RATIO, INDEPENDENT,
+//      LANDING and Bump Balance.
+//   4. A MANUAL mode missing a value runs as its default, and extreme values stay finite.
+//
+// If the slice() markers below stop matching, index.html has been reorganised — fix the
+// markers rather than deleting the test.
+
+const fs = require('fs');
+const path = require('path');
+
+const src = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const golden = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'manual-golden.json'), 'utf8'));
+const slice = (a, b) => {
+  const i = src.indexOf(a), j = src.indexOf(b, i);
+  if (i < 0 || j < 0 || j <= i) throw new Error(`index.html slice failed: "${a}" .. "${b}"`);
+  return src.slice(i, j);
+};
+const M = new Function(
+  slice('// ── colour meanings ──', 'const arbRowMeta=') + '\n' +
+  slice('const DEF_CH=', 'const BRAKE_BIAS_SCALE=') + '\n' +
+  slice('const GAME_MODE_ENC=', 'const CODEC_FIELDS=') +
+  '\nreturn{DEF_CH,DEF_FE,solveTune,resolveFeEffective,printedTuneKey,springUnit,limitsOf,isPhysical,mrDiv,dampMr,' +
+  'LB_IN_TO_NM,DAMP_ZETA_FLOOR,DAMP_ZETA_CEIL,hasBalTargetSolve,' +
+  'manualOf:typeof manualOf==="undefined"?null:manualOf,refZeta:typeof refZeta==="undefined"?null:refZeta};'
+)();
+
+let pass = 0, fail = 0;
+const t = (name, fn) => {
+  try { fn(); pass++; console.log(`  ✓  ${name}`); }
+  catch (e) { fail++; console.log(`  ✗  ${name}\n       ${e.message}`); }
+};
+const section = s => console.log(`\n── ${s} ──`);
+const assert = (cond, msg) => { if (!cond) throw new Error(msg ?? 'assertion failed'); };
+const eq = (a, b, msg = '') => assert(JSON.stringify(a) === JSON.stringify(b), `${msg} got ${JSON.stringify(a)}, want ${JSON.stringify(b)}`);
+const near = (a, b, tol, msg = '') => assert(Math.abs(a - b) <= tol, `${msg} got ${a}, want ${b} ± ${tol}`);
+
+// mulberry32, reseeded per test so adding one doesn't move the others' tunes.
+const seeded = seed => {
+  const rnd = () => {
+    seed = (seed + 0x6D2B79F5) | 0;
+    let x = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+  return { rnd, pick: a => a[Math.floor(rnd() * a.length)], int: (lo, hi) => Math.round(lo + rnd() * (hi - lo)) };
+};
+
+const GAMES = ['horizon', 'motorsport', 'beamng'], REFS = ['front', 'rear', 'shared'];
+const BUMP_MODES = ['ratio', 'independent', 'landing'], BUMP_BALS = ['same', 'standard', 'sync', 'hybrid', 'neutral', 'catch'];
+const su = gm => M.isPhysical(gm) ? null : M.springUnit('lbin');
+const run = (ch, fe) => M.solveTune(ch, M.resolveFeEffective(ch, fe, 'street', null), fe.gameMode, 'street', null);
+const keyOf = (ch, fe) => M.printedTuneKey(ch, run(ch, fe).tune, fe.gameMode, su(fe.gameMode));
+const printed = (ch, fe) => keyOf(ch, fe).split('|').map(Number); // [spring, bar, rebound, bump] × [F, R]
+
+const CH = { ...M.DEF_CH, rideHeightF: 0.13, rideHeightR: 0.12 };
+const MAN_SPR = { rideStiffMode: 'man', rideManF: 400, rideManR: 300 };
+const MAN_REB = { dampCharMode: 'man', rebManF: 6, rebManR: 4 };
+const MAN_BMP = { dampingMode: 'man', bumpManF: 3.6, bumpManR: 2.4 };
+const ALL_MAN = { ...M.DEF_FE, ...MAN_SPR, ...MAN_REB, ...MAN_BMP };
+
+const randCh = ({ rnd, pick }, gm) => ({
+  ...CH, ...pick([{}, { weight: 2400, frontBias: 45, layout: 'RWD' }, { weight: 4200, frontBias: 60, layout: 'FWD' }]),
+  ...(rnd() < 0.4 ? { rideHeightF: null, rideHeightR: null } : {}),
+  ...(M.isPhysical(gm) && rnd() < 0.4 ? { motionRatioF: 0.7, motionRatioR: 0.85 } : {}),
+});
+const randFe = ({ rnd, pick, int }, gm) => ({
+  ...M.DEF_FE, gameMode: gm, rideStiffness: int(100, 400) / 100, rideRef: pick(REFS),
+  rearHzMode: pick(['multiplier', 'flatRide', 'independent', 'mech', 'shared']), rearHzMult: int(70, 170) / 100,
+  arbMode: pick(['auto', 'man', 'share']), arbBalMode: pick(['weight', 'mech', 'coSolve', 'neutral', 'chassis']),
+  dampCharMode: pick(['zeta', 'settle']), reboundZeta: int(20, 140), settleTarget: int(20, 120) / 100,
+  dampBalMode: pick(['standard', 'sync', 'hybrid', 'neutral']), dampingBias: int(-50, 50),
+  dampingMode: pick(BUMP_MODES), bumpRatio: int(20, 100), bumpZeta: int(10, 100), landingPct: int(20, 220),
+  bumpBalMode: pick(BUMP_BALS), bumpDampingBias: int(-50, 50),
+});
+
+section('MANUAL off');
+
+t('with MANUAL off every tune prints as before', () => {
+  eq(golden.length, 600, 'rows');
+  for (const [i, r] of golden.entries()) eq(keyOf({ ...M.DEF_CH, ...r.ch }, { ...M.DEF_FE, ...r.fe }), r.key, `row ${i}`);
+});
+
+section('what counts as MANUAL');
+
+t('a mode without both values is not MANUAL', () => {
+  const fe = { ...M.DEF_FE, rideStiffMode: 'man', rideManF: 400, rideManR: null };
+  eq(M.manualOf(fe).spring, null); eq(printed(CH, fe), printed(CH, M.DEF_FE));
+  // Every group, every bad value, either axle; each falls back to its default mode.
+  for (const bad of [null, undefined, NaN, Infinity, '5']) for (const ax of ['F', 'R'])
+    for (const [o, k, d] of [[MAN_SPR, 'rideMan', 'spring'], [MAN_REB, 'rebMan', 'reb'], [MAN_BMP, 'bumpMan', 'bump']]) {
+      const f = { ...M.DEF_FE, ...o, [k + ax]: bad };
+      eq(M.manualOf(f)[d], null, `${k}${ax} ${bad}`); eq(printed(CH, f), printed(CH, M.DEF_FE), `${k}${ax} ${bad}`);
+    }
+});
+t('values under a mode that is not MANUAL do nothing', () => {
+  const fe = { ...ALL_MAN, rideStiffMode: 'hz', dampCharMode: 'zeta', dampingMode: 'ratio' };
+  eq(M.manualOf(fe), { spring: null, reb: null, bump: null }); eq(printed(CH, fe), printed(CH, M.DEF_FE));
+});
+t('values are floored, and held to the game\'s click range', () => {
+  const of = (gameMode, v) => M.manualOf({ ...ALL_MAN, gameMode, rideManF: v, rebManF: v, bumpManR: v });
+  for (const [gm, top] of [['horizon', 20], ['motorsport', 40], ['beamng', 60000]]) {
+    eq(of(gm, 60000), { spring: [60000, 300], reb: [top, 4], bump: [3.6, top] }, gm);
+    eq(of(gm, 0), { spring: [1, 300], reb: [1, 4], bump: [3.6, 1] }, gm);
+  }
+});
+
+section('typed values hold');
+
+t('typed values print back', () => {
+  const r = seeded(7), GROUPS = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0], [1, 1, 1]];
+  const checked = [0, 0, 0];
+  for (let i = 0; i < 3000; i++) {
+    const gm = GAMES[i % 3], ph = M.isPhysical(gm), ch = randCh(r, gm), fe = randFe(r, gm), on = r.pick(GROUPS);
+    // As the game's menu shows them; a BeamNG value is stored at the wheel.
+    const spr = () => ph ? 500 * r.int(20, 220) : r.int(100, 1600), dmp = () => ph ? 100 * r.int(5, 155) : r.int(10, M.limitsOf(gm).damping * 10) / 10;
+    const s = [spr(), spr()], reb = [dmp(), dmp()], bmp = [dmp(), dmp()];
+    const rate = (v, ax) => ph ? v * M.mrDiv(ch[`motionRatio${ax}`]) / M.LB_IN_TO_NM : v, coef = (v, ax) => ph ? v * M.mrDiv(M.dampMr(ch, ax)) : v;
+    if (on[0]) Object.assign(fe, { rideStiffMode: 'man', rideManF: rate(s[0], 'F'), rideManR: rate(s[1], 'R') });
+    if (on[1]) Object.assign(fe, { dampCharMode: 'man', rebManF: coef(reb[0], 'F'), rebManR: coef(reb[1], 'R') });
+    if (on[2]) Object.assign(fe, { dampingMode: 'man', bumpManF: coef(bmp[0], 'F'), bumpManR: coef(bmp[1], 'R') });
+    const k = printed(ch, fe), clamp = run(ch, fe).tune.dampClamp, at = `tune ${i} ${gm} [${on}]`;
+    if (on[0]) { eq(k.slice(0, 2), s, `${at} springs`); checked[0]++; }
+    if (on[1]) { eq(k.slice(4, 6), reb, `${at} rebound`); eq(clamp.reb, null, `${at} clamp`); checked[1]++; }
+    if (on[2]) { eq(k.slice(6, 8), bmp, `${at} bump`); eq(clamp.bmp, null, `${at} clamp`); checked[2]++; }
+    assert(k.every(Number.isFinite), `${at}: ${k}`);
+  }
+  assert(Math.min(...checked) > 500, `too few of a group: ${checked}`);
+});
+t('weight, bias and tyre edits leave typed values alone', () => {
+  const a = run(CH, ALL_MAN), b = run({ ...CH, weight: 4000, frontBias: 60, tyreF: '305/30R19' }, ALL_MAN);
+  for (const k of ['springF', 'springR', 'rebF', 'rebR', 'bumpF', 'bumpR']) eq(b.tune[k], a.tune[k], k);
+  assert(b.tune.fHz !== a.tune.fHz && b.tune.zetaF !== a.tune.zetaF, 'Hz and ζ should follow the car');
+});
+t('stored CO-SOLVE, MECH and Ride Ref. move no typed spring', () => {
+  for (const o of [{ arbBalMode: 'coSolve' }, { rearHzMode: 'mech' }, { rideRef: 'rear' }, { rideRef: 'shared' }]) {
+    const { tune } = run(CH, { ...ALL_MAN, ...o }); eq([tune.springF, tune.springR], [400, 300], JSON.stringify(o));
+  }
+});
+t('each axle is held to the range on its own', () => {
+  const { tune } = run(CH, { ...ALL_MAN, rebManF: 25, rebManR: 4 }); eq([tune.rebF, tune.rebR], [20, 4]);
+  const b = run(CH, { ...ALL_MAN, bumpManF: 0.2, bumpManR: 9 }).tune; eq([b.bumpF, b.bumpR], [1, 9]);
+  eq([tune.dampClamp, tune.dampingClamped, b.dampClamp], [{ reb: null, bmp: null }, false, { reb: null, bmp: null }], 'nothing was scaled');
+});
+
+section('the solve around typed springs');
+
+t('springs outside 0.5–6 Hz are not clamped, and Hz is read from them', () => {
+  for (const [lb, ok] of [[15, hz => hz < 0.5], [6000, hz => hz > 6]]) {
+    const { tune, physics } = run(CH, { ...ALL_MAN, rideManF: lb, rideManR: lb });
+    assert(ok(tune.fHz) && ok(tune.rHz), `${lb} lb/in: ${tune.fHz}/${tune.rHz}`);
+    eq([tune.springF, tune.springR, physics.rearHzClamped, physics.rearHzMode], [lb, lb, false, 'independent']);
+  }
+});
+t('ARB Balance MECH still reaches its target around typed springs', () => {
+  const fe = { ...M.DEF_FE, ...MAN_SPR, arbBalMode: 'mech' };
+  const r = run(CH, fe);
+  eq([r.tune.springF, r.tune.springR], [400, 300]);
+  assert(!r.tune.mechBalClamped); near(r.tune.mechBalance, r.target, 0.01);
+});
+t('stored CO-SOLVE runs as WEIGHT, and stored Ride Balance solves nothing', () => {
+  for (const gm of GAMES) for (const rideRef of REFS) for (const arbBias of [0, 20, -35]) for (const arbMode of ['auto', 'share', 'man']) {
+    const fe = { ...M.DEF_FE, ...MAN_SPR, gameMode: gm, rideRef, arbBias, arbMode, arbBalMode: 'weight' }, at = `${gm} ${rideRef} ${arbBias} ${arbMode}`;
+    const want = keyOf(CH, fe);
+    eq(keyOf(CH, { ...fe, arbBalMode: 'coSolve' }), want, `CO-SOLVE ${at}`);
+    for (const rearHzMode of ['mech', 'flatRide', 'shared', 'independent']) eq(keyOf(CH, { ...fe, rearHzMode }), want, `${rearHzMode} ${at}`);
+  }
+  for (const o of [{ arbBalMode: 'coSolve' }, { rearHzMode: 'mech' }]) {
+    assert(!M.hasBalTargetSolve({ ...ALL_MAN, ...o }), `${JSON.stringify(o)} still solves`);
+    assert(M.hasBalTargetSolve({ ...ALL_MAN, ...o, rideManR: null }), `${JSON.stringify(o)} stopped without MANUAL`);
+  }
+  assert(M.hasBalTargetSolve({ ...ALL_MAN, arbBalMode: 'mech' }), 'ARB Balance MECH should still solve');
+});
+
+section('bump around typed rebound');
+
+t('refZeta reads the Ride Ref. axle', () => eq(['front', 'rear', 'shared'].map(r => M.refZeta(r, 40, 90)), [40, 90, 60]));
+t('BUMP RATIO is a percentage of each axle\'s own rebound', () => {
+  const { tune } = run(CH, { ...ALL_MAN, dampingMode: 'ratio', bumpRatio: 50, rebManF: 8, rebManR: 4 });
+  eq([tune.bumpF, tune.bumpR], [4, 2]);
+  // One axle at the floor does not lift the other, whatever Damping Balance Mode is stored.
+  for (const dampBalMode of ['standard', 'sync', 'neutral']) {
+    const lo = run(CH, { ...ALL_MAN, dampBalMode, dampingBias: 40, dampingMode: 'ratio', bumpRatio: 30, rebManF: 10, rebManR: 2 }).tune;
+    eq([lo.bumpF, lo.bumpR], [3, 1], dampBalMode);
+  }
+  const b = run(CH, { ...ALL_MAN, gameMode: 'beamng', dampingMode: 'ratio', bumpRatio: 50, rebManF: 5100, rebManR: 120 }).tune;
+  eq([b.bumpF, b.bumpR], [2600, 100]);
+});
+t('INDEPENDENT and LANDING split bump in rebound\'s ratio, holding the anchor', () => {
+  const r = seeded(11); let n = 0, stopped = 0, anchored = 0;
+  for (let i = 0; i < 1500; i++) {
+    const gm = GAMES[i % 3], ch = { ...randCh(r, gm), rideHeightF: 0.13, rideHeightR: 0.12 }, k = M.isPhysical(gm) ? 1000 : 1;
+    const fe = { ...randFe(r, gm), dampCharMode: 'man', rebManF: k * r.int(30, 180) / 10, rebManR: k * r.int(30, 180) / 10,
+      dampingMode: r.pick(['independent', 'landing']), bumpBalMode: 'same' };
+    const { tune, physics } = run(ch, fe), pair = [tune.bumpZetaF, tune.bumpZetaR], clicks = [tune.bumpF, tune.bumpR];
+    // Scaling a pair to fit the click range keeps its ratio, so those tunes count. It goes only where one
+    // axle is stopped on its own: the 200% ceiling, or the smallest step (in Forza, under a scale-down).
+    const step = k > 1 ? 100 : 0.1, atMin = Math.min(...clicks) <= (k > 1 ? 100 : 1);
+    if (Math.max(physics.bumpZetaF, physics.bumpZetaR, ...pair) >= M.DAMP_ZETA_CEIL - 1 || atMin && (k > 1 || tune.dampClamp.bmp === 'ceil')) { stopped++; continue; }
+    n++;
+    // Half a printed step on each axle is all that may separate the two ratios.
+    const slip = v => -Math.log(1 - 0.501 * step / v);
+    near(Math.log(pair[1] / pair[0]), Math.log(tune.zetaR / tune.zetaF), slip(clicks[0]) + slip(clicks[1]), `tune ${i} ${gm} ratio`);
+    if (fe.dampingMode === 'independent' && !tune.dampClamp.bmp) {
+      // BeamNG's spring grid moves the Hz a hair after the anchor is set.
+      const ref = fe.rideRef === 'rear' ? clicks[1] : fe.rideRef === 'front' ? clicks[0] : Math.min(...clicks);
+      near(Math.log(M.refZeta(fe.rideRef, ...pair) / physics.bumpZeta), 0, slip(ref) + (k > 1 ? 0.02 : 0), `tune ${i} ${gm} anchor`);
+      anchored++;
+    }
+  }
+  assert(n > 1200 && anchored > 300, `only ${n} of 1500 tunes tested the ratio, ${anchored} the anchor (${stopped} stopped)`);
+});
+t('Bump Balance\'s own modes anchor BUMP RATIO on the reference rebound, at the final Hz', () => {
+  // REAR and SHARED under CO-SOLVE are the case that needs the final Hz: the rear is solved last.
+  for (const gm of GAMES) for (const rideRef of REFS) for (const o of [{}, MAN_SPR, { arbBalMode: 'coSolve' }]) {
+    const k = M.isPhysical(gm) ? 1000 : 1;
+    const fe = { ...M.DEF_FE, ...o, gameMode: gm, rideRef, dampCharMode: 'man', rebManF: 12 * k, rebManR: 9 * k, bumpRatio: 60, bumpBalMode: 'standard' };
+    const { tune } = run(CH, fe), at = `${gm} ${rideRef} ${JSON.stringify(o)}`;
+    const want = 0.6 * M.refZeta(rideRef, tune.zetaF, tune.zetaR);
+    near(M.refZeta(rideRef, tune.bumpZetaF, tune.bumpZetaR) / want, 1, 0.02, at);
+    near(tune.bumpZetaF / tune.bumpZetaR, 1, 0.04, `${at} STANDARD at bias 0 is one ζ`);
+  }
+});
+t('MANUAL bump ignores Bump Balance, and MANUAL rebound Damping Balance', () => {
+  for (const bumpBalMode of BUMP_BALS) for (const dampBalMode of ['standard', 'sync', 'hybrid', 'neutral'])
+    eq(printed(CH, { ...ALL_MAN, bumpBalMode, dampBalMode, dampingBias: 50, bumpDampingBias: -50 }), printed(CH, ALL_MAN), `${bumpBalMode}/${dampBalMode}`);
+});
+t('physics and tune agree on typed dampers', () => {
+  for (const gm of GAMES) for (const dampingMode of ['man', 'ratio', 'independent']) {
+    const k = M.isPhysical(gm) ? 1000 : 1;
+    const { physics: p, tune } = run(CH, { ...ALL_MAN, gameMode: gm, dampingMode, rebManF: 6 * k, rebManR: 4 * k, bumpManF: 3.6 * k, bumpManR: 2.4 * k });
+    const tol = dampingMode === 'independent' ? 2 : 1e-9;
+    for (const z of ['zetaF', 'zetaR', 'bumpZetaF', 'bumpZetaR']) near(p[z], tune[z], tol, `${gm} ${dampingMode} ${z}`);
+    eq([p.springMan, p.rebMan, p.bumpMan], [[400, 300], [6 * k, 4 * k], dampingMode === 'man' ? [3.6 * k, 2.4 * k] : null]);
+  }
+});
+
+section('extremes');
+
+t('extremes stay finite', () => {
+  let n = 0;
+  for (const lb of [1, 40, 3000, 20000]) for (const d of [0, 1, 20, 60000]) for (const gameMode of GAMES) for (const rideRef of REFS)
+    for (const dampingMode of [...BUMP_MODES, 'man']) for (const bumpBalMode of ['same', 'sync', 'catch']) {
+      const fe = { ...M.DEF_FE, gameMode, rideRef, bumpBalMode, dampingMode, rideStiffMode: 'man', rideManF: lb, rideManR: 2 * lb,
+        dampCharMode: 'man', rebManF: d, rebManR: d, bumpManF: d, bumpManR: d };
+      for (const [k, v] of Object.entries(run(CH, fe).tune)) if (typeof v === 'number') {
+        n++; assert(Number.isFinite(v), `${k} = ${v} at ${lb} lb/in, damper ${d}, ${gameMode} ${rideRef} ${dampingMode} ${bumpBalMode}`);
+      }
+    }
+  assert(n > 10000, `only ${n} fields read`);
+});
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

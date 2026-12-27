@@ -206,8 +206,14 @@ value needs no bump (see "Extending an enum").
 | 129 | dr | alignAuto | enum (`ALIGN_AUTO_ENC/DEC`: `corner` 0, `terrain` 1) — which AUTO alignment: CORNER (flat mid-corner) or TERRAIN (flat at rest, docs/ALIGNMENT.md); absent = `corner`; an unknown index reads `corner` (`sanitizeTune`) |
 | 130 | dr | alignRestTarget | raw number — TERRAIN's Rest Camber, any value, step 0.1; absent = the build's default (`TERRAIN_REST_BY_BUILD`, id 19) |
 | 126 | fe | arbWheelMan | raw number — ARB Stiffness 1-WHEEL %'s one-wheel coupling r, in % (0…50, step 0.5 from the slider): the cap rsAb ≤ 2r·rsSp on each axle. Up to 6 decimals when seeded by a mode switch. Absent from older codes, so it repairs to 10 |
+| 131 | fe | rideManF | raw number — MANUAL front spring, lb/in at the wheel in every game; absent/null = never typed |
+| 132 | fe | rideManR | raw number — MANUAL rear spring, as 131 |
+| 133 | fe | rebManF | raw number — MANUAL front rebound — **units depend on id 10**, see the ids 46/47 note |
+| 134 | fe | rebManR | raw number — MANUAL rear rebound, as 133 |
+| 135 | fe | bumpManF | raw number — MANUAL front bump, as 133 |
+| 136 | fe | bumpManR | raw number — MANUAL rear bump, as 133 |
 
-**Next available id: 131.**
+**Next available id: 137.**
 
 Ids 116–121 are MEASURE NAT BAL's optional **SPRING SPLITS**: up to two readings at bars 1/1
 with the springs split front/rear, each stored as its front Hz, rear Hz and the mech balance
@@ -452,8 +458,8 @@ choice, decided after the code is read.
 | Part | Group | Fields |
 |---|---|---|
 | `ch` (CHASSIS) | `ch` | weight, frontBias, wheelbase, cgHeight, trackF, trackR, layout, tyreF, tyreR, rideHeightF, rideHeightR, motionRatioF, motionRatioR, arbMotionRatioF, arbMotionRatioR, damperMotionRatioF, damperMotionRatioR, jbScaleSpringF, jbOffsetSpringF, jbScaleSpringR, jbOffsetSpringR, jbScaleArbF, jbOffsetArbF, jbScaleArbR, jbOffsetArbR, jbScaleBumpF, jbOffsetBumpF, jbScaleBumpR, jbOffsetBumpR, jbScaleRebF, jbOffsetRebF, jbScaleRebR, jbOffsetRebR, useMeasuredNatBal, measuredNatBal, measuredNatBalHz, measuredNatBalRef, measuredTyreHzF1, measuredTyreHzR1, measuredTyreBal1, measuredTyreHzF2, measuredTyreHzR2, measuredTyreBal2, useMeasuredArbClick, measuredArbClick, measuredArbClickR, measuredArbNat, measuredArbNatHz, measuredArbTyreHz |
-| `ride` (SPRINGS) | `fe` | rideStiffness, rideStiffMode, rideBottomG, rideRef, rearHzMode, rearHzMan, rearHzMult, gameMode, targetSpeed |
-| `damp` (DAMPERS) | `fe` | dampingMode, dampCharMode, dampBalMode, dampingBias, bumpBalMode, bumpDampingBias, reboundZeta, bumpRatio, bumpZeta, landingPct, settleTarget, settleBias, settleMode |
+| `ride` (SPRINGS) | `fe` | rideStiffness, rideStiffMode, rideBottomG, rideManF, rideManR, rideRef, rearHzMode, rearHzMan, rearHzMult, gameMode, targetSpeed |
+| `damp` (DAMPERS) | `fe` | dampingMode, dampCharMode, dampBalMode, dampingBias, bumpBalMode, bumpDampingBias, reboundZeta, bumpRatio, bumpZeta, landingPct, settleTarget, settleBias, settleMode, rebManF, rebManR, bumpManF, bumpManR |
 | `arb` (ARB) | `fe` | arbBias, arbMode, arbTargetRollMan, arbShareMan, arbBasicMan, arbAutoOffset, arbWheelMan, arbBalMode, arbBalTarget, arbBalTargetMode, arbBalDelta, arbBalAbs, phaseExitG, arbManF, arbManR, arbSplitOpposite, arbNeutralEqual, springShare, springShareAuto |
 | `dr` (DRIVETRAIN) | `dr` | buildType, diffType, diffManual, diffSplitMode, diffExitTarget, diffBiasEntry, diffBiasExit, diffFrontExitBias, diffAccel, diffDecel, diffFrontAccel, diffFrontDecel, diffRearAccel, diffRearDecel, diffCenter, diffCenterOfs, brakeStock, brakeBiasShift, brakeCentre, brakeDecel, brakeEntryTarget |
 | `align` (ALIGNMENT) | `dr` | alignOfsCamberF, alignOfsCamberR, alignOfsToeF, alignOfsToeR, alignOfsCaster, alignCamberTarget, alignAuto, alignRestTarget — applying it also sets the reader's `alignManual` to false |
@@ -616,10 +622,12 @@ through `sanitizeTune`'s `BUILD_DEC.includes(...)` as STREET: the springs, dampe
 code are unchanged, but the alignment, diff, brake and Balance Guide band it recommends are
 STREET's, not RACE's.
 
-### ids 46/47 (`arbManF`/`arbManR`) are the one pair whose units follow id 10
+### ids 46/47 (`arbManF`/`arbManR`) and 133–136 have units that follow id 10
 
-Everything else the codec carries means the same thing in every game mode. These
-two do not: they are **Forza clicks** (1..that mode's ceiling) when `gameMode` is
+Everything else the codec carries means the same thing in every game mode. The typed
+dampers (133–136, `rebMan{F,R}` / `bumpMan{F,R}`) are clicks in a click mode and N/m/s at the
+wheel in a physical one; the typed springs (131/132) are lb/in at the wheel in every mode. The
+rest of this note is the bars: they are **Forza clicks** (1..that mode's ceiling) when `gameMode` is
 a click mode, and **roll stiffness** when it is a physical one. The game-mode
 selector converts between the two by each axle's `arbClickRsOf(ch, axle)` — its click
 scale times its own track² (`crossArbUnits`), so

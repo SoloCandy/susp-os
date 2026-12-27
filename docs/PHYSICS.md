@@ -2026,6 +2026,35 @@ multiplier), the seed is the fewest decimals that print what the exact value
 prints, so rounding adds nothing to the move. Clicking the mode already selected
 seeds nothing.
 
+### MANUAL springs and dampers
+
+`rideStiffMode`, `dampCharMode` and `dampingMode` can each be `'man'`: the solve then runs the typed
+values and reads Hz and ζ off them, so everything downstream (roll stiffness, balance, settle time)
+works as it does for a solved tune. `manualOf(fe)` is the only test for it. It returns
+`{spring, reb, bump}`, each `[front, rear]` or `null`, and a group with a value missing is `null` and
+runs its default mode (HZ, CHARACTER, BUMP RATIO).
+
+**Units.** Springs are lb/in at the wheel in every game, floored at 1. Dampers are clicks, held to
+1 up to the game's maximum, or N/m/s at the wheel in BeamNG, floored at 1. Each axle is held on its own:
+the solved modes scale the pair to keep its ratio (`dampScale`), which would change a typed number.
+
+| MANUAL | What runs |
+|---|---|
+| Springs | `Hz = √(rate / corner mass) / 2π` (`hzOfSpring`), outside `HZ_MIN`..`HZ_MAX` too. The rate is used as typed, not snapped. Ride Balance reads as INDEPENDENT and never reports a clamp. CO-SOLVE runs as WEIGHT, ARB Bias included, and Ride Balance MECH not at all, so neither counts as solving toward the Balance Target (`hasBalTargetSolve`). ARB Balance MECH still does: it moves the bars |
+| Rebound | ζ per axle from `impliedZeta`; the anchor (`baseZeta`) is `refZeta`: the Ride Ref. axle's ζ, or the geometric mean of both under SHARED. Damping Balance Mode and Damping Bias split nothing |
+| Bump | The same, with no BUMP BALANCE and no `catchUp` |
+
+Bump in another mode, under MANUAL rebound:
+
+| Bump | Result |
+|---|---|
+| BUMP RATIO, BUMP BALANCE on SAME | each axle's own typed rebound × the ratio, rounded to 0.1 click or 100 N/m/s and no lower than 1 click or 100 N/m/s, with no pair scaling (`bumpOfRebound`) |
+| INDEPENDENT or LANDING, on SAME | the mode's usual anchor, split so rear ÷ front ζ equals rebound's, through `floorDampPair` (`bumpLikeRebound`) |
+| BUMP BALANCE on a mode of its own | as without MANUAL; BUMP RATIO's anchor is `refZeta` of rebound × the ratio |
+
+A typed damper's ζ depends on the Hz it sits on, so `computeTune` works it out again on the Hz the car
+ends up with, after CO-SOLVE and BeamNG's spring snap.
+
 ### LANDING bump mode
 
 BUMP MODE's third option solves bump ζ from a drop height instead of taking it

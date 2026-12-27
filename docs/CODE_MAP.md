@@ -212,14 +212,17 @@ REPORT a clamp still test their own raw value), `wheelStepOf` (one FeelSlider wh
 notch — it steps from the slider's bound value, which is why every slider binds the value
 it stores), `hasBalTargetSolve` (is anything
 solving toward the Balance Target — ARB balance mode MECH/CO-SOLVE, or Rear Hz
-Mode MECH even under MAN ARB), `mechSpringSplit` (RIDE BALANCE MECH outside CO-SOLVE: the target
+Mode MECH even under MAN ARB; under MANUAL springs only ARB balance MECH), `mechSpringSplit` (RIDE BALANCE MECH outside CO-SOLVE: the target
 conversion, WEIGHT/CHASSIS bar dilution and the bisected spring Hz ratio both Ride Reference paths of
 `feelToPhysics` share; MAN ARB's closed-form solves stay per path, and read the bars through
 `manArbRsOf`), `neutralCancelOf` (NEUTRAL CANCEL as the bars run it, MAN excluded; App hides RIDE BALANCE MECH under it and its `dropHzMech` carries a stored MECH to MULTIPLIER), `autoReachBudget` (AUTO's bar budget grown to reach a MECH/CO-SOLVE target; `computeTune` and
 `resolveCoSolveSpringShare` both call it, so Auto Spring Share judges the budget the tune gets), `arbSplitOf` (every Balance Mode's front/rear split of a bar budget, from `computeTune`'s `arbSplit` context: the one copy, which `computeTune` reads at its final budget and `arbCapBudget` at each budget it tries), `arbCapBudget` (ARB Stiffness 1-WHEEL %'s budget: the largest first-crossing B whose split keeps each axle's bar at or under 2r × its springs' roll stiffness, and the binding axle; `computeTune`, CO-SOLVE's `simUtil` and `feelToPhysics`'s `shareOf` all call it) and `wheelCouplingOf` (one axle's r = rsAb/(2·rsSp), read into `tune.arbWheel` in every mode),
 `manArbIn` / `manArbRsOf` (MAN's typed bars clamped as `computeTune` reads them,
 and as roll stiffness), `crossArbUnits` (carries MAN bars across a click/physical game-mode
-change; the game-mode selector and `mergeTune`'s SPRINGS-without-ARB case call it), `tyreWidths` / `tireCorrOf` (section widths with the 265 mm
+change; the game-mode selector and `mergeTune`'s SPRINGS-without-ARB case call it), `manualOf` (MANUAL springs, rebound
+and bump as typed pairs, or `null`: the one test for "is MANUAL on", so never compare a mode with `'man'` instead),
+`hzOfSpring` (a wheel rate's Hz), `refZeta` (the anchor ζ a typed pair amounts to on a Ride Reference), `bumpLikeRebound` / `bumpOfRebound`
+(bump under MANUAL rebound; `feelToPhysics` and `computeTune` both call them), `tyreWidths` / `tireCorrOf` (section widths with the 265 mm
 fallback, and the tyre-width mech-balance correction), `arbScaleOf(ch, axle)` (one axle's ARB click scale: MEASURE ARB's value — the rear's own when
 `measuredArbClickR` is set — or `ARB_RS_SCALE`), `arbClickRsOf(ch, axle)` (that scale times the axle's
 track²: every click↔roll-stiffness conversion goes through it), `arbScaleSplit` / `fmtArbScale` (whether
@@ -1338,7 +1341,8 @@ outputs it touches on the commit before it, and a suite re-solves them on every 
 `arb-golden.json` (`tests-wheel.js`, the ARB modes before 1-WHEEL %), `auto-golden.json` and
 `travel-golden.json` (old AUTO and travel-model codes), and `build-golden.json` (`tests-build.js`:
 every value Build Type reaches — suspension, alignment, diff, REC brakes — and a share code per
-case, over 7 builds × 3 layouts × 3 tiers × 3 games). Each has a `make-*.js` beside it that records
+case, over 7 builds × 3 layouts × 3 tiers × 3 games), and `manual-golden.json` (`tests-manual.js`, random tunes from
+before MANUAL springs and dampers). Each has a `make-*.js` beside it that records
 it from a git ref; re-recording on a later ref pins a different tune, so it is only done on purpose.
 
 **`tests-docs.js` is the docs equivalent**: it reads `index.html` and `docs/*.md`
@@ -1477,6 +1481,11 @@ on a value that misses with no limit named for it. Another seeded run starts fro
 It drives the pure functions only; `smoke.mjs` imports the example numbers
 through `CheckerModal` and reloads.
 
+**`tests-manual.js` reads `index.html` the same way** and covers MANUAL springs and dampers in the solver:
+tunes with MANUAL off print as they did before it (`manual-golden.json`), typed values print back in every game
+beside every other mode, a group missing a value runs its default mode, bump follows typed rebound as PHYSICS.md
+says, and extreme values stay finite. Seeded sweeps, so a failure names a tune that can be re-run.
+
 **`tests-dna.js` reads `index.html` the same way**, for the same reason: the DNA
 compiler drives the real solver, so only the real solver can test it. Where it can, it
 checks DNA against the app's own flags (`shareClamped`, `mechBalClamped`,
@@ -1539,3 +1548,5 @@ non-trivial edit:
    (`rollClamped`, `dampClamp`…), `HIDE_ITEMS`, the Beginner panel's `guide` marks, or `PRESET_SAVES`.
 21. `node tests/tests-decode.js` after touching `decodeFe`, `decodeLimits`, `computeCheck`, or how
    `feelToPhysics` and `computeTune` read the fields `decodeFe` writes.
+22. `node tests/tests-manual.js` after touching `manualOf`, the damper or spring half of `feelToPhysics` or
+   `computeTune`, `hasBalTargetSolve`, or `hasArbBiasSolve`.

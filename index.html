@@ -1272,13 +1272,19 @@ const resolveFeEffective=(ch,fe,build,ph)=>{
 // Balance Target, has nothing to steer with: the bars cancel each move and the balance stays near
 // the weight split. App hides RIDE BALANCE MECH under CANCEL and carries a stored one to MULTIPLIER.
 const neutralCancelOf=fe=>(fe.arbMode??'auto')!=='man'&&fe.arbBalMode==='neutral'&&!fe.arbNeutralEqual;
-const hasBalTargetSolve=fe=>((fe.arbMode??'auto')!=='man'&&(fe.arbBalMode==='mech'||fe.arbBalMode==='coSolve'))
-  ||(fe.rearHzMode??'flatRide')==='mech';
+// MANUAL springs are nobody's to solve: CO-SOLVE runs as WEIGHT and Rear Hz Mode MECH not at all, which
+// leaves ARB Balance MECH, moving the bars around them.
+const hasBalTargetSolve=fe=>{
+  const manSpr=!!manualOf(fe).spring;
+  return((fe.arbMode??'auto')!=='man'&&(fe.arbBalMode==='mech'||fe.arbBalMode==='coSolve'&&!manSpr))
+    ||(fe.rearHzMode??'flatRide')==='mech'&&!manSpr;
+};
 // ARB Bias's own pass in solveTune: the bars step the roll-stiffness balance, and in Forza the tyre in
 // series shrinks that step on screen, so solveTune corrects it (fe.arbBiasCorr) until the displayed
-// Mech Balance lands on tune.arbBiasWant. The modes the slider shows under, off centre, bars not typed.
-const hasArbBiasSolve=fe=>(fe.arbMode??'auto')!=='man'&&['weight','chassis','neutral'].includes(fe.arbBalMode??'weight')
-  &&(fe.arbBias??0)!==0;
+// Mech Balance lands on tune.arbBiasWant. The modes the slider shows under, off centre, bars not typed;
+// a CO-SOLVE stored under MANUAL springs runs as WEIGHT, so it counts as one.
+const hasArbBiasSolve=fe=>(fe.arbMode??'auto')!=='man'&&(['weight','chassis','neutral'].includes(fe.arbBalMode??'weight')
+  ||fe.arbBalMode==='coSolve'&&!!manualOf(fe).spring)&&(fe.arbBias??0)!==0;
 // rideStiffness now stores Hz directly (HZ_MIN–HZ_MAX).
 // Old saves/shares stored integers 0–100 — detect and auto-migrate.
 // Single source of truth for the spring-frequency operating band. Change here to
@@ -2437,6 +2443,38 @@ const manArbRsOf=(ch,fe)=>{
   const f=manArbIn(fe.arbManF,phys,arbLim),r=manArbIn(fe.arbManR,phys,arbLim);
   return phys?[f,r]:[f*arbClickRsOf(ch,'F'),r*arbClickRsOf(ch,'R')];
 };
+// ── MANUAL springs and dampers ──
+// The typed values where a group is on MANUAL, [front, rear], else null: springs in lb/in at the wheel
+// (every game), dampers in clicks, or N/m/s at the wheel in a physical mode. The one test for "is
+// MANUAL on": a mode of 'man' missing a value answers null and runs as that control's default, so a
+// held blank or an edited backup never solves on NaN. Each axle is held to the game's range on its
+// own, where the solved modes scale the pair to keep its ratio (dampScale): that would move a number
+// the user typed. See docs/PHYSICS.md "MANUAL springs and dampers".
+const manualOf=fe=>{
+  const pair=(on,f,r,hold)=>on&&Number.isFinite(f)&&Number.isFinite(r)?[hold(f),hold(r)]:null;
+  const top=isPhysical(fe.gameMode)?Infinity:limitsOf(fe.gameMode).damping;
+  const lift=v=>Math.max(1,v),damp=v=>Math.min(top,lift(v));
+  return{spring:pair(fe.rideStiffMode==='man',fe.rideManF,fe.rideManR,lift),
+         reb:pair(fe.dampCharMode==='man',fe.rebManF,fe.rebManR,damp),
+         bump:pair(fe.dampingMode==='man',fe.bumpManF,fe.bumpManR,damp)};
+};
+// The Hz a wheel rate (lb/in) gives one corner's mass (kg): solveSpring inverted.
+const hzOfSpring=(lbIn,mass)=>Math.sqrt(lbIn*LB_IN_TO_NM/mass)/(2*Math.PI);
+// The anchor ζ a typed front/rear pair amounts to on a Ride Reference: its own axle's, or under SHARED
+// the geometric mean, the anchor splitDampZetas' SHARED split comes from.
+const refZeta=(ref,zF,zR)=>ref==='rear'?zR:ref==='shared'?Math.sqrt(zF*zR):zF;
+// Bump under MANUAL rebound with BUMP BALANCE on SAME, as a ζ pair: the bump anchor split so rear ÷
+// front equals rebound's (reb {zF,zR}).
+const bumpLikeRebound=(ref,anchor,reb)=>{
+  const q=reb.zR/reb.zF;
+  return floorDampPair(ref==='rear'?{zF:anchor/q,zR:anchor}:ref==='shared'?{zF:anchor/Math.sqrt(q),zR:anchor*Math.sqrt(q)}:{zF:anchor,zR:anchor*q});
+};
+// BUMP RATIO of MANUAL rebound (SAME): each axle's own typed value × the ratio, on the game's grid and
+// no lower than its smallest step. Solved as printed values, not ζ, so 50% of 8.0 clicks is 4.0.
+const bumpOfRebound=(reb,ratioPct,gameMode)=>reb.map(v=>{
+  const b=v*ratioPct/100;
+  return isPhysical(gameMode)?Math.max(PHYS_SNAP.damp,snapPhys(b,PHYS_SNAP.damp)):Math.max(1,Math.round(b*10)/10);
+});
 // Carries fe across a click/physical boundary. fe arrives with arbMan{F,R} still in the units of
 // `fromMode` and fe.gameMode already naming the mode it is going to. Called only where the mode
 // changes and the bars stay the user's own: the game-mode selector, and a LOAD CODE merge that
@@ -2471,16 +2509,19 @@ const feelToPhysics=(ch,fe)=>{
   // fe.rearHzMult, BUMP MODE → LANDING → INDEPENDENT at fe.bumpZeta, EQUAL CATCH → SAME.
   // physics.rearHzMode/dampingMode report what ran. See docs/PHYSICS.md.
   const hasRh=hasRideHeights(ch);
-  const rearHzMode=(m=>m==='shared'&&!hasRh?'multiplier':m)(fe.rearHzMode??'flatRide');
+  const man=manualOf(fe); // MANUAL springs, rebound and bump: typed pairs, or null
+  // MANUAL springs type both axles, which is what INDEPENDENT means to everything downstream.
+  const rearHzMode=man.spring?'independent':(m=>m==='shared'&&!hasRh?'multiplier':m)(fe.rearHzMode??'flatRide');
   // uiRideRef: the reference the user has chosen (front/rear/shared)
   // rideRef:   the internal physics direction (always 'front' in CO-SOLVE since it
   //            works front→rear; we honor uiRideRef by pre-adjusting frontHz instead)
   // MAN stiffness hides Balance Mode and bypasses it, so a CO-SOLVE left over from before the
   // switch must not keep re-solving the springs through a control the user can no longer see or
   // leave. The stored value is untouched: it comes back with the next non-MAN stiffness mode.
+  // MANUAL springs read it as WEIGHT the same way: there is no spring left for it to solve.
   const manArb=(fe.arbMode??'auto')==='man';
   const arbBalModeStored=ARB_BAL_MODE_DEC.includes(fe.arbBalMode)?fe.arbBalMode:'weight';
-  const arbBalModeEarly=manArb&&arbBalModeStored==='coSolve'?'weight':arbBalModeStored;
+  const arbBalModeEarly=(manArb||man.spring)&&arbBalModeStored==='coSolve'?'weight':arbBalModeStored;
   const uiRideRef=['front','rear','shared'].includes(fe.rideRef)?fe.rideRef:'front';
   const rideRef=arbBalModeEarly==='coSolve'?'front':uiRideRef;
   // CO-SOLVE solves the rear from the front, so a REAR or SHARED slider value has to be turned
@@ -2523,8 +2564,14 @@ const feelToPhysics=(ch,fe)=>{
     return{fHz:clampHz(rawF),rHz:clampHz(rawR),
            clamped:rawF<HZ_MIN||rawF>HZ_MAX||rawR<HZ_MIN||rawR>HZ_MAX};
   };
+  const dampMasses=cornerMasses(ch);
   let rearHz,rearHzClamped;
-  if(rideRef==='shared'){
+  if(man.spring){
+    // The typed springs' own Hz, outside HZ_MIN..HZ_MAX included: the band limits what is asked for.
+    frontHz=hzOfSpring(man.spring[0],dampMasses.front);
+    rearHz=hzOfSpring(man.spring[1],dampMasses.rear);
+    rearHzClamped=false;
+  } else if(rideRef==='shared'){
     // Slider represents avgHz = (fHz+rHz)/2; mode sets the ratio
     const avgHz=frontHz;
     if(rearHzMode==='multiplier'){
@@ -2648,7 +2695,9 @@ const feelToPhysics=(ch,fe)=>{
       frontHz=secondaryHz; // re-assign: secondary is now front
     }
   }
-  const dampingMode=(m=>m==='landing'&&!hasRh?'independent':m)(fe.dampingMode??'ratio');
+  // MANUAL with a value missing reports, and runs, the default mode (here and dampCharMode below).
+  const dampingMode=man.bump?fe.dampingMode
+    :fe.dampingMode==='landing'?(hasRh?'landing':'independent'):fe.dampingMode==='independent'?'independent':'ratio';
   // Damping Balance Mode — four peer modes stored directly in dampBalMode: 'standard',
   // 'sync' (TIME SYNC), 'hybrid' (mean of TIME SYNC and EQUAL FORCE), 'neutral' (EQUAL FORCE). STANDARD biases
   // the anchor ζ by 2^(bias/50) (Hz-agnostic). SYNC (formerly the "Settle Sync" toggle)
@@ -2665,15 +2714,19 @@ const feelToPhysics=(ch,fe)=>{
   // whichever side the Damping Bias slider leaves unbiased for STANDARD) is the one guaranteed
   // to actually hit that target; the other axle's real settle time is whatever falls out of the
   // chosen Balance Mode, same as it would from a typed Rebound ζ.
-  const dampCharMode=fe.dampCharMode??'zeta';
+  const dampCharMode=man.reb||fe.dampCharMode==='settle'?fe.dampCharMode:'zeta';
   const settleTarget=Math.max(0.10,Math.min(SETTLE_TARGET_MAX,fe.settleTarget??0.80));
   const reboundZeta=Math.max(DAMP_ZETA_FLOOR,Math.min(200,fe.reboundZeta??70));
   const bumpRatioVal=Math.max(1,Math.min(100,fe.bumpRatio??56));
+  // A typed damper pair as the ζ pair it gives on these springs; computeTune redoes it on its final Hz.
+  const dampCalib=isPhysical(fe.gameMode)?1:DAMPING_CALIBRATION;
+  const zetasOf=([f,r])=>({zF:impliedZeta(f,frontHz,dampMasses.front,dampCalib),zR:impliedZeta(r,rearHz,dampMasses.rear,dampCalib)});
+  const manReb=man.reb&&zetasOf(man.reb),manBump=man.bump&&zetasOf(man.bump);
   // The bias sliders store -(displayed); splitDampZetas takes the stored sign and recovers the
   // displayed one (positive = REAR, matching every other bias slider) for the SYNC/NEUTRAL solvers.
-  const dampMasses=cornerMasses(ch);
   let zetaF,zetaR,bumpZetaF,bumpZetaR,bumpZeta;
-  const baseZeta=dampCharMode==='settle'
+  const baseZeta=manReb?refZeta(uiRideRef,manReb.zF,manReb.zR)
+    :dampCharMode==='settle'
     ? (()=>{
         const refHz=settleRefHz(uiRideRef,frontHz,rearHz);
         // Clamp at 100% (critical damping), not 200% — in the envelope model this back-solve
@@ -2697,7 +2750,8 @@ const feelToPhysics=(ch,fe)=>{
   const landing=dampingMode==='landing'
     ? (()=>{const r=landingRef(uiRideRef,frontHz,rearHz,ch);return landingBumpZeta(landingDrop,r.hz,r.rh);})()
     : null;
-  bumpZeta=dampingMode==='ratio'
+  bumpZeta=manBump?refZeta(uiRideRef,manBump.zF,manBump.zR)
+    :dampingMode==='ratio'
     ? Math.max(DAMP_ZETA_FLOOR,Math.min(baseZeta,baseZeta*bumpRatioVal/100))
     : landing
     ? landing.zeta
@@ -2705,7 +2759,7 @@ const feelToPhysics=(ch,fe)=>{
   // Rebound: the anchor split by Damping Balance Mode and Damping Bias (splitDampZetas). STANDARD's
   // exact-anchor axle follows Ride Reference, not the bias sign; SHARED splits the swing across
   // both axles so neither is a fixed anchor, matching balancedZetas' shared-ref symmetry.
-  const reb=splitDampZetas(dampBalMode,uiRideRef,dampMasses.front,frontHz,dampMasses.rear,rearHz,baseZeta,fe.dampingBias??0);
+  const reb=manReb??splitDampZetas(dampBalMode,uiRideRef,dampMasses.front,frontHz,dampMasses.rear,rearHz,baseZeta,fe.dampingBias??0);
   zetaF=reb.zF;zetaR=reb.zR;
   // Bump. With BUMP BALANCE on SAME, RATIO bump under SYNC/HYBRID/NEUTRAL gets its front/rear
   // split for free — scaling both rebound zetas by one percentage preserves whatever split the
@@ -2716,8 +2770,13 @@ const feelToPhysics=(ch,fe)=>{
   // everywhere else (the slider reaches 115 and the readout says CROSSED). The old
   // `min(zetaF/zetaR, bumpZeta)` fed the same typed ζ to both axles and then silently clipped
   // whichever axle's rebound sat lower; see docs/HISTORY.md.
-  const bumpBalMode=ownBumpBalMode(fe.bumpBalMode,dampingMode,hasRh);
-  const bumpSplit=!bumpBalMode&&dampingMode==='ratio'&&dampBalMode!=='standard'
+  // MANUAL bump is the typed pair, so no BUMP BALANCE. Under MANUAL rebound, SAME follows rebound itself
+  // (bumpOfRebound, bumpLikeRebound): Damping Balance Mode and Damping Bias split nothing there.
+  const bumpBalMode=man.bump?null:ownBumpBalMode(fe.bumpBalMode,dampingMode,hasRh);
+  const bumpSplit=manBump?manBump
+    :manReb&&!bumpBalMode
+    ? (dampingMode==='ratio'?zetasOf(bumpOfRebound(man.reb,bumpRatioVal,fe.gameMode)):bumpLikeRebound(uiRideRef,bumpZeta,manReb))
+    :!bumpBalMode&&dampingMode==='ratio'&&dampBalMode!=='standard'
     ? floorDampPair({zF:zetaF*bumpRatioVal/100,zR:zetaR*bumpRatioVal/100})
     : bumpBalMode==='catch'
     ? catchZetas(uiRideRef,frontHz,rearHz,ch,landingDrop,fe.bumpDampingBias??0,catchFloorOf(fe.gameMode??DEF_FE.gameMode,frontHz,rearHz,dampMasses))
@@ -2745,7 +2804,8 @@ const feelToPhysics=(ch,fe)=>{
   // coSolve overrides rearHz in computeTune via effectiveRHz; flat-ride fallthrough can
   // set rearHzClamped spuriously. mechBalClamped covers coSolve limits instead.
   if(arbBalModeEarly==='coSolve') rearHzClamped=false;
-  return{frontHz,rearHz,rearHzClamped,rearHzMode,rideRef:uiRideRef,reboundZeta,baseZeta,bumpZeta,zetaF,zetaR,bumpZetaF,bumpZetaR,dampingMode,
+  return{springMan:man.spring,rebMan:man.reb,bumpMan:man.bump,
+    frontHz,rearHz,rearHzClamped,rearHzMode,rideRef:uiRideRef,reboundZeta,baseZeta,bumpZeta,zetaF,zetaR,bumpZetaF,bumpZetaR,dampingMode,
     landingPct,landingDrop,dampBalMode,dampCharMode,dampingBias:fe.dampingBias??0,bumpBalMode,bumpDampingBias:fe.bumpDampingBias??0,bumpRatioVal,arbBalance,arbBias:fe.arbBias??0,arbBiasCorr:fe.arbBiasCorr??0,arbTargetRoll,arbMode,arbShareMan,arbBasicMan,arbWheelMan,arbAutoOffset:clampAutoOffset(fe.arbAutoOffset),arbBalTarget,arbBalMode,arbSplitOpposite,arbNeutralEqual:!!fe.arbNeutralEqual,springShare,springShareAuto:fe.springShareAuto!==false,arbManF:fe.arbManF,arbManR:fe.arbManR};
 };
 
@@ -3043,6 +3103,22 @@ const computeTune=(ch,phys,gameMode)=>{
     coSolveAutoS=Math.round(S*100);
     effectiveRHz=clampHz(rawHz);
   }
+  // Snap to BeamNG's Spring Rate grid, then re-derive Hz from the snapped rate. Forza does
+  // the equivalent for dampers and ARBs (clampDamp/impliedZeta, and the rsAb round-trip below)
+  // but not for springs, because its spring input is fine-grained; BeamNG's 500 N/m step is
+  // coarse enough that the pre-snap Hz is not the Hz the car gets. Doing this here, before the
+  // damper solve and before rsSpF/rsSpR, means the whole downstream solve — dampers, roll
+  // stiffness, the ARB split, settle times, the balance bar — describes the snapped tune, with
+  // no second pass needed. Identity in the Forza modes. The ζ splits below still run on the Hz asked
+  // for, so fHz/effectiveRHz take the snapped values (fHzEnd/rHzEnd) only after them; MANUAL dampers'
+  // ζ is of the springs the car gets, so it reads the snapped ones. MANUAL springs are used as typed.
+  const springF=phys.springMan?phys.springMan[0]:physUnits
+    ? snapPhys(solveSpring(fHz,m.front,1)*LB_IN_TO_NM,PHYS_SNAP.spring)/LB_IN_TO_NM
+    : solveSpring(fHz,m.front,1);
+  const springR=phys.springMan?phys.springMan[1]:physUnits
+    ? snapPhys(solveSpring(effectiveRHz,m.rear,1)*LB_IN_TO_NM,PHYS_SNAP.spring)/LB_IN_TO_NM
+    : solveSpring(effectiveRHz,m.rear,1);
+  const fHzEnd=physUnits?hzOfSpring(springF,m.front):fHz,rHzEnd=physUnits?hzOfSpring(springR,m.rear):effectiveRHz;
   // SYNC/NEUTRAL damping balance: recompute zetas using final effectiveRHz so the solve matches
   // post-coSolve Hz. Anchor to the user's ride-reference axle; derive the other(s). Must run
   // under SETTLE TIME too (effectiveRHz can shift there just as it does in CHARACTER mode), and
@@ -3055,31 +3131,41 @@ const computeTune=(ch,phys,gameMode)=>{
   // every other BUMP BALANCE caught it. See docs/HISTORY.md.
   const ownBump=phys.bumpBalMode??null,bumpMode=ownBump??phys.dampBalMode;
   const bumpLinked=!ownBump&&phys.dampingMode==='ratio';
+  // Bump values that are already the game's own, no ζ to solve: typed, or BUMP RATIO of typed rebound.
+  const bumpSet=phys.bumpMan??(phys.rebMan&&bumpLinked?bumpOfRebound(phys.rebMan,phys.bumpRatioVal??56,gameMode):null);
   // Did the bias ask for more than SYNC/HYBRID could give (dampBiasShort)? Same inputs as the splits
   // below; EQUAL CATCH's bump works in catches, not a ζ ratio, so it never asks.
-  const rebShort=dampBiasShort(phys.dampBalMode,phys.rideRef,m.front,fHz,m.rear,effectiveRHz,phys.baseZeta,phys.dampingBias??0);
+  const rebShort=!phys.rebMan&&dampBiasShort(phys.dampBalMode,phys.rideRef,m.front,fHz,m.rear,effectiveRHz,phys.baseZeta,phys.dampingBias??0);
   let bmpShort=false,catchF=null,catchR=null;
-  if(phys.dampBalMode!=='standard'){
+  if(phys.rebMan){
+    zetaF=impliedZeta(phys.rebMan[0],fHzEnd,m.front,dampCalib);
+    zetaR=impliedZeta(phys.rebMan[1],rHzEnd,m.rear,dampCalib);
+  }else if(phys.dampBalMode!=='standard'){
     const{zF,zR}=splitDampZetas(phys.dampBalMode,phys.rideRef,m.front,fHz,m.rear,effectiveRHz,phys.baseZeta,phys.dampingBias??0);
     zetaF=zF;zetaR=zR;
   }
-  if(bumpMode!=='standard'||phys.dampingMode==='landing'){
+  if(!bumpSet&&(phys.rebMan||bumpMode!=='standard'||phys.dampingMode==='landing')){
     const bumpRatioVal=phys.bumpRatioVal??56;
     // LANDING's anchor is solved on the ride-reference axle's Hz, so it re-solves here on the
     // post-CO-SOLVE rear Hz for the same reason the rebound split does.
     const bumpZ=phys.dampingMode==='landing'
       ? (()=>{const r=landingRef(phys.rideRef,fHz,effectiveRHz,ch);return landingBumpZeta(phys.landingDrop,r.hz,r.rh).zeta;})()
+      : phys.rebMan&&phys.dampingMode==='ratio' // BUMP RATIO under a BUMP BALANCE of its own
+      ? Math.max(DAMP_ZETA_FLOOR,refZeta(phys.rideRef,zetaF,zetaR)*bumpRatioVal/100)
       : phys.bumpZeta??39;
     // Same split as feelToPhysics — see the comment there for why a typed bump anchor re-solves
     // instead of clipping to rebound. This copy must stay in step with that one: it re-runs on
     // the post-coSolve/post-snap Hz, so a divergence would show up as the UI preview and the
     // exported tune disagreeing about bump.
-    const bumpSplit=bumpLinked
+    const likeReb=phys.rebMan&&!ownBump;
+    const bumpSplit=likeReb
+      ? bumpLikeRebound(phys.rideRef,bumpZ,{zF:zetaF,zR:zetaR})
+      : bumpLinked
       ? floorDampPair({zF:zetaF*bumpRatioVal/100,zR:zetaR*bumpRatioVal/100})
       : bumpMode==='catch'
       ? catchZetas(phys.rideRef,fHz,effectiveRHz,ch,phys.landingDrop,phys.bumpDampingBias??0,catchFloorOf(gameMode,fHz,effectiveRHz,m))
       : splitDampZetas(bumpMode,phys.rideRef,m.front,fHz,m.rear,effectiveRHz,bumpZ,ownBump?(phys.bumpDampingBias??0):(phys.dampingBias??0));
-    bmpShort=!bumpLinked&&bumpMode!=='catch'
+    bmpShort=!likeReb&&!bumpLinked&&bumpMode!=='catch'
       &&dampBiasShort(bumpMode,phys.rideRef,m.front,fHz,m.rear,effectiveRHz,bumpZ,ownBump?(phys.bumpDampingBias??0):(phys.dampingBias??0));
     bumpZetaF=Math.max(DAMP_ZETA_FLOOR,Math.min(200,bumpSplit.zF));
     bumpZetaR=Math.max(DAMP_ZETA_FLOOR,Math.min(200,bumpSplit.zR));
@@ -3090,27 +3176,10 @@ const computeTune=(ch,phys,gameMode)=>{
       if(bumpZetaR<LANDING_ZETA_MAX)catchR=landingCatchDrop(bumpZetaR,effectiveRHz,ch.rideHeightR);
     }
   }
-  // Snap to BeamNG's Spring Rate grid, then re-derive Hz from the snapped rate. Forza does
-  // the equivalent for dampers and ARBs (clampDamp/impliedZeta, and the rsAb round-trip below)
-  // but not for springs, because its spring input is fine-grained; BeamNG's 500 N/m step is
-  // coarse enough that the pre-snap Hz is not the Hz the car gets. Doing this here, before the
-  // damper solve and before rsSpF/rsSpR, means the whole downstream solve — dampers, roll
-  // stiffness, the ARB split, settle times, the balance bar — describes the snapped tune, with
-  // no second pass needed. Identity in the Forza modes.
-  const hzOfSpring=(lbIn,mass)=>Math.sqrt(lbIn*LB_IN_TO_NM/mass)/(2*Math.PI);
-  const springF=physUnits
-    ? snapPhys(solveSpring(fHz,m.front,1)*LB_IN_TO_NM,PHYS_SNAP.spring)/LB_IN_TO_NM
-    : solveSpring(fHz,m.front,1);
-  const springR=physUnits
-    ? snapPhys(solveSpring(effectiveRHz,m.rear,1)*LB_IN_TO_NM,PHYS_SNAP.spring)/LB_IN_TO_NM
-    : solveSpring(effectiveRHz,m.rear,1);
   // The rear Hz the solve asked for, before the snap: what a RIDE REF. switch must hand back to
   // the slider, since feeding it the snapped tune.rHz re-snaps and can move a spring a step.
   const rHzTarget=effectiveRHz;
-  if(physUnits){
-    fHz=hzOfSpring(springF,m.front);
-    effectiveRHz=hzOfSpring(springR,m.rear);
-  }
+  fHz=fHzEnd;effectiveRHz=rHzEnd;
   const rawRebF=solveDampRaw(fHz,m.front,zetaF,dampCalib);
   const rawRebR=solveDampRaw(effectiveRHz,m.rear,zetaR,dampCalib);
   const rawBmpF=solveDampRaw(fHz,m.front,bumpZetaF,dampCalib);
@@ -3127,7 +3196,7 @@ const computeTune=(ch,phys,gameMode)=>{
     if(lo<1)return 1/lo;
     return 1;
   };
-  const rebScale=dampScale(rawRebF,rawRebR);
+  const rebScale=phys.rebMan?1:dampScale(rawRebF,rawRebR);
   // EQUAL CATCH never scales its bump pair to fit the click range: each axle is held to 1..lim on its
   // own (clampDamp). Its balance is in catches, not in the pair's click ratio. At the floor catchZetas
   // already balanced them (catchFloorOf), so a floored axle sits on 1 click to float precision, and
@@ -3135,9 +3204,9 @@ const computeTune=(ch,phys,gameMode)=>{
   // from 1.7 to 11.7 clicks for 0.5 Hz more spring). At the ceiling, scaling down left both axles short
   // of a drop one of them could catch; capped on its own, only the capped axle is short, and the
   // LANDING warning names it. bmpCeil records that cap for dampClamp, as a scale would have.
-  const bmpCatch=bumpMode==='catch'&&!physUnits;
+  const bmpCatch=bumpMode==='catch'&&!physUnits; // never with bumpSet: MANUAL bump has no BUMP BALANCE
   const bmpCeil=bmpCatch&&Math.max(rawBmpF,rawBmpR)>lim.damping;
-  const bmpScale=bmpCatch?1:dampScale(rawBmpF,rawBmpR);
+  const bmpScale=bmpCatch||bumpSet?1:dampScale(rawBmpF,rawBmpR);
   // Forza needs 0.1-click quantisation and a 1..lim floor/ceiling; a real N·s/m coefficient
   // wants neither, so physical modes pass the scaled value straight through.
   // Physical modes have no 1..lim range to fit, but they do have a 100 N/m/s slider step —
@@ -3147,8 +3216,9 @@ const computeTune=(ch,phys,gameMode)=>{
   // under half a step (2·m·ωn·1% is about 34 N·s/m at 225 kg and 1.2 Hz), and 0 is no damping at all.
   // The smallest nonzero step is BeamNG's minimum, as 1 click is Forza's.
   const clampDamp=(v,s)=>physUnits?Math.max(v*s>0?PHYS_SNAP.damp:0,snapPhys(v*s,PHYS_SNAP.damp)):Math.min(lim.damping,Math.max(1,Math.round(v*s*10)/10));
-  const rebF=clampDamp(rawRebF,rebScale);
-  const rebR=clampDamp(rawRebR,rebScale);
+  // MANUAL values are used as they are: manualOf has already held each axle to the range on its own.
+  const rebF=phys.rebMan?phys.rebMan[0]:clampDamp(rawRebF,rebScale);
+  const rebR=phys.rebMan?phys.rebMan[1]:clampDamp(rawRebR,rebScale);
   // EQUAL CATCH: where rounding to a click or step (or BeamNG's spring grid, which moves the Hz) left an
   // axle short of the drop it was solved for, one step firmer catches it. The other modes keep the
   // nearest step: their drop is often seeded from the bump on screen, which has to stay where it was.
@@ -3159,8 +3229,8 @@ const computeTune=(ch,phys,gameMode)=>{
       v=Math.min(top,Math.round((v+step)/step)*step);
     return physUnits?v:Math.round(v*10)/10;
   };
-  const bumpF=catchUp(clampDamp(rawBmpF,bmpScale),catchF,fHz,m.front,ch.rideHeightF);
-  const bumpR=catchUp(clampDamp(rawBmpR,bmpScale),catchR,effectiveRHz,m.rear,ch.rideHeightR);
+  const bumpF=bumpSet?bumpSet[0]:catchUp(clampDamp(rawBmpF,bmpScale),catchF,fHz,m.front,ch.rideHeightF);
+  const bumpR=bumpSet?bumpSet[1]:catchUp(clampDamp(rawBmpR,bmpScale),catchR,effectiveRHz,m.rear,ch.rideHeightR);
   // Which bound each stroke was scaled to fit, so the output warning can say which way to move:
   // 'ceil' = scaled down to lim.damping, 'floor' = scaled up off the 1-click floor, null = untouched.
   // 'crit' = in range, but SYNC/HYBRID held an axle at critical damping short of what the bias asked
@@ -6524,6 +6594,9 @@ const DEF_FE={rideStiffness:1.75,arbBias:0,dampingBias:0,dampBalMode:'standard',
               // fully available as a Hz Mode choice. 1.20 sits at the upper end of that band.
               rearHzMode:'multiplier',rearHzMan:1.5,rearHzMult:1.20,rideRef:'front',
               rideStiffMode:'hz',rideBottomG:null,
+              // MANUAL springs (lb/in at the wheel) and dampers (clicks, or N/m/s at the wheel in BeamNG).
+              // null = never typed: manualOf then runs the mode as its default.
+              rideManF:null,rideManR:null,rebManF:null,rebManR:null,bumpManF:null,bumpManR:null,
               // schemaV: migrateFeTargets' record version (FE_SCHEMA). Local, like ch.schemaV.
               schemaV:3};
 // buildType:'street' pairs with diffType:'sport' — recommendedDiffType maps
@@ -13579,6 +13652,13 @@ const CODEC_FIELDS=[
   {id:63,group:'fe',key:'rideStiffMode',enc:{'hz':0,'bottomG':1},dec:['hz','bottomG']},
   // 123 (was 64): the target as bottom-out g from rest (bottomGOf). 64 is retired: CODEC_LEGACY_FE.
   {id:123,group:'fe',key:'rideBottomG'},
+  // MANUAL springs and dampers (manualOf). 133–136's units follow id 10, like 46/47's. docs/CODEC.md.
+  {id:131,group:'fe',key:'rideManF'},
+  {id:132,group:'fe',key:'rideManR'},
+  {id:133,group:'fe',key:'rebManF'},
+  {id:134,group:'fe',key:'rebManR'},
+  {id:135,group:'fe',key:'bumpManF'},
+  {id:136,group:'fe',key:'bumpManR'},
   // 65/66: rideHeightF/R. Previously excluded on the assumption they were pure calibration
   // inputs to cgHeight (id 4), which already travels — true for that one consumer, but ids
   // 63/64 (added later) re-solve rideStiffness from rideBottomG against ch.rideHeightF/R
@@ -13831,11 +13911,12 @@ const SHARE_PARTS=[
          'measuredTyreHzF1','measuredTyreHzR1','measuredTyreBal1','measuredTyreHzF2','measuredTyreHzR2','measuredTyreBal2',
          'useMeasuredArbClick','measuredArbClick','measuredArbClickR','measuredArbNat','measuredArbNatHz','measuredArbTyreHz']},
   {id:'ride',group:'fe',label:'SPRINGS',sub:'Ride stiffness · rear Hz · game mode',
-   keys:['rideStiffness','rideStiffMode','rideBottomG','rideRef',
+   keys:['rideStiffness','rideStiffMode','rideBottomG','rideManF','rideManR','rideRef',
          'rearHzMode','rearHzMan','rearHzMult','gameMode','targetSpeed']},
   {id:'damp',group:'fe',label:'DAMPERS',sub:'Rebound · bump · damping balance',
    keys:['dampingMode','dampCharMode','dampBalMode','dampingBias','bumpBalMode','bumpDampingBias',
-         'reboundZeta','bumpRatio','bumpZeta','landingPct','settleTarget','settleBias','settleMode']},
+         'reboundZeta','bumpRatio','bumpZeta','landingPct','settleTarget','settleBias','settleMode',
+         'rebManF','rebManR','bumpManF','bumpManR']},
   {id:'arb',group:'fe',label:'ARB',sub:'Bar stiffness · balance · spring/bar share',
    keys:['arbBias','arbMode','arbTargetRollMan','arbShareMan','arbBasicMan','arbAutoOffset','arbWheelMan',
          'arbBalMode','arbBalTarget','arbBalTargetMode','arbBalDelta','arbBalAbs','phaseExitG',
