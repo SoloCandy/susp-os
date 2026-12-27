@@ -634,14 +634,14 @@ rounded to 0.001); a code with no MANUAL mode on is unchanged.
 | MANUAL group | Fields sent as the tune's equivalents |
 |---|---|
 | Springs | `rideStiffness`, `rearHzMult`, `rearHzMan`; `rearHzMode` as `multiplier` and `arbBalMode` `coSolve` as `weight`, since an older version would solve the springs again with them. INDEPENDENT is sent as it is, except on Ride Ref. SHARED, where it runs FLAT RIDE |
-| Rebound | `reboundZeta`, `dampingBias` under the stored Damping Balance Mode |
-| Bump | `bumpRatio`, `bumpZeta`, and `bumpDampingBias` when Bump Balance has a mode of its own |
+| Rebound | `reboundZeta`, `dampingBias` under the stored Damping Balance Mode. On Ride Ref. SHARED, `dampBalMode` `sync` or `hybrid` is sent as `standard` with STANDARD's bias: neither can put both axles past critical damping there |
+| Bump | `bumpRatio`, `bumpZeta`, and `bumpDampingBias` when Bump Balance has a mode of its own; `bumpBalMode` `sync` or `hybrid` on SHARED is sent as `standard` the same way |
 
 So a code from a MANUAL tune does not carry the sender's stored values of those fields. This version
 prints the same tune either way. They cannot always be exact for the older one: springs outside
 0.5–6 Hz, a damper split past the mode's reach (2:1 under STANDARD), bump above rebound, or bump split
-unlike rebound with Bump Balance on SAME land as near as the mode goes. Under Ride Ref. SHARED only
-STANDARD holds a rebound pair; TIME SYNC and HYBRID can read much softer above critical damping.
+unlike rebound with Bump Balance on SAME land as near as the mode goes. EQUAL FORCE on SHARED lands
+near the pair, not on it (rebound within 10% while its bias is inside its range).
 
 `sanitizeTune` holds the values to what the code's own game runs (springs at least 1, dampers 1 to the
 click ceiling, at least 1 in BeamNG), reads anything that is not a number as `null`, and turns a MANUAL

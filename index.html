@@ -4862,12 +4862,16 @@ const dampBiasFor=(mode,ratio,{ch,physics,tune},anchor,steps=40)=>{
 // manualEquivalents rounds to 0.001, for a share code and Beginner. The modes stay as they are, except
 // the two an app that doesn't know MANUAL would solve the springs again with: Ride Balance becomes
 // MULTIPLIER (INDEPENDENT holds the springs too, but runs as FLAT RIDE on SHARED) and CO-SOLVE WEIGHT.
-// Under MANUAL springs neither changes what this version prints.
-const manualExact=(ch,fe,build)=>{
+// Under MANUAL springs neither changes what this version prints. manualEquivalents also passes `carried`:
+// on SHARED only STANDARD's anchor is refZeta's mean, and TIME SYNC and HYBRID can't put both axles past
+// critical damping, so a MANUAL group stored on either goes out as STANDARD with STANDARD's bias (the
+// group ignores its Balance Mode here). A mode switch, on manualExact, tries the stored one itself.
+const manualExact=(ch,fe,build,carried=false)=>{
   const man=manualOf(fe),out={};
   if(!man.spring&&!man.reb&&!man.bump)return out;
   const{physics,tune}=solveTune(ch,resolveFeEffective(ch,fe,build,null),fe.gameMode,build,null);
   const cl=(v,lo,hi)=>Math.max(lo,Math.min(hi,v)),solved={ch,physics,tune},ref=physics.rideRef;
+  const toStd=mode=>carried&&ref==='shared'&&(mode==='sync'||mode==='hybrid');
   if(man.spring){
     const f=tune.fHz,r=tune.rHz;
     out.rideStiffness=clampHz(ref==='rear'?r:ref==='shared'?(f+r)/2:f);
@@ -4879,7 +4883,9 @@ const manualExact=(ch,fe,build)=>{
   const reb=refZeta(ref,tune.zetaF,tune.zetaR);
   if(man.reb){
     out.reboundZeta=cl(reb,DAMP_ZETA_FLOOR,DAMP_ZETA_CEIL);
-    out.dampingBias=dampBiasFor(physics.dampBalMode,tune.zetaR/tune.zetaF,solved,out.reboundZeta);
+    const std=toStd(physics.dampBalMode);
+    if(std)out.dampBalMode='standard';
+    out.dampingBias=dampBiasFor(std?'standard':physics.dampBalMode,tune.zetaR/tune.zetaF,solved,out.reboundZeta);
   }
   if(man.bump){
     const bump=refZeta(ref,tune.bumpZetaF,tune.bumpZetaR);
@@ -4892,11 +4898,13 @@ const manualExact=(ch,fe,build)=>{
     out.bumpRatio=cl(100*bump/base,1,100);
     out.bumpZeta=cl(bump,DAMP_ZETA_FLOOR,LANDING_ZETA_MAX);
     // Solved on BUMP RATIO's own anchor, which can pass bumpZeta's ceiling under firm rebound.
-    if(own)out.bumpDampingBias=dampBiasFor(own,tune.bumpZetaR/tune.bumpZetaF,solved,cl(base*out.bumpRatio/100,DAMP_ZETA_FLOOR,DAMP_ZETA_CEIL));
+    const std=toStd(own);
+    if(std)out.bumpBalMode='standard';
+    if(own)out.bumpDampingBias=dampBiasFor(std?'standard':own,tune.bumpZetaR/tune.bumpZetaF,solved,cl(base*out.bumpRatio/100,DAMP_ZETA_FLOOR,DAMP_ZETA_CEIL));
   }
   return out;
 };
-const manualEquivalents=(ch,fe,build)=>Object.fromEntries(Object.entries(manualExact(ch,fe,build))
+const manualEquivalents=(ch,fe,build)=>Object.fromEntries(Object.entries(manualExact(ch,fe,build,true))
   .map(([k,v])=>[k,typeof v==='number'?Math.round(v*1000)/1000||0:v]));
 const switchSeed=(to,ctx)=>{
   const{ch,fe,physics:ph,tune}=ctx;

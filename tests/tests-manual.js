@@ -29,10 +29,11 @@ const slice = (a, b) => {
 const M = new Function(
   slice('// ── colour meanings ──', 'const arbRowMeta=') + '\n' +
   slice('const DEF_CH=', 'const BRAKE_BIAS_SCALE=') + '\n' +
+  slice('const BEG_LOCK=', 'const BEG_LOCK_LABEL=') + '\n' +
   slice('// ── Share mode matching ──', 'const mergeDefaults=') + '\n' +
   slice('const GAME_MODE_ENC=', 'const CODEC_FIELDS=') + '\n' +
   slice('const CODEC_FIELDS=', 'const useTwoTap=') +
-  '\nreturn{DEF_CH,DEF_FE,DEF_DR,encodeTune,decodeTune,sanitizeTune,repairFe,mergeTune,matchIncoming,CARRY_BIT,' +
+  '\nreturn{DEF_CH,DEF_FE,DEF_DR,BEG_LOCK,encodeTune,decodeTune,sanitizeTune,repairFe,mergeTune,matchIncoming,CARRY_BIT,' +
   ['manualEquivalents', 'manualExact', 'crossDampUnits', 'heldFeValues'].map(n => `${n}:typeof ${n}==="undefined"?null:${n}`).join(',') + ',solveTune,resolveFeEffective,printedTuneKey,springUnit,limitsOf,isPhysical,mrDiv,dampMr,' +
   'LB_IN_TO_NM,DAMP_ZETA_FLOOR,DAMP_ZETA_CEIL,hasBalTargetSolve,' +
   'manualOf:typeof manualOf==="undefined"?null:manualOf,refZeta:typeof refZeta==="undefined"?null:refZeta};'
@@ -306,11 +307,11 @@ t('an older version keeps the springs, and rebound and bump where its modes can 
     if (on[0] && inBand) { seen.spring++; for (const k of ['springF', 'springR']) near(b[k], a[k], a[k] * 0.004 + (ph ? 1.5 : 0), `${at} ${k}`); }
     if (on[0] && !inBand) continue;
     const step = ph ? 101 : 0.101, split = (z1, z2, m = 1) => Math.abs(Math.log2(z2 / z1)) < m;
-    // STANDARD reaches a 2:1 split at any ζ; the other modes' reach depends on the car, and a bias short
-    // of the slider's end says the split was inside it. Not on SHARED, where only STANDARD's anchor is
-    // the mean refZeta takes, so the others land near it: EQUAL FORCE within 10%.
-    // TIME SYNC and HYBRID there cap a firm axle at critical damping, which can leave them well short.
-    const reach = (mode, bias, z1, z2) => mode === 'standard' ? split(z1, z2) : mode !== 'catch' && fe.rideRef !== 'shared' && Math.abs(bias) < 49.9;
+    // STANDARD reaches a 2:1 split at any ζ, and TIME SYNC and HYBRID on SHARED are sent as STANDARD. The
+    // other modes' reach depends on the car: a bias short of the slider's end says the split was inside it.
+    // EQUAL FORCE on SHARED is sent as it is; its anchor isn't quite refZeta's mean, so it lands within 10%.
+    const reach = (mode, bias, z1, z2) => mode === 'standard' || fe.rideRef === 'shared' && ['sync', 'hybrid'].includes(mode) ? split(z1, z2)
+      : mode !== 'catch' && fe.rideRef !== 'shared' && Math.abs(bias) < 49.9;
     const rebOk = !on[1] || reach(fe.dampBalMode, o.fe.dampingBias, a.zetaF, a.zetaR) && Math.max(a.zetaF, a.zetaR) <= 200;
     if (on[1] && rebOk) { seen.reb++; for (const k of ['rebF', 'rebR']) near(b[k], a[k], step, `${at} ${k}`); }
     if (on[1] && fe.rideRef === 'shared' && fe.dampBalMode === 'neutral' && Math.abs(o.fe.dampingBias) < 49.9 && Math.max(a.zetaF, a.zetaR) <= 200) {
@@ -328,10 +329,12 @@ t('equivalents are finite, in range and on the 0.001 grid, and match their exact
   const r = seeded(23);
   const check = (ch, fe, at) => {
     const p = M.manualEquivalents(ch, fe, 'street'), x = M.manualExact(ch, fe, 'street');
-    eq(Object.keys(p), Object.keys(x), at);
+    // A Balance Mode sent as STANDARD brings STANDARD's bias, which the exact values don't hold.
+    const std = { dampingBias: p.dampBalMode, bumpDampingBias: p.bumpBalMode };
+    eq(Object.keys(p).filter(k => !['dampBalMode', 'bumpBalMode'].includes(k)), Object.keys(x), at);
     for (const [k, v] of Object.entries(p)) if (typeof v === 'number') {
       assert(v >= RANGE[k][0] && v <= RANGE[k][1] && Math.abs(v * 1000 - Math.round(v * 1000)) < 1e-6, `${at} ${k} = ${v}`);
-      near(v, x[k], 0.000501, `${at} ${k}`);
+      if (!std[k]) near(v, x[k], 0.000501, `${at} ${k}`);
     }
   };
   for (let i = 0; i < 600; i++) { const { ch, fe } = randMan(r, GAMES[i % 3]); check(ch, fe, `tune ${i}`); }
@@ -348,6 +351,22 @@ t('under MANUAL springs an older version solves no spring of its own', () => {
     near(tune.springF, 400, 1, at); near(tune.springR, 300, 1, at);
     eq(keyOf(CH, decoded(CH, fe).fe), keyOf(CH, fe), `${at}: this version prints the same`);
   }
+});
+t('TIME SYNC and HYBRID on SHARED go out as STANDARD, for the group on MANUAL only', () => {
+  for (const gameMode of GAMES) for (const rideRef of REFS) for (const [mode, on] of [[MAN_REB, 'reb'], [MAN_BMP, 'bump'], [{ ...MAN_REB, ...MAN_BMP }, 'both']])
+    for (const bal of ['standard', 'sync', 'hybrid', 'neutral']) for (const dampingMode of on === 'reb' ? BUMP_MODES : ['man']) {
+      const k = M.isPhysical(gameMode) ? 1000 : 1, at = `${gameMode} ${rideRef} ${on} ${bal} ${dampingMode}`;
+      const fe = { ...M.DEF_FE, ...mode, gameMode, rideRef, dampingMode, dampBalMode: bal, bumpBalMode: bal, dampingBias: 12, bumpDampingBias: -9,
+        rebManF: 14 * k, rebManR: 9 * k, bumpManF: 8 * k, bumpManR: 6 * k };
+      const p = M.manualEquivalents(CH, fe, 'street'), x = M.manualExact(CH, fe, 'street'), std = rideRef === 'shared' && ['sync', 'hybrid'].includes(bal);
+      eq([p.dampBalMode, p.bumpBalMode], [std && on !== 'bump' ? 'standard' : undefined, std && on !== 'reb' ? 'standard' : undefined], at);
+      // The exact values, which mode switches start from, keep the stored modes, with those modes' biases.
+      assert(!('dampBalMode' in x) && !('bumpBalMode' in x), `${at}: a mode in the exact values`);
+      eq(keyOf(CH, decoded(CH, fe).fe), keyOf(CH, fe), `${at}: this version prints the same`);
+      // Beginner locks every field this changes, so it gets the same tune either way.
+      const beg = q => ({ ...fe, ...q, ...M.BEG_LOCK, dampingMode: 'ratio' }), { dampBalMode, bumpBalMode, ...rest } = p;
+      eq(beg(p), beg({ ...rest, dampingBias: x.dampingBias, bumpDampingBias: x.bumpDampingBias }), `${at}: Beginner`);
+    }
 });
 t('MANUAL rebound under a stored CO-SOLVE on REAR and SHARED uses the solved rear Hz', () => {
   // physics.baseZeta is worked out before CO-SOLVE moves the rear; the tune's own ζ is what the car has.
