@@ -289,8 +289,8 @@ NEUTRAL.
 - **Stagger term** = `staggerTermOf(ch)` = `gripBiasOf(ch) − gripMargin(ch′, natRsOf(ch))`, where
   `ch′` is `ch` with the rear tyre as wide as the front (aspect and rim kept). It isolates the grip
   model's width term (`WIDTH_GRIP_EXP`): 0 on square tyres, about −5.8% at 255/295 on `DEF_CH`,
-  roughly 1.5% per 10 mm of stagger. Past `GUIDE_STAGGER_WARN` (1.0%) the Balance Guide flags GRIP
-  BIAS as a model estimate.
+  roughly 1.5% per 10 mm of stagger. Past `GUIDE_STAGGER_WARN` (1.0%) a line under the Balance Guide's
+  GRIP BIAS says that size is an estimate.
 - **Balance Guide readouts** (`── Balance Guide readouts ──`): from platform = CURRENT − NATURAL
   (≈ platform under `GUIDE_NEAR_PLATFORM`, 0.015); from grip neutral = MID's `total`, the same figure
   as the Handling Balance bar's MID; RANGE status = the distance to the nearer band edge. MOVE

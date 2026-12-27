@@ -18,7 +18,7 @@ math before.
   `Field`, `FeelSlider`, `Toggle`, `Card`, `VisTrack`, `BiasSeg`, `DirSeg`), plus the
   inline guidance: the Handling Balance and RESPONSE correction tips, the SHARE
   dialog's per-mode description, the BeamNG ARB
-  caveat, and the FIT? flag's detail sentences.
+  caveat, and the FIT? badge's detail sentences.
 - **Hints are short; the depth is in the glossary.** A hint says what the control
   is and which way it pushes, then ends with a `TERMS: … ›` link to its `GLOSSARY`
   entry (the `term` / `hintTerm` prop, or a `TermLink` after a tip or footer). The
@@ -3157,8 +3157,9 @@ anchors line:
 
 > Average track and tyre width against a 1.6 m, 265 mm reference, which reads 1.00. Wider feels more planted, narrower more agile. A character, not a balance: it leans the car neither way, and ignores mass, CG and wheelbase.
 
-When tyre stagger alone moves GRIP BIAS by more than 1.0% (`staggerTermOf`), the row under FOOTPRINT
-carries the `model.stagger` flag's badge.
+When tyre stagger alone moves GRIP BIAS by more than 1.0% (`staggerTermOf`), a line under GRIP BIAS says so:
+
+> Tyre stagger makes {n}% of this. Read that size as an estimate; its direction holds.
 
 > ▮ NATURAL, platform neutral: the car with no balance added. │ GRIP TARGET, grip neutral: where the grip model reads 0, what GRIP mode targets at a 0 offset. ▬ RANGE, the band for your layout and build.
 
@@ -3792,8 +3793,12 @@ the one furthest from neutral in bold); BEG keeps `NET {value} pts` and its verd
 
 > Each phase in words: PUSH = understeer, LOOSE = oversteer. MID is the car, springs, bars and camber; ENTRY and EXIT add their lanes. NEUTRAL within ±3 points. Tap for the figures.
 
-**FIT?** (PRO, only while a figure is outside the fitted set): the `model.fit` flag's marker. It has no
-hint of its own; tapping it opens the flag.
+**FIT?** (PRO, only while a figure is outside the fitted set). For HZ, MASS and TYRE it is a badge with its
+own ⓘ, and no flag:
+
+> Extrapolated, not wrong: {details}. Check the balance figures against the game.
+
+For CG it is the `model.fit` flag's marker: tapping it opens the flag. LIFT is the `grip.lift` flag's.
 
 The details, from `balanceEnvelope` — tags HZ, MASS, TYRE, LIFT, then CG (the only
 hard one):

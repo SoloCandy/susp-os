@@ -1629,8 +1629,8 @@ by exactly this much. Accepted deliberately (physics over compatibility); no mig
 Every constant in the mech-balance chain was fitted over a bounded set of cars and
 states, and the app used to present a figure from outside those bounds with exactly
 the confidence of one from inside. `balanceEnvelope(ch, tune, gameMode)` returns the
-bounds the current tune is outside, as `{tag, detail, hard}`, and the `model.fit` flag (FIT? in
-the Handling Balance header) shows them — **in PRO only**. Every flag concerns a figure only
+bounds the current tune is outside, as `{tag, detail, hard}`, and the FIT? badge in the Handling
+Balance header shows them — **in PRO only**. Every flag concerns a figure only
 PRO displays (`mechBalance`, target solves, GRIP BIAS, GRIP mode), so outside PRO it was
 reporting on numbers the user cannot see; it shipped un-gated and was corrected.
 
@@ -1641,6 +1641,9 @@ reporting on numbers the user cannot see; it shipped un-gated and was corrected.
 | `TYRE` | soft | Either section width is outside `FIT_TYRE_W` |
 | `LIFT` | soft | An inside wheel unloads completely at 1 g, so that axle has stopped responding to roll stiffness. Soft since the transfer cap: the model stays monotone through lift, so this reports a fact about the car, not a broken figure |
 | `CG` | hard | The ride-height CG estimate (`cgEstMmOf`) is below the CG Height field's 10 mm floor, so CG has stopped responding to ride-height edits. CG Height has no ceiling (it was 1500 mm), and a tyre's radius alone clears the floor, so a real chassis no longer trips it |
+
+**Only a hard bound is a flag** (`model.fit`). `HZ`, `MASS` and `TYRE` stay on the badge, because they are true
+of nearly every street tune and leave nothing to change; `LIFT` has a flag of its own (`grip.lift`).
 
 **Soft is not amber.** A soft flag says the model is behaving but unverified here; a
 hard flag says it has stopped answering correctly. Only a hard flag colours the badge,
@@ -1682,7 +1685,7 @@ when a target solve misses it by more than `GUIDE_REQUEST_MISS` (0.01). The read
 from NATURAL, CURRENT's MID grip margin (`phaseMargins(…).mid.total`) and its place against RANGE;
 MOVE (`balanceMoveOf`) aims at RANGE's middle. When tyre stagger alone moves GRIP BIAS by more than
 `GUIDE_STAGGER_WARN` (1.0%), measured by `staggerTermOf` (GRIP BIAS minus the margin with the rear
-tyre as wide as the front, at the same split), the block says the figure is a model estimate: its
+tyre as wide as the front, at the same split), a line under GRIP BIAS says its size is an estimate: its
 size rests on `WIDTH_GRIP_EXP` ([KNOWN_ISSUES.md](KNOWN_ISSUES.md), "how large a tyre stagger reads").
 
 **Balance Guide RANGE.** The PRO Balance Guide's recommended mech-balance
@@ -2084,7 +2087,7 @@ solve reports instead of pretending:
   small hit, so more than needed has a cost.
 - When even **1%** (`LANDING_ZETA_MIN`, the damper floor) catches the drop, it pins there (the
   readout says FLOOR); see [The 1% floor keeps the split](#the-1-floor-keeps-the-split). In Forza the 1-click
-  minimum then sets the real bump, and the DAMPERS clamp warning says so. Under EQUAL CATCH the
+  minimum then sets the real bump, and the Catch row shows it catching more. Under EQUAL CATCH the
   game's floor is the solve's own floor instead (`catchFloorOf`), so the other axle matches it.
 - When even **115%** bottoms it pins there and returns `reachable:false`.
   The readout says `⚠ MAX …%`, the biggest % that can be caught
@@ -2100,7 +2103,13 @@ whenever both ride heights are entered, since it needs real ones; under
 BUMP RATIO and INDEPENDENT it is a reading with no target) shows `landingCatchDrop` for each axle's *final* bump ζ (after the split
 and the click snap) on that axle's own Hz and ride height, as a % of the
 reference ride height the target uses (lengths in the tooltip), and under LANDING
-turns amber when an axle falls short (`damp.landing`). The output panel uses the same test (catch under 99% of the drop): that axle's Bump row reads `⚠ SHORT`, and the landing warning names each short axle with its cause: bump ζ pinned at 115%, or a split that gave it less than the drop needs (only the reference axle is solved for it, unless EQUAL CATCH, where Bump Bias can ask an axle to catch less). The row's tooltip gives peak bump force per
+turns amber when an axle falls short (`damp.landing`). The output panel uses the same test: catch under 99% of the drop, with half a damper step
+allowed for rounding (`landingCaughtOf`), since the solve aims at the bump that only just catches it. That axle's Bump row reads `⚠ SHORT`, and the landing warning names each short axle with its cause: bump ζ pinned at 115%, or a split that gave it less than the drop needs (only the reference axle is solved for it, unless EQUAL CATCH, where Bump Bias can ask an axle to catch less). The flag is Missed when the
+drop LANDING solves for is out of reach (either axle under EQUAL CATCH, else the ride reference), and a
+Risk when only the split or Bump Bias leaves an axle short, which is not amber. Under EQUAL CATCH an axle
+that rounding, or BeamNG's spring grid, left short takes one step more bump (`catchUp` in `computeTune`);
+the other modes keep the nearest step, because their drop is often seeded from the bump on screen. The
+row's tooltip gives peak bump force per
 corner at the target drop, `c·V = 2·m·ωn·ζ·V`, in model kN rather than game
 clicks.
 
