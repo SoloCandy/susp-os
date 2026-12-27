@@ -4328,10 +4328,10 @@ from `DECODE_LIMIT_COPY`:
 
 > Beginner keeps bump at or below rebound, so bump lands softer.
 
-> Beginner uses the same damping ratio front and rear, so the rear dampers land away from what you typed.
+> Beginner uses the same damping ratio front and rear, so a split that needs two different ones lands away from what you typed.
 
-`decodeRows` gives those as reasons too, for a typed row that lands off, with four more: a layout holds
-one of the group's settings, a damper or bar was typed outside the game's range, BeamNG's slider step, and
+`decodeRows` gives those as reasons too, for a typed row that lands off, with four more: a layout's
+hold changed what the row prints, a damper or bar was typed outside the game's range, BeamNG's slider step, and
 none of the others. It fills the `{…}`. No screen shows these four yet:
 
 > Held in your layout.

@@ -5334,23 +5334,26 @@ const DECODE_BEG_KEYS={
   spr:['rideStiffMode','rideRef','rideStiffness','rearHzMode','rearHzMult'],
   dmp:['dampCharMode','dampBalMode','reboundZeta','dampingBias','dampingMode','bumpRatio','bumpBalMode','bumpDampingBias'],
 };
-// Why Beginner's import won't give back the typed numbers, as ids in DECODE_LIMIT_COPY. A value sitting
-// on a limit, to within float error, is not past it.
+// Why Beginner's import won't give back the typed numbers, as ids in DECODE_LIMIT_COPY for the springs and
+// each stroke: {spr,reb,bump}. A value sitting on a limit, to within float error, is not past it.
 const decodeLimits=(ck,ref)=>{
   const over=(a,b)=>a>b*(1+1e-6),under=(a,b)=>a<b*(1-1e-6);
   const{hzF,z,reb,held}=decodeAim(ck,ref);
   // Front to rear split in log2: 1 is 2:1.
   const split=(f,r)=>Math.abs(Math.log2(f/r))>0.03;
   const ratio=clampHz(ck.hR)/hzF,hz=[ck.hF,ck.hR];
-  return[
+  const ids=list=>list.flatMap(([id,hit])=>hit?[id]:[]),low=(...v)=>['dampLow',v.some(x=>under(x,DAMP_ZETA_FLOOR))];
+  return{spr:ids([
     ['hzLow',hz.some(h=>under(h,HZ_MIN))],
     ['hzHigh',hz.some(h=>over(h,HZ_MAX))],
     ['begHz',under(ratio,0.5)||over(ratio,3)],
-    ['dampLow',Object.values(z).some(v=>under(v,DAMP_ZETA_FLOOR))],
+  ]),reb:ids([low(z.rebF,z.rebR),
     ['rebHigh',over(z.rebF,DAMP_ZETA_CEIL)||over(z.rebR,DAMP_ZETA_CEIL)],
+    ['begSplit',split(held.rebF,held.rebR)],
+  ]),bump:ids([low(z.bumpF,z.bumpR),
     ['begBump',over(z.bumpF,reb)||over(z.bumpR,reb)],
-    ['begSplit',split(held.rebF,held.rebR)||split(held.bumpF,held.bumpR)],
-  ].flatMap(([id,hit])=>hit?[id]:[]);
+    ['begSplit',split(held.bumpF,held.bumpR)],
+  ])};
 };
 // The words for each reason, in the order decodeRows gives them; it fills the {…}. 'held' is the modal's
 // own: a layout holding settings is nothing the numbers show.
@@ -5363,7 +5366,7 @@ const DECODE_LIMIT_COPY={
   dampLow:'A damper is softer than the app can set (1% ζ), so it lands firmer.',
   rebHigh:'Rebound tops out at 200% ζ on these springs, so it lands softer.',
   begBump:'Beginner keeps bump at or below rebound, so bump lands softer.',
-  begSplit:'Beginner uses the same damping ratio front and rear, so the rear dampers land away from what you typed.',
+  begSplit:'Beginner uses the same damping ratio front and rear, so a split that needs two different ones lands away from what you typed.',
   step:'SUSP.OS prints this in steps of {step}.',
   close:'This is as close as your current mode gets.',
   held:'Your layout holds some of these settings: IMPORT TUNE keeps your values there, SAVE TO GARAGE takes the typed ones.',
@@ -5385,9 +5388,11 @@ const decodeCurrent=(ctx,su,align)=>{
     al:align&&Object.fromEntries(ALIGN_KEYS.map(k=>[k,+alignInGame(k,align[alignRecKey(k)],gameMode).toFixed(1)+0]))};
 };
 // What Beginner's conversion reads: the typed numbers as Hz and ζ, on the current tune's springs and Ride
-// Reference (ref) when no springs were typed.
+// Reference (ref) when no springs were typed. Clicks are held to the game's range first: 24 prints 20, and
+// the ζ of the other 4 would sit unseen until softer springs let it show.
 const decodeCk=(ctx,vals,typed)=>{
-  const{ch,fe,tune,gameMode}=ctx,phys=isPhysical(gameMode),wheel=phys?checkToWheel(ch,vals.spr,vals.dmp):vals;
+  const{ch,fe,tune,gameMode}=ctx,phys=isPhysical(gameMode),wheel=phys?checkToWheel(ch,vals.spr,vals.dmp)
+    :{spr:vals.spr,dmp:Object.fromEntries(Object.entries(vals.dmp).map(([k,v])=>[k,holdManDamp(v,gameMode)]))};
   return{ref:typed.spr?undefined:fe.rideRef??'front',
     ck:computeCheck(typed.spr?wheel.spr:{f:tune.springF,r:tune.springR},wheel.dmp,cornerMasses(ch),phys?1:DAMPING_CALIBRATION)};
 };
@@ -5436,22 +5441,23 @@ const decodeResult=(ctx,vals,typed,held)=>{
 // mark are null on an untyped row; moved is its old pair when the import changes what it prints. mark is
 // ✓ 'ok', ~ 'near' (within twice ✓'s limit) or ✗ 'miss', on the worse axle. was is decodeCurrent's vals for
 // the live tune; its al says whether alignment is offered. BeamNG's ✓ is never tighter than half a menu
-// step: a bar typed 10,500 prints 10,000 or 11,000 on a correct import.
+// step: a bar typed 10,500 prints 10,000 or 11,000 on a correct import. heldRow is judged on the outcome, the
+// row without the hold: a held field can hold what the import writes anyway, or move a group it isn't in
+// (Beginner's dampers are decoded on the typed springs, so held springs move them).
 const decodeRows=({ctx,vals,typed,held,was,su})=>{
   const{gameMode,tier}=ctx,phys=isPhysical(gameMode),lim=limitsOf(gameMode);
-  const patches=decodePatches(ctx,vals,typed),{vals:got}=decodeResult(ctx,vals,typed,held);
-  const limits=tier==='beginner'&&(typed.spr||typed.dmp)?(({ck,ref})=>decodeLimits(ck,ref))(decodeCk(ctx,vals,typed)):[];
+  const{vals:got}=decodeResult(ctx,vals,typed,held),free=held?.fe?.length||held?.dr?.length?decodeResult(ctx,vals,typed,null).vals:got;
+  const limits=tier==='beginner'&&(typed.spr||typed.dmp)?(({ck,ref})=>decodeLimits(ck,ref))(decodeCk(ctx,vals,typed)):{};
   const spring=v=>+(v*(phys?LB_IN_TO_NM:su.f)).toFixed(phys?0:su.dp);
   const say=(id,fill={})=>({id,text:DECODE_LIMIT_COPY[id].replace(/\{(\w+)\}/g,(_,k)=>fill[k])});
-  const DMP=['dampLow','rebHigh','begBump','begSplit'];
   return[
-    {id:'spr',g:'spr',keys:['f','r'],at:spring,step:PHYS_SNAP.spring,unit:'N/m',why:['hzLow','hzHigh','begHz']},
-    {id:'reb',g:'dmp',keys:['rebF','rebR'],abs:0.5,hi:lim.damping,step:PHYS_SNAP.damp,unit:'N/m/s',why:DMP},
-    {id:'bump',g:'dmp',keys:['bumpF','bumpR'],abs:0.5,hi:lim.damping,step:PHYS_SNAP.damp,unit:'N/m/s',why:DMP},
-    {id:'arb',g:'arb',keys:['f','r'],abs:0.5,hi:lim.arb,step:PHYS_SNAP.arb,unit:'N/m',why:[]},
+    {id:'spr',g:'spr',keys:['f','r'],at:spring,step:PHYS_SNAP.spring,unit:'N/m'},
+    {id:'reb',g:'dmp',keys:['rebF','rebR'],abs:0.5,hi:lim.damping,step:PHYS_SNAP.damp,unit:'N/m/s'},
+    {id:'bump',g:'dmp',keys:['bumpF','bumpR'],abs:0.5,hi:lim.damping,step:PHYS_SNAP.damp,unit:'N/m/s'},
+    {id:'arb',g:'arb',keys:['f','r'],abs:0.5,hi:lim.arb,step:PHYS_SNAP.arb,unit:'N/m'},
     ...(was.al&&got.al?[['camber',['camberF','camberR']],['toe',['toeF','toeR']],['caster',['caster']]]
-      .map(([id,keys])=>({id,g:'al',keys,abs:0.05,why:[]})):[]),
-  ].map(({id,g,keys,at=v=>v,abs,hi,step,unit,why})=>{
+      .map(([id,keys])=>({id,g:'al',keys,abs:0.05})):[]),
+  ].map(({id,g,keys,at=v=>v,abs,hi,step,unit})=>{
     const of=v=>keys.map(k=>at(v[g][k])),now=of(got);
     if(!typed[g]){
       const old=of(was);
@@ -5461,9 +5467,9 @@ const decodeRows=({ctx,vals,typed,held,was,su})=>{
     const within=n=>want.every((v,i)=>off[i]<=n*(phys?Math.max(0.02*Math.abs(v),step/2):abs??0.02*Math.abs(v))+1e-9);
     const mark=within(1)?'ok':within(2)?'near':'miss',reasons=[];
     if(mark!=='ok'){
-      if((held?.[g==='al'?'dr':'fe']??[]).some(k=>k in patches[g]))reasons.push(say('heldRow'));
+      if(of(free).some((v,i)=>v!==now[i]))reasons.push(say('heldRow'));
       if(hi!=null&&want.some(v=>v<1||v>hi))reasons.push(say('range',{lo:1,hi}));
-      reasons.push(...why.filter(k=>limits.includes(k)).map(k=>say(k)));
+      reasons.push(...(limits[id]??[]).map(k=>say(k)));
       if(!reasons.length)reasons.push(phys&&off.every(d=>d<=step)?say('step',{step:`${step} ${unit}`}):say('close'));
     }
     return{id,typed:want,got:now,mark,reasons,moved:null};
@@ -12908,7 +12914,7 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,curr
   const decoded=(fe,dr,typed)=>decodeImport({ch,fe,dr,tune:null,gameMode,tier,phaseIn:null},{spr:ckSpr,dmp:ckDmp,arb:ckArb,al:ckAl},typed);
   const decodedFe=prev=>decoded(prev,{},{spr:true,dmp:true,arb:true}).fe;
   // INT and PRO import into MANUAL, which has none of Beginner's limits.
-  const limits=tier==='beginner'?decodeLimits(ck):[];
+  const hit=tier==='beginner'?Object.values(decodeLimits(ck)).flat():[],limits=Object.keys(DECODE_LIMIT_COPY).filter(k=>hit.includes(k));
   // Whether IMPORT TUNE will put a held value back over one it writes: decodedFe on an empty prev
   // holds just the fields it writes.
   const heldHit=(ckEntered&&held.fe.some(k=>k in decodedFe({})))

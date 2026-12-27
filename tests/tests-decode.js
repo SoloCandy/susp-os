@@ -52,7 +52,7 @@ const rt = (gm, tier, chOver, spr, dmp, arb, prev) => {
   const { fe } = M.decodeImport({ ch, fe: { ...M.DEF_FE, gameMode: gm, ...prev }, dr: M.DEF_DR, tune: null, gameMode: gm, tier, phaseIn: null },
     { spr: s, dmp: d, arb: { f: arb[0], r: arb[1] } }, { spr: true, dmp: true, arb: true });
   const tune = M.computeTune(ch, M.feelToPhysics(ch, fe), gm);
-  return { fe, tune, limits: tier === 'beginner' ? M.decodeLimits(ck) : [], wheel };
+  return { fe, tune, limits: tier === 'beginner' ? M.decodeLimits(ck) : null, wheel };
 };
 
 const CHS = [
@@ -71,7 +71,7 @@ t('typed numbers come back exactly', () => {
   ]) {
     const { tune, limits } = rt(gm, 'pro', {}, s, d, [20, 28]);
     eq([tune.springF, tune.springR].map(r1), s); eq([tune.rebF, tune.rebR, tune.bumpF, tune.bumpR], d);
-    eq([tune.arbF, tune.arbR], [20, 28]); eq(limits, []);
+    eq([tune.arbF, tune.arbR], [20, 28]); eq(limits, null);
   }
 });
 t('the import leaves BOTTOM G\'s, and Beginner the old ride reference', () => {
@@ -79,26 +79,27 @@ t('the import leaves BOTTOM G\'s, and Beginner the old ride reference', () => {
   const of = tier => { const { fe } = rt('horizon', tier, {}, [400, 300], [5, 5, 3, 3], [20, 20], prev); return [fe.rideStiffMode, fe.rideRef, fe.rearHzMode]; };
   eq(of('pro'), ['man', 'rear', 'multiplier']); eq(of('beginner'), ['hz', 'front', 'multiplier']);
 });
-t('each limit is named', () => {
-  const ids = (s, d) => rt('horizon', 'beginner', {}, s, d, [20, 20]).limits;
-  has(ids([15, 300], [2, 5, 1, 3]), 'hzLow');
-  has(ids([6000, 300], [20, 5, 9, 3]), 'hzHigh');
-  has(ids([150, 150], [16, 16, 3, 3]), 'rebHigh');
-  has(ids([400, 300], [5, 5, 8, 8]), 'begBump');
-  // The rear bump alone over the front rebound: it lands at 12.4 clicks.
-  eq(rt('motorsport', 'beginner', {}, [63.6, 295.7], [6.1, 12.6, 6, 32.4], [20, 20]).limits, ['begBump']);
-  has(ids([400, 300], [5, 5, 3, 3]), 'begSplit');
-  has(ids([100, 1200], [5, 5, 3, 3]), 'begHz');
+t('each limit is named, on the springs or the stroke it hit', () => {
+  for (const [s, d, spr, reb, bump, gm = 'horizon'] of [
+    [[400, 335], [5, 5, 3, 3], [], ['begSplit'], ['begSplit']],
+    [[15, 300], [2, 5, 1, 3], ['hzLow', 'begHz'], ['begSplit'], ['begSplit']],
+    [[6000, 300], [20, 5, 9, 3], ['hzHigh', 'begHz'], ['begSplit'], ['begSplit']],
+    [[100, 1200], [5, 5, 3, 3], ['begHz'], ['begSplit'], ['begSplit']],
+    [[150, 150], [16, 16, 3, 3], [], ['rebHigh'], ['begSplit']],
+    [[400, 300], [5, 5, 8, 8], [], ['begSplit'], ['begBump']],
+    // The rear bump alone over the front rebound: it lands at 12.4 clicks.
+    [[63.6, 295.7], [6.1, 12.6, 6, 32.4], [], [], ['begBump'], 'motorsport'],
+  ]) eq(rt(gm, 'beginner', {}, s, d, [20, 20]).limits, { spr, reb, bump });
 });
 t('a value held to a range takes nothing else with it', () => {
-  for (const [gm, s, d, land, want] of [
-    ['horizon', [150, 150], [14, 14.3, 10, 10.2], [null, null, 10, null], ['rebHigh', 'begSplit']],
-    ['horizon', [150, 150], [14, 14, 14, 14], [null, null, 12.6, null], ['rebHigh', 'begBump']],
+  for (const [d, land, want] of [
+    [[14, 14.3, 10, 10.2], [null, null, 10, null], { spr: [], reb: ['rebHigh'], bump: ['begSplit'] }],
+    [[14, 14, 14, 14], [null, null, 12.6, null], { spr: [], reb: ['rebHigh'], bump: ['begBump'] }],
   ]) {
-    const { tune, limits } = rt(gm, 'beginner', {}, s, d, [20, 20]), what = `${gm} ${s} ${d}`;
+    const { tune, limits } = rt('horizon', 'beginner', {}, [150, 150], d, [20, 20]);
     const got = [tune.rebF, tune.rebR, tune.bumpF, tune.bumpR].map(r1);
-    assert(land.every((v, i) => v == null || v === got[i]), `${what}: landed ${got}, expected ${land}`);
-    assert(limits.join() === want.join(), `${what}: named ${limits}, expected ${want}`);
+    assert(land.every((v, i) => v == null || v === got[i]), `${d}: landed ${got}, expected ${land}`);
+    eq(limits, want);
   }
 });
 t('an INT or PRO import keeps its springs through a switch to Beginner', () => {
@@ -128,7 +129,7 @@ t('a 0 damper in BeamNG stays finite, and Beginner names it', () => {
   for (const tier of ['beginner', 'pro']) {
     const { fe, tune, limits } = rt('beamng', tier, {}, [400, 300], [5000, 0, 3000, 3000], [20000, 20000]);
     for (const o of [fe, tune]) for (const [k, v] of Object.entries(o)) if (typeof v === 'number') assert(Number.isFinite(v), k);
-    if (tier === 'beginner') has(limits, 'dampLow');
+    if (tier === 'beginner') eq([limits.reb.includes('dampLow'), limits.bump.includes('dampLow')], [true, false]);
   }
 });
 t('Beginner gets its own modes already locked', () => {
@@ -191,21 +192,22 @@ const sweep = (gm, chMr, seed) => {
       dmp[1] = snap(dmp[0] * k); dmp[3] = snap(dmp[2] * k);
     }
     const { tune, limits, wheel } = rt(gm, tier, { ...chOver, ...chMr }, spr, dmp, phys ? [20000, 20000] : [20, 20]);
-    if (!limits.length) clean++;
+    if (!Object.values(limits).flat().length) clean++;
     // One BeamNG slider step, two where a motion ratio makes a snapped spring move the damping too.
     const steps = chMr.motionRatioF ? 2 : 1;
     const off = (got, want, abs) => !(Math.abs(got - want) <= Math.max(abs, 0.02 * Math.abs(want)));
-    // begSplit lets a split of 0.03 in log2 go unnamed, which is 2.1%; in BeamNG the step adds to it.
-    const damperAbs = v => !phys ? 0.31 : steps * 100 + 0.021 * v;
+    // begSplit lets a split of 0.03 in log2 go unnamed, which is 2.1%; the click's rounding
+    // or BeamNG's step adds to it.
+    const damperAbs = v => !phys ? Math.max(0.31, 0.021 * v + 0.05) : steps * 100 + 0.021 * v;
     // Past the click range the solve scales both axles of a stroke, so a rear that can't land takes
     // the front with it. Only then does the rear's limit cover the front.
     const covers = k => COVERS[tune.dampingClamped ? k.replace(/^(reb|bump)F$/, '$1R') : k];
     const want = { springF: wheel.spr.f, springR: wheel.spr.r, ...wheel.dmp };
     const bad = Object.keys(COVERS).filter(k => off(tune[k], want[k], k.startsWith('spring') ? (phys ? 500 / M.LB_IN_TO_NM : 0)
-      : damperAbs(want[k])) && !covers(k).some(id => limits.includes(id)));
+      : damperAbs(want[k])) && !covers(k).some(id => limits[k.startsWith('spring') ? 'spr' : k.slice(0, -1)].includes(id)));
     if (bad.length) {
       misses++;
-      first ??= `${name} spr ${spr.map(r1)} dmp ${dmp}: ${bad.map(k => `${k} ${r1(tune[k])} for ${r1(want[k])}`).join(', ')} [${limits}]`;
+      first ??= `${name} spr ${spr.map(r1)} dmp ${dmp}: ${bad.map(k => `${k} ${r1(tune[k])} for ${r1(want[k])}`).join(', ')} ${JSON.stringify(limits)}`;
     }
   }
   assert(!misses, `${gm} ${tier}: ${misses} silent misses, first: ${first}`);
@@ -323,6 +325,13 @@ const eachAlone = (gm, tier, seed) => {
         count[r.id][r.mark]++;
         if (r.mark === 'ok' ? r.reasons.length : !r.reasons.length) throw new Error(`${r.id} is ${r.mark} with ${whys(r)}: ${at(mix)}`);
         if (['step', 'close'].includes(whys(r)[0])) count[r.id][whys(r)[0]]++;
+        // `close` is the fallback, so on its own it must be true: in Forza, only of dampers whose ζ front and
+        // rear, on the springs they landed on, differ by no more than the 0.03 in log2 begSplit lets go.
+        if (beg && !phys && whys(r)[0] === 'close') {
+          const { spr } = M.decodeResult(c, mine, typed, null).vals, [f, b] = r.typed;
+          const split = r.id === 'spr' || r.id === 'arb' ? NaN : Math.abs(Math.log2(b / f * Math.sqrt(spr.f * m.front / (spr.r * m.rear))));
+          if (!(split <= 0.03 + 1e-6)) throw new Error(`${r.id} is ${r.mark}, ${r.got} for ${r.typed}, with only "close": ${at(mix)} typed ${JSON.stringify(mine)}`);
+        }
         if (!beg && r.mark !== 'ok') throw new Error(`${r.id} is ${r.mark}, ${r.got} for ${r.typed}: ${at(mix)} typed ${JSON.stringify(mine)}`);
       }
     }
@@ -391,6 +400,34 @@ t('a held damper shows its held result', () => {
   eq(M.decodeImport(c, v, { dmp: true }).fe.rebManF, 12);        // SAVE TO GARAGE takes the typed one
   eq(M.decodeResult(c, v, { dmp: true }, held).fe.dampCharMode, 'zeta');
 });
+t('heldRow only where the hold changes what the row prints', () => {
+  const why = (tier, some, fe, over, i) => whys(rowsFor('horizon', tier, some, over, { held: { ch: [], fe, dr: [] } })[i]);
+  const reb = ['dampCharMode', 'rebManF', 'rebManR'], dmp = { rebF: 12, rebR: 11, bumpF: 24, bumpR: 3 };
+  eq([1, 2].map(i => why('pro', { dmp }, reb, {}, i)), [['heldRow'], ['range']]);
+  eq(why('pro', { arb: { f: 80, r: 20 } }, ['arbBalMode'], {}, 3), ['range']);
+  eq(why('beginner', { dmp: { rebF: 9, rebR: 3, bumpF: 3, bumpR: 1 } }, ['dampBalMode'], {}, 1), ['begSplit']);
+  // Beginner's dampers are decoded on the typed springs, so held springs move them.
+  const both = { spr: { f: 1400, r: 1260 }, dmp: { rebF: 9, rebR: 8.2, bumpF: 4.5, bumpR: 4.1 } };
+  const spr = ['rideStiffMode', 'rideRef', 'rideStiffness', 'rearHzMode', 'rearHzMult'];
+  eq(marks(rowsFor('horizon', 'beginner', both)), ['ok', 'ok', 'ok', null]);
+  eq([0, 1, 2].map(i => why('beginner', both, spr, {}, i)), [['heldRow'], ['heldRow'], ['heldRow']]);
+});
+t('Beginner: clicks past the range write what the range\'s end writes', () => {
+  const c = ctx('horizon', 'beginner'), was = M.decodeCurrent(c, LBIN, null), spr = { f: 1200, r: 1200 };
+  const of = (rebF, bumpF, typed) => M.decodeImport(c, { ...was, spr, dmp: { rebF, rebR: 16, bumpF, bumpR: 8 } }, typed).fe;
+  for (const typed of [{ spr: true, dmp: true }, { dmp: true }]) {
+    eq(of(24, 8, typed), of(20, 8, typed)); eq(of(20, 0, typed), of(20, 1, typed)); eq(of(20, 30, typed), of(20, 20, typed));
+  }
+  const [, reb] = rowsOf(c, { spr, dmp: { rebF: 24, rebR: 16, bumpF: 8, bumpR: 8 } });
+  eq([reb.typed, whys(reb)], [[24, 16], ['range', 'begSplit']]);
+});
+t('Beginner: an uneven split misses on either axle, and the reason names neither', () => {
+  const TEXT = 'Beginner uses the same damping ratio front and rear, so a split that needs two different ones lands away from what you typed.';
+  for (const [rideRef, dmp, exact] of [['front', [6, 4], [true, false]], ['rear', [6, 4], [false, true]], ['shared', [6, 4], [false, false]]]) {
+    const [, reb] = rowsFor('horizon', 'beginner', { dmp: { rebF: dmp[0], rebR: dmp[1], bumpF: 3, bumpR: 2 } }, { rideRef });
+    eq(reb.typed.map((v, i) => v === reb.got[i]), exact); eq(reb.reasons, [{ id: 'begSplit', text: TEXT }]);
+  }
+});
 t('Beginner, dampers only, on a rear Ride Ref. follow the rear', () => {
   const dmp = { rebF: 6, rebR: 4, bumpF: 3, bumpR: 2 }, at = {};
   for (const rideRef of ['front', 'rear', 'shared']) {
@@ -453,10 +490,12 @@ t('every ~ and ✗ has a reason', () => {
   eq(beg({ spr: { f: 15, r: 15 } }), ['hzLow']);
   eq(beg({ spr: { f: 6000, r: 6000 } }), ['hzHigh']);
   eq(beg({ spr: { f: 100, r: 1200 } }), ['begHz']);
-  has(beg({ dmp: { rebF: 9, rebR: 3, bumpF: 3, bumpR: 1 } }, {}, 1), 'begSplit');
-  has(beg({ dmp: { rebF: 5, rebR: 5, bumpF: 9, bumpR: 9 } }, {}, 2), 'begBump');
-  has(beg({ spr: { f: 100, r: 100 }, dmp: { rebF: 18, rebR: 18, bumpF: 3, bumpR: 3 } }, {}, 1), 'rebHigh');
-  has(beg({ dmp: { rebF: 24, rebR: 24, bumpF: 3, bumpR: 3 } }, {}, 1), 'range');
+  eq(beg({ dmp: { rebF: 9, rebR: 3, bumpF: 3, bumpR: 1 } }, {}, 1), ['begSplit']);
+  eq(beg({ dmp: { rebF: 5, rebR: 5, bumpF: 9, bumpR: 9 } }, {}, 2), ['begBump']);
+  eq(beg({ spr: { f: 100, r: 100 }, dmp: { rebF: 18, rebR: 18, bumpF: 3, bumpR: 3 } }, {}, 1), ['rebHigh']);
+  // Motorsport bump at its rebound: the split moves it, and rebound's ceiling is not its reason.
+  const rows = rowsFor('motorsport', 'beginner', { spr: { f: 300, r: 300 }, dmp: { rebF: 20, rebR: 20, bumpF: 16, bumpR: 16 } });
+  eq(rows.slice(1, 3).map(whys), [['rebHigh'], ['begSplit']]); eq(rows[2].got, [16, 15.4]);
   // A split inside begSplit's own slack, on enough clicks to miss: nothing above names it.
   const [, reb] = rowsFor('motorsport', 'beginner', { spr: { f: 3541.4, r: 4474.4 }, dmp: { rebF: 30.3, rebR: 37.7, bumpF: 20, bumpR: 24.7 } }, {}, {},
     { weight: 2400, frontBias: 45, layout: 'RWD', trackF: 1.45, trackR: 1.48 });
