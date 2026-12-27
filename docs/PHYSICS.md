@@ -1245,6 +1245,7 @@ frequency (dispatch lives in `feelToPhysics`):
   the cause: which bar is at its click ceiling, or which bar is at its floor with those springs
   already past the target. It then gives the spring-side fix (RIDE multiplier, RIDE BALANCE MECH,
   or Spring Share under CO-SOLVE) and, for a floor, the budget control of the active stiffness mode.
+  Under 1-WHEEL % it names the setting that reaches the target, if one does (`arbAdviceOf`).
 
   **Auto Spring Share** (`fe.springShareAuto`, the default) picks `S`
   itself instead of taking it from the slider: `resolveCoSolveSpringShare`
@@ -1503,9 +1504,10 @@ exactly as SHARE 0% does.
 
 **Balance Targets.** Under MECH and CO-SOLVE the cap is a ceiling no target grows past:
 `autoReachBudget` stays keyed on AUTO, and 1-WHEEL's budget is already the largest its cap allows.
-MECH reaches the target iff `B ≥ bReq = max(rsSpR/K − rsSpF, K·rsSpF − rsSpR)`. When the cap stops it,
-`tune.arbWheel.reachR` is the binding axle's r at `1.01·bReq`, and the reach note says to raise
-1-WHEEL % to it (rounded up to the slider's step), or that it is past 50 %. CO-SOLVE's Auto Spring Share
+MECH reaches the target iff `B ≥ bReq = max(rsSpR/K − rsSpF, K·rsSpF − rsSpR)`. That is before
+Forza's 1-click floor and click ceiling, which can hold a bar short of its half of the split, so no closed form
+gives the r that reaches. `arbAdviceOf` solves the tune at each slider step above the current one instead, and
+the `arb.balTarget` flag names the first that meets the target, or says raising it alone does not. CO-SOLVE's Auto Spring Share
 simulates the capped budget at each candidate rear spring (the rear cap moves with them), under the
 same split `computeTune` caps with.
 
