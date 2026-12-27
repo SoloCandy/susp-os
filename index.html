@@ -4246,7 +4246,7 @@ const REBOUND_ZETA_REFS=[{value:Math.ceil(SETTLE_KNEE_ZETA),label:'FASTEST SETTL
 const BIAS_CENTRE_LABEL={standard:'EQUAL ζ',sync:'EQUAL TIME',neutral:'EQUAL FORCE',hybrid:'HYBRID',catch:'EQUAL DROP'};
 // Settle time (s): the DAMPERS table's Settle grade (slower axle, through settleGrade) and the
 // Settle Target slider. Shorter is firmer, so the ramp runs light → dark left to right.
-// Settle Target's ceiling: the DYNAMICS chart's longest window (fitDur), and long enough to reach
+// Settle Target's ceiling: the DYNAMICS chart's longest window (DYN_WINDOW_MAX), and long enough to reach
 // the 1% damper floor's neighbourhood on stiff cars (ζ = 2.302/(4·2π·Hz): 4.6% at 2 Hz, 3.1% at 3 Hz).
 // It was 1.50 s, which stopped a 2 Hz car at 12% ζ.
 const SETTLE_TARGET_MAX=4.00;
