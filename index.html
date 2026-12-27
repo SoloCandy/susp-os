@@ -9001,7 +9001,14 @@ const begLockChanges=fe=>{
 // MANUAL left, so running it again (the tier effect does) changes nothing.
 const begLockFe=(ch,fe,build)=>{
   const man=manualOf(fe),p={...fe,...manualEquivalents(ch,fe,build)};
-  return{...p,...(man.spring?{rideStiffMode:'hz'}:{}),...(man.bump?{dampingMode:'ratio'}:{}),...BEG_LOCK,rearHzMult:p.rearHzMult??1.0};
+  const out={...p,...(man.spring?{rideStiffMode:'hz'}:{}),...(man.bump?{dampingMode:'ratio'}:{}),...BEG_LOCK,rearHzMult:p.rearHzMult??1.0};
+  if(!man.bump)return out;
+  // The lock can change what bump is a percentage of: SETTLE TIME's rebound gives way to the stored Rebound
+  // ζ, and solved springs to MULTIPLIER's. So the ratio is of the rebound and Hz this tune ends up on.
+  const{physics,tune}=solveTune(ch,resolveFeEffective(ch,out,build,null),out.gameMode,build,null);
+  const mc=cornerMasses(ch),calib=isPhysical(out.gameMode)?1:DAMPING_CALIBRATION;
+  const bump=refZeta(physics.rideRef,impliedZeta(man.bump[0],tune.fHz,mc.front,calib),impliedZeta(man.bump[1],tune.rHz,mc.rear,calib));
+  return{...out,bumpRatio:Math.max(1,Math.min(100,Math.round(1e5*bump/physics.baseZeta)/1e3))};
 };
 // Vehicle DNA factory archetypes, now the FACTORY BUILDS (factoryBuilds) — seeds in docs/DNA.md.
 // These are hypotheses to tune in-game, not calibration. Retuning one later never moves a build
@@ -16095,7 +16102,8 @@ function App(){
   const lockTitle=m=>canAccessMode(m)?undefined:`Unlocks after you open the ${m==='pro'?'INT':'BEG'} guide`;
   // Entering Beginner locks its simple modes (begLockFe; the tier effect keeps them locked). When
   // that changes anything, the switch is an undo step of its own and Beginner says what changed:
-  // back in INT or PRO, ↩ returns to it. (↩ inside Beginner can't: the lock writes again.)
+  // back in INT or PRO, ↩ returns to it. (↩ inside Beginner can't: the lock writes again. It also uses
+  // the step up, so INT or PRO can no longer restore the old modes with ↩.)
   // begNote is session state, gone on leaving Beginner.
   const[begNote,setBegNote]=useState(null);
   const switchTier=m=>{

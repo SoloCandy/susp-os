@@ -662,6 +662,32 @@ t('Beginner keeps typed springs on every Ride Ref., and converting twice changes
   }
   assert(n > 400, `only ${n}`);
 });
+t('Beginner prints typed bump back whatever rebound its lock turns on', () => {
+  // The lock runs the stored Rebound ζ, not SETTLE TIME's, so the ratio is of that one.
+  for (const o of [{ dampCharMode: 'settle', settleTarget: 0.8, reboundZeta: 90 }, { dampCharMode: 'settle', settleTarget: 0.35, reboundZeta: 60 }, { dampCharMode: 'zeta' }]) {
+    const { tune } = run(CH, M.begLockFe(CH, { ...M.DEF_FE, ...o, dampingMode: 'man', bumpManF: 4, bumpManR: 3.5 }, 'street'));
+    near(tune.bumpF, 4, 0.101, JSON.stringify(o));
+  }
+  // Rebound ζ 40 is under 4 clicks here: BUMP RATIO stops at 100% of it.
+  const soft = M.begLockFe(CH, { ...M.DEF_FE, dampCharMode: 'settle', settleTarget: 0.35, reboundZeta: 40, dampingMode: 'man', bumpManF: 4, bumpManR: 3.5 }, 'street'), { tune } = run(CH, soft);
+  eq([soft.bumpRatio, tune.bumpF], [100, tune.rebF]); assert(tune.rebF < 4, `rebound ${tune.rebF}`);
+});
+t('Beginner prints typed bump back on the Ride Ref. axle, across what the lock changes', () => {
+  const r = seeded(38), seen = { settle: 0, zeta: 0, man: 0, shared: 0, coSolve: 0, springs: 0 };
+  for (let i = 0; i < 6000; i++) {
+    const gm = GAMES[i % 3], ph = M.isPhysical(gm), { ch, fe } = randMan(r, gm, [r.rnd() < 0.3, r.rnd() < 0.25, true]);
+    // Bump at 20 to 90% of the rebound Beginner runs, so that most ratios are in range.
+    const t0 = run(ch, M.begLockFe(ch, { ...fe, dampingMode: 'ratio' }, 'street')).tune, of = v => ph ? 100 * Math.ceil(v * r.int(20, 90) / 1e4) : Math.max(1, Math.round(v * r.int(20, 90) / 10) / 10);
+    Object.assign(fe, { bumpManF: of(t0.rebF), bumpManR: of(t0.rebR) });
+    const beg = M.begLockFe(ch, fe, 'street'), { tune: b } = run(ch, beg), at = `tune ${i} ${gm} ${fe.rideRef} ${fe.dampCharMode} ${fe.arbBalMode} ${fe.rearHzMode} ratio ${beg.bumpRatio}`;
+    // Out of the ratio's range, or the pair was scaled to fit the clicks: no ratio gives it back.
+    if (beg.bumpRatio >= 100 || beg.bumpRatio <= 1 || b.dampClamp.bmp || Math.min(b.bumpF, b.bumpR) <= (ph ? 100 : 1)) continue;
+    const step = ph ? 101 : 0.101, mean = (f, q) => M.refZeta(fe.rideRef, f, q);
+    near(mean(b.bumpF, b.bumpR), mean(fe.bumpManF, fe.bumpManR), step, at);
+    seen[fe.dampCharMode]++; if (fe.rideRef === 'shared') seen.shared++; if (fe.arbBalMode === 'coSolve' && fe.arbMode !== 'man') seen.coSolve++; if (M.manualOf(fe).spring) seen.springs++;
+  }
+  assert(Math.min(...Object.values(seen)) > 300, `too few checked: ${JSON.stringify(seen)}`);
+});
 t('Beginner with MANUAL off gets the lock and nothing else', () => {
   const fe = { ...M.DEF_FE, dampingMode: 'independent', rideStiffMode: 'bottomG', rearHzMult: 1.4, dampingBias: 12 };
   eq(M.begLockFe(CH, fe, 'street'), { ...fe, ...M.BEG_LOCK });

@@ -1437,10 +1437,12 @@ qualifies. All live in `SUGGEST_LIM` and `arbSuggestion`, and `tests-suggest.js`
 Entering Beginner locks its simple modes (`BEG_LOCK`: WEIGHT bars with Spring Share 50,
 MULTIPLIER rear Hz, CHARACTER damping, STANDARD damping balance with Damping Bias 0, bump
 balance SAME with Bump Bias 0) and turns MANUAL springs and dampers into HZ, CHARACTER and BUMP RATIO
-at the nearest values (`begLockFe`), so an uneven damper split is lost. When that changes anything, the switch is an undo step of its
+at the nearest values (`begLockFe`; bump as a % of the rebound Beginner then runs), so an uneven
+damper split is lost. When that changes anything, the switch is an undo step of its
 own and Beginner's note names what changed. Back in Intermediate or Pro, ↩ returns it. Inside
 Beginner, ↩ restores the old modes for an instant and the tier effect locks them again, so the
-step looks like it did nothing. Not lifting the lock for an undo is deliberate: Beginner's
+step looks like it did nothing. It also uses the step up, so ↩ back in Intermediate or Pro can no
+longer return the old modes. Not lifting the lock for an undo is deliberate: Beginner's
 sliders assume those modes (Balance writes WEIGHT's ARB Bias, Damping writes rebound ζ).
 
 ## Open — a build from INT or PRO loaded in Beginner locks its modes only on a reload
