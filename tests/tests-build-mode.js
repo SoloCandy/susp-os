@@ -34,6 +34,8 @@ const M = new Function(
   slice('const balTargetModeOf=', '\n') + '\n' +
   slice('const BUMP_BAL_MODE_DEC=', '\n') + '\n' +
   slice('const ownBumpBalMode=', '\n') + '\n' +
+  slice('const GAME_LIMITS=', '// Nominal full-scale') + '\n' + // isPhysical, limitsOf: manualOf reads them
+  slice('const manualOf=', '// The Hz a wheel rate') + '\n' +
   slice('const hasBalTargetSolve=', '// rideStiffness now stores') + '\n' +
   slice('const DIFF_TYPE_DEC=', '// Community-estimated scale factors') + '\n' +
   slice('const mergeDefaults=', '// Storage-full tracking') + '\n' +
@@ -270,6 +272,12 @@ t('balance.targetMode\'s ◆ is grey, clear of the Balance Guide\'s violet PHASE
   ok(/'--bm-col':buildModeColorOf\(/.test(src), 'OptionSeg does not set --bm-col');
   const uses = APP.split('BUILD_MODE_COLOR').length - 1;
   eq(uses, 2, 'BUILD_MODE_COLOR outside its definition and buildModeColorOf');
+});
+
+t('MANUAL is never a build\'s mode', () => {
+  for (const [g, row] of Object.entries(M.BUILD_MODE)) for (const [b, e] of Object.entries(row)) if (typeof e === 'object') ok(!/^man/.test(e.opt), `${g} ${b}`);
+  eq(['ride.stiffMode', 'dampers.bumpMode'].map(g => M.buildModePickOf(g, { ch: { ...M.DEF_CH }, dr: { ...M.DEF_DR },
+    fe: { ...M.DEF_FE, rideStiffMode: 'man', rideManF: 400, rideManR: 300, dampingMode: 'man', bumpManF: 3, bumpManR: 2 } })), ['man', 'man']);
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -270,6 +270,18 @@ check('MODE NOTES hides it, and USE goes through one commit (one ↩)', () => {
   return bad.length === 0 || bad.join('; ');
 });
 
+check('no damping suggestion for a stroke on MANUAL, whose bias is not in force', () => {
+  const bias = { ...BASE, dampBalMode: 'standard', dampingBias: 34, bumpBalMode: 'standard', bumpDampingBias: 34, rearHzMult: 1.5 };
+  const on = ctxOf(CARS['mid-engine, 44%'], { ...bias, dampCharMode: 'man', rebManF: 6, rebManR: 4, dampingMode: 'man', bumpManF: 3, bumpManR: 2 });
+  let some = 0;
+  for (let b = -50; b <= 50; b++) { const x = ctxOf(CARS['mid-engine, 44%'], { ...bias, dampingBias: b }); if (M.dampSuggestion(x, 'reb')) some++; }
+  if (!some) return 'the case never suggests with MANUAL off either';
+  for (let b = -50; b <= 50; b++) for (const k of ['reb', 'bump']) {
+    const s = M.dampSuggestion({ ...on, fe: { ...on.fe, dampingBias: b, bumpDampingBias: b } }, k);
+    if (s) return `${k} at ${b}: ${s.label}`;
+  }
+});
+
 console.log(`\n${pass + fail} checks: ${pass} passed, ${fail} failed`);
 if (fail) {
   console.log('\nFailures:');

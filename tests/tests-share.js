@@ -1302,8 +1302,10 @@ section('saved modes checked on load (repairFe, repairCh, repairDr, repairUiMode
   });
   t('every value a control accepts survives, and a good record comes back as the same object', () => {
     for (const g of ['ch', 'fe', 'dr']) {
+      // A MANUAL mode is kept only with its values (tests-manual.js has the ones without).
+      const typed = g === 'fe' ? { rideManF: 400, rideManR: 300, rebManF: 6, rebManR: 4, bumpManF: 3, bumpManR: 2 } : {};
       for (const [k, ok] of Object.entries(M.PERSISTED_MODES[g])) for (const v of ok)
-        assert(load(g, { ...current[g], [k]: v })[k] === v, `${g}.${k}: ${v} was replaced`);
+        assert(load(g, { ...current[g], ...typed, [k]: v })[k] === v, `${g}.${k}: ${v} was replaced`);
       const good = withStore({ [KEY[g]]: current[g] }, () => FIX[g](current[g], current[g]) === current[g]);
       assert(good, `${g}: a good record was rebuilt`);
     }
@@ -1323,6 +1325,33 @@ section('saved modes checked on load (repairFe, repairCh, repairDr, repairUiMode
   t('a bad saved tier is Beginner; a good one is kept', () => {
     for (const bad of ['', 'expert', null, 2]) assert(M.repairUiMode(bad) === 'beginner', `${bad}`);
     for (const m of ['beginner', 'intermediate', 'pro']) assert(M.repairUiMode(m) === m, m);
+  });
+}
+
+section('codes with MANUAL springs and dampers off');
+
+// Recorded from index.html at b7212da, the commit before MANUAL. A code is permanent once shared, so
+// these move only with a deliberate codec change.
+{
+  const tune = (ch, fe, dr) => ({ ch: { ...M.DEF_CH, ...ch }, fe: { ...M.DEF_FE, ...fe }, dr: { ...M.DEF_DR, ...dr } });
+  const FIXED = {
+    'DEF': [mine(), 'NHx+MWhkcmF4dXwyODo2NHw3NzoyfDEyODow'],
+    'theirs': [theirs(), 'NHx+bDgzOWxnfDE6MzEwMHwyOjU4fDU6MS42Mnw3OjIuMzV8ODoxMnw5OjEyMHwxMjowLjU1fDEzOjYyfDE1OjJ8MTc6NDB8MTk6MXwyMjo1NXwyODo2M3wzMjoxLjA4fDMzOjd8MzQ6MjQ1fDM2OjQwfDQzOjY1fDU1OjB8NTg6MC44NXw2MjoxfDc3OjJ8MTI4OjA='],
+    'theirs, FEEL only': [theirs(), 'NHx+MWUyanhsbHwxOjMxMDB8Mjo1OHw1OjEuNjJ8NzoyLjM1fDg6MTJ8OToxMjB8MTI6MC41NXwxMzo2MnwxNToyfDE3OjQwfDE5OjF8MjI6NTV8Mjg6NjN8MzI6MS4wOHwzMzo3fDM0OjI0NXwzNjo0MHw0Mzo2NXw1NTowfDU4OjAuODV8NjI6MXw3NzoyfDg1OjJ8MTI4OjA=', M.CARRY_BIT.fe],
+    'Horizon MAN bars': [horizonMan(), 'NHx+bGhuZWJxfDE1OjR8Mjg6NjR8NDc6MTJ8Nzc6MnwxMjg6MA=='],
+    'BeamNG MAN bars': [beamngMan(), 'NHx+cXZmbzk5fDEwOjJ8MTU6NHwyODo2NHw0Njo0ODAwMHw0NzozMDAwMHw3NzoyfDEyODow'],
+    'SPRING SPLITS': [tune(splitCh()), 'NHx+OWhyaXJhfDI4OjY0fDYwOjF8NjE6MC41MXw3MjozLjV8NzM6MXw3NDo1ODJ8NzU6MC41MXw3NjozLjV8Nzc6MnwxMjg6MHwxMTY6Mi41fDExNzo0LjV8MTE4OjAuN3wxMTk6NC41fDEyMDoyLjV8MTIxOjAuMzN8MTIyOjQuNzU='],
+    "BOTTOM G's, SETTLE TIME and LANDING": [tune(RH, { rideStiffMode: 'bottomG', rideBottomG: 3.1, dampCharMode: 'settle', settleTarget: 0.6,
+      dampingMode: 'landing', landingPct: 120, bumpBalMode: 'catch', bumpDampingBias: -8, arbBalMode: 'coSolve', rearHzMode: 'mech' }), 'NHx+MW4xNGNzY3wxMToyfDI4OjY0fDMwOjN8NDE6Mnw1MDowLjZ8NTE6MXwxMjQ6MTIwfDYzOjF8MTIzOjMuMXw2NTowLjEzfDY2OjAuMTJ8Nzc6Mnw4Njo1fDg3Oi04fDEyODow'],
+  };
+  for (const [name, [x, want, carries]] of Object.entries(FIXED)) t(`${name}: the same code, byte for byte`, () => {
+    const got = codeOf(x, carries);
+    assert(got === want, `got ${got} (${atob(got)}), want ${want} (${atob(want)})`);
+  });
+  t('600 random tunes: the same codes', () => {
+    const codes = require('./fixtures/manual-golden.json').map(r => codeOf(tune(r.ch, r.fe)));
+    const sum = require('crypto').createHash('sha256').update(codes.join('\n')).digest('hex');
+    assert(codes.length === 600 && sum === '64d749f6a54ca8646891a3994ccd0dbc4ef548a47eb71b8b1743c53953805697', `${codes.length} codes, sha256 ${sum}`);
   });
 }
 

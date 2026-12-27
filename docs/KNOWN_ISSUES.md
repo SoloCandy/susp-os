@@ -222,10 +222,11 @@ History holds the tune (`ch`, `fe`, `dr`, `al`), nothing else:
 ## Limitation — the ARB share part is not self-describing; LOAD CODE converts, `mergeTune` alone does not
 
 `SHARE_PARTS` puts `gameMode` in the **`ride`** part (labelled SPRINGS) and
-`arbManF`/`arbManR` in the **`arb`** part. Those two ids are the only ones in the
-codec whose *units* depend on `gameMode` — clicks in a click mode, roll stiffness
-in a physical one (see [CODEC.md](CODEC.md) ids 46/47). So the ARB part carries
-values that cannot be read without another part.
+`arbManF`/`arbManR` in the **`arb`** part. Their *units* depend on `gameMode` — clicks
+in a click mode, roll stiffness in a physical one (see [CODEC.md](CODEC.md) ids 46/47).
+So the ARB part carries values that cannot be read without another part. The same goes
+for MANUAL dampers (`rebMan{F,R}`, `bumpMan{F,R}`) in the **`damp`** part, and everything
+below holds for them too, with `crossDampUnits` in `crossArbUnits`' place.
 
 The LOAD CODE picker no longer meets this: `mergeMatched` lands the code in the
 reader's game first and converts the code's MAN bars with `crossArbUnits` on the
@@ -541,7 +542,8 @@ pin, so the ones not on show are still visible there.
 HOLD writes held settings back once a load or RESET has run (`holdWrite`). Nothing upstream
 knows about them.
 - **Switching game mode** converts MAN anti-roll bar values between Forza clicks and BeamNG
-  N/m (`crossArbUnits`), which is not a commit, so a held 1 / 65 becomes the BeamNG equivalent.
+  N/m (`crossArbUnits`), and MANUAL dampers between clicks and N/m/s (`crossDampUnits`), which is not
+  a commit, so a held 1 / 65 becomes the BeamNG equivalent.
   That is deliberate: holding the raw numbers across the switch would hold the wrong stiffness.
 - **A held setting can sit in a combination the load never meant.** For example, a held ARB MAN
   under a build that expected AUTO. The tune is still valid, since every combination the
@@ -730,6 +732,27 @@ modes and ride references). These cases move anyway, by construction:
   (the offset line reads 'raised for ARB Bias'), the two land further apart: AUTO measures the step
   from the bias-0 split at AUTO's own budget, 1-WHEEL from the bias-0 split at its cap. Under 5% of
   the switches the test runs.
+- **Out of MANUAL past the new mode's reach.** Springs outside 0.5–6 Hz (or, under Ride Ref. SHARED, a
+  rear ÷ front outside 0.5–3); a damper split past 2:1 or a ζ over 200%; for bump, an anchor over 115%,
+  above rebound under BUMP RATIO, or outside LANDING's 10–600% Drop; SETTLE TIME as above. Each lands at
+  the mode's limit. A BeamNG value typed off the grid the solver snaps to at the wheel (any motion ratio
+  other than 1 makes one) lands on that grid.
+- **Rebound into MANUAL** can move bump that follows it (PHYSICS.md, "Mode-switch seeds"): by more than a
+  step in under 2% of tunes at ordinary settings, and 6–7% over the sliders' whole range
+  (`tests-manual.js` measures both).
+- **BUMP BALANCE out of SAME under MANUAL rebound.** Bump Bias starts at the nearest value that prints the
+  same bump (`sameBumpBias`). In about 1 switch in 100 at ordinary settings no bias on the slider does; it then
+  starts at the one that puts the bumps least out in total, among those within 3 of the bias that gives bump the
+  typed rebounds' own ζ ratio, and one axle's bump moves by a single step. Most of those are on Ride Ref. SHARED outside STANDARD, where the mode's own anchor can put
+  both axles a little higher than SAME does and one bias can't bring both back (`tests-manual.js`). Typed rebounds
+  whose ζ is more than 2:1 apart are past Bump Bias's reach: it starts at or near the end of the slider, and bump can move further, on both axles.
+- **BUMP MODE under MANUAL rebound.** BUMP RATIO, INDEPENDENT and LANDING start at a value that prints the same bump
+  (`bumpModeSeed`), wherever their slider has one (`tests-manual.js` scans it). It has none where bump is above
+  rebound going to BUMP RATIO, where LANDING's Drop would pass 10–600% or Bump ζ 115%, or where BUMP RATIO
+  holds each axle at 1 click on its own: INDEPENDENT and LANDING scale the pair up instead, which keeps its ratio.
+- **MANUAL springs into BOTTOM G's, then a reload.** Holding the tune can need a stiffness finer than the
+  0.001 Hz grid, and `bottomGStep` puts a stored target back on that grid the next time it resolves (a page
+  load, a ride height edit), which can move a spring a step (about 1 switch in 40).
 - **An ARB mode from MAN.** MAN's two bars are typed; BASIC, ROLL °, SHARE % and 1-WHEEL % size a budget and
   let Balance Mode split it. The seed carries MAN's total, so the split moves to wherever Balance
   Mode puts it.
@@ -1423,10 +1446,13 @@ qualifies. All live in `SUGGEST_LIM` and `arbSuggestion`, and `tests-suggest.js`
 
 Entering Beginner locks its simple modes (`BEG_LOCK`: WEIGHT bars with Spring Share 50,
 MULTIPLIER rear Hz, CHARACTER damping, STANDARD damping balance with Damping Bias 0, bump
-balance SAME with Bump Bias 0). When that changes anything, the switch is an undo step of its
+balance SAME with Bump Bias 0) and turns MANUAL springs and dampers into HZ, CHARACTER and BUMP RATIO
+at the nearest values (`begLockFe`; bump as a % of the rebound Beginner then runs), so an uneven
+damper split is lost. When that changes anything, the switch is an undo step of its
 own and Beginner's note names what changed. Back in Intermediate or Pro, ↩ returns it. Inside
 Beginner, ↩ restores the old modes for an instant and the tier effect locks them again, so the
-step looks like it did nothing. Not lifting the lock for an undo is deliberate: Beginner's
+step looks like it did nothing. It also uses the step up, so ↩ back in Intermediate or Pro can no
+longer return the old modes. Not lifting the lock for an undo is deliberate: Beginner's
 sliders assume those modes (Balance writes WEIGHT's ARB Bias, Damping writes rebound ζ).
 
 ## Open — a build from INT or PRO loaded in Beginner locks its modes only on a reload
@@ -1434,6 +1460,8 @@ sliders assume those modes (Balance writes WEIGHT's ARB Bias, Damping writes reb
 `garageLoadBuild` writes the build as saved, and the tier effect that applies `BEG_LOCK` runs on a tier
 change, an undo or a page load, not on a garage load. So a build with a front/rear damper split shows that
 split in Beginner until the page reloads, then the lock zeroes Damping Bias and the rear dampers change.
+A build on MANUAL springs or dampers is the exception: the effect also runs when a MANUAL mode turns on in
+Beginner, so that build is converted and locked at once.
 
 ## Accepted — Beginner's Balance can't round-trip a spring ratio at its clamp
 

@@ -60,19 +60,21 @@ const M = new Function(
   slice('const balTargetModeOf=', '\n') + '\n' +
   slice('const BUMP_BAL_MODE_DEC=', '\n') + '\n' +
   slice('const ownBumpBalMode=', '\n') + '\n' +
+  slice('const GAME_LIMITS=', '// Nominal full-scale') + '\n' + // isPhysical, limitsOf: manualOf reads them
+  slice('const manualOf=', '// The Hz a wheel rate') + '\n' +
   slice('const hasBalTargetSolve=', '// rideStiffness now stores') + '\n' +
   slice('const DIFF_TYPE_DEC=', '// Community-estimated scale factors') + '\n' + // diffTypesOf, diffTypeOf
   slice('const mergeDefaults=', '// Storage-full tracking') + '\n' +
   slice('const DEF_CH=', '// ── Section visibility') + '\n' +
   slice('// ── Section visibility', '// Every preset authors damping') + '\n' +
   slice('const TUTORIALS={', '// Standalone reference') +
-  '\nreturn{SECTION_VIS,HIDE_ITEMS,sectionKeysOf,sectionDefaults,sectionChanged,hiddenChangedIn,repairHidden,DEF_CH,DEF_FE,DEF_DR,' +
+  '\nreturn{SECTION_VIS,HIDE_ITEMS,liveKeys,sectionKeysOf,sectionDefaults,sectionChanged,hiddenChangedIn,repairHidden,DEF_CH,DEF_FE,DEF_DR,' +
   'SEC_ZONE,SPOT_MARKS,spotZone,spotCss,TUTORIALS,DEF_TUT_PROGRESS,repairTutProgress,TUT_V1_TITLES,tutProgressFromV1,tutResumeStep,heldFields,holdWarnings,HOLD_DEPS,holdable,HIDE_BY_ID,' +
   'LAYOUT_GAMES,LAYOUT_MAX,LAYOUT_NAME_MAX,LAYOUT_FILE_KIND,LAYOUT_SECS,repairLayouts,legacyLayouts,importLayouts,hideIdApplies,' +
   'HIDE_OPTS,optOf,hideIdValid,OUT_ORDER_DEF,outFamily,OUT_FIGS,outFigShown,outFigApplies,outFigAutoFrom,repairFigs,MODE_GUIDE,SLIDER_PHASE,PHASE_TAGS,SLIDER_GUIDE,MARKS_DEF,repairMarks,' +
   'VIS_KEYS,VIS_HIDE_MIGRATE,VIS_PIN_MIGRATE,migrateVisHidden,repairVisUI,VIS_UI_DEF,mergeDefaults,visGuideShown,stepOver,HIDE_RETIRED};'
 )();
-const { SECTION_VIS, HIDE_ITEMS, sectionKeysOf, sectionDefaults, sectionChanged, hiddenChangedIn, repairHidden,
+const { SECTION_VIS, HIDE_ITEMS, liveKeys, sectionKeysOf, sectionDefaults, sectionChanged, hiddenChangedIn, repairHidden,
         DEF_CH, DEF_FE, DEF_DR, SEC_ZONE, SPOT_MARKS, spotZone, spotCss, TUTORIALS,
         DEF_TUT_PROGRESS, repairTutProgress, TUT_V1_TITLES, tutProgressFromV1, tutResumeStep, heldFields, holdWarnings, HOLD_DEPS, holdable, HIDE_BY_ID,
         LAYOUT_GAMES, LAYOUT_MAX, LAYOUT_NAME_MAX, LAYOUT_FILE_KIND, LAYOUT_SECS, repairLayouts, legacyLayouts, importLayouts, hideIdApplies,
@@ -342,6 +344,15 @@ t('every spot id is a HIDE_ITEMS id or a spot mark', () => {
 });
 t('every spot mark is used by some step', () => {
   eq(markIds.filter(id => !spotted.some(s => s.spot.includes(id))), []);
+});
+t('a guide step on a control MANUAL hides says so, and one on the Balance Target says what still solves', () => {
+  const at = fe => ({ ch: DEF_CH, dr: DEF_DR, fe: { ...DEF_FE, ...fe } });
+  const man = { rideStiffMode: 'man', rideManF: 400, rideManR: 300, dampCharMode: 'man', rebManF: 6, rebManR: 4, dampingMode: 'man', bumpManF: 3.6, bumpManR: 2.4 };
+  const live = (id, st) => { const it = HIDE_ITEMS.find(i => i.id === id); return !!it && (it.live?.(st) ?? true); };
+  const gone = spotted.filter(s => s.g !== 'beginner' && s.spot.some(id => live(id, at({})) && !live(id, at(man))));
+  eq(gone.map(s => s.title), ['Ride Ref & Rear Hz', 'Dampers', 'RIDE BALANCE MECH']);
+  eq(gone.filter(s => !/MANUAL/.test(s.absent?.text ?? '')).map(s => s.title), []);
+  eq(steps.filter(s => /CO-SOLVE/.test(s.absent?.text ?? '') && !/MANUAL springs/.test(s.absent.text)).map(s => s.title), []);
 });
 t('SEC_ZONE covers every item section, and every zone exists', () => {
   eq([...new Set(HIDE_ITEMS.map(i => i.sec))].filter(s => !SEC_ZONE[s]), [], 'unmapped sections');
@@ -949,11 +960,80 @@ section('ride height: its own input, gates what needs it');
   const RH = { rideHeightF: 0.13, rideHeightR: 0.12 };
   t('ride height fields live in every CG source', () => eq(
     [live('chassis.rideHeightF', { ch: { useRideHeightCG: false } }), live('chassis.rideHeightR', { ch: { useRideHeightCG: true } })], [true, true]));
-  t('stiffness mode needs ride heights', () => eq(
-    [live('ride.stiffMode', { ch: { useRideHeightCG: true } }), live('ride.stiffMode', { ch: { useRideHeightCG: false, ...RH } })], [false, true]));
+  // MANUAL needs none, so the mode counts without them; only its BOTTOM G's button is greyed.
+  t('stiffness mode applies with or without ride heights', () => eq(
+    [live('ride.stiffMode', { ch: { useRideHeightCG: true } }), live('ride.stiffMode', { ch: { useRideHeightCG: false, ...RH } })], [true, true]));
   t('CG Height is in force unless the estimate is', () => eq(
     [live('chassis.cgHeight', { ch: { useRideHeightCG: true } }), live('chassis.cgHeight', { ch: { useRideHeightCG: true, ...RH } }),
      live('chassis.cgHeight', { ch: { useRideHeightCG: false, ...RH } })], [true, false, true]));
+}
+
+section('MANUAL springs and dampers');
+{
+  const MAN = { rideStiffMode: 'man', rideManF: 400, rideManR: 300, dampCharMode: 'man', rebManF: 6, rebManR: 4, dampingMode: 'man', bumpManF: 3.6, bumpManR: 2.4 };
+  const live = (id, fe) => HIDE_BY_ID[id].live?.({ ch: { ...DEF_CH, rideHeightF: 0.13, rideHeightR: 0.12 }, fe: { ...DEF_FE, ...fe }, dr: { ...DEF_DR } }, 'pro') ?? true;
+  const GROUPS = [
+    ['ride.stiffMode', 'rideStiffMode', ['ride.manF', 'ride.manR'], ['rideManF', 'rideManR'], 'ride'],
+    ['dampers.reboundMode', 'dampCharMode', ['dampers.rebManF', 'dampers.rebManR'], ['rebManF', 'rebManR'], 'dampers'],
+    ['dampers.bumpMode', 'dampingMode', ['dampers.bumpManF', 'dampers.bumpManR'], ['bumpManF', 'bumpManR'], 'dampers'],
+  ];
+  t('holding a mode holds its typed numbers', () => {
+    eq(heldFields(['dampers.reboundMode'], 'pro').fe, ['dampCharMode', 'rebManF', 'rebManR']);
+    eq(heldFields(['ride.stiffMode'], 'pro').fe, ['rideStiffMode', 'rideManF', 'rideManR']);
+    eq(heldFields(['dampers.bumpMode'], 'pro').fe, ['dampingMode', 'bumpManF', 'bumpManR']);
+  });
+  t('each value applies only in its mode, resets with its section, and is read under its mode', () => {
+    for (const [mode, key, ids, keys, sec] of GROUPS) ids.forEach((id, i) => {
+      eq(HIDE_BY_ID[id].fields, ['fe', [keys[i]]], id);
+      eq([live(id, {}), live(id, MAN)], [false, true], id);
+      ok(sectionKeysOf(sec).includes(keys[i]), `${sec} RESET leaves ${keys[i]}`);
+      eq(HOLD_DEPS[id], [mode], id);
+    });
+  });
+  t('MANUAL is a choice of each control, labelled MANUAL, with a full guide entry', () => {
+    for (const [mode] of GROUPS) {
+      eq(HIDE_OPTS[mode].at(-1).slice(0, 2), ['man', 'MANUAL'], mode);
+      const o = MODE_GUIDE[mode].options;
+      eq(Object.keys(o.man).sort(), Object.keys(Object.values(o)[0]).filter(k => k !== 'watch').sort(), mode);
+      eq(o.man.line, 'Type the game\'s own numbers. They stay put when the car changes.');
+      eq(MODE_GUIDE[mode].rows.man.length, MODE_GUIDE[mode].cols.length - 1, mode);
+    }
+  });
+  t('what MANUAL hides does not count as applying', () => {
+    for (const id of ['ride.stiffness', 'ride.hzMode', 'ride.targetSpeed', 'ride.hzMult', 'ride.hzMan', 'dampers.settle', 'dampers.reboundZeta', 'dampers.balMode',
+      'dampers.bias', 'dampers.landing', 'dampers.bumpRatio', 'dampers.bumpZeta', 'dampers.bumpBalMode', 'dampers.bumpBias'])
+      for (const o of [{}, { rearHzMode: 'multiplier', bumpBalMode: 'sync' }, { rearHzMode: 'independent' }]) eq(live(id, { ...MAN, ...o }), false, id);
+    for (const id of ['ride.stiffness', 'dampers.balMode', 'dampers.bias', 'dampers.bumpBalMode']) eq(live(id, {}), true, id);
+    // CO-SOLVE left stored under MANUAL springs runs as WEIGHT.
+    eq(['arb.springShare', 'arb.bias', 'arb.splitDir'].map(id => live(id, { ...MAN, arbBalMode: 'coSolve' })), [false, true, true]);
+  });
+  t('typed numbers left behind by another mode change nothing', () => {
+    const st = fe => ({ ch: { ...DEF_CH }, fe: { ...DEF_FE, ...fe }, dr: { ...DEF_DR } });
+    const left = { rideManF: 400, rideManR: 300, rebManF: 6, rebManR: 4, bumpManF: 3, bumpManR: 2 };
+    eq([sectionChanged('ride', st(left), 'pro'), sectionChanged('dampers', st(left), 'pro')], [false, false]);
+    eq([sectionChanged('ride', st(MAN), 'pro'), sectionChanged('dampers', st(MAN), 'pro')], [true, true]);
+    eq(hiddenChangedIn('dampers', ['dampers.reboundMode', 'dampers.rebManF'], st(left), 'pro'), []);
+    eq(hiddenChangedIn('dampers', ['dampers.reboundMode', 'dampers.rebManF'], st(MAN), 'pro'), ['dampers.reboundMode', 'dampers.rebManF']);
+  });
+  t('a MANUAL mode missing a value runs its default, so its lone value counts as nothing', () => {
+    const st = fe => ({ ch: { ...DEF_CH }, fe: { ...DEF_FE, ...fe }, dr: { ...DEF_DR } });
+    // The mode at its default hides the mode field's own change, leaving the value alone to count.
+    for (const [, key, , keys, sec] of GROUPS) {
+      eq(liveKeys(sec, keys, st({ [key]: 'man', [keys[0]]: 6 }), 'pro'), [], key);
+      eq(liveKeys(sec, keys, st({ [key]: 'man', [keys[0]]: 6, [keys[1]]: 4 }), 'pro'), keys, key);
+    }
+  });
+  t('Bump Balance SAME\'s guide does not promise a bias MANUAL rebound has not got', () => {
+    const o = MODE_GUIDE['dampers.bumpBalMode'].options.same;
+    ok(!/bias/i.test(o.line), o.line);
+    ok(!/Damping Bias/.test(o.feel) || /MANUAL rebound/.test(o.feel), o.feel);
+  });
+  t('a held value warns when its mode changes, not when the other number does', () => {
+    const kept = new Set(['fe.rebManF']);
+    eq(holdWarnings(['dampers.rebManF'], 'pro', kept, new Map([['fe.dampCharMode', ['man', 'zeta']]])),
+      [{ id: 'dampers.rebManF', dep: 'dampers.reboundMode', from: 'MANUAL', to: 'CHARACTER' }]);
+    eq(holdWarnings(['dampers.rebManF'], 'pro', kept, new Map([['fe.rebManR', [4, 5]]])), []);
+  });
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

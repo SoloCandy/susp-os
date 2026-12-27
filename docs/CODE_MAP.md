@@ -101,7 +101,7 @@ The source runs top to bottom in this order:
 3. **Defaults and presets** — `DEF_CH`, `DEF_FE`, `DEF_DR` (alignment included), `migrateLegacyAl`,
    `PRESET_SAVES`, `LEGACY_PRESET_SAVES_V9`, `PRESET_DESC`, `presetExitOf`, `BUILD_PRESET_MAP`, then the
    Beginner panel's mappings (`buildPresetOf`, `begDampV`/`begDampZ`, `begBalMult`, `BEG_LOCK`,
-   `begLockChanges`), then `DNA_ARCHETYPES`.
+   `begLockChanges`, `begLockFe`), then `DNA_ARCHETYPES`.
 4. **Persistence primitives** — `mergeDefaults`, `usePersist`, then `GITHUB_MARK`, `LIVE_URL`,
    `DOWNLOAD_URL`, `appSourceOf` and `useDeployCheck` under a `── Deploy check ──`
    banner, then the undo / redo core
@@ -202,7 +202,7 @@ an own BUMP BALANCE equalise — the table's highlighted rows), `peakCompression
 `landingCatchDrop`/`landingBumpZeta`/`landingRef`/`clampLandingPct`/`landingSeedPct` (BUMP MODE → LANDING: the drop-height
 solve and the per-axle Catch figure; `landingSeedPct` is the drop a bump catches, shared by the LANDING
 button's seed and, on the printed bump ζ and Hz (`landingDropOf`), the LANDING chart outside LANDING; `bumpAnchorOf` / `seedKeep` are the anchor
-the solve split and the 0.001 rounding every BUMP MODE button seeds with; `BUMP_STOP_ZONE` is the travel kept clear, shared with the SAG
+the solve split and the 0.001 rounding every BUMP MODE button seeds with (`bumpModeSeed`; `bumpBaseOf` is the rebound anchor BUMP RATIO is a % of, on the solved rear Hz under MANUAL rebound); `BUMP_STOP_ZONE` is the travel kept clear, shared with the SAG
 chart's shading — see PHYSICS.md "LANDING bump mode"), `bottomGOf`/`hzOfBottomG` (the g that bottoms an axle from rest, and its inverse: BOTTOM G's, the SAG chart, the garage chips and SOLVED SPLIT all read these), `sagLinesOf` (the SAG vs LOAD chart's per-axle lines), `bottomRiskOf`/`visBottomAnswer` (WILL IT BOTTOM OUT?'s grades and answer), `legacyLandingPct`/`migrateFeTargets` (convert a pre-v3 BOTTOM G's or LANDING target to the static model, so the tune it printed stays put; `decodeTune`, `repairFe`, `migrateEntry` and `buildFeOnLoad` call them, `storedCh` gives `repairFe` the chassis), `cornerMasses`,
 `rollCenterHeight`, `axleRollStiffness` (one axle's spring roll stiffness from
 its Hz — unrelated to `hzToRs`, the legacy Ride Stiffness slider mapping),
@@ -212,14 +212,25 @@ REPORT a clamp still test their own raw value), `wheelStepOf` (one FeelSlider wh
 notch — it steps from the slider's bound value, which is why every slider binds the value
 it stores), `hasBalTargetSolve` (is anything
 solving toward the Balance Target — ARB balance mode MECH/CO-SOLVE, or Rear Hz
-Mode MECH even under MAN ARB), `mechSpringSplit` (RIDE BALANCE MECH outside CO-SOLVE: the target
+Mode MECH even under MAN ARB; under MANUAL springs only ARB balance MECH), `mechSpringSplit` (RIDE BALANCE MECH outside CO-SOLVE: the target
 conversion, WEIGHT/CHASSIS bar dilution and the bisected spring Hz ratio both Ride Reference paths of
 `feelToPhysics` share; MAN ARB's closed-form solves stay per path, and read the bars through
 `manArbRsOf`), `neutralCancelOf` (NEUTRAL CANCEL as the bars run it, MAN excluded; App hides RIDE BALANCE MECH under it and its `dropHzMech` carries a stored MECH to MULTIPLIER), `autoReachBudget` (AUTO's bar budget grown to reach a MECH/CO-SOLVE target; `computeTune` and
 `resolveCoSolveSpringShare` both call it, so Auto Spring Share judges the budget the tune gets), `arbSplitOf` (every Balance Mode's front/rear split of a bar budget, from `computeTune`'s `arbSplit` context: the one copy, which `computeTune` reads at its final budget and `arbCapBudget` at each budget it tries), `arbCapBudget` (ARB Stiffness 1-WHEEL %'s budget: the largest first-crossing B whose split keeps each axle's bar at or under 2r × its springs' roll stiffness, and the binding axle; `computeTune`, CO-SOLVE's `simUtil` and `feelToPhysics`'s `shareOf` all call it) and `wheelCouplingOf` (one axle's r = rsAb/(2·rsSp), read into `tune.arbWheel` in every mode),
 `manArbIn` / `manArbRsOf` (MAN's typed bars clamped as `computeTune` reads them,
 and as roll stiffness), `crossArbUnits` (carries MAN bars across a click/physical game-mode
-change; the game-mode selector and `mergeTune`'s SPRINGS-without-ARB case call it), `tyreWidths` / `tireCorrOf` (section widths with the 265 mm
+change; the game-mode selector and `mergeTune`'s SPRINGS-without-ARB case call it), `crossDampUnits` (the same for
+MANUAL dampers, called beside it), `heldFeValues` (what HOLD puts back over a load, MANUAL dampers in the units of the game it
+ends in; `holdWrite` and `matchCode` call it), `repairManual` (a MANUAL mode without both values back to its default),
+`dampBiasFor` (the unrounded bias giving a front/rear ζ split under a Balance Mode; `matchDampBias` rounds it), `sameBumpBias` (the Bump Bias a BUMP BALANCE click out of SAME starts from), `holdBump` (the search it and `bumpModeSeed` share under MANUAL rebound: the value that leaves the printed bumps least out), `nudgeSeed` (the nearest value that holds a printed tune, for that search and for the switch into MANUAL rebound), `manualExact` /
+`manualEquivalents` (a MANUAL tune's nearest HZ, CHARACTER and BUMP RATIO values, unrounded and to 0.001; `encodeTune` sends the
+rounded ones for older versions), `manualOf` (MANUAL springs, rebound
+and bump as typed pairs, or `null`: the one test for "is MANUAL on", so never compare a mode with `'man'` instead), `manSpringAt` / `manDampAt` (a game menu value
+to what a MANUAL field stores, the inverses of `springOutAx` / `dampOut`; the sidebar's `manBoxes` writes through them),
+`manOutAx` (one stored value as its box and the output print it, held as `manualOf` holds it), `manPairText` (a typed pair as the output prints it: every header, summary and garage line that names one), `manRefHz` (the Hz
+typed springs give on a chassis, for the garage's chip and summary),
+`hzOfSpring` (a wheel rate's Hz), `refZeta` (the anchor ζ a typed pair amounts to on a Ride Reference), `bumpLikeRebound` / `bumpOfRebound`
+(bump under MANUAL rebound; `feelToPhysics` and `computeTune` both call them), `tyreWidths` / `tireCorrOf` (section widths with the 265 mm
 fallback, and the tyre-width mech-balance correction), `arbScaleOf(ch, axle)` (one axle's ARB click scale: MEASURE ARB's value — the rear's own when
 `measuredArbClickR` is set — or `ARB_RS_SCALE`), `arbClickRsOf(ch, axle)` (that scale times the axle's
 track²: every click↔roll-stiffness conversion goes through it), `arbScaleSplit` / `fmtArbScale` (whether
@@ -301,7 +312,9 @@ the ARB modes from `computeTune`'s `arbBudget` — through `holdSeed`, the fewes
 which `printSeeded`'s trial solve prints, by `printedTuneKey`, the tune on screen, or failing
 that what the exact value prints; App's `seedSwitch` calls it, and `hzRatioRef` holds a function
 that does, given the fe the switch lands in, for the tier-drop and CANCEL MECH → MULTIPLIER
-paths, so its trial solves run only when one fires; see PHYSICS.md "Mode-switch seeds"),
+paths, so its trial solves run only when one fires; it hands a switch into MANUAL to `manualInSeed`
+and, for a group on MANUAL, one out of it to `manualOutSeed`, which runs `manualOutTries` in order;
+see PHYSICS.md "Mode-switch seeds"),
 the **mode-suggestion finders** right after it (`arbSuggestion`, `dampSuggestion`, `brakeSuggestion`,
 `targetSuggestion`, under `── Mode suggestions ──`: each finds the bias at which another mode gives
 the output the user's bias gives, by `bisectFor` on the solver or closed-form, and `suggestSeed`
@@ -317,7 +330,8 @@ the **share mode matching** after those (under `── Share mode matching ─�
 matching: the selectors ──` and `── Share mode matching: the picker ──`, just before
 `mergeDefaults` and outside the BeamNG helper's sliced regions: `targetsOf` reads what a tune
 did, `scoreOption` marks a candidate ✓ / ~ / ✗ against it with `MATCH_CAUSE`'s reason, one
-`match*` solver per selector writes each option's patch, `MATCH_SELECTORS` orders them,
+`match*` solver per selector writes each option's patch, `MATCH_SELECTORS` orders them
+(and says when a pick leaves the row below nothing to choose, `hiddenBy`), `matchMan` sets a MANUAL pair,
 `matchCode` runs them for LOAD CODE, `mergeMatched` is the merge APPLY and TO GARAGE take, and
 `matchIncoming` keeps the reader's game; `MATCH_COPY` is the picker's words, quoted in HINTS.md
 "LOAD CODE matching"; `switchSeed`'s closed forms come from `seedSpecOf`, shared with the
@@ -379,7 +393,7 @@ DNAs (`dnaRecordAsBuild`, `convertSavedDna`, `dnaRetireStep`) and pasted `DNA-` 
 | `SrcHead` | a group header inside a `Sec` naming where its inputs come from. PRO's CHASSIS uses three: FROM THE GAME, LOOK UP ONLINE and ESTIMATES (the last only when MANUAL CG or `physMode` puts something in it). Below PRO CHASSIS has none |
 | `Card` | section wrapper in the output panel (title, ⓘ hint, `headerRight`) |
 | `OutRow`, `RowGroup` | the output panel's value rows and their bordered groups — single column for Forza (`horizon`/`motorsport`), capped at 680 px and centred (`.forza-out`), and from 960 px of panel width its cards flow into two CSS columns (`.forza-cols`); assembled into the BeamNG two-column layout's cards below when `physMode`. A `meta` entry is a string or `{text, on}` (always shown; `on` brighter, as BeamNG's `≈` and NEEDS <0 tags use), or an output figure `{k, kind, text}` that `useFigs` shows by the layout's `figs` (see Output figures under Layouts). The meta figures share one wrapping box, so on a phone they fold under the label rather than push the value off the card. `OutRowBody` also marks a changed value: it reads `OutGenCtx`, `{gen, round, off, inline}` from App (`outGenCtx`), run by the active layout's CHANGE MARKS (`marks`, see "Change marks" under Layouts; `MARKS_DEF` in BEG and during a guide). `gen` steps whenever `ch`, `fe` or `dr` changes identity; `round` steps on the first edit after a round closed (every edit under LAST EDIT), and again, with `gen` unchanged, when a closed round's hold runs out, which clears the marks. Each row keeps, in a ref, its text (value and unit) from when the round began, and gets a blue left edge and a "was …" title while its text differs from it — so the mark covers the whole round, not just the last slider tick, and drops off a value moved back to where it began. With `inline` (the layout's "WAS" READOUT on INLINE, or AUTO on a touch screen: `NO_HOVER`, `(hover: none)` read once at load) it also draws `was …` (`data-was`) in its figures box, without the unit when that hasn't changed. `off` (OFF) marks nothing. A units toggle changes no generation: an unmarked row takes the new text as its base, and a marked one keeps its "was" in the units it had. The ref is written during render on purpose: it is idempotent for one generation, so a re-render never moves the mark |
-| `dampView` (App, not a component) | the DAMPERS output built once for both layouts: the header (balance mode and bump source, never an intermediate solve value), each damper row's `note` and `meta` from `damperMetrics`/`damperTargets`. Its warnings are `flagsOf`'s `damp.*`. The Forza DAMPERS card, the BeamNG `SuspensionCard` rows and the suspension mode line all read it |
+| `dampView` (App, not a component) | the DAMPERS output built once for both layouts: the header (balance mode and bump source, never an intermediate solve value; a MANUAL stroke's typed pair), each damper row's `note` and `meta` from `damperMetrics`/`damperTargets`. Its warnings are `flagsOf`'s `damp.*`. The Forza DAMPERS card, the BeamNG `SuspensionCard` rows and the suspension mode line all read it |
 | `arbView`, `springView` (App, not components) | the ANTI-ROLL BARS and SPRINGS output built once for both layouts, like `dampView`. `arbView`: header = stiffness mode · balance mode · achieved roll, read from `physics` (so MAN's CO-SOLVE-to-WEIGHT override shows as MAN); rows' `% roll` (`arb.roll`) and `% ARB` (`arb.share`) are info figures, `set` while the balance mode sets one (EQUAL ROLL the first, WEIGHT and CHASSIS the second), note FLOOR/CEILING from `arbStopOf`, which the flags reuse. `arbView` and `springView` also return `head`, the same header in words for the Forza cards, and each row a `metaF` that spells out `% roll` / `% ARB` ("of axle roll", "of both bars"; `arbRowMeta`'s `long` flag); BeamNG's cards and suspension mode line keep `header` and `meta`, whose narrow per-axle rows the long form would wrap. `springView`: header = Ride Balance mode with its setting (CO-SOLVE's Spring Share in its place) · ride reference; SHARED quotes the g the solve ran on, from Ride Stiffness, not the stored `rideBottomG`. Rows carry `% roll`, Hz, bottom-out g (with ride heights known), the rear's R/F ratio and static sag, each with its kind, and flag CLAMPED (the axle the Hz band clamped, `hzClampedOf`) over LIFT RISK over the Hz band. The Forza cards, the BeamNG `SuspensionCard` rows and the suspension mode line read them |
 | `alignView`, `brakeView`, `diffView` (App) | ALIGNMENT, BRAKES and DIFFERENTIAL output for both layouts. `alignView`: header (AUTO or TERRAIN · build, `· ADJUSTED` while an intent offset is set, or MANUAL), camber rows' `dyn` (from `camberGainOf`, the gain `computeAlignment` uses), toe IN / OUT, caster's steer camber, an `AUTO x°` tag on any row moved off `autoAlign`, LIMIT notes and the `why` terms for the card hint. The alignment itself is `align = alignOut(autoAlign, dr, uiMode)`. `brakeView`: header (the Centre, or STOCK), the row's centre and shift, PRO's GRIP bias beside REC or ENTRY (`gripBrakeBias`), and LIMIT when the 40–68% clamp moved a REC/GRIP bias. `diffView`: header (AUTO/MANUAL · type · MATCH CHASSIS) and `meta(v)`, the effective lock on non-Race types (`metaF(v)` on the Forza card: "acts like N% RACE"). Each of these, and `dampView`, also returns `head`, the header in words that the Forza cards show; `header` stays for BeamNG. BeamNG's per-axle alignment and diff cards each carry the short `header`, as does its single BRAKES card. `HINT_BRAKES_OUT` is the BRAKES hint both layouts share |
 | `flagsOf` | every warning about a tune, decided in one place: `flagsOf(ctx)`, a pure function outside `App`, between the `── flags: every warning about the tune, in one list ──` and `── end of flags ──` banners. Its header comment defines a flag's fields; `App` calls it once per render with values it already has (`flags`), and nothing in it solves. A figure that needs solving comes in through `ctx`: `arbAdviceOf`, in the same block, re-solves the tune to find the ARB Share % or 1-WHEEL % a Missed flag suggests, and `App` memoises it. The page has no other warning text about a tune: a new one is a new flag, not a box |
@@ -495,9 +509,11 @@ depends on the tier.
   `zone-output` and `zone-balance-bar`. No `Sec` sections at all, and no VISUALS. The panel's
   sliders are thin mappings onto stored fields (Balance through `begBalMult`, Damping through
   `begDampZ`, Throttle the EXIT field with EXIT's FWD flip), so Beginner stores nothing of its own
-  and a tune moves between tiers unchanged. Its modes are one table, `BEG_LOCK`, spread by the tier
-  effect, by `loadPreset`'s Beginner branch and by `switchTier`, which writes it inside an undo step
-  when entering Beginner changes anything (`begNote` says what). Throttle's MANUAL lock and its
+  and a tune moves between tiers unchanged. Its modes are one table, `BEG_LOCK`, spread by
+  `loadPreset`'s Beginner branch and by `begLockFe`, which first turns MANUAL springs and dampers into
+  HZ, MULTIPLIER, CHARACTER and BUMP RATIO (`manualEquivalents`). The tier effect writes `begLockFe`, on
+  entering Beginner and whenever a MANUAL mode turns on there (`begManual`: a build, code, backup or ↩);
+  so does `switchTier`, inside an undo step when entering Beginner changes anything (`begNote` says what). Throttle's MANUAL lock and its
   "Diff set by hand in Pro." line are live, not dead: the tier effect clears `diffManual`, but a
   share code or garage load can bring a MANUAL diff in at BEG (see "Leaving PRO" below), and then
   EXIT does nothing, so Throttle locks rather than move a value that isn't applied.
@@ -809,12 +825,15 @@ pins (`repairHeld`); the `persist` flag is then dropped.
 
 The hold is applied in the recording setters (`setCh` / `setFe` / `setDr` / `setAl` →
 `holdWrite`). While `inCommitRef` is set, a write keeps each held key at its pre-commit value
-(`snapRef.current`) and records it in `keptRef` (each kept key → the value the load wanted), and
+(`snapRef.current`, through `heldFeValues` so MANUAL dampers follow a change of game) and records it in `keptRef` (each kept key → the value the load wanted), and
 every other key the commit changed in `changedRef` (→ [before, after]). `commit` then sets
 `holdNote` (the sidebar's "HOLD kept n…" line, naming the layout that held), or clears it.
 `holdWarnings` adds one line per held control the commit kept whose mode (`HOLD_DEPS`, each held
 value's mode control in its own section) the same commit changed, named in words by
-`holdModeLabel`. A mode with two fields counts a change to either: ALIGNMENT's is `alignManual`,
+`holdModeLabel`. The six MANUAL values (`ride.manF`/`manR`, `dampers.rebManF`/`rebManR`, `dampers.bumpManF`/`bumpManR`) are in
+their mode control's `fields` as well as their own rows, so holding the mode holds its numbers; the warning looks at the mode
+field alone (`MAN_KEY_GROUP` lists which `manualOf` group each value belongs to, and `liveKeys` ignores the values of a group that is off).
+`arbBalRun` and `rideBalOn` give those rows' `live` the ARB Balance Mode and Ride Balance as they run. A mode with two fields counts a change to either: ALIGNMENT's is `alignManual`,
 then `alignAuto` (AUTO or TERRAIN). LOAD ALL (`loadAllHeld`) applies `keptRef`'s values as a commit of its own with
 `bypassHoldRef` set, so one ↩ returns to the held result. A load that switches game
 is held by the layout active before it. It is applied per write, not as a second update after the
@@ -1028,7 +1047,7 @@ and props passed to components. `setChRaw`/`setFeRaw`/`setDrRaw`/`setAlRaw` bypa
 history and are for effects that *derive* state — the mount migrations, RIDE HEIGHT
 → CG, BEG/INT geometry scaling and mode fallbacks, BOTTOM G, the ARB ceiling reclamp — and
 for the restore itself. The ARB unit conversion across a click/physical game-mode change is
-not an effect: the game-mode selector does it (`switchGameMode` → `crossArbUnits`) in the
+not an effect: the game-mode selector does it (`switchGameMode` → `crossArbUnits`, and `crossDampUnits` for MANUAL dampers) in the
 same recorded update, because an effect on `physMode` cannot tell a switch from a load. An effect that
 used a recording setter would open a step of its own whenever it fires, and would
 empty the redo stack right after an undo.
@@ -1338,7 +1357,8 @@ outputs it touches on the commit before it, and a suite re-solves them on every 
 `arb-golden.json` (`tests-wheel.js`, the ARB modes before 1-WHEEL %), `auto-golden.json` and
 `travel-golden.json` (old AUTO and travel-model codes), and `build-golden.json` (`tests-build.js`:
 every value Build Type reaches — suspension, alignment, diff, REC brakes — and a share code per
-case, over 7 builds × 3 layouts × 3 tiers × 3 games). Each has a `make-*.js` beside it that records
+case, over 7 builds × 3 layouts × 3 tiers × 3 games), `match-golden.json` (`tests-match.js`, what LOAD CODE picked before MANUAL), and `manual-golden.json` (`tests-manual.js`, random tunes from
+before MANUAL springs and dampers). Each has a `make-*.js` beside it that records
 it from a git ref; re-recording on a later ref pins a different tune, so it is only done on purpose.
 
 **`tests-docs.js` is the docs equivalent**: it reads `index.html` and `docs/*.md`
@@ -1451,15 +1471,16 @@ suggested mode is the better choice on a real car.
 real solver: `switchSeed` unchanged by the `seedSpecOf` split (frozen results), `targetsOf` and
 `scoreOption`, each selector's options self-matching on the sender's own car and hitting or
 naming their miss on other cars, and `matchCode` / `mergeMatched` (AS SENT equal to today's
-merge, the reader keeping their game, MAN bars crossing games, HOLD, tier, layout and ride
+merge, the reader keeping their game, MAN bars and MANUAL dampers crossing games, MANUAL as an option and
+as AS SENT, the rows a pick hides, HOLD, tier, layout and ride
 heights, a pick re-solving only the rows below it, and `MATCH_SOLVE_BUDGET`). It cannot show the
 picker; `smoke.mjs` opens it from a link in three tiers and on a phone.
 
 **`tests-beginner.js` reads `index.html` the same way** and covers the Beginner panel's mappings:
 Balance's spring ratio (`begBalMult`) the same at a position by any path and restored at centre;
 Damping's reach holding every Rebound ζ band and preset, with each ★ landing on its own ζ; Throttle
-reading and writing EXIT as the EXIT slider does on every layout; `BEG_LOCK` used by the tier
-effect, `loadPreset` and the switch into Beginner; and the panel's zone ids. It reads the JSX as
+reading and writing EXIT as the EXIT slider does on every layout; `BEG_LOCK` used by `loadPreset`,
+and `begLockFe` by the tier effect and the switch into Beginner; and the panel's zone ids. It reads the JSX as
 text for the last three, so it proves the wiring, not what the panel looks like.
 
 **`tests-flags.js` reads `index.html` the same way** and covers the warning list: a tune that raises
@@ -1476,6 +1497,12 @@ limit is named, every limit's words are in HINTS.md, and a seeded run over every
 on a value that misses with no limit named for it. Another seeded run starts from random previous tunes.
 It drives the pure functions only; `smoke.mjs` imports the example numbers
 through `CheckerModal` and reloads.
+
+**`tests-manual.js` reads `index.html` the same way** and covers MANUAL springs and dampers in the solver:
+tunes with MANUAL off print as they did before it (`manual-golden.json`), typed values print back in every game
+beside every other mode, a group missing a value runs its default mode, bump follows typed rebound as PHYSICS.md
+says, and extreme values stay finite. Share codes, game changes, switches into and out of MANUAL
+(`switchSeed`), the Bump Mode and Bump Balance buttons beside MANUAL rebound (`bumpModeSeed`, `sameBumpBias`) and Beginner's conversion (`begLockFe`) are swept the same way, and the boxes' `manSpringAt` / `manDampAt` against the output they invert. Seeded sweeps, so a failure names a tune that can be re-run.
 
 **`tests-dna.js` reads `index.html` the same way**, for the same reason: the DNA
 compiler drives the real solver, so only the real solver can test it. Where it can, it
@@ -1529,7 +1556,7 @@ non-trivial edit:
 16. `node tests/tests-presets.js` after touching `PRESET_SAVES`, `loadPreset`, `BUILD_TYPICAL`, or
    `BUILD_PRESET_MAP`. Never change `LEGACY_PRESET_SAVES_V9`.
 17. `node tests/tests-beginner.js` after touching the Beginner panel, its mappings (`begBalMult`,
-   `begDampV`/`begDampZ`), `BEG_LOCK`, `switchTier`, or the EXIT slider.
+   `begDampV`/`begDampZ`), `BEG_LOCK`, `begLockFe`, `switchTier`, or the EXIT slider.
 18. `node tests/tests-suggest.js` after touching the mode-suggestion finders, `SUGGEST_LIM`, a bias
    slider or its balance mode's solve, `printedTuneKey`, or `ModeSuggest`.
 19. `node tests/tests-match.js` after touching anything under `── Share mode matching`,
@@ -1539,3 +1566,5 @@ non-trivial edit:
    (`rollClamped`, `dampClamp`…), `HIDE_ITEMS`, the Beginner panel's `guide` marks, or `PRESET_SAVES`.
 21. `node tests/tests-decode.js` after touching `decodeFe`, `decodeLimits`, `computeCheck`, or how
    `feelToPhysics` and `computeTune` read the fields `decodeFe` writes.
+22. `node tests/tests-manual.js` after touching `manualOf`, the damper or spring half of `feelToPhysics` or
+   `computeTune`, `hasBalTargetSolve`, `hasArbBiasSolve`, `manualExact`, `crossDampUnits`, `heldFeValues` or `repairManual`.

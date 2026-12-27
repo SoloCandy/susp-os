@@ -871,13 +871,17 @@ BOTTOMG:
 
 > For cars that hit the ground: set how hard a hit the springs take before bottoming, and the Hz is solved.
 
+MANUAL:
+
+> Type the game's own numbers. They stay put when the car changes.
+
 COMPARE ▸ opens, under WHAT THIS DECIDES:
 
-> What the stiffness slider is measured in. HZ sets the springs as a ride frequency. BOTTOM G's sets the load, in g, at which the reference axle runs out of travel, and works the Hz out from its ride height.
+> What the stiffness slider is measured in. HZ sets the springs as a ride frequency. BOTTOM G's sets the load, in g, at which the reference axle runs out of travel, and works the Hz out from its ride height. MANUAL has no slider: you type each axle's spring rate.
 
 Under PICK THIS FIRST:
 
-> On any one car the two give the same springs; they part when the ride height changes. Under HZ, lowering the car keeps the springs and it bottoms out sooner. Under BOTTOM G's, lowering the car stiffens the springs so it still bottoms at the same load. Pick what you want held, then set the slider.
+> On any one car HZ and BOTTOM G's give the same springs; they part when the ride height changes. Under HZ, lowering the car keeps the springs and it bottoms out sooner. Under BOTTOM G's, lowering the car stiffens the springs so it still bottoms at the same load. Under MANUAL the rates stay whatever changes, weight included. Pick what you want held, then set the slider.
 
 The table (rows for the options the selector offers):
 
@@ -885,6 +889,7 @@ The table (rows for the options the selector offers):
 |---|---|---|---|
 | HZ | spring frequency, in Hz | the springs stay; it bottoms sooner | smooth roads and circuits |
 | BOTTOMG | the load that bottoms the reference axle | the springs stiffen to hold that load | jumps, rough ground, cars that scrape |
+| MANUAL | front and rear spring rate | the springs stay; it bottoms sooner | copying a tune out of the game |
 
 **HZ** in COMPARE:
 
@@ -921,6 +926,24 @@ Typical use:
 Don't use when:
 
 > no ride heights entered (it is greyed until they are), or a smooth circuit, where how the springs feel matters more than the travel they leave.
+
+**MANUAL** in COMPARE:
+
+Pick this if:
+
+> you have the spring rates already: a tune you are copying, or numbers you found in the game.
+
+Feels like:
+
+> exactly the rates you type. Nothing follows: add weight and the same springs ride softer, change the build and they stay. Ride Balance goes, since there is no second axle left to work out, and so does CO-SOLVE; the other ARB Balance Modes still set the bars around your springs.
+
+Typical use:
+
+> copying a known tune; checking what a particular pair of springs does.
+
+Don't use when:
+
+> you'll keep changing the car, or want one slider to move both axles together (HZ).
 
 ### RIDE → Ride Balance
 
@@ -1070,13 +1093,17 @@ SETTLE TIME:
 
 > When timing matters: say how fast the car should settle after a bump, and the ζ is solved.
 
+MANUAL:
+
+> Type the game's own numbers. They stay put when the car changes.
+
 COMPARE ▸ opens, under WHAT THIS DECIDES:
 
-> How the rebound damping on the reference axle is set: as a damping ratio, ζ (CHARACTER), or as the time the car takes to settle after a bump (SETTLE TIME), with the ζ solved from it. Damping Balance Mode then splits it front to rear.
+> How the rebound damping on the reference axle is set: as a damping ratio, ζ (CHARACTER), or as the time the car takes to settle after a bump (SETTLE TIME), with the ζ solved from it. Damping Balance Mode then splits it front to rear. MANUAL skips both: you type each axle's rebound.
 
 Under PICK THIS FIRST:
 
-> On any one car the two give the same damping; they part when the springs change. CHARACTER holds the ζ, so stiffer springs settle faster. SETTLE TIME holds the time, so stiffer springs get less ζ. Pick what you want held, then set the slider.
+> On any one car CHARACTER and SETTLE TIME give the same damping; they part when the springs change. CHARACTER holds the ζ, so stiffer springs settle faster. SETTLE TIME holds the time, so stiffer springs get less ζ. MANUAL holds the game's numbers. Pick what you want held, then set the slider.
 
 The table (rows for the options the selector offers):
 
@@ -1084,6 +1111,7 @@ The table (rows for the options the selector offers):
 |---|---|---|---|
 | CHARACTER | rebound ζ, in % | the car settles faster | tuning by feel; most builds |
 | SETTLE TIME | seconds to settle | the ζ drops to hold the time | one settle time kept across retunes |
+| MANUAL | front and rear rebound | the numbers stay, so the ζ drops | copying a tune out of the game |
 
 **CHARACTER** in COMPARE:
 
@@ -1120,6 +1148,24 @@ Typical use:
 Don't use when:
 
 > you want past critical damping (the solve stops at 100% ζ); under STANDARD, HYBRID or EQUAL FORCE only the reference axle keeps the time.
+
+**MANUAL** in COMPARE:
+
+Pick this if:
+
+> you have the rebound numbers already: a tune you are copying, or a setting you like in the game.
+
+Feels like:
+
+> exactly what you type. Nothing follows: below 100% ζ, stiffer springs on the same numbers lower the ζ but settle in the same time, while more weight lowers the ζ and settles slower. The table below shows both. Damping Balance Mode and Damping Bias go, because you set each axle yourself. BUMP RATIO becomes a share of the rebound you typed.
+
+Typical use:
+
+> copying a known tune; trying one click more or less on one axle.
+
+Don't use when:
+
+> you'll keep changing the springs or the car and want the damping to keep up (CHARACTER).
 
 ### DAMPERS → Damping Balance Mode
 
@@ -1246,13 +1292,17 @@ LANDING:
 
 > For cars that leave the ground: bump sized to catch a fall you set. The ζ it needs is also a check on your springs.
 
+MANUAL:
+
+> Type the game's own numbers. They stay put when the car changes.
+
 COMPARE ▸ opens, under WHAT THIS DECIDES:
 
-> How the bump (compression) damping is set: as a share of rebound, as its own ζ, or from a drop the car should catch without bottoming. Bump decides how the car takes kerbs, bumps and landings; rebound how it settles after.
+> How the bump (compression) damping is set: as a share of rebound, as its own ζ, or from a drop the car should catch without bottoming. MANUAL takes the game's own numbers, front and rear. Bump decides how the car takes kerbs, bumps and landings; rebound how it settles after.
 
 Under PICK THIS FIRST:
 
-> Each mode holds something different when the rest of the tune moves: BUMP RATIO keeps bump in step with rebound, INDEPENDENT keeps the bump you typed, LANDING keeps the drop the car catches. Pick what you want held first; the slider under it sets the level.
+> Each mode holds something different when the rest of the tune moves: BUMP RATIO keeps bump in step with rebound, INDEPENDENT keeps the bump you typed, LANDING keeps the drop the car catches, MANUAL keeps the game's numbers. Pick what you want held first; the slider under it sets the level.
 
 The table (rows for the options the selector offers):
 
@@ -1261,6 +1311,7 @@ The table (rows for the options the selector offers):
 | BUMP RATIO | bump as a % of rebound | bump follows | most builds |
 | INDEPENDENT | bump ζ | bump stays | soft bump under firm rebound |
 | LANDING | a drop to catch, as % of ride height | bump stays; the springs move it | jumps and big hits |
+| MANUAL | front and rear bump | bump stays | copying a tune out of the game |
 
 **BUMP RATIO** in COMPARE:
 
@@ -1316,13 +1367,31 @@ Don't use when:
 
 > tarmac, where bump is about kerbs and turn-in, not landings; no ride heights entered (it is greyed).
 
+**MANUAL** in COMPARE:
+
+Pick this if:
+
+> you have the bump numbers already: a tune you are copying, or a setting you like in the game.
+
+Feels like:
+
+> exactly what you type. Nothing follows: change rebound, the springs or the weight and bump stays where it is. Bump Balance and Bump Bias go, because you set each axle yourself.
+
+Typical use:
+
+> copying a known tune; trying one click more or less on one axle.
+
+Don't use when:
+
+> you'll keep changing rebound and want bump to follow (BUMP RATIO), or the car has to catch landings (LANDING).
+
 ### DAMPERS → Bump Balance
 
 `dampers.bumpBalMode`. EQUAL CATCH is offered only under BUMP MODE LANDING. The line under the selector, for the option picked:
 
 SAME (default):
 
-> The usual choice: bump splits the same way as rebound, with the same bias.
+> The usual choice: bump splits the same way as rebound.
 
 STANDARD:
 
@@ -1356,7 +1425,7 @@ The table (rows for the options the selector offers):
 
 | Mode | Equal at 0 Bump Bias | Best when |
 |---|---|---|
-| SAME | whatever rebound's mode makes equal | one choice for both strokes |
+| SAME | whatever rebound has equal | one choice for both strokes |
 | STANDARD | bump ζ | a plain ratio for bump |
 | TIME SYNC | bump settle time | both ends rising over a bump together |
 | HYBRID | halfway between time and force | neither extreme feels right |
@@ -1371,7 +1440,7 @@ Pick this if:
 
 Feels like:
 
-> one choice covers both strokes: the end that settles first after a bump also takes the bump firmer. Damping Bias moves both together.
+> one choice covers both strokes: the end that settles first after a bump also takes the bump firmer. Damping Bias moves both together; under MANUAL rebound, the numbers you typed there do.
 
 Typical use:
 
@@ -2897,8 +2966,9 @@ note says what it is rather than naming the field):
 
 > Off throttle into corners the diff is also set, to {±n} ({steadier|looser}): INT has a slider for it.
 
-**Switching into Beginner**, when its simple modes (`BEG_LOCK`) changed anything, a dismissable
-note at the top names what (`BEG_LOCK_LABEL`):
+**Switching into Beginner**, when its simple modes (`BEG_LOCK`) changed anything or springs or dampers
+were on MANUAL (Stiffness, Rebound Mode, Bump Mode), a dismissable note at the top names what
+(`BEG_LOCK_LABEL`):
 
 > Beginner uses simple damping and balance modes, so switching here reset {settings}. Back in INT or PRO, ↩ restores {them}.
 
@@ -3194,6 +3264,13 @@ when a bar is at an end of its travel, else `the springs and bars can't reach it
 stiffness or the bar settings` (RIDE BALANCE MECH, or MAN bars). PHASE with no anchor reads
 `PHASE TARGET unavailable`. In range is the RANGE readout's own test.
 
+**Balance Target controls locked** (nothing solves toward a target). Under MANUAL springs, then under MANUAL springs
+and MAN bars, where the UNLOCK button goes too:
+
+> The Balance Target controls unlock when something solves toward the target: with MANUAL springs, that is ARB Balance Mode MECH (ANTI-ROLL BARS). Until then the BALANCE GUIDE shows your car's current balance.
+
+> The bars and springs are both typed by hand, so nothing can solve toward a target. The BALANCE GUIDE shows your car's current balance.
+
 MEASURE NAT BAL sits in CHASSIS (see above), not here.
 
 ---
@@ -3254,6 +3331,8 @@ printed. An axle whose 1-click bar is already past the cap (`tune.arbWheel.floor
 
 > {side} ARB clicks, entered directly. This game mode's limit is {limit} clicks per axle.
 
+**CO-SOLVE under MANUAL springs** — the button is greyed, with the tooltip `MANUAL springs are set by hand`.
+
 **Balance Mode** (INT/PRO, not in MAN) — the base text, then the sentence PRO adds:
 
 > Splits the bars front/rear. WEIGHT: by weight. NEUTRAL: from the springs (CANCEL offsets them, EQUAL ROLL matches them).
@@ -3290,9 +3369,23 @@ printed. An axle whose 1-click bar is already past the cap (`tune.arbWheel.floor
 
 > Which axle the stiffness slider sets. FRONT or REAR: that axle, the other is derived. SHARED: the average, with the mode below setting the ratio. Switching never changes the actual Hz.
 
+Under MANUAL springs, where the mode guide's line and COMPARE go too, since they are about the slider:
+
+> Which axle the damping modes anchor on. MANUAL springs are typed for each axle, so this never moves them.
+
 **STIFFNESS**:
 
-> What the stiffness slider below sets. HZ: spring frequency. BOTTOM G's: the vertical load at which the RIDE REF. axle bottoms out. BOTTOM G's needs ride heights (CHASSIS).
+> What the stiffness slider below sets. HZ: spring frequency. BOTTOM G's: the vertical load at which the RIDE REF. axle bottoms out. BOTTOM G's needs ride heights (CHASSIS). MANUAL: type the game's own spring rates.
+
+**Front Spring / Rear Spring** (STIFFNESS MANUAL), **Front / Rear Rebound** (REBOUND MODE MANUAL) and **Front /
+Rear Bump** (BUMP MODE MANUAL) — `{side}` is Front or Rear. Springs in Forza, dampers in Forza, then either in
+BeamNG (`{what}` is Spring, Rebound or Bump):
+
+> {side} spring rate as the game shows it, in the unit picked under UNITS. It stays put when the car changes.
+
+> {side} {what} clicks as the game shows them, 1 to {limit}. They stay put when the car changes.
+
+> {side} {what} in {unit}, as BeamNG's slider shows it, with no ceiling. It stays put when the car changes; its Motion Ratio and JBEAM ADJUST do move it.
 
 **Front / Rear / Avg Bottom-Out** (BOTTOM G's) — `{axle}` is front, rear or average,
 following RIDE REF.:
@@ -3340,7 +3433,9 @@ FRONT:
 
 ## DAMPERS
 
-**REBOUND MODE** (INT/PRO) — SETTLE TIME, then CHARACTER:
+**REBOUND MODE** (INT/PRO) — MANUAL, SETTLE TIME, then CHARACTER:
+
+> MANUAL: type front and rear rebound as the game shows them. Nothing is solved, and they stay put when the car changes. DAMPING BALANCE MODE goes, since each axle is set by hand.
 
 > SETTLE TIME: set a target settle time and the app back-solves the rebound ζ that hits it on the ride-reference axle. DAMPING BALANCE MODE below sets how the other axle follows.
 
@@ -3377,7 +3472,9 @@ Settle Target" under SETTLE TIME and "Rebound ζ" under CHARACTER:
 
 > Your Ride Reference axle holds the base ζ (anchored to {anchor}); the other scales up to 2× at ±50 (SHARED: √2 each way). Firmer front leans understeer, firmer rear oversteer.
 
-**BUMP MODE** — INDEPENDENT, LANDING, then BUMP RATIO:
+**BUMP MODE** — MANUAL, INDEPENDENT, LANDING, then BUMP RATIO:
+
+> MANUAL: type front and rear bump as the game shows them. Nothing is solved, and they stay put when the car or the rebound changes. BUMP BALANCE goes, since each axle is set by hand.
 
 > INDEPENDENT: set bump ζ directly, decoupled from rebound, e.g. soft bump with firm rebound.
 
@@ -3402,11 +3499,15 @@ usual Bump ζ (`bumpFloorNote`; OFFROAD on most cars):
 
 **Bump ζ:**
 
-> Bump damping ratio set directly, independent of rebound. Keep it below rebound for normal handling; BUMP BALANCE (or, on SAME, Damping Balance Mode) splits it front/rear.
+> Bump damping ratio set directly, independent of rebound. Keep it below rebound for normal handling; BUMP BALANCE (or, on SAME, rebound's own split) divides it front/rear.
 
 **BUMP BALANCE:**
 
 > How the bump anchor becomes a front/rear split. SAME: as rebound, with the same Damping Bias. Any other choice gives bump its own mode and Bump Bias. EQUAL CATCH (LANDING only): each axle absorbs the same drop.
+
+Under MANUAL rebound:
+
+> How the bump anchor becomes a front/rear split. SAME: in the ratio of the rebound you typed. Any other choice gives bump its own mode and Bump Bias. EQUAL CATCH (LANDING only): each axle absorbs the same drop.
 
 **Bump Bias** (BUMP BALANCE not SAME) — EQUAL CATCH, TIME SYNC, HYBRID, EQUAL FORCE, then STANDARD.
 `{anchor}` is "Bump Ratio", "Bump ζ" or "the LANDING drop" by BUMP MODE:
@@ -3595,11 +3696,11 @@ intent offset; terms under 0.005° left out except the build base), e.g. `Camber
 
 **SPRINGS:**
 
-> Spring rates in the UNITS spring unit, for the tuning menu. Badge: stiffness band, or CLAMPED / LIFT RISK. The header names the Ride Balance mode and ride reference; rows give what those leave to the solver (Hz under BOTTOM G's, rear ÷ front under FLAT RIDE).
+> Spring rates in the UNITS spring unit, for the tuning menu. Badge: stiffness band, or CLAMPED / LIFT RISK. The header names the Ride Balance mode and ride reference, or the typed rates under MANUAL; rows give what those leave to the solver.
 
 **DAMPERS:**
 
-> Rebound and bump click values for the game's damping menu. The header names the balance mode and where bump comes from; each row gives the figures those leave to the solver, not the ones they set.
+> Rebound and bump click values for the game's damping menu. The header names the balance mode and where bump comes from, or the typed values under MANUAL; each row gives the figures those leave to the solver, not the ones they set.
 
 **BRAKES** (the same text on the Forza and BeamNG cards):
 
@@ -3644,9 +3745,10 @@ DAMPERS, on the suspension mode line above the suspension cards (INT+). By card:
   `MECH balance → {t}`, `CO-SOLVE balance → {t}`) · `{deg}° roll`.
 - SPRINGS: how the rear is set (`rear = front × {m}`, `FLAT RIDE at {speed}`, `rear set to {hz} Hz`,
   `rear solved for MECH {t}`, `both bottom out at {g} g`, `CO-SOLVED with the bars`) ·
-  `{FRONT | REAR | AVERAGE} axle reference`.
+  `{FRONT | REAR | AVERAGE} axle reference`; under MANUAL just `400 / 300 lb/in typed`.
 - DAMPERS: `{mode} front/rear balance · bump {n}% of rebound` (or `bump catches a {n}% LANDING`,
-  `bump set to {n}% ζ`), plus `bump balanced by {mode}` under an own BUMP BALANCE.
+  `bump set to {n}% ζ`), plus `bump balanced by {mode}` under an own BUMP BALANCE. A stroke on
+  MANUAL prints its values instead (`6.0 / 4.0 rebound typed`, `3.6 / 2.4 bump typed`).
 - BRAKES: `centred on the recommended bias for a {BUILD} build`, `centred on GRIP at {g} g`,
   `solved for ENTRY {t}% vs mid-corner`, or `STOCK — leave the game value`.
 - DIFFERENTIAL: `AUTO locks for a {BUILD} build · {TYPE} diff` or `MANUAL locks · {TYPE} diff`, plus `SOLVE EXIT {target}%` while it sets the split (or `SOLVE EXIT idle (PHASE)`).
@@ -3890,6 +3992,12 @@ SPRINGS — BEG (two lines), then INT:
 
 > Front springs are stiff for their load. Raise the rear Hz relative to the front (RIDE multiplier), or move ARB Bias toward OVERSTEER.
 
+Under MANUAL springs:
+
+> Rear springs are stiff for their load. Lower Rear Spring, or move ARB Bias toward UNDERSTEER.
+
+> Front springs are stiff for their load. Lower Front Spring, or move ARB Bias toward OVERSTEER.
+
 ARB — BEG, then INT:
 
 > The rear bar carries more than its share. {BEG balance}
@@ -3943,6 +4051,12 @@ DAMP (INT; BEG uses its balance line):
 > Move Damping Bias toward FRONT — firmer front damping resists weight transfer off the front.
 
 > Move Damping Bias toward REAR to let the front take weight more freely.
+
+Under MANUAL rebound:
+
+> Raise Front Rebound or lower Rear Rebound — firmer front damping resists weight transfer off the front.
+
+> Lower Front Rebound or raise Rear Rebound to let the front take weight more freely.
 
 CAMBER, TOE F and TOE R (INT), oversteer then understeer each:
 
@@ -4414,9 +4528,27 @@ game and chassis offer, each with what it sets in your units and its fit:
 - **~** — near: within three times that, or a fixed band per target (`MATCH_NEAR`), whichever is wider.
 - **✗** — out of reach. The row says what it reached on its worst target and why, one of:
 
-  `rear Hz at its limit` · `front Hz at its limit` · `bars at the ceiling` · `bars at the floor` · `bars at their limit` · `roll target out of reach` · `no setting reaches it` · `bias at its end` · `NEUTRAL cannot hold the split` · `damper at its limit` · `outside this mode's reach`
+  `rear Hz at its limit` · `front Hz at its limit` · `bars at the ceiling` · `bars at the floor` · `bars at their limit` · `roll target out of reach` · `no setting reaches it` · `bias at its end` · `NEUTRAL cannot hold the split` · `damper at its limit` · `outside this mode's reach` · `typed for the sender's car` · `held by your layout`
 
-A ~ shows its reason the same way. ARB BALANCE lists every split under each mode
+A ~ shows its reason the same way. STIFFNESS, REBOUND and BUMP also offer **MANUAL**: the springs or
+dampers that do on your car what the tune did on the sender's, printed as a pair in your units
+(`400 / 300 lb/in`, `6.0 / 4.0`, or whole N/m and N/m/s), on the menu's own step and inside your game's
+range (`damper at its limit` where that held one). It sets both axles, so it is marked on both targets,
+front and rear ÷ front, and half a step of its numbers is half a step of the menu's. A MANUAL code's
+AS SENT is the sender's own numbers, marked the same way: ✓ on the same car, usually ~ or ✗ on another,
+with `typed for the sender's car` as the reason (`damper at its limit` where your game's clicks capped them). If your
+layout holds one of the pair, AS SENT and MANUAL both run on yours, and a miss reads `held by your layout`.
+Typed springs give a rear ÷ front Hz on no slider's grid, so for a MANUAL code MULTIPLIER and INDEPENDENT are ✓
+within half a step (0.0005) of their own boxes.
+
+**A row with nothing to choose is not listed**, and comes back when the pick above it changes: RIDE
+BALANCE under MANUAL springs, dampers BALANCE under MANUAL rebound, BUMP BALANCE under MANUAL bump, ARB
+BALANCE under MAN bars. Where the sender's own tune had such a row off, it has no AS SENT when it does
+come back: the mode stored there did nothing on their car (a MANUAL code carries stand-ins for older
+versions of the app, [CODEC.md](CODEC.md)), so the closest option is picked. CO-SOLVE is not
+offered beside MANUAL springs, as in the sidebar.
+
+ARB BALANCE lists every split under each mode
 (`WEIGHT · SAME`, `NEUTRAL · EQUAL ROLL`, `MECH · GRIP`, …); STIFFNESS's MAN bars are in your units.
 Each row is solved with the picks above it in force, so a pick re-solves only the rows below it;
 the picked option of each row above is then re-scored and printed from the tune APPLY takes, since a
@@ -4425,7 +4557,7 @@ option writes one.
 
 The pick starts on AS SENT. Where you can't run the code's option, AS SENT is greyed with the reason
 and the closest option you have is picked instead (the best fit, then the smallest miss, then your
-own mode), tagged
+own mode; never MANUAL springs or dampers, which don't follow the car), tagged
 
 > picked for you
 
@@ -4448,6 +4580,9 @@ A section HOLD keeps (`heldFields`) is not matched; its row reads
 
 > held — not loaded
 
+The same words grey a MANUAL code's AS SENT when your layout holds one of its two values and yours is
+blank: MANUAL can't run on one number, so it isn't offered either.
+
 On a phone each row shows AS SENT, the closest option, your own mode and the pick, with
 
 > SHOW ALL
@@ -4463,7 +4598,8 @@ CARRIES and no rows:
 > Old code — no chassis attached, so modes can't be matched to your car.
 
 Beginner keeps the plain picker. You keep your own game unless CHASSIS and SPRINGS are both ticked
-(then you take the sender's car as sent); a code's hand-set MAN bars arrive converted to your units.
+(then you take the sender's car as sent); a code's hand-set MAN bars and MANUAL dampers
+arrive converted to your units.
 Nothing about the match is stored: the picks reset whenever a code is staged.
 
 ## Layouts (INT / PRO)

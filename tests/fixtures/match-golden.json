@@ -1,0 +1,579 @@
+{
+ "the owner's code on light, Horizon": {
+  "ride.stiffMode": {
+   "pick": "hz",
+   "closest": "hz",
+   "options": [
+    "sent:bottomG needs ride heights outside this mode's reach -0.0062",
+    "hz ok  0.0003"
+   ]
+  },
+  "ride.hzMode": {
+   "pick": "asSent",
+   "closest": "multiplier",
+   "options": [
+    "sent:flatRide near outside this mode's reach 0.0003 0.0051",
+    "multiplier near outside this mode's reach 0.0003 0.0001",
+    "independent near outside this mode's reach 0.0003 -0.0002",
+    "mech miss outside this mode's reach 0.0003 -0.263",
+    "flatRide near outside this mode's reach 0.0003 0.0051"
+   ]
+  },
+  "arb.mode": {
+   "pick": "asSent",
+   "closest": "auto",
+   "options": [
+    "sent:auto ok  -0.069",
+    "auto ok  0.0134",
+    "roll ok  -0.069",
+    "share ok  0.0134",
+    "wheel ok  0.0134",
+    "basic ok  -0.069",
+    "man ok  0.0134"
+   ]
+  },
+  "arb.balMode": {
+   "pick": "asSent",
+   "closest": "mech.natural",
+   "options": [
+    "sent:neutral.equal miss outside this mode's reach 0.3919",
+    "weight.same miss bias at its end 0.2584",
+    "weight.opposite miss bias at its end 0.2409",
+    "chassis.same miss bias at its end 0.257",
+    "chassis.opposite miss bias at its end 0.2426",
+    "neutral.cancel miss bias at its end 0.1988",
+    "neutral.equal miss bias at its end 0.2712",
+    "mech.natural miss no setting reaches it 0.155",
+    "mech.range miss no setting reaches it 0.155",
+    "mech.grip miss no setting reaches it 0.155",
+    "mech.phase miss no setting reaches it 0.155",
+    "mech.abs miss no setting reaches it 0.155",
+    "coSolve.natural miss outside this mode's reach -0.0021 -0.6847",
+    "coSolve.range miss outside this mode's reach 0.0008 -0.6816",
+    "coSolve.grip miss outside this mode's reach 0.0007 -0.6819",
+    "coSolve.phase miss outside this mode's reach -0.0006 -0.6821",
+    "coSolve.abs miss outside this mode's reach 0.0007 -0.6818"
+   ]
+  },
+  "dampers.reboundMode": {
+   "pick": "asSent",
+   "closest": "zeta",
+   "options": [
+    "sent:settle miss damper at its limit 3.6626",
+    "zeta ok  -0.137",
+    "settle ok  -0.137"
+   ]
+  },
+  "dampers.balMode": {
+   "pick": "asSent",
+   "closest": "standard",
+   "options": [
+    "sent:sync ok  0.0058",
+    "standard ok  -0.137 0.0008",
+    "sync ok  -0.137 0.0008",
+    "hybrid ok  -0.137 0.0008",
+    "neutral ok  -0.137 0.0008"
+   ]
+  },
+  "dampers.bumpMode": {
+   "pick": "ratio",
+   "closest": "ratio",
+   "options": [
+    "sent:landing needs ride heights damper at its limit -1.4902",
+    "ratio miss damper at its limit 4.2093",
+    "independent ok  0.4096"
+   ]
+  },
+  "dampers.bumpBalMode": {
+   "pick": "standard",
+   "closest": "standard",
+   "options": [
+    "sent:catch needs ride heights outside this mode's reach 0.4623",
+    "same miss outside this mode's reach 0.4096 0.4623",
+    "standard miss damper at its limit 4.2093 0.0811",
+    "sync miss damper at its limit 8.0089 0.0153",
+    "hybrid miss damper at its limit 9.9087 -0.0114",
+    "neutral miss damper at its limit 9.9087 -0.0114"
+   ]
+  }
+ },
+ "the owner's code on heavy, BeamNG": {
+  "ride.stiffMode": {
+   "pick": "hz",
+   "closest": "hz",
+   "options": [
+    "sent:bottomG needs ride heights  -0.0076",
+    "hz ok  -0.0076"
+   ]
+  },
+  "ride.hzMode": {
+   "pick": "asSent",
+   "closest": "multiplier",
+   "options": [
+    "sent:flatRide ok  -0.0076 0.0034",
+    "multiplier ok  -0.0016 -0.0006",
+    "independent ok  -0.0016 -0.0006",
+    "mech miss outside this mode's reach -0.0016 -0.2634",
+    "flatRide near outside this mode's reach -0.0016 0.0072"
+   ]
+  },
+  "arb.mode": {
+   "pick": "asSent",
+   "closest": "man",
+   "options": [
+    "sent:auto miss outside this mode's reach 2.6286",
+    "auto ok  -0.3842",
+    "roll ok  -0.3842",
+    "share ok  -0.3842",
+    "wheel ok  -0.3842",
+    "man ok  -0.0002"
+   ]
+  },
+  "arb.balMode": {
+   "pick": "asSent",
+   "closest": "weight.opposite",
+   "options": [
+    "sent:neutral.equal miss outside this mode's reach 0.0975",
+    "weight.same ok  -0.0013",
+    "weight.opposite ok  0.001",
+    "chassis.same ok  -0.0013",
+    "chassis.opposite ok  -0.0013",
+    "neutral.cancel ok  0.001",
+    "neutral.equal ok  -0.0013",
+    "mech.natural ok  0.001",
+    "mech.range ok  -0.0013",
+    "mech.grip ok  0.001",
+    "mech.phase ok  -0.0013",
+    "mech.abs ok  0.001",
+    "coSolve.natural miss outside this mode's reach 0.0029 -0.1683",
+    "coSolve.range miss outside this mode's reach -0.0019 -0.1735",
+    "coSolve.grip miss outside this mode's reach 0.0002 -0.1683",
+    "coSolve.phase miss outside this mode's reach -0.0019 -0.1735",
+    "coSolve.abs miss outside this mode's reach 0.0029 -0.1683"
+   ]
+  },
+  "dampers.reboundMode": {
+   "pick": "asSent",
+   "closest": "zeta",
+   "options": [
+    "sent:settle near outside this mode's reach -0.4178",
+    "zeta ok  0.3433",
+    "settle ok  0.3433"
+   ]
+  },
+  "dampers.balMode": {
+   "pick": "asSent",
+   "closest": "standard",
+   "options": [
+    "sent:sync ok  0.0012",
+    "standard ok  0.3433 0.0049",
+    "sync ok  0.3433 0.0049",
+    "hybrid ok  0.3433 0.0049",
+    "neutral ok  0.3433 0.0049"
+   ]
+  },
+  "dampers.bumpMode": {
+   "pick": "ratio",
+   "closest": "ratio",
+   "options": [
+    "sent:landing needs ride heights outside this mode's reach -18.966",
+    "ratio ok  0.0623",
+    "independent miss outside this mode's reach -10.5936"
+   ]
+  },
+  "dampers.bumpBalMode": {
+   "pick": "sync",
+   "closest": "sync",
+   "options": [
+    "sent:catch needs ride heights outside this mode's reach 0.4021",
+    "same miss outside this mode's reach -10.5936 0.4021",
+    "standard miss bias at its end -3.7434 0.069",
+    "sync ok  0.0623 -0.0202",
+    "hybrid miss bias at its end -2.9822 0.048",
+    "neutral miss bias at its end -6.0268 0.1449"
+   ]
+  }
+ },
+ "CO-SOLVE, SHARED, HYBRID on light, Horizon": {
+  "ride.stiffMode": {
+   "pick": "asSent",
+   "closest": "hz",
+   "options": [
+    "sent:hz ok  0.0014",
+    "hz ok  0.0003"
+   ]
+  },
+  "ride.hzMode": {
+   "pick": null,
+   "closest": null,
+   "options": [
+    "sent:multiplier not offered with your other picks outside this mode's reach 0.0014 -0.0016"
+   ]
+  },
+  "arb.mode": {
+   "pick": "asSent",
+   "closest": "auto",
+   "options": [
+    "sent:auto ok  0.0383",
+    "auto ok  0.0383",
+    "roll ok  0.041",
+    "share ok  0.0383",
+    "wheel ok  0.0411",
+    "basic ok  0.0411",
+    "man near outside this mode's reach -0.5178"
+   ]
+  },
+  "arb.balMode": {
+   "pick": "asSent",
+   "closest": "weight.opposite",
+   "options": [
+    "sent:coSolve.natural miss outside this mode's reach 0.057",
+    "weight.same ok  0.0098",
+    "weight.opposite ok  0",
+    "chassis.same ok  0.0074",
+    "chassis.opposite ok  0",
+    "neutral.cancel ok  0",
+    "neutral.equal near bias at its end 0.0283",
+    "mech.natural ok  0.0019",
+    "mech.range ok  -0.0004",
+    "mech.grip ok  -0.0027",
+    "mech.phase ok  -0.0009",
+    "mech.abs ok  -0.0004",
+    "coSolve.natural miss outside this mode's reach 0.0015 -0.133",
+    "coSolve.range miss outside this mode's reach -0.0009 -0.1391",
+    "coSolve.grip miss outside this mode's reach -0.0026 -0.143",
+    "coSolve.phase miss outside this mode's reach -0.0003 -0.1387",
+    "coSolve.abs miss outside this mode's reach 0.0002 -0.1371"
+   ]
+  },
+  "dampers.reboundMode": {
+   "pick": "asSent",
+   "closest": "zeta",
+   "options": [
+    "sent:zeta near outside this mode's reach 2.6879",
+    "zeta near outside this mode's reach 2.6879",
+    "settle near outside this mode's reach 2.6879"
+   ]
+  },
+  "dampers.balMode": {
+   "pick": "asSent",
+   "closest": "standard",
+   "options": [
+    "sent:hybrid near outside this mode's reach -0.0487",
+    "standard ok  0.7103 -0.0083",
+    "sync near outside this mode's reach -1.2673 0.0135",
+    "hybrid ok  0.7103 -0.0083",
+    "neutral ok  0.7103 -0.0083"
+   ]
+  },
+  "dampers.bumpMode": {
+   "pick": "asSent",
+   "closest": "ratio",
+   "options": [
+    "sent:independent near outside this mode's reach 1.9067",
+    "ratio near outside this mode's reach 1.9067",
+    "independent near outside this mode's reach 1.9067"
+   ]
+  },
+  "dampers.bumpBalMode": {
+   "pick": "asSent",
+   "closest": "standard",
+   "options": [
+    "sent:same near outside this mode's reach -0.0713",
+    "same near outside this mode's reach 1.9067 -0.0713",
+    "standard ok  -0.071 -0.0027",
+    "sync ok  -0.071 -0.0027",
+    "hybrid ok  -0.071 -0.0027",
+    "neutral ok  -0.071 -0.0027"
+   ]
+  }
+ },
+ "CO-SOLVE, SHARED, HYBRID on heavy, BeamNG": {
+  "ride.stiffMode": {
+   "pick": "asSent",
+   "closest": "hz",
+   "options": [
+    "sent:hz ok  -0.0026",
+    "hz ok  -0.0026"
+   ]
+  },
+  "ride.hzMode": {
+   "pick": null,
+   "closest": null,
+   "options": [
+    "sent:multiplier not offered with your other picks  -0.0026 -0.0011"
+   ]
+  },
+  "arb.mode": {
+   "pick": "asSent",
+   "closest": "auto",
+   "options": [
+    "sent:auto ok  0.2316",
+    "auto ok  0.2316",
+    "roll ok  -0.2619",
+    "share ok  0.2316",
+    "wheel ok  0.2316",
+    "man near outside this mode's reach 0.5298"
+   ]
+  },
+  "arb.balMode": {
+   "pick": "asSent",
+   "closest": "mech.natural",
+   "options": [
+    "sent:coSolve.natural miss outside this mode's reach -0.2664",
+    "weight.same miss bias at its end -0.1016",
+    "weight.opposite miss bias at its end -0.0439",
+    "chassis.same miss bias at its end -0.1042",
+    "chassis.opposite miss bias at its end -0.0416",
+    "neutral.cancel miss bias at its end -0.1583",
+    "neutral.equal miss bias at its end -0.0741",
+    "mech.natural ok  0.0001",
+    "mech.range ok  0.0001",
+    "mech.grip ok  -0.0018",
+    "mech.phase miss outside this mode's reach -0.0439",
+    "mech.abs ok  -0.0018",
+    "coSolve.natural miss outside this mode's reach -0.0004 0.5434",
+    "coSolve.range miss outside this mode's reach 0.0006 0.5489",
+    "coSolve.grip miss outside this mode's reach -0.0004 0.5434",
+    "coSolve.phase miss outside this mode's reach -0.0439 0.4739",
+    "coSolve.abs miss outside this mode's reach -0.0004 0.5434"
+   ]
+  },
+  "dampers.reboundMode": {
+   "pick": "asSent",
+   "closest": "zeta",
+   "options": [
+    "sent:zeta miss outside this mode's reach -8.4192",
+    "zeta miss outside this mode's reach -8.4192",
+    "settle miss outside this mode's reach -8.4192"
+   ]
+  },
+  "dampers.balMode": {
+   "pick": "asSent",
+   "closest": "standard",
+   "options": [
+    "sent:hybrid miss outside this mode's reach 0.2369",
+    "standard ok  0.2783 -0.004",
+    "sync near outside this mode's reach -0.5124 0.0047",
+    "hybrid near outside this mode's reach -0.5124 0.0047",
+    "neutral ok  0.2783 -0.004"
+   ]
+  },
+  "dampers.bumpMode": {
+   "pick": "asSent",
+   "closest": "ratio",
+   "options": [
+    "sent:independent miss outside this mode's reach -4.4413",
+    "ratio miss outside this mode's reach -4.4413",
+    "independent miss outside this mode's reach -5.232"
+   ]
+  },
+  "dampers.bumpBalMode": {
+   "pick": "asSent",
+   "closest": "neutral",
+   "options": [
+    "sent:same miss outside this mode's reach 0.2227",
+    "same miss outside this mode's reach -5.232 0.2156",
+    "standard ok  0.3028 -0.0137",
+    "sync ok  0.3028 -0.0137",
+    "hybrid near outside this mode's reach -0.4879 0.0011",
+    "neutral ok  0.3028 0.0112"
+   ]
+  }
+ },
+ "BeamNG, INDEPENDENT, SETTLE TIME, Bump Balance on light, Horizon": {
+  "ride.stiffMode": {
+   "pick": "asSent",
+   "closest": "hz",
+   "options": [
+    "sent:hz ok  -0.0036",
+    "hz ok  0.0004"
+   ]
+  },
+  "ride.hzMode": {
+   "pick": "asSent",
+   "closest": "multiplier",
+   "options": [
+    "sent:independent near outside this mode's reach -0.0036 0.004",
+    "multiplier near outside this mode's reach -0.0036 0.0004",
+    "independent near outside this mode's reach -0.0036 0.0028",
+    "mech miss outside this mode's reach -0.0036 -0.4387",
+    "flatRide miss outside this mode's reach -0.0036 -0.2467"
+   ]
+  },
+  "arb.mode": {
+   "pick": "asSent",
+   "closest": "auto",
+   "options": [
+    "sent:share ok  0.1287",
+    "auto ok  0.0155",
+    "roll ok  0.0155",
+    "share ok  0.0155",
+    "wheel ok  0.0155",
+    "basic ok  0.0155",
+    "man ok  0.0155"
+   ]
+  },
+  "arb.balMode": {
+   "pick": "asSent",
+   "closest": "weight.opposite",
+   "options": [
+    "sent:weight.same miss outside this mode's reach 0.2301",
+    "weight.same miss bias at its end 0.1299",
+    "weight.opposite miss bars at the floor 0.1158",
+    "chassis.same miss bias at its end 0.1283",
+    "chassis.opposite miss bars at the floor 0.1158",
+    "neutral.cancel miss bars at the floor 0.1158",
+    "neutral.equal miss bias at its end 0.1641",
+    "mech.natural miss bars at the floor 0.1158",
+    "mech.range miss bars at the floor 0.1158",
+    "mech.grip miss bars at the floor 0.1158",
+    "mech.phase miss bars at the floor 0.1158",
+    "mech.abs miss bars at the floor 0.1158",
+    "coSolve.natural miss outside this mode's reach 0.0015 -0.6578",
+    "coSolve.range miss outside this mode's reach 0.0016 -0.6578",
+    "coSolve.grip miss outside this mode's reach 0.0023 -0.6572",
+    "coSolve.phase miss outside this mode's reach 0.0004 -0.6585",
+    "coSolve.abs miss outside this mode's reach -0.0015 -0.6596"
+   ]
+  },
+  "dampers.reboundMode": {
+   "pick": "asSent",
+   "closest": "zeta",
+   "options": [
+    "sent:settle near outside this mode's reach -1.2353",
+    "zeta near outside this mode's reach -1.2353",
+    "settle near outside this mode's reach -1.2353"
+   ]
+  },
+  "dampers.balMode": {
+   "pick": "asSent",
+   "closest": "standard",
+   "options": [
+    "sent:standard near outside this mode's reach 0.0396",
+    "standard near outside this mode's reach -1.2353 0.0157",
+    "sync near outside this mode's reach -1.2353 0.0157",
+    "hybrid near outside this mode's reach -1.2353 0.0157",
+    "neutral near outside this mode's reach -1.2353 0.0157"
+   ]
+  },
+  "dampers.bumpMode": {
+   "pick": "asSent",
+   "closest": "ratio",
+   "options": [
+    "sent:ratio ok  -0.5711",
+    "ratio near outside this mode's reach 1.4102",
+    "independent near outside this mode's reach 1.4102"
+   ]
+  },
+  "dampers.bumpBalMode": {
+   "pick": "asSent",
+   "closest": "standard",
+   "options": [
+    "sent:neutral miss outside this mode's reach -0.3539",
+    "same near outside this mode's reach 1.4102 0.1206",
+    "standard near outside this mode's reach 1.4102 -0.0366",
+    "sync near outside this mode's reach 1.4102 -0.0366",
+    "hybrid near outside this mode's reach 1.4102 -0.0366",
+    "neutral near outside this mode's reach 1.4102 -0.0366"
+   ]
+  }
+ },
+ "BeamNG, INDEPENDENT, SETTLE TIME, Bump Balance on heavy, BeamNG": {
+  "ride.stiffMode": {
+   "pick": "asSent",
+   "closest": "hz",
+   "options": [
+    "sent:hz ok  -0.0044",
+    "hz miss outside this mode's reach 0.7466"
+   ]
+  },
+  "ride.hzMode": {
+   "pick": "asSent",
+   "closest": "multiplier",
+   "options": [
+    "sent:independent ok  -0.0044 0.0035",
+    "multiplier ok  -0.0044 -0.0001",
+    "independent ok  -0.0044 0.0035",
+    "mech miss outside this mode's reach -0.0044 -0.4329",
+    "flatRide miss outside this mode's reach -0.0044 -0.2468"
+   ]
+  },
+  "arb.mode": {
+   "pick": "asSent",
+   "closest": "man",
+   "options": [
+    "sent:share ok  0.1214",
+    "auto ok  -0.1954",
+    "roll ok  0.1214",
+    "share ok  -0.1954",
+    "wheel ok  0.1214",
+    "man ok  -0.0001"
+   ]
+  },
+  "arb.balMode": {
+   "pick": "asSent",
+   "closest": "weight.same",
+   "options": [
+    "sent:weight.same miss outside this mode's reach -0.0431",
+    "weight.same ok  0",
+    "weight.opposite ok  0",
+    "chassis.same ok  0",
+    "chassis.opposite ok  0",
+    "neutral.cancel miss bias at its end -0.056",
+    "neutral.equal ok  0",
+    "mech.natural ok  -0.0025",
+    "mech.range ok  0",
+    "mech.grip ok  0.0018",
+    "mech.phase ok  0",
+    "mech.abs ok  -0.0025",
+    "coSolve.natural miss outside this mode's reach -0.0013 -0.0786",
+    "coSolve.range miss outside this mode's reach -0.0003 -0.0747",
+    "coSolve.grip miss outside this mode's reach 0.0025 -0.0709",
+    "coSolve.phase miss outside this mode's reach -0.0003 -0.0747",
+    "coSolve.abs miss outside this mode's reach -0.0023 -0.0824"
+   ]
+  },
+  "dampers.reboundMode": {
+   "pick": "asSent",
+   "closest": "zeta",
+   "options": [
+    "sent:settle ok  -0.1537",
+    "zeta ok  -0.1537",
+    "settle near outside this mode's reach 0.6369"
+   ]
+  },
+  "dampers.balMode": {
+   "pick": "asSent",
+   "closest": "hybrid",
+   "options": [
+    "sent:standard ok  0.0019",
+    "standard near outside this mode's reach 0.6369 -0.0146",
+    "sync near outside this mode's reach 0.6369 -0.0146",
+    "hybrid near outside this mode's reach 0.6369 0.0022",
+    "neutral near outside this mode's reach 0.6369 0.0022"
+   ]
+  },
+  "dampers.bumpMode": {
+   "pick": "asSent",
+   "closest": "ratio",
+   "options": [
+    "sent:ratio ok  -0.2347",
+    "ratio ok  -0.2347",
+    "independent near outside this mode's reach 0.5559"
+   ]
+  },
+  "dampers.bumpBalMode": {
+   "pick": "asSent",
+   "closest": "standard",
+   "options": [
+    "sent:neutral near outside this mode's reach 0.0545",
+    "same miss outside this mode's reach -0.2347 0.1461",
+    "standard ok  -0.2347 -0.0066",
+    "sync ok  -0.2347 0.0239",
+    "hybrid ok  -0.2347 0.0239",
+    "neutral ok  -0.2347 0.0239"
+   ]
+  }
+ }
+}

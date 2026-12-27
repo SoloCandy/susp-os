@@ -11,6 +11,33 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — springs and dampers can be typed: MANUAL (December 2026)
+
+Only the bars could be typed (MAN). A known tune's springs and dampers had to be reached through Hz and ζ, which then
+moved with the car. STIFFNESS, REBOUND MODE and BUMP MODE each gained MANUAL. With it off, nothing printed
+changed. Four behaviours were chosen, not stumbled into:
+
+- **From CO-SOLVE, MANUAL springs switch ARB Balance to MECH.** CO-SOLVE needs springs it can move. A CO-SOLVE already
+  stored beside MANUAL springs is still read as WEIGHT, but switching to WEIGHT moved a bar by more than a step in
+  1,250 of 3,000 trial switches; MECH, which keeps the Balance Target, in 291.
+- **Rebound into MANUAL can move bump by a step.** BUMP RATIO becomes a % of the printed rebound, not of the
+  unrounded ζ. The switch nudges the ratio to hold bump, and cannot always.
+- **Leaving MANUAL rebound or bump can change its Balance Mode to STANDARD**, when the stored mode has no bias that
+  holds the typed split.
+- **Share codes carry stand-ins for older versions.** Under MANUAL springs a code sends Ride Balance MULTIPLIER in
+  place of FLAT RIDE, MECH or SHARED (and of INDEPENDENT on Ride Ref. SHARED), and ARB Balance WEIGHT in place of
+  CO-SOLVE; TIME SYNC and HYBRID on SHARED go out as STANDARD, as does EQUAL CATCH beside MANUAL bump. An older version would otherwise solve the springs or the split
+  again from a mode this one ignores.
+
+LOAD CODE offers MANUAL on STIFFNESS, REBOUND and BUMP, set to do on your car what the tune did on the sender's, but
+never picks it for you. The row under a picked MANUAL goes, and so does ARB BALANCE under MAN bars, which used to
+stay with an option greyed as unavailable. A row the sender's own MANUAL or MAN left unused has no AS SENT: the mode stored
+there did nothing on their car. Under MAN bars it is still the sender's own mode, just not in force; only a MANUAL code's
+is a stand-in for older versions.
+
+The mode is read through `manualOf`, never by comparing a field with `'man'`: the two-way tests
+(`==='settle' ? … : …`) were where a third mode was easiest to miss.
+
 ## Fixed — a DECODE import didn't give back the numbers typed (December 2026)
 
 - **A damper split moved.** The import still computed Damping Bias with the old linear rule that 15637f3

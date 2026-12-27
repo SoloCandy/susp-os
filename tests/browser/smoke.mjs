@@ -69,6 +69,10 @@ const TIERS = ['beginner', 'intermediate', 'pro'];
 const GAMES = ['horizon', 'motorsport', 'beamng'];
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
+const NARROW = { width: 375, height: 812 };
+// A tune off its defaults for the MANUAL cases to start from, and MANUAL values to land on it.
+const MANUAL_FROM = { rideStiffness: 2.35, rearHzMode: 'multiplier', rearHzMult: 1.13, reboundZeta: 77, dampBalMode: 'sync', dampingBias: 8, bumpRatio: 61 };
+const MANUAL_SET = { rideStiffMode: 'man', rideManF: 400, rideManR: 300, dampCharMode: 'man', rebManF: 6, rebManR: 4, dampingMode: 'man', bumpManF: 3.6, bumpManR: 2.4 };
 
 const cases = [
   ...TIERS.flatMap(tier => GAMES.map(game => ({ tier, game, viewport: DESKTOP, name: `${tier} · ${game} · desktop` }))),
@@ -156,6 +160,29 @@ const cases = [
   { tier: 'intermediate', game: 'horizon', viewport: DESKTOP, seen: true, decode: 'held', fe: { reboundZeta: 81, dampingBias: 12 },
     seed: { suspos_layouts_v1: { layouts: [{ id: 'l1', name: 'MINE', held: ['dampers'] }], assign: { intermediate: { horizon: 'l1' } } } },
     name: 'intermediate · horizon · desktop · a DECODE import keeps the dampers a layout holds' },
+  // MANUAL springs and dampers: clicked in, typed, and left alone by the car; at INT and PRO in every game,
+  // and on a narrow phone.
+  ...[...['intermediate', 'pro'].flatMap(tier => GAMES.map(game => [tier, game, DESKTOP])), ['pro', 'horizon', NARROW]]
+    .map(([tier, game, viewport]) => ({ tier, game, viewport, seen: true, manual: 'type', fe: MANUAL_FROM, ch: { rideHeightF: 0.13, rideHeightR: 0.12 },
+      name: `${tier} · ${game} · ${viewport === NARROW ? '375 px' : 'desktop'} · MANUAL springs and dampers print what is typed` })),
+  // Into Beginner, which has no control for them: the same tune, once, and ↩ in PRO brings them back.
+  { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, manual: 'beginner', fe: { ...MANUAL_FROM, ...MANUAL_SET }, name: 'pro · horizon · desktop · MANUAL into Beginner, and ↩ back' },
+  // A stored rear/front ratio Beginner's own Balance range would not hold, by each way a MANUAL tune gets there.
+  { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, manual: 'routes', fe: { ...MANUAL_FROM, ...MANUAL_SET, rearHzMult: 2.6 },
+    name: 'pro · horizon · desktop · MANUAL reaches Beginner by tier, share code and backup alike' },
+  // MANUAL rebound under CO-SOLVE, whose ζ is only right on the solved rear Hz: the Bump Mode buttons and readouts.
+  { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, manual: 'coSolve', ch: { rideHeightF: 0.13, rideHeightR: 0.12 },
+    fe: { rideRef: 'rear', arbBalMode: 'coSolve', dampCharMode: 'man', rebManF: 7.3, rebManR: 6.8 }, name: 'pro · horizon · desktop · Bump Mode under MANUAL rebound and CO-SOLVE' },
+  // A MANUAL code read on another car: why AS SENT misses, MANUAL matched to this car, the rows under it, APPLY.
+  { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, manual: 'match', fe: { ...MANUAL_FROM, ...MANUAL_SET },
+    name: 'pro · horizon · desktop · a MANUAL code matched onto another car' },
+  // A BOTTOM G's target left stored under MANUAL springs must not re-solve them when a ride height changes.
+  { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, manual: 'bottomG', ch: { rideHeightF: 0.13, rideHeightR: 0.12 },
+    fe: { schemaV: 3, rideStiffMode: 'bottomG', rideBottomG: 3.5, rideRef: 'front' }, name: 'pro · horizon · desktop · MANUAL springs ignore a stored BOTTOM G\'s target' },
+  // Springs far outside the stiffness slider's band still draw, the Balance Guide and VISUALS included.
+  ...[['stiff', 9000, 7000], ['soft', 12, 9]].map(([what, f, r]) => ({ tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, manual: 'extreme',
+    fe: { rideStiffMode: 'man', rideManF: f, rideManR: r }, ch: { rideHeightF: 0.13, rideHeightR: 0.12 },
+    name: `pro · horizon · desktop · MANUAL springs far too ${what} still draw` })),
   // Every saved mode replaced with one no control accepts: the page loads on the defaults, the rest kept.
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, badModes: true, ch: { weight: 3300, layout: 'nope' },
     fe: { rideStiffness: 2.4, schemaV: 3, ...Object.fromEntries(['dampingMode', 'dampCharMode', 'dampBalMode', 'bumpBalMode', 'arbMode',
@@ -405,6 +432,272 @@ async function decodeProblems(page, tier, held) {
   return problems;
 }
 
+// The MANUAL springs and dampers cases (`how`): see their comments in `cases`.
+async function manualProblems(page, how, tier, game, viewport) {
+  const problems = [], wait = ms => page.waitForTimeout(ms);
+  const click = re => page.evaluate(r => {
+    const b = [...document.querySelectorAll('button')].find(b => new RegExp(r).test(b.textContent.trim()) && b.offsetParent && !b.disabled);
+    b?.click();
+    return !!b;
+  }, re);
+  // The printed figures: [spring F, R, rebound F, R, bump F, R].
+  const OUT = ['springF', 'springR', 'rebF', 'rebR', 'bumpF', 'bumpR'];
+  // A row is label, figures, value, unit.
+  const out = () => page.evaluate(ids => ids.map(id => parseFloat(document.querySelector(`#zone-output [data-flag-spot="out.${id}"]`)?.children[2]?.textContent ?? 'NaN')), OUT);
+  const same = (got, want, what, ks = [0, 1, 2, 3, 4, 5]) => { for (const k of ks) if (got[k] !== want[k]) problems.push(`${what}: ${OUT[k]} prints ${got[k]}, not ${want[k]}`); };
+  const openAll = async () => {
+    for (let i = 0; i < 40; i++) {
+      if (!(await page.evaluate(() => { const h = document.querySelector('.stog:not(.stog-open)'); h?.click(); return !!h; }))) break;
+      await wait(30);
+    }
+  };
+  const reload = async () => { await page.reload(); await page.waitForSelector('#zone-output', { state: 'attached', timeout: 15000 }); await wait(900); };
+  const pick = (label, opt) => page.evaluate(([l, o]) => {
+    const b = document.querySelector(`.seg[aria-label="${l}"] button[data-opt="${o}"]`); b?.click(); return !!b;
+  }, [label, opt]);
+  const type = async (label, v) => {
+    const box = await page.$(`input.num[aria-label="${label}"]`);
+    if (!box) { problems.push(`no ${label} box`); return; }
+    await box.evaluate(e => e.focus());
+    await wait(50);
+    await box.fill(String(v));
+    await box.evaluate(e => e.blur());
+    await wait(120);
+  };
+  const toTier = async t => {
+    await page.evaluate(() => document.querySelector('[aria-label="Game, level and units"]').click());
+    await wait(150);
+    if (!(await page.evaluate(t => { const b = [...document.querySelectorAll('[aria-label="Level"] button')].find(b => b.textContent.trim() === t); b?.click(); return !!b; }, t))) problems.push(`no ${t} in the level menu`);
+    await page.keyboard.press('Escape');
+    await wait(900);
+  };
+  const press = async t => { await page.evaluate(t => [...document.querySelectorAll('button')].find(b => b.title.startsWith(t) && b.offsetParent)?.click(), t); await wait(500); };
+  const MODES = [['Stiffness', 'rideStiffMode'], ['Rebound Mode', 'dampCharMode'], ['Bump Mode', 'dampingMode']];
+  const modes = () => page.evaluate(ks => { const f = JSON.parse(localStorage.getItem('suspos_fe_v8')); return ks.map(k => f[k]).join(); }, MODES.map(m => m[1]));
+  await wait(500);
+
+  if (how === 'type') {
+    if (viewport === NARROW) { await click('^INPUTS$'); await wait(300); }
+    await openAll();
+    const before = await out();
+    if (before.some(Number.isNaN)) return [`the output's springs and dampers did not read: ${before}`];
+    for (const [l] of MODES) { if (!(await pick(l, 'man'))) problems.push(`no MANUAL in ${l}`); await wait(200); }
+    same(await out(), before, 'switching to MANUAL');
+    const k = game === 'beamng' ? 1000 : 1, want = game === 'beamng' ? [70000, 52500, 6000, 4000, 3600, 2400] : [400, 300, 6, 4, 3.6, 2.4];
+    const boxes = ['Front Spring', 'Rear Spring', 'Front Rebound', 'Rear Rebound', 'Front Bump', 'Rear Bump'];
+    for (const [i, b] of boxes.entries()) await type(b, want[i]);
+    same(await out(), want, `after typing (dampers × ${k})`);
+    await type('Weight', 4100);
+    await wait(400);
+    if ((await page.evaluate(() => JSON.parse(localStorage.getItem('suspos_ch_v8')).weight)) !== 4100) problems.push('the weight did not change');
+    same(await out(), want, 'after a weight change');
+    const wide = await page.evaluate(() => {
+      const bad = [], w = document.documentElement.clientWidth;
+      if (document.documentElement.scrollWidth > w) bad.push(`the page is ${document.documentElement.scrollWidth}px wide in ${w}`);
+      for (const id of ['ride.stiffMode', 'dampers.reboundMode', 'dampers.bumpMode']) if (!document.querySelector(`[data-flag-spot="${id}"]`)) bad.push(`${id} is not drawn`);
+      for (const l of ['Front Spring', 'Rear Spring', 'Front Rebound', 'Rear Rebound', 'Front Bump', 'Rear Bump']) {
+        const e = document.querySelector(`input.num[aria-label="${l}"]`); if (!e) continue;
+        const f = e.closest('[data-flag-spot]'), r = f.getBoundingClientRect(), sec = e.closest('.sidebar-scroll').getBoundingClientRect();
+        for (const c of f.querySelectorAll('*')) { const q = c.getBoundingClientRect(); if (q.width && (q.right > r.right + 1 || q.right > sec.right + 1)) { bad.push(`${l} runs over its half by ${Math.round(q.right - r.right)}px`); break; } }
+        const name = [...f.querySelectorAll('span')].find(s => s.children.length === 0 && s.textContent === l);
+        if (name && name.scrollWidth > name.clientWidth + 1) bad.push(`${l}'s label is cut`);
+      }
+      for (const b of document.querySelectorAll('.seg button[data-opt="man"]')) if (b.scrollWidth > b.clientWidth + 1) bad.push(`a MANUAL button's text is cut`);
+      return bad;
+    });
+    problems.push(...wide);
+    for (const id of ['ride.stiffness', 'ride.hzMode', 'ride.hzMult', 'dampers.reboundZeta', 'dampers.balMode', 'dampers.bias', 'dampers.bumpRatio', 'dampers.bumpBalMode'])
+      if (await page.$(`[data-flag-spot="${id}"]`)) problems.push(`${id} still shows under MANUAL`);
+    if (tier === 'pro') {
+      const co = await page.evaluate(() => { const b = document.querySelector('button[data-opt="coSolve"]'); return b && `${b.disabled} ${b.title}`; });
+      if (co !== 'true MANUAL springs are set by hand') problems.push(`CO-SOLVE reads: ${co}`);
+    }
+    // And back out: every other button holds the printed tune, springs and rebound at least.
+    for (const [l, o] of [['Stiffness', 'hz'], ['Rebound Mode', 'zeta'], ['Bump Mode', 'ratio']]) { await pick(l, o); await wait(250); }
+    if ((await modes()) !== 'hz,zeta,ratio') problems.push(`left MANUAL on ${await modes()}`);
+    same(await out(), want, 'leaving MANUAL', [0, 1, 2, 3]);
+    // Each remaining way out, from the typed tune: ride heights are entered, so BOTTOM G's and LANDING are on.
+    for (const [l, o, key] of [['Stiffness', 'bottomG', 'bottomG,man,man'], ['Rebound Mode', 'settle', 'man,settle,man'],
+      ['Bump Mode', 'independent', 'man,man,independent'], ['Bump Mode', 'landing', 'man,man,landing']]) {
+      for (const [m] of MODES) { await pick(m, 'man'); await wait(200); }
+      for (const [i, b] of boxes.entries()) await type(b, want[i]);
+      same(await out(), want, `typed again, before ${o}`);
+      await pick(l, o); await wait(350);
+      if ((await modes()) !== key) problems.push(`${l} ${o}: modes are ${await modes()}`);
+      same(await out(), want, `${l} out to ${o}`);
+    }
+    // All of them off MANUAL at once, springs first. Bump comes last: LANDING solves it from the drop it has.
+    for (const [l] of MODES) { await pick(l, 'man'); await wait(200); }
+    for (const [i, b] of boxes.entries()) await type(b, want[i]);
+    for (const [l, o] of [['Stiffness', 'bottomG'], ['Rebound Mode', 'settle'], ['Bump Mode', 'landing']]) { await pick(l, o); await wait(350); }
+    if ((await modes()) !== 'bottomG,settle,landing') problems.push(`left MANUAL on ${await modes()}`);
+    same(await out(), want, "out to BOTTOM G's, SETTLE TIME and LANDING");
+    // MANUAL rebound, bump following it by ratio: a Bump Balance of its own starts from the split bump has.
+    await pick('Rebound Mode', 'man'); await wait(200); await pick('Bump Mode', 'ratio'); await wait(300);
+    const split = await out();
+    if (!(await pick('Bump Balance', 'standard'))) problems.push('no STANDARD in Bump Balance');
+    await wait(300);
+    if ((await page.evaluate(() => JSON.parse(localStorage.getItem('suspos_fe_v8')).bumpBalMode)) !== 'standard') problems.push('Bump Balance is not on STANDARD');
+    same(await out(), split, 'Bump Balance SAME to STANDARD under MANUAL rebound');
+    if (game === 'beamng' && tier === 'pro') { // INT has no Motion Ratio
+      // 0 is the box's own floor, and the solve holds 1 lb/in: box and output must agree on what that prints.
+      await type('Motion Ratio F', 0.5); await wait(300); await pick('Stiffness', 'man'); await wait(200); await type('Front Spring', 0); await wait(200);
+      const box = await page.evaluate(() => document.querySelector('input.num[aria-label="Front Spring"]').value);
+      if (parseFloat(box) !== (await out())[0]) problems.push(`0 typed: the box reads ${box}, the output ${(await out())[0]}`);
+    } else if (game !== 'beamng') {
+      await type('Front Rebound', 6.05); await wait(200);
+      const box = await page.evaluate(() => document.querySelector('input.num[aria-label="Front Rebound"]').value);
+      if (box !== '6.1' || (await out())[2] !== 6.1) problems.push(`6.05 typed: the box reads ${box}, the output ${(await out())[2]}`);
+    }
+  } else if (how === 'beginner') {
+    const before = await out();
+    same(before, [400, 300, 6, 4, 3.6, 2.4], 'as loaded');
+    await toTier('BEG');
+    const beg = await out();
+    same(beg, before, 'in Beginner', [0, 1, 2]);
+    if (/man/.test(await modes())) problems.push(`Beginner is left on ${await modes()}`);
+    await reload();
+    same(await out(), beg, 'after a reload in Beginner');
+    // The reload emptied the undo history: go round again for ↩.
+    await page.evaluate(m => { const f = JSON.parse(localStorage.getItem('suspos_fe_v8')); localStorage.setItem('suspos_fe_v8', JSON.stringify({ ...f, ...m })); localStorage.setItem('suspos_uimode_v1', '"pro"'); }, MANUAL_SET);
+    await reload();
+    await toTier('BEG');
+    await toTier('PRO');
+    await press('Undo');
+    if ((await modes()) !== 'man,man,man') problems.push(`↩ in PRO brought back ${await modes()}`);
+    same(await out(), before, '↩ in PRO');
+  } else if (how === 'routes') {
+    const before = await out(), fe = await page.evaluate(() => JSON.parse(localStorage.getItem('suspos_fe_v8')));
+    await page.evaluate(() => document.querySelector('[title="Open your garage"]').click());
+    await wait(300);
+    await click('^SHARE$'); await wait(300); await click('^COPY CODE$'); await wait(200);
+    const code = await page.evaluate(() => [...document.querySelectorAll('textarea')].find(t => t.readOnly)?.value ?? null);
+    if (!code) return ['no share code to paste'];
+    await page.keyboard.press('Escape');
+    const held = async what => {
+      const beg = await out();
+      same(beg, before, what, [0, 1, 2]);
+      if (/man/.test(await modes())) problems.push(`${what}: Beginner is left on ${await modes()}`);
+      await reload();
+      same(await out(), beg, `${what}, after a reload`);
+    };
+    await toTier('BEG');
+    await held('from PRO');
+    const fresh = async () => { await page.evaluate(() => { localStorage.setItem('suspos_fe_v8', JSON.stringify({ gameMode: 'horizon' })); localStorage.setItem('suspos_uimode_v1', '"beginner"'); }); await reload(); };
+    const garage = async tab => { await page.evaluate(() => document.querySelector('[title="Open your garage"]').click()); await wait(300); await click('^SHARE$'); await wait(300); await click(tab); await wait(200); };
+    await fresh();
+    if ((await out())[0] === before[0]) problems.push('the fresh Beginner tune already prints the MANUAL springs');
+    await garage('^LOAD CODE$');
+    await page.fill('textarea', code);
+    await click('^READ CODE$'); await wait(500);
+    if (!(await click('^APPLY SELECTED$'))) problems.push('no APPLY SELECTED');
+    await wait(900);
+    await held('from a share code');
+    await fresh();
+    await garage('^RESTORE$');
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), click('^CHOOSE FILE$')]);
+    await chooser.setFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ version: 3,
+      records: [{ id: 5, kind: 'build', name: 'Typed', carId: null, fe, dr: {}, notes: '', tags: [], createdAt: 5, updatedAt: 5 }] })) });
+    await wait(300);
+    const go = () => page.evaluate(() => { const b = [...document.querySelectorAll('button')].filter(b => /^(RESTORE|SURE\?)$/.test(b.textContent.trim())).pop(); b?.click(); });
+    await go(); await wait(100); await go(); await wait(400);
+    await page.keyboard.press('Escape'); await wait(200);
+    const load = await page.evaluate(() => { const b = [...document.querySelectorAll('#zone-garage button, [data-build-move] button, button')].find(b => b.textContent.trim() === 'LOAD BUILD' && b.closest('[data-factory-build]') == null); b?.click(); return !!b; });
+    if (!load) problems.push('no LOAD BUILD on the restored build');
+    await wait(900);
+    if (await click('^APPLY SELECTED$')) await wait(900);
+    await held('from a backup');
+    // The checks every case ends on expect the tier it started in.
+    await page.evaluate(() => localStorage.setItem('suspos_uimode_v1', '"pro"'));
+    await reload();
+  } else if (how === 'coSolve') {
+    await openAll();
+    const before = await out();
+    // The control's readout names the bump ζ the DAMPERS table shows, front then rear.
+    const zetas = id => page.evaluate(id => {
+      const nums = t => (t?.match(/\d+(?=%)/g) ?? []).map(Number), row = document.querySelector('[data-flag-spot="dampers.table"]').innerText.replace(/\s+/g, ' ').match(/Bump ζ[^A-Z]*/)?.[0];
+      const c = document.querySelector(`[data-flag-spot="${id}"]`).innerText.replace(/\s+/g, ' ');
+      return { row: nums(row), read: nums(c.match(/ζ \d+%|F \d+% \| \d+% R/)?.[0]), crossed: c.includes('CROSSED') };
+    }, id);
+    for (const [to, id] of [['independent', 'dampers.bumpZeta'], ['landing', null], ['ratio', 'dampers.bumpRatio']]) {
+      await pick('Bump Mode', to); await wait(350);
+      if (!(await modes()).endsWith(to)) problems.push(`Bump Mode is on ${await modes()}, not ${to}`);
+      same(await out(), before, `Bump Mode to ${to}`);
+      if (!id) continue;
+      const z = await zetas(id);
+      if (z.row.length !== 2) problems.push(`${to}: the table's Bump ζ row reads ${z.row}`);
+      // INDEPENDENT prints a figure per axle only where the two differ.
+      if (to === 'ratio' ? z.read[0] !== z.row[0] : z.read.length && z.read.join() !== z.row.join() || !z.read.length && z.row[0] !== z.row[1]) problems.push(`${to} reads ${z.read}, the table ${z.row}`);
+      if (z.crossed) problems.push(`${to} reads CROSSED`);
+    }
+  } else if (how === 'match') {
+    const garage = async tab => { await page.evaluate(() => document.querySelector('[title="Open your garage"]').click()); await wait(300); await click('^SHARE$'); await wait(300); await click(tab); await wait(200); };
+    const sent = await out();
+    await garage('^COPY CODE$');
+    const code = await page.evaluate(() => [...document.querySelectorAll('textarea')].find(t => t.readOnly)?.value ?? null);
+    if (!code) return ['no share code to paste'];
+    // Another car, on a tune with no MANUAL in it.
+    await page.evaluate(() => {
+      localStorage.setItem('suspos_fe_v8', JSON.stringify({ gameMode: 'horizon', schemaV: 3 }));
+      const ch = JSON.parse(localStorage.getItem('suspos_ch_v8') ?? '{}');
+      localStorage.setItem('suspos_ch_v8', JSON.stringify({ ...ch, weight: 4300, frontBias: 58 }));
+    });
+    await reload();
+    const plain = await out();
+    await garage('^LOAD CODE$');
+    await page.fill('textarea', code);
+    await click('^READ CODE$'); await wait(700);
+    // CHASSIS off, or the sender's car comes along.
+    await page.evaluate(() => { const i = [...document.querySelectorAll('label')].find(l => /^CHASSIS/.test(l.innerText.trim()) && l.querySelector('input[type=checkbox]'))?.querySelector('input'); if (i?.checked) i.click(); });
+    await wait(500);
+    const rows = () => page.evaluate(() => [...document.querySelectorAll('[data-match-sel]')].map(e => e.dataset.matchSel));
+    const asSent = id => page.evaluate(id => document.querySelector(`[data-match-sel="${id}"] [data-as-sent]`)?.innerText.replace(/\s+/g, ' ') ?? null, id);
+    const choose = async (id, opt) => {
+      if (!(await page.evaluate(([id, o]) => { const i = document.querySelector(`[data-match-sel="${id}"] [data-match-opt="${o}"]:not([data-as-sent]) input`); i?.click(); return !!i; }, [id, opt]))) problems.push(`no ${opt} in ${id}`);
+      await wait(500);
+    };
+    // Each row, the row it hides under MANUAL, and another of its modes.
+    for (const [id, low, other] of [['ride.stiffMode', 'ride.hzMode', 'hz'], ['dampers.reboundMode', 'dampers.balMode', 'zeta'], ['dampers.bumpMode', 'dampers.bumpBalMode', 'ratio']]) {
+      const text = await asSent(id);
+      if (!/MANUAL/.test(text) || !text.includes("typed for the sender's car")) problems.push(`${id} AS SENT reads ${text}`);
+      await choose(id, other);
+      if (!(await rows()).includes(low)) problems.push(`${low} did not come back under ${id} ${other}`);
+      await choose(id, 'man');
+      if ((await rows()).includes(low)) problems.push(`${low} still shows under ${id} MANUAL`);
+    }
+    // The pair each picked MANUAL row prints is what APPLY puts on the output.
+    const pairs = await page.evaluate(() => ['ride.stiffMode', 'dampers.reboundMode', 'dampers.bumpMode'].flatMap(id =>
+      (document.querySelector(`[data-match-sel="${id}"] [data-match-opt="man"]:not([data-as-sent])`)?.innerText.match(/([\d.]+) \/ ([\d.]+)/) ?? [0, NaN, NaN]).slice(1).map(Number)));
+    if (!(await click('^APPLY SELECTED$'))) problems.push('no APPLY SELECTED');
+    await wait(900);
+    if ((await modes()) !== 'man,man,man') problems.push(`APPLY left ${await modes()}`);
+    const got = await out();
+    same(got, pairs, 'after APPLY');
+    if (got[0] === sent[0] || got[0] === plain[0]) problems.push(`the front spring prints ${got[0]}: the sender's ${sent[0]} or the old tune's ${plain[0]}`);
+    if ((await page.evaluate(() => JSON.parse(localStorage.getItem('suspos_ch_v8')).weight)) !== 4300) problems.push('the car changed');
+  } else if (how === 'bottomG') {
+    await openAll();
+    const before = await out();
+    await pick('Stiffness', 'man'); await wait(300);
+    same(await out(), before, 'switching to MANUAL');
+    const g = await page.evaluate(() => JSON.parse(localStorage.getItem('suspos_fe_v8')).rideBottomG);
+    if (g !== 3.5) problems.push(`the stored target reads ${g}`);
+    await type('Ride Height F', 9); await wait(500);
+    if ((await page.evaluate(() => JSON.parse(localStorage.getItem('suspos_ch_v8')).rideHeightF)) === 0.13) problems.push('the ride height did not change');
+    same(await out(), before, 'after a ride height change', [0, 1]);
+  } else if (how === 'extreme') {
+    await openAll();
+    const o = await out();
+    if (o.some(Number.isNaN)) problems.push(`the output reads ${o}`);
+    // The Balance Guide open with the rest: whatever is folded on the balance bar.
+    await page.evaluate(() => [...document.querySelectorAll('#zone-balance-bar [aria-expanded="false"]')].forEach(b => b.click()));
+    await wait(400);
+    const text = await page.evaluate(() => document.body.innerText);
+    if (/\bNaN\b|Infinity|undefined/.test(text)) problems.push(`the page reads ${text.match(/.{0,30}(?:NaN|Infinity|undefined).{0,20}/)?.[0]}`);
+  }
+  return problems;
+}
+
 // SAVE, TO GARAGE, DECODE's save and RESTORE on a full storage: the line shows, and the garage, the typed
 // name and the open dialog stay as they were. With room again, SAVE works.
 async function fullProblems(page) {
@@ -476,7 +769,7 @@ async function fullProblems(page) {
   return problems;
 }
 
-async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null, diffOut = null, seen = false, flags = false, loadCode = false, garage = null, factory = false, dnaCode = null, seed = null, reset = false, full = false, badModes = false, decode = false }) {
+async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null, diffOut = null, seen = false, flags = false, loadCode = false, garage = null, factory = false, dnaCode = null, seed = null, reset = false, full = false, badModes = false, decode = false, manual = false }) {
   const page = await browser.newPage({ viewport });
   const errors = [];
   page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
@@ -503,7 +796,7 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
   }, [tier, game, fe, ch, dr, seen, seed ?? (garage ? GARAGE_SEED[garage] : flags === 'hidden' ? { suspos_layouts_v1: {
     layouts: [{ id: 'l1', name: 'MINE', hidden: ['dampers.reboundZeta'] }],
     assign: Object.fromEntries(['intermediate', 'pro'].map(t => [t, Object.fromEntries(GAMES.map(g => [g, 'l1']))])),
-  } } : null), decode]);
+  } } : null), decode || manual]);
 
   const problems = [];
   try {
@@ -688,6 +981,7 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
     }
 
     if (full) problems.push(...await fullProblems(page));
+    if (manual) problems.push(...await manualProblems(page, manual, tier, game, viewport));
     if (decode) problems.push(...await decodeProblems(page, tier, decode === 'held'));
     if (badModes) {
       const st = await page.evaluate(() => ['ch', 'fe', 'dr'].map(k => localStorage.getItem(`suspos_${k}_v8`)));
