@@ -29,6 +29,11 @@ solves against the analytic Settle row, which this leaves alone.
 The old CYCLE 2 test checked its closed form against a fine-step run of the same integrator. That would now
 compare a formula with itself, so the tests carry their own RK4.
 
+The card was laid out again with it. The 1.5 s minimum squashed a stiff tune into the left fifth, with no axis to
+say so, and the ±10% label sat on the curves. The window is now one of five, with ticks, and the same in RIDE
+and ROLL. The chart is taller, and the buttons moved to the bottom, under readouts of a fixed height, so
+switching views moves nothing. That costs a phone about 120 px.
+
 ## Changed — a decoded tune goes through LOAD CODE (December 2026)
 
 IMPORT TUNE wrote the typed numbers straight onto the car, as MANUAL, and SAVE TO GARAGE had a name box and a folder

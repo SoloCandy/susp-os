@@ -18458,7 +18458,7 @@ function App(){
   const suspTrackProps=()=>({tune,physics,natBal:natMechBalance,target:visTarget,arbLimit:lim.arb??Math.max(1,tune.arbF,tune.arbR)*1.25,physical:physMode,dispF:arbOut(tune.arbF,lim,ch.trackF,ch.arbMotionRatioF,jbAdj(ch,'Arb','F')).value,dispR:arbOut(tune.arbR,lim,ch.trackR,ch.arbMotionRatioR,jbAdj(ch,'Arb','R')).value,clamped:hzClamped});
   // HOW DOES IT RIDE AND SETTLE?'s step response: RIDE / ROLL. Called as a function, as visualsBody is.
   const visDynBody=()=>{
-                // RIDE / ROLL in the body, full width. LANDING is its own chart under WILL IT BOTTOM OUT?.
+                // RIDE / ROLL end the card, full width. LANDING is its own chart under WILL IT BOTTOM OUT?.
                 const viewSeg=(<OptionSeg label="Dynamics view">
                   {[['ride','RIDE','Ride (heave) response per axle.'],
                     ['roll','ROLL','Roll response per axle: the ARB adds roll stiffness without damping. A comparison view only.']].map(([k,l,tt])=>
@@ -18491,11 +18491,18 @@ function App(){
                 // and the textbook cross-check.
                 // One window for every view, so switching compares like with like: each axle in RIDE
                 // (share 1) and in ROLL.
-                const{durSec}=dynWindowOf([[1,1],[rollF,rollR]].flatMap(([f,rr])=>[
+                const{durSec,tick}=dynWindowOf([[1,1],[rollF,rollR]].flatMap(([f,rr])=>[
                   {hz:tune.fHz/(f||1),reb:zFReb*f,bmp:zFBmp*f},{hz:tune.rHz/(rr||1),reb:zRReb*rr,bmp:zRBmp*rr}]));
                 const frontPts=computeOscillation(fHzV,fReb,fBmp,durSec),rearPts=computeOscillation(rHzV,rReb,rBmp,durSec);
                 const fSettle=traceSettle(fHzV,fReb,fBmp),rSettle=traceSettle(rHzV,rReb,rBmp);
-                const W=280,H=80,midY=40,yScale=32,xScale=W/durSec;
+                // The plot is y 0-168, the axis labels the rest. Height fits the tune: ride height sits
+                // low for a well-damped trace and moves up for a bouncy one, so nothing clips, with
+                // room under it for the ±10% strip at least.
+                const W=280,H=180,plotH=168,xScale=W/durSec;
+                const below=Math.max(0.14,...frontPts.map(p=>-p.x),...rearPts.map(p=>-p.x));
+                const yScale=(plotH-14)/(1+below),midY=6+yScale;
+                const ticks=Array.from({length:Math.round(durSec/tick)+1},(_,i)=>i*tick);
+                const label={fontSize:10,fontFamily:'JetBrains Mono, monospace',stroke:'#0a0f1a',strokeWidth:3,paintOrder:'stroke'};
                 const toPolyPts=pts=>pts.map(p=>`${(p.t*xScale).toFixed(1)},${(midY-p.x*yScale).toFixed(1)}`).join(' ');
                 // null = still outside the band at the window edge; pin the line there so it
                 // agrees with the readout's ">" label. Reachable now: a soft, lightly damped tune
@@ -18510,10 +18517,15 @@ function App(){
                   <circle cx={t*xScale} cy={midY} r={2.2} fill="#020617" stroke={color} strokeWidth={1.4}/>
                 );
                 return(
-                  <div style={boxStyle}>
+                  <div data-dyn-card style={boxStyle}>
                     <VisSub title="DYNAMICS" hint={dynView==='roll'?'Each axle settling back to ride height after one bump. Strip = ±10% of the initial displacement; dashed line = settle time (last exit from the strip); ring = first ride-height crossing.':'Each axle settling back to ride height after one bump. Strip = ±10% of the initial displacement; dashed line = settle time (last exit); ring = first ride-height crossing. CYCLE 2 = height left after one cycle.'} term="dynamics-chart"/>
-                    {viewSeg}
                     <svg viewBox={`0 0 ${W} ${H}`} style={{width:'100%',height:'auto',display:'block'}}>
+                      {ticks.map((t,i)=>{const x=t*xScale,last=i===ticks.length-1;return(
+                        <g key={i}>
+                          <line x1={x} y1={0} x2={x} y2={plotH} stroke="#1e293b" strokeWidth={0.6}/>
+                          <text data-dyn-tick x={i===0?1:last?W-1:x} y={H-2} textAnchor={i===0?'start':last?'end':'middle'}
+                                {...label} fill={T_MUTED}>{+t.toFixed(2)}{last?' s':''}</text>
+                        </g>);})}
                       {/* The ±10% band the settle markers are measured against. Without it the
                           dashed line reads as arbitrary — worse, past ζ≈60% it lands BEFORE the
                           neutral ring, which looks impossible until you can see that the trace
@@ -18524,19 +18536,19 @@ function App(){
                             stroke="#475569" strokeWidth={0.5} strokeDasharray="2 3" opacity={0.7}/>
                       <line x1={0} y1={midY+SETTLE_ENV*yScale} x2={W} y2={midY+SETTLE_ENV*yScale}
                             stroke="#475569" strokeWidth={0.5} strokeDasharray="2 3" opacity={0.7}/>
-                      <text x={2} y={midY-SETTLE_ENV*yScale-2} fontSize={10} fill={T_MUTED}
-                            fontFamily="JetBrains Mono, monospace">±10%</text>
-                      <line x1={0} y1={midY} x2={W} y2={midY} stroke="#1e293b" strokeWidth={1}/>
-                      <line x1={fSetX} y1={0} x2={fSetX} y2={H} stroke="#38bdf855" strokeWidth={1} strokeDasharray="3 3"/>
-                      <line x1={rSetX} y1={0} x2={rSetX} y2={H} stroke="#fb923c55" strokeWidth={1} strokeDasharray="3 3"/>
+                      <text x={W-4} y={midY-SETTLE_ENV*yScale-3} textAnchor="end" {...label} fill={T_MUTED}>±10%</text>
+                      <line x1={0} y1={midY} x2={W} y2={midY} stroke="#334155" strokeWidth={1}/>
+                      <line x1={fSetX} y1={0} x2={fSetX} y2={plotH} stroke="#38bdf855" strokeWidth={1} strokeDasharray="3 3"/>
+                      <line x1={rSetX} y1={0} x2={rSetX} y2={plotH} stroke="#fb923c55" strokeWidth={1} strokeDasharray="3 3"/>
+                      <text x={W-6} y={13} textAnchor="end" {...label} fill="#38bdf8">F</text>
+                      <text x={W-6} y={25} textAnchor="end" {...label} fill="#fb923c">R</text>
                       <polyline points={toPolyPts(rearPts)}  fill="none" stroke="#fb923c" strokeWidth={1.5} strokeLinejoin="round"/>
                       <polyline points={toPolyPts(frontPts)} fill="none" stroke="#38bdf8" strokeWidth={1.5} strokeLinejoin="round"/>
                       {crossMarker(rCross,'#fb923c')}
                       {crossMarker(fCross,'#38bdf8')}
-                      <text x={W-6} y={13} textAnchor="end" fontSize={10} fill="#38bdf8" fontFamily="JetBrains Mono, monospace">F</text>
-                      <text x={W-6} y={25} textAnchor="end" fontSize={10} fill="#fb923c" fontFamily="JetBrains Mono, monospace">R</text>
                     </svg>
-                    <div style={{display:'flex',flexDirection:'column',gap:2,fontFamily:'var(--font-mono)'}}>
+                    {/* Always three lines tall (RIDE's), so the buttons stay put when the view changes. */}
+                    <div data-dyn-readouts style={{display:'flex',flexDirection:'column',gap:2,fontFamily:'var(--font-mono)',lineHeight:'13px',minHeight:43}}>
                       <div style={{display:'flex',gap:12}}>
                         <span style={{fontSize:10,color:'#38bdf8'}}>settle {fSettle!=null?`${fSettle.toFixed(2)}s`:`>${durSec.toFixed(2)}s`}</span>
                         <span style={{fontSize:10,color:'#fb923c'}}>settle {rSettle!=null?`${rSettle.toFixed(2)}s`:`>${durSec.toFixed(2)}s`}</span>
@@ -18555,6 +18567,7 @@ function App(){
                           CYCLE 2 · F {pct(cycleResidual(fReb,fBmp))} · R {pct(cycleResidual(rReb,rBmp))}</span>;
                       })()}
                     </div>
+                    {viewSeg}
                   </div>
                 );
   };

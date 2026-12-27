@@ -362,7 +362,7 @@ it overshoots, and how ride Hz and damping interact.
 - **Trace:** `computeOscillation`, which switches between rebound and bump ζ by the
   sign of the velocity, so bump is fully represented here. Each half-cycle is one closed-form
   stroke from rest (`strokeOf`), so the curve is exact.
-- **RIDE / ROLL toggle** (full width above the chart, session-only `dynView`, not persisted): ROLL
+- **RIDE / ROLL toggle** (full width, ending the card, session-only `dynView`, not persisted): ROLL
   scales each axle's ζ by `s = √(rsSp/(rsSp+rsAb))` and its Hz by `1/s` — the bar
   adds roll stiffness without damping. Same band, markers and readouts. A
   comparison view: roll centres and chassis coupling are ignored. LANDING, once a third view, is
@@ -373,12 +373,17 @@ it overshoots, and how ride Hz and damping interact.
 - **Window:** `dynWindowOf`: 0.5, 0.75, 1, 2 or 4 s, the smallest that holds every axle's need in
   RIDE and in ROLL, so switching views keeps the scale. An axle needs 1.5 periods, or 1.1 × its
   settle time if longer. Counting damped cycles instead would make the scale jump near critical.
-- **Axes:** a 280 × 80 frame. The centre line is ride height; displacement is
-  vertical. There is no numeric axis because the readouts below carry the numbers.
+- **Axes:** a 280 × 180 frame. Time runs across, with a hairline and a label at each of the
+  window's tick steps (`DYN_WINDOWS`), the last carrying the unit. Displacement is vertical, up =
+  compressed, and the centre line is ride height. The height fits the tune: ride height sits low for a
+  well-damped trace and moves up for a bouncy one, so the overshoot never clips, with room under it for
+  the ±10% strip at least.
+- **Card height:** the same in every view and for every tune, so the view buttons under the readouts
+  don't move. The readout block is always three lines tall; ROLL leaves the third empty.
 
 | Mark | Meaning |
 |---|---|
-| shaded strip, labelled ±10% | the settle band (`SETTLE_ENV`), which the settle time is measured against |
+| shaded strip, labelled ±10% at the right edge | the settle band (`SETTLE_ENV`), which the settle time is measured against |
 | blue / orange trace | front / rear displacement |
 | dashed vertical line | settle time: the **last** time the trace leaves the ±10% band |
 | small ring on the centre line | the first neutral (ride-height) crossing: a rise-speed marker, not a settle marker. None when it falls after the window; the readout still gives it |
@@ -398,8 +403,7 @@ or past 100% never turns round, and that axle reads `NO RETURN`; under 0.05% rea
 - **Plain text** in the chart's neutral readout colour (`#cbd5e1`, as LANDING's DROP line): no
   band, verdict or colour grade. It is a fact about the curve, not a rating.
 - **Hidden in ROLL**, where ζ is scaled by the spring share.
-- **Phone cost:** one 10 px line, 15 px of height at 375 px (13 px line plus the column's 2 px
-  gap). The widest case, `NO RETURN` on both axles, is about 210 px, so it never wraps.
+- **One line**, the readouts' third. The widest case, `NO RETURN` on both axles, is about 210 px, so it never wraps.
 - **No rebound + bump sum** anywhere on the chart: at the same sum the split changes the decay,
   so a sum would claim what the model doesn't. [HISTORY.md](HISTORY.md) has the figures.
 
