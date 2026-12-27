@@ -222,7 +222,7 @@ and as roll stiffness), `crossArbUnits` (carries MAN bars across a click/physica
 change; the game-mode selector and `mergeTune`'s SPRINGS-without-ARB case call it), `crossDampUnits` (the same for
 MANUAL dampers, called beside it), `heldFeValues` (what HOLD puts back over a load, MANUAL dampers in the units of the game it
 ends in; `holdWrite` and `matchCode` call it), `repairManual` (a MANUAL mode without both values back to its default),
-`dampBiasFor` (the unrounded bias giving a front/rear ζ split under a Balance Mode; `matchDampBias` rounds it), `sameBumpBias` (the Bump Bias a BUMP BALANCE click out of SAME starts from), `manualExact` /
+`dampBiasFor` (the unrounded bias giving a front/rear ζ split under a Balance Mode; `matchDampBias` rounds it), `sameBumpBias` (the Bump Bias a BUMP BALANCE click out of SAME starts from), `nudgeSeed` (the nearest value that holds a printed tune, for it and for the switch into MANUAL rebound), `manualExact` /
 `manualEquivalents` (a MANUAL tune's nearest HZ, CHARACTER and BUMP RATIO values, unrounded and to 0.001; `encodeTune` sends the
 rounded ones for older versions), `manualOf` (MANUAL springs, rebound
 and bump as typed pairs, or `null`: the one test for "is MANUAL on", so never compare a mode with `'man'` instead), `manSpringAt` / `manDampAt` (a game menu value

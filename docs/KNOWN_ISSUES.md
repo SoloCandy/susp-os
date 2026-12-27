@@ -740,9 +740,11 @@ modes and ride references). These cases move anyway, by construction:
 - **Rebound into MANUAL** can move bump that follows it (PHYSICS.md, "Mode-switch seeds"): by more than a
   step in under 2% of tunes at ordinary settings, and 6–7% over the sliders' whole range
   (`tests-manual.js` measures both).
-- **BUMP BALANCE out of SAME under MANUAL rebound.** Bump Bias starts where it holds the split bump has (`sameBumpBias`),
-  but on Ride Ref. SHARED the modes other than STANDARD don't anchor on the pair's mean, so one bias can't always hold
-  both axles: a bump moves by a single step in under 5% of switches (`tests-manual.js`).
+- **BUMP BALANCE out of SAME under MANUAL rebound.** Bump Bias starts at the nearest value that prints the
+  same bump (`sameBumpBias`). In about 1 switch in 100 at ordinary settings no bias on the slider does, and a bump
+  moves by a single step. Most of those are on Ride Ref. SHARED outside STANDARD, where the mode's own anchor can put
+  both axles a little higher than SAME does and one bias can't bring both back (`tests-manual.js`). Typed rebounds
+  whose ζ is more than 2:1 apart are past Bump Bias's reach: it stops at the end of the slider and bump moves further.
 - **MANUAL springs into BOTTOM G's, then a reload.** Holding the tune can need a stiffness finer than the
   0.001 Hz grid, and `bottomGStep` puts a stored target back on that grid the next time it resolves (a page
   load, a ride height edit), which can move a spring a step (about 1 switch in 40).

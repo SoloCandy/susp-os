@@ -4791,6 +4791,15 @@ const holdSeed=(v,holds,minDp=0,dir=0)=>{
   for(let dp=minDp;dp<=6;dp++){const c=at(dp);if(holds(c))return c;}
   return holds(v)?v:null;
 };
+// The value nearest `from`, itself or up to n steps either side within lo..hi, for which holds(value) is
+// true; null when none is.
+const nudgeSeed=(from,holds,step,n,lo,hi)=>{
+  for(let i=0;i<=n;i++)for(const d of i?[i,-i]:[0]){
+    const v=Math.round((from+d*step)*1e5)/1e5;
+    if(v>=lo&&v<=hi&&holds(v))return v;
+  }
+  return null;
+};
 // The tune a seed c gives, as printedTuneKey prints it: ctx.fe with patch(c) applied, solved the
 // way App solves it. ctx is {ch,fe,buildType,phaseIn,su,physics,tune}: App's live values, fe the
 // state the switch lands in (a tier drop also turns Balance Mode MECH into WEIGHT).
@@ -4878,11 +4887,19 @@ const dampBiasFor=(mode,ratio,{ch,physics,tune},anchor,steps=40)=>{
   return bisectFor(f,ratio,-50,50,steps)??(Math.abs(f(-50)-ratio)<Math.abs(f(50)-ratio)?-50:50);
 };
 // Bump Bias as BUMP BALANCE leaves SAME for a mode of its own (`mode`): Damping Bias, which SAME was running,
-// so the click changes only the mode. MANUAL rebound runs no Damping Bias: there it is the bias that holds
-// the split bump has, which on SAME is the typed rebound's own (its clicks' ratio is rounded, and moved a bump
-// by a step); 0 for EQUAL CATCH, an equal drop.
-const sameBumpBias=(fe,mode,{ch,physics,tune})=>!manualOf(fe).reb?fe.dampingBias??0:mode==='catch'?0
-  :seedKeep(dampBiasFor(mode,tune.zetaR/tune.zetaF,{ch,physics,tune},physics.bumpZeta));
+// so the click changes only the mode. MANUAL rebound runs no Damping Bias: there it is the bias giving bump
+// the typed rebound's ζ split, which is what SAME runs, or the nearest within 3 that prints the same bump. The ζ split
+// alone isn't enough: on Ride Ref. SHARED the modes other than STANDARD don't anchor on the pair's mean, so
+// the same split can put both axles a few percent higher. 0 for EQUAL CATCH, an equal drop.
+const sameBumpBias=(mode,ctx)=>{
+  const{ch,fe,su,physics,tune}=ctx;
+  if(!manualOf(fe).reb)return fe.dampingBias??0;
+  if(mode==='catch')return 0;
+  const bias=dampBiasFor(mode,tune.zetaR/tune.zetaF,ctx,physics.bumpZeta);
+  const print=printSeeded(ctx,bumpDampingBias=>({bumpBalMode:mode,bumpDampingBias})),now=printedTuneKey(ch,tune,fe.gameMode??DEF_FE.gameMode,su);
+  const holds=c=>print(c)===now,near=holds(bias)?bias:nudgeSeed(Math.round(bias*100)/100,holds,0.01,300,-50,50);
+  return near==null?seedKeep(bias):holdSeed(near,holds);
+};
 // A MANUAL tune in the modes that solve: the HZ, CHARACTER and BUMP RATIO (and INDEPENDENT) values
 // nearest to it, for the groups on MANUAL; {} when none is. Typed values are read from the solved tune's
 // own Hz and ζ, not physics.baseZeta/bumpZeta: under a stored CO-SOLVE on Ride Ref. REAR or SHARED those
@@ -4961,12 +4978,8 @@ const manualInSeed=(group,ctx)=>{
   const nudge={ratio:['bumpRatio',ph.bumpRatioVal,1,100],independent:['bumpZeta',ph.bumpZeta,DAMP_ZETA_FLOOR,LANDING_ZETA_MAX],
     landing:['landingPct',ph.landingPct,LANDING_PCT_MIN,LANDING_PCT_MAX]}[ph.dampingMode];
   if(!nudge||print(reb)===now)return reb;
-  const[key,from,lo,hi]=nudge;
-  for(let i=1;i<=80;i++)for(const d of[i,-i]){
-    const v=Math.round((from+d*0.05)*1e5)/1e5;
-    if(v>=lo&&v<=hi&&print({...reb,[key]:v})===now)return{...reb,[key]:v};
-  }
-  return reb;
+  const[key,from,lo,hi]=nudge,v=nudgeSeed(from,c=>print({...reb,[key]:c})===now,0.05,80,lo,hi);
+  return v==null?reb:{...reb,[key]:v};
 };
 // A switch out of MANUAL, as the exact patches to try in order: the stored Balance Mode first, then the
 // one that reaches furthest. Values come from manualExact on the live solve.
@@ -20701,7 +20714,7 @@ function App(){
             {/* BUMP BALANCE: bump's own Damping Balance Mode and bias. SAME keeps the one-mode behaviour
                 (bump split with rebound's mode and Damping Bias). Leaving SAME seeds Bump Bias from
                 Damping Bias, so the first click changes only the mode. Under MANUAL rebound there is no
-                Damping Bias in force, so it is seeded with the bias that holds the split bump has. */}
+                Damping Bias in force, so it is seeded with the bias that holds the bump printed. */}
             {!manOn.bump&&<Hide id="dampers.bumpBalMode"><div style={{display:'flex',alignItems:'center',gap:4,marginBottom:3,marginTop:2}}>
               <span style={{fontSize:12,color:'#9ca3af'}}>Bump Balance</span>
               <Hint text={manOn.reb
@@ -20717,7 +20730,7 @@ function App(){
                 return<button key={k} data-opt={k} className={`tog${(bumpBalMode??'same')===k?' on':''}`} disabled={off}
                   title={off?'Enter ride heights in CHASSIS':undefined}
                   onClick={()=>setFe(p=>({...p,bumpBalMode:k,
-                    ...(k!=='same'&&!ownBumpBalMode(p.bumpBalMode,p.dampingMode,hasRideHeights(ch))?{bumpDampingBias:sameBumpBias(p,k,{ch,physics,tune})}:{})}))}>{l}</button>;})}
+                    ...(k!=='same'&&!ownBumpBalMode(p.bumpBalMode,p.dampingMode,hasRideHeights(ch))?{bumpDampingBias:sameBumpBias(k,{ch,fe:p,buildType:dr.buildType,phaseIn:phaseInLive,su:mSpring,physics,tune})}:{})}))}>{l}</button>;})}
             </OptionSeg></Hide>}
             {bumpBalMode&&(()=>{
               const anchor=dampingMode==='ratio'?'Bump Ratio':dampingMode==='landing'?'the LANDING drop':'Bump ζ';

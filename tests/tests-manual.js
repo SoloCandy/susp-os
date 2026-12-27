@@ -757,26 +757,29 @@ t('Forza clicks are kept to 0.1, and every click on that grid as typed', () => {
 
 section('Bump Balance picked under MANUAL rebound');
 
-// One bias cannot hold both axles on SHARED outside STANDARD: those modes don't anchor on the pair's mean.
-// The rest that move sit on a rounding tie. Measured: 105 of 2397, none by more than a step.
-t('leaving SAME holds the printed bump, or moves an axle by one step', () => {
-  let n = 0, moved = 0, worst = 0, std = 0;
+const leaveSame = (ch, fe, k) => M.sameBumpBias(k, { ch, fe, buildType: 'street', phaseIn: null, su: su(fe.gameMode), ...run(ch, fe) });
+
+// Every tune whose bump still moves is scanned over the whole slider, to show that no bias would have held it.
+// Measured: 23 of 2400 move, 3 of them with the bias at an end of the slider (those can be out by more than a step).
+t('leaving SAME holds the printed bump wherever a bias on the slider can', () => {
+  let n = 0, moved = 0, worst = 0;
   const r = seeded(47);
   for (let i = 0; i < 600; i++) for (const k of ['standard', 'sync', 'hybrid', 'neutral']) {
     const fe = { ...M.DEF_FE, gameMode: GAMES[i % 3], rideRef: r.pick(REFS), rideStiffness: 1.75 + r.rnd(), rearHzMode: 'multiplier', rearHzMult: 0.8 + r.rnd() * 0.5,
       dampCharMode: 'man', dampingMode: r.pick(['ratio', 'independent']), bumpBalMode: 'same', bumpRatio: r.int(40, 80), bumpZeta: r.int(25, 50) };
     const u = M.isPhysical(fe.gameMode) ? 500 : 1; fe.rebManF = r.int(50, 90) / 10 * u; fe.rebManR = r.int(50, 90) / 10 * u;
-    const { tune, physics } = run(CH, fe), bias = M.sameBumpBias(fe, k, { ch: CH, physics, tune });
-    if (Math.abs(bias) >= 50) continue;
-    n++;
-    const a = printed(CH, fe).slice(6), b = printed(CH, { ...fe, bumpBalMode: k, bumpDampingBias: bias }).slice(6);
-    if (String(a) !== String(b)) { moved++; if (k === 'standard') std++; }
-    for (const i of [0, 1]) worst = Math.max(worst, Math.abs(a[i] - b[i]) / (M.isPhysical(fe.gameMode) ? 100 : 0.1));
+    const bias = leaveSame(CH, fe, k), at = b => ({ ...fe, bumpBalMode: k, bumpDampingBias: b }), now = keyOf(CH, fe);
+    n++; assert(Math.abs(bias) <= 50, `bias ${bias}`);
+    if (keyOf(CH, at(bias)) === now) continue;
+    moved++;
+    for (let b = -5000; b <= 5000; b++) assert(keyOf(CH, at(b / 100)) !== now, `tune ${i} ${fe.gameMode} ${fe.rideRef} ${k}: ${bias} moves the bump, ${b / 100} holds it`);
+    const a = printed(CH, fe), c = printed(CH, at(bias));
+    if (Math.abs(bias) < 50) for (const x of [6, 7]) worst = Math.max(worst, Math.abs(a[x] - c[x]) / (M.isPhysical(fe.gameMode) ? 100 : 0.1));
   }
-  assert(n > 1500 && moved <= n * 0.05 && std <= 3 && worst < 1.01, `${moved} of ${n} moved, ${std} on STANDARD, worst ${worst} steps`);
+  eq(n, 2400); assert(moved <= n * 0.01 && worst < 1.01, `${moved} of ${n} moved, worst ${worst} steps`);
 });
 t('off MANUAL the bias is Damping Bias, as before; EQUAL CATCH starts at an equal drop', () => {
-  const at = o => { const fe = { ...M.DEF_FE, dampingBias: 17, ...o }, { tune, physics } = run(CH, fe); return k => M.sameBumpBias(fe, k, { ch: CH, physics, tune }); };
+  const at = o => { const fe = { ...M.DEF_FE, dampingBias: 17, ...o }; return k => leaveSame(CH, fe, k); };
   eq(['standard', 'sync', 'catch'].map(at({})), [17, 17, 17]);
   eq(at({ ...MAN_REB, dampingMode: 'landing' })('catch'), 0);
 });
