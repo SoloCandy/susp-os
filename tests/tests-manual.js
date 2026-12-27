@@ -37,7 +37,7 @@ const M = new Function(
   slice('const GAME_MODE_ENC=', 'const CODEC_FIELDS=') + '\n' +
   slice('const CODEC_FIELDS=', 'const useTwoTap=') +
   '\nreturn{DEF_CH,DEF_FE,DEF_DR,BEG_LOCK,encodeTune,decodeTune,sanitizeTune,repairFe,mergeTune,matchIncoming,CARRY_BIT,' +
-  ['manualEquivalents', 'manualExact', 'crossDampUnits', 'heldFeValues', 'switchSeed', 'begLockFe', 'begLockChanges', 'bottomGOf', 'settleTimeFromZeta', 'settleRefHz', 'landingSeedPct', 'manSpringAt', 'manOutAx', 'sameBumpBias', 'damperMetrics', 'manDampAt'].map(n => `${n}:typeof ${n}==="undefined"?null:${n}`).join(',') + ',solveTune,resolveFeEffective,printedTuneKey,springOutAx,dampOut,jbAdj,springUnit,limitsOf,isPhysical,mrDiv,dampMr,' +
+  ['manualEquivalents', 'manualExact', 'crossDampUnits', 'heldFeValues', 'switchSeed', 'begLockFe', 'begLockChanges', 'bottomGOf', 'settleTimeFromZeta', 'settleRefHz', 'landingSeedPct', 'manSpringAt', 'manOutAx', 'sameBumpBias', 'dampBiasFor', 'damperMetrics', 'manDampAt'].map(n => `${n}:typeof ${n}==="undefined"?null:${n}`).join(',') + ',solveTune,resolveFeEffective,printedTuneKey,springOutAx,dampOut,jbAdj,springUnit,limitsOf,isPhysical,mrDiv,dampMr,' +
   'LB_IN_TO_NM,DAMP_ZETA_FLOOR,DAMP_ZETA_CEIL,hasBalTargetSolve,' +
   'manualOf:typeof manualOf==="undefined"?null:manualOf,refZeta:typeof refZeta==="undefined"?null:refZeta};'
 )();
@@ -759,7 +759,8 @@ section('Bump Balance picked under MANUAL rebound');
 
 const leaveSame = (ch, fe, k) => M.sameBumpBias(k, { ch, fe, buildType: 'street', phaseIn: null, su: su(fe.gameMode), ...run(ch, fe) });
 
-// Every tune whose bump still moves is scanned over the whole slider, to show that no bias would have held it.
+// Every tune whose bump still moves is scanned over the whole slider, to show that no bias would have held it,
+// and over the range searched, to show that none there comes closer.
 // Measured: 23 of 2400 move, 3 of them with the bias at an end of the slider (those can be out by more than a step).
 t('leaving SAME holds the printed bump wherever a bias on the slider can', () => {
   let n = 0, moved = 0, worst = 0;
@@ -773,7 +774,11 @@ t('leaving SAME holds the printed bump wherever a bias on the slider can', () =>
     if (keyOf(CH, at(bias)) === now) continue;
     moved++;
     for (let b = -5000; b <= 5000; b++) assert(keyOf(CH, at(b / 100)) !== now, `tune ${i} ${fe.gameMode} ${fe.rideRef} ${k}: ${bias} moves the bump, ${b / 100} holds it`);
-    const a = printed(CH, fe), c = printed(CH, at(bias));
+    const a = printed(CH, fe), c = printed(CH, at(bias)), s = run(CH, fe);
+    const off = b => { const p = printed(CH, at(b)); return Math.abs(p[6] - a[6]) + Math.abs(p[7] - a[7]); }, least = off(bias);
+    const mid = Math.round(M.dampBiasFor(k, s.tune.zetaR / s.tune.zetaF, { ch: CH, ...s }, s.physics.bumpZeta) * 100);
+    for (let b = Math.max(-5000, mid - 300); b <= Math.min(5000, mid + 300); b++)
+      assert(off(b / 100) > least - 1e-6, `tune ${i} ${fe.gameMode} ${fe.rideRef} ${k}: ${bias} is ${least} out, ${b / 100} only ${off(b / 100)}`);
     if (Math.abs(bias) < 50) for (const x of [6, 7]) worst = Math.max(worst, Math.abs(a[x] - c[x]) / (M.isPhysical(fe.gameMode) ? 100 : 0.1));
   }
   eq(n, 2400); assert(moved <= n * 0.01 && worst < 1.01, `${moved} of ${n} moved, worst ${worst} steps`);

@@ -741,10 +741,10 @@ modes and ride references). These cases move anyway, by construction:
   step in under 2% of tunes at ordinary settings, and 6–7% over the sliders' whole range
   (`tests-manual.js` measures both).
 - **BUMP BALANCE out of SAME under MANUAL rebound.** Bump Bias starts at the nearest value that prints the
-  same bump (`sameBumpBias`). In about 1 switch in 100 at ordinary settings no bias on the slider does, and a bump
-  moves by a single step. Most of those are on Ride Ref. SHARED outside STANDARD, where the mode's own anchor can put
+  same bump (`sameBumpBias`). In about 1 switch in 100 at ordinary settings no bias on the slider does; it then
+  starts at the one within 3 that puts the bumps least out in total, and one axle's bump moves by a single step. Most of those are on Ride Ref. SHARED outside STANDARD, where the mode's own anchor can put
   both axles a little higher than SAME does and one bias can't bring both back (`tests-manual.js`). Typed rebounds
-  whose ζ is more than 2:1 apart are past Bump Bias's reach: it stops at the end of the slider and bump moves further.
+  whose ζ is more than 2:1 apart are past Bump Bias's reach: it starts at or near the end of the slider and bump can move further.
 - **MANUAL springs into BOTTOM G's, then a reload.** Holding the tune can need a stiffness finer than the
   0.001 Hz grid, and `bottomGStep` puts a stored target back on that grid the next time it resolves (a page
   load, a ride height edit), which can move a spring a step (about 1 switch in 40).

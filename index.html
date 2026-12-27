@@ -4888,17 +4888,26 @@ const dampBiasFor=(mode,ratio,{ch,physics,tune},anchor,steps=40)=>{
 };
 // Bump Bias as BUMP BALANCE leaves SAME for a mode of its own (`mode`): Damping Bias, which SAME was running,
 // so the click changes only the mode. MANUAL rebound runs no Damping Bias: there it is the bias giving bump
-// the typed rebound's ζ split, which is what SAME runs, or the nearest within 3 that prints the same bump. The ζ split
-// alone isn't enough: on Ride Ref. SHARED the modes other than STANDARD don't anchor on the pair's mean, so
-// the same split can put both axles a few percent higher. 0 for EQUAL CATCH, an equal drop.
+// the typed rebound's ζ split, which is what SAME runs, or the nearest within 3 that prints the same bump,
+// or failing that the one whose bumps are least out in total. The ζ split alone isn't enough: on Ride Ref. SHARED
+// the modes other than STANDARD don't anchor on the pair's mean, so the same split can put both axles a few
+// percent higher. 0 for EQUAL CATCH, an equal drop.
 const sameBumpBias=(mode,ctx)=>{
   const{ch,fe,su,physics,tune}=ctx;
   if(!manualOf(fe).reb)return fe.dampingBias??0;
   if(mode==='catch')return 0;
   const bias=dampBiasFor(mode,tune.zetaR/tune.zetaF,ctx,physics.bumpZeta);
-  const print=printSeeded(ctx,bumpDampingBias=>({bumpBalMode:mode,bumpDampingBias})),now=printedTuneKey(ch,tune,fe.gameMode??DEF_FE.gameMode,su);
-  const holds=c=>print(c)===now,near=holds(bias)?bias:nudgeSeed(Math.round(bias*100)/100,holds,0.01,300,-50,50);
-  return near==null?seedKeep(bias):holdSeed(near,holds);
+  const print=printSeeded(ctx,bumpDampingBias=>({bumpBalMode:mode,bumpDampingBias})),bumps=key=>key.split('|').slice(6).map(Number);
+  const[nF,nR]=bumps(printedTuneKey(ch,tune,fe.gameMode??DEF_FE.gameMode,su));
+  // How far c's two printed bumps are out in total; best is the first bias tried with the least of it.
+  let best=bias,least=Infinity;
+  const off=c=>{
+    const[f,r]=bumps(print(c)),d=Math.round((Math.abs(f-nF)+Math.abs(r-nR))*1e3);
+    if(d<least){least=d;best=c;}
+    return d;
+  };
+  if(off(bias))nudgeSeed(Math.round(bias*100)/100,c=>!off(c),0.01,300,-50,50);
+  return holdSeed(best,c=>off(c)<=least);
 };
 // A MANUAL tune in the modes that solve: the HZ, CHARACTER and BUMP RATIO (and INDEPENDENT) values
 // nearest to it, for the groups on MANUAL; {} when none is. Typed values are read from the solved tune's
