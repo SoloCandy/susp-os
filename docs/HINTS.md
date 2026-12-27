@@ -4290,6 +4290,9 @@ and in BEG, which has no alignment controls, for either:
 
 ## Tune Check (CHECK)
 
+CHECK always opens it on DECODE; MEASURE NAT BAL opens it on MEASURE. ✕ or Escape closes it, never a click outside.
+Escape in a box puts back the number it had, and in DECODE the group with it, before it closes anything.
+
 **STEP 1 · TUNE INPUTS** — its opening line, with the second part added once something is typed (and a
 START OVER button under it, which clears what was typed):
 

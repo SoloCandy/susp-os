@@ -11,6 +11,24 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — Tune Check is a real dialog, and CHECK always opens on DECODE (December 2026)
+
+CHECK reopened whichever tab MEASURE NAT BAL had last asked for. The window had no dialog role or name, left focus on
+the page behind, let Tab walk out into it, and closed only by a 16 px ✕. `useDialog` now does the keyboard part, for
+LOAD CODE to share later. Escape closes the window; a click outside still doesn't. Three choices:
+
+- **Ctrl+Z does nothing while the window is open,** outside a text box. It undid edits on a page nobody could see. It
+  works again once the window closes, on edits made inside it too.
+- **Escape in a DECODE box puts the whole group back.** ↑/↓ and the wheel commit as they go, so the number went back
+  but the group stayed TYPED, even when stepped back to the number it started from.
+- **Focus sent to the page behind goes to the window, not to the last box.** A MEASURE step 2 box fills itself in
+  when it takes focus, so returning there would enter a reading.
+
+The trap is where the listeners sit. React hears keys at `#root`, so a listener on the window's own element runs before
+the boxes in it, and one on `document` runs after the layout panel's, which would close too. `useDialog` listens on
+`<html>`, between the two, and an open tooltip on `<body>`, just before it. A MEASURE step 2 box cleared its
+prediction on Escape without using up the key, which would have closed the window as well.
+
 ## Changed — springs and dampers can be typed: MANUAL (December 2026)
 
 Only the bars could be typed (MAN). A known tune's springs and dampers had to be reached through Hz and ζ, which then

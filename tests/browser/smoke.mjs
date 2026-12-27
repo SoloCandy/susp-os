@@ -172,6 +172,19 @@ const cases = [
     name: 'intermediate · horizon · desktop · a DECODE import keeps the dampers a layout holds' },
   ...[['beginner', 'horizon'], ['intermediate', 'beamng']].map(([tier, game]) => ({ tier, game, viewport: NARROW, seen: true, decode: 'narrow',
     name: `${tier} · ${game} · 375 px · DECODE's table fits` })),
+  // Tune Check as a dialog: how it opens and closes, and what the keys do in it (`dialog`, see dialogProblems).
+  ...Object.entries({
+    open: 'Tune Check opens on DECODE from CHECK, takes focus and gives it back',
+    tab: 'Tab stays inside Tune Check, on both tabs and both ways round',
+    escape: 'Escape undoes a DECODE box and the group it took, then closes Tune Check',
+    reading: 'Escape clears a MEASURE reading without closing Tune Check, and Enter moves on',
+    glossary: 'Escape over Tune Check closes the glossary alone',
+    tooltip: 'Escape closes an open tooltip before Tune Check',
+    behind: 'the page behind Tune Check takes no focus and no keys',
+  }).flatMap(([dialog, name]) => [DESKTOP, ...(dialog === 'open' || dialog === 'tab' ? [NARROW] : [])].map(viewport => ({
+    tier: 'pro', game: 'horizon', viewport, seen: true, dialog,
+    ch: dialog === 'tab' || dialog === 'reading' ? { useMeasuredNatBal: true, measuredNatBal: 0.5, measuredNatBalHz: 2.2 } : {},
+    name: `pro · horizon · ${viewport === NARROW ? '375 px' : 'desktop'} · ${name}` }))),
   // MANUAL springs and dampers: clicked in, typed, and left alone by the car; at INT and PRO in every game,
   // and on a narrow phone.
   ...[...['intermediate', 'pro'].flatMap(tier => GAMES.map(game => [tier, game, DESKTOP])), ['pro', 'horizon', NARROW]]
@@ -586,6 +599,169 @@ async function decodeProblems(page, how, tier, game) {
   return problems;
 }
 
+// Tune Check as a dialog, a scenario each (`how`). Real keys and clicks throughout: an element.click() or
+// a synthetic key skips the focus moves these are about.
+async function dialogProblems(page, how, viewport) {
+  const problems = [], wait = ms => page.waitForTimeout(ms), key = async k => { await page.keyboard.press(k); await wait(120); };
+  const eq = (got, want, what) => { if (JSON.stringify(got) !== JSON.stringify(want)) problems.push(`${what}: ${JSON.stringify(got)}, not ${JSON.stringify(want)}`); };
+  const box = page.getByRole('dialog', { name: 'TUNE CHECK' }), isOpen = async () => await page.locator('[aria-label="Close Tune Check"]').count() === 1;
+  const more = page.locator('button[aria-haspopup="menu"]', { hasText: '⋯' });
+  const check = async () => { await more.click(); await page.getByRole('menuitem', { name: /^CHECK/ }).click(); await wait(200); };
+  const measure = async () => {
+    if (viewport === NARROW) await page.getByRole('button', { name: 'INPUTS', exact: true }).click();
+    const b = page.getByRole('button', { name: 'MEASURE NAT BAL', exact: true });
+    if (!(await b.count())) await page.locator('.stog', { hasText: 'CHASSIS' }).first().click();
+    await b.click(); await wait(200);
+  };
+  // Where focus is: the dialog itself, a control in it, or where it got out to.
+  const at = () => page.evaluate(() => {
+    const d = document.querySelector('[aria-label="Close Tune Check"]')?.closest('[role="dialog"]'), a = document.activeElement;
+    const name = a.getAttribute('aria-label') || a.textContent.trim().slice(0, 40);
+    return { on: a === d ? 'dialog' : d?.contains(a) ? 'inside' : `outside: ${a.tagName} ${a === document.body ? '' : name}`, name,
+      bad: a.disabled || !a.getClientRects().length };
+  });
+  const groups = () => page.evaluate(() => [...document.querySelectorAll('[data-decode-group]')].filter(e => e.innerText.includes('TYPED')).map(e => e.dataset.decodeGroup));
+  const field = l => box.getByLabel(l, { exact: true });
+  await wait(400);
+
+  if (how === 'open') {
+    await measure();
+    eq(await page.getByRole('button', { name: 'MEASURE', exact: true }).getAttribute('aria-pressed'), 'true', 'MEASURE NAT BAL opened on MEASURE');
+    eq((await at()).on, 'dialog', 'focus on opening from MEASURE NAT BAL');
+    await page.locator('[aria-label="Close Tune Check"]').click(); await wait(200);
+    eq((await at()).name, 'MEASURE NAT BAL', 'focus after closing');
+    await check();
+    eq(await page.getByRole('button', { name: 'DECODE', exact: true }).getAttribute('aria-pressed'), 'true', 'CHECK opened on DECODE');
+    eq([await box.count(), await box.getAttribute('aria-modal', { timeout: 1000 }).catch(() => null)], [1, 'true'], 'a modal dialog named TUNE CHECK');
+    eq((await at()).on, 'dialog', 'focus on opening from CHECK');
+    const x = await page.locator('[aria-label="Close Tune Check"]').boundingBox();
+    if (x.width < 24 || x.height < 24) problems.push(`the close button is ${x.width} × ${x.height}`);
+    // Still no backdrop close: a stray click there loses the place.
+    await page.mouse.click(3, 300); await wait(150);
+    if (!(await isOpen())) return [...problems, 'a click outside closed it'];
+    await key('Escape');
+    eq(await isOpen(), false, 'open after Escape');
+    eq(await more.evaluate(e => e === document.activeElement), true, 'focus back on ⋯');
+    return problems;
+  }
+  if (how === 'tab') {
+    for (const tab of ['DECODE', 'MEASURE']) {
+      if (tab === 'DECODE') await check(); else { await page.getByRole('button', { name: 'MEASURE', exact: true }).click(); await wait(150); }
+      // Focus on a number box that takes a predicted reading re-renders, so walk by what has focus, not by index.
+      for (const k of ['Tab', 'Shift+Tab']) {
+        // From the top each time, and far enough to come round again.
+        await page.locator('[aria-label="Close Tune Check"]').focus();
+        const names = [];
+        for (let i = 0; i < 80; i++) {
+          await page.keyboard.press(k); await wait(15);
+          const a = await at(); names.push(a.name);
+          if (a.on !== 'inside' || a.bad) { problems.push(`${tab}, ${k} ${i + 1} from ${names.at(-2)}: ${a.on}${a.bad ? `, on a hidden or disabled ${a.name}` : ''}`); break; }
+        }
+        if (names.filter(n => n === 'Close Tune Check').length < 1) problems.push(`${tab}, ${k}: never came round`);
+        if (new Set(names).size < 8) problems.push(`${tab}, ${k}: reached only ${[...new Set(names)]}`);
+      }
+    }
+    // Enter leaves a DECODE box with nothing focused; Tab goes on from there, not from the top.
+    await page.getByRole('button', { name: 'DECODE', exact: true }).click(); await wait(150);
+    await field('Rebound Front').click(); await key('Enter'); await key('Tab');
+    eq((await at()).name, 'Rebound Rear', 'Tab after Enter');
+    await field('Rebound Front').click(); await key('Enter'); await key('Shift+Tab');
+    eq((await at()).name, 'Spring Rate Rear', 'Shift+Tab after Enter');
+    return problems;
+  }
+  if (how === 'escape') {
+    await check();
+    const F = 'Spring Rate Front', live = await field(F).inputValue();
+    const back = async (what, want = live, g = []) => {
+      eq([await isOpen(), (await at()).name, await field(F).inputValue(), await groups()], [true, F, want, g], what);
+    };
+    await field(F).click(); await wait(50); await page.keyboard.type('77'); await key('Escape'); await back('Escape after typing 77');
+    await key('ArrowUp'); eq(await groups(), ['spr'], '↑ takes the springs'); await key('Escape'); await back('Escape after ↑');
+    // Back on the number it started from is still an entry until Escape.
+    await key('ArrowUp'); await key('ArrowDown'); await key('Escape'); await back('Escape after ↑ and ↓');
+    await field(F).hover(); await page.mouse.wheel(0, -100); await wait(150); eq(await groups(), ['spr'], 'the wheel takes the springs');
+    await key('Escape'); await back('Escape after the wheel');
+    // A group typed before this edit stays typed, at what it was.
+    await page.keyboard.type('444'); await key('Enter'); await field(F).click(); await key('ArrowUp'); await key('Escape'); await back('Escape in a typed group', '444', ['spr']);
+    await field('ARB Front').click(); await key('ArrowUp'); eq(await groups(), ['arb', 'spr'], 'both groups'); await key('Escape');
+    eq(await groups(), ['spr'], 'only the bars go back');
+    const name = box.locator('[data-decode-save] input');
+    await name.click(); await page.keyboard.type('My tune'); await key('Escape');
+    eq([await isOpen(), await name.inputValue()], [true, ''], 'Escape in a typed build name');
+    // With nothing left to undo, Escape is the window's.
+    await key('Escape'); eq(await isOpen(), false, 'open after an Escape with nothing to undo');
+    await check(); eq(await groups(), ['spr'], 'the typed springs after closing with Escape');
+    return problems;
+  }
+  if (how === 'reading') {
+    await measure();
+    const read = box.locator('[data-ck-read] input.num'), n = await read.count();
+    await read.nth(n - 4).click(); await wait(100);
+    if (!(await read.nth(n - 4).inputValue())) problems.push('the box did not take its prediction');
+    await key('Escape');
+    eq([await isOpen(), await read.nth(n - 4).inputValue()], [true, ''], 'Escape in a predicted reading');
+    await read.nth(n - 4).click(); await key('Enter');
+    eq(await read.nth(n - 3).evaluate(e => e === document.activeElement), true, 'Enter moves to the next reading');
+    eq(await isOpen(), true, 'open after Enter');
+    return problems;
+  }
+  const gloss = () => page.locator('[aria-label="Close glossary"]').count();
+  if (how === 'glossary') {
+    await check();
+    const link = page.locator('[data-term-link="tune-check"]');
+    for (const by of ['mouse', 'keyboard']) {
+      if (by === 'mouse') await link.click(); else { await link.focus(); await key('Enter'); }
+      await wait(200);
+      eq(await gloss(), 1, `the glossary, by ${by}`);
+      for (const k of ['Tab', 'Shift+Tab']) for (let i = 0; i < 12; i++) {
+        await page.keyboard.press(k);
+        if (!(await page.evaluate(() => !!document.activeElement.closest('[role="dialog"]')?.querySelector('[aria-label="Close glossary"]')))) { problems.push(`${k} ${i + 1} left the glossary: ${(await at()).on} ${(await at()).name}`); break; }
+      }
+      await key('Escape');
+      eq([await gloss(), await isOpen()], [0, true], `glossary and window after Escape, by ${by}`);
+      await wait(100);
+      if (by === 'keyboard') eq(await link.evaluate(e => e === document.activeElement), true, 'focus back on the link');
+      await key('Tab');
+      eq([(await at()).on, (await at()).name], ['inside', 'Weight'], `Tab after the glossary closed, by ${by}`);
+    }
+    await key('Escape');
+    eq(await isOpen(), false, 'open after the second Escape');
+    return problems;
+  }
+  if (how === 'tooltip') {
+    const tips = () => page.locator('[role="tooltip"]').count();
+    await check();
+    const i = box.locator('.hint-i').first();
+    await i.scrollIntoViewIfNeeded(); await wait(400);
+    await i.focus(); await key('Shift+Tab'); await key('Tab'); await wait(100);
+    eq(await tips(), 1, 'tooltips on keyboard focus');
+    await key('Escape'); eq([await tips(), await isOpen()], [0, true], 'tooltip and window after Escape');
+    // Opened by the mouse with focus elsewhere.
+    await page.getByRole('button', { name: 'DECODE', exact: true }).focus();
+    await i.hover(); await wait(150); eq(await tips(), 1, 'tooltips on hover');
+    await key('Escape'); eq([await tips(), await isOpen()], [0, true], 'tooltip and window after Escape, hovering');
+    await key('Escape'); eq(await isOpen(), false, 'open after the second Escape');
+    return problems;
+  }
+  // behind: with the layout panel open beside the tune, an edit to undo, and focus sent to the sidebar.
+  const weight = () => page.evaluate(() => JSON.parse(localStorage.getItem('suspos_ch_v8')).weight);
+  const side = page.locator('.sidebar-scroll input.num').first();
+  if (!(await side.count())) await page.locator('.stog').first().click();
+  await more.click(); await page.getByRole('menuitem', { name: /^LAYOUT/ }).click(); await wait(200);
+  await check();
+  await field('Weight').click(); await wait(50); await page.keyboard.type('4321'); await key('Enter'); await wait(700);
+  eq(await weight(), 4321, 'the weight typed in the window');
+  await page.getByRole('button', { name: 'DECODE', exact: true }).focus();
+  await key('Control+z'); await wait(500); eq(await weight(), 4321, 'the weight after Ctrl+Z in the window');
+  await side.evaluate(e => e.focus()); await wait(50);
+  if (/^outside/.test((await at()).on)) problems.push(`the sidebar took focus: ${(await at()).on}`);
+  await key('Escape');
+  eq([await isOpen(), await page.locator('[data-layout-panel]').count()], [false, 1], 'window and layout panel after Escape');
+  await key('Control+z'); await wait(500);
+  if (await weight() === 4321) problems.push('Ctrl+Z after closing did not undo the weight');
+  return problems;
+}
+
 // The MANUAL springs and dampers cases (`how`): see their comments in `cases`.
 async function manualProblems(page, how, tier, game, viewport) {
   const problems = [], wait = ms => page.waitForTimeout(ms);
@@ -924,7 +1100,7 @@ async function fullProblems(page) {
   return problems;
 }
 
-async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null, diffOut = null, seen = false, flags = false, loadCode = false, garage = null, factory = false, dnaCode = null, seed = null, reset = false, full = false, badModes = false, decode = false, manual = false }) {
+async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null, diffOut = null, seen = false, flags = false, loadCode = false, garage = null, factory = false, dnaCode = null, seed = null, reset = false, full = false, badModes = false, decode = false, manual = false, dialog = null }) {
   const page = await browser.newPage({ viewport });
   const errors = [];
   page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
@@ -951,7 +1127,7 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
   }, [tier, game, fe, ch, dr, seen, seed ?? (garage ? GARAGE_SEED[garage] : flags === 'hidden' ? { suspos_layouts_v1: {
     layouts: [{ id: 'l1', name: 'MINE', hidden: ['dampers.reboundZeta'] }],
     assign: Object.fromEntries(['intermediate', 'pro'].map(t => [t, Object.fromEntries(GAMES.map(g => [g, 'l1']))])),
-  } } : null), decode || manual]);
+  } } : null), decode || manual || dialog]);
 
   const problems = [];
   try {
@@ -1137,6 +1313,7 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
 
     if (full) problems.push(...await fullProblems(page));
     if (manual) problems.push(...await manualProblems(page, manual, tier, game, viewport));
+    if (dialog) problems.push(...await dialogProblems(page, dialog, viewport));
     if (decode) problems.push(...await decodeProblems(page, decode, tier, game));
     if (badModes) {
       const st = await page.evaluate(() => ['ch', 'fe', 'dr'].map(k => localStorage.getItem(`suspos_${k}_v8`)));
