@@ -1351,7 +1351,9 @@ load-failure screen, which the test quotes. It proves the page *renders*, not th
 renders *correctly*. It lives under `tests/browser/` because it needs Playwright, and the
 suite loop runs every `tests/*.js` with plain Node; it needs network, since React, ReactDOM
 and Babel load from their CDNs. Run it locally with `npm install --no-save playwright && npx
-playwright install chromium`, then `node tests/browser/smoke.mjs`.
+playwright install chromium`, then `node tests/browser/smoke.mjs`. CI splits the cases across parallel
+jobs (`SMOKE_SHARD=k/n`, every n-th case from the k-th); the `smoke` job only passes when every shard did, and is
+the check `main` requires.
 There is **no linter, no type checker, no build step, and no git hooks.** `tests.js` tests a hand-maintained duplicate of the physics functions,
 and its final section — mirror vs app — lifts the real definitions out of
 `index.html` and fails if any mirror disagrees with its app counterpart. A tripwire

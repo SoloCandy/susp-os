@@ -9,7 +9,9 @@
 //
 //   npm install --no-save playwright && npx playwright install chromium
 //   node tests/browser/smoke.mjs
+//   SMOKE_SHARD=2/3 node tests/browser/smoke.mjs     # every third case, starting at the second
 //
+// CI runs the shards side by side, on a machine each: one after another, the cases outgrew its time limit.
 // Needs network: React, ReactDOM and Babel load from their CDNs, as on the live site.
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -1569,7 +1571,15 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
 
 const browser = await chromium.launch();
 let failed = 0, ran = 0;
-for (const c of cases) {
+// SMOKE_SHARD=k/n runs every n-th case from the k-th, so shards 1..n run each case exactly once.
+const shard = process.env.SMOKE_SHARD?.match(/^(\d+)\/(\d+)$/)?.slice(1).map(Number) ?? null;
+if (process.env.SMOKE_SHARD && !(shard && shard[0] >= 1 && shard[0] <= shard[1])) {
+  console.error(`smoke: SMOKE_SHARD must read k/n, such as 2/3, not ${process.env.SMOKE_SHARD}`);
+  process.exit(2);
+}
+const mine = shard ? cases.filter((_, i) => i % shard[1] === shard[0] - 1) : cases;
+if (shard) console.log(`shard ${shard.join('/')}: ${mine.length} of ${cases.length} cases`);
+for (const c of mine) {
   ran++;
   const problems = await run(browser, c);
   if (problems.length) {
@@ -1584,5 +1594,5 @@ for (const c of cases) {
 }
 await browser.close();
 server.close();
-console.log(`\n${ran} of ${cases.length} cases run: ${ran - failed} passed, ${failed} failed`);
+console.log(`\n${ran} of ${mine.length} cases run: ${ran - failed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
