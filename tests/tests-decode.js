@@ -91,6 +91,10 @@ t('every limit has its words, and the modal\'s own id', () => {
     'rebSplit', 'bumpSplit', 'begBump', 'begSplit', 'held']);
   for (const [k, v] of Object.entries(M.DECODE_LIMIT_COPY)) assert(typeof v === 'string' && v.length > 0, k);
 });
+t('every limit\'s words are quoted in HINTS.md', () => {
+  const hints = fs.readFileSync(path.join(__dirname, '..', 'docs', 'HINTS.md'), 'utf8');
+  for (const [k, v] of Object.entries(M.DECODE_LIMIT_COPY)) assert(hints.includes(v), `${k} is not in HINTS.md`);
+});
 t('prev is not mutated', () => {
   const prev = { ...M.DEF_FE, rideRef: 'rear' }, before = JSON.stringify(prev);
   M.decodeFe(prev, { hF: 2, hR: 2, zRebF: 50, zRebR: 50, zBmpF: 30, zBmpR: 30 }, { f: 20, r: 20 },

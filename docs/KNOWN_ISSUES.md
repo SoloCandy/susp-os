@@ -422,24 +422,26 @@ the car needs.
 
 ## Documented — TUNE CHECK cannot reproduce every front/rear damper split
 
-Found while fixing the decode's anchoring (see [HISTORY.md](HISTORY.md)), kept as-is
-because the limit is the feel model's, not the decoder's.
+Kept as-is because the limits are the feel model's, not the decoder's.
 
-DECODE's IMPORT TUNE writes a `dampingBias` for the rebound split and, when the bump
-split differs, a `bumpDampingBias` under BUMP BALANCE STANDARD (this used to be a
-second limit: one bias had to carry both strokes; see HISTORY.md). Each is bounded:
+DECODE's IMPORT TUNE writes a `dampingBias` for the rebound split and a `bumpDampingBias` for
+the bump split, under STANDARD anchored on the front: `rear ζ = front ζ × 2^(−bias/50)`, so ±50
+reaches a rear ζ of 0.5–2× the front. A real tune can sit outside that (a 9/3 rebound split does);
+the front is then matched and the rear lands as close as the slider reaches.
 
-- **±50 bounds the spread.** `zetaR = zetaF · (1 − dampingBias/100)`, so the slider
-  reaches a rear ζ of 0.5–1.5× the front. A real tune can sit well outside that; a
-  decoded 3/9 rebound split asks for a bias of −261.
+The other things that can't land as typed:
 
-**Why it stays.** Widening the bias range would change what every existing tune's
-Damping Bias slider means, for a case the app's own solver never produces — the DNA
-compiler, the presets and the balance modes all work inside ±50. The honest fix was to
-stop hiding it: the DECODED TUNE card now names the bias the split asked for and says
-the front is matched while the rear lands as close as the slider reaches. Anyone who
-needs the exact split can type it into the DAMPERS section afterward, which the card
-already tells them to review.
+- A spring outside the app's 0.5–6 Hz.
+- A damper below the 1% ζ floor, rebound above 200% ζ, or bump above 115% ζ front or 200% rear.
+- In Beginner, which imports into its own simple modes: the same damping ratio front and rear, so
+  an uneven split moves the rear dampers; bump no higher than rebound; and a rear frequency within
+  0.5–3× the front.
+
+**Why it stays.** Widening a range would change what every existing tune's slider means, for tunes the
+app's own solver never produces. The card names each limit the typed tune hits
+(`decodeLimits`, words in `DECODE_LIMIT_COPY`).
+
+---
 
 ## Documented — RESPONSE's damping terms saturate above ζ 115%
 

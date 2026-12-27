@@ -4198,6 +4198,35 @@ NEW CAR; BUILDS — and the button, which reads SAVED ✓ for a moment after. It
 
 > The numbers in step 1 are stock examples, not a tune, so nothing is decoded yet. Overwrite the springs, dampers or bars with your tune's values and the decode appears here.
 
+**Under the decoded numbers** (every tier), one amber line for each reason IMPORT TUNE and SAVE TO
+GARAGE won't give back what was typed, from `DECODE_LIMIT_COPY`; which of these can show depends on the
+tier:
+
+> A spring is softer than the app can set (0.5 Hz), so it lands stiffer.
+
+> A spring is stiffer than the app can set (6 Hz), so it lands softer.
+
+> Beginner keeps the rear frequency within 0.5–3× the front, so the rear spring lands as close as it can.
+
+> A damper is softer than the app can set (1% ζ), so it lands firmer.
+
+> Rebound tops out at 200% ζ on these springs, so it lands softer.
+
+> Bump tops out on these springs (115% ζ front, 200% rear), so it lands softer.
+
+> The rebound split is wider than Damping Bias reaches (2:1), so the front is matched and the rear lands as close as it can.
+
+> The bump split is wider than Bump Bias reaches (2:1), so the front is matched and the rear lands as close as it can.
+
+> Beginner keeps bump at or below rebound, so bump lands softer.
+
+> Beginner uses the same damping ratio front and rear, so the rear dampers land away from what you typed.
+
+And one more below them, when the active layout holds a setting IMPORT TUNE would write (an entered
+suspension or alignment):
+
+> Your layout holds some of these settings: IMPORT TUNE keeps your values there, SAVE TO GARAGE takes the typed ones.
+
 **STEP 1 · ALIGNMENT — OPTIONAL** (INT+, Forza modes only; first after the vehicle mass, then ARB, springs and damping), above its five fields:
 
 > As the game shows them. Fill these in to bring the alignment across too; they import into MANUAL. Type toe exactly as Forza shows it: there, positive is toe-out and negative toe-in.
@@ -4215,7 +4244,7 @@ DRIVETRAIN ticked and the same condition, an amber line under the boxes:
 **IMPORT TUNE's line** names what it replaces: the suspension sentence when step 1's suspension was
 entered, the alignment one when the alignment was, or both:
 
-> Keeps the numbers: replaces this car's springs, dampers and anti-roll bars, close rather than exact — review them afterward.
+> Keeps the numbers: replaces this car's springs, dampers and anti-roll bars. Anything that can't land as typed is listed above.
 
 > The alignment goes into ALIGNMENT's MANUAL exactly as typed; switch to AUTO and the sliders take the closest setting.
 

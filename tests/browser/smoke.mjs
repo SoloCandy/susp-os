@@ -146,6 +146,12 @@ const cases = [
   // Storage filled to the browser's own limit: each way of adding to the garage says so and changes nothing.
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, garage: 'v3', full: true,
     name: 'pro · horizon · desktop · a full browser storage refuses garage saves' },
+  // DECODE's IMPORT TUNE on a tune left on BOTTOM G's: the springs and dampers land as typed, and a
+  // reload changes nothing (Beginner's modes are already locked). Seeded once, so the reload reads
+  // what the page wrote.
+  ...['intermediate', 'beginner'].map(tier => ({ tier, game: 'horizon', viewport: DESKTOP, seen: true, decode: true,
+    fe: { rideStiffMode: 'bottomG', rideBottomG: 2.5, rideRef: 'front' }, ch: { rideHeightF: 0.12, rideHeightR: 0.12 },
+    name: `${tier} · horizon · desktop · a DECODE import lands as typed and survives a reload` })),
   // Every saved mode replaced with one no control accepts: the page loads on the defaults, the rest kept.
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, badModes: true, ch: { weight: 3300, layout: 'nope' },
     fe: { rideStiffness: 2.4, schemaV: 3, ...Object.fromEntries(['dampingMode', 'dampCharMode', 'dampBalMode', 'bumpBalMode', 'arbMode',
@@ -346,6 +352,43 @@ async function resetProblems(page, tier) {
   return problems;
 }
 
+// IMPORT TUNE with the example numbers (400/300 lb/in, rebound 5/5, bump 3/3, bars 20/20).
+async function decodeProblems(page, tier) {
+  const problems = [];
+  const click = re => page.evaluate(r => {
+    const b = [...document.querySelectorAll('button')].find(b => new RegExp(r).test(b.textContent.trim()) && b.offsetParent && !b.disabled);
+    b?.click();
+    return !!b;
+  }, re);
+  for (const re of ['^⋯', '^CHECK', '^DECODE$', '^DECODE THE EXAMPLE NUMBERS$', '^IMPORT TUNE$', '^✕$']) {
+    if (re === '^✕$') await page.evaluate(() => document.querySelector('[aria-label="Close Tune Check"]').click());
+    else if (!(await click(re))) return [`no button ${re}`];
+    await page.waitForTimeout(300);
+  }
+  await page.waitForTimeout(700);
+  // A row prints its value and unit on separate lines.
+  const out = () => page.$eval('#zone-output', e => e.innerText.replace(/\n(?=lb\/in|\/ \d)/g, ' '));
+  const before = await out();
+  for (const rate of ['400 lb/in', '300 lb/in']) if (!before.includes(rate)) problems.push(`no ${rate} spring after the import: ${before.match(/\d+ lb\/in/g)}`);
+  const mode = await page.evaluate(() => JSON.parse(localStorage.getItem('suspos_fe_v8')).rideStiffMode);
+  if (mode !== 'hz') problems.push(`Ride Stiffness is left on ${mode}`);
+  // Beginner's rear dampers follow its one damping ratio, so only INT's print as typed.
+  if (tier === 'intermediate') {
+    const clicks = before.match(/\d+\.\d \/ 20(?!\d)/g) ?? [];
+    if (clicks.filter(c => c === '5.0 / 20').length !== 2 || clicks.filter(c => c === '3.0 / 20').length !== 2)
+      problems.push(`the damper rows read ${clicks.join(', ')}, not 5.0 twice and 3.0 twice`);
+  }
+  await page.reload();
+  await page.waitForSelector('#zone-output', { state: 'attached', timeout: 15000 });
+  await page.waitForTimeout(1000);
+  const after = await out();
+  if (after !== before) {
+    const a = before.split('\n'), b = after.split('\n'), i = a.findIndex((l, n) => l !== b[n]);
+    problems.push(`a reload changed the output at line ${i}: "${a[i]}" -> "${b[i]}"`);
+  }
+  return problems;
+}
+
 // SAVE, TO GARAGE, DECODE's save and RESTORE on a full storage: the line shows, and the garage, the typed
 // name and the open dialog stay as they were. With room again, SAVE works.
 async function fullProblems(page) {
@@ -417,7 +460,7 @@ async function fullProblems(page) {
   return problems;
 }
 
-async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null, diffOut = null, seen = false, flags = false, loadCode = false, garage = null, factory = false, dnaCode = null, seed = null, reset = false, full = false, badModes = false }) {
+async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null, diffOut = null, seen = false, flags = false, loadCode = false, garage = null, factory = false, dnaCode = null, seed = null, reset = false, full = false, badModes = false, decode = false }) {
   const page = await browser.newPage({ viewport });
   const errors = [];
   page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
@@ -427,7 +470,9 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
     errors.push(`console.error: ${m.text()}`);
   });
   // Seed the stored tier and game (usePersist merges a partial fe over DEF_FE).
-  await page.addInitScript(([t, g, f, c, d, s, gs]) => {
+  await page.addInitScript(([t, g, f, c, d, s, gs, once]) => {
+    // A case that reloads to read back what the page wrote is seeded on its first load only.
+    if (once) { if (sessionStorage.getItem('smoke_once')) return; sessionStorage.setItem('smoke_once', '1'); }
     // seen: the first-run tutorial marked done, so its panel doesn't lie over what a case clicks.
     if (s) localStorage.setItem('suspos_tutorial_seen_v1', JSON.stringify({ beginner: true, intermediate: true, pro: true }));
     localStorage.setItem('suspos_uimode_v1', JSON.stringify(t));
@@ -442,7 +487,7 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
   }, [tier, game, fe, ch, dr, seen, seed ?? (garage ? GARAGE_SEED[garage] : flags === 'hidden' ? { suspos_layouts_v1: {
     layouts: [{ id: 'l1', name: 'MINE', hidden: ['dampers.reboundZeta'] }],
     assign: Object.fromEntries(['intermediate', 'pro'].map(t => [t, Object.fromEntries(GAMES.map(g => [g, 'l1']))])),
-  } } : null)]);
+  } } : null), decode]);
 
   const problems = [];
   try {
@@ -627,6 +672,7 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
     }
 
     if (full) problems.push(...await fullProblems(page));
+    if (decode) problems.push(...await decodeProblems(page, tier));
     if (badModes) {
       const st = await page.evaluate(() => ['ch', 'fe', 'dr'].map(k => localStorage.getItem(`suspos_${k}_v8`)));
       if (st.some(x => x.includes('nope'))) problems.push('a bad mode is still stored');
