@@ -18,9 +18,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  smoke:
+  cases:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/3, 2/3, 3/3]   # adding one: change every n
     steps:
       - uses: actions/checkout@v5
 
@@ -34,4 +38,21 @@ jobs:
           npx playwright install --with-deps chromium
 
       - name: Run the smoke test
+        env:
+          SMOKE_SHARD: ${{ matrix.shard }}
         run: node tests/browser/smoke.mjs
+
+  # The check main's ruleset requires, by this name. It runs even when a shard fails, because a skipped
+  # job counts as passing.
+  smoke:
+    needs: cases
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Every shard passed
+        env:
+          RESULT: ${{ needs.cases.result }}
+        run: |
+          echo "shards: $RESULT"
+          [ "$RESULT" = success ]

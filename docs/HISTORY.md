@@ -11,6 +11,35 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — Tune Check is a real dialog, and CHECK always opens on DECODE (December 2026)
+
+CHECK reopened whichever tab MEASURE NAT BAL had last asked for. The window had no dialog role or name, left focus on
+the page behind, let Tab walk out into it, and closed only by a 16 px ✕. `useDialog` now does the keyboard part, for
+LOAD CODE to share later. Escape closes the window; a click outside still doesn't. Three choices:
+
+- **Only Escape is kept from the page behind.** Ctrl+Z and redo still work with the window open: they take back an
+  IMPORT TUNE or a cleared MEASURE reading without closing it.
+- **Escape in a DECODE box puts the whole group back.** ↑/↓ and the wheel commit as they go, so the number went back
+  but the group stayed TYPED, even when stepped back to the number it started from.
+- **Focus sent to the page behind goes to the window, not to the last box.** A MEASURE step 2 box fills itself in
+  when it takes focus, so returning there would enter a reading.
+
+The trap is where the listeners sit. React hears keys at `#root`, so a listener on the window's own element runs before
+the boxes in it, and one on `document` runs after the layout panel's, which would close too. `useDialog` listens on
+`<html>`, between the two, and an open tooltip on `<body>`, just before it. A MEASURE step 2 box cleared its
+prediction on Escape without using up the key, which would have closed the window as well.
+
+## Fixed — a DECODE import moved the tune for numbers the layout refused (December 2026)
+
+Springs typed on CO-SOLVE take ARB Balance to MECH, and typed bars take it off CO-SOLVE or MECH. The import wrote that
+change even when the layout held Stiffness Mode, ARB Stiffness Mode or the whole RIDE section. The typed numbers were
+refused, the balance changed anyway, and springs and bars moved for nothing, under a line blaming springs that never
+landed. `decodePatch` now takes the holds and leaves ARB Balance out with the group it belongs to. SAVE TO GARAGE
+passes none, since a build has no holds. Its line said it saved what IMPORT TUNE would write, which a hold makes untrue.
+
+Escape had a gap of the same kind. Typing the number a DECODE box already shows enters the group on blur, but Escape
+saw no difference in the text and closed the window. It now follows the blur's rule.
+
 ## Changed — springs and dampers can be typed: MANUAL (December 2026)
 
 Only the bars could be typed (MAN). A known tune's springs and dampers had to be reached through Hz and ζ, which then
@@ -37,6 +66,27 @@ is a stand-in for older versions.
 
 The mode is read through `manualOf`, never by comparing a field with `'man'`: the two-way tests
 (`==='settle' ? … : …`) were where a third mode was easiest to miss.
+
+## Changed — DECODE takes only what you type, and shows what you get first (December 2026)
+
+DECODE opened on stock figures and imported springs, dampers and bars together, so a tune known only in part went in
+with invented numbers, and nothing said what would land until it had. The boxes now show the live tune, only the
+groups typed are imported, and a table sets TYPED against YOU GET, solved on the real tune, before anything changes.
+INT and PRO import into MANUAL springs and dampers, so the numbers land as typed; Beginner, which has no MANUAL, still
+converts them, and each reason it misses is under its row. Five decisions:
+
+- **BeamNG's ✓ is 2% or half a menu step, whichever is wider.** Bars print in 1,000 N/m steps, so a typed 10,500
+  prints 10,000 on a correct import and would have read ✗.
+- **Damper and bar boxes take numbers past the game's range.** Clamped in the box, 24 became 20 with nothing said. It
+  stays on screen with its reason, and the import still writes 20.
+- **Typing one box takes its whole group.** The other boxes keep the values they showed.
+- **Springs typed on a CO-SOLVE tune switch ARB Balance to MECH,** as the MANUAL button does. Bars typed on one end
+  CO-SOLVE, so untyped springs go back to what Ride Stiffness and Ride Balance set. The untyped row says which.
+- **DECODE THE EXAMPLE NUMBERS went.** The boxes hold your own tune, not examples.
+
+Two traps. Clicks past the range are held before Beginner reads their ζ: stored unheld, the extra sat unseen until
+softer springs let it show. And both buttons apply a patch of the typed groups' fields, never a whole `fe` or `dr`
+built when the window drew, which would undo an edit made since.
 
 ## Fixed — a DECODE import didn't give back the numbers typed (December 2026)
 

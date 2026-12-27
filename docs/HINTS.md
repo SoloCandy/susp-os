@@ -4290,12 +4290,19 @@ and in BEG, which has no alignment controls, for either:
 
 ## Tune Check (CHECK)
 
-**STEP 1 · TUNE INPUTS** — its opening line before anything is typed, then once something has
-been (with a START OVER button under it, which puts every field back to its stock figure):
+CHECK always opens it on DECODE; MEASURE NAT BAL opens it on MEASURE. ✕ or Escape closes it, never a click outside.
+Escape in a box puts back the number it had, and in DECODE the group with it, before it closes anything.
 
-> Enter the tune's numbers as the game prints them; the fields open on stock figures, so overwrite them.
+**STEP 1 · TUNE INPUTS** — its opening line, with the second part added once something is typed (and a
+START OVER button under it, which clears what was typed):
 
-> Enter the tune's numbers as the game prints them. What you type is kept until the browser tab closes; START OVER puts every field back to its stock figure.
+> The boxes start on this car's own tune. Type only what you have, as the game prints it: typing one box takes its whole group, and groups you leave alone keep your settings unless the table says otherwise.
+
+> What you type is kept until the browser tab closes; START OVER puts every box back to this car's tune.
+
+START OVER's title: *Clear what was typed, so every box shows this car's tune again.* The chip reads NOT SET,
+or ENTERED once any group is typed. The ALIGNMENT, ANTI-ROLL BARS, SPRING RATES and DAMPING headings each end
+in YOUR TUNE, or TYPED once a box in them is.
 
 **DECODE — the destination line** above the two destinations:
 
@@ -4305,16 +4312,28 @@ been (with a START OVER button under it, which puts every field back to its stoc
 `Decoded {date}`), a destination list — THIS CAR · {car}, or THIS CAR · none loaded, so BUILDS;
 NEW CAR; BUILDS — and the button, which reads SAVED ✓ for a moment after. Its line:
 
-> Keeps the numbers for later: the same tune IMPORT TUNE would write, saved as a build made on this car. NEW CAR also saves this chassis as a car and makes it yours.
+> Keeps the numbers for later: this tune with what you typed in it, saved as a build made on this car. NEW CAR also saves this chassis as a car and makes it yours.
 
-**STEP 2 · DECODED TUNE** — until a step 1 value is typed, the chip reads NEEDS STEP 1 and the card says
-(with a DECODE THE EXAMPLE NUMBERS button under it):
+**STEP 2 · DECODED TUNE** — until something is typed, the chip reads NEEDS STEP 1 and the card says only the first
+of these, or the second where step 1 has no alignment (Beginner, BeamNG):
 
-> The numbers in step 1 are stock examples, not a tune, so nothing is decoded yet. Overwrite the springs, dampers or bars with your tune's values and the decode appears here.
+> Type your tune's springs, dampers, bars or alignment in step 1. The boxes start on this car's own tune.
 
-**Under the decoded numbers** (every tier), one amber line for each reason IMPORT TUNE and SAVE TO
-GARAGE won't give back what was typed, from `DECODE_LIMIT_COPY`; which of these can show depends on the
-tier:
+> Type your tune's springs, dampers or bars in step 1. The boxes start on this car's own tune.
+
+**The typed vs result table** has a row per output (Springs F/R, Rebound F/R, Bump F/R, Bars F/R, and at INT
+and up in Forza Camber F/R, Toe F/R and Caster) under TYPED and YOU GET. A typed row ends in ✓, ~ or ✗, read
+out as *matches*, *close* and *off*. A row left alone reads *not typed* and *keeps your settings*, with its old
+numbers under it (*was 5.8 / 6.4*) when the import moves them.
+Where the import ends CO-SOLVE, the untyped row says one of these on the line below instead of *keeps your
+settings*: the bars when springs were typed, the springs when bars were.
+
+> CO-SOLVE can't run on typed springs, so ARB Balance goes to MECH.
+
+> Typed bars end CO-SOLVE, so the springs go back to your own settings.
+
+**Under a typed row that lands off** (~ or ✗), every reason that applies, from `DECODE_LIMIT_COPY`. These are
+Beginner's, since INT and PRO import into MANUAL, which has none of these limits:
 
 > A spring is softer than the app can set (0.5 Hz), so it lands stiffer.
 
@@ -4326,24 +4345,28 @@ tier:
 
 > Rebound tops out at 200% ζ on these springs, so it lands softer.
 
-> Bump tops out on these springs (115% ζ front, 200% rear), so it lands softer.
-
-> The rebound split is wider than Damping Bias reaches (2:1), so the front is matched and the rear lands as close as it can.
-
-> The bump split is wider than Bump Bias reaches (2:1), so the front is matched and the rear lands as close as it can.
-
 > Beginner keeps bump at or below rebound, so bump lands softer.
 
-> Beginner uses the same damping ratio front and rear, so the rear dampers land away from what you typed.
+> Beginner uses the same damping ratio front and rear, so a split that needs two different ones lands away from what you typed.
 
-And one more below them, when the active layout holds a setting IMPORT TUNE would write (an entered
-suspension or alignment):
+And these in any tier: a layout's hold changed what the row prints, a damper or bar was typed outside the
+game's range, BeamNG's slider step, and none of the others. `decodeRows` fills the `{…}`:
+
+> Held in your layout.
+
+> Outside this game's range ({lo}–{hi}).
+
+> SUSP.OS prints this in steps of {step}.
+
+> This is as close as your current mode gets.
+
+Under the two buttons, when the active layout holds a setting IMPORT TUNE would write:
 
 > Your layout holds some of these settings: IMPORT TUNE keeps your values there, SAVE TO GARAGE takes the typed ones.
 
-**STEP 1 · ALIGNMENT — OPTIONAL** (INT+, Forza modes only; first after the vehicle mass, then ARB, springs and damping), above its five fields:
+**STEP 1 · ALIGNMENT** (INT+, Forza modes only; first after the vehicle mass, then ARB, springs and damping), above its five fields:
 
-> As the game shows them. Fill these in to bring the alignment across too; they import into MANUAL. Type toe exactly as Forza shows it: there, positive is toe-out and negative toe-in.
+> As the game shows them. They import into MANUAL. Type toe exactly as Forza shows it: there, positive is toe-out and negative toe-in.
 
 **ALIGNMENT → MANUAL, past the game's range** (the `align.reach` flag, while a stored MANUAL value is
 past the game's span, `alignSpan`: Forza's menu, never in BeamNG; `{list}` is e.g. `camber F -7.0 → -5.0°`):
@@ -4355,10 +4378,10 @@ DRIVETRAIN ticked and the same condition, an amber line under the boxes:
 
 > The alignment travels as AUTO + offsets, held to the game's range: {list}.
 
-**IMPORT TUNE's line** names what it replaces: the suspension sentence when step 1's suspension was
-entered, the alignment one when the alignment was, or both:
+**IMPORT TUNE's line** names what it replaces: a sentence for the springs, dampers and bars typed (`{groups}` is
+e.g. `springs and dampers`), one for the alignment, or both:
 
-> Keeps the numbers: replaces this car's springs, dampers and anti-roll bars. Anything that can't land as typed is listed above.
+> Replaces this car's {groups}. The table above shows what you get.
 
 > The alignment goes into ALIGNMENT's MANUAL exactly as typed; switch to AUTO and the sliders take the closest setting.
 
@@ -4368,7 +4391,7 @@ readings taken in the game*.
 
 Its ⓘ:
 
-> The tune read back as Hz and damping ratios. Anything that can't land as typed is named under the numbers.
+> What you typed beside what this car would print, with the Hz and damping ratios behind typed springs or dampers. Anything that can't land as typed says why under its row.
 
 **MEASURE → step 1's table.** NAT BAL and SPRING SPLITS share one table, with no ⓘ: each row's
 springs are boxes in the row and a status sits under each reading. The NAT BAL row's box is Measure

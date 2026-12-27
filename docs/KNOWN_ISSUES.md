@@ -186,6 +186,14 @@ GARAGE saves the decoded tune itself, holds aside: the holds apply again when th
 so a held value is still kept then. The cost: with holds on, the saved build is not the tune
 IMPORT TUNE would have left on screen.
 
+## Limitation — holding only a blank MANUAL spring box lets a DECODE import end CO-SOLVE
+
+A layout can hold Front Spring (MANUAL) or Rear Spring (MANUAL) alone. If that box is blank on the tune, an import of
+typed springs keeps the blank, and MANUAL needs both numbers, so neither spring lands. Stiffness Mode itself was not held,
+so ARB Balance still goes from CO-SOLVE to MECH and the bars move. The table shows it before the import: the springs read
+✗, *Held in your layout*, though the bars' line gives typed springs as the cause. Left alone because it takes a box held
+while MANUAL was on and then a tune that never used MANUAL. ↩ takes the import back; releasing the hold avoids it.
+
 ## Limitation — an app older than codec id 90 reads a split ARB scale as the front scale on both axles
 
 A car whose MEASURE ARB found the axles differ shares its rear click scale as id 90
@@ -421,34 +429,31 @@ the car needs.
 
 ---
 
-## Documented — TUNE CHECK cannot reproduce every front/rear damper split
+## Documented — in Beginner, TUNE CHECK cannot give back every tune typed
 
-Kept as-is because the limits are the feel model's, not the decoder's.
+INT and PRO import into MANUAL springs and dampers, which hold the typed numbers themselves. There, in
+Forza, only a damper or bar outside the game's range, or a setting a layout holds, prints something else.
+BeamNG prints on its slider's steps.
 
-DECODE's IMPORT TUNE writes a `dampingBias` for the rebound split and a `bumpDampingBias` for
-the bump split, under STANDARD anchored on the front: `rear ζ = front ζ × 2^(−bias/50)`, so ±50
-reaches a rear ζ of 0.5–2× the front. A real tune can sit outside that (a 9/3 rebound split does);
-the front is then matched and the rear lands as close as the slider reaches.
+Beginner has no MANUAL, so DECODE converts the springs and dampers to the simple modes it runs
+(`decodeFe`). These can't land as typed:
 
-The other things that can't land as typed:
+- A spring outside the app's 0.5–6 Hz, or a rear frequency outside 0.5–3× the front.
+- A damper below the 1% ζ floor, or rebound above 200% ζ.
+- Bump above rebound.
+- Dampers that need a different damping ratio front and rear. Beginner has one ratio for both, so the axle
+  Ride Reference names is matched and the other moves; on SHARED both do. An import with springs always
+  matches the front.
 
-- A spring outside the app's 0.5–6 Hz.
-- A damper below the 1% ζ floor, rebound above 200% ζ, or bump above 115% ζ front or 200% rear.
-- In Beginner, which imports into its own simple modes: the same damping ratio front and rear, so
-  an uneven split moves the rear dampers; bump no higher than rebound; and a rear frequency within
-  0.5–3× the front.
+**Why it stays.** Beginner's one Damping slider is the point of the tier, and widening a range would change
+what every existing tune's slider means. DECODE's table names each limit under the row that misses (`decodeLimits`,
+words in `DECODE_LIMIT_COPY`). A damping ratio split of up to 0.03 in log2 (2.1%) is not named, because
+rounding typed clicks to 0.1 makes one that small on most tunes.
 
-**Why it stays.** Widening a range would change what every existing tune's slider means, for tunes the
-app's own solver never produces. The card names each limit the typed tune hits
-(`decodeLimits`, words in `DECODE_LIMIT_COPY`).
-
-**In Forza the front can move too.** When the rear can't land as typed and where it lands is past the
-click floor or ceiling, the solve scales both axles of that stroke to fit, so the front moves with it: in
-Horizon on the default car, 16/16 rebound on 250/2500 lb/in springs lands at 13.2/20. The split's line
-still says the front is matched. `decodeLimits` works in ζ and has no masses to turn it into clicks, so it
-can't see this. INT and PRO need extreme numbers for it, such as very different front and rear springs.
-Beginner meets it more easily, because one ratio for both axles asks more clicks of the stiffer one: 15/15
-rebound on 400/900 lb/in lands at 13.9/20, and `begSplit` mentions only the rear.
+**In Forza the matched axle can move too.** Where the other axle would land past the click floor or
+ceiling, the solve scales both axles of that stroke to fit. One ratio for both axles asks more clicks of
+the stiffer one, so it happens on ordinary numbers: in Horizon on the default car, 15/15 rebound on 400/900
+lb/in springs lands at 13.9/20.
 
 ---
 

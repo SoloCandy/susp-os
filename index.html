@@ -92,6 +92,22 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none}
 /* MEASURE's reading tables: three boxes a row plus a row label must fit a phone. */
 .ck-reads .num{width:64px}
 .ck-reads .num+span{display:none}  /* NumBox's unit slot: no box in these tables has a unit */
+/* Read out, not drawn: a mark's or a column's name where the page shows only a glyph or nothing. */
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+/* DECODE's typed vs result table. On a phone "keeps your settings" leaves the mark's column for the
+   line under the row, so the two number columns and the mark fit. */
+.ck-tbl{width:100%;border-collapse:collapse;font-size:11px;line-height:1.5}
+.ck-tbl th,.ck-tbl td{position:relative;padding:3px 10px 3px 0;text-align:left;vertical-align:baseline;font-weight:400}
+.ck-tbl tbody{border-top:1px solid #0f172a}
+.ck-tbl .ck-under td{padding-top:0}
+.ck-tbl .ck-phone{display:none}
+@media(max-width:480px){
+  .ck-tbl .ck-wide{display:none}
+  .ck-tbl .ck-phone{display:inline}
+  .ck-tbl tr.ck-phone{display:table-row}
+  /* The name and the mark take only their own width, or a long reason under a row spreads them. */
+  .ck-tbl tr:not(.ck-under)>:first-child,.ck-tbl tr:not(.ck-under)>:last-child{width:1%}
+}
 .num{width:80px;background:transparent;border:1px solid #1e293b;border-radius:2px;
      color:#e2e8f0;font-family:var(--font-mono);font-size:16px;padding:1px 2px;
      outline:none;text-align:right;transition:border-color .12s,background .12s}
@@ -164,7 +180,7 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none}
 .gmsel:hover{border-color:#e2e8f044}
 .gmsel option{background:#0a0f1a;color:#e2e8f0}
 @media(max-width:768px){.gmsel{padding:11px 8px;min-height:40px}}
-/* GlossaryModal: chips, close button, search field and the strip / hit-count row, sized up for
+/* GlossaryModal: chips, close button (Tune Check's too), search field and the strip / hit-count row, sized up for
    touch below 768px. .gl-q stays 16px there — under 16px iOS zooms on focus. */
 .gl-chip{padding:3px 9px;line-height:1.4}
 .gl-see{padding:1px 6px;line-height:1.4}
@@ -5279,7 +5295,7 @@ const computeCheck=(spr,damp,masses,calib=DAMPING_CALIBRATION)=>{
 // Physical modes: Tune Check's typed MENU values → the wheel-rate values computeCheck reads.
 // Exactly the inverse of springOut/dampOut: undo JBEAM ADJUST (jbActual), then multiply back by
 // the motion ratio squared (Motion Ratio for springs, dampMr for dampers). Springs stay in lb/in,
-// the unit ckSpr holds them in. A negative actual (menu below a jbeam's offset) reads as 0.
+// the unit DECODE holds them in. A negative actual (menu below a jbeam's offset) reads as 0.
 const checkToWheel=(ch,spr,dmp)=>{
   const sp=ax=>Math.max(0,jbActual(spr[ax.toLowerCase()]*LB_IN_TO_NM,jbAdj(ch,'Spring',ax)))*mrDiv(ch?.[`motionRatio${ax}`])/LB_IN_TO_NM;
   const dm=(kind,key,ax)=>Math.max(0,jbActual(dmp[key],jbAdj(ch,kind,ax)))*mrDiv(dampMr(ch,ax));
@@ -5294,81 +5310,203 @@ const checkArbRs=(ch,ax,menu)=>{
 };
 
 // ── DECODE import ──
-// What the import aims for, read by decodeFe and decodeLimits both so they can't disagree. The Hz
+// INT and PRO import into MANUAL, which holds the typed numbers themselves. Beginner has no MANUAL, so
+// its springs and dampers are converted: decodeAim, decodeFe and decodeLimits are Beginner's alone.
+//
+// What Beginner's import aims for, read by decodeFe and decodeLimits both so they can't disagree. The Hz
 // are held to what the app sets. `z` is each typed damper's ζ on the spring it will run on: the same
 // damper on a spring held to another Hz reads a different ζ (∝ 1/Hz). `held` is z in the range the
-// solve gives it. The front/rear splits come from held: taken from a ζ past its range, the axle that
-// was in range moved too.
-const decodeAim=(ck,tier)=>{
-  const beg=tier==='beginner',hzF=clampHz(ck.hF);
-  const mult=Math.max(0.5,Math.min(3,clampHz(ck.hR)/hzF)),hzR=beg?hzF*mult:clampHz(ck.hR);
+// solve gives it, and reb and bump the one ζ each stroke gets. Typed springs land on a front Ride
+// Reference, so the front dampers are matched; `ref` is for dampers typed without springs, which run on
+// the current tune's own springs, as they are, and on its own Ride Reference.
+const decodeAim=(ck,ref)=>{
+  const hzF=ref?ck.hF:clampHz(ck.hF),mult=Math.max(0.5,Math.min(3,clampHz(ck.hR)/hzF)),hzR=ref?ck.hR:hzF*mult;
   const z={rebF:ck.zRebF*ck.hF/hzF,rebR:ck.zRebR*ck.hR/hzR,bumpF:ck.zBmpF*ck.hF/hzF,bumpR:ck.zBmpR*ck.hR/hzR};
   const hold=(v,hi)=>Math.max(DAMP_ZETA_FLOOR,Math.min(hi,v));
-  const rebF=hold(z.rebF,DAMP_ZETA_CEIL);
-  return{hzF,hzR,mult,z,held:{rebF,rebR:hold(z.rebR,DAMP_ZETA_CEIL),
-    bumpF:hold(z.bumpF,beg?rebF:LANDING_ZETA_MAX),bumpR:hold(z.bumpR,beg?rebF:DAMP_ZETA_CEIL)}};
+  const reb=hold(refZeta(ref,z.rebF,z.rebR),DAMP_ZETA_CEIL),bump=hold(refZeta(ref,z.bumpF,z.bumpR),reb);
+  return{hzF,mult,z,reb,bump,held:{rebF:hold(z.rebF,DAMP_ZETA_CEIL),rebR:hold(z.rebR,DAMP_ZETA_CEIL),
+    bumpF:hold(z.bumpF,reb),bumpR:hold(z.bumpR,reb)}};
 };
-// The bias whose split gives back two held ζ: STANDARD anchored front runs zR = zF·2^(−bias/50).
-const decodeBias=(zF,zR)=>Math.max(-50,Math.min(50,50*Math.log2(zF/zR)));
-// Tune Check's decoded numbers (computeCheck's `ck`, and the bars as typed) → prev with the fields
-// that reproduce them replaced. One function for both of its buttons, so they can't differ.
-// The front is the anchor (rideRef 'front', STANDARD), so the front lands on its own slider and the
-// rear is a ratio or bias off it. Nothing is rounded: a rounded Hz or ζ moved the printed click.
-// Beginner writes what BEG_LOCK would force on the next render anyway, and keeps BUMP RATIO
-// because its Damping slider is meant to carry bump with it. What can't come back as typed is
-// decodeLimits' to name.
-const decodeFe=(prev,ck,arb,{ch,gameMode,tier})=>{
-  const beg=tier==='beginner',lim=limitsOf(gameMode);
-  const{hzF,hzR,mult,held}=decodeAim(ck,tier);
-  const bar=(ax,v)=>isPhysical(gameMode)?checkArbRs(ch,ax,v):Math.max(1,Math.min(lim.arb,v));
+// Typed bars as MAN holds them, every tier's: fe.arbMan* is roll stiffness, so a physical mode's typed
+// N/m goes through checkArbRs. 'manual' runs as WEIGHT and lights no Balance Mode button.
+const decodeBars=(arb,{ch,gameMode,tier})=>{
+  const bar=(ax,v)=>isPhysical(gameMode)?checkArbRs(ch,ax,v):Math.max(1,Math.min(limitsOf(gameMode).arb,v));
+  return{arbMode:'man',arbBalMode:tier==='beginner'?'weight':'manual',arbManF:bar('F',arb.f),arbManR:bar('R',arb.r)};
+};
+// Beginner's import: the decoded numbers (computeCheck's `ck`, and the bars as typed) → prev with the
+// fields that come closest to them replaced. Nothing is rounded: a rounded Hz or ζ moved the printed
+// click. It writes what BEG_LOCK would force on the next render anyway, and keeps BUMP RATIO because
+// Beginner's Damping slider is meant to carry bump with it. What can't come back as typed is
+// decodeLimits' to name. Which of the spring and damper fields belong to which group is DECODE_BEG_KEYS'.
+const decodeFe=(prev,ck,arb,{ch,gameMode,ref})=>{
+  const{hzF,mult,reb,bump}=decodeAim(ck,ref);
   return{...prev,
-    rideStiffMode:'hz',rideRef:'front',rideStiffness:hzF,
-    // The multiplier in every tier: a switch to Beginner locks MULTIPLIER on whatever is stored.
-    rearHzMult:mult,...(beg?{rearHzMode:'multiplier'}:{rearHzMode:'independent',rearHzMan:hzR}),
-    dampCharMode:'zeta',dampBalMode:'standard',reboundZeta:held.rebF,
-    dampingBias:beg?0:decodeBias(held.rebF,held.rebR),
-    ...(beg?{dampingMode:'ratio',bumpRatio:Math.max(1,Math.min(100,100*held.bumpF/held.rebF)),
-        bumpBalMode:'same',bumpDampingBias:0}
-      :{dampingMode:'independent',bumpZeta:held.bumpF,
-        bumpBalMode:'standard',bumpDampingBias:decodeBias(held.bumpF,held.bumpR)}),
-    // fe.arbMan* is roll stiffness, so a physical mode's typed N/m goes through checkArbRs.
-    arbMode:'man',arbBalMode:beg?'weight':'manual',arbManF:bar('F',arb.f),arbManR:bar('R',arb.r)};
+    rideStiffMode:'hz',rideRef:ref??'front',rideStiffness:hzF,rearHzMode:'multiplier',rearHzMult:mult,
+    dampCharMode:'zeta',dampBalMode:'standard',reboundZeta:reb,dampingBias:0,
+    dampingMode:'ratio',bumpRatio:Math.max(1,Math.min(100,100*bump/reb)),bumpBalMode:'same',bumpDampingBias:0,
+    ...decodeBars(arb,{ch,gameMode,tier:'beginner'})};
 };
-// Why the import won't give back the typed numbers, as ids in DECODE_LIMIT_COPY. A value sitting
-// on a limit, to within float error, is not past it.
-const decodeLimits=(ck,{gameMode,tier})=>{
-  const beg=tier==='beginner';
+const DECODE_BEG_KEYS={
+  spr:['rideStiffMode','rideRef','rideStiffness','rearHzMode','rearHzMult'],
+  dmp:['dampCharMode','dampBalMode','reboundZeta','dampingBias','dampingMode','bumpRatio','bumpBalMode','bumpDampingBias'],
+};
+// Why Beginner's import won't give back the typed numbers, as ids in DECODE_LIMIT_COPY for the springs and
+// each stroke: {spr,reb,bump}. A value sitting on a limit, to within float error, is not past it.
+const decodeLimits=(ck,ref)=>{
   const over=(a,b)=>a>b*(1+1e-6),under=(a,b)=>a<b*(1-1e-6);
-  const{hzF,z,held}=decodeAim(ck,tier);
-  // Front to rear split in log2: 1 is 2:1, the widest ±50 bias reaches.
-  const rebSplit=Math.abs(Math.log2(held.rebF/held.rebR)),bumpSplit=Math.abs(Math.log2(held.bumpF/held.bumpR));
+  const{hzF,z,reb,held}=decodeAim(ck,ref);
+  // Front to rear split in log2: 1 is 2:1.
+  const split=(f,r)=>Math.abs(Math.log2(f/r))>0.03;
   const ratio=clampHz(ck.hR)/hzF,hz=[ck.hF,ck.hR];
-  return[
+  const ids=list=>list.flatMap(([id,hit])=>hit?[id]:[]),low=(...v)=>['dampLow',v.some(x=>under(x,DAMP_ZETA_FLOOR))];
+  return{spr:ids([
     ['hzLow',hz.some(h=>under(h,HZ_MIN))],
     ['hzHigh',hz.some(h=>over(h,HZ_MAX))],
-    ['begHz',beg&&(under(ratio,0.5)||over(ratio,3))],
-    ['dampLow',Object.values(z).some(v=>under(v,DAMP_ZETA_FLOOR))],
+    ['begHz',under(ratio,0.5)||over(ratio,3)],
+  ]),reb:ids([low(z.rebF,z.rebR),
     ['rebHigh',over(z.rebF,DAMP_ZETA_CEIL)||over(z.rebR,DAMP_ZETA_CEIL)],
-    ['bumpHigh',!beg&&(over(z.bumpF,LANDING_ZETA_MAX)||over(z.bumpR,DAMP_ZETA_CEIL))],
-    ['rebSplit',!beg&&over(rebSplit,1)],
-    ['bumpSplit',!beg&&over(bumpSplit,1)],
-    ['begBump',beg&&(over(z.bumpF,held.rebF)||over(z.bumpR,held.rebF))],
-    ['begSplit',beg&&(rebSplit>0.03||bumpSplit>0.03)],
-  ].flatMap(([id,hit])=>hit?[id]:[]);
+    ['begSplit',split(held.rebF,held.rebR)],
+  ]),bump:ids([low(z.bumpF,z.bumpR),
+    ['begBump',over(z.bumpF,reb)||over(z.bumpR,reb)],
+    ['begSplit',split(held.bumpF,held.bumpR)],
+  ])};
 };
-// The words for each id. 'held' is the modal's own: a layout holding settings is nothing ck shows.
+// The words for each reason, in the order decodeRows gives them; it fills the {…}. The two EndCo are its
+// notes on rows left alone. 'held' is the modal's
+// own: a layout holding settings is nothing the numbers show.
 const DECODE_LIMIT_COPY={
+  heldRow:'Held in your layout.',
+  range:'Outside this game\'s range ({lo}–{hi}).',
   hzLow:'A spring is softer than the app can set (0.5 Hz), so it lands stiffer.',
   hzHigh:'A spring is stiffer than the app can set (6 Hz), so it lands softer.',
   begHz:'Beginner keeps the rear frequency within 0.5–3× the front, so the rear spring lands as close as it can.',
   dampLow:'A damper is softer than the app can set (1% ζ), so it lands firmer.',
   rebHigh:'Rebound tops out at 200% ζ on these springs, so it lands softer.',
-  bumpHigh:'Bump tops out on these springs (115% ζ front, 200% rear), so it lands softer.',
-  rebSplit:'The rebound split is wider than Damping Bias reaches (2:1), so the front is matched and the rear lands as close as it can.',
-  bumpSplit:'The bump split is wider than Bump Bias reaches (2:1), so the front is matched and the rear lands as close as it can.',
   begBump:'Beginner keeps bump at or below rebound, so bump lands softer.',
-  begSplit:'Beginner uses the same damping ratio front and rear, so the rear dampers land away from what you typed.',
+  begSplit:'Beginner uses the same damping ratio front and rear, so a split that needs two different ones lands away from what you typed.',
+  step:'SUSP.OS prints this in steps of {step}.',
+  close:'This is as close as your current mode gets.',
+  springsEndCo:'CO-SOLVE can\'t run on typed springs, so ARB Balance goes to MECH.',
+  barsEndCo:'Typed bars end CO-SOLVE, so the springs go back to your own settings.',
   held:'Your layout holds some of these settings: IMPORT TUNE keeps your values there, SAVE TO GARAGE takes the typed ones.',
+};
+// ── DECODE by group ──
+// The functions Tune Check's DECODE runs on. vals is a tune in the game's own menu units:
+// {spr:{f,r}, dmp:{rebF,rebR,bumpF,bumpR}, arb:{f,r}, al:{camberF…caster}}, springs in lb/in in every
+// game and toe in the game's sign (al null where no alignment is offered). typed is {spr,dmp,arb,al}
+// booleans, one per group. ctx is the live tune: {ch,fe,dr,tune,gameMode,tier,phaseIn}, as App solved it.
+//
+// The current tune as the output cards print it, rounded as they round it. align is alignOut's, or null.
+const decodeCurrent=(ctx,su,align)=>{
+  const{ch,tune,gameMode}=ctx,lim=limitsOf(gameMode),at=o=>+o.value.toFixed(o.decimals)+0;
+  const spr=ax=>at(springOutAx(ch,tune,gameMode,su,ax))/(isPhysical(gameMode)?LB_IN_TO_NM:su.f);
+  const dmp=(kind,ax)=>at(dampOut(tune[kind.toLowerCase()+ax],lim,dampMr(ch,ax),jbAdj(ch,kind,ax)));
+  return{spr:{f:spr('F'),r:spr('R')},
+    dmp:{rebF:dmp('Reb','F'),rebR:dmp('Reb','R'),bumpF:dmp('Bump','F'),bumpR:dmp('Bump','R')},
+    arb:{f:at(arbOutAx(ch,tune,lim,'F')),r:at(arbOutAx(ch,tune,lim,'R'))},
+    al:align&&Object.fromEntries(ALIGN_KEYS.map(k=>[k,+alignInGame(k,align[alignRecKey(k)],gameMode).toFixed(1)+0]))};
+};
+// What Beginner's conversion reads: the typed numbers as Hz and ζ, on the current tune's springs and Ride
+// Reference (ref) when no springs were typed. Clicks are held to the game's range first: 24 prints 20, and
+// the ζ of the other 4 would sit unseen until softer springs let it show.
+const decodeCk=(ctx,vals,typed)=>{
+  const{ch,fe,tune,gameMode}=ctx,phys=isPhysical(gameMode),wheel=phys?checkToWheel(ch,vals.spr,vals.dmp)
+    :{spr:vals.spr,dmp:Object.fromEntries(Object.entries(vals.dmp).map(([k,v])=>[k,holdManDamp(v,gameMode)]))};
+  return{ref:typed.spr?undefined:fe.rideRef??'front',
+    ck:computeCheck(typed.spr?wheel.spr:{f:tune.springF,r:tune.springR},wheel.dmp,cornerMasses(ch),phys?1:DAMPING_CALIBRATION)};
+};
+// CO-SOLVE is running: MAN bars and MANUAL springs each stand it down.
+const decodeCoSolves=fe=>fe.arbBalMode==='coSolve'&&(fe.arbMode??'auto')!=='man'&&!manualOf(fe).spring;
+// The fields each typed group writes, as {spr,dmp,arb} fe patches and an al dr patch.
+const decodePatches=(ctx,vals,typed)=>{
+  const{ch,fe,gameMode,tier}=ctx,phys=isPhysical(gameMode),out={};
+  if(typed.arb)out.arb=decodeBars(vals.arb,ctx);
+  if(tier==='beginner'){
+    if(!typed.spr&&!typed.dmp)return out;
+    const{ck,ref}=decodeCk(ctx,vals,typed),all=decodeFe({},ck,vals.arb,{ch,gameMode,ref});
+    for(const g of['spr','dmp'])if(typed[g])out[g]=Object.fromEntries(DECODE_BEG_KEYS[g].map(k=>[k,all[k]]));
+    return out;
+  }
+  if(typed.spr){
+    const at=(ax,v)=>holdManSpring(manSpringAt(ch,gameMode,{f:1},ax,phys?v*LB_IN_TO_NM:v)); // vals' springs are lb/in, not UNITS'
+    // CO-SOLVE can't run on typed springs: MECH keeps its target, as the MANUAL button has it (manualInSeed).
+    out.spr={rideStiffMode:'man',rideManF:at('F',vals.spr.f),rideManR:at('R',vals.spr.r),...(decodeCoSolves(fe)?{arbBalMode:'mech'}:{})};
+  }
+  if(typed.dmp){
+    const at=(kind,ax)=>holdManDamp(manDampAt(ch,gameMode,kind,ax,vals.dmp[kind.toLowerCase()+ax]),gameMode);
+    out.dmp={dampCharMode:'man',rebManF:at('Reb','F'),rebManR:at('Reb','R'),dampingMode:'man',bumpManF:at('Bump','F'),bumpManR:at('Bump','R')};
+  }
+  if(typed.al)out.al={alignManual:true,...Object.fromEntries(ALIGN_KEYS.map(k=>[alignManKey(k),alignInGame(k,vals.al[k],gameMode)]))};
+  return out;
+};
+// The import as a patch, {fe,dr}: only the typed groups' fields, each half left out when nothing in it was
+// typed, so what applies it over a later tune can't undo an edit made since. The bars' ARB Balance goes
+// over the springs'. held (heldFields' {fe,dr}) is for an import onto the live tune: a hold on the mode the
+// typed numbers need refuses them, so the ARB Balance that goes with them stays too. Without it CO-SOLVE or
+// MECH ended for springs or bars that never landed. A saved build has no holds, so it passes none.
+const decodePatch=(ctx,vals,typed,held=null)=>{
+  const p=decodePatches(ctx,vals,typed),kept=k=>held?.fe?.includes(k);
+  if(p.spr&&kept('rideStiffMode'))delete p.spr.arbBalMode;
+  if(p.arb&&kept('arbMode'))delete p.arb.arbBalMode;
+  return{...(p.spr||p.dmp||p.arb?{fe:{...p.spr,...p.dmp,...p.arb}}:{}),...(p.al?{dr:p.al}:{})};
+};
+// The current tune with only the typed groups replaced.
+const decodeImport=(ctx,vals,typed,held=null)=>{
+  const p=decodePatch(ctx,vals,typed,held);
+  return{fe:{...ctx.fe,...p.fe},dr:{...ctx.dr,...p.dr}};
+};
+// What IMPORT TUNE would leave on the car: the import with a layout's held fields (held: heldFields'
+// {fe,dr}) put back as App's setFe does, then Beginner's lock, solved as App solves. vals is what the
+// game would then show, its springs left unrounded: which decimals they print at is UNITS' to say.
+const decodeResult=(ctx,vals,typed,held)=>{
+  const{ch,gameMode,tier,phaseIn}=ctx,imp=decodeImport(ctx,vals,typed,held),beg=tier==='beginner';
+  const dr={...imp.dr,...Object.fromEntries((held?.dr??[]).map(k=>[k,ctx.dr[k]]))},build=dr.buildType;
+  const own={...imp.fe,...heldFeValues(ctx.fe,imp.fe,held?.fe??[])},fe=beg?begLockFe(ch,own,build):own;
+  const{tune}=solveTune(ch,resolveFeEffective(ch,fe,build,phaseIn),gameMode,build,phaseIn);
+  const align=beg||isPhysical(gameMode)?null
+    :alignOut(computeAlignment(ch,tune,ch.layout,build,dr.alignCamberTarget,dr.alignAuto,dr.alignRestTarget),dr,tier,gameMode);
+  return{fe,dr,vals:decodeCurrent({...ctx,tune},{f:1,label:'lb/in',dp:9},align)};
+};
+// The typed vs result table, a row per output: {id, typed, got, mark, reasons, moved, note}. typed, got and moved
+// are [front, rear] (caster's one number) as the table prints them, springs in su's unit or N/m. typed and
+// mark are null on an untyped row; moved is its old pair when the import changes what it prints. mark is
+// ✓ 'ok', ~ 'near' (within twice ✓'s limit) or ✗ 'miss', on the worse axle. was is decodeCurrent's vals for
+// the live tune; its al says whether alignment is offered. BeamNG's ✓ is never tighter than half a menu
+// step: a bar typed 10,500 prints 10,000 or 11,000 on a correct import. heldRow is judged on the outcome, the
+// row without the hold: a held field can hold what the import writes anyway, or move a group it isn't in
+// (Beginner's dampers are decoded on the typed springs, so held springs move them). note is {id, text} on an
+// untyped row whose mode the import changes, by ending CO-SOLVE; else null, and the row keeps its settings.
+const decodeRows=({ctx,vals,typed,held,was,su})=>{
+  const{gameMode,tier}=ctx,phys=isPhysical(gameMode),lim=limitsOf(gameMode);
+  const{vals:got,fe}=decodeResult(ctx,vals,typed,held),free=held?.fe?.length||held?.dr?.length?decodeResult(ctx,vals,typed,null).vals:got;
+  const limits=tier==='beginner'&&(typed.spr||typed.dmp)?(({ck,ref})=>decodeLimits(ck,ref))(decodeCk(ctx,vals,typed)):{};
+  const spring=v=>+(v*(phys?LB_IN_TO_NM:su.f)).toFixed(phys?0:su.dp);
+  const say=(id,fill={})=>({id,text:DECODE_LIMIT_COPY[id].replace(/\{(\w+)\}/g,(_,k)=>fill[k])});
+  const co=decodeCoSolves(ctx.fe),notes={spr:co&&typed.arb&&!decodeCoSolves(fe)&&'barsEndCo',arb:co&&typed.spr&&fe.arbBalMode==='mech'&&'springsEndCo'};
+  return[
+    {id:'spr',g:'spr',keys:['f','r'],at:spring,step:PHYS_SNAP.spring,unit:'N/m'},
+    {id:'reb',g:'dmp',keys:['rebF','rebR'],abs:0.5,hi:lim.damping,step:PHYS_SNAP.damp,unit:'N/m/s'},
+    {id:'bump',g:'dmp',keys:['bumpF','bumpR'],abs:0.5,hi:lim.damping,step:PHYS_SNAP.damp,unit:'N/m/s'},
+    {id:'arb',g:'arb',keys:['f','r'],abs:0.5,hi:lim.arb,step:PHYS_SNAP.arb,unit:'N/m'},
+    ...(was.al&&got.al?[['camber',['camberF','camberR']],['toe',['toeF','toeR']],['caster',['caster']]]
+      .map(([id,keys])=>({id,g:'al',keys,abs:0.05})):[]),
+  ].map(({id,g,keys,at=v=>v,abs,hi,step,unit})=>{
+    const of=v=>keys.map(k=>at(v[g][k])),now=of(got);
+    if(!typed[g]){
+      const old=of(was);
+      return{id,typed:null,got:now,mark:null,reasons:[],moved:old.some((v,i)=>v!==now[i])?old:null,note:notes[id]?say(notes[id]):null};
+    }
+    const want=of(vals),off=want.map((v,i)=>Math.abs(v-now[i]));
+    const within=n=>want.every((v,i)=>off[i]<=n*(phys?Math.max(0.02*Math.abs(v),step/2):abs??0.02*Math.abs(v))+1e-9);
+    const mark=within(1)?'ok':within(2)?'near':'miss',reasons=[];
+    if(mark!=='ok'){
+      if(of(free).some((v,i)=>v!==now[i]))reasons.push(say('heldRow'));
+      if(hi!=null&&want.some(v=>v<1||v>hi))reasons.push(say('range',{lo:1,hi}));
+      reasons.push(...(limits[id]??[]).map(k=>say(k)));
+      if(!reasons.length)reasons.push(phys&&off.every(d=>d<=step)?say('step',{step:`${step} ${unit}`}):say('close'));
+    }
+    return{id,typed:want,got:now,mark,reasons,moved:null,note:null};
+  });
 };
 
 // ── Balance Guide readouts ──
@@ -9364,10 +9502,15 @@ const Hint=({text,term=null,pad=false,above=false})=>{
       if(performance.now()-openedAt.current<300){const p=calcPos();if(p)setPos(p);}
       else close();
     };
+    // Escape while focus is elsewhere (the mouse opened it). On body, so a box in the app has had the key
+    // first and a dialog under the tooltip (useDialog, on <html>) never sees it.
+    const onEsc=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close();}};
+    document.body.addEventListener('keydown',onEsc);
     document.addEventListener('pointerdown',onDown,true);
     window.addEventListener('scroll',onScroll,{passive:true,capture:true});
     window.addEventListener('resize',close,{passive:true});
     return()=>{
+      document.body.removeEventListener('keydown',onEsc);
       document.removeEventListener('pointerdown',onDown,true);
       window.removeEventListener('scroll',onScroll,{passive:true,capture:true});
       window.removeEventListener('resize',close,{passive:true});
@@ -9467,7 +9610,9 @@ const CopyFrontBtn=({onClick,title,text='= FRONT'})=>(
 // box's units: outside it a note says the value is unusual for a car. A note, never a clamp. Only for
 // Tune Check's copies, whose dialog covers the FLAGS panel: in the sidebar flagsOf's car.unusual says it.
 // flagAt: the flag-link id (data-flag-spot) for a field outside a Hide, in Beginner.
-const Field=({label,value,onChange,min,max,step=0.01,unit='',hint=null,logScale=false,logMid=null,noSlider=false,stacked=false,hintTerm=null,onCopyFront=null,copyTitle=null,bands=null,refs=null,typical=null,allowBlank=false,placeholder,flip=false,boxRange=null,usual=null,flagAt=null})=>{
+// commitOnEdit, undoOf: NumBox's, for DECODE: typing the number the box already shows still enters it, and
+// Escape takes that back.
+const Field=({label,value,onChange,min,max,step=0.01,unit='',hint=null,logScale=false,logMid=null,noSlider=false,stacked=false,hintTerm=null,onCopyFront=null,copyTitle=null,bands=null,refs=null,typical=null,allowBlank=false,placeholder,flip=false,boxRange=null,usual=null,flagAt=null,commitOnEdit=false,undoOf=null})=>{
   const hid=React.useContext(HideIdCtx);
   const mid=logMid??Math.sqrt(min*max);
   const[bMin,bMax]=boxRange??[min,max];
@@ -9521,7 +9666,7 @@ const Field=({label,value,onChange,min,max,step=0.01,unit='',hint=null,logScale=
           {onCopyFront&&<span style={{marginLeft:'auto',display:'flex'}}><CopyFrontBtn onClick={onCopyFront} title={copyTitle} text="= F"/></span>}
         </div>
         <span style={{flexShrink:0}}>
-          <NumBox value={value} onCommit={onChange} min={bMin} max={bMax} dp={dp} unit={unit} label={strLabel} allowBlank={allowBlank} placeholder={placeholder} stepper={stepFrom}/>
+          <NumBox value={value} onCommit={onChange} min={bMin} max={bMax} dp={dp} unit={unit} label={strLabel} allowBlank={allowBlank} placeholder={placeholder} stepper={stepFrom} commitOnEdit={commitOnEdit} undoOf={undoOf}/>
         </span>
       </div>
       {unusual&&<div className="field-unusual" style={{fontSize:10,color:C_WARN,lineHeight:1.4,margin:'-1px 0 4px'}}>
@@ -9589,6 +9734,9 @@ const enterHintOf=el=>{
 // once edited — MEASURE step 2, where after a reading or two the predictions are usually what the
 // game shows. Typing over it commits as usual; Escape takes the auto-entered value back out
 // (onCommit(null)), so a box opened by mistake goes back to NOT SET.
+// undoOf: for a box whose commits change more than its number (DECODE's take the whole group). Called when
+// the box takes focus, it returns what Escape runs instead of committing the old value: a function that
+// puts everything back and returns whether anything had changed.
 // allowBlank: emptying the box commits null (a value that can be not set, e.g. Ride Height).
 // Keys: Enter commits and moves on (focusNextBox, or onEnter). ↑/↓ step the value and commit it,
 // as a wheel notch does, by `stepper(v, dir)` (Field and FeelSlider pass their own wheel step), else
@@ -9596,8 +9744,9 @@ const enterHintOf=el=>{
 // seed takes `min` on the first press. Without this the browser stepped only the box's text, by
 // 0.01 on a two-decimal box. A typed number is stepped from, not the stored value. Escape puts back the value the box had when it took focus, typed or
 // stepped, and stays in the box; Escape again, with nothing to put back, leaves it. The first
-// Escape is consumed, so it doesn't also close the layout edit view or a modal.
-const NumBox=({value,onCommit,min,max,dp=0,unit,label,disabled=false,placeholder,seed,commitOnEdit=false,onEnter,wheel=null,stepper=null,seedOnFocus=false,allowBlank=false})=>{
+// Escape is consumed, so it doesn't also close the layout edit view or a modal; so is one that takes a
+// seedOnFocus value back out.
+const NumBox=({value,onCommit,min,max,dp=0,unit,label,disabled=false,placeholder,seed,commitOnEdit=false,onEnter,wheel=null,stepper=null,seedOnFocus=false,allowBlank=false,undoOf=null})=>{
   const fmt=v=>{
     if(!Number.isFinite(v))return'';
     const raw=String(parseFloat(v.toFixed(6)));
@@ -9619,6 +9768,7 @@ const NumBox=({value,onCommit,min,max,dp=0,unit,label,disabled=false,placeholder
   const awayRef=useRef(false);
   const autoRef=useRef(false); // this focus auto-entered the seed (seedOnFocus); Escape undoes it
   const startRef=useRef(NaN);  // the value when the box took focus, which Escape puts back
+  const undoRef=useRef(null);  // this focus's undoOf() result
   useEffect(()=>{
     const el=inputRef.current;
     if(!wheel||!el)return;
@@ -9682,7 +9832,7 @@ const NumBox=({value,onCommit,min,max,dp=0,unit,label,disabled=false,placeholder
         // every frame for good, and no box could be typed in or wheeled until a reload.
         // Back from another window: the draft and its selection are as they were left.
         onFocus={e=>{if(awayRef.current){awayRef.current=false;return;}
-          enterHintOf(e.target);startRef.current=value;
+          enterHintOf(e.target);startRef.current=value;undoRef.current=undoOf?.()??null;
           const t=fmt(seeded?seed:value);openedRef.current=t;editedRef.current=false;setDraft(t);
           autoRef.current=seeded&&seedOnFocus;
           if(autoRef.current)commitRef.current(parseFloat(Math.max(min,Math.min(max,seed)).toFixed(6)));
@@ -9714,14 +9864,16 @@ const NumBox=({value,onCommit,min,max,dp=0,unit,label,disabled=false,placeholder
           }
           else if(e.key==='Escape'){
             if(autoRef.current){
+              e.preventDefault();e.stopPropagation();
               cancelRef.current=true;autoRef.current=false;commitRef.current(null);el.blur();return;
             }
-            const start=startRef.current,cur=valRef.current;
-            const moved=Number.isFinite(start)?cur!==start:Number.isFinite(cur);
-            const typed=editedRef.current&&draftRef.current!==openedRef.current;
+            const start=startRef.current,cur=valRef.current,undo=undoRef.current;
+            const moved=undo?undo():Number.isFinite(start)?cur!==start:Number.isFinite(cur);
+            // commit's rule, so a retyped number that blur would enter is taken back here first.
+            const typed=editedRef.current&&(seeded||commitOnEdit||draftRef.current!==openedRef.current);
             if(!moved&&!typed){cancelRef.current=true;el.blur();return;}
             e.preventDefault();e.stopPropagation();
-            if(moved&&(Number.isFinite(start)||allowBlank||Number.isFinite(seed)))
+            if(moved&&!undo&&(Number.isFinite(start)||allowBlank||Number.isFinite(seed)))
               commitRef.current(Number.isFinite(start)?start:null);
             const t=fmt(Number.isFinite(start)?start:seed);
             openedRef.current=t;editedRef.current=false;setDraft(t);valRef.current=start;
@@ -12664,17 +12816,126 @@ const TYRE_SPLITS_CLEARED={measuredTyreHzF1:null,measuredTyreHzR1:null,measuredT
   measuredTyreHzF2:null,measuredTyreHzR2:null,measuredTyreBal2:null};
 const ckSessGet=k=>{try{return JSON.parse(sessionStorage.getItem(k)||'null');}catch{return null;}};
 const ckSessSet=(k,v)=>{try{if(v==null)sessionStorage.removeItem(k);else sessionStorage.setItem(k,JSON.stringify(v));}catch{}};
-// A stored object of numbers, taken only if it has every key the seed has, each finite.
-const ckNumsLike=(seed,v)=>v&&typeof v==='object'&&Object.keys(seed).every(k=>Number.isFinite(v[k]))
-  ?Object.fromEntries(Object.keys(seed).map(k=>[k,v[k]])):seed;
+// DECODE's stored entry, {gameMode, typed, vals}: null unless every group marked typed has all its numbers.
+const DECODE_KEYS={spr:['f','r'],dmp:['rebF','rebR','bumpF','bumpR'],arb:['f','r'],al:ALIGN_KEYS};
+const decodeEntryOf=s=>{
+  const on=Object.keys(DECODE_KEYS).filter(g=>s?.typed?.[g]===true);
+  if(!on.length||!on.every(g=>DECODE_KEYS[g].every(k=>Number.isFinite(s.vals?.[g]?.[k]))))return null;
+  return{gameMode:s.gameMode,typed:Object.fromEntries(on.map(g=>[g,true])),vals:Object.fromEntries(on.map(g=>[g,s.vals[g]]))};
+};
+// DECODE's typed vs result table, drawing decodeRows. A <tbody> per output, so the line under a row (its
+// reasons, or what an untyped group printed before) belongs to it.
+const DECODE_ROW_LABEL={spr:'Springs F/R',reb:'Rebound F/R',bump:'Bump F/R',arb:'Bars F/R',camber:'Camber F/R',toe:'Toe F/R',caster:'Caster'};
+const DECODE_MARK={ok:['✓','matches'],near:['~','close'],miss:['✗','off']};
+const DecodeTable=({rows,phys,su})=>{
+  const nums=(id,vs)=>vs.map((v,i)=>(
+    <React.Fragment key={i}>{i>0&&' '}<span style={{whiteSpace:'nowrap',fontFamily:'var(--font-mono)'}}>
+      {(+v.toFixed(phys?0:id==='spr'?su.dp:1)+0).toFixed(phys?0:id==='spr'?su.dp:1)}{i<vs.length-1?' /':''}</span></React.Fragment>));
+  const head={fontSize:10,letterSpacing:1,color:T_MUTED};
+  return(
+    <table data-decode-table className="ck-tbl">
+      <thead><tr>
+        <th scope="col"><span className="vh">Output</span></th>
+        <th scope="col" style={head}>TYPED</th>
+        <th scope="col" style={head}>YOU GET</th>
+        <th scope="col"><span className="vh">Match</span></th>
+      </tr></thead>
+      {rows.map(({id,typed,got,mark,reasons,moved,note})=>(
+        <tbody key={id} data-row={id} data-mark={mark??'keep'}>
+          <tr>
+            <th scope="row" style={{color:'#9ca3af',whiteSpace:'nowrap'}}>{DECODE_ROW_LABEL[id]}</th>
+            <td style={{color:typed?'#e2e8f0':T_MUTED}}>{typed?nums(id,typed):'not typed'}</td>
+            <td style={{color:'#e2e8f0'}}>{nums(id,got)}</td>
+            <td style={{color:mark==='ok'?'#e2e8f0':mark?C_WARN:T_MUTED}}>{mark
+              ?<><span aria-hidden="true">{DECODE_MARK[mark][0]}</span><span className="vh">{DECODE_MARK[mark][1]}</span></>
+              :!note&&<span className="ck-wide">keeps your settings</span>}</td>
+          </tr>
+          {(!typed||reasons.length>0)&&<tr className={`ck-under${typed||moved||note?'':' ck-phone'}`}>
+            <td colSpan={4} style={{color:typed?C_WARN:T_MUTED}}>
+              {reasons.map(r=><div key={r.id} data-reason={r.id}>{r.text}</div>)}
+              {note&&<div data-note={note.id} style={{color:'#cbd5e1'}}>{note.text}</div>}
+              {!typed&&<>{!note&&<span className="ck-phone">keeps your settings{moved?' · ':''}</span>}{moved&&<>was {nums(id,moved)}</>}</>}
+            </td>
+          </tr>}
+        </tbody>))}
+    </table>);
+};
 
-const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,currentCarName,alignOk,gameMode,initialMode,tier,held})=>{
+// ── useDialog ──
+// Makes the element in ref a modal dialog for the keyboard: focus moves to it on open and back to the
+// opener on close, Tab stays inside, and Escape calls onClose. The element needs role="dialog",
+// aria-modal="true" and tabIndex={-1}. The page behind takes no focus and no Escape.
+//
+// The listener is on <html>. React hears keys at #root, and Hint on <body>, so a box or tooltip that uses
+// Escape has it first (preventDefault). The app's other Escape listeners are on document, past it: the
+// layout panel and the edit view would otherwise close with the window. Every other key goes on to them, so
+// Ctrl+Z and redo work here as on the page: that is how an import or a cleared reading is taken back.
+//
+// `above` is an aria-modal dialog opened since, such as the glossary from a TERMS link. Tab then stays in that
+// one, and Escape is left to it.
+const DIALOG_STOPS='a[href],button,input,select,textarea,summary,[tabindex]';
+const dialogStops=el=>[...el.querySelectorAll(DIALOG_STOPS)].filter(e=>e.tabIndex>=0&&!e.matches(':disabled')
+  &&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden');
+const MORE_MENU_SEL='button[aria-label="More tune actions"],button[aria-label="More"]'; // ⋯, desktop and phone
+const useDialog=(ref,onClose)=>{
+  const closeRef=useRef(onClose);closeRef.current=onClose;
+  // Read while rendering: by the effect, the menu item that opened this has gone, and its focus with it.
+  const openerRef=useRef(undefined);
+  if(openerRef.current===undefined)openerRef.current=document.activeElement;
+  useEffect(()=>{
+    const me=ref.current,opener=openerRef.current;
+    if(!me)return;
+    const modals=()=>[...document.querySelectorAll('[aria-modal="true"]')],below=new Set(modals());
+    const above=()=>modals().find(m=>m!==me&&!below.has(m))??null;
+    // The control last focused. Enter in a number box blurs it, and Tab goes on from there, not from the top.
+    // Kept per dialog, so a glossary closed again leaves this one's in place.
+    const lastIn=new Map();
+    const onFocus=e=>{
+      const host=above()??me;
+      if(host.contains(e.target)){if(e.target!==host)lastIn.set(host,e.target);return;}
+      if(e.target.closest?.('[role="tooltip"]'))return; // an ⓘ's, drawn outside the dialog
+      // To the dialog, not to the control last focused: a MEASURE box fills itself in when it takes focus.
+      if(host.tabIndex===-1&&host.hasAttribute('tabindex'))host.focus({preventScroll:true});
+      else dialogStops(host)[0]?.focus();
+    };
+    const onKey=e=>{
+      if(e.key==='Escape')e.stopPropagation();
+      if(e.defaultPrevented||e.isComposing)return;
+      const over=above(),host=over??me;
+      if(e.key==='Escape'){
+        // Not on a held key: the press that undid a box would go on to close the window.
+        if(!over&&!e.repeat){e.preventDefault();closeRef.current();}
+        return;
+      }
+      if(e.key!=='Tab'||e.altKey||e.ctrlKey||e.metaKey)return;
+      const on=document.activeElement,here=host.contains(on),last=lastIn.get(host);
+      if(on===host&&!e.shiftKey)return; // on into the dialog
+      const at=here&&on!==host?on:last&&host.contains(last)?last:host;
+      const stops=dialogStops(host),side=e.shiftKey?Node.DOCUMENT_POSITION_PRECEDING:Node.DOCUMENT_POSITION_FOLLOWING;
+      const rest=stops.filter(s=>s!==at&&at.compareDocumentPosition(s)&side);
+      if(rest.length&&at===on)return; // the browser's own step stays inside
+      e.preventDefault();
+      const next=(rest.length?rest:stops).at(e.shiftKey?-1:0);
+      next?.focus();
+    };
+    me.focus({preventScroll:true});
+    document.addEventListener('focusin',onFocus);
+    document.documentElement.addEventListener('keydown',onKey);
+    return()=>{
+      document.removeEventListener('focusin',onFocus);
+      document.documentElement.removeEventListener('keydown',onKey);
+      // The opener can be gone or hidden (CHECK is in the ⋯ menu, which has closed): then the ⋯ button.
+      if(opener&&opener!==document.body&&opener.isConnected)opener.focus();
+      if(document.activeElement!==opener||opener===document.body)document.querySelector(MORE_MENU_SEL)?.focus();
+    };
+  },[]); // eslint-disable-line
+};
+
+const CheckerModal=({onClose,lim,units,ch,setCh,fe,dr,tune,align,phaseIn,onImportTune,onSaveToGarage,currentCarName,alignOk,gameMode,initialMode,tier,held})=>{
   const mMass=units.mass==='kg',su=springUnit(units.spring);
   // A physical-unit game mode has no click ceiling, so the inputs here take BeamNG's own
   // units — N/m springs and anti-roll rate, N/m/s damping — which also means computeCheck
-  // must not divide the damping calibration back out. Seeds differ by orders of magnitude
-  // between the two, so they key off the same flag rather than being hardcoded. Seed values
-  // are the stock figures observed on a test vehicle.
+  // must not divide the damping calibration back out.
   const phys=lim.damping==null;
   const[ckMode,setCkMode]=useState(initialMode??'decode');
   // Seeded from the Hz this car's MEAS. NAT BAL was read at, because step 2 is defined to be
@@ -12752,75 +13013,47 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,curr
   const focusNextRead=cur=>{requestAnimationFrame(()=>{
     const all=[...(ckProbeRef.current?.querySelectorAll('[data-ck-read] input.num:not(:disabled)')??[])];
     all[all.indexOf(cur)+1]?.focus();});};
-  // DECODE's typed tune, kept for the session (see ckSessGet). Keyed to the game mode, since the
-  // units — and the toe sign the alignment is typed in — follow it; a saved entry from another mode
-  // is ignored rather than read in the wrong units. A field that fails ckNumsLike takes its seed.
-  const decodeSaved=useMemo(()=>{const s=ckSessGet('suspos_ck_decode_v1');return s&&s.gameMode===gameMode?s:null;},[]); // eslint-disable-line
-  const seedSpr=phys?{f:70000/LB_IN_TO_NM,r:200000/LB_IN_TO_NM}:{f:400,r:300};
-  const seedDmp=phys?{rebF:16000,rebR:10000,bumpF:6000,bumpR:4000}:{rebF:5,rebR:5,bumpF:3,bumpR:3};
-  const seedArb=phys?{f:40000,r:60000}:{f:20,r:20};
-  const[ckSpr,setCkSpr]=useState(()=>ckNumsLike(seedSpr,decodeSaved?.spr));
-  const[ckDmp,setCkDmp]=useState(()=>ckNumsLike(seedDmp,decodeSaved?.dmp));
-  const[ckArb,setCkArb]=useState(()=>ckNumsLike(seedArb,decodeSaved?.arb));
+  // DECODE: only what was typed is state, {gameMode, typed, vals}, kept for the session (see ckSessGet). A
+  // group left alone shows the live tune (decodeCurrent) on every render, so a weight edit moves it. Keyed to
+  // the game mode, since the units — and the toe sign the alignment is typed in — follow it: an entry from
+  // another mode is ignored rather than read in the wrong units, also when an undo changes the mode here.
+  const[entry,setEntryState]=useState(()=>decodeEntryOf(ckSessGet('suspos_ck_decode_v2')));
+  // The entry as of now, not as of the last render: a box can take focus in the same event as the one before
+  // it commits.
+  const entryRef=useRef(entry);
+  const setEntry=next=>{entryRef.current=next;setEntryState(next);};
+  // Escape in a box puts back the entry its focus began with, group and all (NumBox's undoOf): only that box
+  // can have changed it since.
+  const undoEntry=()=>{const was=entryRef.current;return()=>entryRef.current!==was&&(setEntry(was),true);};
+  useEffect(()=>{ckSessSet('suspos_ck_decode_v2',entry);},[entry]);
+  // An alignment typed at INT stays in the entry, unused, where the tier offers none.
+  const typed=Object.fromEntries(Object.keys(DECODE_KEYS).map(g=>[g,entry?.gameMode===gameMode&&!!entry.typed[g]&&(g!=='al'||alignOk)]));
+  const susTyped=typed.spr||typed.dmp||typed.arb,anyTyped=susTyped||typed.al;
+  const decodeCtx={ch,fe,dr,tune,gameMode,tier,phaseIn};
+  const current=decodeCurrent(decodeCtx,su,alignOk?align:null);
+  const shown=Object.fromEntries(Object.keys(DECODE_KEYS).map(g=>[g,typed[g]?entry.vals[g]:current[g]]));
+  // The first edit in a group takes the whole group: its other boxes keep the values they showed.
+  const type=(g,k)=>v=>{
+    const p=entryRef.current,own=p?.gameMode===gameMode?p:{gameMode,typed:{},vals:{}};
+    setEntry({gameMode,typed:{...own.typed,[g]:true},vals:{...own.vals,[g]:{...(own.typed[g]?own.vals[g]:current[g]),[k]:v}}});
+  };
   const[imported,setImported]=useState(false);
   // SAVE TO GARAGE: the build's name (blank → "Decoded {date}") and where it goes.
   const[saveName,setSaveName]=useState('');
   const[saveDest,setSaveDest]=useState('car');
   const[savedGarage,setSavedGarage]=useState(false);
   const flash=set=>{set(true);setTimeout(()=>set(false),2000);};
-  // Whether anything in DECODE's step 1 has actually been typed. The spring/damper/ARB fields open
-  // on stock figures (see the seeds above) because Field needs a number, so before this flips the
-  // card below would otherwise print a complete, confident decode of a tune nobody entered, with
-  // both import buttons live beside it. Step 2 stays empty until it flips — the same choice MEASURE
-  // makes with its NOT SET readings rather than letting 0.50 read as a measurement.
-  // Vehicle Mass is excluded on purpose: it writes to ch and is shared with the sidebar, so editing
-  // it is not entering a tune.
-  const[ckEntered,setCkEntered]=useState(decodeSaved?.entered===true);
-  const pS=k=>v=>{setCkEntered(true);setCkSpr(p=>({...p,[k]:v}));};
-  const pD=k=>v=>{setCkEntered(true);setCkDmp(p=>({...p,[k]:v}));};
-  const pA=k=>v=>{setCkEntered(true);setCkArb(p=>({...p,[k]:v}));};
-  // ALIGNMENT (INT+, Forza): optional, with its own gate, so an alignment can be decoded on its own
-  // and a suspension decode never drags the seed angles in with it. Seeds are DEF_DR's MANUAL values.
-  // Held as typed, in the game's sign; converted to the model's on import (alignInGame).
-  const seedAl=()=>Object.fromEntries(ALIGN_KEYS.map(k=>[k,alignInGame(k,DEF_DR[alignManKey(k)],gameMode)]));
-  const[ckAl,setCkAl]=useState(()=>ckNumsLike(seedAl(),decodeSaved?.al));
-  const[ckAlEntered,setCkAlEntered]=useState(decodeSaved?.alEntered===true);
-  // Back to the stock seeds with nothing entered. Needed once the typed tune outlived the window:
-  // closing it used to be the reset, and without one an alignment typed for one tune stayed
-  // "entered" and rode along on the next tune's IMPORT TUNE until the browser tab closed.
-  const decodeStartOver=()=>{setCkSpr(seedSpr);setCkDmp(seedDmp);setCkArb(seedArb);setCkAl(seedAl());
-    setCkEntered(false);setCkAlEntered(false);};
-  // Only what was typed is worth keeping: seeds alone are removed rather than stored.
-  useEffect(()=>{
-    ckSessSet('suspos_ck_decode_v1',ckEntered||ckAlEntered
-      ?{gameMode,spr:ckSpr,dmp:ckDmp,arb:ckArb,entered:ckEntered,al:ckAl,alEntered:ckAlEntered}:null);
-  },[ckSpr,ckDmp,ckArb,ckEntered,ckAl,ckAlEntered]); // eslint-disable-line
-  const pAl=k=>v=>{setCkAlEntered(true);setCkAl(p=>({...p,[k]:v}));};
-  const alIn=alignOk&&ckAlEntered;
   const masses=useMemo(()=>cornerMasses(ch),[ch]);
-  // BeamNG's typed values are MENU values at the mount; computeCheck works at the wheel. checkToWheel
-  // undoes JBEAM ADJUST and the motion ratios, the inverse of springOut/dampOut — without it a
-  // tune read back at Motion Ratio ≠ 1 decoded to a different Hz and ζ than its card printed.
-  const ckWheel=useMemo(()=>phys?checkToWheel(ch,ckSpr,ckDmp):{spr:ckSpr,dmp:ckDmp},[ch,ckSpr,ckDmp,phys]);
-  const ck=useMemo(()=>computeCheck(ckWheel.spr,ckWheel.dmp,masses,phys?1:DAMPING_CALIBRATION),[ckWheel,masses,phys]);
-  // The decoded numbers as one fe patch, shared by both buttons below: IMPORT TUNE writes it to
-  // the sidebar, SAVE TO GARAGE keeps it as a build.
-  const decodedFe=prev=>decodeFe(prev,ck,ckArb,{ch,gameMode,tier});
-  const limits=decodeLimits(ck,{gameMode,tier});
-  // Whether IMPORT TUNE will put a held value back over one it writes: decodeFe on an empty prev
-  // holds just the fields it writes.
-  const heldHit=(ckEntered&&held.fe.some(k=>k in decodedFe({})))
-    ||(alIn&&held.dr.some(k=>k==='alignManual'||ALIGN_KEYS.map(alignManKey).includes(k)));
-  // One commit for both: the suspension as an fe patch when step 1's suspension was entered, the
-  // alignment into MANUAL when its own fields were. Each half is left out when it was not typed.
-  const decodedDr=p=>({...p,alignManual:true,...Object.fromEntries(ALIGN_KEYS.map(k=>[alignManKey(k),alignInGame(k,ckAl[k],gameMode)]))});
-  const toeWord=k=>{const m=alignInGame(k,ckAl[k],gameMode);return m>0?' (in)':m<0?' (out)':'';};
-  const importDecoded=()=>{onImportTune(ckEntered?decodedFe:null,alIn?decodedDr:null);flash(setImported);};
-  // The same tune IMPORT TUNE would write, saved into the garage instead; the live tune is left alone.
+  // The typed groups' fields, for both buttons: IMPORT TUNE writes them to the sidebar in one commit, less what
+  // the layout's holds refuse; SAVE TO GARAGE keeps the tune they make as a build and leaves the live one alone.
+  const patch=decodePatch(decodeCtx,shown,typed);
+  // Whether IMPORT TUNE will put a held value back over one it writes.
+  const heldHit=['fe','dr'].some(h=>held[h].some(k=>k in(patch[h]??{})));
+  const importDecoded=()=>{onImportTune(decodePatch(decodeCtx,shown,typed,held));flash(setImported);};
   // Refused for space: the name stays typed and the line under the button says so.
   const[saveRefused,setSaveRefused]=useState(false);
   const saveDecoded=()=>{
-    const ok=onSaveToGarage(ckEntered?decodedFe:null,alIn?decodedDr:null,saveDest,saveName);
+    const ok=onSaveToGarage(patch,saveDest,saveName);
     setSaveRefused(!ok);
     if(ok){setSaveName('');flash(setSavedGarage);}
   };
@@ -12898,18 +13131,21 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,curr
   },[autoSig]); // eslint-disable-line
   // The reading that fits worst, named by the misfit warning.
   const arbWorst=arbFit?arbFit.res.reduce((w,e,i)=>Math.abs(e)>Math.abs(arbFit.res[w])?i:w,0):null;
+  const boxRef=useRef(null);
+  useDialog(boxRef,onClose);
   return(
     // No backdrop close here, unlike the other modals: MEASURE's ARB readings are taken one at a
     // time with a trip into the game between them, and a stray click on the dim margin used to
-    // discard them silently. ✕ is the only way out. (Work in progress now also survives ✕ for the
-    // session — ckSessGet — but a stray click shouldn't close the window mid-entry either way.)
+    // discard them silently. ✕ and Escape are the ways out. (Work in progress now also survives a close
+    // for the session — ckSessGet — but a stray click shouldn't close the window mid-entry either way.)
     <div style={{position:'fixed',inset:0,background:'#000c',zIndex:999,
                  display:'flex',alignItems:'center',justifyContent:'center'}}>
-      <div style={{background:'#020617',border:'1px solid #1e293b',borderRadius:2,
+      <div ref={boxRef} role="dialog" aria-modal="true" aria-labelledby="tune-check-title" tabIndex={-1}
+           style={{background:'#020617',border:'1px solid #1e293b',borderRadius:2,outline:'none',
                    width:660,maxWidth:'calc(100vw - 20px)',maxHeight:'88vh',display:'flex',flexDirection:'column',overflow:'hidden'}}>
         <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',
-                     padding:'8px 14px',borderBottom:'1px solid #1e293b',flexShrink:0}}>
-          <span style={{fontSize:12,color:'#9ca3af',letterSpacing:2}}>TUNE CHECK</span>
+                     padding:'4px 6px 4px 14px',borderBottom:'1px solid #1e293b',flexShrink:0}}>
+          <span id="tune-check-title" style={{fontSize:12,color:'#9ca3af',letterSpacing:2}}>TUNE CHECK</span>
           <div style={{display:'flex',gap:6,alignItems:'center'}}>
             {/* Two tabs, not a disabled control: the unselected one stays readable and says what
                 it is for, where a dim #475569 MEASURE looked switched off. */}
@@ -12919,8 +13155,9 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,curr
             <button className={`tbtn${ckMode==='probe'?' on':''}`} style={{fontSize:10,color:ckMode==='probe'?'#60a5fa':'#94a3b8'}}
               aria-pressed={ckMode==='probe'} title="Calibrate this car from balance readings taken in the game"
               onClick={()=>setCkMode('probe')}>MEASURE</button>
-            <button onClick={onClose} aria-label="Close Tune Check" style={{background:'none',border:'none',color:'#94a3b8',
-                                             cursor:'pointer',fontSize:17,lineHeight:1}}>✕</button>
+            <button type="button" className="gl-x" onClick={onClose} aria-label="Close Tune Check"
+              style={{background:'none',border:'none',color:'#94a3b8',cursor:'pointer',fontSize:17,lineHeight:1,padding:0,
+                      display:'flex',alignItems:'center',justifyContent:'center'}}>✕</button>
           </div>
         </div>
         <div style={{padding:14,flex:1,minHeight:0,overflowY:'auto',overscrollBehavior:'contain'}}>
@@ -12933,6 +13170,18 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,curr
               card title keeps DECODED TUNE below the step number: the tutorials and glossary name it. */}
           {ckMode==='decode'&&(()=>{
             const destHint='IMPORT TUNE puts these numbers on this car; SAVE TO GARAGE keeps them as a build for later.';
+            const groupTag=g=><span data-decode-group={g} style={{color:typed[g]?'#60a5fa':T_MUTED}}> · {typed[g]?'TYPED':'YOUR TUNE'}</span>;
+            const rows=anyTyped?decodeRows({ctx:decodeCtx,vals:shown,typed,held,was:current,su}):null;
+            // The typed springs and dampers as Hz and ζ. The half left alone is read off the result: a CHARACTER
+            // damper keeps its ζ on new springs, not the clicks its box still shows. BeamNG's are menu values
+            // at the mount, and computeCheck works at the wheel.
+            const ck=typed.spr||typed.dmp?(()=>{
+              const got=decodeResult(decodeCtx,shown,typed,held).vals,s=typed.spr?shown.spr:got.spr,d=typed.dmp?shown.dmp:got.dmp;
+              const w=phys?checkToWheel(ch,s,d):{spr:s,dmp:d};
+              return computeCheck(w.spr,w.dmp,masses,phys?1:DAMPING_CALIBRATION);
+            })():null;
+            const names=[['spr','springs'],['dmp','dampers'],['arb','anti-roll bars']].filter(([g])=>typed[g]).map(([,n])=>n);
+            const replaced=names.length>1?`${names.slice(0,-1).join(', ')} and ${names[names.length-1]}`:names[0];
             return(
             <div style={{display:'flex',flexDirection:'column',gap:10,marginBottom:10}}>
               <CkIntro>
@@ -12941,15 +13190,15 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,curr
               </CkIntro>
 
               <Card title="STEP 1 · TUNE INPUTS" accent
-                headerRight={<CkChip on={ckEntered}>{ckEntered?'ENTERED':'NOT SET'}</CkChip>}>
+                headerRight={<CkChip on={anyTyped}>{anyTyped?'ENTERED':'NOT SET'}</CkChip>}>
                 <div style={{fontSize:11,color:'#94a3b8',lineHeight:1.6}}>
-                  {ckEntered||ckAlEntered
-                    ?"Enter the tune's numbers as the game prints them. What you type is kept until the browser tab closes; START OVER puts every field back to its stock figure."
-                    :"Enter the tune's numbers as the game prints them; the fields open on stock figures, so overwrite them."}
+                  The boxes start on this car's own tune. Type only what you have, as the game prints it: typing one
+                  box takes its whole group, and groups you leave alone keep your settings unless the table says otherwise.
+                  {anyTyped&&" What you type is kept until the browser tab closes; START OVER puts every box back to this car's tune."}
                 </div>
-                {(ckEntered||ckAlEntered)&&<button className="tbtn" style={{fontSize:10,marginTop:6,padding:'2px 8px'}}
-                  title="Put every field back to its stock figure and clear what was entered, to decode another tune."
-                  onClick={decodeStartOver}>START OVER</button>}
+                {anyTyped&&<button className="tbtn" style={{fontSize:10,marginTop:6,padding:'2px 8px'}}
+                  title="Clear what was typed, so every box shows this car's tune again."
+                  onClick={()=>setEntry(null)}>START OVER</button>}
                 <CkNote>Vehicle Mass is the car, not the tune — set it before reading step 2.</CkNote>
                 <CkPhase>VEHICLE MASS — SHARED WITH THE SIDEBAR</CkPhase>
                 <Field noSlider label="Weight"
@@ -12963,26 +13212,28 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,curr
                 <Stat label="Corner mass front" value={mMass?masses.front:masses.front*KG_TO_LB} unit={mMass?'kg':'lb'} decimals={mMass?2:1}/>
                 <Stat label="Corner mass rear" value={mMass?masses.rear:masses.rear*KG_TO_LB} unit={mMass?'kg':'lb'} decimals={mMass?2:1}/>
                 {alignOk&&<>
-                  <CkPhase>ALIGNMENT — OPTIONAL</CkPhase>
+                  <CkPhase>ALIGNMENT{groupTag('al')}</CkPhase>
                   <div style={{fontSize:10,color:T_MUTED,lineHeight:1.5,marginBottom:4}}>
-                    As the game shows them. Fill these in to bring the alignment across too; they import into MANUAL.
+                    As the game shows them. They import into MANUAL.
                     Type toe exactly as Forza shows it: there, positive is toe-out and negative toe-in.</div>
                   <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'0 10px'}}>
                     {[['Camber F','camberF'],['Camber R','camberR'],['Toe F','toeF'],['Toe R','toeR']].map(([lbl,k])=>(
-                      <Field noSlider stacked key={k} label={lbl} value={ckAl[k]} onChange={pAl(k)}
+                      <Field noSlider stacked key={k} label={lbl} value={shown.al[k]} onChange={type('al',k)} commitOnEdit undoOf={undoEntry}
                         min={ALIGN_GAME[k][0]} max={ALIGN_GAME[k][1]} step={0.1} unit="°"/>
                     ))}
                   </div>
-                  <Field noSlider label="Caster" value={ckAl.caster} onChange={pAl('caster')}
+                  <Field noSlider label="Caster" value={shown.al.caster} onChange={type('al','caster')} commitOnEdit undoOf={undoEntry}
                     min={ALIGN_GAME.caster[0]} max={ALIGN_GAME.caster[1]} step={0.1} unit="°"/>
                 </>}
-                <CkPhase>ANTI-ROLL BARS</CkPhase>
+                <CkPhase>ANTI-ROLL BARS{groupTag('arb')}</CkPhase>
                 <div style={{fontSize:10,color:T_MUTED,lineHeight:1.5,marginBottom:4}}>{phys
                   ?"Anti-Roll Spring Rate in N/m, straight off BeamNG's slider."
                   :'Clicks, exactly as the in-game tune shows them.'}</div>
+                {/* No ceiling on the bar and damper boxes: a number past the game's range stays on screen, and its
+                    row in the table says why it lands lower. Clamping it here would just turn 24 into 20. */}
                 {[['ARB Front','f'],['ARB Rear','r']].map(([lbl,k])=>(
-                  <Field noSlider key={k} label={lbl} value={ckArb[k]} onChange={pA(k)}
-                    min={phys?0:1} max={phys?Infinity:lim.arb} step={phys?500:0.1}
+                  <Field noSlider key={k} label={lbl} value={shown.arb[k]} onChange={type('arb',k)} commitOnEdit undoOf={undoEntry}
+                    min={0} max={Infinity} step={phys?500:0.1}
                     unit={phys?'N/m':`/ ${lim.arb}`}/>
                 ))}
                 {/* Physical modes always take N/m regardless of the UNITS spring choice, because that
@@ -12992,52 +13243,36 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,curr
                     One `conv` drives value/onChange/min/max so the round-trip stays symmetric.
                     MET carries a decimal and a 0.1 step to match Forza's own "N/mm" readout
                     (which is 10x true N/mm — see NMM_PER_LBIN). */}
-                <CkPhase>SPRING RATES</CkPhase>
+                <CkPhase>SPRING RATES{groupTag('spr')}</CkPhase>
                 {[['Spring Rate Front','f'],['Spring Rate Rear','r']].map(([lbl,k])=>{
                   const conv=phys?LB_IN_TO_NM:su.f;
                   const dp=phys?0:su.dp;
                   const converted=conv!==1;
-                  return <Field noSlider key={k} label={lbl}
-                    value={converted?+(ckSpr[k]*conv).toFixed(dp):ckSpr[k]}
-                    onChange={converted?v=>pS(k)(v/conv):pS(k)}
+                  return <Field noSlider key={k} label={lbl} commitOnEdit undoOf={undoEntry}
+                    value={converted?+(shown.spr[k]*conv).toFixed(dp):shown.spr[k]}
+                    onChange={converted?v=>type('spr',k)(v/conv):type('spr',k)}
                     min={+(1*conv).toFixed(dp)} max={Infinity}
                     step={phys?100:su.step} unit={phys?'N/m':su.label}/>;
                 })}
-                <CkPhase>DAMPING</CkPhase>
+                <CkPhase>DAMPING{groupTag('dmp')}</CkPhase>
                 {[['Rebound Front','rebF'],['Rebound Rear','rebR'],
                   ['Bump Front','bumpF'],['Bump Rear','bumpR']].map(([lbl,k])=>(
-                  <Field noSlider key={k} label={lbl} value={ckDmp[k]} onChange={pD(k)}
-                    min={phys?0:1} max={phys?Infinity:lim.damping} step={phys?50:0.1}
+                  <Field noSlider key={k} label={lbl} value={shown.dmp[k]} onChange={type('dmp',k)} commitOnEdit undoOf={undoEntry}
+                    min={0} max={Infinity} step={phys?50:0.1}
                     unit={phys?'N/m/s':`/ ${lim.damping}`}/>
                 ))}
               </Card>
 
               <Card title="STEP 2 · DECODED TUNE" accent
-                headerRight={<CkChip on={ckEntered||alIn}>{ckEntered||alIn?'READY':'NEEDS STEP 1'}</CkChip>}
-                hint="The tune read back as Hz and damping ratios. Anything that can't land as typed is named under the numbers." hintTerm="tune-check">
-                {/* Hidden rather than dimmed while nothing is entered: the point of the gate is that
-                    there is no decode yet, and a greyed-out number is still a number on screen. */}
-                {!ckEntered&&!alIn
+                headerRight={<CkChip on={anyTyped}>{anyTyped?'READY':'NEEDS STEP 1'}</CkChip>}
+                hint="What you typed beside what this car would print, with the Hz and damping ratios behind typed springs or dampers. Anything that can't land as typed says why under its row." hintTerm="tune-check">
+                {/* Nothing typed, nothing to import: no table and no buttons, rather than dimmed ones. */}
+                {!anyTyped
                   ?<div style={{fontSize:11,color:'#94a3b8',lineHeight:1.6}}>
-                    The numbers in step 1 are stock examples, not a tune, so nothing is decoded yet. Overwrite
-                    the springs, dampers or bars with your tune's values and the decode appears here.
-                    {/* The gate is about not presenting seeds as a tune; someone who wants to see what
-                        the examples decode to can still ask for it explicitly. */}
-                    <button className="tbtn" style={{display:'block',marginTop:6,fontSize:10}}
-                      onClick={()=>setCkEntered(true)}>DECODE THE EXAMPLE NUMBERS</button></div>
+                    {alignOk?"Type your tune's springs, dampers, bars or alignment in step 1. The boxes start on this car's own tune."
+                      :"Type your tune's springs, dampers or bars in step 1. The boxes start on this car's own tune."}</div>
                   :<>
-                  {alIn&&<>
-                    {ckEntered&&<CkPhase>ALIGNMENT</CkPhase>}
-                    <Stat label="Camber front" value={ckAl.camberF} unit="°" decimals={1}/>
-                    <Stat label="Camber rear"  value={ckAl.camberR} unit="°" decimals={1}/>
-                    <Stat label={`Toe front${toeWord('toeF')}`} value={ckAl.toeF} unit="°" decimals={1}/>
-                    <Stat label={`Toe rear${toeWord('toeR')}`}  value={ckAl.toeR} unit="°" decimals={1}/>
-                    <Stat label="Caster" value={ckAl.caster} unit="°" decimals={1}/>
-                  </>}
-                  {ckEntered&&<>
-                  {alIn&&<CkPhase>SUSPENSION</CkPhase>}
-                  <Stat label="ARB front" value={ckArb.f} unit={phys?'N/m':`/ ${lim.arb}`} decimals={phys?0:1}/>
-                  <Stat label="ARB rear"  value={ckArb.r} unit={phys?'N/m':`/ ${lim.arb}`} decimals={phys?0:1}/>
+                  {ck&&<>
                   <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:4,marginBottom:6}}>
                     <Readout label="Hz FRONT" value={ck.hF} unit="Hz"/>
                     <Readout label="Hz REAR" value={ck.hR} unit="Hz"/>
@@ -13046,9 +13281,8 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,curr
                   <Stat label="Rebound ratio rear"  value={ck.zRebR} unit="%" decimals={1}/>
                   <Stat label="Bump ratio front"    value={ck.zBmpF} unit="%" decimals={1}/>
                   <Stat label="Bump ratio rear"     value={ck.zBmpR} unit="%" decimals={1}/>
-                  {limits.map(id=><CkWarn key={id} data-decode-limit={id}>{DECODE_LIMIT_COPY[id]}</CkWarn>)}
                   </>}
-                  {heldHit&&<CkWarn data-decode-limit="held">{DECODE_LIMIT_COPY.held}</CkWarn>}
+                  <div style={{marginTop:ck?10:0}}><DecodeTable rows={rows} phys={phys} su={su}/></div>
                   {/* The two destinations are a fork, not a pair of similar buttons, and which one you
                       want is the only real decision in this tab — so each says in a line what it keeps
                       and what it touches, where a shared HOW TO USE card used to say it once, far away
@@ -13060,19 +13294,20 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,curr
                   <div style={{display:'flex',flexDirection:'column',gap:8}}>
                     <div>
                       <button className={`tbtn${imported?' saved':''}`} style={{width:'100%',fontSize:10}}
-                        title={ckEntered?"Writes these numbers onto this car's springs, dampers and anti-roll bars.":"Writes this alignment into ALIGNMENT's MANUAL."}
+                        title={susTyped?`Writes the typed numbers onto this car's ${replaced}.`:"Writes this alignment into ALIGNMENT's MANUAL."}
                         onClick={importDecoded}>{imported?'IMPORTED ✓':'IMPORT TUNE'}</button>
                       <div style={{fontSize:10,color:'#94a3b8',lineHeight:1.5,marginTop:4}}>
-                        {ckEntered&&'Keeps the numbers: replaces this car\'s springs, dampers and anti-roll bars. Anything that can\'t land as typed is listed above.'}
-                        {ckEntered&&alIn&&' '}
-                        {alIn&&'The alignment goes into ALIGNMENT\'s MANUAL exactly as typed; switch to AUTO and the sliders take the closest setting.'}
+                        {susTyped&&`Replaces this car's ${replaced}. The table above shows what you get.`}
+                        {susTyped&&typed.al&&' '}
+                        {typed.al&&'The alignment goes into ALIGNMENT\'s MANUAL exactly as typed; switch to AUTO and the sliders take the closest setting.'}
                       </div>
                     </div>
-                    {/* SAVE TO GARAGE: IMPORT TUNE's tune as a build, made on this chassis, without
+                    {/* SAVE TO GARAGE: this tune with the typed groups in it as a build, made on this chassis, without
                         touching the live tune. THIS CAR is the car you're on (BUILDS when none). */}
                     <div data-decode-save>
                       <div style={{display:'flex',gap:4,marginBottom:4}}>
                         <input value={saveName} onChange={e=>setSaveName(e.target.value)}
+                          onKeyDown={e=>{if(e.key==='Escape'&&saveName){e.preventDefault();e.stopPropagation();setSaveName('');}}}
                           placeholder={`Decoded ${new Date().toLocaleDateString()}`}
                           style={{flex:1,minWidth:0,background:'#0f172a',border:'1px solid #1e293b',borderRadius:2,
                                   padding:'3px 6px',fontSize:10,color:'#e2e8f0',outline:'none',fontFamily:'inherit'}}/>
@@ -13084,16 +13319,16 @@ const CheckerModal=({onClose,lim,units,ch,setCh,onImportTune,onSaveToGarage,curr
                           <option value="builds">BUILDS</option>
                         </select>
                       </div>
-                      <button className={`tbtn${savedGarage?' saved':''}`} disabled={!ckEntered&&!alIn}
-                        style={{width:'100%',fontSize:10,opacity:ckEntered||alIn?1:0.35}}
+                      <button className={`tbtn${savedGarage?' saved':''}`} style={{width:'100%',fontSize:10}}
                         title="Saves this tune as a build in your garage; this car's tune is left alone."
                         onClick={saveDecoded}>{savedGarage?'SAVED ✓':'SAVE TO GARAGE'}</button>
                       {saveRefused&&<NotSaved style={{marginTop:4}}/>}
                       <div style={{fontSize:10,color:'#94a3b8',lineHeight:1.5,marginTop:4}}>
-                        {'Keeps the numbers for later: the same tune IMPORT TUNE would write, saved as a build made on this car. NEW CAR also saves this chassis as a car and makes it yours.'}
+                        {'Keeps the numbers for later: this tune with what you typed in it, saved as a build made on this car. NEW CAR also saves this chassis as a car and makes it yours.'}
                       </div>
                     </div>
                   </div>
+                  {heldHit&&<CkWarn data-decode-limit="held">{DECODE_LIMIT_COPY.held}</CkWarn>}
                 </>}
               </Card>
             </div>);
@@ -13755,7 +13990,9 @@ const GlossaryModal=({onClose,focus=null,uiMode='beginner'})=>{
     <div style={{position:'fixed',inset:0,background:'#000c',zIndex:1100,
                  display:'flex',alignItems:'center',justifyContent:'center'}}
          onClick={onClose}>
-      <div style={{background:'#020617',border:'1px solid #1e293b',borderRadius:2,
+      {/* aria-modal is also how useDialog knows this has opened over its own dialog. */}
+      <div role="dialog" aria-modal="true" aria-label="Glossary"
+           style={{background:'#020617',border:'1px solid #1e293b',borderRadius:2,
                    width:560,maxWidth:'calc(100vw - 20px)',height:'88vh',
                    display:'flex',flexDirection:'column'}}
            onClick={e=>e.stopPropagation()}>
@@ -15083,7 +15320,7 @@ const TUTORIALS={
      glossary:['vis-grip']},
     {title:'Tune Check',
      focus:['toolbar'],spot:['tbCheck'],
-     body:'CHECK, under ⋯, opens Tune Check: DECODE reads back the frequencies and damping behind a tune you already have, and MEASURE holds the NAT BAL and ARB SCALE steps.',
+     body:'CHECK, under ⋯, opens Tune Check on DECODE: type in any part of a tune you already have and see what this car would print before you import it. MEASURE calibrates this car from readings you take in the game.',
      glossary:['tune-check']},
   ],
   balance:[
@@ -15423,7 +15660,7 @@ const GLOSSARY=[
     {id:'sag-vs-load',term:'SAG vs LOAD',tier:'intermediate',def:"A chart in VISUALS' WILL IT BOTTOM OUT? of suspension compression from rest against load, per axle, shown once both ride heights are entered. Ride height is the car at rest, so the solid line starts at 0 at 1 g (the ring) and climbs one static sag per extra g (compression scales linearly with vertical wheel load; mass cancels out of the spring/frequency relation). The dashed line is your ride height: where the solid line reaches it (filled dot, bottoms ≈ g) is the vertical load that bottoms that axle, 1 + ride height ÷ static sag.\n\nThe faint short-dashed line is the outside wheel's compression as the body rolls in a corner, from 0 at 0 g lateral (the tune's roll per g, times half the track); its hollow ring gives the lateral g that bottoms that wheel from roll alone. The F and R tags in the header rate the bottom-out g: HIGH below 1.5 g, MED below 2.0 g, LOW from 2.0 g, BOTTOMED at 1 g or less (already on the stops at rest).\n\nThe shaded top 12% of travel is a reminder that real springs stiffen near the bump stop, so near the top this linear line reads softer than the real spring. It does not combine cornering with braking or bump load, and treats the axles independently.",see:['sag','bottoming','load-transfer','ride-ref']},
   ]},
   {group:'Tools',terms:[
-    {id:'tune-check',term:'Tune Check (DECODE)',tier:'beginner',short:'Tune Check',def:"Tune Check (the CHECK button) reads an existing tune back into the app's model. DECODE is for a tune with no share code: step 1 takes its bars, springs and dampers exactly as the game prints them, plus weight and front bias, shared with the sidebar because a spring rate only means a frequency against the right mass. Fields open on stock seeds, and nothing decodes until you type. Step 2 shows front and rear Hz and rebound and bump damping ratios.\n\nIMPORT TUNE writes it onto this car's ride, dampers and bars so the typed numbers come back, with the bars entered directly, and a line under the decode names anything that can't. In Beginner it uses Beginner's own simple modes: the rear spring as a multiple of the front, the same damping ratio front and rear, and bump no higher than rebound. The window closes only with ✕, and what you have typed in either tab is kept until the browser tab closes.\n\n[INT] The import sets RIDE REF FRONT, RIDE BALANCE INDEPENDENT (the rear Hz as decoded), REBOUND MODE CHARACTER, BUMP MODE INDEPENDENT, Damping Balance STANDARD with a Damping Bias for the rebound split, BUMP BALANCE STANDARD with its own Bump Bias for the bump split and ARB Stiffness Mode MAN. It can still land close: a spring outside 0.5–6 Hz, a damper below 1% ζ, rebound above 200% ζ, bump above 115% ζ front or 200% rear, or a front-to-rear split wider than 2:1, the reach of ±50 bias. In the Forza modes step 1 also opens with an optional ALIGNMENT: camber, toe and caster as the game shows them. IMPORT TUNE writes it into ALIGNMENT's MANUAL exactly as typed, and only what you typed is imported: an alignment alone leaves the springs, dampers and bars alone, and the other way round. One undo takes back the whole import.\n\nSAVE TO GARAGE keeps the same tune as a build instead, leaving this car's tune alone: name it, then file it in THIS CAR (the car you're on, or BUILDS when none is loaded), a NEW CAR from this chassis, or BUILDS. The build is made on this chassis, so on another car it loads through LOAD CODE's matching.\n\nIn BeamNG both IMPORT TUNE and SAVE TO GARAGE read what you type as menu values: springs and dampers go back to the wheel through Motion Ratio, Damper MR and JBEAM ADJUST, and the Anti-Roll Spring Rate to roll stiffness through JBEAM ADJUST, the track widths and ARB Motion Ratio, so set those in CHASSIS before importing.",see:['measure-nat-bal','measure-arb-scale','hz']},
+    {id:'tune-check',term:'Tune Check (DECODE)',tier:'beginner',short:'Tune Check',def:"Tune Check (the CHECK button) has two tabs. DECODE, the one it opens on, takes in a tune that has no share code, from the numbers the game's menu shows. MEASURE calibrates this car from readings taken in the game.\n\nIn DECODE, step 1's boxes start on this car's own tune. Type only what you have. Springs, dampers and bars are separate groups: typing one box takes its whole group, marked TYPED, and its other boxes keep the numbers they showed. Escape in a box takes that edit back, and START OVER clears everything typed. Weight and Front Bias are the car's own, shared with the sidebar and changed at once: set them first, because a spring rate only means a frequency against the right mass.\n\nStep 2 sets what you typed beside YOU GET, what this car would print, before anything changes. ✓ matches, ~ is close and ✗ is off, with the reason under the row. A mark never stops an import. A group you left alone keeps its settings, but its numbers can still move when they depend on what you typed; the old ones then show under the row. With springs or dampers typed, it also shows front and rear Hz and the rebound and bump damping ratios.\n\nIMPORT TUNE puts the typed groups on this car, and one undo takes it all back. SAVE TO GARAGE keeps this tune, with what you typed in it, as a build and leaves the car alone: name it, then file it in THIS CAR (the car you're on, or BUILDS when none is loaded), a NEW CAR from this chassis, or BUILDS. ✕ or Escape closes the window, and what you have typed in either tab is kept until the browser tab closes.\n\nIn Beginner the bars go in as typed, and the springs and dampers are converted to Beginner's own simple settings: the rear spring as a multiple of the front, one damping ratio front and rear, and bump no higher than rebound. A tune that needs more than that lands as close as it can.\n\nIn BeamNG, type the menu's own N/m and N/m/s. YOU GET is rounded to SUSP.OS's steps there, so a number that lands within half a step still counts as a match. There is no alignment to type.\n\n[INT] The import goes into MANUAL, which holds the typed numbers themselves: springs set STIFFNESS to MANUAL, dampers set REBOUND MODE and BUMP MODE to MANUAL, and bars set ARB Stiffness Mode to MAN. A damper or bar typed past the game's range lands on its limit, and a setting your layout holds keeps your value on IMPORT TUNE, while SAVE TO GARAGE takes the typed one. In the Forza modes step 1 also has an ALIGNMENT group: camber, toe and caster as the game shows them, which go into ALIGNMENT's MANUAL.\n\n[PRO] CO-SOLVE can't run on typed springs or bars. On a CO-SOLVE tune, typing springs switches ARB Balance to MECH; typing bars leaves untyped springs on your own Stiffness and Ride Balance settings. In BeamNG the typed numbers are read through Motion Ratio, Damper MR, ARB Motion Ratio, the track widths and JBEAM ADJUST, so set those in CHASSIS before importing.",see:['measure-nat-bal','measure-arb-scale','hz','garage']},
     {id:'measure-nat-bal',term:'MEASURE NAT BAL',tier:'beginner',def:"Step 1 of Tune Check's MEASURE tab: an in-game reading of this car's natural mech balance that replaces the app's prediction. Set the spring rates it lists (solved for the Measure Hz from each corner's mass) and both bars to 1 in Forza, then type the Mech Balance the game shows (0.30–0.90). The box starts on the app's own estimate, greyed, so the reading is usually a small nudge; it only counts once you edit it. Those springs are only for the reading: your tune can use any Hz. The reading and its Hz save with the chassis and travel in its share code; CLEAR returns to the prediction.\n\nMeasure Hz runs 1.0–3.5, default 2.20. Softer is more accurate: at a lower Hz the bars account for more of the balance Forza displays, so the same two-decimal reading pins this result, and step 2's ARB scale, more tightly. Use the lowest Hz whose rates the game accepts. If the chassis later changes enough to move the prediction by 0.01 or more, the step reads RE-MEASURE: a reading describes one car in one state and is used as-is until you retake or clear it.\n\nSPRING SPLITS, the two rows under NAT BAL in the same table, are optional: two more readings with the bars still at 1 and the springs split front/rear, at front and rear spring rates you set per car, in your UNITS spring unit, with each rate's Hz under it (they start at 2.5/4.5 Hz and the reverse). They fit this car's own tyre stiffness in Forza's balance readout, which the app otherwise takes as 3.94 Hz for every car, and they read the natural balance finer than its two decimals. They matter most on stiff springs: on a car whose tyre is stiffer than the default, the app otherwise asks for too little front bar. Make the stiff side as stiff as the car's springs go: the line under the rows says how tightly the springs you have set pin the tyre. An untaken row shows the range its reading should fall in, and a reading outside it reads CHECK. Changing a row's springs marks it RETAKE, and its reading stays in use until you type a new one; CLEAR SPLITS under IN USE drops both. A measured ARB scale is fitted through the tyre: with step 2's four readings still on screen it refits itself, and otherwise it reads RE-MEASURE.\n\n[PRO] MEASURE NAT BAL in CHASSIS, under FROM THE GAME, opens this step. Once set, the reading drives NATURAL, GRIP BIAS and every target measured from natural, and the track-width fields hide, since it already reflects the car's real geometry, track width upgrades included; wheelbase stays for flat ride and brake balance.",see:['natural-balance','measure-arb-scale','tune-check','mech-balance']},
     {id:'measure-arb-scale',term:'ARB SCALE SETUP',tier:'beginner',def:"Step 2 of Tune Check's MEASURE tab, Forza only. Forza scales its ARB slider differently per car; this finds what one click is worth on this one, so bar-driven balance lands where the game shows it. It unlocks once step 1 is set and is solved against it: keep step 1's springs, ride height and tyres, set the bars each of the four readings lists (front 1 with rear at the ceiling, both at the ceiling, rear 1 with front at the ceiling, both at half — one bar changes per step until the last) and type the Mech Balance Forza shows. Each box starts, greyed, on what the scale in use predicts for its row, refitted from your own readings once you have typed one, and counts only once you edit it. Enter moves to the next box, and the readings are kept until the browser tab closes, so closing the window between trips into the game loses nothing.\n\nThe four are fitted together. If one scale puts every reading within Forza's two-decimal rounding, both axles share it, because the readings cannot tell them apart. If not, the front and rear each get their own scale. Each reading shows FITS, or how far it sits OFF the fit, so you can see whether they agree. When no front/rear pair explains them, a warning names the reading that fits worst; if all four are typed as Forza showed them, the fit is still the best estimate. SCALE IN USE: MEASURED applies the result, DEFAULT returns to the shared 540. A reading no plausible bar fits shows CHECK.\n\nThe scale saves with the chassis and travels in its share code. If step 1 is re-taken or cleared, it reads RE-MEASURE and stays in use until you re-measure or pick DEFAULT. Changing Measure Hz after step 1 does not move the solve, which stays at step 1's Hz.",see:['arb-scale','measure-nat-bal','tune-check','arb']},
     {id:'share-code',term:'Share Code',tier:'beginner',def:"SHARE → COPY CODE turns the tune into a compact text code; COPY LINK wraps it in a URL that opens SUSP.OS with it staged. Every code carries the CHASSIS (weight, bias, tyres, geometry, layout, MEASURE readings); FEEL (ride, damping, ARB, balance) and DRIVETRAIN (build type, diff, brakes) are ticks under INCLUDE. Codes never carry the garage itself, and always record the author's tier.\n\nLOAD CODE: paste a code or link, READ CODE to stage it; nothing moves until APPLY SELECTED. Parts are CHASSIS, SPRINGS, DAMPERS, ARB and DRIVETRAIN, each marked same as yours or from the code; only ticked parts are taken, and the ticks persist. TO GARAGE saves the merged result into the garage and leaves the tune alone: with CHASSIS ticked as a new car holding the build, without it as a build under BUILDS. A shared link stages the same way.\n\nUnder SPRINGS, ARB and DAMPERS each mode is a row: AS SENT first, then every option you can run, each set to do on your car what the tune did on the sender's, marked ✓ (hits it), ~ (near) or ✗ (with what it reached and why). You keep your own game unless CHASSIS and SPRINGS are both ticked, and hand-set bars arrive in your units. A code with no chassis is an old code: no matching.\n\nThe sender's tier is shown, never applied. APPLY is one undo step.",see:['backup','garage','game-mode','undo-reset']},
@@ -15560,7 +15797,7 @@ const GLOSSARY_SUM={
   'dynamics-chart':"VISUALS chart of each axle settling after a bump, with settle time marked; LANDING drops it.",
   'cycle-residual':"What one full cycle leaves of a bump, per axle: the rebound and bump strokes' shares multiplied, so the split matters.",
   'sag-vs-load':"VISUALS chart of suspension compression against load, per axle, against the travel available.",
-  'tune-check':"The CHECK button: reads an existing tune back into the app, and measures this car in-game.",
+  'tune-check':"The CHECK button: takes in a tune from the numbers the game shows, and measures this car in-game.",
   'measure-nat-bal':"Tune Check step 1: read this car's natural balance in-game to replace the prediction.",
   'measure-arb-scale':"Tune Check step 2, Forza only: measure what one ARB click is worth on this car.",
   'share-code':"A compact text code or link that carries the tune, or the parts of it you pick.",
@@ -18086,13 +18323,12 @@ function App(){
     const now=Date.now();
     return garageAdd({type:'add',records:importAsRecords(merged,sel,tier,'Imported '+new Date(now).toLocaleDateString(),now)});
   };
-  // DECODE's SAVE TO GARAGE: the tune IMPORT TUNE's commit would leave (its patches applied to the
-  // live fe/dr, layout holds aside: they apply when the build is loaded), saved as a build made on
+  // DECODE's SAVE TO GARAGE: the typed groups' patch applied to the live fe/dr (IMPORT TUNE's but
+  // for what a layout's holds refuse: they apply when the build is loaded), saved as a build made on
   // the live chassis. Nothing live changes and no undo step is taken. False when storage is full.
-  const decodeSave=(feFn,drFn,dest,name)=>{
-    const f=feFn?feFn(fe):fe,d=drFn?drFn(dr):dr;
+  const decodeSave=(patch,dest,name)=>{
     return garageAdd(decodeSaveAction(dest,currentCar?.id??null,{name:name.trim()||'Decoded '+new Date().toLocaleDateString(),
-      ch:{...ch},fe:{...f},dr:{...alignDrOut(autoAlign,d)},tier:uiMode}));
+      ch:{...ch},fe:{...fe,...patch.fe},dr:{...alignDrOut(autoAlign,{...dr,...patch.dr})},tier:uiMode}));
   };
   // COPY CODE of a garage record (recordCode), on the live chassis for a build that carries none.
   const garageCodeOf=rec=>recordCode(rec,records,ch,dr);
@@ -18821,7 +19057,7 @@ function App(){
   </>;
   const moreItems=close=><>
             <Hide id="tbCheck"><MenuItem label="CHECK" note="Tune Check: read back an existing tune, or measure the game."
-              onClick={()=>{close();setShowChecker(true);}}/></Hide>
+              onClick={()=>{close();setCheckerInitMode('decode');setShowChecker(true);}}/></Hide>
             {/* The sidebar's section controls (they were its SECTIONS row). INT / PRO only: BEG
                 has no sections and no edit view. */}
             {uiMode!=='beginner'&&<>
@@ -18984,7 +19220,8 @@ function App(){
         </div>
       )}
       {showChecker&&<CheckerModal onClose={()=>setShowChecker(false)} lim={lim} units={units} ch={ch} setCh={setCh}
-        onImportTune={(feFn,drFn)=>commit('import from CHECK',()=>{if(feFn)setFe(feFn);if(drFn)setDr(drFn);})}
+        fe={fe} dr={dr} tune={tune} align={align} phaseIn={phaseInLive}
+        onImportTune={patch=>commit('import from CHECK',()=>{if(patch.fe)setFe(p=>({...p,...patch.fe}));if(patch.dr)setDr(p=>({...p,...patch.dr}));})}
         onSaveToGarage={decodeSave} currentCarName={currentCar?.name??null}
         alignOk={uiMode!=='beginner'&&!physMode} gameMode={fe.gameMode}
         initialMode={checkerInitMode} tier={uiMode} held={heldFields(heldHere,uiMode)}/>}

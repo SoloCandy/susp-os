@@ -9,7 +9,9 @@
 //
 //   npm install --no-save playwright && npx playwright install chromium
 //   node tests/browser/smoke.mjs
+//   SMOKE_SHARD=2/3 node tests/browser/smoke.mjs     # every third case, starting at the second
 //
+// CI runs the shards side by side, on a machine each: one after another, the cases outgrew its time limit.
 // Needs network: React, ReactDOM and Babel load from their CDNs, as on the live site.
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -150,16 +152,48 @@ const cases = [
   // Storage filled to the browser's own limit: each way of adding to the garage says so and changes nothing.
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, garage: 'v3', full: true,
     name: 'pro · horizon · desktop · a full browser storage refuses garage saves' },
-  // DECODE's IMPORT TUNE on a tune left on BOTTOM G's: the springs and dampers land as typed, and a
-  // reload changes nothing (Beginner's modes are already locked). Seeded once, so the reload reads
-  // what the page wrote.
-  ...['intermediate', 'beginner'].map(tier => ({ tier, game: 'horizon', viewport: DESKTOP, seen: true, decode: true,
-    fe: { rideStiffMode: 'bottomG', rideBottomG: 2.5, rideRef: 'front' }, ch: { rideHeightF: 0.12, rideHeightR: 0.12 },
-    name: `${tier} · horizon · desktop · a DECODE import lands as typed and survives a reload` })),
-  // The same import under a layout holding DAMPERS: the card says so, and the dampers stay.
+  // DECODE's IMPORT TUNE with springs and dampers typed, on a tune left on BOTTOM G's (and at PRO on a PHASE
+  // target, whose inputs the table's solve must share): the output prints the table's YOU GET, a reload
+  // changes nothing, and one ↩ takes it all back. Seeded once, so the reload reads what the page wrote.
+  ...[...['intermediate', 'pro'].flatMap(tier => GAMES.map(game => [tier, game])), ['beginner', 'horizon']].map(([tier, game]) => ({
+    tier, game, viewport: DESKTOP, seen: true, decode: 'import', ch: { rideHeightF: 0.12, rideHeightR: 0.12 },
+    fe: { rideStiffMode: 'bottomG', rideBottomG: 2.5, rideRef: 'front', ...(tier === 'pro' ? { arbBalTargetMode: 'phase', arbBalMode: 'mech' } : {}) },
+    name: `${tier} · ${game} · desktop · a DECODE import prints what YOU GET said` })),
+  ...Object.entries({
+    weight: 'DECODE keeps typed springs through a weight edit, and untyped dampers follow the tune',
+    reopen: 'DECODE keeps what was typed through a close, and START OVER clears it',
+    stale: 'DECODE ignores an entry from the old window, another game or with bad numbers',
+    range: 'DECODE keeps a rebound past the range on screen, with its reason',
+    align: 'DECODE imports an alignment typed alone, and nothing else',
+  }).map(([decode, name]) => ({ tier: 'intermediate', game: decode === 'align' ? 'motorsport' : 'horizon', viewport: DESKTOP, seen: true, decode, name: `intermediate · desktop · ${name}` })),
+  { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, decode: 'cosolve', fe: { arbBalMode: 'coSolve' }, name: 'pro · desktop · DECODE says when an import ends CO-SOLVE' },
+  // The same import under a layout holding DAMPERS: the table and the card say so, the dampers stay, and
+  // SAVE TO GARAGE's build has the typed ones.
   { tier: 'intermediate', game: 'horizon', viewport: DESKTOP, seen: true, decode: 'held', fe: { reboundZeta: 81, dampingBias: 12 },
     seed: { suspos_layouts_v1: { layouts: [{ id: 'l1', name: 'MINE', held: ['dampers'] }], assign: { intermediate: { horizon: 'l1' } } } },
     name: 'intermediate · horizon · desktop · a DECODE import keeps the dampers a layout holds' },
+  ...[['beginner', 'horizon'], ['intermediate', 'beamng']].map(([tier, game]) => ({ tier, game, viewport: NARROW, seen: true, decode: 'narrow',
+    name: `${tier} · ${game} · 375 px · DECODE's table fits` })),
+  // Tune Check as a dialog: how it opens and closes, and what the keys do in it (`dialog`, see dialogProblems).
+  ...Object.entries({
+    open: 'Tune Check opens on DECODE from CHECK, takes focus and gives it back',
+    tab: 'Tab stays inside Tune Check, on both tabs and both ways round',
+    escape: 'Escape undoes a DECODE box and the group it took, then closes Tune Check',
+    reading: 'Escape clears a MEASURE reading without closing Tune Check, and Enter moves on',
+    glossary: 'Escape over Tune Check closes the glossary alone',
+    tooltip: 'Escape closes an open tooltip before Tune Check',
+    behind: 'the page behind Tune Check takes no focus and no Escape',
+    undo: 'Ctrl+Z and redo work with Tune Check open',
+  }).flatMap(([dialog, name]) => [DESKTOP, ...(dialog === 'open' || dialog === 'tab' ? [NARROW] : [])].map(viewport => ({
+    tier: 'pro', game: 'horizon', viewport, seen: true, dialog,
+    ch: dialog === 'tab' || dialog === 'reading' ? { useMeasuredNatBal: true, measuredNatBal: 0.5, measuredNatBalHz: 2.2 } : {},
+    name: `pro · horizon · ${viewport === NARROW ? '375 px' : 'desktop'} · ${name}` }))),
+  // A layout holding RIDE refuses the typed springs, and the CO-SOLVE they would have ended stays.
+  { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, decode: 'heldRide', fe: { arbBalMode: 'coSolve' },
+    seed: { suspos_layouts_v1: { layouts: [{ id: 'l1', name: 'MINE', held: ['ride'] }], assign: { pro: { horizon: 'l1' } } } },
+    name: 'pro · horizon · desktop · a DECODE import a layout refuses changes nothing' },
+  ...[['pro', 'horizon'], ['intermediate', 'beamng'], ['beginner', 'horizon']].map(([tier, game]) => ({ tier, game, viewport: DESKTOP, seen: true, decode: 'garage',
+    name: `${tier} · ${game} · desktop · a DECODE build loads back as YOU GET said` })),
   // MANUAL springs and dampers: clicked in, typed, and left alone by the car; at INT and PRO in every game,
   // and on a narrow phone.
   ...[...['intermediate', 'pro'].flatMap(tier => GAMES.map(game => [tier, game, DESKTOP])), ['pro', 'horizon', NARROW]]
@@ -383,52 +417,422 @@ async function resetProblems(page, tier) {
   return problems;
 }
 
-// IMPORT TUNE with the example numbers (400/300 lb/in, rebound 5/5, bump 3/3, bars 20/20).
-// held: a layout holds DAMPERS, so the springs land and the damper settings stay.
-async function decodeProblems(page, tier, held) {
-  const problems = [];
+// Tune Check's DECODE, a scenario each (`how`): see their comments in `cases`.
+async function decodeProblems(page, how, tier, game) {
+  const problems = [], wait = ms => page.waitForTimeout(ms);
   const click = re => page.evaluate(r => {
     const b = [...document.querySelectorAll('button')].find(b => new RegExp(r).test(b.textContent.trim()) && b.offsetParent && !b.disabled);
     b?.click();
     return !!b;
   }, re);
-  const dampers = () => page.evaluate(() => {
-    const fe = JSON.parse(localStorage.getItem('suspos_fe_v8'));
-    return ['dampCharMode', 'dampBalMode', 'dampingMode', 'bumpBalMode', 'reboundZeta', 'dampingBias', 'bumpRatio', 'bumpZeta', 'bumpDampingBias'].map(k => `${k} ${fe[k]}`).join(', ');
-  });
-  const set = await dampers();
-  for (const re of ['^⋯', '^CHECK', '^DECODE$', '^DECODE THE EXAMPLE NUMBERS$', '^IMPORT TUNE$', '^✕$']) {
-    if (re === '^✕$') await page.evaluate(() => document.querySelector('[aria-label="Close Tune Check"]').click());
-    else if (!(await click(re))) return [`no button ${re}`];
-    await page.waitForTimeout(300);
-    if (/EXAMPLE/.test(re) && !!(await page.$('[data-decode-limit="held"]')) !== !!held) problems.push(`the held line is ${held ? 'missing' : 'up with nothing held'}`);
-  }
-  await page.waitForTimeout(700);
-  // A row prints its value and unit on separate lines.
-  const out = () => page.$eval('#zone-output', e => e.innerText.replace(/\n(?=lb\/in|\/ \d)/g, ' '));
-  const before = await out();
-  for (const rate of ['400 lb/in', '300 lb/in']) if (!before.includes(rate)) problems.push(`no ${rate} spring after the import: ${before.match(/\d+ lb\/in/g)}`);
-  const mode = await page.evaluate(() => JSON.parse(localStorage.getItem('suspos_fe_v8')).rideStiffMode);
-  if (mode !== 'hz') problems.push(`Ride Stiffness is left on ${mode}`);
-  if (held) {
-    const now = await dampers();
-    if (now !== set) problems.push(`the held dampers moved: ${set} -> ${now}`);
+  const must = async re => { if (!(await click(re))) problems.push(`no button ${re}`); await wait(250); };
+  const open = async () => { await must('^⋯'); await must('^CHECK'); await must('^DECODE$'); };
+  const close = async () => { await page.evaluate(() => document.querySelector('[aria-label="Close Tune Check"]').click()); await wait(700); };
+  // The window comes before the sidebar in the page, so a label both have finds the window's box.
+  const type = async (label, v) => {
+    const box = await page.$(`input.num[aria-label="${label}"]`);
+    if (!box) { problems.push(`no ${label} box`); return; }
+    await box.evaluate(e => e.focus());
+    await wait(50);
+    await box.fill(String(v));
+    await box.evaluate(e => e.blur());
+    await wait(150);
+  };
+  const read = labels => page.evaluate(ls => ls.map(l => parseFloat(document.querySelector(`input.num[aria-label="${l}"]`)?.value ?? 'NaN')), labels);
+  const SPRINGS = ['Spring Rate Front', 'Spring Rate Rear'], DAMPERS = ['Rebound Front', 'Rebound Rear', 'Bump Front', 'Bump Rear'];
+  const k = game === 'beamng' ? 1000 : 1, SPR = game === 'beamng' ? [70000, 52500] : [400, 300], DMP = [5, 5, 3, 3].map(v => v * k);
+  const fill = async (labels, vals) => { for (const [i, l] of labels.entries()) await type(l, vals[i]); };
+  // What the output prints for a table row, by the row's id.
+  const OUT = { spr: ['springF', 'springR'], reb: ['rebF', 'rebR'], bump: ['bumpF', 'bumpR'], arb: ['arbF', 'arbR'], camber: ['camberF', 'camberR'], toe: ['toeF', 'toeR'], caster: ['caster'] };
+  const out = () => page.evaluate(o => Object.fromEntries(Object.entries(o).map(([id, ks]) => [id,
+    ks.map(k => parseFloat(document.querySelector(`#zone-output [data-flag-spot="out.${k}"]`)?.children[2]?.textContent ?? 'NaN'))])), OUT);
+  const text = () => page.$eval('#zone-output', e => e.innerText);
+  const rows = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('table[data-decode-table] [data-row]')].map(r => {
+    const nums = e => (e.innerText.match(/-?\d+(\.\d+)?/g) ?? []).map(Number), td = r.querySelectorAll('td');
+    return [r.dataset.row, { mark: r.dataset.mark, typed: nums(td[0]), got: nums(td[1]), text: r.innerText.replace(/\s+/g, ' '), hidden: r.querySelector('.vh')?.textContent }];
+  })));
+  const groups = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-decode-group]')].map(e => [e.dataset.decodeGroup, e.innerText.includes('TYPED')])));
+  const fe = () => page.evaluate(() => localStorage.getItem('suspos_fe_v8'));
+  const eq = (got, want, what) => { if (JSON.stringify(got) !== JSON.stringify(want)) problems.push(`${what}: ${JSON.stringify(got)}, not ${JSON.stringify(want)}`); };
+  const press = async t => { await page.evaluate(t => [...document.querySelectorAll('button')].find(b => b.title.startsWith(t) && b.offsetParent)?.click(), t); await wait(700); };
+  await wait(500);
+
+  if (how === 'stale') {
+    const vals = { spr: { f: 111, r: 112 }, dmp: { rebF: 1, rebR: 2, bumpF: 3, bumpR: 4 }, arb: { f: 5, r: 6 } }, typed = { spr: true, dmp: true, arb: true };
+    for (const [what, seed] of Object.entries({
+      'the old key': { suspos_ck_decode_v1: { gameMode: 'horizon', ...vals, entered: true, alEntered: false } },
+      'another game': { suspos_ck_decode_v2: { gameMode: 'beamng', typed, vals } },
+      'a missing number': { suspos_ck_decode_v2: { gameMode: 'horizon', typed, vals: { ...vals, spr: { f: 111, r: null } } } },
+      'no vals': { suspos_ck_decode_v2: { gameMode: 'horizon', typed } },
+    })) {
+      await page.evaluate(s => { sessionStorage.removeItem('suspos_ck_decode_v2'); for (const [k, v] of Object.entries(s)) sessionStorage.setItem(k, JSON.stringify(v)); }, seed);
+      await open();
+      if (Object.values(await groups()).some(Boolean) || await page.$('[data-decode-table]')) problems.push(`${what}: opened with something typed`);
+      eq(await read(SPRINGS), (await out()).spr, `${what}: the spring boxes`);
+      await close();
+    }
     return problems;
   }
-  // Beginner's rear dampers follow its one damping ratio, so only INT's print as typed.
-  if (tier === 'intermediate') {
-    const clicks = before.match(/\d+\.\d \/ 20(?!\d)/g) ?? [];
-    if (clicks.filter(c => c === '5.0 / 20').length !== 2 || clicks.filter(c => c === '3.0 / 20').length !== 2)
-      problems.push(`the damper rows read ${clicks.join(', ')}, not 5.0 twice and 3.0 twice`);
+
+  const live = await out(), feBefore = await fe();
+  await open();
+  if (await page.$('[data-decode-table]')) problems.push('a table with nothing typed');
+  if (await click('^(IMPORT TUNE|SAVE TO GARAGE)$')) problems.push('an import button with nothing typed');
+  // Step 1 has an alignment to type only at INT and up in Forza.
+  const empty = `Type your tune's springs, dampers${tier === 'beginner' || game === 'beamng' ? ' or bars' : ', bars or alignment'} in step 1. The boxes start on this car's own tune.`;
+  if (!(await page.evaluate(t => document.body.innerText.includes(t), empty))) problems.push(`the empty card does not read "${empty}"`);
+  // Untouched, every box shows the live tune.
+  eq(await read(SPRINGS), live.spr, 'the spring boxes on opening');
+  eq(await read(DAMPERS), [...live.reb, ...live.bump], 'the damper boxes on opening');
+
+  if (how === 'weight') {
+    await fill(SPRINGS, [410, 310]);
+    await type('Weight', 4300); await wait(300);
+    eq(await read(SPRINGS), [410, 310], 'the typed springs after a weight edit');
+    const now = await out(), dampers = [...now.reb, ...now.bump];
+    eq(await read(DAMPERS), dampers, 'the damper boxes after a weight edit');
+    if (dampers.join() === [...live.reb, ...live.bump].join()) problems.push('the weight edit moved no damper, so this proves nothing');
+    eq(await groups(), { al: false, arb: false, spr: true, dmp: false }, 'typed groups');
+    return problems;
   }
+  if (how === 'reopen') {
+    await fill(SPRINGS, SPR); await type('Camber F', -2.2);
+    await close(); await open();
+    eq(await groups(), { al: true, arb: false, spr: true, dmp: false }, 'typed groups after a close');
+    eq(await read([...SPRINGS, 'Camber F']), [...SPR, -2.2], 'the boxes after a close');
+    await must('^START OVER$');
+    eq(Object.values(await groups()).some(Boolean), false, 'something typed after START OVER');
+    eq(await read(SPRINGS), live.spr, 'the spring boxes after START OVER');
+    // The number a box already shows is still an entry when it is typed.
+    await type(SPRINGS[0], live.spr[0]);
+    eq((await groups()).spr, true, 'springs typed as they already were');
+    return problems;
+  }
+  if (how === 'range') {
+    await type('Rebound Front', 24);
+    eq(await read(['Rebound Front']), [24], 'the box');
+    const r = (await rows()).reb;
+    eq([r.mark, r.typed[0], r.got[0]], ['miss', 24, 20], 'the rebound row');
+    if (!r.text.includes("Outside this game's range (1–20).")) problems.push(`the rebound row gives no reason: ${r.text}`);
+    eq(r.hidden, 'off', "the ✗'s hidden text");
+    await must('^IMPORT TUNE$'); await close();
+    eq((await out()).reb[0], 20, 'the output');
+    return problems;
+  }
+  if (how === 'cosolve') {
+    const mode = async () => { const f = JSON.parse(await fe()); return [f.arbMode ?? 'auto', f.arbBalMode].join(); };
+    const says = async (id, want) => {
+      const r = (await rows())[id];
+      if (!r.text.includes(want) || r.text.includes('keeps your settings')) problems.push(`the ${id} row reads "${r.text}"`);
+      return r.got;
+    };
+    await fill(SPRINGS, SPR);
+    const bars = await says('arb', "CO-SOLVE can't run on typed springs, so ARB Balance goes to MECH.");
+    await must('^IMPORT TUNE$'); await close();
+    eq([await mode(), (await out()).arb], ['auto,mech', bars], 'after typed springs');
+    await press('Undo');
+    eq(await mode(), 'auto,coSolve', 'one ↩');
+    await open(); await must('^START OVER$');
+    await fill(['ARB Front', 'ARB Rear'], [30, 12]);
+    const springs = await says('spr', 'Typed bars end CO-SOLVE, so the springs go back to your own settings.');
+    await must('^IMPORT TUNE$'); await close();
+    eq([await mode(), (await out()).spr], ['man,manual', springs], 'after typed bars');
+    return problems;
+  }
+  if (how === 'heldRide') {
+    const before = await text();
+    await fill(SPRINGS, SPR);
+    const t = await rows();
+    eq([t.spr.mark, t.spr.got, t.arb.got], ['miss', live.spr, live.arb], 'the rows');
+    if (!t.spr.text.includes('Held in your layout.')) problems.push(`the springs row reads "${t.spr.text}"`);
+    if (!t.arb.text.includes('keeps your settings')) problems.push(`the bars row reads "${t.arb.text}"`);
+    if (!(await page.$('[data-decode-limit="held"]'))) problems.push('no line on the layout\'s holds');
+    await must('^IMPORT TUNE$'); await close();
+    eq(await out(), live, 'the output');
+    if (await text() !== before) problems.push('the import changed the output\'s text');
+    eq(JSON.parse(await fe()).arbBalMode, 'coSolve', 'ARB Balance');
+    return problems;
+  }
+  if (how === 'garage') {
+    await fill(SPRINGS, SPR); await fill(DAMPERS, DMP);
+    const t = await rows();
+    await must('^SAVE TO GARAGE$'); await close();
+    eq(await out(), live, 'the output after saving');
+    await page.evaluate(() => document.querySelector('[title="Open your garage"]').click()); await wait(400);
+    if (!(await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'LOAD BUILD' && !b.closest('[data-factory-build]')); b?.click(); return !!b; }))) return [...problems, 'no saved build to load'];
+    await wait(900);
+    if (await click('^APPLY SELECTED$')) problems.push('a build made on this car went through LOAD CODE');
+    const now = await out();
+    for (const id of Object.keys(t)) eq(now[id], t[id].got, `the loaded build's ${id} against YOU GET`);
+    if (now.spr.join() === live.spr.join()) problems.push('the build loaded the tune already there, so this proves nothing');
+    return problems;
+  }
+  if (how === 'align') {
+    const boxes = ['Camber F', 'Camber R', 'Toe F', 'Toe R', 'Caster'], vals = [-2.4, -1.6, 0.2, -0.1, 6.1];
+    await fill(boxes, vals);
+    const t = await rows();
+    eq(['camber', 'toe', 'caster'].map(id => t[id].mark), ['ok', 'ok', 'ok'], 'the alignment marks');
+    if (await page.evaluate(() => document.body.innerText.includes('Hz FRONT'))) problems.push('the Hz readout shows with no springs or dampers typed');
+    await must('^IMPORT TUNE$'); await close();
+    const now = await out();
+    eq([...now.camber, ...now.toe, ...now.caster], vals, 'the output');
+    if ((await fe()) !== feBefore) problems.push('an alignment import changed the springs, dampers or bars');
+    return problems;
+  }
+
+  await fill(SPRINGS, SPR); await fill(DAMPERS, DMP);
+  if (how === 'narrow') await type('Rebound Front', 24 * k);
+  const t = await rows();
+  eq(['spr', 'reb', 'bump', 'arb'].map(id => id in t), [true, true, true, true], 'the rows');
+  if (!/keeps your settings/.test(t.arb.text) || !/not typed/.test(t.arb.text)) problems.push(`the bars row reads "${t.arb.text}"`);
+  if (!!(await page.$('[data-decode-limit="held"]')) !== (how === 'held')) problems.push(`the held line is ${how === 'held' ? 'missing' : 'up with nothing held'}`);
+  if (how === 'narrow') {
+    const wide = await page.evaluate(() => {
+      const t = document.querySelector('table[data-decode-table]'), card = t.closest('.card').getBoundingClientRect(), bad = [];
+      if (document.documentElement.scrollWidth > innerWidth) bad.push(`the page is ${document.documentElement.scrollWidth}px wide`);
+      for (let e = t.parentElement; e && e !== document.body; e = e.parentElement) if (e.scrollWidth > e.clientWidth + 1) bad.push(`${e.className || e.tagName} scrolls sideways`);
+      for (const c of t.querySelectorAll('*')) { const r = c.getBoundingClientRect(); if (r.width > 1 && (r.right > card.right || r.left < card.left)) { bad.push(`"${c.textContent}" runs past the card`); break; } }
+      return bad;
+    });
+    return [...problems, ...wide];
+  }
+  // Beginner has one damping ratio for both axles, so an even pair of clicks on uneven springs can miss there.
+  if (tier !== 'beginner') eq((how === 'held' ? ['spr'] : ['spr', 'reb', 'bump']).map(id => t[id].mark), how === 'held' ? ['ok'] : ['ok', 'ok', 'ok'], 'the marks');
+  for (const id of ['spr', 'reb', 'bump']) eq(t[id].typed, id === 'spr' ? SPR : id === 'reb' ? DMP.slice(0, 2) : DMP.slice(2), `${id} TYPED`);
+  if (how === 'held') {
+    if (!t.reb.text.includes('Held in your layout.')) problems.push(`the rebound row reads "${t.reb.text}"`);
+    await must('^SAVE TO GARAGE$');
+    if ((await fe()) !== feBefore) problems.push('SAVE TO GARAGE changed the live tune');
+    const build = await page.evaluate(() => JSON.parse(localStorage.getItem('suspos_garage_v3')).find(r => r.kind === 'build')?.fe);
+    eq(build && [build.rideManF, build.rideManR, build.rebManF, build.rebManR, build.bumpManF, build.bumpManR], [...SPR, ...DMP], 'the saved build');
+  }
+  await must('^IMPORT TUNE$'); await close();
+  const after = await text(), now = await out();
+  for (const id of Object.keys(t)) eq(now[id], t[id].got, `the output's ${id} against YOU GET`);
+  eq(now.spr, SPR, 'the output springs against the typed ones');
+  if (tier !== 'beginner' && how !== 'held') eq([...now.reb, ...now.bump], DMP, 'the output dampers against the typed ones');
+  const mode = JSON.parse(await fe()).rideStiffMode;
+  // INT and PRO import into MANUAL; Beginner has none, so its springs become a Hz.
+  if (mode !== (tier === 'beginner' ? 'hz' : 'man')) problems.push(`Ride Stiffness is left on ${mode}`);
+  if (how === 'held') {
+    const pick = s => { const f = JSON.parse(s); return ['dampCharMode', 'dampBalMode', 'dampingMode', 'bumpBalMode', 'reboundZeta', 'dampingBias', 'bumpRatio', 'bumpZeta', 'bumpDampingBias'].map(k => `${k} ${f[k]}`).join(', '); };
+    eq(pick(await fe()), pick(feBefore), 'the held dampers');
+    return problems;
+  }
+  const same = (got, want, what) => {
+    if (got === want) return;
+    const a = want.split('\n'), b = got.split('\n'), i = a.findIndex((l, n) => l !== b[n]);
+    problems.push(`${what} changed the output at line ${i}: "${a[i]}" -> "${b[i]}"`);
+  };
+  eq(await fe() === feBefore, false, 'the import changed nothing');
+  await press('Undo');
+  eq(await out(), live, 'one ↩');
+  if ((await fe()) !== feBefore) problems.push('one ↩ did not put the settings back');
+  await press('Redo');
   await page.reload();
   await page.waitForSelector('#zone-output', { state: 'attached', timeout: 15000 });
-  await page.waitForTimeout(1000);
-  const after = await out();
-  if (after !== before) {
-    const a = before.split('\n'), b = after.split('\n'), i = a.findIndex((l, n) => l !== b[n]);
-    problems.push(`a reload changed the output at line ${i}: "${a[i]}" -> "${b[i]}"`);
+  await wait(1000);
+  same(await text(), after, 'a reload');
+  return problems;
+}
+
+// Tune Check as a dialog, a scenario each (`how`). Real keys and clicks throughout: an element.click() or
+// a synthetic key skips the focus moves these are about.
+async function dialogProblems(page, how, viewport) {
+  const problems = [], wait = ms => page.waitForTimeout(ms), key = async k => { await page.keyboard.press(k); await wait(120); };
+  const eq = (got, want, what) => { if (JSON.stringify(got) !== JSON.stringify(want)) problems.push(`${what}: ${JSON.stringify(got)}, not ${JSON.stringify(want)}`); };
+  const box = page.getByRole('dialog', { name: 'TUNE CHECK' }), isOpen = async () => await page.locator('[aria-label="Close Tune Check"]').count() === 1;
+  const more = page.locator('button[aria-haspopup="menu"]', { hasText: '⋯' });
+  const check = async () => { await more.click(); await page.getByRole('menuitem', { name: /^CHECK/ }).click(); await wait(200); };
+  const measure = async () => {
+    if (viewport === NARROW) await page.getByRole('button', { name: 'INPUTS', exact: true }).click();
+    const b = page.getByRole('button', { name: 'MEASURE NAT BAL', exact: true });
+    if (!(await b.count())) await page.locator('.stog', { hasText: 'CHASSIS' }).first().click();
+    await b.click(); await wait(200);
+  };
+  // Where focus is: the dialog itself, a control in it, or where it got out to.
+  const at = () => page.evaluate(() => {
+    const d = document.querySelector('[aria-label="Close Tune Check"]')?.closest('[role="dialog"]'), a = document.activeElement;
+    const name = a.getAttribute('aria-label') || a.textContent.trim().slice(0, 40);
+    return { on: a === d ? 'dialog' : d?.contains(a) ? 'inside' : `outside: ${a.tagName} ${a === document.body ? '' : name}`, name,
+      bad: a.disabled || !a.getClientRects().length };
+  });
+  const groups = () => page.evaluate(() => [...document.querySelectorAll('[data-decode-group]')].filter(e => e.innerText.includes('TYPED')).map(e => e.dataset.decodeGroup));
+  const field = l => box.getByLabel(l, { exact: true });
+  await wait(400);
+
+  if (how === 'open') {
+    await measure();
+    eq(await page.getByRole('button', { name: 'MEASURE', exact: true }).getAttribute('aria-pressed'), 'true', 'MEASURE NAT BAL opened on MEASURE');
+    eq((await at()).on, 'dialog', 'focus on opening from MEASURE NAT BAL');
+    await page.locator('[aria-label="Close Tune Check"]').click(); await wait(200);
+    eq((await at()).name, 'MEASURE NAT BAL', 'focus after closing');
+    await check();
+    eq(await page.getByRole('button', { name: 'DECODE', exact: true }).getAttribute('aria-pressed'), 'true', 'CHECK opened on DECODE');
+    eq([await box.count(), await box.getAttribute('aria-modal', { timeout: 1000 }).catch(() => null)], [1, 'true'], 'a modal dialog named TUNE CHECK');
+    eq((await at()).on, 'dialog', 'focus on opening from CHECK');
+    const x = await page.locator('[aria-label="Close Tune Check"]').boundingBox();
+    if (x.width < 24 || x.height < 24) problems.push(`the close button is ${x.width} × ${x.height}`);
+    // Still no backdrop close: a stray click there loses the place.
+    await page.mouse.click(3, 300); await wait(150);
+    if (!(await isOpen())) return [...problems, 'a click outside closed it'];
+    await key('Escape');
+    eq(await isOpen(), false, 'open after Escape');
+    eq(await more.evaluate(e => e === document.activeElement), true, 'focus back on ⋯');
+    return problems;
   }
+  if (how === 'tab') {
+    for (const tab of ['DECODE', 'MEASURE']) {
+      if (tab === 'DECODE') await check(); else { await page.getByRole('button', { name: 'MEASURE', exact: true }).click(); await wait(150); }
+      // Focus on a number box that takes a predicted reading re-renders, so walk by what has focus, not by index.
+      for (const k of ['Tab', 'Shift+Tab']) {
+        // From the top each time, and far enough to come round again.
+        await page.locator('[aria-label="Close Tune Check"]').focus();
+        const names = [];
+        for (let i = 0; i < 80; i++) {
+          await page.keyboard.press(k); await wait(15);
+          const a = await at(); names.push(a.name);
+          if (a.on !== 'inside' || a.bad) { problems.push(`${tab}, ${k} ${i + 1} from ${names.at(-2)}: ${a.on}${a.bad ? `, on a hidden or disabled ${a.name}` : ''}`); break; }
+        }
+        if (names.filter(n => n === 'Close Tune Check').length < 1) problems.push(`${tab}, ${k}: never came round`);
+        if (new Set(names).size < 8) problems.push(`${tab}, ${k}: reached only ${[...new Set(names)]}`);
+      }
+    }
+    // Enter leaves a DECODE box with nothing focused; Tab goes on from there, not from the top.
+    await page.getByRole('button', { name: 'DECODE', exact: true }).click(); await wait(150);
+    await field('Rebound Front').click(); await key('Enter'); await key('Tab');
+    eq((await at()).name, 'Rebound Rear', 'Tab after Enter');
+    await field('Rebound Front').click(); await key('Enter'); await key('Shift+Tab');
+    eq((await at()).name, 'Spring Rate Rear', 'Shift+Tab after Enter');
+    return problems;
+  }
+  if (how === 'escape') {
+    await check();
+    const F = 'Spring Rate Front', live = await field(F).inputValue();
+    const back = async (what, want = live, g = []) => {
+      eq([await isOpen(), (await at()).name, await field(F).inputValue(), await groups()], [true, F, want, g], what);
+    };
+    await field(F).click(); await wait(50); await page.keyboard.type('77'); await key('Escape'); await back('Escape after typing 77');
+    await key('ArrowUp'); eq(await groups(), ['spr'], '↑ takes the springs'); await key('Escape'); await back('Escape after ↑');
+    // Back on the number it started from is still an entry until Escape.
+    await key('ArrowUp'); await key('ArrowDown'); await key('Escape'); await back('Escape after ↑ and ↓');
+    await field(F).hover(); await page.mouse.wheel(0, -100); await wait(150); eq(await groups(), ['spr'], 'the wheel takes the springs');
+    await key('Escape'); await back('Escape after the wheel');
+    // The number it already shows is an entry too, so Escape has that to take back.
+    await page.keyboard.type(live); await key('Escape'); await back('Escape after typing the same number');
+    await page.keyboard.type('7'); await key('Control+z'); await key('Escape'); await back('Escape after the box\'s own Ctrl+Z');
+    // A group typed before this edit stays typed, at what it was.
+    await page.keyboard.type('444'); await key('Enter'); await field(F).click(); await key('ArrowUp'); await key('Escape'); await back('Escape in a typed group', '444', ['spr']);
+    await field('ARB Front').click(); await key('ArrowUp'); eq(await groups(), ['arb', 'spr'], 'both groups'); await key('Escape');
+    eq(await groups(), ['spr'], 'only the bars go back');
+    const name = box.locator('[data-decode-save] input');
+    await name.click(); await page.keyboard.type('My tune'); await key('Escape');
+    eq([await isOpen(), await name.inputValue()], [true, ''], 'Escape in a typed build name');
+    // With nothing left to undo, Escape is the window's.
+    await key('Escape'); eq(await isOpen(), false, 'open after an Escape with nothing to undo');
+    await check(); eq(await groups(), ['spr'], 'the typed springs after closing with Escape');
+    return problems;
+  }
+  if (how === 'reading') {
+    await measure();
+    const read = box.locator('[data-ck-read] input.num'), n = await read.count();
+    await read.nth(n - 4).click(); await wait(100);
+    if (!(await read.nth(n - 4).inputValue())) problems.push('the box did not take its prediction');
+    await key('Escape');
+    eq([await isOpen(), await read.nth(n - 4).inputValue()], [true, ''], 'Escape in a predicted reading');
+    // NAT BAL typed as it stands is a retake, so Escape drops it first.
+    const nat = box.getByLabel('Measured natural balance', { exact: true });
+    await nat.click(); await wait(50); await page.keyboard.type('0.50'); await key('Escape');
+    eq([await isOpen(), await nat.inputValue()], [true, '0.50'], 'Escape in NAT BAL typed as it was');
+    await read.nth(n - 4).click(); await key('Enter');
+    eq(await read.nth(n - 3).evaluate(e => e === document.activeElement), true, 'Enter moves to the next reading');
+    eq(await isOpen(), true, 'open after Enter');
+    // CLEAR goes with the reading it cleared, so nothing has focus when Ctrl+Z brings it back.
+    const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('suspos_ch_v8')).measuredNatBal);
+    await wait(700);
+    await box.getByRole('button', { name: 'CLEAR', exact: true }).click(); await wait(700);
+    eq(await stored(), null, 'the reading after CLEAR');
+    await key('Control+z'); await wait(500);
+    eq([await stored(), await isOpen()], [0.5, true], 'the reading and window after Ctrl+Z');
+    return problems;
+  }
+  const gloss = () => page.locator('[aria-label="Close glossary"]').count();
+  if (how === 'glossary') {
+    await check();
+    const link = page.locator('[data-term-link="tune-check"]');
+    for (const by of ['mouse', 'keyboard']) {
+      if (by === 'mouse') await link.click(); else { await link.focus(); await key('Enter'); }
+      await wait(200);
+      eq(await gloss(), 1, `the glossary, by ${by}`);
+      for (const k of ['Tab', 'Shift+Tab']) for (let i = 0; i < 12; i++) {
+        await page.keyboard.press(k);
+        if (!(await page.evaluate(() => !!document.activeElement.closest('[role="dialog"]')?.querySelector('[aria-label="Close glossary"]')))) { problems.push(`${k} ${i + 1} left the glossary: ${(await at()).on} ${(await at()).name}`); break; }
+      }
+      await key('Escape');
+      eq([await gloss(), await isOpen()], [0, true], `glossary and window after Escape, by ${by}`);
+      await wait(100);
+      if (by === 'keyboard') eq(await link.evaluate(e => e === document.activeElement), true, 'focus back on the link');
+      await key('Tab');
+      eq([(await at()).on, (await at()).name], ['inside', 'Weight'], `Tab after the glossary closed, by ${by}`);
+    }
+    await key('Escape');
+    eq(await isOpen(), false, 'open after the second Escape');
+    return problems;
+  }
+  if (how === 'tooltip') {
+    const tips = () => page.locator('[role="tooltip"]').count();
+    await check();
+    const i = box.locator('.hint-i').first();
+    await i.scrollIntoViewIfNeeded(); await wait(400);
+    await i.focus(); await key('Shift+Tab'); await key('Tab'); await wait(100);
+    eq(await tips(), 1, 'tooltips on keyboard focus');
+    await key('Escape'); eq([await tips(), await isOpen()], [0, true], 'tooltip and window after Escape');
+    // Opened by the mouse with focus elsewhere.
+    await page.getByRole('button', { name: 'DECODE', exact: true }).focus();
+    await i.hover(); await wait(150); eq(await tips(), 1, 'tooltips on hover');
+    await key('Escape'); eq([await tips(), await isOpen()], [0, true], 'tooltip and window after Escape, hovering');
+    await key('Escape'); eq(await isOpen(), false, 'open after the second Escape');
+    return problems;
+  }
+  if (how === 'undo') {
+    const SPR = ['Spring Rate Front', 'Spring Rate Rear'], DMP = ['Rebound Front', 'Rebound Rear', 'Bump Front', 'Bump Rear'];
+    const out = () => page.evaluate(() => ['springF', 'springR', 'rebF', 'rebR', 'bumpF', 'bumpR'].map(k =>
+      parseFloat(document.querySelector(`#zone-output [data-flag-spot="out.${k}"]`)?.children[2]?.textContent ?? 'NaN')));
+    const boxes = async ls => { const r = []; for (const l of ls) r.push(parseFloat(await field(l).inputValue())); return r; };
+    const now = async (want, what) => {
+      eq(await out(), want, `${what}: the output`);
+      eq(await boxes(DMP), want.slice(2), `${what}: the untyped damper boxes`);
+      eq(await boxes(SPR), [400, 300], `${what}: the typed spring boxes`);
+      eq([await isOpen(), (await at()).on], [true, 'inside'], `${what}: window and focus`);
+    };
+    const live = await out();
+    await check();
+    for (const [i, l] of SPR.entries()) { await field(l).click(); await wait(50); await page.keyboard.type(['400', '300'][i]); await key('Enter'); }
+    await box.getByRole('button', { name: 'IMPORT TUNE', exact: true }).click(); await wait(700);
+    const got = await out();
+    if (got.slice(0, 2).join() !== '400,300' || got.slice(2).join() === live.slice(2).join()) problems.push(`the import printed ${got} from ${live}, so this proves little`);
+    await now(got, 'after the import');
+    // Inside a text box the keys are the box's own.
+    await field(DMP[0]).click(); await wait(50); await page.keyboard.type('7'); await key('Control+z'); await wait(500);
+    eq(await out(), got, 'the output after Ctrl+Z in a box');
+    // Typed again, since the box's own undo has left Escape nothing to put back.
+    await page.keyboard.type('7'); await key('Escape');
+    await box.getByRole('button', { name: /^IMPORT(ED|\sTUNE)/ }).focus(); // IMPORTED ✓ for a moment after
+    for (const redo of ['Control+Shift+z', 'Control+y']) {
+      await key('Control+z'); await wait(500); await now(live, 'after Ctrl+Z');
+      await key(redo); await wait(500); await now(got, `after ${redo}`);
+    }
+    return problems;
+  }
+  // behind: with the layout panel open beside the tune, and focus sent to the sidebar.
+  const side = page.locator('.sidebar-scroll input.num').first();
+  if (!(await side.count())) await page.locator('.stog').first().click();
+  await more.click(); await page.getByRole('menuitem', { name: /^LAYOUT/ }).click(); await wait(200);
+  await check();
+  await side.evaluate(e => e.focus()); await wait(50);
+  if (/^outside/.test((await at()).on)) problems.push(`the sidebar took focus: ${(await at()).on}`);
+  await key('Escape');
+  eq([await isOpen(), await page.locator('[data-layout-panel]').count()], [false, 1], 'window and layout panel after Escape');
   return problems;
 }
 
@@ -756,7 +1160,8 @@ async function fullProblems(page) {
   await click('^⋯'); await wait(150);
   await click('^CHECK'); await wait(400);
   await click('^DECODE$'); await wait(200);
-  await click('^DECODE THE EXAMPLE NUMBERS$'); await wait(200);
+  await page.fill('input.num[aria-label="Spring Rate Front"]', '400');
+  await page.press('input.num[aria-label="Spring Rate Front"]', 'Enter'); await wait(200);
   await page.fill('[data-decode-save] input', 'Decoded kept');
   if (!(await click('^SAVE TO GARAGE$', '[data-decode-save]'))) problems.push('no SAVE TO GARAGE');
   await check('SAVE TO GARAGE', async () => (await page.inputValue('[data-decode-save] input')) === 'Decoded kept' ? [] : ['the typed name went']);
@@ -769,7 +1174,7 @@ async function fullProblems(page) {
   return problems;
 }
 
-async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null, diffOut = null, seen = false, flags = false, loadCode = false, garage = null, factory = false, dnaCode = null, seed = null, reset = false, full = false, badModes = false, decode = false, manual = false }) {
+async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null, diffOut = null, seen = false, flags = false, loadCode = false, garage = null, factory = false, dnaCode = null, seed = null, reset = false, full = false, badModes = false, decode = false, manual = false, dialog = null }) {
   const page = await browser.newPage({ viewport });
   const errors = [];
   page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
@@ -796,7 +1201,7 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
   }, [tier, game, fe, ch, dr, seen, seed ?? (garage ? GARAGE_SEED[garage] : flags === 'hidden' ? { suspos_layouts_v1: {
     layouts: [{ id: 'l1', name: 'MINE', hidden: ['dampers.reboundZeta'] }],
     assign: Object.fromEntries(['intermediate', 'pro'].map(t => [t, Object.fromEntries(GAMES.map(g => [g, 'l1']))])),
-  } } : null), decode || manual]);
+  } } : null), decode || manual || dialog]);
 
   const problems = [];
   try {
@@ -982,7 +1387,8 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
 
     if (full) problems.push(...await fullProblems(page));
     if (manual) problems.push(...await manualProblems(page, manual, tier, game, viewport));
-    if (decode) problems.push(...await decodeProblems(page, tier, decode === 'held'));
+    if (dialog) problems.push(...await dialogProblems(page, dialog, viewport));
+    if (decode) problems.push(...await decodeProblems(page, decode, tier, game));
     if (badModes) {
       const st = await page.evaluate(() => ['ch', 'fe', 'dr'].map(k => localStorage.getItem(`suspos_${k}_v8`)));
       if (st.some(x => x.includes('nope'))) problems.push('a bad mode is still stored');
@@ -1165,7 +1571,15 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
 
 const browser = await chromium.launch();
 let failed = 0, ran = 0;
-for (const c of cases) {
+// SMOKE_SHARD=k/n runs every n-th case from the k-th, so shards 1..n run each case exactly once.
+const shard = process.env.SMOKE_SHARD?.match(/^(\d+)\/(\d+)$/)?.slice(1).map(Number) ?? null;
+if (process.env.SMOKE_SHARD && !(shard && shard[0] >= 1 && shard[0] <= shard[1])) {
+  console.error(`smoke: SMOKE_SHARD must read k/n, such as 2/3, not ${process.env.SMOKE_SHARD}`);
+  process.exit(2);
+}
+const mine = shard ? cases.filter((_, i) => i % shard[1] === shard[0] - 1) : cases;
+if (shard) console.log(`shard ${shard.join('/')}: ${mine.length} of ${cases.length} cases`);
+for (const c of mine) {
   ran++;
   const problems = await run(browser, c);
   if (problems.length) {
@@ -1180,5 +1594,5 @@ for (const c of cases) {
 }
 await browser.close();
 server.close();
-console.log(`\n${ran} of ${cases.length} cases run: ${ran - failed} passed, ${failed} failed`);
+console.log(`\n${ran} of ${mine.length} cases run: ${ran - failed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

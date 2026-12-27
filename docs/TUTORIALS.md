@@ -789,7 +789,7 @@ In BeamNG (`bng`):
 
 #### 13. Tune Check
 
-> CHECK, under ⋯, opens Tune Check: DECODE reads back the frequencies and damping behind a tune you already have, and MEASURE holds the NAT BAL and ARB SCALE steps.
+> CHECK, under ⋯, opens Tune Check on DECODE: type in any part of a tune you already have and see what this car would print before you import it. MEASURE calibrates this car from readings you take in the game.
 
 ### Handling balance <!--@steptext balance-->
 
