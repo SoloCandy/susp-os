@@ -1662,6 +1662,19 @@ const landingCatchDrop=(zPct,hz,rh)=>{
   const V=T*2*Math.PI*hz/peakCompressionFactor(zPct);
   return V*V/(2*LANDING_G);
 };
+// Short of the drop: by more than 1% of it.
+const landingShort=(caught,drop)=>caught<drop*0.99;
+// The drop each axle catches with half a damper step more bump than it printed (metres, {f, r}): the
+// solve aims at the softest bump that just catches the drop, so the step's rounding alone can land
+// under it, which is not a miss. What the flags judge a landing by; null without ride heights.
+const landingCaughtOf=(tune,ch,gameMode)=>{
+  if(!hasRideHeights(ch))return null;
+  const half=(isPhysical(gameMode)?PHYS_SNAP.damp:0.1)/2;
+  const at=(z,v,hz,rh)=>landingCatchDrop(v>0?z*(1+half/v):z,hz,rh);
+  return{f:at(tune.bumpZetaF,tune.bumpF,tune.fHz,ch.rideHeightF),r:at(tune.bumpZetaR,tune.bumpR,tune.rHz,ch.rideHeightR)};
+};
+// Past the bump stops on a drop: the peak, √(drop/caught), rounds over 100% of the travel.
+const landingPast=(caught,drop)=>caught>0&&Math.round(Math.sqrt(drop/caught)*100)>100;
 // Softest bump ζ (LANDING_ZETA_MIN..115%) that absorbs a drop of `drop` metres without bottoming. Softest,
 // not just "enough": a single linear coefficient also stiffens every small hit, so the solve
 // stops at the least bump that does the job. reachable:false means even 115% bottoms — the
@@ -3045,7 +3058,7 @@ const computeTune=(ch,phys,gameMode)=>{
   // Did the bias ask for more than SYNC/HYBRID could give (dampBiasShort)? Same inputs as the splits
   // below; EQUAL CATCH's bump works in catches, not a ζ ratio, so it never asks.
   const rebShort=dampBiasShort(phys.dampBalMode,phys.rideRef,m.front,fHz,m.rear,effectiveRHz,phys.baseZeta,phys.dampingBias??0);
-  let bmpShort=false;
+  let bmpShort=false,catchF=null,catchR=null;
   if(phys.dampBalMode!=='standard'){
     const{zF,zR}=splitDampZetas(phys.dampBalMode,phys.rideRef,m.front,fHz,m.rear,effectiveRHz,phys.baseZeta,phys.dampingBias??0);
     zetaF=zF;zetaR=zR;
@@ -3070,6 +3083,12 @@ const computeTune=(ch,phys,gameMode)=>{
       &&dampBiasShort(bumpMode,phys.rideRef,m.front,fHz,m.rear,effectiveRHz,bumpZ,ownBump?(phys.bumpDampingBias??0):(phys.dampingBias??0));
     bumpZetaF=Math.max(DAMP_ZETA_FLOOR,Math.min(200,bumpSplit.zF));
     bumpZetaR=Math.max(DAMP_ZETA_FLOOR,Math.min(200,bumpSplit.zR));
+    // The drop each axle was solved to catch, for the step-up after rounding (catchUp). Not at the
+    // 115% ceiling: that axle is as firm as LANDING goes.
+    if(bumpMode==='catch'){
+      if(bumpZetaF<LANDING_ZETA_MAX)catchF=landingCatchDrop(bumpZetaF,fHz,ch.rideHeightF);
+      if(bumpZetaR<LANDING_ZETA_MAX)catchR=landingCatchDrop(bumpZetaR,effectiveRHz,ch.rideHeightR);
+    }
   }
   // Snap to BeamNG's Spring Rate grid, then re-derive Hz from the snapped rate. Forza does
   // the equivalent for dampers and ARBs (clampDamp/impliedZeta, and the rsAb round-trip below)
@@ -3130,8 +3149,18 @@ const computeTune=(ch,phys,gameMode)=>{
   const clampDamp=(v,s)=>physUnits?Math.max(v*s>0?PHYS_SNAP.damp:0,snapPhys(v*s,PHYS_SNAP.damp)):Math.min(lim.damping,Math.max(1,Math.round(v*s*10)/10));
   const rebF=clampDamp(rawRebF,rebScale);
   const rebR=clampDamp(rawRebR,rebScale);
-  const bumpF=clampDamp(rawBmpF,bmpScale);
-  const bumpR=clampDamp(rawBmpR,bmpScale);
+  // EQUAL CATCH: where rounding to a click or step (or BeamNG's spring grid, which moves the Hz) left an
+  // axle short of the drop it was solved for, one step firmer catches it. The other modes keep the
+  // nearest step: their drop is often seeded from the bump on screen, which has to stay where it was.
+  const catchUp=(v,want,hz,mass,rh)=>{
+    if(want==null)return v;
+    const step=physUnits?PHYS_SNAP.damp:0.1,top=physUnits?Infinity:lim.damping;
+    for(let i=0;i<5&&v<top&&landingShort(landingCatchDrop(impliedZeta(v,hz,mass,dampCalib),hz,rh),want);i++)
+      v=Math.min(top,Math.round((v+step)/step)*step);
+    return physUnits?v:Math.round(v*10)/10;
+  };
+  const bumpF=catchUp(clampDamp(rawBmpF,bmpScale),catchF,fHz,m.front,ch.rideHeightF);
+  const bumpR=catchUp(clampDamp(rawBmpR,bmpScale),catchR,effectiveRHz,m.rear,ch.rideHeightR);
   // Which bound each stroke was scaled to fit, so the output warning can say which way to move:
   // 'ceil' = scaled down to lim.damping, 'floor' = scaled up off the 1-click floor, null = untouched.
   // 'crit' = in range, but SYNC/HYBRID held an axle at critical damping short of what the bias asked
@@ -4975,7 +5004,7 @@ const GUIDE_REQUEST_MISS=0.01;
 // the same chassis with the rear tyre as wide as the front (its aspect and rim kept), at the same
 // natural split, so only the grip model's width term differs. Its size rests on WIDTH_GRIP_EXP,
 // which nothing has calibrated (docs/KNOWN_ISSUES.md), so past GUIDE_STAGGER_WARN the CHASSIS block
-// says the figure is a model estimate. 0 on square tyres; about −5.8% at 255/295 on DEF_CH, about
+// says its size is an estimate. 0 on square tyres; about −5.8% at 255/295 on DEF_CH, about
 // 1.5% per 10 mm of stagger there, so the warning starts near 7 mm.
 const GUIDE_STAGGER_WARN=1.0;
 const staggerTermOf=ch=>{
@@ -11196,7 +11225,6 @@ const dampNoteOf={
   reb:z=>z>100?'OVERDAMPED':z<40?'UNDERDAMPED':null,
   bump:(bz,z,landing,short)=>short?'SHORT':bz>z+0.5?'CROSSED':bz>100&&!landing?'OVERDAMPED':null,
 };
-const landingShort=(caught,drop)=>caught<drop*0.99;
 // Beginner's own weight and bias box: tighter than CAR_USUAL, since it is there to catch a misread stat screen.
 const BEG_WEIGHT_USUAL=[1600,6500];
 // Which axles the Hz band clamped (physics.rearHzClamped, set whichever axle it was): the one opposite the
@@ -11397,12 +11425,12 @@ const flagsOf=({ch,fe,dr,tier,physics,tune,target,arbAdvice,lim,metric,autoAlign
     :landing?'dampers.landing':bumpMode==='independent'?'dampers.bumpZeta':'dampers.bumpRatio','beg.damping');
   const strokeOut=(stroke,axs=['F','R'])=>axs.map(ax=>(stroke==='reb'?'out.reb':'out.bump')+ax);
   // LANDING: every axle that falls short of the drop, not only the ride-reference one. An axle is
-  // short for one of three reasons: its bump ζ is pinned at the 115% ceiling, EQUAL CATCH capped it
+  // short (past half a damper step's rounding, landingCaughtOf) for one of three reasons: its bump ζ is pinned at the 115% ceiling, EQUAL CATCH capped it
   // at the game's click ceiling, or the split gave it less bump than the drop needs (only the
   // ride-reference axle is solved for it, unless EQUAL CATCH, where Bump Bias can ask an axle to
   // catch less).
   const drop=physics.landingDrop,rhRef=landingRef(physics.rideRef,0,0,ch)?.rh??0;
-  const shortAxs=landing&&dm.catch?AXS.filter(([,s])=>landingShort(dm.catch[s],drop)):[];
+  const caught=landingCaughtOf(tune,ch,gm),shortAxs=landing&&caught?AXS.filter(([,s])=>landingShort(caught[s],drop)):[];
   if(shortAxs.length){
     const pctRef=c=>rhRef>0?`${Math.round(c/rhRef*100)}%`:'—';
     const why=shortAxs.map(([ax,s])=>{
@@ -11410,15 +11438,21 @@ const flagsOf=({ch,fe,dr,tier,physics,tune,target,arbAdvice,lim,metric,autoAlign
       // EQUAL CATCH caps each axle at the click ceiling on its own (computeTune), short of the drop.
       if(ownBump==='catch'&&lim.damping!=null&&(F?tune.bumpF:tune.bumpR)>=lim.damping)
         return{stuck:true,text:`${name}: bump is at the ${lim.damping}-click ceiling and catches about ${pctRef(c)} (${len(c)}).`};
-      if(bz>=LANDING_ZETA_MAX-0.5){
-        const mx=landingCatchDrop(LANDING_ZETA_MAX,hz,rh);
+      // Pinned at the ceiling, as printed: a coarse step can round 115% a few points down.
+      const mx=landingCatchDrop(LANDING_ZETA_MAX,hz,rh),v=F?tune.bumpF:tune.bumpR;
+      if(landingShort(mx,drop)&&bz*(1+(phys?PHYS_SNAP.damp:0.1)/v)>=LANDING_ZETA_MAX-0.5){
         return{stuck:true,text:`${name}: bump ζ is pinned at ${LANDING_ZETA_MAX}% and still bottoms; the most it can catch is about ${pctRef(mx)} (${len(mx)}).`};
       }
       return{stuck:false,text:`${name}: bump ζ ${Math.round(bz)}% catches about ${pctRef(c)} (${len(c)}).`};
     });
     const stuck=why.some(a=>a.stuck),split=why.some(a=>!a.stuck);
     const refName=physics.rideRef==='rear'?'rear':physics.rideRef==='shared'?'average':'front';
-    add('damp.landing','missed','Short of the landing drop',{axle:axleOf(shortAxs.map(([ax])=>ax)),
+    // Missed when the drop LANDING solves for is out of reach: for EQUAL CATCH either axle, else the ride
+    // reference (SHARED: the average). When only the split, or Bump Bias, leaves an axle short, the
+    // solve did what was asked: a Risk.
+    const at=landingRef(physics.rideRef,tune.fHz,tune.rHz,ch);
+    const missed=ownBump==='catch'?stuck:tune.dampClamp?.bmp==='ceil'||landingShort(landingCatchDrop(LANDING_ZETA_MAX,at.hz,at.rh),drop);
+    add('damp.landing',missed?'missed':'risk','Short of the landing drop',{axle:axleOf(shortAxs.map(([ax])=>ax)),
       detail:[`Short of the ${Math.round(physics.landingPct)}% (${len(drop)}) landing. ${why.map(a=>a.text).join(' ')}`],
       fix:[beg?'Raise Stiffness: stiffer springs buy the travel back, not more damping.':[stuck&&'Stiffer springs or more ride height buy the travel back, not more damping.',
         split&&(ownBump==='catch'?'Bump Bias sets that axle to catch a smaller drop; centre it for an equal catch.'
@@ -11448,7 +11482,9 @@ const flagsOf=({ch,fe,dr,tier,physics,tune,target,arbAdvice,lim,metric,autoAlign
     const where=d=>d==='ceil'?`down to the ${lim.damping}-click ceiling`:'up off the 1-click floor';
     const mine=scaled.filter(([k])=>movable(k));
     const levers=[...new Set(mine.map(([k])=>lever(k,cl[k]==='ceil')))];
-    add('damp.clicks','missed','Dampers scaled to fit the clicks',{axle:'both',
+    // Bump alone, lifted to the game's softest: firmer than asked, but nothing in the game is softer.
+    const softest=scaled.length===1&&scaled[0][0]==='bmp'&&cl.bmp==='floor';
+    add('damp.clicks',softest?'risk':'missed','Dampers scaled to fit the clicks',{axle:'both',
       detail:[`Dampers scaled to fit within 1–${lim.damping} clicks: ${scaled.map(([k,n])=>`${n} ${where(cl[k])}`).join(', ')}, ${scaled.length>1?'each ':''}keeping its front/rear ratio.`,
         ...['UNDERDAMPED','OVERDAMPED'].map(w=>[w,notes.filter(n=>n.note===w&&byClamp(n)&&scaled.some(([k])=>k===n.stroke))]).filter(([,l])=>l.length)
           .map(([w,l])=>`That leaves ${l.map(row).join(', ')}: ${w.toLowerCase()}.`)],
@@ -11564,7 +11600,7 @@ const flagsOf=({ch,fe,dr,tier,physics,tune,target,arbAdvice,lim,metric,autoAlign
   // LANDING only: outside it the chart's drop is the one the reference axle can just catch, so the
   // softer axle passes 100% by design. An axle damp.landing names is left to that flag.
   if(landing&&!beg){
-    const hit=(landingAxesOf(tune,physics,ch,drop)??[]).filter(a=>Math.round(a.peak*100)>100&&!shortAxs.some(([ax])=>ax===a.k));
+    const hit=(landingAxesOf(tune,physics,ch,drop)??[]).filter(a=>landingPast(caught[a.k.toLowerCase()],drop)&&!shortAxs.some(([ax])=>ax===a.k));
     if(hit.length)add('susp.bumpStops','risk','Landing into the bump stops',{axle:axleOf(hit.map(a=>a.k)),
       detail:[`The ${Math.round(physics.landingPct)}% landing takes ${hit.map(a=>`the ${side(a.k)} to ${Math.round(a.peak*100)}% of its travel`).join(' and ')}, into the bump stops.`],
       fix:['Lower the LANDING Drop, or add travel: stiffer springs or more ride height.',{term:'landing'}],
@@ -11573,7 +11609,7 @@ const flagsOf=({ch,fe,dr,tier,physics,tune,target,arbAdvice,lim,metric,autoAlign
   }
   // PRO only, like the FIT? badge: only PRO shows the figures these are about.
   if(pro){
-    const env=balanceEnvelope(ch,tune,gm),lift=env.find(e=>e.tag==='LIFT'),fit=env.filter(e=>e.tag!=='LIFT');
+    const env=balanceEnvelope(ch,tune,gm),lift=env.find(e=>e.tag==='LIFT'),fit=env.filter(e=>e.hard);
     if(lift){
       const axs=/both axles/.test(lift.detail)?['F','R']:/^at 1 g lateral the front/.test(lift.detail)?['F']:['R'];
       add('grip.lift','risk','Inside wheel lifts at 1 g',{axle:axleOf(axs),detail:[`${cap(lift.detail)}.`],
@@ -11583,22 +11619,15 @@ const flagsOf=({ch,fe,dr,tier,physics,tune,target,arbAdvice,lim,metric,autoAlign
           :pick(arbMode!=='man'?'arb.balMode':axs[0]==='F'?'arb.manR':'arb.manF'),
         sources:['bar.mechHead',...axs.map(ax=>'out.arb'+ax)],fp:[axs.join('')]});
     }
-    if(fit.length){
-      const hard=fit.filter(e=>e.hard),tags=fit.map(e=>e.tag);
-      add('model.fit','check','Outside the balance model\'s fitted range',{
-        detail:[hard.length?`Outside the balance model's valid range: ${hard.map(e=>e.detail).join('; ')}.`:null,
-          fit.length>hard.length?`Extrapolated, not wrong: ${fit.filter(e=>!e.hard).map(e=>e.detail).join('; ')}.`:null].filter(Boolean),
-        fix:[hard.length?'Check the ride heights and tyre sizes, or set CG Height Source to MANUAL.'
-          :'Nothing has to change: read the balance figures as estimates, and check them against the game.',{term:'fit-badge'}],
-        control:pick(hard.length?'chassis.cgSource':tags[0]==='HZ'?'ride.stiffness':tags[0]==='MASS'?'chassis.weight':'chassis.tyres'),
-        // The envelope's details are its values, rounded, in fixed units.
-        sources:['bar.mechHead'],fp:fit.map(e=>e.detail)});
-    }
-    const stagger=staggerTermOf(ch);
-    if(Math.abs(stagger)>GUIDE_STAGGER_WARN)add('model.stagger','check','Tyre stagger is a model estimate',{
-      detail:[`Tyre stagger makes ${fmtSigned(stagger,1)}% of GRIP BIAS, and how much grip a wider tyre adds is an uncalibrated exponent.`],
-      fix:['Read its size as an estimate; its direction holds.',{term:'grip-bias'}],
-      control:pick('chassis.tyres'),sources:['balance.guide'],fp:[stagger]});
+    // Only a hard bound is a flag: the model has stopped answering there. The soft ones (HZ, MASS, TYRE)
+    // are true of nearly every street tune and leave nothing to change, so the FIT? badge says them alone,
+    // as the Balance Guide's own line does a staggered car's GRIP BIAS (docs/HISTORY.md).
+    if(fit.length)add('model.fit','check','Outside the balance model\'s valid range',{
+      detail:[`Outside the balance model's valid range: ${fit.map(e=>e.detail).join('; ')}.`],
+      fix:['Check the ride heights and tyre sizes, or set CG Height Source to MANUAL.',{term:'fit-badge'}],
+      control:pick('chassis.cgSource'),
+      // The envelope's details are its values, rounded, in fixed units.
+      sources:['bar.mechHead'],fp:fit.map(e=>e.detail)});
     if(natBalStale(ch))add('cal.natBal','check','Measured natural balance is out of date',{
       detail:['The chassis changed since this reading, which is still used as-is.'],
       fix:['Tap MEASURE NAT BAL to read it again, or clear it with ✕.',{term:'measure-nat-bal'}],
@@ -14814,7 +14843,7 @@ const GLOSSARY=[
     {id:'handling-verdict',term:'Correction Tip',tier:'beginner',def:"The line atop the expanded Handling Balance panel at BEG and INT. Within ±3 points of NET (INT: of MID) it calls the setup balanced, naming the largest tuning row over 2 points to watch; otherwise it names the largest contributor (if over 2 points) and which way to move. BEG spring, bar and damping tips point to the Balance slider (toward UNDERSTEER against oversteer, toward OVERSTEER against understeer); BEG diff tips explain the lock comes from Build Type and Layout. A CHASSIS tip means the car itself leans that way: shift balance toward the front for oversteer, the rear for understeer. For big shifts the main balance control has the most leverage.\n\n[INT] INT tips name the control, here for oversteer (reverse for understeer): ARB Bias toward UNDERSTEER (in MAN, raise ARB F relative to ARB R); lower rear Hz relative to front via the RIDE multiplier; Damping Bias toward FRONT; EXIT toward GRIP or ENTRY toward STABLE (AWD: FRONT AXLE EXIT toward PUSH, REAR AXLE EXIT toward GRIP). ARB Bias and Damping Bias suit small residual changes.\n\nA BRAKES tip describes the brake balance, measured from 50/50; it is not a setting to chase. At INT the tip names the BRAKES section's Brake Bias, to set by feel. An alignment tip names its slider: Camber F or R toward the target, Turn-in toward STABLE or SHARP, Rear stability toward PLANTED or FREE.",see:['balance-contributors','balance-bar','balance-slider','arb-bias']},
     {id:'phase-verdict',term:'Phase Breakdown',tier:'pro',def:"PRO's expanded Handling Balance panel, by corner phase in grip-margin percent (+ = the rear gives up first; within ±1% is NEUTRAL). MID is the steady-state margin: CAR STARTS at the weight-matched split (the car's own lean, CHASSIS), with SPRINGS and ARB sharing the rest in proportion to how far each moves the split. ENTRY, trail braking into the corner, adds BRAKES, the bias against the entry-load ideal (BRAKES' GRIP bias at 0.3 g braking). EXIT adds DRIVE (CENTRE on AWD), the drive split against the load-proportional one at 0.2 g of drive; + means the rear carries more than its share.\n\nPITCH, the car's own weight transfer at that load, is shown muted and left out of the totals: it is not tunable, depends on how hard you brake or accelerate, and would bury every setting. Diff lock (DIFF ENTRY, DIFF EXIT), damping (DAMP, under TRANSIENT) and alignment (TOE F and TOE R in ENTRY, CAMBER in MID, TOE R again in EXIT) show a direction only, an arrow with no figure, since nothing has calibrated how far they push. PITCH's bar is drawn at a quarter of the other rows' scale, so it does not dwarf them; the compact line shows the diff's direction as an arrow.\n\nTips name the dominant MID term, compare brake bias with the ENTRY ideal (Brake Balance explains why that differs from the card), and for EXIT point to the centre split on AWD; on FWD and RWD only throttle and exit diff lock manage it.",see:['balance-bar','brake-balance','grip-bias','load-transfer']},
     {id:'mech-balance-strip',term:'MECH BALANCE Strip',tier:'pro',def:"A PRO readout under the Handling Balance bar: mech balance on the 0–1 scale as the game displays it, the rear share of roll stiffness with each tyre counted in series with its axle in Forza. NAT is what the game would show for this car on equal front and rear springs with the bars backed off: your MEASURE NAT BAL reading when set, otherwise the model's prediction of it. CUR is where the current setup lands. TGT, with its own tick, appears while something solves toward a target: ARB Balance Mode MECH or CO-SOLVE, or RIDE BALANCE MECH.\n\nThe shaded band from NAT to CUR is how much correction the setup applies. The signed delta after CUR, also shown after MECH in the bar header, is CUR − NAT: blue means more rear-biased than natural (toward oversteer), amber more front-biased. Balance Target offsets are measured from NAT, so 0 means stay there.",see:['mech-balance','natural-balance','mech-balance-target','measure-nat-bal']},
-    {id:'fit-badge',term:'FIT? Badge',tier:'pro',def:"A PRO marker in the Handling Balance header, for a flag in FLAGS' CHECK group; tap it to read why. It appears only when the tune sits outside the set the balance model was calibrated on. HZ, MASS, TYRE and LIFT mean extrapolated, not wrong: the model has no measurements that far out, and nothing is clamped to these bounds. HZ: a spring frequency outside 2.5–3.5 Hz, so an ordinary softer street tune shows it. MASS: a corner mass outside 269–476 kg. TYRE: a section width outside 215–335 mm. LIFT: at 1 g lateral an inside wheel unloads completely, so more bar or spring on that end will not move the balance further.\n\nCG is the one hard flag: the ride-height CG estimate is below CG Height's 10 mm floor, so CG stops following ride-height edits and the load-transfer model runs on the clamped value. A real tyre's radius alone clears it. HZ, MASS and TYRE are skipped in BeamNG, whose balance has no tyre-series term; LIFT and CG apply in every game mode. Never flagged because it is always true: the tyre fit, and any MEASURE reading, hold only at the tyre pressures they were taken at.",see:['mech-balance','load-transfer','measure-nat-bal','game-mode']},
+    {id:'fit-badge',term:'FIT? Badge',tier:'pro',def:"A PRO marker in the Handling Balance header; its ⓘ says why. It appears only when the tune sits outside the set the balance model was calibrated on. HZ, MASS and TYRE mean extrapolated, not wrong: the model has no measurements that far out, and nothing is clamped to these bounds. HZ: a spring frequency outside 2.5–3.5 Hz, so an ordinary softer street tune shows it. MASS: a corner mass outside 269–476 kg. TYRE: a section width outside 215–335 mm. LIFT is in FLAGS instead, as Inside wheel lifts at 1 g: at 1 g lateral an inside wheel unloads completely, so more bar or spring on that end will not move the balance further.\n\nCG is the one hard bound, and the only one FLAGS lists as Outside the balance model's valid range: the ride-height CG estimate is below CG Height's 10 mm floor, so CG stops following ride-height edits and the load-transfer model runs on the clamped value. A real tyre's radius alone clears it. HZ, MASS and TYRE are skipped in BeamNG, whose balance has no tyre-series term; LIFT and CG apply in every game mode. Never flagged because it is always true: the tyre fit, and any MEASURE reading, hold only at the tyre pressures they were taken at.",see:['mech-balance','load-transfer','measure-nat-bal','game-mode']},
     {id:'response-factors',term:'Response Breakdown',tier:'beginner',def:"The RESPONSE rows in the expanded Handling Balance panel: Hz F, DAMP F, Hz R, DAMP R, TOE F and CASTER. Each row is that factor's weighted distance from the middle of its range, + toward reactive, with its share of the total; the largest is highlighted and drives the tip. Ranges: ride Hz 0.5–6.0, rebound ζ 1–115% (anything above 115% scores the same), front toe from 0.20° toe-in (planted) to 0.20° toe-out (reactive), caster from 7.5° (planted) down to 4.0° (reactive).\n\nTips for a REACTIVE car suggest softer springs, more rebound damping, more front toe-in or more caster on the dominant row; a PLANTED car gets the reverse. Within ±15 the tip calls response balanced. Only rebound damping counts; bump is left out because its effect on turn-in flips with surface roughness.",see:['response','hz','rebound','caster']},
     {id:'output-cards',term:'Output Cards',tier:'beginner',def:"The results cards hold the values to type into the game's tuning menu; in Horizon and Motorsport: ALIGNMENT, ANTI-ROLL BARS, SPRINGS, DAMPERS, BRAKES, DIFFERENTIAL. They are starting points to fine-tune by feel. A value turns amber when the tune missed something you asked of it; tap its badge to see what. The game's click limits are ARB 65 and damping 20 in Horizon, 40 and 40 in Motorsport.\n\nThe headers say how each card was solved: the settings behind it. The smaller figures beside a value say what came out: each is left out while it only repeats a setting in the sidebar (Hz while Ride Stiffness is set in Hz), shown bright while the solver worked it out from other settings (Hz under BOTTOM G's), and shown muted when no setting reaches it (dynamic camber).\n\n[INT] A line under each card gives its balance effect, the Handling Balance bar's term for that card by the phase it acts in, in points, + toward oversteer. LAYOUT… under ⋯ sets each figure to AUTO, ON or OFF for the layout (TUNE → FIGURES).\n\n[PRO] The balance effect is in grip-margin %, ENTRY BRK on BRAKES; damping, diff lock and alignment, which PRO does not size, give a direction. BRAKES also shows the GRIP bias beside REC or ENTRY, for comparison.\n\nANTI-ROLL BARS: the header names the stiffness mode and the balance mode, then the body roll at 1 g. Each row shows the bar's share of its axle's roll stiffness and its share of all bar stiffness, less the one the balance mode sets (EQUAL ROLL the first, WEIGHT and CHASSIS the second); under the card, the front axle's share of all roll stiffness, springs and bars. FLOOR or CEILING marks a pinned bar. SPRINGS: the header names the Ride Balance mode and the ride reference. Rates in your UNITS choice, tagged SOFT, ROAD, FIRM or RACE (edges 1.2, 1.8, 2.5 Hz, read from the Hz you set, as on the Ride Stiffness slider), or CLAMPED where the Hz band held an axle and LIFT RISK on a CO-SOLVE rear. Each row shows the spring's share of its axle's roll stiffness, its Hz, the g it bottoms out at (with ride heights known) and, on the rear, the rear ÷ front Hz; static sag, the drop under the car's own weight, on request. DAMPERS: the header names the balance mode and the bump source (BUMP RATIO, BUMP ζ or LANDING, then BUMP BALANCE when it is not SAME). Rebound rows show settle time and ζ; bump rows settle time, bump as a share of rebound, and ζ; force share and LANDING catch on request. One flag per row: SHORT (bump catches less than the LANDING drop), CROSSED (bump above that axle's rebound), OVERDAMPED above 100% (not on a bump LANDING solved, which may reach 115%), and on rebound only UNDERDAMPED below 40%. The settle time on rebound rows is a quick estimate from rebound ζ and Hz alone.\n\nALIGNMENT: the header names AUTO with the build type and any Nudge (IDLE while MECH has no target), or MANUAL; camber rows show dyn, the camber at the tune's roll (what AUTO aims at), and nudged rows the AUTO value. BRAKES: the header names the Centre (REC, GRIP with its decel, ENTRY with its target, or STOCK); the row shows the centre bias it works out. DIFFERENTIAL: the header names AUTO or MANUAL, the diff type and, on AWD, SOLVE EXIT with its target; on a non-Race type each lock row shows the Race lock it acts like, the lock × the type's scale.\n\nIn Horizon and Motorsport the headers are written out in words, any warnings are listed above the cards (click one to jump to its card), and every value the last edit, load or undo moved carries a blue left edge until the next change; hover it for the old value.",see:['output-warnings','diff-output','beamng-output','spring-rate']},
     {id:'output-warnings',term:'Output Warnings',tier:'beginner',def:"FLAGS lists everything wrong or worth checking on the tune, in three groups. MISSED: the solver could not deliver what the inputs asked. RISK: it delivered, but the result may cause trouble. CHECK: an input is stale, unusual or past what was calibrated. The button turns amber only for a MISSED. Each flag says what happened and what to do; GO TO CONTROL opens the setting and SHOW RESULT the figure. A flagged figure carries a small badge that opens its flag, and turns amber only for a MISSED. × dismisses a RISK or CHECK until its figures change, or until you reload; dismissed flags wait at the bottom of the list, and their badges turn faint.\n\nDampers scaled: a stroke's front or rear left the game's click range, so that pair was scaled together, down to the ceiling or up off the 1-click floor, keeping its front/rear ratio; the flag names the control that sets that stroke and which way to move it (at BEG, Damping toward SOFT or FIRM). Hz clamped: the axle derived from the other left the 0.5–6.0 Hz band and was held at its edge; the flag names the axle and the lever.\n\n[INT] Roll target missed (ROLL °): either a bar is at its limit, which the flag names (stiffer springs would cut roll further), or the springs alone already exceed the target (softer springs give the bars room); either way Target Roll Angle can move toward the roll achieved. One-wheel cap exceeded (1-WHEEL %): a printed bar is past the cap, usually because its 1-click floor is already stiffer than the cap; the flag names the axle, and stiffer springs there or a higher 1-WHEEL % close the gap. Hz clamp levers: FLAT RIDE, raise Target Speed, which always narrows the split; MULTIPLIER, move it toward 1.00; SHARED, adjust the bottom-out target or bring ride heights closer; or move Ride Stiffness. Short of the landing (BUMP MODE → LANDING): names each axle that catches less than the drop and why: bump ζ is pinned at 115%, or the front/rear split gave it less than the drop needs.\n\n[PRO] Mech target missed (MECH, CO-SOLVE): the flag names the bar at its floor or click ceiling and what reaches the target: spring balance or RIDE BALANCE MECH, more Spring Share in CO-SOLVE, or a bigger bar budget (under 1-WHEEL %, the 1-WHEEL % that would reach it). Rear lift risk (CO-SOLVE): rear Hz past ×1.20 the front's cuts droop and can lift the inside rear; the flag gives the ratio and the lever: the Balance Target slider in use, MECH, or Spring Share. A RIDE BALANCE MECH clamp: move the target toward natural or adjust Ride Stiffness.",see:['output-cards','hz-mode','flat-ride','bal-cosolve']},
@@ -16923,7 +16952,7 @@ function App(){
     // 0 without ride heights, which hides the catch figure (there is none: dm.catch is null).
     const rhRef=landingRef(physics.rideRef,0,0,ch)?.rh??0;
     const pctRef=c=>rhRef>0?`${Math.round(c/rhRef*100)}%`:'—';
-    const short=c=>landing&&landingShort(c,drop),mark=n=>n&&`⚠ ${n}`;
+    const caught=landing?landingCaughtOf(tune,ch,fe.gameMode):null,short=s=>!!caught&&landingShort(caught[s],drop),mark=n=>n&&`⚠ ${n}`;
     const fP=Math.round(dm.force*100),bfP=Math.round(dm.bforce*100);
     // Figures (OUT_FIGS) by what sets them. The reference axle (Ride Ref; none under SHARED, which
     // anchors the average) takes Rebound ζ or the Settle Target as set, and Bump ζ or Bump Ratio for
@@ -16942,7 +16971,7 @@ function App(){
           {k:'dmp.settle',kind:(settleSet&&ref)||evened(balMode,physics.dampingBias,'sync',s)?'set':'solved',text:`${dm.settle[s].toFixed(2)}s settle`},
           {k:'dmp.force',kind:evened(balMode,physics.dampingBias,'neutral',s)?'set':'info',text:`${F?fP:100-fP}% force`},
           {k:'dmp.zeta',kind:!settleSet&&ref?'set':'solved',text:`${z.toFixed(0)}% ζ`}]},
-        bump:{note:mark(dampNoteOf.bump(bz,z,landing,short(c))),meta:[
+        bump:{note:mark(dampNoteOf.bump(bz,z,landing,short(s))),meta:[
           {k:'dmp.bsettle',kind:evened(bumpMode,bumpBias,'sync',s)?'set':'solved',text:`${dm.bsettle[s].toFixed(2)}s settle`},
           {k:'dmp.bforce',kind:evened(bumpMode,bumpBias,'neutral',s)?'set':'info',text:`${F?bfP:100-bfP}% force`},
           z>0&&{k:'dmp.bratio',kind:mode==='ratio'&&(ref||(!ownBump&&balMode==='standard'))?'set':'solved',text:`${Math.round(bz/z*100)}% of reb`},
@@ -17213,6 +17242,8 @@ function App(){
   // puts each on the figures it is about.
   const flags=flagsOf({ch,fe,dr,tier:uiMode,physics,tune,target:feEffective.arbBalTarget,arbAdvice,lim,metric:{mass:mMass,len:mLen},
     autoAlign,align,alignReach,brakeBias,brakeCentre,brakeGrip,brakeEntry,entrySolve,exitSplit});
+  // The FIT? badge's soft bounds, which are no flag (flagsOf's model.fit). LIFT is grip.lift's.
+  const fitSoft=uiMode==='pro'?balanceEnvelope(ch,tune,fe.gameMode).filter(e=>!e.hard&&e.tag!=='LIFT'):[];
   const hzClamped=hzClampedOf(physics);
   const flagBtn=flagButtonOf(flags.filter(f=>!flagGone(f,flagsGone)));
   const flagCtx={bySpot:flagsBySpot(flags),byId:Object.fromEntries(flags.flatMap(f=>[...(f.covers??[]).map(c=>[c.id,f]),[f.id,f]])),gone:f=>flagGone(f,flagsGone),open:openFlags};
@@ -17701,10 +17732,11 @@ function App(){
                   // used to stretch with Hz (sag moves the travel) and put the axles on different rulers.
                   live.forEach(a=>{const tr=landingTraceOf(a.hz,a.reb,a.bmp,a.peak,durSec);
                     a.tr={tPeak:tr.tPeak,pts:tr.pts.map(p=>({t:p.t,x:p.x*a.travel}))};a.peakM=a.peak*a.travel;});
-                  // Rounded, so a ride-reference axle solved onto the line doesn't flag on a click's rounding.
-                  // Only under LANDING, where the drop was asked for; amber only on an axle damp.landing names.
-                  const over=a=>inLanding&&Math.round(a.peak*100)>100;
-                  const missedAx=flagCtx.byId['damp.landing']?.axle,missed=a=>missedAx==='both'||missedAx===a.k;
+                  // Judged as the flags do (landingCaughtOf), so an axle solved onto the line doesn't flag on a step's
+                  // rounding. Only under LANDING, where the drop was asked for; amber only on an axle a Missed
+                  // damp.landing names.
+                  const caught=inLanding?landingCaughtOf(tune,ch,fe.gameMode):null,over=a=>!!caught&&landingPast(caught[a.k.toLowerCase()],physics.landingDrop);
+                  const landFlag=flagCtx.byId['damp.landing'],missedAx=landFlag?.level==='missed'?landFlag.axle:null,missed=a=>missedAx==='both'||missedAx===a.k;
                   const maxT=live.length?Math.max(...live.map(a=>a.travel)):0.05;
                   const lo=Math.min(-0.25*maxT,...live.flatMap(a=>a.tr.pts.map(p=>p.x-0.05*maxT)));
                   const hi=Math.min(3*maxT,Math.max(1.15*maxT,...live.map(a=>a.peakM+0.08*maxT)));
@@ -19207,11 +19239,13 @@ function App(){
                     <span style={_lbl}>
                       GRIP BIAS
                       <Hint text="The car's own at-limit grip margin at its natural split, before tuning: − = the front lets go first (understeer), + = the rear does. Same unit as the Handling Balance bar. Not a mech balance, so not on the strip." term="grip-bias"/>
-                      <FlagMark flag="model.stagger"/>
                     </span>
                     <span style={{..._val,color:_gbCol}}>
                       {fmtGuideSigned(natGripMargin,1)}% · {_gbDir}
                     </span>
+                    {Math.abs(_stagger)>GUIDE_STAGGER_WARN&&<span data-stagger-note style={{gridColumn:'1 / -1',fontSize:10,color:T_MUTED,lineHeight:1.4,paddingLeft:8}}>
+                      Tyre stagger makes {fmtSigned(_stagger,1)}% of this. Read that size as an estimate; its direction holds.
+                    </span>}
                     <span style={_lbl}>
                       FOOTPRINT
                       <Hint text="Average track and tyre width against a 1.6 m, 265 mm reference, which reads 1.00. Wider feels more planted, narrower more agile. A character, not a balance: it leans the car neither way, and ignores mass, CG and wheelbase." term="balance-guide"/>
@@ -20290,9 +20324,9 @@ function App(){
                   const drop=physics.landingDrop,V=Math.sqrt(2*LANDING_G*drop);
                   // Peak bump force per corner at the target drop, model units (not game clicks).
                   const pk=(z,hz,mass)=>2*mass*2*Math.PI*hz*(z/100)*V/1000;
-                  const short=c=>c<drop*0.99;
+                  const got=landingCaughtOf(tune,ch,fe.gameMode);
                   rows.push({k:'catch',l:'Catch',f:pc(cF),r:pc(cR),
-                    mis:short(cF)||short(cR),dir:cF<cR?'F':'R',
+                    mis:landingShort(got.f,drop)||landingShort(got.r,drop),dir:cF<cR?'F':'R',
                     t:`${base}; target ${Math.round(physics.landingPct)}% = ${fmtLen(drop)}). Arrow = axle that falls short. Peak bump force per corner at the target: F ≈${pk(bumpZetaF,tune.fHz,mF).toFixed(1)} kN · R ≈${pk(bumpZetaR,tune.rHz,mR).toFixed(1)} kN.`});
                 }else{
                   rows.push({k:'catch',l:'Catch',f:pc(cF),r:pc(cR),mis:false,
@@ -21473,9 +21507,12 @@ function App(){
                       :[{label:'ENTRY',v:intPhase.entry},{label:'MID',v:intPhase.mid},{label:'EXIT',v:intPhase.exit}]}/>}
                 </div>
                 <div style={{display:'flex',alignItems:'center',gap:4,flexShrink:0,marginLeft:'auto'}}>
-                  {/* model.fit's marker: PRO only, like the flag, because only PRO shows the figures it is
-                      about. Outside the MECH figure's Hide, so hiding that keeps it. */}
-                  {flagCtx.byId['model.fit']&&<FlagMark flag="model.fit" tag="FIT?" tagColor={T_MUTED}/>}
+                  {/* FIT?: PRO only, because only PRO shows the figures it is about. model.fit's marker when a
+                      hard bound raised it, else its own ⓘ with the soft ones. Outside the MECH figure's
+                      Hide, so hiding that keeps it. */}
+                  {flagCtx.byId['model.fit']?<FlagMark flag="model.fit" tag="FIT?" tagColor={T_MUTED}/>
+                    :fitSoft.length>0&&<span data-fit-badge style={{display:'flex',alignItems:'center',gap:4,fontSize:10,color:T_MUTED,whiteSpace:'nowrap'}}>FIT?
+                      <Hint text={`Extrapolated, not wrong: ${fitSoft.map(e=>e.detail).join('; ')}. Check the balance figures against the game.`} term="fit-badge"/></span>}
                   {uiMode==='pro'&&tune.mechBalance!=null&&<Hide id="bar.mechHead" inline><span style={{display:'flex',alignItems:'center',gap:4,fontSize:10,color:T_MUTED,letterSpacing:1,fontFamily:'var(--font-mono)'}}>
                     <span>MECH {tune.mechBalance.toFixed(2)}
                     {(()=>{const _d=tune.mechBalance-natMechBalance;const _a=Math.abs(_d);

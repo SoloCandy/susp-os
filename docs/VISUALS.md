@@ -521,10 +521,10 @@ bump stops.
 | line at 0, labelled REST in the gutter | the car at rest on its springs |
 | gutter numbers, faint guides | compression in the length unit |
 | blue / orange trace | front / rear compression after touchdown |
-| ring | the axle's peak compression; amber under LANDING when `damp.landing` names the axle |
+| ring | the axle's peak compression; amber under LANDING when a Missed `damp.landing` names the axle |
 
 Readouts per axle: `F peak 1.3 in of 1.9 in · 68%`, the peak and that axle's travel as lengths,
-then the %, with `⚠ INTO BUMP STOPS` once it rounds past 100% under BUMP MODE LANDING (amber as the ring). Outside
+then the %, with `⚠ INTO BUMP STOPS` once it rounds past 100% under BUMP MODE LANDING by more than half a damper step's rounding (amber as the ring). Outside
 LANDING the softer axle passes 100% by design, so nothing is said. Then
 `TRAVEL = ride height − 12%, from rest`, so what sets each line is on screen: static sag is
 already spent at rest, so it takes nothing off. Then `DROP p% of {front / rear / average} ride height · length`,

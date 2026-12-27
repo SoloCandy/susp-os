@@ -11,6 +11,25 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — five flags that were up on ordinary tunes (December 2026)
+
+Measured on random cars with every slider inside its TYPICAL band. A flag that is nearly always up
+teaches people to skip the list.
+
+- **Short of the landing drop, EQUAL CATCH**: up on about 18% of Horizon tunes and 28% of BeamNG's, and much
+  of it was rounding. The solve aims at the softest bump that just catches the drop, so the nearest click or
+  step could land just under it, past the flag's 1%. The solver now takes one step more there, which can move an EQUAL CATCH
+  bump by a step, and the flag allows half a step. It also blamed Bump Bias with Bump Bias centred, on an
+  axle really at the 115% ceiling that a coarse step had rounded to 113%.
+- **Short of the landing drop, the other splits**: 44–96%. The drop is solved for the ride reference, so the
+  other axle is often short by design. It is a Risk now; Missed is for a drop out of reach.
+- **Outside the fitted range** (`model.fit`): 94% of PRO's Forza tunes, all of STREET's, because the fit covers 2.5–3.5 Hz.
+  HZ, MASS and TYRE are the FIT? badge's alone, with its own ⓘ; CG's hard bound still raises the flag.
+- **Tyre stagger** (`model.stagger`): every car with 10 mm or more. It is a line under GRIP BIAS again, with
+  nothing in FLAGS.
+- **Dampers scaled to fit the clicks**: 86% of OFFROAD tunes, for bump lifted off Forza's 1-click floor. Nothing in the game
+  is softer, so on its own that is a Risk. A ceiling, or rebound, is still Missed.
+
 ## Fixed — two flags suggested settings that could still miss (December 2026)
 
 "ARB Share not reached" said to move ARB Share % toward the share the bars had just reached. Under a

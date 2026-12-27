@@ -9,7 +9,8 @@
 //     unique, and detail and fix are plain data (strings and {term}), never JSX;
 //   - every control and source is a part of the page that exists in that tier and game;
 //   - the rules: one cause one flag, the clamped axle, bump stops in LANDING only;
-//   - the default car and every factory preset raise no Missed flag, bar the one named exception;
+//   - the default car and every factory preset raise no Missed flag, and no Check or Missed flag is up on
+//     most ordinary tunes; a landing flag is never one step's rounding;
 //   - a fingerprint moves only with the values behind its flag;
 //   - the panel's grouping and order, the button's state, and where each link leads. Whether a link's
 //     target is drawn is tests/browser/smoke.mjs's to check.
@@ -42,7 +43,7 @@ const slice = (a, b) => {
 const FLAGS_SRC = slice('// ── flags: every warning about the tune, in one list ──', '// ── end of flags ──');
 const NAMES = ['DEF_CH', 'DEF_FE', 'DEF_DR', 'resolveFeEffective', 'solveTune', 'computeAlignment', 'alignOut', 'alignBeyondReach',
   'brakeRecOf', 'gripBrakeBiasOf', 'entryBrakeBiasFor', 'exitSplitOf', 'phaseRsOf', 'phaseInOf', 'awdCenterOf', 'driveFrontOf',
-  'balTargetModeOf', 'hasBalTargetSolve', 'hasRideHeights', 'diffTypeOf', 'limitsOf', 'landingAxesOf', 'landingCatchDrop', 'settleTimeFromZeta',
+  'balTargetModeOf', 'hasBalTargetSolve', 'hasRideHeights', 'diffTypeOf', 'limitsOf', 'landingAxesOf', 'landingCatchDrop', 'landingCaughtOf', 'landingShort', 'balanceEnvelope', 'staggerTermOf', 'BUILD_TYPICAL', 'settleTimeFromZeta',
   'BRAKE_BIAS_MIN', 'BRAKE_BIAS_MAX', 'HZ_MIN', 'HZ_MAX', 'KG_TO_LB', 'natBalRefOf', 'PRESET_SAVES', 'presetExitOf',
   'HIDE_BY_ID', 'HIDE_ITEMS', 'hideItemTiers', 'FLAG_BEG_SPOTS', 'flagsOf', 'arbAdviceOf',
   'SECTION_VIS', 'flagSecOf', 'flagGroupsOf', 'flagButtonOf', 'flagsBySpot', 'flagSpotWhere', 'outCardOf', 'flagResultOf',
@@ -121,8 +122,7 @@ const CATALOGUE = [
   ['out.belowZero', 'missed', { ch: { jbOffsetBumpR: 90000 }, fe: { gameMode: 'beamng' } }, { ch: { jbOffsetBumpR: -1000 }, fe: { gameMode: 'beamng' } }],
   ['susp.bumpStops', 'risk', null, { ch: RH, fe: { dampingMode: 'landing' } }], // see "bump stops" below
   ['grip.lift', 'risk', { ch: { cgHeight: 1.3 } }, {}],
-  ['model.fit', 'check', {}, { fe: { rideStiffness: 2.8, rearHzMult: 1.1 } }],
-  ['model.stagger', 'check', { ch: { tyreF: '255/35R18', tyreR: '295/35R18' } }, {}],
+  ['model.fit', 'check', { ch: { rideHeightF: -0.4, rideHeightR: -0.4 } }, { fe: { rideStiffness: 1.5 } }], // no ride height the boxes take gets there: a tyre's radius alone clears the CG floor
   ['cal.natBal', 'check', { ch: { ...measured(), frontBias: 60 } }, { ch: measured() }],
   ['cal.arbScale', 'check', { ch: { useMeasuredArbClick: true, measuredArbClick: 500, measuredArbNat: 0.5 } }, {}],
   ['car.unusual', 'check', { ch: { weight: 20000 } }, {}],
@@ -201,21 +201,19 @@ t('the Beginner spots are controls Beginner draws', () => {
 });
 
 console.log('\n── the rules ──');
-t('the default car and every preset raise no Missed flag, but OFFROAD\'s damp.clicks in the Forza games', () => {
+t('the default car and every preset raise no Missed flag', () => {
   const found = [];
   const cars = [['default', {}, {}, null], ...Object.entries(M.PRESET_SAVES).map(([i, p]) => [p.name, p.fe, p.dr, p])];
   for (const [name, f, d, preset] of cars) for (const g of GAMES) for (const layout of LAYOUTS) for (const tier of TIERS) {
     const ex = preset && M.presetExitOf(preset, layout), dr = preset ? { ...d, diffBiasExit: layout === 'FWD' ? -ex || 0 : ex } : d;
     for (const x of flags({ tier, ch: { layout }, fe: { ...f, gameMode: g }, dr })) if (x.level === 'missed') found.push(`${name} ${g} ${x.id}`);
   }
-  const offroad = Object.values(M.PRESET_SAVES).find(p => p.dr.buildType === 'offroad').name;
-  const got = [...new Set(found)].sort().join('; '), want = ['horizon', 'motorsport'].map(g => `${offroad} ${g} damp.clicks`).sort().join('; ');
-  return got === want || `got: ${got || 'none'}`;
+  return [...new Set(found)].sort().join('; ');
 });
-t('OFFROAD\'s flag is its bump, scaled up off the 1-click floor', () => {
+t('OFFROAD\'s flag is its bump, scaled up off the 1-click floor, and a Risk', () => {
   const p = Object.values(M.PRESET_SAVES).find(p => p.dr.buildType === 'offroad'), c = { fe: { ...p.fe, gameMode: 'horizon' }, dr: p.dr };
   const { tune } = ctxOf(c), f = get(c, 'damp.clicks');
-  return (tune.dampClamp.bmp === 'floor' && !tune.dampClamp.reb && /bump up off the 1-click floor/.test(textOf(f.detail))) || textOf(f.detail);
+  return (f.level === 'risk' && tune.dampClamp.bmp === 'floor' && !tune.dampClamp.reb && /bump up off the 1-click floor/.test(textOf(f.detail))) || textOf(f.detail);
 });
 t('RIDE BALANCE MECH stopping short raises arb.balTarget, with no clamp set', () => {
   for (const cg of [{}, { layout: 'FWD', frontBias: 62 }, { frontBias: 40 }]) for (const v of [0.05, 0.1, 0.9, 0.95]) for (const hz of [1.5, 2, 3]) for (const arbMode of ['auto', 'man']) {
@@ -258,7 +256,7 @@ t('align.limit and align.reach never come together', () => GRID.find(c => { cons
 t('model.fit and grip.lift stay PRO, the only tier with their figures', () => bad((x, c) => /^(model|cal)\.|^grip\./.test(x.id) && c.tier !== 'pro' ? 'below PRO' : null));
 t('grip.lift is balanceEnvelope\'s LIFT, and model.fit leaves it out', () => {
   const l = flags({ ch: { cgHeight: 1.3 } });
-  return (/unload completely/.test(textOf(l.find(x => x.id === 'grip.lift').detail)) && !/LIFT|unload/.test(textOf(l.find(x => x.id === 'model.fit').detail))) || 'mixed';
+  return (/unload completely/.test(textOf(l.find(x => x.id === 'grip.lift').detail)) && !/LIFT|unload/.test(textOf(l.find(x => x.id === 'model.fit')?.detail ?? []))) || 'mixed';
 });
 t('car.unusual: one flag per field, judged in the units shown', () => {
   const c = { ch: { weight: 20000, trackF: 0.8, trackR: 0.8 } }, l = ids(c).filter(x => x.startsWith('car.unusual'));
@@ -359,11 +357,11 @@ t('a dismissal survives a change that leaves the flag\'s text alone', () => {
 });
 
 console.log('\n── bump stops ──');
-// The chart marks a peak that rounds past 100%; damp.landing takes over at 1% short of the drop. The
-// two all but meet, so the drop is set by hand to land between them.
+// The chart marks a peak that rounds past 100%; damp.landing takes over at 1% short of the drop, both
+// after half a damper step's allowance. The two all but meet, so the drop is set by hand to land between them.
 const bumpCtx = () => {
   const x = ctxOf({ ch: { ...RH, rideHeightR: 0.2 }, fe: { dampingMode: 'landing', landingPct: 75 } });
-  const caught = M.landingCatchDrop(x.tune.bumpZetaF, x.tune.fHz, x.ch.rideHeightF);
+  const caught = M.landingCaughtOf(x.tune, x.ch, 'horizon').f;
   return { ...x, physics: { ...x.physics, landingDrop: caught / 0.99004 } };
 };
 t('susp.bumpStops: raised in LANDING for an axle past the stops', () => {
@@ -383,7 +381,7 @@ console.log('\n── fingerprints ──');
 t('a fingerprint ignores unrelated settings and the display units', () => {
   const out = [];
   for (const [id, , on] of CATALOGUE) {
-    if (!on || id === 'model.fit') continue; // model.fit reads almost everything; its own test is below
+    if (!on) continue;
     const fp = c => flags(c).find(x => isId(x.id, id))?.fp, a = fp(on);
     const b = fp({ ...on, metric: METRIC, dr: { ...on.dr, diffBiasEntry: 12 } });
     if (a !== b) out.push(`${id}: ${a} → ${b}`);
@@ -393,12 +391,10 @@ t('a fingerprint ignores unrelated settings and the display units', () => {
   }
   return out.join('; ');
 });
-t('model.fit\'s fingerprint ignores damping and brakes', () => get({}, 'model.fit').fp === get({ fe: { reboundZeta: 66 }, dr: { brakeBiasShift: 3 } }, 'model.fit').fp);
 t('a fingerprint moves when its own values do', () => {
   const fp = (c, id) => get(c, id).fp;
   return (fp({ fe: { reboundZeta: 130 } }, 'damp.over') !== fp({ fe: { reboundZeta: 150 } }, 'damp.over')
-    && fp({ ch: { weight: 20000 } }, 'car.unusual.weight') !== fp({ ch: { weight: 21000 } }, 'car.unusual.weight')
-    && fp({ fe: { rideStiffness: 1.5 } }, 'model.fit') !== fp({ fe: { rideStiffness: 2 } }, 'model.fit')) || 'stayed';
+    && fp({ ch: { weight: 20000 } }, 'car.unusual.weight') !== fp({ ch: { weight: 21000 } }, 'car.unusual.weight')) || 'stayed';
 });
 
 console.log('\n── the panel: groups, order, the button and the links ──');
@@ -487,6 +483,72 @@ t('1-WHEEL %\'s suggested % reaches the balance target once it is set; none name
     }
   }
   return named < 50 || none < 5 ? `named ${named}, none ${none}` : !bad.length || `${bad.length} of ${named + none}, first ${bad[0]}`;
+});
+
+console.log('\n── how often: a flag that is nearly always up says nothing ──');
+// Ordinary cars with every slider mid-band for its build: what a tune looks like with nothing odd asked.
+const ORDINARY = [];
+for (const gameMode of ['horizon', 'beamng']) for (const { dr: { buildType: b } } of Object.values(M.PRESET_SAVES))
+  for (const [weight, frontBias] of [[2300, 45], [3200, 53], [4000, 60]]) for (const [rideHeightF, rideHeightR] of [[0.11, 0.12], [0.16, 0.13]]) for (const at of [0.2, 0.8]) {
+    const v = k => { const [lo, hi] = M.BUILD_TYPICAL[k][b]; return lo + (hi - lo) * at; };
+    ORDINARY.push({ ch: { weight, frontBias, rideHeightF, rideHeightR, tyreF: '245/40R18', tyreR: '265/40R18' }, dr: { buildType: b },
+      fe: { gameMode, rideStiffness: +v('hz').toFixed(2), rearHzMult: +v('hzMult').toFixed(2), reboundZeta: Math.round(v('reboundZeta')), bumpRatio: Math.round(v('bumpRatio')), landingPct: Math.round(v('landingPct')) } });
+  }
+const LAND = ['front', 'rear', 'shared'].flatMap(rideRef => ['same', 'standard', 'sync', 'hybrid', 'neutral', 'catch'].map(bumpBalMode => ({ rideRef, bumpBalMode, dampingMode: 'landing' })));
+// Can this axle catch the drop at all: is even the 115% ceiling, or the click ceiling, short of it?
+const outOfReach = (x, F) => M.landingCatchDrop(115, F ? x.tune.fHz : x.tune.rHz, F ? x.ch.rideHeightF : x.ch.rideHeightR) < x.physics.landingDrop
+  || (x.lim.damping != null && (F ? x.tune.bumpF : x.tune.bumpR) >= x.lim.damping);
+t('no Check or Missed flag is up on more than a quarter of ordinary tunes', () => {
+  const n = {};
+  for (const c of ORDINARY) for (const x of flags(c)) if (x.level !== 'risk') n[x.id] = (n[x.id] ?? 0) + 1;
+  return Object.entries(n).filter(([, k]) => k > ORDINARY.length / 4).map(([id, k]) => `${id} ${k}/${ORDINARY.length}`).join(', ');
+});
+t('EQUAL CATCH, Bump Bias centred: both axles catch the drop unless one can\'t, and only then is it flagged', () => {
+  const out = []; let flagged = 0;
+  for (const c of ORDINARY) for (const rideRef of ['front', 'rear', 'shared']) {
+    const c2 = withFe(c, { rideRef, dampingMode: 'landing', bumpBalMode: 'catch' }), x = ctxOf(c2), f = M.flagsOf(x).find(q => q.id === 'damp.landing');
+    const stuck = [true, false].filter(F => outOfReach(x, F)), drop = x.physics.landingDrop;
+    for (const F of [true, false]) if (!stuck.includes(F) && M.landingShort(M.landingCatchDrop(F ? x.tune.bumpZetaF : x.tune.bumpZetaR, F ? x.tune.fHz : x.tune.rHz, F ? x.ch.rideHeightF : x.ch.rideHeightR), drop))
+      out.push(`${JSON.stringify(c2.fe)} ${F ? 'front' : 'rear'} short`);
+    if (!f) continue;
+    flagged++;
+    if (!stuck.length || f.level !== 'missed' || /Bump Bias/.test(textOf(f.fix))) out.push(`${JSON.stringify(c2.fe)}: ${f.level} ${textOf(f.detail)} ${textOf(f.fix)}`);
+  }
+  return !flagged ? 'none out of reach' : out.length ? `${out.length}, first ${out[0]}` : '';
+});
+t('a split that leaves the other axle short is a Risk; Missed is kept for a drop out of reach', () => {
+  const seen = { risk: 0, missed: 0 }, out = [];
+  for (const c of ORDINARY) for (const l of LAND) {
+    if (l.bumpBalMode === 'catch') continue;
+    const x = ctxOf(withFe(c, l)), f = M.flagsOf(x).find(q => q.id === 'damp.landing');
+    if (!f) continue;
+    seen[f.level]++;
+    const hz = l.rideRef === 'front' ? x.tune.fHz : l.rideRef === 'rear' ? x.tune.rHz : (x.tune.fHz + x.tune.rHz) / 2;
+    const rh = l.rideRef === 'front' ? x.ch.rideHeightF : l.rideRef === 'rear' ? x.ch.rideHeightR : (x.ch.rideHeightF + x.ch.rideHeightR) / 2;
+    const cant = M.landingCatchDrop(115, hz, rh) < x.physics.landingDrop || x.tune.dampClamp.bmp === 'ceil';
+    if ((f.level === 'missed') !== cant) out.push(`${JSON.stringify(x.fe.rideRef)} ${l.bumpBalMode} ${f.level}: ${textOf(f.detail)}`);
+    // The axle the bump was solved for is not called short for a rounding.
+    if (!cant && l.rideRef !== 'shared' && (f.axle === 'both' || f.axle === (l.rideRef === 'front' ? 'F' : 'R'))) out.push(`${l.rideRef} ${l.bumpBalMode}: names ${f.axle}: ${textOf(f.detail)}`);
+  }
+  return !seen.risk || !seen.missed ? JSON.stringify(seen) : out.length ? `${out.length}, first ${out[0]}` : '';
+});
+t('Bump Bias asking one end to catch less is a Risk, and says so', () => {
+  const f = get({ ch: { ...RH, rideHeightF: 0.15, rideHeightR: 0.15 }, fe: { dampingMode: 'landing', landingPct: 120, bumpBalMode: 'catch', bumpDampingBias: 40, rideStiffness: 2.2 } }, 'damp.landing');
+  return (f?.level === 'risk' && /centre it for an equal catch/.test(textOf(f.fix))) || JSON.stringify(f);
+});
+t('landing never reports the bump stops for a rounding', () => {
+  const l = ORDINARY.flatMap(c => LAND.map(x => withFe(c, x))).filter(c => { const l = ids(c); return l.includes('susp.bumpStops') && !l.includes('damp.landing'); });
+  return l.length ? `${l.length}: ${JSON.stringify(l[0].fe)}` : '';
+});
+t('bump lifted off the floor is a Risk alone; rebound, or a ceiling, is still Missed', () => {
+  const l = c => get(c, 'damp.clicks')?.level;
+  const got = [l({ fe: { rideStiffness: 5, reboundZeta: 150 } }), l({ ch: { weight: 1200 }, fe: { rideStiffness: 0.8, reboundZeta: 15, bumpRatio: 30 } })].join();
+  return got === 'missed,missed' || got;
+});
+t('softly outside the fitted range is the FIT? badge\'s, not a flag; stagger is the Balance Guide\'s note', () => {
+  const c = { fe: { rideStiffness: 1.5 }, ch: { tyreF: '255/35R18', tyreR: '295/35R18' } }, x = ctxOf(c);
+  const soft = M.balanceEnvelope(x.ch, x.tune, 'horizon').some(e => e.tag === 'HZ' && !e.hard);
+  return (soft && !ids(c).some(i => i.startsWith('model.')) && /_stagger\)>GUIDE_STAGGER_WARN/.test(SRC) && /fitSoft\.length/.test(SRC)) || ids(c).join();
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

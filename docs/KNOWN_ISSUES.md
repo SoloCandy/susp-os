@@ -1086,7 +1086,7 @@ points of stiffness bias or 20 is not something the app has measured. PRO's MID 
 in grip-margin percent, comes out of the same grip model and rests on the same exponent, as does
 the Balance Guide's GRIP BIAS. The guide says so on screen: when the stagger alone moves GRIP BIAS
 by more than 1.0% (`staggerTermOf`, `GUIDE_STAGGER_WARN`; [PHYSICS.md](PHYSICS.md) "Balance Guide
-(E3)"), its CHASSIS block reads "model estimate: the tyre-width term is uncalibrated". Whether 1.0%
+(E3)"), a line under GRIP BIAS says how much of it is stagger, and that the size is an estimate. Whether 1.0%
 is the right threshold waits on the same calibration.
 
 It matters more now than it did: before the chassis term, `WIDTH_GRIP_EXP` only reached the

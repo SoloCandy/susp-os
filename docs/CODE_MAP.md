@@ -265,7 +265,7 @@ probe springs without one), `rollKOf` (a tune's total roll stiffness, springs pl
 independent of the F/R split, which is why `solveTune` can aim GRIP at the neutral at each run's
 own stiffness and return it as `target` without chasing itself),
 `balanceEnvelope` (which fitted bounds the current tune sits outside, each flag
-carrying a `hard` severity — feeds the PRO-only `model.fit` flag, whose marker is FIT? in the Handling Balance header,
+carrying a `hard` severity — feeds the PRO-only FIT? badge in the Handling Balance header; only a `hard` one raises the `model.fit` flag,
 the only place the app says a figure is extrapolated; `hard:false` is an
 unverified extrapolation of a fit, `hard:true` means the model has stopped
 answering correctly; the flag words the two differently) and `cgEstMmOf`
@@ -772,7 +772,7 @@ SHOW brings back exactly those ids. A hidden setting that still changes the tune
 silent.
 
 **Never hideable, on purpose:** the FLAGS panel and its button (it lists what is wrong whatever the
-layout hides), the balance bar's headline (it opens the breakdown) and FIT? (`model.fit`'s marker).
+layout hides), the balance bar's headline (it opens the breakdown) and the FIT? badge.
 Read-outs that are only information (`balance.guide`, `ride.hzStrip`, `dampers.table`) are
 hideable. The ones that carry their own clamp or ⚠ state (RIDE's MECH and SHARED solved
 read-outs, the ARB NEUTRAL read-outs) are not.
@@ -1463,8 +1463,8 @@ text for the last three, so it proves the wiring, not what the panel looks like.
 **`tests-flags.js` reads `index.html` the same way** and covers the warning list: a tune that raises
 each catalogue flag of `flagsOf` and one that doesn't; every flag's fields, over a grid of tunes in
 every tier and game; every `control` and `sources` id being a part of the page in that tier and game;
-the default car and every preset raising nothing missed, with OFFROAD's bump clicks the one named
-exception; the ARB Share % and 1-WHEEL % a flag suggests clearing it once set, over a grid of cars; fingerprints that ignore unrelated settings and the display units; dismissal; which axle clamped; what may be amber; Beginner getting only flags its controls can fix; the panel's groups and
+the default car and every preset raising nothing missed; no Check or Missed flag on most ordinary tunes, and
+no landing flag for a step's rounding; the ARB Share % and 1-WHEEL % a flag suggests clearing it once set, over a grid of cars; fingerprints that ignore unrelated settings and the display units; dismissal; which axle clamped; what may be amber; Beginner getting only flags its controls can fix; the panel's groups and
 order, the button's state, and every link target having a place to open. It builds `flagsOf`'s input itself (`ctxOf`), so a change to
 `App`'s call needs making there too, and it cannot see the page: `smoke.mjs` opens the panel in every tier and game and follows links both ways.
 
