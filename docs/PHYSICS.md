@@ -2026,6 +2026,32 @@ multiplier), the seed is the fewest decimals that print what the exact value
 prints, so rounding adds nothing to the move. Clicking the mode already selected
 seeds nothing.
 
+**Into MANUAL** (`'ride.man'`, `'damp.man'`, `'bump.man'`; `manualInSeed`) writes the group's solved
+values, so that group prints what was on screen:
+
+- Springs are rounded to the UNITS spring unit's decimals if that prints the same tune, else kept exact.
+  From ARB Balance CO-SOLVE, which can't run on typed springs, ARB Balance becomes MECH: it aims at the
+  same target, and moves the bars less often than the WEIGHT a stored CO-SOLVE is read as.
+- Bump moves nothing.
+- Rebound can move bump in another mode, since bump then follows the printed rebound, not the unrounded
+  one. The switch tries the Bump Ratio, Bump ζ or Drop up to 4 either side in steps of 0.05 and takes the
+  first that holds the tune; if none does the stored value stays and bump moves. TIME SYNC and HYBRID
+  rebound with INDEPENDENT bump on SAME is the usual case.
+
+**Out of MANUAL** (`manualOutSeed`) starts from the values nearest the typed ones (`manualExact`, on the
+live solve) and tries these in order (`manualOutTries`), keeping the first that prints the same tune, at
+the fewest decimals from 2 to 6 that do. If none does, it takes the last, which lands as close as the mode
+goes.
+
+| Switch to | Tries |
+|---|---|
+| HZ, BOTTOM G's | the stored Ride Balance; then INDEPENDENT, or MULTIPLIER under Ride Ref. SHARED. A stored SHARED counts only for BOTTOM G's on Ride Ref. SHARED, and INDEPENDENT only off it, as the buttons do |
+| CHARACTER, SETTLE TIME | the stored Damping Balance Mode with the bias that gives the typed split (`dampBiasFor`); then STANDARD with its own |
+| BUMP RATIO, INDEPENDENT, LANDING | the stored Bump Balance as it is; then with its own bias; then STANDARD with its own. EQUAL CATCH's bias and Drop come from the drop each axle catches |
+
+`rearHzMult` is written whichever Ride Balance is kept, and a stored CO-SOLVE leaves as WEIGHT, which is
+what ran. What a mode can't reach is in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+
 ### MANUAL springs and dampers
 
 `rideStiffMode`, `dampCharMode` and `dampingMode` can each be `'man'`: the solve then runs the typed

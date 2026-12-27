@@ -101,7 +101,7 @@ The source runs top to bottom in this order:
 3. **Defaults and presets** — `DEF_CH`, `DEF_FE`, `DEF_DR` (alignment included), `migrateLegacyAl`,
    `PRESET_SAVES`, `LEGACY_PRESET_SAVES_V9`, `PRESET_DESC`, `presetExitOf`, `BUILD_PRESET_MAP`, then the
    Beginner panel's mappings (`buildPresetOf`, `begDampV`/`begDampZ`, `begBalMult`, `BEG_LOCK`,
-   `begLockChanges`), then `DNA_ARCHETYPES`.
+   `begLockChanges`, `begLockFe`), then `DNA_ARCHETYPES`.
 4. **Persistence primitives** — `mergeDefaults`, `usePersist`, then `GITHUB_MARK`, `LIVE_URL`,
    `DOWNLOAD_URL`, `appSourceOf` and `useDeployCheck` under a `── Deploy check ──`
    banner, then the undo / redo core
@@ -309,7 +309,9 @@ the ARB modes from `computeTune`'s `arbBudget` — through `holdSeed`, the fewes
 which `printSeeded`'s trial solve prints, by `printedTuneKey`, the tune on screen, or failing
 that what the exact value prints; App's `seedSwitch` calls it, and `hzRatioRef` holds a function
 that does, given the fe the switch lands in, for the tier-drop and CANCEL MECH → MULTIPLIER
-paths, so its trial solves run only when one fires; see PHYSICS.md "Mode-switch seeds"),
+paths, so its trial solves run only when one fires; it hands a switch into MANUAL to `manualInSeed`
+and, for a group on MANUAL, one out of it to `manualOutSeed`, which runs `manualOutTries` in order;
+see PHYSICS.md "Mode-switch seeds"),
 the **mode-suggestion finders** right after it (`arbSuggestion`, `dampSuggestion`, `brakeSuggestion`,
 `targetSuggestion`, under `── Mode suggestions ──`: each finds the bias at which another mode gives
 the output the user's bias gives, by `bisectFor` on the solver or closed-form, and `suggestSeed`
@@ -503,9 +505,11 @@ depends on the tier.
   `zone-output` and `zone-balance-bar`. No `Sec` sections at all, and no VISUALS. The panel's
   sliders are thin mappings onto stored fields (Balance through `begBalMult`, Damping through
   `begDampZ`, Throttle the EXIT field with EXIT's FWD flip), so Beginner stores nothing of its own
-  and a tune moves between tiers unchanged. Its modes are one table, `BEG_LOCK`, spread by the tier
-  effect, by `loadPreset`'s Beginner branch and by `switchTier`, which writes it inside an undo step
-  when entering Beginner changes anything (`begNote` says what). Throttle's MANUAL lock and its
+  and a tune moves between tiers unchanged. Its modes are one table, `BEG_LOCK`, spread by
+  `loadPreset`'s Beginner branch and by `begLockFe`, which first turns MANUAL springs and dampers into
+  HZ, MULTIPLIER, CHARACTER and BUMP RATIO (`manualEquivalents`). The tier effect writes `begLockFe`, on
+  entering Beginner and whenever a MANUAL mode turns on there (`begManual`: a build, code, backup or ↩);
+  so does `switchTier`, inside an undo step when entering Beginner changes anything (`begNote` says what). Throttle's MANUAL lock and its
   "Diff set by hand in Pro." line are live, not dead: the tier effect clears `diffManual`, but a
   share code or garage load can bring a MANUAL diff in at BEG (see "Leaving PRO" below), and then
   EXIT does nothing, so Throttle locks rather than move a value that isn't applied.
@@ -1467,8 +1471,8 @@ picker; `smoke.mjs` opens it from a link in three tiers and on a phone.
 **`tests-beginner.js` reads `index.html` the same way** and covers the Beginner panel's mappings:
 Balance's spring ratio (`begBalMult`) the same at a position by any path and restored at centre;
 Damping's reach holding every Rebound ζ band and preset, with each ★ landing on its own ζ; Throttle
-reading and writing EXIT as the EXIT slider does on every layout; `BEG_LOCK` used by the tier
-effect, `loadPreset` and the switch into Beginner; and the panel's zone ids. It reads the JSX as
+reading and writing EXIT as the EXIT slider does on every layout; `BEG_LOCK` used by `loadPreset`,
+and `begLockFe` by the tier effect and the switch into Beginner; and the panel's zone ids. It reads the JSX as
 text for the last three, so it proves the wiring, not what the panel looks like.
 
 **`tests-flags.js` reads `index.html` the same way** and covers the warning list: a tune that raises
@@ -1489,7 +1493,8 @@ through `CheckerModal` and reloads.
 **`tests-manual.js` reads `index.html` the same way** and covers MANUAL springs and dampers in the solver:
 tunes with MANUAL off print as they did before it (`manual-golden.json`), typed values print back in every game
 beside every other mode, a group missing a value runs its default mode, bump follows typed rebound as PHYSICS.md
-says, and extreme values stay finite. Seeded sweeps, so a failure names a tune that can be re-run.
+says, and extreme values stay finite. Share codes, game changes, switches into and out of MANUAL
+(`switchSeed`) and Beginner's conversion (`begLockFe`) are swept the same way. Seeded sweeps, so a failure names a tune that can be re-run.
 
 **`tests-dna.js` reads `index.html` the same way**, for the same reason: the DNA
 compiler drives the real solver, so only the real solver can test it. Where it can, it
@@ -1543,7 +1548,7 @@ non-trivial edit:
 16. `node tests/tests-presets.js` after touching `PRESET_SAVES`, `loadPreset`, `BUILD_TYPICAL`, or
    `BUILD_PRESET_MAP`. Never change `LEGACY_PRESET_SAVES_V9`.
 17. `node tests/tests-beginner.js` after touching the Beginner panel, its mappings (`begBalMult`,
-   `begDampV`/`begDampZ`), `BEG_LOCK`, `switchTier`, or the EXIT slider.
+   `begDampV`/`begDampZ`), `BEG_LOCK`, `begLockFe`, `switchTier`, or the EXIT slider.
 18. `node tests/tests-suggest.js` after touching the mode-suggestion finders, `SUGGEST_LIM`, a bias
    slider or its balance mode's solve, `printedTuneKey`, or `ModeSuggest`.
 19. `node tests/tests-match.js` after touching anything under `── Share mode matching`,

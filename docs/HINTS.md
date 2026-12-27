@@ -2897,8 +2897,9 @@ note says what it is rather than naming the field):
 
 > Off throttle into corners the diff is also set, to {±n} ({steadier|looser}): INT has a slider for it.
 
-**Switching into Beginner**, when its simple modes (`BEG_LOCK`) changed anything, a dismissable
-note at the top names what (`BEG_LOCK_LABEL`):
+**Switching into Beginner**, when its simple modes (`BEG_LOCK`) changed anything or springs or dampers
+were on MANUAL (Stiffness, Rebound Mode, Bump Mode), a dismissable note at the top names what
+(`BEG_LOCK_LABEL`):
 
 > Beginner uses simple damping and balance modes, so switching here reset {settings}. Back in INT or PRO, ↩ restores {them}.
 

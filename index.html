@@ -4865,12 +4865,13 @@ const dampBiasFor=(mode,ratio,{ch,physics,tune},anchor,steps=40)=>{
 // Under MANUAL springs neither changes what this version prints. manualEquivalents also passes `carried`:
 // on SHARED only STANDARD's anchor is refZeta's mean, and TIME SYNC and HYBRID can't put both axles past
 // critical damping, so a MANUAL group stored on either goes out as STANDARD with STANDARD's bias (the
-// group ignores its Balance Mode here). A mode switch, on manualExact, tries the stored one itself.
-const manualExact=(ch,fe,build,carried=false)=>{
+// group ignores its Balance Mode here). A mode switch, on manualExact, tries the stored one itself, and
+// passes the live solve as `solved` so that none is run.
+const manualExact=(ch,fe,build,carried=false,solved=null)=>{
   const man=manualOf(fe),out={};
   if(!man.spring&&!man.reb&&!man.bump)return out;
-  const{physics,tune}=solveTune(ch,resolveFeEffective(ch,fe,build,null),fe.gameMode,build,null);
-  const cl=(v,lo,hi)=>Math.max(lo,Math.min(hi,v)),solved={ch,physics,tune},ref=physics.rideRef;
+  const{physics,tune}=solved??solveTune(ch,resolveFeEffective(ch,fe,build,null),fe.gameMode,build,null);
+  const cl=(v,lo,hi)=>Math.max(lo,Math.min(hi,v)),at={ch,physics,tune},ref=physics.rideRef;
   const toStd=mode=>carried&&ref==='shared'&&(mode==='sync'||mode==='hybrid');
   if(man.spring){
     const f=tune.fHz,r=tune.rHz;
@@ -4885,7 +4886,7 @@ const manualExact=(ch,fe,build,carried=false)=>{
     out.reboundZeta=cl(reb,DAMP_ZETA_FLOOR,DAMP_ZETA_CEIL);
     const std=toStd(physics.dampBalMode);
     if(std)out.dampBalMode='standard';
-    out.dampingBias=dampBiasFor(std?'standard':physics.dampBalMode,tune.zetaR/tune.zetaF,solved,out.reboundZeta);
+    out.dampingBias=dampBiasFor(std?'standard':physics.dampBalMode,tune.zetaR/tune.zetaF,at,out.reboundZeta);
   }
   if(man.bump){
     const bump=refZeta(ref,tune.bumpZetaF,tune.bumpZetaR);
@@ -4905,15 +4906,98 @@ const manualExact=(ch,fe,build,carried=false)=>{
     // Solved on BUMP RATIO's own anchor, which can pass bumpZeta's ceiling under firm rebound.
     const std=toStd(own);
     if(std)out.bumpBalMode='standard';
-    if(own)out.bumpDampingBias=dampBiasFor(std?'standard':own,tune.bumpZetaR/tune.bumpZetaF,solved,cl(base*out.bumpRatio/100,DAMP_ZETA_FLOOR,DAMP_ZETA_CEIL));
+    if(own)out.bumpDampingBias=dampBiasFor(std?'standard':own,tune.bumpZetaR/tune.bumpZetaF,at,cl(base*out.bumpRatio/100,DAMP_ZETA_FLOOR,DAMP_ZETA_CEIL));
   }
   return out;
 };
 // +0 turns −0 into 0 and leaves a NaN to be seen.
 const manualEquivalents=(ch,fe,build)=>Object.fromEntries(Object.entries(manualExact(ch,fe,build,true))
   .map(([k,v])=>[k,typeof v==='number'?Math.round(v*1000)/1000+0:v]));
+// A switch into MANUAL: the group's own values, as solved. Springs are rounded to the UNITS decimals where
+// that prints the same tune, and exact otherwise (BeamNG's are already on its grid). CO-SOLVE can't run on
+// typed springs, and reading it as WEIGHT moved the bars more often than MECH, which keeps its target, so
+// it becomes MECH. MANUAL rebound re-reads the bump that follows it (a % of the printed clicks, or split
+// in their ratio), which can move bump a step: the bump control is nudged to hold it, where a nudge does.
+const manualInSeed=(group,ctx)=>{
+  const{ch,fe,su,physics:ph,tune}=ctx,gm=fe.gameMode??DEF_FE.gameMode;
+  if(group==='bump')return{dampingMode:'man',bumpManF:tune.bumpF,bumpManR:tune.bumpR};
+  const print=printSeeded(ctx,p=>p),now=printedTuneKey(ch,tune,gm,su);
+  if(group==='ride'){
+    const mk=(rideManF,rideManR)=>({rideStiffMode:'man',rideManF,rideManR,...(ph.arbBalMode==='coSolve'?{arbBalMode:'mech'}:{})});
+    const exact=mk(tune.springF,tune.springR);
+    if(isPhysical(gm))return exact;
+    const at=v=>Math.round(v*su.f*10**su.dp)/10**su.dp/su.f,short=mk(at(tune.springF),at(tune.springR)),key=print(short);
+    return key===now||key===print(exact)?short:exact;
+  }
+  const reb={dampCharMode:'man',rebManF:tune.rebF,rebManR:tune.rebR};
+  const nudge={ratio:['bumpRatio',ph.bumpRatioVal,1,100],independent:['bumpZeta',ph.bumpZeta,DAMP_ZETA_FLOOR,LANDING_ZETA_MAX],
+    landing:['landingPct',ph.landingPct,LANDING_PCT_MIN,LANDING_PCT_MAX]}[ph.dampingMode];
+  if(!nudge||print(reb)===now)return reb;
+  const[key,from,lo,hi]=nudge;
+  for(let i=1;i<=80;i++)for(const d of[i,-i]){
+    const v=Math.round((from+d*0.05)*1e5)/1e5;
+    if(v>=lo&&v<=hi&&print({...reb,[key]:v})===now)return{...reb,[key]:v};
+  }
+  return reb;
+};
+// A switch out of MANUAL, as the exact patches to try in order: the stored Balance Mode first, then the
+// one that reaches furthest. Values come from manualExact on the live solve.
+const manualOutTries=(group,mode,ctx)=>{
+  const{ch,fe,buildType,physics:ph,tune}=ctx,ref=ph.rideRef,rear=tune.rHzTarget??tune.rHz;
+  const exact=(f,p=ph)=>manualExact(ch,f,buildType,false,{physics:p,tune});
+  if(group==='ride'){
+    // SHARED is offered only under BOTTOM G's on Ride Ref. SHARED, and INDEPENDENT only off it. The ratio
+    // is written under every mode: a later switch to Beginner runs on whatever is stored.
+    const x=exact(fe),own=fe.rearHzMode??'flatRide',free=ref==='shared'?'multiplier':'independent';
+    const offered=own==='shared'?mode==='bottomG'&&ref==='shared':own!=='independent'||ref!=='shared';
+    return(offered&&own!==free?[own,free]:[free]).map(rearHzMode=>({rideStiffMode:mode,rideStiffness:x.rideStiffness,rearHzMode,
+      rearHzMult:x.rearHzMult,...(rearHzMode==='independent'?{rearHzMan:x.rearHzMan}:{}),...(x.arbBalMode?{arbBalMode:x.arbBalMode}:{})}));
+  }
+  if(group==='damp')return[...new Set([ph.dampBalMode,'standard'])].map(dampBalMode=>{
+    const{reboundZeta,dampingBias}=exact(fe,{...ph,dampBalMode});
+    // The rebound buttons' own closed forms, from the ζ the car has (ph.baseZeta can be stale here).
+    const s=seedSpecOf('damp.'+mode,{baseZeta:reboundZeta,rideRef:ref,frontHz:ph.frontHz,rearHz:ph.rearHz});
+    return{...s.mk(s.v),dampBalMode,dampingBias};
+  });
+  const rh=hasRideHeights(ch),zF=tune.bumpZetaF,zR=tune.bumpZetaR,stored=fe.bumpBalMode??'same';
+  const bump=(bumpBalMode,withBias)=>{
+    const x=exact({...fe,bumpBalMode}),out={dampingMode:mode,bumpBalMode};
+    if(mode==='landing'&&rh&&bumpBalMode==='catch'){
+      // EQUAL CATCH solves each axle for its own drop (catchZetas), so it is set from what each one catches.
+      const drop=(z,hz,h)=>landingCatchDrop(Math.min(LANDING_ZETA_MAX,z),hz,h),f=drop(zF,ph.frontHz,ch.rideHeightF),r=drop(zR,rear,ch.rideHeightR);
+      return{...out,landingPct:clampLandingPct(100*refZeta(ref,f,r)/landingRef(ref,0,0,ch).rh),
+        ...(withBias?{bumpDampingBias:Math.max(-50,Math.min(50,-50*Math.log2(r/f)))}:{})};
+    }
+    return{...out,...(mode==='ratio'?{bumpRatio:x.bumpRatio}:mode==='landing'&&rh?{landingPct:landingSeedPct(ref,ph.frontHz,rear,ch,x.bumpZeta)}:{bumpZeta:x.bumpZeta}),
+      // manualExact's bias is for BUMP RATIO's anchor, which passes bumpZeta's ceiling under firm rebound.
+      ...(withBias?{bumpDampingBias:mode==='ratio'?x.bumpDampingBias:dampBiasFor(bumpBalMode,zR/zF,{ch,physics:ph,tune},x.bumpZeta)}:{})};
+  };
+  return[bump(stored,false),...(ownBumpBalMode(stored,mode,rh)&&stored!=='standard'?[bump(stored,true)]:[]),bump('standard',true)];
+};
+// The first of those that prints the tune on screen, at the fewest decimals (2 to 6, or its exact values)
+// that do; failing all, the last, at the fewest that print what its exact values print.
+const manualOutSeed=(group,mode,ctx)=>{
+  const{ch,fe,su,physics:ph,tune}=ctx,rh=landingRef(ph.rideRef,0,0,ch)?.rh;
+  // BOTTOM G's target is that of the stiffness stored with it, so App's bottomGStep finds the two agreeing.
+  const mk=(p,dp)=>{
+    const c=dp==null?p:Object.fromEntries(Object.entries(p).map(([k,v])=>[k,typeof v==='number'?Math.round(v*10**dp)/10**dp+0:v]));
+    return mode==='bottomG'&&rh?{...c,rideBottomG:bottomGOf(c.rideStiffness,rh)}:c;
+  };
+  const print=printSeeded(ctx,p=>p),now=printedTuneKey(ch,tune,fe.gameMode??DEF_FE.gameMode,su);
+  const shortest=(p,key)=>{
+    for(const dp of[2,3,4,5,6,null]){const c=mk(p,dp);if(print(c)===key)return c;}
+    return null;
+  };
+  const tries=manualOutTries(group,mode,ctx);
+  for(const p of tries){const hit=shortest(p,now);if(hit)return hit;}
+  const last=tries[tries.length-1];
+  return shortest(last,print(mk(last)));
+};
+const MAN_GROUP={ride:'spring',damp:'reb',bump:'bump'};
 const switchSeed=(to,ctx)=>{
-  const{ch,fe,physics:ph,tune}=ctx;
+  const{ch,fe,physics:ph,tune}=ctx,[group,mode]=to.split('.');
+  if(MAN_GROUP[group]&&mode==='man')return manualInSeed(group,ctx);
+  if(MAN_GROUP[group]&&manualOf(fe)[MAN_GROUP[group]])return manualOutSeed(group,mode,ctx);
   // The seed holds the tune on screen if any value can. Where none can (the switches
   // KNOWN_ISSUES.md lists, or a tier drop that also moves Balance Mode), it lands where the exact
   // value lands, at the fewest decimals that do: rounding adds nothing to a move the switch makes.
@@ -8899,14 +8983,26 @@ const begBalMult=(old,prevC,c)=>{
   const base=Math.round(old/(1+BEG_BAL_SPRING*prevC)*1e4)/1e4;
   return Math.max(0.50,Math.min(3.00,Math.round(base*(1+BEG_BAL_SPRING*c)*1e5)/1e5));
 };
-// The modes Beginner runs, which the tier effect locks on entering it (with rearHzMult kept).
+// The modes Beginner runs, which the tier effect locks on entering it (begLockFe).
 // BEG_LOCK_LABEL names the ones a switch into Beginner can change, for its note; springShare
-// only matters under CO-SOLVE, which ARB Balance Mode already names.
+// only matters under CO-SOLVE, which ARB Balance Mode already names. Stiffness and Bump Mode are not in
+// the lock: only MANUAL is taken off them.
 const BEG_LOCK={arbBalMode:'weight',springShare:50,rearHzMode:'multiplier',dampCharMode:'zeta',
   dampBalMode:'standard',dampingBias:0,bumpBalMode:'same',bumpDampingBias:0};
-const BEG_LOCK_LABEL={arbBalMode:'ARB Balance Mode',rearHzMode:'Ride Balance',dampCharMode:'Rebound Mode',
-  dampBalMode:'Damping Balance Mode',dampingBias:'Damping Bias',bumpBalMode:'Bump Balance',bumpDampingBias:'Bump Bias'};
-const begLockChanges=fe=>Object.keys(BEG_LOCK_LABEL).filter(k=>(fe?.[k]??DEF_FE[k])!==BEG_LOCK[k]);
+const BEG_LOCK_LABEL={rideStiffMode:'Stiffness',arbBalMode:'ARB Balance Mode',rearHzMode:'Ride Balance',dampCharMode:'Rebound Mode',
+  dampBalMode:'Damping Balance Mode',dampingBias:'Damping Bias',dampingMode:'Bump Mode',bumpBalMode:'Bump Balance',bumpDampingBias:'Bump Bias'};
+const begLockChanges=fe=>{
+  const man=manualOf(fe??{}),off={rideStiffMode:man.spring,dampingMode:man.bump};
+  return Object.keys(BEG_LOCK_LABEL).filter(k=>k in off?off[k]:(fe?.[k]??DEF_FE[k])!==BEG_LOCK[k]);
+};
+// A tune as Beginner runs it: MANUAL springs and dampers become HZ, MULTIPLIER, CHARACTER and BUMP RATIO
+// at the nearest values (manualEquivalents), then the lock. The multiplier is the typed springs' own, not
+// the stale one stored under them; with MANUAL springs off the stored one is kept. Its result has no
+// MANUAL left, so running it again (the tier effect does) changes nothing.
+const begLockFe=(ch,fe,build)=>{
+  const man=manualOf(fe),p={...fe,...manualEquivalents(ch,fe,build)};
+  return{...p,...(man.spring?{rideStiffMode:'hz'}:{}),...(man.bump?{dampingMode:'ratio'}:{}),...BEG_LOCK,rearHzMult:p.rearHzMult??1.0};
+};
 // Vehicle DNA factory archetypes, now the FACTORY BUILDS (factoryBuilds) — seeds in docs/DNA.md.
 // These are hypotheses to tune in-game, not calibration. Retuning one later never moves a build
 // someone has saved, because a saved build holds its own numbers. arbShare seeds are chosen to be reachable on every synthetic chassis in
@@ -15997,7 +16093,7 @@ function App(){
   const canAccessMode=m=>tierOpen(m,uiMode,tutSeen);
   const TIER_LABEL={beginner:'BEG',intermediate:'INT',pro:'PRO'};
   const lockTitle=m=>canAccessMode(m)?undefined:`Unlocks after you open the ${m==='pro'?'INT':'BEG'} guide`;
-  // Entering Beginner locks its simple modes (BEG_LOCK; the tier effect keeps them locked). When
+  // Entering Beginner locks its simple modes (begLockFe; the tier effect keeps them locked). When
   // that changes anything, the switch is an undo step of its own and Beginner says what changed:
   // back in INT or PRO, ↩ returns to it. (↩ inside Beginner can't: the lock writes again.)
   // begNote is session state, gone on leaving Beginner.
@@ -16007,7 +16103,7 @@ function App(){
     // The lock is written inside the step too: left to the tier effect alone, the step had no
     // "after" yet when the next pointer event closed it, and history dropped it as a no-op.
     if(changed.length){
-      commit('switch to BEG',()=>{setFeRaw(p=>({...p,...BEG_LOCK,rearHzMult:p.rearHzMult??1.0}));setUiMode(m);});
+      commit('switch to BEG',()=>{setFeRaw(p=>begLockFe(ch,p,dr.buildType));setUiMode(m);});
       setBegNote(changed);
     }
     else{setUiMode(m);if(m!=='beginner')setBegNote(null);}
@@ -16433,11 +16529,14 @@ function App(){
   // path actually fires, not on every render. It takes the fe the switch lands in, so a tier drop
   // that also turns Balance Mode MECH into WEIGHT tests its seed against that.
   const hzRatioRef=useRef(()=>1.20);
+  // MANUAL springs or dampers in Beginner: a build, code, backup or ↩ brought them, and Beginner has no
+  // control for them, so the effect runs again and converts them. It leaves none, so it settles.
+  const begManual=uiMode==='beginner'&&Object.values(manualOf(fe)).some(Boolean);
   useEffect(()=>{
     if(uiMode==='pro')return;
     setFeRaw(p0=>{
       // BEG mode: lock to simple modes, no geometry dependency.
-      const p=uiMode!=='beginner'?p0:{...p0,...BEG_LOCK,rearHzMult:p0.rearHzMult??1.0};
+      const p=uiMode!=='beginner'?p0:begLockFe(ch,p0,dr.buildType);
       // arbMode:'man' (direct ARB click entry) is ungated at every tier — BEG/INT can hold
       // and (INT) edit it same as AUTO/ROLL/SHARE, so it's deliberately left out of this reset.
       // CHASSIS is a PRO-only Balance Mode button too; left set, INT showed no lit mode button
@@ -16465,7 +16564,7 @@ function App(){
       diffCenterOfs:centerOfsFor(ch,p,clampCenter(p.diffCenter??DEF_DR.diffCenter))}:p);
     // ALIGNMENT needs no reset here: INT has the whole section, and alignOut reads pure AUTO at
     // BEG without touching the stored mode, values or offsets (as the BRAKES shift is kept there).
-  },[uiMode,restoreTick]); // eslint-disable-line
+  },[uiMode,restoreTick,begManual]); // eslint-disable-line
 
   // sidebar grows with the display: 340px baseline, up to 440px at very wide screens.
   // Phone: the INPUTS view is full width.
@@ -17662,7 +17761,8 @@ function App(){
     let adjustedFe={...DEF_FE,...s.fe,gameMode:fe.gameMode};
     // Hz is already weight-neutral (spring rate = Hz² × cornerMass), so no scaling needed.
     // Beginner's lock (BEG_LOCK), the same table the tier effect and the switch into Beginner
-    // write. Every factory preset already uses these modes, so for them only dampingBias changes.
+    // write. Every factory preset already uses these modes, so for them only dampingBias changes. None
+    // is on MANUAL (tests-beginner.js), so there is nothing for begLockFe to convert.
     if(uiMode==='beginner')adjustedFe={...adjustedFe,...BEG_LOCK,arbMode:'auto'};
     // EXIT is stored as the slider reads it (presetExitOf); the field is negated on FWD, as the
     // EXIT slider's own onChange does.

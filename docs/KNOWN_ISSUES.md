@@ -732,6 +732,17 @@ modes and ride references). These cases move anyway, by construction:
   (the offset line reads 'raised for ARB Bias'), the two land further apart: AUTO measures the step
   from the bias-0 split at AUTO's own budget, 1-WHEEL from the bias-0 split at its cap. Under 5% of
   the switches the test runs.
+- **Out of MANUAL past the new mode's reach.** Springs outside 0.5–6 Hz (or, under Ride Ref. SHARED, a
+  rear ÷ front outside 0.5–3); a damper split past 2:1 or a ζ over 200%; for bump, an anchor over 115%,
+  above rebound under BUMP RATIO, or outside LANDING's 10–600% Drop; SETTLE TIME as above. Each lands at
+  the mode's limit. A BeamNG value typed off the grid the solver snaps to at the wheel (any motion ratio
+  other than 1 makes one) lands on that grid.
+- **Rebound into MANUAL** can move bump that follows it (PHYSICS.md, "Mode-switch seeds"): by more than a
+  step in under 2% of tunes at ordinary settings, and 6–7% over the sliders' whole range
+  (`tests-manual.js` measures both).
+- **MANUAL springs into BOTTOM G's, then a reload.** Holding the tune can need a stiffness finer than the
+  0.001 Hz grid, and `bottomGStep` puts a stored target back on that grid the next time it resolves (a page
+  load, a ride height edit), which can move a spring a step (about 1 switch in 40).
 - **An ARB mode from MAN.** MAN's two bars are typed; BASIC, ROLL °, SHARE % and 1-WHEEL % size a budget and
   let Balance Mode split it. The seed carries MAN's total, so the split moves to wherever Balance
   Mode puts it.
@@ -1425,7 +1436,8 @@ qualifies. All live in `SUGGEST_LIM` and `arbSuggestion`, and `tests-suggest.js`
 
 Entering Beginner locks its simple modes (`BEG_LOCK`: WEIGHT bars with Spring Share 50,
 MULTIPLIER rear Hz, CHARACTER damping, STANDARD damping balance with Damping Bias 0, bump
-balance SAME with Bump Bias 0). When that changes anything, the switch is an undo step of its
+balance SAME with Bump Bias 0) and turns MANUAL springs and dampers into HZ, CHARACTER and BUMP RATIO
+at the nearest values (`begLockFe`), so an uneven damper split is lost. When that changes anything, the switch is an undo step of its
 own and Beginner's note names what changed. Back in Intermediate or Pro, ↩ returns it. Inside
 Beginner, ↩ restores the old modes for an instant and the tier effect locks them again, so the
 step looks like it did nothing. Not lifting the lock for an undo is deliberate: Beginner's
@@ -1436,6 +1448,8 @@ sliders assume those modes (Balance writes WEIGHT's ARB Bias, Damping writes reb
 `garageLoadBuild` writes the build as saved, and the tier effect that applies `BEG_LOCK` runs on a tier
 change, an undo or a page load, not on a garage load. So a build with a front/rear damper split shows that
 split in Beginner until the page reloads, then the lock zeroes Damping Bias and the rear dampers change.
+A build on MANUAL springs or dampers is the exception: the effect also runs when a MANUAL mode turns on in
+Beginner, so that build is converted and locked at once.
 
 ## Accepted — Beginner's Balance can't round-trip a spring ratio at its clamp
 

@@ -9,8 +9,9 @@
 //     band and every factory preset, and a build point clicked lands exactly on itself;
 //   - Throttle draws and writes EXIT exactly as the INT/PRO EXIT slider does (negated on FWD), and
 //     locks under a MANUAL diff, which a load can bring in at BEG;
-//   - the Beginner lock is one table (BEG_LOCK), used by the tier effect, loadPreset and the switch
-//     into Beginner, which writes it inside its undo step so ↩ in INT or PRO can return to it;
+//   - the Beginner lock is one table (BEG_LOCK), used by loadPreset and by begLockFe, which also turns
+//     MANUAL springs and dampers into Beginner's modes; the tier effect and the switch into Beginner
+//     write begLockFe, and the switch writes it inside its undo step so ↩ in INT or PRO can return to it;
 //   - the panel keeps the zone ids the tutorial and layouts target, and adds zone-throttle.
 //
 // No dependencies. Run it by hand:  node tests/tests-beginner.js
@@ -42,9 +43,10 @@ const sliceFrom = (start, end) => {
   return SRC.slice(i, j);
 };
 const M = new Function(
+  sliceFrom('// ── colour meanings ──', 'const arbRowMeta=') + '\n' +
   sliceFrom('const DEF_CH=', 'const BRAKE_BIAS_SCALE=') + '\n' +
   sliceFrom('const PRESET_SAVES=', '// Vehicle DNA factory archetypes') +
-  'return {DEF_FE,PRESET_SAVES,BEG_DAMP_MID,begDampV,begDampZ,BEG_BAL_SPRING,begBalMult,BEG_LOCK,BEG_LOCK_LABEL,begLockChanges};')();
+  'return {DEF_FE,PRESET_SAVES,BEG_DAMP_MID,begDampV,begDampZ,BEG_BAL_SPRING,begBalMult,BEG_LOCK,BEG_LOCK_LABEL,begLockChanges,manualOf};')();
 const T = new Function(sliceFrom('const BUILD_TYPICAL={', '// ── DNA converter') + 'return {BUILD_TYPICAL};')();
 const PANEL = sliceFrom('{/* BEGINNER panel', '{/* Section jump bar');
 const tagOf = label => {
@@ -181,13 +183,18 @@ check('a MANUAL diff locks Throttle (a load can bring one in at BEG)', () => {
 // ── the Beginner lock ────────────────────────────────────────────────────────
 console.log('\nThe Beginner lock');
 
-check('the tier effect locks Beginner with BEG_LOCK', () =>
-  /const p=uiMode!=='beginner'\?p0:\{\.\.\.p0,\.\.\.BEG_LOCK,rearHzMult:p0\.rearHzMult\?\?1\.0\};/.test(SRC)
-  || 'the tier effect no longer spreads BEG_LOCK');
+check('the tier effect locks Beginner with begLockFe, and runs when a MANUAL mode turns on there', () => {
+  const fx = sliceFrom('const hzRatioRef=useRef(', '// sidebar grows with the display');
+  const bad = [];
+  if (!/const p=uiMode!=='beginner'\?p0:begLockFe\(ch,p0,dr\.buildType\);/.test(fx)) bad.push('it does not write begLockFe');
+  if (!/const begManual=uiMode==='beginner'&&Object\.values\(manualOf\(fe\)\)\.some\(Boolean\);/.test(fx)) bad.push('begManual is not manualOf in Beginner');
+  if (!/\},\[uiMode,restoreTick,begManual\]\);/.test(fx)) bad.push('begManual is not a dependency');
+  return bad.length === 0 || bad.join('; ');
+});
 
-check('switching into Beginner writes BEG_LOCK inside its own undo step', () => {
+check('switching into Beginner writes begLockFe inside its own undo step', () => {
   const sw = sliceFrom('const switchTier=m=>{', 'const tryAccessMode=');
-  return (/commit\('switch to BEG',\(\)=>\{setFeRaw\(p=>\(\{\.\.\.p,\.\.\.BEG_LOCK,rearHzMult:p\.rearHzMult\?\?1\.0\}\)\);setUiMode\(m\);\}\)/.test(sw)
+  return (/commit\('switch to BEG',\(\)=>\{setFeRaw\(p=>begLockFe\(ch,p,dr\.buildType\)\);setUiMode\(m\);\}\)/.test(sw)
     && /begLockChanges\(fe\)/.test(sw)) || 'switchTier no longer commits the lock';
 });
 
@@ -195,12 +202,18 @@ check('a preset loaded in Beginner gets the same lock', () =>
   /if\(uiMode==='beginner'\)adjustedFe=\{\.\.\.adjustedFe,\.\.\.BEG_LOCK,arbMode:'auto'\};/.test(sliceFrom('const loadPreset=i=>{', '// ── GARAGE actions'))
   || 'loadPreset\'s Beginner branch no longer spreads BEG_LOCK');
 
+// loadPreset spreads BEG_LOCK alone, which is enough only while no preset can be on MANUAL.
+check('no preset is on MANUAL', () => {
+  const bad = Object.values(M.PRESET_SAVES).filter(p => Object.values({ ...M.DEF_FE, ...p.fe }).includes('man')).map(p => p.name);
+  return bad.length === 0 || bad.join();
+});
+
 check('begLockChanges names what the lock would change, and nothing on a default tune', () => {
   const bad = [];
   if (M.begLockChanges(M.DEF_FE).length) bad.push(`default: ${M.begLockChanges(M.DEF_FE)}`);
   const got = M.begLockChanges({ ...M.DEF_FE, dampingBias: 5, arbBalMode: 'mech', springShare: 30 }).sort().join();
   if (got !== 'arbBalMode,dampingBias') bad.push(`got ${got}`);
-  for (const k of Object.keys(M.BEG_LOCK_LABEL)) if (!(k in M.BEG_LOCK)) bad.push(`${k} labelled but not locked`);
+  for (const k of Object.keys(M.BEG_LOCK_LABEL)) if (!(k in M.BEG_LOCK) && !['rideStiffMode', 'dampingMode'].includes(k)) bad.push(`${k} labelled but not locked`);
   return bad.length === 0 || bad.join('; ');
 });
 
