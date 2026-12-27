@@ -345,6 +345,15 @@ t('every spot id is a HIDE_ITEMS id or a spot mark', () => {
 t('every spot mark is used by some step', () => {
   eq(markIds.filter(id => !spotted.some(s => s.spot.includes(id))), []);
 });
+t('a guide step on a control MANUAL hides says so, and one on the Balance Target says what still solves', () => {
+  const at = fe => ({ ch: DEF_CH, dr: DEF_DR, fe: { ...DEF_FE, ...fe } });
+  const man = { rideStiffMode: 'man', rideManF: 400, rideManR: 300, dampCharMode: 'man', rebManF: 6, rebManR: 4, dampingMode: 'man', bumpManF: 3.6, bumpManR: 2.4 };
+  const live = (id, st) => { const it = HIDE_ITEMS.find(i => i.id === id); return !!it && (it.live?.(st) ?? true); };
+  const gone = spotted.filter(s => s.g !== 'beginner' && s.spot.some(id => live(id, at({})) && !live(id, at(man))));
+  eq(gone.map(s => s.title), ['Ride Ref & Rear Hz', 'Dampers', 'RIDE BALANCE MECH']);
+  eq(gone.filter(s => !/MANUAL/.test(s.absent?.text ?? '')).map(s => s.title), []);
+  eq(steps.filter(s => /CO-SOLVE/.test(s.absent?.text ?? '') && !/MANUAL springs/.test(s.absent.text)).map(s => s.title), []);
+});
 t('SEC_ZONE covers every item section, and every zone exists', () => {
   eq([...new Set(HIDE_ITEMS.map(i => i.sec))].filter(s => !SEC_ZONE[s]), [], 'unmapped sections');
   const zones = [...Object.values(SEC_ZONE), ...SPOT_MARKS.map(m => m.zone)];

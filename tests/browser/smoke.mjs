@@ -170,6 +170,12 @@ const cases = [
   // A stored rear/front ratio Beginner's own Balance range would not hold, by each way a MANUAL tune gets there.
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, manual: 'routes', fe: { ...MANUAL_FROM, ...MANUAL_SET, rearHzMult: 2.6 },
     name: 'pro · horizon · desktop · MANUAL reaches Beginner by tier, share code and backup alike' },
+  // MANUAL rebound under CO-SOLVE, whose ζ is only right on the solved rear Hz: the Bump Mode buttons and readouts.
+  { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, manual: 'coSolve', ch: { rideHeightF: 0.13, rideHeightR: 0.12 },
+    fe: { rideRef: 'rear', arbBalMode: 'coSolve', dampCharMode: 'man', rebManF: 7.3, rebManR: 6.8 }, name: 'pro · horizon · desktop · Bump Mode under MANUAL rebound and CO-SOLVE' },
+  // A MANUAL code read on another car: why AS SENT misses, MANUAL matched to this car, the rows under it, APPLY.
+  { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, manual: 'match', fe: { ...MANUAL_FROM, ...MANUAL_SET },
+    name: 'pro · horizon · desktop · a MANUAL code matched onto another car' },
   // A BOTTOM G's target left stored under MANUAL springs must not re-solve them when a ride height changes.
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, manual: 'bottomG', ch: { rideHeightF: 0.13, rideHeightR: 0.12 },
     fe: { schemaV: 3, rideStiffMode: 'bottomG', rideBottomG: 3.5, rideRef: 'front' }, name: 'pro · horizon · desktop · MANUAL springs ignore a stored BOTTOM G\'s target' },
@@ -604,6 +610,71 @@ async function manualProblems(page, how, tier, game, viewport) {
     // The checks every case ends on expect the tier it started in.
     await page.evaluate(() => localStorage.setItem('suspos_uimode_v1', '"pro"'));
     await reload();
+  } else if (how === 'coSolve') {
+    await openAll();
+    const before = await out();
+    // The control's readout names the bump ζ the DAMPERS table shows, front then rear.
+    const zetas = id => page.evaluate(id => {
+      const nums = t => (t?.match(/\d+(?=%)/g) ?? []).map(Number), row = document.querySelector('[data-flag-spot="dampers.table"]').innerText.replace(/\s+/g, ' ').match(/Bump ζ[^A-Z]*/)?.[0];
+      const c = document.querySelector(`[data-flag-spot="${id}"]`).innerText.replace(/\s+/g, ' ');
+      return { row: nums(row), read: nums(c.match(/ζ \d+%|F \d+% \| \d+% R/)?.[0]), crossed: c.includes('CROSSED') };
+    }, id);
+    for (const [to, id] of [['independent', 'dampers.bumpZeta'], ['landing', null], ['ratio', 'dampers.bumpRatio']]) {
+      await pick('Bump Mode', to); await wait(350);
+      if (!(await modes()).endsWith(to)) problems.push(`Bump Mode is on ${await modes()}, not ${to}`);
+      same(await out(), before, `Bump Mode to ${to}`);
+      if (!id) continue;
+      const z = await zetas(id);
+      if (z.row.length !== 2) problems.push(`${to}: the table's Bump ζ row reads ${z.row}`);
+      // INDEPENDENT prints a figure per axle only where the two differ.
+      if (to === 'ratio' ? z.read[0] !== z.row[0] : z.read.length && z.read.join() !== z.row.join() || !z.read.length && z.row[0] !== z.row[1]) problems.push(`${to} reads ${z.read}, the table ${z.row}`);
+      if (z.crossed) problems.push(`${to} reads CROSSED`);
+    }
+  } else if (how === 'match') {
+    const garage = async tab => { await page.evaluate(() => document.querySelector('[title="Open your garage"]').click()); await wait(300); await click('^SHARE$'); await wait(300); await click(tab); await wait(200); };
+    const sent = await out();
+    await garage('^COPY CODE$');
+    const code = await page.evaluate(() => [...document.querySelectorAll('textarea')].find(t => t.readOnly)?.value ?? null);
+    if (!code) return ['no share code to paste'];
+    // Another car, on a tune with no MANUAL in it.
+    await page.evaluate(() => {
+      localStorage.setItem('suspos_fe_v8', JSON.stringify({ gameMode: 'horizon', schemaV: 3 }));
+      const ch = JSON.parse(localStorage.getItem('suspos_ch_v8') ?? '{}');
+      localStorage.setItem('suspos_ch_v8', JSON.stringify({ ...ch, weight: 4300, frontBias: 58 }));
+    });
+    await reload();
+    const plain = await out();
+    await garage('^LOAD CODE$');
+    await page.fill('textarea', code);
+    await click('^READ CODE$'); await wait(700);
+    // CHASSIS off, or the sender's car comes along.
+    await page.evaluate(() => { const i = [...document.querySelectorAll('label')].find(l => /^CHASSIS/.test(l.innerText.trim()) && l.querySelector('input[type=checkbox]'))?.querySelector('input'); if (i?.checked) i.click(); });
+    await wait(500);
+    const rows = () => page.evaluate(() => [...document.querySelectorAll('[data-match-sel]')].map(e => e.dataset.matchSel));
+    const asSent = id => page.evaluate(id => document.querySelector(`[data-match-sel="${id}"] [data-as-sent]`)?.innerText.replace(/\s+/g, ' ') ?? null, id);
+    const choose = async (id, opt) => {
+      if (!(await page.evaluate(([id, o]) => { const i = document.querySelector(`[data-match-sel="${id}"] [data-match-opt="${o}"]:not([data-as-sent]) input`); i?.click(); return !!i; }, [id, opt]))) problems.push(`no ${opt} in ${id}`);
+      await wait(500);
+    };
+    // Each row, the row it hides under MANUAL, and another of its modes.
+    for (const [id, low, other] of [['ride.stiffMode', 'ride.hzMode', 'hz'], ['dampers.reboundMode', 'dampers.balMode', 'zeta'], ['dampers.bumpMode', 'dampers.bumpBalMode', 'ratio']]) {
+      const text = await asSent(id);
+      if (!/MANUAL/.test(text) || !text.includes("typed for the sender's car")) problems.push(`${id} AS SENT reads ${text}`);
+      await choose(id, other);
+      if (!(await rows()).includes(low)) problems.push(`${low} did not come back under ${id} ${other}`);
+      await choose(id, 'man');
+      if ((await rows()).includes(low)) problems.push(`${low} still shows under ${id} MANUAL`);
+    }
+    // The pair each picked MANUAL row prints is what APPLY puts on the output.
+    const pairs = await page.evaluate(() => ['ride.stiffMode', 'dampers.reboundMode', 'dampers.bumpMode'].flatMap(id =>
+      (document.querySelector(`[data-match-sel="${id}"] [data-match-opt="man"]:not([data-as-sent])`)?.innerText.match(/([\d.]+) \/ ([\d.]+)/) ?? [0, NaN, NaN]).slice(1).map(Number)));
+    if (!(await click('^APPLY SELECTED$'))) problems.push('no APPLY SELECTED');
+    await wait(900);
+    if ((await modes()) !== 'man,man,man') problems.push(`APPLY left ${await modes()}`);
+    const got = await out();
+    same(got, pairs, 'after APPLY');
+    if (got[0] === sent[0] || got[0] === plain[0]) problems.push(`the front spring prints ${got[0]}: the sender's ${sent[0]} or the old tune's ${plain[0]}`);
+    if ((await page.evaluate(() => JSON.parse(localStorage.getItem('suspos_ch_v8')).weight)) !== 4300) problems.push('the car changed');
   } else if (how === 'bottomG') {
     await openAll();
     const before = await out();

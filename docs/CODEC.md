@@ -510,7 +510,8 @@ CODE also decides *which mode* each taken part lands in (`matchCode` / `mergeMat
 run, set to hit those on the reader's car. Each pick other than AS SENT is a patch applied after
 `mergeTune`, in dependency order. A mode the sender's MANUAL left unused, sent as a
 stand-in for older versions, is never listed as AS SENT (`MATCH_SELECTORS`' `hiddenBy`), and a MANUAL
-pick writes the mode and its pair (131–136). With every pick AS SENT the result is `mergeTune`'s, except
+pick writes the mode and its pair (131–136). The row MAN bars leave unused isn't listed as AS SENT either: it holds
+the sender's own mode, but one that did nothing on their car. With every pick AS SENT the result is `mergeTune`'s, except
 for the game rule:
 
 - **The reader keeps their game** unless CHASSIS and SPRINGS are both ticked (then the sender's car
@@ -637,7 +638,7 @@ rounded to 0.001); a code with no MANUAL mode on is unchanged.
 |---|---|
 | Springs | `rideStiffness`, `rearHzMult`, `rearHzMan`; `rearHzMode` as `multiplier` and `arbBalMode` `coSolve` as `weight`, since an older version would solve the springs again with them. INDEPENDENT is sent as it is, except on Ride Ref. SHARED, where it runs FLAT RIDE |
 | Rebound | `reboundZeta`, `dampingBias` under the stored Damping Balance Mode. On Ride Ref. SHARED, `dampBalMode` `sync` or `hybrid` is sent as `standard` with STANDARD's bias: neither can put both axles past critical damping there |
-| Bump | `bumpRatio`, `bumpZeta`, and `bumpDampingBias` when Bump Balance has a mode of its own; `bumpBalMode` `sync` or `hybrid` on SHARED is sent as `standard` the same way |
+| Bump | `bumpRatio`, `bumpZeta`, and `bumpDampingBias` when Bump Balance has a mode of its own; `bumpBalMode` `sync` or `hybrid` on SHARED is sent as `standard` the same way, and `catch` on any Ride Ref.: BUMP RATIO runs EQUAL CATCH as SAME, which would lose the typed split. SAME itself is sent as it is, with no bias, so an older version splits the bump as it splits rebound |
 
 So a code from a MANUAL tune does not carry the sender's stored values of those fields. This version
 prints the same tune either way. They cannot always be exact for the older one: springs outside

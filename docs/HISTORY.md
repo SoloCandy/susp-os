@@ -26,13 +26,14 @@ changed. Four behaviours were chosen, not stumbled into:
   holds the typed split.
 - **Share codes carry stand-ins for older versions.** Under MANUAL springs a code sends Ride Balance MULTIPLIER in
   place of FLAT RIDE, MECH or SHARED (and of INDEPENDENT on Ride Ref. SHARED), and ARB Balance WEIGHT in place of
-  CO-SOLVE; TIME SYNC and HYBRID on SHARED go out as STANDARD. An older version would otherwise solve the springs or the split
+  CO-SOLVE; TIME SYNC and HYBRID on SHARED go out as STANDARD, as does EQUAL CATCH beside MANUAL bump. An older version would otherwise solve the springs or the split
   again from a mode this one ignores.
 
 LOAD CODE offers MANUAL on STIFFNESS, REBOUND and BUMP, set to do on your car what the tune did on the sender's, but
 never picks it for you. The row under a picked MANUAL goes, and so does ARB BALANCE under MAN bars, which used to
-stay with an option greyed as unavailable. A row the sender's own MANUAL or MAN left unused has no AS SENT: its stored mode is a
-stand-in, not their choice.
+stay with an option greyed as unavailable. A row the sender's own MANUAL or MAN left unused has no AS SENT: the mode stored
+there did nothing on their car. Under MAN bars it is still the sender's own mode, just not in force; only a MANUAL code's
+is a stand-in for older versions.
 
 The mode is read through `manualOf`, never by comparing a field with `'man'`: the two-way tests
 (`==='settle' ? … : …`) were where a third mode was easiest to miss.

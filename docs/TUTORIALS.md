@@ -418,8 +418,8 @@ Welcome card and live in the glossary.
 | 3 | ARB Stiffness & Balance Mode | `arb` | `arb.mode` / `.auto` / `.basic` / `.roll` / `.share` / `.wheel` / `.manF` / `.manR` / `.balMode` / `.neutralMethod` | | Stiffness modes AUTO (its Offset) / BASIC / ROLL ° / SHARE % / MAN; WEIGHT / NEUTRAL split. |
 | 4 | ARB Bias | `arb` | `arb.bias` | | ARB Bias; WHICH WAY WILL IT LEAN? in VISUALS shows where it leaves the balance. |
 | 5 | Compare & Each End | `arb` | `arb.balMode` / `.bias` | | Every selector's purpose line and COMPARE ▸; mode first, bias second; EACH END ▸ under the balance sliders. Absent note under Stiffness Mode MAN, which hides both. |
-| 6 | Ride Ref & Rear Hz | `feel` | `ride.ref` / `.hzMode` / `.targetSpeed` / `.hzMult` / `.hzMan` | | RIDE REF.; RIDE BALANCE MULTIPLIER / FLAT RIDE / INDEPENDENT / SHARED. |
-| 7 | Dampers | `damping` | `dampers.reboundZeta` / `.bumpRatio` / `.bias` | | Rebound ζ, Bump Ratio, Damping Bias and DAMP in the ENTRY lane. |
+| 6 | Ride Ref & Rear Hz | `feel` | `ride.ref` / `.hzMode` / `.targetSpeed` / `.hzMult` / `.hzMan` | | RIDE REF.; RIDE BALANCE MULTIPLIER / FLAT RIDE / INDEPENDENT / SHARED. Absent note under MANUAL springs and CO-SOLVE, which hide RIDE BALANCE. |
+| 7 | Dampers | `damping` | `dampers.reboundZeta` / `.bumpRatio` / `.bias` / `.rebManF` / `.rebManR` / `.bumpManF` / `.bumpManR` | | Rebound ζ, Bump Ratio, Damping Bias and DAMP in the ENTRY lane. Under MANUAL it lights the typed boxes; absent note when none of the first three shows. |
 | 8 | Audit with LANDING | `damping` | `dampers.bumpMode` / `.landing` / `.table` | | The Catch row reads the drop your bump already absorbs; LANDING (which opens on that drop) works back from a target drop to the ζ it needs. ⚠ MAX or far above your bump points at the springs; returning to BUMP RATIO keeps the bump in force, so reset Drop first. Absent note until LANDING is picked (it needs both ride heights). No `bng`: nothing in it is Forza-only. |
 | 9 | Brakes | `brakes` | `brakes.stock` / `.bias` | | Brake Bias: a STABLE ↔ LOOSE shift from the recommendation; STOCK for a car without race brakes. |
 | 10 | Alignment | `alignment` | `align.mode` / `.ofsCamberF` / `.ofsCamberR` / `.ofsToeF` / `.ofsToeR` / `.ofsCaster` | | AUTO's five intent sliders and MANUAL; switching carries the numbers across. Absent note under MANUAL. `bng`: BeamNG's % sliders against its live readout. |
@@ -441,8 +441,8 @@ Welcome card and live in the glossary.
 | 3 | Calibrating with the Game | `chassis` | `chassis.measureNatBal` | | MEASURE NAT BAL → Tune Check's MEASURE tab: STEP 1 · NAT BAL SETUP (the reading replaces the geometry prediction; CLEAR / ✕; optional SPRING SPLITS fit the car's tyre) and STEP 2 · ARB SCALE SETUP (four readings, SCALE IN USE). Skipped in BeamNG, which shows no Mech Balance to read. Was two steps. |
 | 4 | Mech Balance Target | `balance-target` | `balance.targetNat` / `.guide` | | Offset from NAT, start inside the Balance Guide's range. Absent note while nothing solves toward the target. `bng`: Mech Balance is the app's figure there. |
 | 5 | Balance Target Mode | `balance-target` | `balance.targetMode` / `.offset` / `.targetAbs` / `.exitLoad` | | NATURAL / RANGE / GRIP / PHASE / MANUAL, Balance Offset. Same absent condition as step 4. |
-| 6 | PRO ARB Balance Modes | `arb` | `arb.balMode` / `.springShare` / `.mechSplit` / `.coSolveSplit` / `.coSolveCorr` | | CHASSIS, MECH, CO-SOLVE; Spring Share; unreachable targets flagged. Absent note until MECH or CO-SOLVE is picked. |
-| 7 | RIDE BALANCE MECH | `feel` | `ride.hzMode` | | RIDE BALANCE MECH, and the two modes that ignore it. It spotlit RIDE, BALANCE and VISUALS at once, which ran off the screen. |
+| 6 | PRO ARB Balance Modes | `arb` | `arb.balMode` / `.springShare` / `.mechSplit` / `.coSolveSplit` / `.coSolveCorr` | | CHASSIS, MECH, CO-SOLVE; Spring Share; unreachable targets flagged. Absent note until MECH or CO-SOLVE is picked. Says CO-SOLVE is off with MANUAL springs. |
+| 7 | RIDE BALANCE MECH | `feel` | `ride.hzMode` | | RIDE BALANCE MECH, and the two modes that ignore it. Absent note under MANUAL springs and CO-SOLVE. It spotlit RIDE, BALANCE and VISUALS at once, which ran off the screen. |
 | 8 | Brake Bias Centre | `brakes` | `brakes.centre` / `.decel` / `.entryTarget` / `.entryBrk` | | Centre REC / GRIP / ENTRY; ENTRY BRK in the sidebar and on the BRAKES card; the card's GRIP figure. |
 | 9 | Manual Differential | `drivetrain` | `drive.diffMode` / `.splitMode` and the seven `drive.man*` | | MANUAL lock % fields (AWD adds front, rear and Centre Split); Split Mode's SOLVE EXIT in AUTO. Absent note until the diff is MANUAL. |
 | 10 | Handling Balance Expanded | `balance-bar` | `bal.tip` / `.rows`, `bar.phase` | | Opens the expanded panel. Grip-margin % by phase (ENTRY / MID / EXIT) and what each phase adds; tips. |
@@ -629,9 +629,17 @@ Absent note (shown while its controls are not on screen):
 
 > RIDE REF. picks the axle the stiffness slider sets: FRONT, SHARED (the average) or REAR. RIDE BALANCE derives the other: MULTIPLIER (fixed ratio, default), FLAT RIDE (less pitch bounce at Target Speed), INDEPENDENT (set by hand; not with SHARED) or SHARED (needs RIDE REF. SHARED and BOTTOM G's).
 
+Absent note (shown while its controls are not on screen):
+
+> Hidden now: CO-SOLVE solves the rear springs itself, and MANUAL springs are typed. To see RIDE BALANCE, pick another Balance Mode in ANTI-ROLL BARS, or HZ under STIFFNESS.
+
 #### 7. Dampers
 
 > Rebound ζ starts at 70% (Butterworth); Bump Ratio sets bump as a share of rebound; its TYPICAL bracket shows the build's range. Damping Bias toward FRONT leaves the front relatively firmer (planted entry), toward REAR the rear (easier direction changes); DAMP in the Handling Balance ENTRY lane shows it.
+
+Absent note (shown while its controls are not on screen):
+
+> With REBOUND MODE and BUMP MODE both on MANUAL you type the game's own numbers instead. Rebound ζ and Damping Bias show under CHARACTER, and Bump Ratio under BUMP RATIO.
 
 #### 8. Audit with LANDING
 
@@ -725,7 +733,7 @@ In BeamNG (`bng`):
 
 Absent note (shown while its controls are not on screen):
 
-> Hidden now: the target shows only while something solves toward it. Set Balance Mode to MECH or CO-SOLVE in ANTI-ROLL BARS, or RIDE BALANCE to MECH in RIDE.
+> Hidden now: the target shows only while something solves toward it. Set Balance Mode to MECH or CO-SOLVE in ANTI-ROLL BARS, or RIDE BALANCE to MECH in RIDE. With MANUAL springs only MECH in ANTI-ROLL BARS solves.
 
 #### 5. Balance Target Mode
 
@@ -733,19 +741,23 @@ Absent note (shown while its controls are not on screen):
 
 Absent note (shown while its controls are not on screen):
 
-> Hidden now, like the target: it shows once MECH, CO-SOLVE or RIDE BALANCE MECH is solving.
+> Hidden now, like the target: it shows once MECH, CO-SOLVE or RIDE BALANCE MECH is solving (with MANUAL springs, only MECH in ANTI-ROLL BARS).
 
 #### 6. PRO ARB Balance Modes
 
-> CHASSIS is WEIGHT anchored on the car's natural balance. MECH solves the bar split alone to hit your Mech Balance Target; CO-SOLVE moves rear spring Hz and the bar split together, mixed by Spring Share. An unreachable target is flagged.
+> CHASSIS is WEIGHT anchored on the car's natural balance. MECH solves the bar split alone to hit your Mech Balance Target; CO-SOLVE moves rear spring Hz and the bar split together, mixed by Spring Share, so not with MANUAL springs. An unreachable target is flagged.
 
 Absent note (shown while its controls are not on screen):
 
-> Pick MECH or CO-SOLVE under Balance Mode to see the split it solves.
+> Pick MECH or CO-SOLVE under Balance Mode to see the split it solves. With MANUAL springs CO-SOLVE is off.
 
 #### 7. RIDE BALANCE MECH
 
 > RIDE BALANCE MECH, in RIDE, derives the other axle's Hz from the Mech Balance Target. CO-SOLVE ignores it, since it solves rear Hz itself, and so does NEUTRAL CANCEL, whose bars would undo it.
+
+Absent note (shown while its controls are not on screen):
+
+> Hidden now: CO-SOLVE solves the rear springs itself, and MANUAL springs are typed. To see RIDE BALANCE, pick another Balance Mode in ANTI-ROLL BARS, or HZ under STIFFNESS.
 
 #### 8. Brake Bias Centre
 

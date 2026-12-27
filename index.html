@@ -1804,12 +1804,17 @@ const landingAxesOf=(tune,physics,ch,drop)=>!hasRideHeights(ch)||drop==null?null
   [['F',tune.fHz,tune.zetaF??physics.reboundZeta??70,tune.bumpZetaF??physics.bumpZeta??39,ch.rideHeightF],
    ['R',tune.rHz,tune.zetaR??physics.reboundZeta??70,tune.bumpZetaR??physics.bumpZeta??39,ch.rideHeightR]]
     .map(([k,hz,reb,bmp,rh])=>({k,hz,reb,bmp,rh,travel:landingTravel(hz,rh),peak:landingPeakOf(drop,bmp,hz,rh)}));
+// The rebound anchor BUMP RATIO is a % of: physics.baseZeta, except under MANUAL rebound, whose ζ that
+// reads on the rear Hz before CO-SOLVE solves it.
+const bumpBaseOf=(physics,tune)=>physics.rebMan?refZeta(physics.rideRef,tune.zetaF,tune.zetaR):physics.baseZeta;
 // The bump anchor computeTune actually split, for BUMP MODE's switches to seed the next mode from,
 // so the clicks on screen don't move. physics.bumpZeta, except under LANDING, whose anchor
 // computeTune re-solves on the Hz landingSeedPct names (physics.bumpZeta there is feelToPhysics'
-// pre-CO-SOLVE solve). Not exact under EQUAL CATCH, which solves each axle and has no one anchor;
+// pre-CO-SOLVE solve), and BUMP RATIO of MANUAL rebound, whose ζ is also of the solved Hz (bumpBaseOf).
+// Not exact under EQUAL CATCH, which solves each axle and has no one anchor;
 // the other modes fall back to SAME, so the seed is the ride-reference drop's.
 const bumpAnchorOf=(physics,tune,ch)=>{
+  if(physics.rebMan&&physics.dampingMode==='ratio')return Math.max(DAMP_ZETA_FLOOR,bumpBaseOf(physics,tune)*physics.bumpRatioVal/100);
   if(physics.dampingMode!=='landing')return physics.bumpZeta;
   const r=landingRef(physics.rideRef,physics.frontHz,tune.rHzTarget??tune.rHz,ch);
   return landingBumpZeta(physics.landingDrop,r.hz,r.rh).zeta;
@@ -4886,6 +4891,20 @@ const dampBiasFor=(mode,ratio,{ch,physics,tune},anchor,steps=40)=>{
   const f=b=>{const z=splitDampZetas(mode,physics.rideRef,mc.front,physics.frontHz,mc.rear,rHz,anchor,b);return z.zF>0?z.zR/z.zF:1;};
   return bisectFor(f,ratio,-50,50,steps)??(Math.abs(f(-50)-ratio)<Math.abs(f(50)-ratio)?-50:50);
 };
+// The value of a bump control (v, else up to n steps either side of it, within lo..hi) whose patch mk(value)
+// leaves the two printed bumps least out in total, the first tried with the least, at the fewest decimals that do.
+const holdBump=(ctx,mk,v,step,n,lo,hi)=>{
+  const print=printSeeded(ctx,mk),bumps=key=>key.split('|').slice(6).map(Number);
+  const[nF,nR]=bumps(printedTuneKey(ctx.ch,ctx.tune,ctx.fe.gameMode??DEF_FE.gameMode,ctx.su));
+  let best=v,least=Infinity;
+  const off=c=>{
+    const[f,r]=bumps(print(c)),d=Math.round((Math.abs(f-nF)+Math.abs(r-nR))*1e3);
+    if(d<least){least=d;best=c;}
+    return d;
+  };
+  if(off(v))nudgeSeed(Math.round(v/step)*step,c=>!off(c),step,n,lo,hi);
+  return holdSeed(best,c=>c>=lo&&c<=hi&&off(c)<=least);
+};
 // Bump Bias as BUMP BALANCE leaves SAME for a mode of its own (`mode`): Damping Bias, which SAME was running,
 // so the click changes only the mode. MANUAL rebound runs no Damping Bias: there it is the bias giving bump
 // the typed rebound's ζ split, which is what SAME runs, or the nearest within 3 that prints the same bump,
@@ -4893,21 +4912,32 @@ const dampBiasFor=(mode,ratio,{ch,physics,tune},anchor,steps=40)=>{
 // the modes other than STANDARD don't anchor on the pair's mean, so the same split can put both axles a few
 // percent higher. 0 for EQUAL CATCH, an equal drop.
 const sameBumpBias=(mode,ctx)=>{
-  const{ch,fe,su,physics,tune}=ctx;
+  const{fe,physics,tune}=ctx;
   if(!manualOf(fe).reb)return fe.dampingBias??0;
   if(mode==='catch')return 0;
-  const bias=dampBiasFor(mode,tune.zetaR/tune.zetaF,ctx,physics.bumpZeta);
-  const print=printSeeded(ctx,bumpDampingBias=>({bumpBalMode:mode,bumpDampingBias})),bumps=key=>key.split('|').slice(6).map(Number);
-  const[nF,nR]=bumps(printedTuneKey(ch,tune,fe.gameMode??DEF_FE.gameMode,su));
-  // How far c's two printed bumps are out in total; best is the first bias tried with the least of it.
-  let best=bias,least=Infinity;
-  const off=c=>{
-    const[f,r]=bumps(print(c)),d=Math.round((Math.abs(f-nF)+Math.abs(r-nR))*1e3);
-    if(d<least){least=d;best=c;}
-    return d;
-  };
-  if(off(bias))nudgeSeed(Math.round(bias*100)/100,c=>!off(c),0.01,300,-50,50);
-  return holdSeed(best,c=>off(c)<=least);
+  const bias=dampBiasFor(mode,tune.zetaR/tune.zetaF,ctx,bumpAnchorOf(physics,tune,ctx.ch));
+  return holdBump(ctx,bumpDampingBias=>({bumpBalMode:mode,bumpDampingBias}),bias,0.01,300,-50,50);
+};
+// A Bump Mode button's patch while bump itself isn't MANUAL: `mode`'s value for the anchor the solve split
+// (bumpAnchorOf), so the clicks on screen don't move. Kept to 0.001 (seedKeep), not whole percent: the default
+// car's rear bump went 4.9 → 4.8. BUMP RATIO can't express bump above rebound, nor Bump ζ past 115, and
+// LANDING's drop stops at 10–600%: those clamp, and the tune moves. MANUAL rebound re-rounds the bump
+// (bumpOfRebound), so there the value is checked against the printed bump (holdBump).
+const bumpModeSeed=(mode,ctx)=>{
+  const{ch,physics:ph,tune}=ctx,base=bumpBaseOf(ph,tune),cl=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+  let z=bumpAnchorOf(ph,tune,ch);
+  // On SHARED, TIME SYNC splits a settle time, which two ζ share (rateToZeta): past the ceiling, the lower one gives
+  // the same pair.
+  if(ph.rebMan&&ph.rideRef==='shared'&&ph.bumpBalMode==='sync'&&mode!=='ratio'&&z>LANDING_ZETA_MAX)z=rateToZeta(dampRate(z));
+  const[key,v,step,lo,hi]=mode==='ratio'?['bumpRatio',base>0?100*z/base:56,0.05,1,100]
+    :mode==='landing'?['landingPct',landingSeedPct(ph.rideRef,ph.frontHz,tune.rHzTarget??tune.rHz,ch,z),0.05,LANDING_PCT_MIN,LANDING_PCT_MAX]
+    :['bumpZeta',z,0.05,DAMP_ZETA_FLOOR,LANDING_ZETA_MAX];
+  const mk=c=>({dampingMode:mode,[key]:c});
+  if(!ph.rebMan)return mk(mode==='landing'?v:cl(seedKeep(v),lo,hi));
+  // Bump under 1 click is scaled up as a pair by the other modes; of MANUAL rebound, BUMP RATIO floors each
+  // axle on its own. So start no lower than the ratio that puts the softer axle on 1 click.
+  const least=mode==='ratio'&&!isPhysical(ctx.fe.gameMode)&&!ownBumpBalMode(ctx.fe.bumpBalMode,mode,hasRideHeights(ch))?100/Math.min(...ph.rebMan):lo;
+  return mk(holdBump(ctx,mk,cl(Math.max(v,least),lo,hi),step,80,lo,hi));
 };
 // A MANUAL tune in the modes that solve: the HZ, CHARACTER and BUMP RATIO (and INDEPENDENT) values
 // nearest to it, for the groups on MANUAL; {} when none is. Typed values are read from the solved tune's
@@ -4918,8 +4948,8 @@ const sameBumpBias=(mode,ctx)=>{
 // MULTIPLIER (INDEPENDENT holds the springs too, but runs as FLAT RIDE on SHARED) and CO-SOLVE WEIGHT.
 // Under MANUAL springs neither changes what this version prints. manualEquivalents also passes `carried`:
 // on SHARED only STANDARD's anchor is refZeta's mean, and TIME SYNC and HYBRID can't put both axles past
-// critical damping, so a MANUAL group stored on either goes out as STANDARD with STANDARD's bias (the
-// group ignores its Balance Mode here). A mode switch, on manualExact, tries the stored one itself, and
+// critical damping, so a MANUAL group stored on either goes out as STANDARD with STANDARD's bias, as does
+// MANUAL bump stored on EQUAL CATCH (the group ignores its Balance Mode here). A mode switch, on manualExact, tries the stored one itself, and
 // passes the live solve as `solved` so that none is run.
 const manualExact=(ch,fe,build,carried=false,solved=null)=>{
   const man=manualOf(fe),out={};
@@ -4944,8 +4974,9 @@ const manualExact=(ch,fe,build,carried=false,solved=null)=>{
   }
   if(man.bump){
     const bump=refZeta(ref,tune.bumpZetaF,tune.bumpZetaR);
-    // EQUAL CATCH is LANDING's alone: under BUMP RATIO it runs as SAME, whose split is rebound's.
-    const own=ownBumpBalMode(fe.bumpBalMode,'ratio',hasRideHeights(ch));
+    // EQUAL CATCH is LANDING's alone: under BUMP RATIO it runs as SAME, whose split is rebound's, not the
+    // typed one's. So a code sends STANDARD there too.
+    const own=carried&&fe.bumpBalMode==='catch'?'catch':ownBumpBalMode(fe.bumpBalMode,'ratio',hasRideHeights(ch));
     // What BUMP RATIO is a percentage of: the rebound anchor, or each axle's own rebound ζ where bump
     // shares a mode other than STANDARD. Solved rebound is taken as computeTune splits it, on the solved
     // rear Hz (physics.zetaF/zetaR are from before CO-SOLVE) and before the pair is scaled to the click
@@ -4958,7 +4989,7 @@ const manualExact=(ch,fe,build,carried=false,solved=null)=>{
     out.bumpRatio=cl(100*bump/base,1,100);
     out.bumpZeta=cl(bump,DAMP_ZETA_FLOOR,LANDING_ZETA_MAX);
     // Solved on BUMP RATIO's own anchor, which can pass bumpZeta's ceiling under firm rebound.
-    const std=toStd(own);
+    const std=own==='catch'||toStd(own);
     if(std)out.bumpBalMode='standard';
     if(own)out.bumpDampingBias=dampBiasFor(std?'standard':own,tune.bumpZetaR/tune.bumpZetaF,at,cl(base*out.bumpRatio/100,DAMP_ZETA_FLOOR,DAMP_ZETA_CEIL));
   }
@@ -5164,7 +5195,7 @@ const dampSuggestion=(ctx,stroke)=>{
   if(manualOf(fe)[bump?'bump':'reb'])return null; // typed: neither the mode nor the bias is in force
   if(mode!=='standard'||Math.abs(u)<lim.min)return null;
   const mc=cornerMasses(ch),ratio=(k,b)=>{
-    const z=splitDampZetas(k,ph.rideRef,mc.front,ph.frontHz,mc.rear,rHz,ph.baseZeta,b);
+    const z=splitDampZetas(k,ph.rideRef,mc.front,ph.frontHz,mc.rear,rHz,bumpBaseOf(ph,tune),b);
     return z.zF>0?z.zR/z.zF:1;
   };
   const y=ratio('standard',u),mk=k=>bump?v=>({bumpBalMode:k,bumpDampingBias:v}):v=>({dampBalMode:k,dampingBias:v});
@@ -5512,6 +5543,7 @@ const MATCH_CAUSE={
   barsCeil:'bars at the ceiling',barsFloor:'bars at the floor',bars:'bars at their limit',
   roll:'roll target out of reach',balance:'no setting reaches it',bias:'bias at its end',
   neutral:'NEUTRAL cannot hold the split',damp:'damper at its limit',mode:"outside this mode's reach",
+  typed:"typed for the sender's car",held:'held by your layout', // MANUAL's (manWhy)
 };
 const causeOf=(k,{physics,tune},gameMode)=>{
   if(k==='fHz'||k==='hzRatio'){
@@ -5531,7 +5563,8 @@ const causeOf=(k,{physics,tune},gameMode)=>{
       if(tune.neutralClamped)return MATCH_CAUSE.neutral;
     }
   }
-  if(k.startsWith('reb')||k.startsWith('bump')){if(tune.dampingClamped)return MATCH_CAUSE.damp;}
+  // Typed dampers are never scaled to the click range: a clamp there is the other stroke's.
+  if((k.startsWith('reb')||k.startsWith('bump'))&&!physics?.[k.startsWith('reb')?'rebMan':'bumpMan']&&tune.dampingClamped)return MATCH_CAUSE.damp;
   return MATCH_CAUSE.mode;
 };
 // A candidate: ctx's fe with `patch`, solved on ctx's chassis and game, against the targets T on
@@ -5691,17 +5724,15 @@ const matchScale=(ctx,base,field,v0,want,read,lo,hi,dp)=>{
   const v=cl(v0),g=read(matchSolve(ctx.ch,{...ctx.fe,...base,[field]:v},ctx.dr,ctx.ph));
   return g>0&&Number.isFinite(want)?cl(v*want/g):v;
 };
-// The anchor's own axle: the RIDE REF. one (SHARED: the geometric mean, which STANDARD splits about).
-// Fitting there, not on the front axle, keeps an axle that a split holds at critical damping from
-// making every anchor read the same.
-const matchRefZeta=(ref,zF,zR)=>ref==='rear'?zR:ref==='shared'?Math.sqrt(zF*zR):zF;
+// Anchors are fitted on their own axle (refZeta), not on the front one: that keeps an axle that a split
+// holds at critical damping from making every anchor read the same.
 // The rebound anchor that puts the reference axle on the sender's rebound ζ for it (T.rebZeta front,
 // × T.rebRatio rear) under `base`, written in the rebound mode `mode` (CHARACTER: ζ; SETTLE TIME: the
 // settle time of that ζ on SETTLE's own reference Hz).
 const matchReboundAnchor=(ctx,base,mode,T)=>{
-  const ref=ctx.fe.rideRef??'front',want=matchRefZeta(ref,T.rebZeta,T.rebZeta*T.rebRatio);
+  const ref=ctx.fe.rideRef??'front',want=refZeta(ref,T.rebZeta,T.rebZeta*T.rebRatio);
   const z=matchScale(ctx,{...base,dampCharMode:'zeta'},'reboundZeta',want,want,
-    r=>matchRefZeta(ref,r.tune.zetaF,r.tune.zetaR),DAMP_ZETA_FLOOR,200,1);
+    r=>refZeta(ref,r.tune.zetaF,r.tune.zetaR),DAMP_ZETA_FLOOR,200,1);
   if(mode!=='settle')return{dampCharMode:'zeta',reboundZeta:z};
   const ph=matchSolve(ctx.ch,{...ctx.fe,...base,dampCharMode:'zeta',reboundZeta:z},ctx.dr,ctx.ph).physics;
   return matchSeed('damp.settle',{baseZeta:ph.baseZeta,rideRef:ph.rideRef,frontHz:ph.frontHz,rearHz:ph.rearHz});
@@ -5709,8 +5740,8 @@ const matchReboundAnchor=(ctx,base,mode,T)=>{
 // The bump anchor that puts the reference axle on the sender's bump ζ for it, under `base`, in bump
 // mode `mode`. LANDING solves its bump from the drop, so it has no anchor to rescale here: null.
 const matchBumpAnchor=(ctx,base,mode,T)=>{
-  const ref=ctx.fe.rideRef??'front',want=matchRefZeta(ref,T.bumpZeta,T.bumpZeta*T.bumpRatio);
-  const read=r=>matchRefZeta(ref,r.tune.bumpZetaF,r.tune.bumpZetaR);
+  const ref=ctx.fe.rideRef??'front',want=refZeta(ref,T.bumpZeta,T.bumpZeta*T.bumpRatio);
+  const read=r=>refZeta(ref,r.tune.bumpZetaF,r.tune.bumpZetaR);
   if(mode==='ratio')return{dampingMode:'ratio',bumpRatio:matchScale(ctx,{...base,dampingMode:'ratio'},'bumpRatio',
     100*T.bumpZeta/Math.max(1e-9,T.rebZeta),want,read,1,100,1)};
   if(mode==='independent')return{dampingMode:'independent',bumpZeta:matchScale(ctx,{...base,dampingMode:'independent'},'bumpZeta',
@@ -5961,6 +5992,15 @@ const matchCode=({sender,carries,reader,sel,picks={},tier,held=[],hidden=[],phRe
   const own={...DEF_FE,...reader.fe};
   let fe=keep('fe',{...DEF_FE,...merged.fe});
   out.sent=fe;out.ch=ch;
+  // Why a MANUAL row misses: a value the layout holds, or, AS SENT, numbers typed for another car or capped at
+  // this game's clicks. null when the solve's own flags are the reason.
+  const manWhy=(group,sent)=>{
+    const keys=MATCH_MAN_MODE[group]?.slice(1);
+    if(!keys)return null;
+    if(keys.some(k=>heldFe.has(k)))return MATCH_CAUSE.held;
+    const clicks=isPhysical(sFe.gameMode)?DAMPING_CALIBRATION:1;
+    return!sent?null:group!=='spring'&&!isPhysical(game)&&keys.some(k=>sFe[k]*clicks>limitsOf(game).damping)?MATCH_CAUSE.damp:MATCH_CAUSE.typed;
+  };
   const above=[],heldKey=[...hf.ch,...hf.fe,...hf.dr].sort().join(',');
   for(const S of MATCH_SELECTORS){
     if(!sel?.[S.part]||S.hiddenBy?.(fe))continue;
@@ -5972,14 +6012,15 @@ const matchCode=({sender,carries,reader,sel,picks={},tier,held=[],hidden=[],phRe
     let options=cache.get(key);
     if(!options){
       out.computed.push(S.id);
-      const sentKey=matchKeyOf(S.id,sFe,sCh),keys=MATCH_MAN_KEYS[matchManGroup(S.id,sentKey)]??S.keys;
-      const why=matchUnavailable(S.id,sentKey,{ch,fe,dr},tier,game);
+      const sentKey=matchKeyOf(S.id,sFe,sCh),sentMan=matchManGroup(S.id,sentKey),keys=MATCH_MAN_KEYS[sentMan]??S.keys;
+      const reason=matchUnavailable(S.id,sentKey,{ch,fe,dr},tier,game);
       // AS SENT only where the sender ran this control, and not for a CO-SOLVE their MANUAL springs read
       // as WEIGHT once the springs here are solved, where it would run.
       const ran=!S.hiddenBy?.(sFe)&&!(S.id==='arb.balMode'&&sFe.arbBalMode==='coSolve'&&manualOf(sFe).spring&&!manualOf(fe).spring);
-      const asSent=ran?[{key:sentKey,asSent:true,available:!why,reason:why,patch:{},keys,...scoreOption(ctx,{},T,keys)}]:[];
+      const asSent=ran?[{key:sentKey,asSent:true,available:!reason,reason,why:manWhy(sentMan,true),patch:{},keys,...scoreOption(ctx,{},T,keys,manWhy(sentMan,true))}]:[];
       options=[...asSent,...S.solve(ctx,T).map(o=>({...o,patch:unheld(o.patch),asSent:false,available:true,reason:null}))
         .filter(o=>!matchManGroup(S.id,o.key)||manualOf({...fe,...o.patch})[S.man]) // a held blank: MANUAL can't run
+        .map(o=>({...o,why:manWhy(matchManGroup(S.id,o.key),false)??o.why}))
         .map(o=>({...o,...scoreOption(ctx,o.patch,T,o.keys??S.keys,o.why)}))];
       // The tune and physics are dropped: the picker shows fits, and the cache would hold every solve.
       options=options.map(({tune,physics,...o})=>o);
@@ -14924,10 +14965,12 @@ const TUTORIALS={
      glossary:['balance-mode','balance-phases']},
     {title:'Ride Ref & Rear Hz',
      focus:['feel'],spot:['ride.ref','ride.hzMode','ride.targetSpeed','ride.hzMult','ride.hzMan'],
+     absent:{ids:['ride.hzMode'],text:'Hidden now: CO-SOLVE solves the rear springs itself, and MANUAL springs are typed. To see RIDE BALANCE, pick another Balance Mode in ANTI-ROLL BARS, or HZ under STIFFNESS.'},
      body:'RIDE REF. picks the axle the stiffness slider sets: FRONT, SHARED (the average) or REAR. RIDE BALANCE derives the other: MULTIPLIER (fixed ratio, default), FLAT RIDE (less pitch bounce at Target Speed), INDEPENDENT (set by hand; not with SHARED) or SHARED (needs RIDE REF. SHARED and BOTTOM G\'s).',
      glossary:['ride-ref','hz-mode','flat-ride']},
     {title:'Dampers',
-     focus:['damping'],spot:['dampers.reboundZeta','dampers.bumpRatio','dampers.bias'],
+     focus:['damping'],spot:['dampers.reboundZeta','dampers.bumpRatio','dampers.bias','dampers.rebManF','dampers.rebManR','dampers.bumpManF','dampers.bumpManR'],
+     absent:{ids:['dampers.reboundZeta','dampers.bumpRatio','dampers.bias'],text:'With REBOUND MODE and BUMP MODE both on MANUAL you type the game\'s own numbers instead. Rebound ζ and Damping Bias show under CHARACTER, and Bump Ratio under BUMP RATIO.'},
      body:'Rebound ζ starts at 70% (Butterworth); Bump Ratio sets bump as a share of rebound; its TYPICAL bracket shows the build\'s range. Damping Bias toward FRONT leaves the front relatively firmer (planted entry), toward REAR the rear (easier direction changes); DAMP in the Handling Balance ENTRY lane shows it.',
      glossary:['zeta','bump-ratio','damping-bias']},
     {title:'Audit with LANDING',
@@ -14997,22 +15040,23 @@ const TUTORIALS={
      glossary:['measure-nat-bal','measure-arb-scale','arb-scale']},
     {title:'Mech Balance Target',
      focus:['balance-target'],spot:['balance.targetNat','balance.guide'],
-     absent:{ids:['balance.targetMode'],text:'Hidden now: the target shows only while something solves toward it. Set Balance Mode to MECH or CO-SOLVE in ANTI-ROLL BARS, or RIDE BALANCE to MECH in RIDE.'},
+     absent:{ids:['balance.targetMode'],text:'Hidden now: the target shows only while something solves toward it. Set Balance Mode to MECH or CO-SOLVE in ANTI-ROLL BARS, or RIDE BALANCE to MECH in RIDE. With MANUAL springs only MECH in ANTI-ROLL BARS solves.'},
      body:'How far to move Forza\'s Mech Balance from the car\'s natural balance (NAT): + adds rotation, − adds stability. Start inside the Balance Guide\'s range.',
      bng:'How far to move Mech Balance, the rear\'s share of roll stiffness (BeamNG doesn\'t display it), from the car\'s natural balance (NAT): + adds rotation, − adds stability. Start inside the Balance Guide\'s range.',
      glossary:['mech-balance-target','balance-guide']},
     {title:'Balance Target Mode',
      focus:['balance-target'],spot:['balance.targetMode','balance.offset','balance.targetAbs','balance.exitLoad'],
-     absent:{ids:['balance.targetMode'],text:'Hidden now, like the target: it shows once MECH, CO-SOLVE or RIDE BALANCE MECH is solving.'},
+     absent:{ids:['balance.targetMode'],text:'Hidden now, like the target: it shows once MECH, CO-SOLVE or RIDE BALANCE MECH is solving (with MANUAL springs, only MECH in ANTI-ROLL BARS).'},
      body:'What the target is measured from: NATURAL (offset from NAT), RANGE (the middle of the Balance Guide\'s range), GRIP (grip-neutral), PHASE (neutral across entry, mid-corner and exit) or MANUAL (a raw value). Balance Offset shifts RANGE, GRIP and PHASE.',
      glossary:['target-range','target-grip','target-phase','balance-offset']},
     {title:'PRO ARB Balance Modes',
      focus:['arb'],spot:['arb.balMode','arb.springShare','arb.mechSplit','arb.coSolveSplit','arb.coSolveCorr'],
-     absent:{ids:['arb.mechSplit','arb.coSolveSplit'],text:'Pick MECH or CO-SOLVE under Balance Mode to see the split it solves.'},
-     body:'CHASSIS is WEIGHT anchored on the car\'s natural balance. MECH solves the bar split alone to hit your Mech Balance Target; CO-SOLVE moves rear spring Hz and the bar split together, mixed by Spring Share. An unreachable target is flagged.',
+     absent:{ids:['arb.mechSplit','arb.coSolveSplit'],text:'Pick MECH or CO-SOLVE under Balance Mode to see the split it solves. With MANUAL springs CO-SOLVE is off.'},
+     body:'CHASSIS is WEIGHT anchored on the car\'s natural balance. MECH solves the bar split alone to hit your Mech Balance Target; CO-SOLVE moves rear spring Hz and the bar split together, mixed by Spring Share, so not with MANUAL springs. An unreachable target is flagged.',
      glossary:['bal-chassis','bal-mech','bal-cosolve']},
     {title:'RIDE BALANCE MECH',
      focus:['feel'],spot:['ride.hzMode'],
+     absent:{ids:['ride.hzMode'],text:'Hidden now: CO-SOLVE solves the rear springs itself, and MANUAL springs are typed. To see RIDE BALANCE, pick another Balance Mode in ANTI-ROLL BARS, or HZ under STIFFNESS.'},
      body:'RIDE BALANCE MECH, in RIDE, derives the other axle\'s Hz from the Mech Balance Target. CO-SOLVE ignores it, since it solves rear Hz itself, and so does NEUTRAL CANCEL, whose bars would undo it.',
      glossary:['hz-mode']},
     {title:'Brake Bias Centre',
@@ -17041,6 +17085,13 @@ function App(){
   const seedSwitch=(to,on)=>{
     if(on)return;
     const patch=switchSeed(to,{ch,fe,buildType:dr.buildType,phaseIn:phaseInLive,su:mSpring,physics,tune});
+    setFe(p=>({...p,...patch}));
+  };
+  // The same for the Bump Mode buttons other than MANUAL: bumpModeSeed, or switchSeed on the way out of MANUAL bump.
+  const bumpSwitch=mode=>{
+    if(manualOf(fe).bump){seedSwitch('bump.'+mode);return;}
+    if(fe.dampingMode===mode)return;
+    const patch=bumpModeSeed(mode,{ch,fe,buildType:dr.buildType,phaseIn:phaseInLive,su:mSpring,physics,tune});
     setFe(p=>({...p,...patch}));
   };
   // BUMP MODE → LANDING, re-read on the tune's final Hz (post-CO-SOLVE) for the slider readout,
@@ -20679,41 +20730,14 @@ function App(){
             </div>
             <OptionSeg label="Bump Mode" style={{marginBottom:10}}>
               <button data-opt="ratio" className={`tog${dampingMode==='ratio'?' on':''}`}
-                onClick={()=>manOn.bump?seedSwitch('bump.ratio'):setFe(p=>p.dampingMode==='ratio'?p:({...p,dampingMode:'ratio',
-                  // Mirror of the INDEPENDENT seed below: express the bump anchor currently in
-                  // force (bumpAnchorOf: under LANDING, the one computeTune re-solved) as a % of
-                  // the rebound anchor, so INDEPENDENT/LANDING → RATIO lands on the tune already on
-                  // screen. Kept to 0.001 (seedKeep), not whole percent, or the clicks move.
-                  // Clamped to the slider's own 1-100: RATIO cannot express bump above
-                  // rebound, so a CROSSED tune does move here. Unavoidable, not a bug.
-                  bumpRatio:Math.max(1,Math.min(100,seedKeep(
-                    physics.baseZeta>0?100*bumpAnchorOf(physics,tune,ch)/physics.baseZeta:56)))}))}>BUMP RATIO</button>
+                onClick={()=>bumpSwitch('ratio')}>BUMP RATIO</button>
               <button data-opt="independent" className={`tog${dampingMode==='independent'?' on':''}`}
-                onClick={()=>manOn.bump?seedSwitch('bump.independent'):setFe(p=>p.dampingMode==='independent'?p:({...p,dampingMode:'independent',
-                  // Seed the typed anchor with the anchor the solve split (bumpAnchorOf), which is
-                  // what Bump ζ feeds, so RATIO/LANDING → INDEPENDENT lands on the tune already on
-                  // screen. It used to read one axle back (the ride-reference axle, SHARED's
-                  // midpoint) and round to whole percent: 114 of 432 RATIO switches moved a bump
-                  // click, the default car's rear 4.9 → 4.8. Kept to 0.001 (seedKeep).
-                  // Clamped to the slider's own range: a firm rebound ζ can push the anchor past
-                  // 115, and an out-of-range value leaves the handle pinned at the end while the
-                  // tune uses something else. That one does move, unavoidably.
-                  bumpZeta:Math.max(DAMP_ZETA_FLOOR,Math.min(115,seedKeep(bumpAnchorOf(physics,tune,ch))))}))}>INDEPENDENT</button>
+                onClick={()=>bumpSwitch('independent')}>INDEPENDENT</button>
               {/* LANDING needs ride heights, like BOTTOM G's: greyed in place without them. A stored
                   LANDING lies dormant as INDEPENDENT until they're entered. */}
               <button data-opt="landing" className={`tog${dampingMode==='landing'?' on':''}`} disabled={!hasRideHeights(ch)}
                 title={hasRideHeights(ch)?undefined:'Enter ride heights in CHASSIS'}
-                onClick={()=>manOn.bump?seedSwitch('bump.landing'):setFe(p=>{
-                  if(p.dampingMode==='landing')return p;
-                  // Seed the drop height the current bump anchor already catches on the
-                  // ride-reference axle, as a % of its ride height, so switching in does not move
-                  // the tune. Clamped to the slider's 10-600%; a car whose sag eats its ride height
-                  // seeds the floor. landingSeedPct reads the Hz the solve will (not physics.rearHz,
-                  // which is pre-CO-SOLVE) and keeps the fraction, so the clicks don't move, and the
-                  // LANDING chart outside LANDING measures the same catch on the printed bump (landingDropOf).
-                  return{...p,dampingMode:'landing',
-                    landingPct:landingSeedPct(physics.rideRef,physics.frontHz,tune.rHzTarget??tune.rHz,ch,physics.bumpZeta)};
-                })}>LANDING</button>
+                onClick={()=>bumpSwitch('landing')}>LANDING</button>
               <button data-opt="man" className={`tog${dampingMode==='man'?' on':''}`}
                 onClick={()=>seedSwitch('bump.man',dampingMode==='man')}>MANUAL</button>
             </OptionSeg></Hide>
@@ -20749,7 +20773,8 @@ function App(){
                   readout={(()=>{
                     const ratio=Math.min(100,fe.bumpRatio??56);
                     const effReb=physics.zetaF;
-                    const bz=Math.max(DAMP_ZETA_FLOOR,Math.min(effReb,effReb*ratio/100));
+                    // Of MANUAL rebound it is the DAMPERS table's own: physics' is of the Hz before CO-SOLVE.
+                    const bz=physics.rebMan?tune.bumpZetaF:Math.max(DAMP_ZETA_FLOOR,Math.min(effReb,effReb*ratio/100));
                     // Bump's own bands (BUMP_ZETA_ZONES), not rebound's BUTTERWORTH / FIRM.
                     const bzR=Math.round(bz);
                     return`ζ ${bzR}% ${bz>100?'⚠ OVERDAMPED':'· '+bumpZetaBand(bz)}`;
@@ -20765,12 +20790,13 @@ function App(){
                     // value is one axle's ζ at best (STANDARD, at the ride-reference axle) and
                     // neither axle's under SYNC/EQUAL FORCE, which diverge on Hz and mass even at
                     // bias 0. Mirrors the RATIO readout, which likewise shows resulting ζ.
-                    const bF=physics.bumpZetaF,bR=physics.bumpZetaR;
+                    // Under MANUAL rebound, the solved tune's, as the DAMPERS table reads them.
+                    const{zetaF:rF,zetaR:rR,bumpZetaF:bF,bumpZetaR:bR}=physics.rebMan?tune:physics;
                     const split=Math.abs(bF-bR)>0.5;
                     // CROSSED compares each axle's bump against THAT axle's rebound ζ. The old
                     // check used fe.reboundZeta, which is the wrong yardstick under SETTLE TIME
                     // (the anchor is back-solved, not typed) and under any split at all.
-                    const cross=(bF>physics.zetaF+0.5||bR>physics.zetaR+0.5)?' ⚠ CROSSED':'';
+                    const cross=(bF>rF+0.5||bR>rR+0.5)?' ⚠ CROSSED':'';
                     const tag=z=>z>100?' ⚠ OVERDAMPED':' · '+bumpZetaBand(z);
                     // The box already shows the typed anchor; repeat the axle ζ only when it differs.
                     const txt=split

@@ -22,7 +22,8 @@
 const fs = require('fs');
 const path = require('path');
 
-const src = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+// --freeze-picks <file> records from another version's index.html.
+const src = fs.readFileSync(process.argv[2] === '--freeze-picks' ? process.argv[3] : path.join(__dirname, '..', 'index.html'), 'utf8');
 const slice = (a, b) => {
   const i = src.indexOf(a), j = src.indexOf(b, i);
   if (i < 0 || j < 0 || j <= i) throw new Error(`index.html slice failed: "${a}" .. "${b}"`);
@@ -32,7 +33,7 @@ const has = name => new RegExp(`\\b(const|let|function)\\s+${name}\\b`).test(src
 const MATCH_NAMES = ['MATCH_KEYS', 'MATCH_NEAR', 'targetsOf', 'matchTolerances', 'fitOf', 'matchSolve',
   'senderPhOf', 'scoreOption', 'seedSpecOf', 'balKeyOf', 'matchArbBal', 'matchArbStiff', 'matchRideStiff', 'matchRideBal',
   'matchRebound', 'matchDampBal', 'matchBumpMode', 'matchBumpBal', 'MATCH_SELECTORS', 'MATCH_COPY', 'matchCode',
-  'defaultPicks', 'mergeMatched', 'MATCH_SOLVE_BUDGET', 'matchOptionFe', 'matchValueText'];
+  'defaultPicks', 'mergeMatched', 'MATCH_SOLVE_BUDGET', 'matchOptionFe', 'matchValueText', 'manSpringAt', 'dampBiasFor', 'refZeta'];
 
 let solves = 0;
 const M = new Function('countSolve',
@@ -52,11 +53,13 @@ const M = new Function('countSolve',
   slice('const sanitizeTune=', '\nconst useTwoTap') + '\n' +
   'return{DEF_CH,DEF_FE,DEF_DR,CARRY_BIT,encodeTune,decodeTune,sanitizeTune,mergeTune,carriedSel,crossArbUnits,' +
   'solveTune,resolveFeEffective,printedTuneKey,springUnit,switchSeed,HZ_MAX,gripNeutralOf,rollKOf,isPhysical,' +
-  'buildModeOffered,balTargetModeOf,dampBiasFor,refZeta,manSpringAt,limitsOf,hasRideHeights,bottomGOf,hzOfBottomG,carriesOf,partCarried,heldFields,driveFrontOf,awdCenterOf,' +
+  'buildModeOffered,balTargetModeOf,limitsOf,hasRideHeights,bottomGOf,hzOfBottomG,carriesOf,partCarried,heldFields,driveFrontOf,awdCenterOf,' +
   MATCH_NAMES.map(n => `${n}:typeof ${n}==='undefined'?undefined:${n}`).join(',') + '};'
 )(() => { solves++; });
 
 let pass = 0, fail = 0;
+// Recording prints the fixture alone.
+if (process.argv[2] === '--freeze-picks') console.log = () => {};
 const t = (name, fn) => {
   try { fn(); pass++; console.log(`  ✓  ${name}`); }
   catch (e) { fail++; console.log(`  ✗  ${name}\n       ${e.message}`); }
@@ -591,6 +594,30 @@ t('solve budget: a full pass on the owner\'s code stays within MATCH_SOLVE_BUDGE
   console.log(`       (${solves} solves)`);
 });
 
+// What LOAD CODE picked and how each option fitted before MANUAL springs and dampers (index.html at 3c3ec00), for
+// codes with no MANUAL and no MAN bars in them. The MANUAL option added since is left out. Re-record only for a
+// deliberate change to the matching:
+//   git show <ref>:index.html > /tmp/old.html; node tests/tests-match.js --freeze-picks /tmp/old.html > tests/fixtures/match-golden.json
+const PICK_CODES = [['the owner\'s code', OWNER],
+  ['CO-SOLVE, SHARED, HYBRID', codeOf(solve({ weight: 2900, frontBias: 47 }, { arbBalMode: 'coSolve', rideRef: 'shared', dampBalMode: 'hybrid', dampingBias: 8, dampingMode: 'independent', bumpZeta: 42 }))],
+  ['BeamNG, INDEPENDENT, SETTLE TIME, Bump Balance', codeOf(solve({ weight: 3600, frontBias: 57 }, { gameMode: 'beamng', arbMode: 'share', arbShareMan: 28, rearHzMode: 'independent', rearHzMan: 2.5, dampCharMode: 'settle', settleTarget: 0.45, bumpBalMode: 'neutral', bumpDampingBias: 6 }))]];
+const PICK_CARS = [['light, Horizon', { weight: 2300, frontBias: 44 }, {}], ['heavy, BeamNG', { weight: 4300, frontBias: 59 }, { gameMode: 'beamng', rideRef: 'rear' }]];
+const picksOf = (code, ch, fe) => {
+  const m = run(stage(code), readerOf(solve(ch, fe))), r4 = v => +v.toFixed(4) || 0;
+  return Object.fromEntries(m.selectors.map(x => [x.id, { pick: m.picks[x.id], closest: x.closest,
+    options: x.options.filter(o => o.key !== 'man' || x.id === 'arb.mode').map(o => [(o.asSent ? 'sent:' : '') + o.key, o.available ? o.fit : o.reason, o.cause ?? '', ...Object.values(o.miss ?? {}).map(r4)].join(' ')) }]));
+};
+const allPicksOf = () => Object.fromEntries(PICK_CODES.flatMap(([n, code]) => PICK_CARS.map(([c, ch, fe]) => [`${n} on ${c}`, picksOf(code, ch, fe)])));
+if (process.argv[2] === '--freeze-picks') { fs.writeSync(1, JSON.stringify(allPicksOf(), null, 1) + '\n'); process.exit(0); }
+t('a code with no MANUAL in it is matched as it was before MANUAL', () => {
+  const want = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'match-golden.json'), 'utf8')), got = allPicksOf();
+  assert(JSON.stringify(Object.keys(got)) === JSON.stringify(Object.keys(want)), 'cases ' + Object.keys(got));
+  for (const n of Object.keys(want)) for (const id of new Set([...Object.keys(want[n]), ...Object.keys(got[n])])) {
+    const g = JSON.stringify(got[n][id]), w = JSON.stringify(want[n][id]);
+    assert(g === w, `${n}: ${id}\n       got  ${g}\n       want ${w}`);
+  }
+});
+
 section('MANUAL springs and dampers');
 const ALL_MAN = { rideStiffMode: 'man', rideManF: 400, rideManR: 300, dampCharMode: 'man', rebManF: 6, rebManR: 4, dampingMode: 'man', bumpManF: 3.6, bumpManR: 2.4 };
 const HEAVY = { weight: 4200, frontBias: 60 };
@@ -694,6 +721,23 @@ t('a MANUAL past the game\'s clicks is ✗ and says why', () => {
   const m = run(p, readerOf(solve({ weight: 6000 }, {})), { picks: { 'ride.stiffMode': 'man' } }), o = optOf(m, 'dampers.reboundMode', 'man');
   assert(o.fit === 'miss' && o.cause === 'damper at its limit', showOpt(o));
   assert(o.patch.rebManF === 20 && o.patch.rebManR <= 20, JSON.stringify(o.patch));
+});
+t('a missed AS SENT MANUAL says whose numbers they are, or that a layout holds one', () => {
+  const p = manCode(), cur = readerOf(solve(HEAVY, { rideStiffMode: 'man', rideManF: 555, rideManR: 480, rebManF: 9, rebManR: 9, bumpManF: 5, bumpManR: 5 }));
+  const m = run(p, cur);
+  for (const id of MAN_ROWS) assert(sentOf(m, id).fit !== 'ok' && sentOf(m, id).cause === "typed for the sender's car", `${id} ${showOpt(sentOf(m, id))}`);
+  // Another stroke's click ceiling is not why a typed pair misses.
+  const q = manCode({}, { dampingMode: 'independent', bumpZeta: 110, bumpBalMode: 'neutral', bumpDampingBias: 45 }), stiff = run(q, readerOf(solve({ weight: 9000 }, {})), { picks: { 'ride.stiffMode': 'hz' } });
+  assert(stiff.fe.dampCharMode === 'man' && sentOf(stiff, 'dampers.reboundMode').cause === "typed for the sender's car", showOpt(sentOf(stiff, 'dampers.reboundMode')));
+  // One axle's value held by the reader's layout: AS SENT and the MANUAL option both run on it.
+  const h = run(p, cur, { held: ['ride.manF', 'dampers.rebManR', 'dampers.bumpManF'] });
+  for (const id of MAN_ROWS) for (const o of [sentOf(h, id), optOf(h, id, 'man')]) assert(o.available && o.fit !== 'ok' && o.cause === 'held by your layout', `${id} held: ${showOpt(o)}`);
+  // The re-score of a picked row above a pick keeps the reason.
+  const low = run(p, cur, { picks: { 'arb.balMode': 'neutral.cancel', 'dampers.bumpMode': 'man' } });
+  assert(sentOf(low, 'ride.stiffMode').cause === "typed for the sender's car", showOpt(sentOf(low, 'ride.stiffMode')));
+  // Clicks this game doesn't have were capped on the way in.
+  const cap = run(manCode({}, { gameMode: 'motorsport', rebManF: 34, rebManR: 30 }), readerOf(solve({}, {})));
+  assert(sentOf(cap, 'dampers.reboundMode').cause === 'damper at its limit', showOpt(sentOf(cap, 'dampers.reboundMode')));
 });
 t('MANUAL springs outside the stiffness band are not blamed on it', () => {
   const m = run(manCode({}, { rideManF: 12, rideManR: 9 }), readerOf(solve(HEAVY, {}))), o = sentOf(m, 'ride.stiffMode');

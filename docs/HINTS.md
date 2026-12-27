@@ -4528,14 +4528,16 @@ game and chassis offer, each with what it sets in your units and its fit:
 - **~** — near: within three times that, or a fixed band per target (`MATCH_NEAR`), whichever is wider.
 - **✗** — out of reach. The row says what it reached on its worst target and why, one of:
 
-  `rear Hz at its limit` · `front Hz at its limit` · `bars at the ceiling` · `bars at the floor` · `bars at their limit` · `roll target out of reach` · `no setting reaches it` · `bias at its end` · `NEUTRAL cannot hold the split` · `damper at its limit` · `outside this mode's reach`
+  `rear Hz at its limit` · `front Hz at its limit` · `bars at the ceiling` · `bars at the floor` · `bars at their limit` · `roll target out of reach` · `no setting reaches it` · `bias at its end` · `NEUTRAL cannot hold the split` · `damper at its limit` · `outside this mode's reach` · `typed for the sender's car` · `held by your layout`
 
 A ~ shows its reason the same way. STIFFNESS, REBOUND and BUMP also offer **MANUAL**: the springs or
 dampers that do on your car what the tune did on the sender's, printed as a pair in your units
 (`400 / 300 lb/in`, `6.0 / 4.0`, or whole N/m and N/m/s), on the menu's own step and inside your game's
 range (`damper at its limit` where that held one). It sets both axles, so it is marked on both targets,
 front and rear ÷ front, and half a step of its numbers is half a step of the menu's. A MANUAL code's
-AS SENT is the sender's own numbers, marked the same way: ✓ on the same car, usually ~ or ✗ on another.
+AS SENT is the sender's own numbers, marked the same way: ✓ on the same car, usually ~ or ✗ on another,
+with `typed for the sender's car` as the reason (`damper at its limit` where your game's clicks capped them). If your
+layout holds one of the pair, AS SENT and MANUAL both run on yours, and a miss reads `held by your layout`.
 Typed springs give a rear ÷ front Hz on no slider's grid, so for a MANUAL code MULTIPLIER and INDEPENDENT are ✓
 within half a step (0.0005) of their own boxes.
 

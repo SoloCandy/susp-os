@@ -742,9 +742,14 @@ modes and ride references). These cases move anyway, by construction:
   (`tests-manual.js` measures both).
 - **BUMP BALANCE out of SAME under MANUAL rebound.** Bump Bias starts at the nearest value that prints the
   same bump (`sameBumpBias`). In about 1 switch in 100 at ordinary settings no bias on the slider does; it then
-  starts at the one within 3 that puts the bumps least out in total, and one axle's bump moves by a single step. Most of those are on Ride Ref. SHARED outside STANDARD, where the mode's own anchor can put
+  starts at the one that puts the bumps least out in total, among those within 3 of the bias that gives bump the
+  typed rebounds' own ζ ratio, and one axle's bump moves by a single step. Most of those are on Ride Ref. SHARED outside STANDARD, where the mode's own anchor can put
   both axles a little higher than SAME does and one bias can't bring both back (`tests-manual.js`). Typed rebounds
-  whose ζ is more than 2:1 apart are past Bump Bias's reach: it starts at or near the end of the slider and bump can move further.
+  whose ζ is more than 2:1 apart are past Bump Bias's reach: it starts at or near the end of the slider, and bump can move further, on both axles.
+- **BUMP MODE under MANUAL rebound.** BUMP RATIO, INDEPENDENT and LANDING start at a value that prints the same bump
+  (`bumpModeSeed`), wherever their slider has one (`tests-manual.js` scans it). It has none where bump is above
+  rebound going to BUMP RATIO, where LANDING's Drop would pass 10–600% or Bump ζ 115%, or where BUMP RATIO
+  holds each axle at 1 click on its own: INDEPENDENT and LANDING scale the pair up instead, which keeps its ratio.
 - **MANUAL springs into BOTTOM G's, then a reload.** Holding the tune can need a stiffness finer than the
   0.001 Hz grid, and `bottomGStep` puts a stored target back on that grid the next time it resolves (a page
   load, a ride height edit), which can move a spring a step (about 1 switch in 40).

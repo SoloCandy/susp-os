@@ -202,7 +202,7 @@ an own BUMP BALANCE equalise — the table's highlighted rows), `peakCompression
 `landingCatchDrop`/`landingBumpZeta`/`landingRef`/`clampLandingPct`/`landingSeedPct` (BUMP MODE → LANDING: the drop-height
 solve and the per-axle Catch figure; `landingSeedPct` is the drop a bump catches, shared by the LANDING
 button's seed and, on the printed bump ζ and Hz (`landingDropOf`), the LANDING chart outside LANDING; `bumpAnchorOf` / `seedKeep` are the anchor
-the solve split and the 0.001 rounding every BUMP MODE button seeds with; `BUMP_STOP_ZONE` is the travel kept clear, shared with the SAG
+the solve split and the 0.001 rounding every BUMP MODE button seeds with (`bumpModeSeed`; `bumpBaseOf` is the rebound anchor BUMP RATIO is a % of, on the solved rear Hz under MANUAL rebound); `BUMP_STOP_ZONE` is the travel kept clear, shared with the SAG
 chart's shading — see PHYSICS.md "LANDING bump mode"), `bottomGOf`/`hzOfBottomG` (the g that bottoms an axle from rest, and its inverse: BOTTOM G's, the SAG chart, the garage chips and SOLVED SPLIT all read these), `sagLinesOf` (the SAG vs LOAD chart's per-axle lines), `bottomRiskOf`/`visBottomAnswer` (WILL IT BOTTOM OUT?'s grades and answer), `legacyLandingPct`/`migrateFeTargets` (convert a pre-v3 BOTTOM G's or LANDING target to the static model, so the tune it printed stays put; `decodeTune`, `repairFe`, `migrateEntry` and `buildFeOnLoad` call them, `storedCh` gives `repairFe` the chassis), `cornerMasses`,
 `rollCenterHeight`, `axleRollStiffness` (one axle's spring roll stiffness from
 its Hz — unrelated to `hzToRs`, the legacy Ride Stiffness slider mapping),
@@ -222,7 +222,7 @@ and as roll stiffness), `crossArbUnits` (carries MAN bars across a click/physica
 change; the game-mode selector and `mergeTune`'s SPRINGS-without-ARB case call it), `crossDampUnits` (the same for
 MANUAL dampers, called beside it), `heldFeValues` (what HOLD puts back over a load, MANUAL dampers in the units of the game it
 ends in; `holdWrite` and `matchCode` call it), `repairManual` (a MANUAL mode without both values back to its default),
-`dampBiasFor` (the unrounded bias giving a front/rear ζ split under a Balance Mode; `matchDampBias` rounds it), `sameBumpBias` (the Bump Bias a BUMP BALANCE click out of SAME starts from), `nudgeSeed` (the nearest value that holds a printed tune, for it and for the switch into MANUAL rebound), `manualExact` /
+`dampBiasFor` (the unrounded bias giving a front/rear ζ split under a Balance Mode; `matchDampBias` rounds it), `sameBumpBias` (the Bump Bias a BUMP BALANCE click out of SAME starts from), `holdBump` (the search it and `bumpModeSeed` share under MANUAL rebound: the value that leaves the printed bumps least out), `nudgeSeed` (the nearest value that holds a printed tune, for that search and for the switch into MANUAL rebound), `manualExact` /
 `manualEquivalents` (a MANUAL tune's nearest HZ, CHARACTER and BUMP RATIO values, unrounded and to 0.001; `encodeTune` sends the
 rounded ones for older versions), `manualOf` (MANUAL springs, rebound
 and bump as typed pairs, or `null`: the one test for "is MANUAL on", so never compare a mode with `'man'` instead), `manSpringAt` / `manDampAt` (a game menu value
@@ -1357,7 +1357,7 @@ outputs it touches on the commit before it, and a suite re-solves them on every 
 `arb-golden.json` (`tests-wheel.js`, the ARB modes before 1-WHEEL %), `auto-golden.json` and
 `travel-golden.json` (old AUTO and travel-model codes), and `build-golden.json` (`tests-build.js`:
 every value Build Type reaches — suspension, alignment, diff, REC brakes — and a share code per
-case, over 7 builds × 3 layouts × 3 tiers × 3 games), and `manual-golden.json` (`tests-manual.js`, random tunes from
+case, over 7 builds × 3 layouts × 3 tiers × 3 games), `match-golden.json` (`tests-match.js`, what LOAD CODE picked before MANUAL), and `manual-golden.json` (`tests-manual.js`, random tunes from
 before MANUAL springs and dampers). Each has a `make-*.js` beside it that records
 it from a git ref; re-recording on a later ref pins a different tune, so it is only done on purpose.
 
@@ -1502,7 +1502,7 @@ through `CheckerModal` and reloads.
 tunes with MANUAL off print as they did before it (`manual-golden.json`), typed values print back in every game
 beside every other mode, a group missing a value runs its default mode, bump follows typed rebound as PHYSICS.md
 says, and extreme values stay finite. Share codes, game changes, switches into and out of MANUAL
-(`switchSeed`) and Beginner's conversion (`begLockFe`) are swept the same way, and the boxes' `manSpringAt` / `manDampAt` against the output they invert. Seeded sweeps, so a failure names a tune that can be re-run.
+(`switchSeed`), the Bump Mode and Bump Balance buttons beside MANUAL rebound (`bumpModeSeed`, `sameBumpBias`) and Beginner's conversion (`begLockFe`) are swept the same way, and the boxes' `manSpringAt` / `manDampAt` against the output they invert. Seeded sweeps, so a failure names a tune that can be re-run.
 
 **`tests-dna.js` reads `index.html` the same way**, for the same reason: the DNA
 compiler drives the real solver, so only the real solver can test it. Where it can, it
