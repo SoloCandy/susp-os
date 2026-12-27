@@ -444,7 +444,7 @@ lean under them.
   unit, not set here.
 - **Readouts:** `ROCK-BACK 0.3% · EQUAL HZ 2.6%`, the largest nose-down lean (`rockBackOf`) for this car and for the
   dashed one, over a fixed span rather than the drawn window; then `70 MPH · REAR +0.09 S`. Under 0.05% reads
-  `<0.1%`. Plain text with no band or grade: more damping lowers it too
+  `<0.1%`. Plain text with no band or grade: damping moves it as much as Hz does
   ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
 - **The model** and what it leaves out are in [PHYSICS.md](PHYSICS.md#rock-back-what-dynamics-bump-view-measures).
 

@@ -1049,8 +1049,12 @@ and **rock-back** (`rockBackOf`) is the largest nose-down lean after it, as a % 
 | 55/31 | 7.7% | 2.0% | 4.4% |
 | 40/22 | 17.1% | 5.2% | 13.2% |
 
-FLAT RIDE beat equal Hz at 1.75 and 2.5 Hz and at 50, 70 and 110 mph (`tests.js`). It is not always the exact
-minimum: at 70/39 the default ×1.20 gives 0.3%.
+At 70/39, FLAT RIDE beat equal Hz at 1.75 and 2.5 Hz and at 50, 70 and 110 mph (`tests.js`). It is not always the
+exact minimum: there the default ×1.20 gives 0.3%.
+
+Firm damping ends the advantage. With bump at 56% of rebound, equal Hz falls to nothing while FLAT RIDE creeps up,
+and they cross between 92 and 95% rebound; at 110% they read 0.0% and 0.2%. More damping doesn't always lower
+rock-back either: at ×1.5 it goes from 1.9% at 70% rebound to 2.9% at 90%.
 
 - **Speed** (`bumpMphOf`): Target Speed while FLAT RIDE sets the rear Hz, else 70 mph: also at OFF, and under
   CO-SOLVE or MANUAL springs, which override a stored FLAT RIDE.
