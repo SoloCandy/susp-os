@@ -11,6 +11,20 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Fixed — Forza dampers were about 35% too firm for the ζ shown (December 2026)
+
+`DAMPING_CALIBRATION` goes back from 0.00135 to 0.001, its value before May 2026. The reason given for
+0.00135 was that Forza works in lbf/ft/s, a ×1.35 conversion. That conversion doesn't exist: 1.356
+turns lb·ft into N·m, which is torque, not damping. The in-game check behind it was one car settling in
+fewer bounces, which shows only that the dampers got firmer. Nine telemetry runs on two cars put a click
+near 1,000 N·s/m, not 741 ([PHYSICS.md](PHYSICS.md#damper-click-scale)).
+
+Every Forza tune now prints about 26% fewer damper clicks for the same ζ, saved tunes and share codes
+included, except where a damper is on the 1-click floor or the game's ceiling. Springs, bars, alignment
+and BeamNG don't move. A tune already typed into the game keeps its clicks until it is typed in again.
+The recorded tunes in `tests/fixtures/` were re-recorded with only the constant changed, and only their
+damper values moved.
+
 ## Fixed — a bad saved mode survived every reload (December 2026)
 
 `mergeDefaults` fills missing keys and lets a present one win, so a nonsense mode in storage was read

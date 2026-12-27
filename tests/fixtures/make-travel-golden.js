@@ -8,7 +8,7 @@
 // new model prints the same after converting each stored target. Re-running it on a later ref
 // makes a different fixture: don't, unless the old model's output is what you mean to pin.
 //
-//   node tests/fixtures/make-travel-golden.js 069775f > tests/fixtures/travel-golden.json
+//   node tests/fixtures/make-travel-golden.js 069775f 0.001 > tests/fixtures/travel-golden.json
 //
 // Rows: {kind, note, game, code?, ch?, fe?, dr?, key, catchRef?}
 //   code       LOAD CODE with every part ticked into DEF (decode → sanitize → merge → solve)
@@ -21,8 +21,13 @@ const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 
 const ref = process.argv[2] || 'HEAD';
-const src = execFileSync('git', ['-C', path.join(__dirname, '..', '..'), 'show', `${ref}:index.html`],
+// The old model with today's damper scale: a second argument swaps DAMPING_CALIBRATION into the ref's
+// source, so a recalibration re-records the clicks and nothing else (0.00135 → 0.001, December 2026).
+const calib = process.argv[3];
+const read = execFileSync('git', ['-C', path.join(__dirname, '..', '..'), 'show', `${ref}:index.html`],
   { encoding: 'utf8', maxBuffer: 64 << 20 });
+const src = calib ? read.replace(/^const DAMPING_CALIBRATION=[\d.]+;/m, `const DAMPING_CALIBRATION=${calib};`) : read;
+if (calib && !src.includes(`const DAMPING_CALIBRATION=${calib};`)) throw new Error('DAMPING_CALIBRATION not found');
 const slice = (a, b) => {
   const i = src.indexOf(a), j = src.indexOf(b, i);
   if (i < 0 || j < 0) throw new Error(`index.html slice failed: "${a}" .. "${b}"`);

@@ -26,7 +26,7 @@ Key empirical constants calibrated from real Forza data:
 | `TYRE_SPLIT_DEF` | 2.5/4.5 and 4.5/2.5 Hz | SPRING SPLITS' starting front/rear Hz for its two rows, a mirrored pair. Editable per car on the card, as spring rates in the UNITS spring unit; each default starts at the rate the card prints (to its 0.1 lb/in, or the metric unit's one decimal), and the rows are stored and fitted as Hz |
 | `MEASURE_BAR_CLICKS` | 1 | The bar clicks every MEASURE reading is taken with (Forza's floor), counted in the anchor (`natAnchorRsOf`), the step-2 probes and the split fit. See [Tyres in series](#tyres-in-series-with-the-suspension-displayrsbalance) |
 | `TYRE_HZ_STALE_TOL` | 0.05 Hz | How far the car's tyre may move from the one a measured ARB scale was fitted on (`measuredArbTyreHz`) before the scale reads RE-MEASURE |
-| `DAMPING_CALIBRATION` | 0.00135 | Maps damper click → critical damping coefficient. Empirically validated via SimHub telemetry: Forza uses lbf/ft/s internally, not N/mm/s — the ×1.35 correction factor confirmed by comparing suspension settling behaviour under baseline vs corrected damper values |
+| `DAMPING_CALIBRATION` | 0.001 | Maps a damping coefficient (N·s/m) → Forza damper clicks: 1 click = 1,000 N·s/m = 1 N/mm/s. Measured from Forza Horizon 6 telemetry, good to about ±20% — see [Damper click scale](#damper-click-scale) |
 | `TIRE_LOAD_SENS` | 0.15 | Grip falloff per unit Fz/Fz_ref — the tyre load sensitivity that lets roll stiffness shift balance |
 | `TIRE_MECH_SCALE` | 0.08 | Tyre width rear/front ratio → mech balance offset via `0.08 × ln(twR/twF)`. Forza's displayed mech balance incorporates tyre width asymmetry; this correction ensures the calculator's output matches Forza's reading. Calibrated from Stage 2 testing (same suspension, tyre widths swapped) across MX-5, Ultima, and Scirocco |
 | `MECH_BAL_GAIN` | 1.8 | Axle grip-capacity delta → balance offset (calibrated to the 0.5-neutral scale). Scales only the 0–1 figures; PRO's grip-margin percent leaves it out |
@@ -40,7 +40,7 @@ Key empirical constants calibrated from real Forza data:
 | `BRAKE_BIAS_SCALE` | 0.20 | Brake balance deviation → handling bias contribution |
 | `FIT_HZ` / `FIT_CORNER_KG` / `FIT_TYRE_W` | 2.5–3.5 Hz / 269–476 kg / 215–335 mm | Not calibration — the *bounds of the calibration*. The spans of spring frequency, corner mass and section width the tyre-series fit was taken over, read by `balanceEnvelope` so the app can say when a figure is extrapolated. Nothing is clamped to them. See [Calibration envelope](#calibration-envelope-balanceenvelope) |
 
-Constants validated through a structured test protocol across three cars —
+Constants other than `DAMPING_CALIBRATION` validated through a structured test protocol across three cars —
 2017 Mazda MX-5 Cup, 2015 Ultima Evolution Coupe 1020, and 2011 Volkswagen
 Scirocco R — covering balanced, understeer, and oversteer tyre configurations
 and ARB ±10 click sensitivity sweeps.
@@ -488,9 +488,9 @@ solveDampRaw(hz, mass, z) = criticalDamping(hz, mass) * (z/100) * DAMPING_CALIBR
 
 `z` is the damping ratio (ζ) as a percentage (>100% = overdamped, allowed
 because some Forza dampers support it) — 1-200% for Rebound ζ, 1-115% for
-Bump ζ (`DAMP_ZETA_FLOOR`, see [The 1% floor keeps the split](#the-1-floor-keeps-the-split)). `DAMPING_CALIBRATION = 0.00135` is
-the empirically-validated N/mm/s → lbf/ft/s conversion (see the Calibration
-constants table above).
+Bump ζ (`DAMP_ZETA_FLOOR`, see [The 1% floor keeps the split](#the-1-floor-keeps-the-split)). `DAMPING_CALIBRATION = 0.001`
+makes one click 1,000 N·s/m; how that was measured is under
+[Damper click scale](#damper-click-scale).
 
 `solveDampRaw` is deliberately unclamped. `computeTune` solves all four
 values from it, then scales front and rear together (`dampScale`) so the
@@ -535,9 +535,44 @@ scaling ζ itself by the same factor — so front and rear converge on the
 *same* implied ζ when they were clamped from the same target, even though
 their Hz/mass differ and their final click values differ. A car requesting
 115% ζ on both axles but hitting the 1–20 click ceiling might show 18.1/20.0
-clicks and **17%** ζ on both — a large, meaningful gap from the nominal
+clicks and **23%** ζ on both — a large, meaningful gap from the nominal
 115% target, not rounding noise. In the unclamped case this is a no-op
 beyond ~0.1-click rounding.
+
+### Damper click scale
+
+Measured in Forza Horizon 6 in December 2026 from its Data Out telemetry (suspension travel in
+metres, about 244 samples a second). Two cars were driven over speed bumps with rebound and bump
+set to the same clicks on both axles: a 2,223 lb car, and a 4,717 lb one on soft and on stiff
+springs. A two-axle model of the car was fitted to how the bounce dies away, using only the part
+after the rear wheels are clear of the bump. Measuring while they are still on it gives false
+answers.
+
+| Car, springs front/rear | Clicks | N·s/m per click | Constant that gives the right ζ |
+|---|---|---|---|
+| Light, 128 / 198 lb/in | 1 | 883 | 0.00098 |
+| | 2 | 815 | 0.00113 |
+| | 3 | 922 | 0.00090 |
+| Heavy, 123 / 123 lb/in | 1 | 1,110 | 0.00084 |
+| | 2 | 1,210 | 0.00071 |
+| | 3 | 982 | 0.00084 |
+| Heavy, 327 / 379 lb/in, 15 psi | 1 | 859 | 0.00101 |
+| Heavy, 327 / 379 lb/in, 55 psi | 1 | 918 | 0.00097 |
+| | 3 | 718 | 0.00114 |
+| **Mean** | | **935** | **0.00095** |
+
+The two columns differ because the fit also finds the spring rate, which comes out at 67–88% of
+the tuned one; the last column is the constant that makes the app's ζ, worked out on the tuned
+spring, match the ζ the car showed. 0.001 is used rather than either mean: it sits between what
+the two columns imply (0.00107 and 0.00095), and the spread, about ±20%, can't tell it from them.
+
+It was 0.00135 (741 N·s/m per click) from May to December 2026
+([HISTORY.md](HISTORY.md)). No run's ζ asks for that much. The evidence is not one-sided, though:
+with the click held at each value, 1,000 follows the motion better in six of the nine runs, by a
+wide margin on the soft springs, and 741 very slightly better in the other three.
+
+What it doesn't cover: hard landings, Motorsport, and more than 3 clicks — see
+[KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 ## Physical-unit output (`beamng` game mode)
 

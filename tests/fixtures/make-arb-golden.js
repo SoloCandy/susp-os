@@ -9,6 +9,7 @@
 // Re-recorded since, on bias-consistency (2026-12), when ARB Bias became a Mech Balance step held on
 // Forza's display: every bias-0 row prints and hashes as before; the biased rows print the new step.
 // Made from the working tree, not a ref (the script reads git show; point src at the file instead).
+// Re-recorded again for DAMPING_CALIBRATION 0.001 (2026-12): only the Forza rows' damper values moved.
 //
 //   node tests/fixtures/make-arb-golden.js <ref> > tests/fixtures/arb-golden.json
 //
