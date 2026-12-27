@@ -5460,22 +5460,32 @@ const targetsOf=(ch,tune,fe)=>({
 });
 // How far a solved value may sit from its target and still count as hit (✓): half of one
 // quantisation step of whatever produced it, as dnaTolerances reasons (copied for the same reason).
-const matchTolerances=(tune,gameMode)=>{
-  const phys=isPhysical(gameMode);
-  const hzRel=lbIn=>phys?(PHYS_SNAP.spring/2)/(2*lbIn*LB_IN_TO_NM):0;   // ΔHz/Hz = ½·Δk/k
-  const dHalf=phys?PHYS_SNAP.damp/2:0.05,rel=v=>dHalf/Math.max(1e-9,v);
-  const relF=hzRel(tune.springF),relR=hzRel(tune.springR);
+// man: the steps of the groups on MANUAL (matchManSteps), whose grid is the menu's, not the solver's.
+const matchTolerances=(tune,gameMode,man={})=>{
+  const phys=isPhysical(gameMode),d0=phys?PHYS_SNAP.damp:0.1,k0=phys?PHYS_SNAP.spring/LB_IN_TO_NM:0;
+  const[kF,kR]=man.spring??[k0,k0],[rF,rR]=man.reb??[d0,d0],[bF,bR]=man.bump??[d0,d0];
+  const relF=kF/2/(2*tune.springF),relR=kR/2/(2*tune.springR);   // ΔHz/Hz = ½·Δk/k
+  const rel=(step,v)=>step/2/Math.max(1e-9,v);
   return{
     fHz:0.005+tune.fHz*relF+1e-9,
     hzRatio:(tune.rHz/tune.fHz)*(relF+relR)+1e-6,
     arbShare:tune.arbShareTol,
     balOffset:0.01,
-    rebZeta:tune.zetaF*rel(tune.rebF)+1e-6,
-    rebRatio:(tune.zetaR/tune.zetaF)*(rel(tune.rebF)+rel(tune.rebR))+1e-6,
-    bumpZeta:tune.bumpZetaF*rel(tune.bumpF)+1e-6,
-    bumpRatio:(tune.bumpZetaR/tune.bumpZetaF)*(rel(tune.bumpF)+rel(tune.bumpR))+1e-6,
+    rebZeta:tune.zetaF*rel(rF,tune.rebF)+1e-6,
+    rebRatio:(tune.zetaR/tune.zetaF)*(rel(rF,tune.rebF)+rel(rR,tune.rebR))+1e-6,
+    bumpZeta:tune.bumpZetaF*rel(bF,tune.bumpF)+1e-6,
+    bumpRatio:(tune.bumpZetaR/tune.bumpZetaF)*(rel(bF,tune.bumpF)+rel(bR,tune.bumpR))+1e-6,
   };
 };
+// MANUAL holds the menu's numbers, so its grid is the menu's: one step of it, as the stored value
+// (Motion Ratio and JBEAM ADJUST stretch BeamNG's; UNITS sets the Forza springs').
+const matchMenuStep=(group,gameMode,su)=>group==='spring'?(isPhysical(gameMode)?PHYS_SNAP.spring:10**-su.dp):isPhysical(gameMode)?PHYS_SNAP.damp:0.1;
+const matchManStored=(group,ch,gameMode,su,ax,menu)=>group==='spring'?manSpringAt(ch,gameMode,su,ax,menu)
+  :manDampAt(ch,gameMode,group==='reb'?'Reb':'Bump',ax,menu);
+const matchManSteps=(ch,fe,gameMode,su)=>Object.fromEntries(Object.entries(manualOf(fe)).filter(([,pair])=>pair).map(([group])=>{
+  const step=matchMenuStep(group,gameMode,su),at=(ax,menu)=>matchManStored(group,ch,gameMode,su,ax,menu);
+  return[group,['F','R'].map(ax=>at(ax,1e6+step)-at(ax,1e6))]; // from high up, clear of an offset's floor at 0
+}));
 // ~ ("near"): within 3 × the tolerance, or this floor, whichever is wider. In targetsOf's units.
 const MATCH_NEAR={fHz:0.05,hzRatio:0.02,arbShare:2,balOffset:0.02,rebZeta:2,rebRatio:0.03,bumpZeta:2,bumpRatio:0.03};
 const fitOf=(miss,tol,near)=>{
@@ -5506,7 +5516,7 @@ const MATCH_CAUSE={
 const causeOf=(k,{physics,tune},gameMode)=>{
   if(k==='fHz'||k==='hzRatio'){
     if(physics?.rearHzClamped)return MATCH_CAUSE.rearHz;
-    if(tune.fHz<=HZ_MIN+1e-6||tune.fHz>=HZ_MAX-1e-6)return MATCH_CAUSE.frontHz;
+    if(!physics?.springMan&&(tune.fHz<=HZ_MIN+1e-6||tune.fHz>=HZ_MAX-1e-6))return MATCH_CAUSE.frontHz; // typed springs have no band
   }
   if(k==='arbShare'||k==='balOffset'){
     const ceil=limitsOf(gameMode).arb;
@@ -5527,10 +5537,14 @@ const causeOf=(k,{physics,tune},gameMode)=>{
 // A candidate: ctx's fe with `patch`, solved on ctx's chassis and game, against the targets T on
 // `keys`. fit is the worst key's; cause names the worst key's reason, null when every key fits (✓);
 // why stands in for the generic "outside this mode's reach" when the option knows better.
-// ctx: {ch, fe, dr, ph}.
+// ctx: {ch, fe, dr, ph, su, manHz}; su the reader's spring UNITS (lb/in when missing). manHz: the code's springs
+// are MANUAL, so its rear ÷ front Hz falls on no slider's grid, and half a step of the boxes that hold it here
+// (0.001 of Rear Hz Multiplier, of either Hz) still counts as hit.
 const scoreOption=(ctx,patch,T,keys,why=null)=>{
   const fe={...ctx.fe,...patch},gm=fe.gameMode??DEF_FE.gameMode;
-  const run=matchSolve(ctx.ch,fe,ctx.dr,ctx.ph),got=targetsOf(ctx.ch,run.tune,fe),tol=matchTolerances(run.tune,gm);
+  const run=matchSolve(ctx.ch,fe,ctx.dr,ctx.ph),got=targetsOf(ctx.ch,run.tune,fe);
+  const tol=matchTolerances(run.tune,gm,matchManSteps(ctx.ch,fe,gm,ctx.su??springUnit()));
+  if(ctx.manHz)tol.hzRatio+=0.0005+0.0005*(got.hzRatio/run.tune.fHz+1/run.tune.fHz);
   const RANK={ok:0,near:1,miss:2};
   let fit='ok',worst=null,worstErr=-1,errSum=0;
   const miss={};
@@ -5551,9 +5565,29 @@ const scoreOption=(ctx,patch,T,keys,why=null)=>{
 // control drawn only under one mode, like NEUTRAL's method, is asked in that mode), its fe patch set
 // so the reader's car hits T, the target keys it is scored on when they differ from its selector's,
 // and why: the cause to name if it misses and the solve's own flags say nothing (a bias at its end). ctx is
-// {ch, fe, dr, ph, tier, offered}: the reader's chassis, the fe the options patch (the reader's
-// tune with the code's ticked parts and the picks above already in it), drivetrain and PHASE inputs.
+// {ch, fe, dr, ph, su, tier, offered}: the reader's chassis, the fe the options patch (the reader's
+// tune with the code's ticked parts and the picks above already in it), drivetrain, PHASE inputs and UNITS.
 const offeredOf=ctx=>ctx.offered??(()=>true);
+// MANUAL sets both axles, so it is scored on both: the two targets of each of manualOf's groups.
+const MATCH_MAN_KEYS={spring:['fHz','hzRatio'],reb:['rebZeta','rebRatio'],bump:['bumpZeta','bumpRatio']};
+// A group's MANUAL option: `want` ([front, rear], unrounded, as the tune stores them) at the nearest
+// numbers the menu shows, held to the game's range. A BeamNG value that rounds to nothing takes the
+// first step up, as the solved ones do. why when a damper had to be held.
+const MATCH_MAN_MODE={spring:['rideStiffMode','rideManF','rideManR'],reb:['dampCharMode','rebManF','rebManR'],bump:['dampingMode','bumpManF','bumpManR']};
+const matchMan=(ctx,group,want)=>{
+  const{ch,fe}=ctx,su=ctx.su??springUnit(),gm=fe.gameMode??DEF_FE.gameMode,[mode,...keys]=MATCH_MAN_MODE[group];
+  const vals=['F','R'].map((ax,i)=>{
+    const o=manOutAx(group,ch,gm,su,ax,want[i]),menu=+o.value.toFixed(o.decimals),v=matchManStored(group,ch,gm,su,ax,menu);
+    return v>=1?v:matchManStored(group,ch,gm,su,ax,menu+matchMenuStep(group,gm,su));
+  });
+  const held=group!=='spring'&&want.some(v=>holdManDamp(v,gm)!==v);
+  return{key:'man',patch:{[mode]:'man',[keys[0]]:vals[0],[keys[1]]:vals[1]},keys:MATCH_MAN_KEYS[group],...(held?{why:MATCH_CAUSE.damp}:{})};
+};
+// Its dampers: the values giving both axles' target ζ on the Hz the tune solves to.
+const matchManDamp=(ctx,group,zF,zR)=>{
+  const{ch,fe,dr,ph}=ctx,{tune}=matchSolve(ch,fe,dr,ph),m=cornerMasses(ch),calib=isPhysical(fe.gameMode)?1:DAMPING_CALIBRATION;
+  return matchMan(ctx,group,[solveDampRaw(tune.fHz,m.front,zF,calib),solveDampRaw(tune.rHz,m.rear,zR,calib)]);
+};
 // A bias slider (whole steps, ±50) set so read(solve) = want: a secant from 0 through 20, then one
 // correction. Both bias controls step their quantity linearly (ARB_BIAS_GAIN, 2^(bias/50) on a log
 // reading), so this lands in three or four solves where a bisection took fourteen. Lands on the end
@@ -5614,6 +5648,7 @@ const matchStiffPatch=(ch,fe,ref,hz)=>{
 };
 // Ride Stiffness: HZ and BOTTOM G's on the reader's own RIDE REF. (ctx.own), scored on front Hz.
 // BOTTOM G's needs ride heights; its g is closed form (bottomGOf is hzOfBottomG's exact inverse).
+// MANUAL is the rates giving both axles' target Hz on this car's corner masses.
 const matchRideStiff=(ctx,T)=>{
   const{ch,fe}=ctx,off=offeredOf(ctx),ref=(ctx.own??fe).rideRef??'front',out=[];
   const hz=matchRefHz(ref,T.fHz,T.hzRatio);
@@ -5621,6 +5656,10 @@ const matchRideStiff=(ctx,T)=>{
     out.push({key:'hz',patch:{rideStiffMode:'hz',...matchStiffPatch(ch,{...fe,rideStiffMode:'hz'},ref,hz)}});
   if(hasRideHeights(ch)&&off('ride.stiffMode','bottomG',{rideStiffMode:'bottomG'}))
     out.push({key:'bottomG',patch:{rideStiffMode:'bottomG',...matchStiffPatch(ch,{...fe,rideStiffMode:'bottomG'},ref,hz)}});
+  if(off('ride.stiffMode','man',{rideStiffMode:'man'})){
+    const m=cornerMasses(ch);
+    out.push(matchMan(ctx,'spring',[solveSpring(T.fHz,m.front,1),solveSpring(T.fHz*T.hzRatio,m.rear,1)]));
+  }
   return out;
 };
 // Ride Balance, on the RIDE REF. in force (ctx.fe, after the Ride Stiffness pick). MULTIPLIER and
@@ -5678,11 +5717,12 @@ const matchBumpAnchor=(ctx,base,mode,T)=>{
     want,want,read,1,115,1)};
   return null;
 };
-// Rebound: CHARACTER and SETTLE TIME, scored on the front rebound ζ.
+// Rebound: CHARACTER and SETTLE TIME, scored on the front rebound ζ, and MANUAL.
 const matchRebound=(ctx,T)=>{
   const off=offeredOf(ctx),out=[];
   for(const k of['zeta','settle'])if(off('dampers.reboundMode',k,{dampCharMode:k}))
     out.push({key:k,patch:matchReboundAnchor(ctx,{},k,T)});
+  if(off('dampers.reboundMode','man',{dampCharMode:'man'}))out.push(matchManDamp(ctx,'reb',T.rebZeta,T.rebZeta*T.rebRatio));
   return out;
 };
 // dampBiasFor in the sliders' whole steps, which is how a match is offered.
@@ -5703,7 +5743,7 @@ const matchDampBal=(ctx,T)=>{
   return out;
 };
 // Bump Mode: BUMP RATIO, INDEPENDENT and LANDING (ride heights), scored on the front bump ζ. LANDING
-// is searched over its drop (10–600 %, whole steps).
+// is searched over its drop (10–600 %, whole steps). MANUAL is set on both axles.
 const matchBumpMode=(ctx,T)=>{
   const{ch,fe,dr,ph}=ctx,off=offeredOf(ctx),out=[];
   for(const k of['ratio','independent'])if(off('dampers.bumpMode',k,{dampingMode:k}))
@@ -5717,6 +5757,7 @@ const matchBumpMode=(ctx,T)=>{
     out.push({key:'landing',patch:{dampingMode:'landing',landingPct:Math.round(p??fe.landingPct??75)},
       ...(p==null?{why:MATCH_CAUSE.mode}:{})});
   }
+  if(off('dampers.bumpMode','man',{dampingMode:'man'}))out.push(matchManDamp(ctx,'bump',T.bumpZeta,T.bumpZeta*T.bumpRatio));
   return out;
 };
 // Bump Balance: SAME follows the rebound split (scored only); the four modes take their own Bump
@@ -5725,14 +5766,16 @@ const matchBumpMode=(ctx,T)=>{
 const BUMP_BAL_KEYS=['same','standard','sync','hybrid','neutral','catch'];
 const matchBumpBal=(ctx,T)=>{
   const{ch,fe,dr,ph}=ctx,off=offeredOf(ctx),out=[];
-  const run=matchSolve(ch,fe,dr,ph),mode=fe.dampingMode??'ratio';
+  const run=matchSolve(ch,fe,dr,ph),mode=fe.dampingMode??'ratio',ref=run.physics.rideRef;
+  // Under MANUAL rebound physics.bumpZeta can be of the rear Hz before CO-SOLVE solved it: read the solved bump.
+  const anchor=manualOf(fe).reb?refZeta(ref,run.tune.bumpZetaF,run.tune.bumpZetaR):run.physics.bumpZeta;
   for(const k of BUMP_BAL_KEYS){
     if(!off('dampers.bumpBalMode',k,{bumpBalMode:k}))continue;
     if(k==='catch'&&!(mode==='landing'&&hasRideHeights(ch)))continue;
     let b=0;
     if(k==='catch')b=matchBiasFor(ctx,{bumpBalMode:'catch'},'bumpDampingBias',Math.log2(T.bumpRatio),
       r=>Math.log2(r.tune.bumpZetaR/r.tune.bumpZetaF));
-    else if(k!=='same')b=matchDampBias(k,T.bumpRatio,{ch,...run},run.physics.bumpZeta);
+    else if(k!=='same')b=matchDampBias(k,T.bumpRatio,{ch,...run},anchor);
     const base={bumpBalMode:k,...(k==='same'?{}:{bumpDampingBias:b})};
     const a=matchBumpAnchor(ctx,base,mode,T);
     out.push({key:k,patch:{...base,...(a??{})},keys:['bumpZeta','bumpRatio'],...(Math.abs(b)===50?{why:MATCH_CAUSE.bias}:{})});
@@ -5766,7 +5809,7 @@ const matchArbBal=(ctx,T)=>{
   }
   const pin=v=>roundBalStep(clampBalTarget(v));
   for(const m of['mech','coSolve']){
-    if(!off('arb.balMode',m))continue;
+    if(!off('arb.balMode',m)||m==='coSolve'&&manualOf(fe).spring)continue; // MANUAL springs leave it nothing to solve
     for(const v of BAL_TARGET_VARIANTS){
       const base={arbBalMode:m,arbBalTargetMode:v,arbBias:0};
       if(!off('balance.targetMode',v,base))continue;
@@ -5792,17 +5835,21 @@ const matchArbBal=(ctx,T)=>{
 // The selectors in dependency order: SPRINGS, then ARB (the bars split against the springs), then
 // DAMPERS (ζ against Hz). Each is solved and scored with the picks above it in force, so a pick
 // change re-solves only what sits below it. id is the HIDE_OPTS control; modeKey the fe field HOLD
-// is checked on; keys the targets its options are scored on unless an option names its own.
+// is checked on; keys the targets its options are scored on unless an option names its own; man
+// manualOf's group for a selector with MANUAL. hiddenBy(fe): the picks above leave this row nothing to
+// choose, so it is not listed.
 const MATCH_SELECTORS=[
-  {id:'ride.stiffMode',title:'STIFFNESS',part:'ride',modeKey:'rideStiffMode',keys:['fHz'],solve:matchRideStiff},
-  {id:'ride.hzMode',title:'RIDE BALANCE',part:'ride',modeKey:'rearHzMode',keys:['fHz','hzRatio'],solve:matchRideBal},
+  {id:'ride.stiffMode',title:'STIFFNESS',part:'ride',modeKey:'rideStiffMode',keys:['fHz'],man:'spring',solve:matchRideStiff},
+  {id:'ride.hzMode',title:'RIDE BALANCE',part:'ride',modeKey:'rearHzMode',keys:['fHz','hzRatio'],hiddenBy:fe=>!!manualOf(fe).spring,solve:matchRideBal},
   {id:'arb.mode',title:'STIFFNESS',part:'arb',modeKey:'arbMode',keys:['arbShare'],solve:matchArbStiff},
-  {id:'arb.balMode',title:'BALANCE',part:'arb',modeKey:'arbBalMode',keys:['balOffset'],solve:matchArbBal},
-  {id:'dampers.reboundMode',title:'REBOUND',part:'damp',modeKey:'dampCharMode',keys:['rebZeta'],solve:matchRebound},
-  {id:'dampers.balMode',title:'BALANCE',part:'damp',modeKey:'dampBalMode',keys:['rebRatio'],solve:matchDampBal},
-  {id:'dampers.bumpMode',title:'BUMP',part:'damp',modeKey:'dampingMode',keys:['bumpZeta'],solve:matchBumpMode},
-  {id:'dampers.bumpBalMode',title:'BUMP BALANCE',part:'damp',modeKey:'bumpBalMode',keys:['bumpRatio'],solve:matchBumpBal},
+  {id:'arb.balMode',title:'BALANCE',part:'arb',modeKey:'arbBalMode',keys:['balOffset'],hiddenBy:fe=>fe.arbMode==='man',solve:matchArbBal},
+  {id:'dampers.reboundMode',title:'REBOUND',part:'damp',modeKey:'dampCharMode',keys:['rebZeta'],man:'reb',solve:matchRebound},
+  {id:'dampers.balMode',title:'BALANCE',part:'damp',modeKey:'dampBalMode',keys:['rebRatio'],hiddenBy:fe=>!!manualOf(fe).reb,solve:matchDampBal},
+  {id:'dampers.bumpMode',title:'BUMP',part:'damp',modeKey:'dampingMode',keys:['bumpZeta'],man:'bump',solve:matchBumpMode},
+  {id:'dampers.bumpBalMode',title:'BUMP BALANCE',part:'damp',modeKey:'bumpBalMode',keys:['bumpRatio'],hiddenBy:fe=>!!manualOf(fe).bump,solve:matchBumpBal},
 ];
+// manualOf's group when an option is the springs' or a damper's MANUAL (not MAN bars), else undefined.
+const matchManGroup=(id,key)=>key==='man'?MATCH_SELECTORS.find(S=>S.id===id)?.man:undefined;
 // A full pass on a code is at most this many solves (tests-match.js holds it there): ~150 ms at the
 // cost a pass measured in Chromium at 4× CPU throttling, a mid-range phone's stand-in (December 2026:
 // the owner's code, 99 solves, 24 ms a full pass, so ~0.24 ms a solve; a DAMPERS re-pick 2 ms).
@@ -5822,9 +5869,10 @@ const MATCH_COPY={
   showAll:'SHOW ALL',
 };
 // The option a tune is on, as matchCode keys it: a sub-control's value after a dot where the
-// selector's choice has one (ARB Balance), and the plain mode elsewhere.
-const matchKeyOf=(id,fe,ch)=>id==='arb.balMode'?balKeyOf(fe)
-  :id==='dampers.reboundMode'?(fe.dampCharMode==='settle'?'settle':'zeta')
+// selector's choice has one (ARB Balance), and the plain mode elsewhere. A CO-SOLVE stored under MANUAL
+// springs runs as WEIGHT (arbBalRun), so it reads as WEIGHT.
+const matchKeyOf=(id,fe,ch)=>id==='arb.balMode'?balKeyOf({...fe,arbBalMode:arbBalRun(fe)??fe.arbBalMode})
+  :id==='dampers.reboundMode'?(manualOf(fe).reb?'man':fe.dampCharMode==='settle'?'settle':'zeta')
   :(BUILD_MODE_PICK[id]?.({ch,fe,dr:DEF_DR})??'');
 // The ARB Balance sub-control each variant sits under.
 const MATCH_SUB={weight:'arb.splitDir',chassis:'arb.splitDir',neutral:'arb.neutralMethod',mech:'balance.targetMode',coSolve:'balance.targetMode'};
@@ -5839,14 +5887,18 @@ const matchUnavailable=(id,key,st,tier,game)=>{
   const rh=hasRideHeights(st.ch),needRh=(id==='ride.stiffMode'&&base==='bottomG')||(id==='ride.hzMode'&&base==='shared')
     ||(id==='dampers.bumpMode'&&base==='landing')||(id==='dampers.bumpBalMode'&&base==='catch');
   if(needRh&&!rh)return MATCH_COPY.rh;
-  if(!buildModeOffered(id,base,st,tier,game))return MATCH_COPY.state;
+  // MANUAL with one of its numbers held blank doesn't run (manualOf).
+  const group=matchManGroup(id,base);
+  if(group&&!manualOf(st.fe)[group])return MATCH_COPY.held;
+  if(!buildModeOffered(id,base,st,tier,game)||base==='coSolve'&&manualOf(st.fe).spring)return MATCH_COPY.state;
   return null;
 };
 // The pick a selector falls back to: AS SENT when the reader can run it, else its closest option —
 // the best fit (✓, then ~, then ✗), then the smallest miss over tolerance, then the reader's own mode.
+// Never MANUAL: it doesn't follow the car, so it is the reader's to pick.
 const MATCH_RANK={ok:0,near:1,miss:2};
 const matchClosest=(sel,ownKey)=>{
-  const c=sel.options.filter(o=>!o.asSent&&o.available);
+  const c=sel.options.filter(o=>!o.asSent&&o.available&&!matchManGroup(sel.id,o.key));
   c.sort((a,b)=>MATCH_RANK[a.fit]-MATCH_RANK[b.fit]||(a.err??0)-(b.err??0)||(b.key===ownKey)-(a.key===ownKey));
   return c[0]?.key??null;
 };
@@ -5872,15 +5924,18 @@ const matchPhOf=(ch,dr,game,phReader)=>{
 };
 // LOAD CODE's matching. sender/reader are {ch,fe,dr}; carries the code's id 85 mask; sel the ticks as
 // they apply (carriedSel); picks {selectorId: key | 'asSent'}; held / hidden the active layout's ids
-// (heldHere / hiddenHere); phReader App's PHASE inputs; cache a Map kept while the code and the
-// reader's tune stand still. Returns {status, targets, selectors, picks, computed}:
+// (heldHere / hiddenHere); phReader App's PHASE inputs; su the reader's spring UNITS, for MANUAL
+// springs; cache a Map kept while the code, the reader's tune and UNITS stand still. Returns {status, targets, selectors, picks, computed}:
 //   status 'beginner' | 'old' (no chassis bit) | 'noFeel' (no FEEL bit) | 'matched';
 //   selectors [{id, part, held, closest, options:[{key, asSent, available, reason, hidden, patch,
-//     fit, miss, err, cause}]}] for the ticked SPRINGS / ARB / DAMPERS parts, AS SENT first;
+//     fit, miss, err, cause}]}] for the ticked SPRINGS / ARB / DAMPERS parts, AS SENT first, without
+//     the rows the picks above hide (hiddenBy). A row the sender's own tune hides has no AS SENT: what
+//     is stored there does nothing on their car (under MANUAL, a code's stand-in for older versions);
 //   picks every selector's pick, the given one where it still stands, else its default;
 //   computed the selectors solved on this call (the rest came from cache);
-//   fe the tune the picks add up to, held fields kept (matched only).
-const matchCode=({sender,carries,reader,sel,picks={},tier,held=[],hidden=[],phReader=null,cache=new Map()})=>{
+//   fe the tune the picks add up to, sent the code as it lands (every pick AS SENT) and ch the chassis
+//   they land on, held fields kept (matched only).
+const matchCode=({sender,carries,reader,sel,picks={},tier,held=[],hidden=[],phReader=null,su=springUnit(),cache=new Map()})=>{
   const c=carriesOf(carries),out={status:'matched',targets:null,selectors:[],picks:{},computed:[]};
   if(tier==='beginner'){out.status='beginner';return out;}
   if(!(c&CARRY_BIT.ch)){out.status='old';return out;}
@@ -5902,25 +5957,29 @@ const matchCode=({sender,carries,reader,sel,picks={},tier,held=[],hidden=[],phRe
   const ch=keep('ch',{...DEF_CH,...merged.ch}),dr=keep('dr',{...DEF_DR,...merged.dr}),game=merged.fe.gameMode??DEF_FE.gameMode;
   const heldFe=new Set(hf.fe),hid=new Set(hidden);
   const unheld=p=>Object.fromEntries(Object.entries(p).filter(([k])=>!heldFe.has(k)));
-  const ph=matchPhOf(ch,dr,game,phReader);
+  const ph=matchPhOf(ch,dr,game,phReader),manHz=!!manualOf(sFe).spring;
   const own={...DEF_FE,...reader.fe};
   let fe=keep('fe',{...DEF_FE,...merged.fe});
+  out.sent=fe;out.ch=ch;
   const above=[],heldKey=[...hf.ch,...hf.fe,...hf.dr].sort().join(',');
   for(const S of MATCH_SELECTORS){
-    if(!sel?.[S.part])continue;
+    if(!sel?.[S.part]||S.hiddenBy?.(fe))continue;
     if(heldFe.has(S.modeKey)){out.selectors.push({id:S.id,part:S.part,held:true,closest:null,options:[]});continue;}
     const st={ch,fe,dr};
-    const ctx={ch,fe,dr,ph,tier,own,sent:sFe,
+    const ctx={ch,fe,dr,ph,su,manHz,tier,own,sent:sFe,
       offered:(g,v,p={})=>buildModeOffered(g,v,{ch,fe:{...fe,...p},dr},tier,game)};
     const key=JSON.stringify([S.id,above,sel,tier,game,heldKey]);
     let options=cache.get(key);
     if(!options){
       out.computed.push(S.id);
-      const sentKey=matchKeyOf(S.id,sFe,sCh);
+      const sentKey=matchKeyOf(S.id,sFe,sCh),keys=MATCH_MAN_KEYS[matchManGroup(S.id,sentKey)]??S.keys;
       const why=matchUnavailable(S.id,sentKey,{ch,fe,dr},tier,game);
-      const asSent={key:sentKey,asSent:true,available:!why,reason:why,patch:{},
-        ...scoreOption(ctx,{},T,S.keys)};
-      options=[asSent,...S.solve(ctx,T).map(o=>({...o,patch:unheld(o.patch),asSent:false,available:true,reason:null}))
+      // AS SENT only where the sender ran this control, and not for a CO-SOLVE their MANUAL springs read
+      // as WEIGHT once the springs here are solved, where it would run.
+      const ran=!S.hiddenBy?.(sFe)&&!(S.id==='arb.balMode'&&sFe.arbBalMode==='coSolve'&&manualOf(sFe).spring&&!manualOf(fe).spring);
+      const asSent=ran?[{key:sentKey,asSent:true,available:!why,reason:why,patch:{},keys,...scoreOption(ctx,{},T,keys)}]:[];
+      options=[...asSent,...S.solve(ctx,T).map(o=>({...o,patch:unheld(o.patch),asSent:false,available:true,reason:null}))
+        .filter(o=>!matchManGroup(S.id,o.key)||manualOf({...fe,...o.patch})[S.man]) // a held blank: MANUAL can't run
         .map(o=>({...o,...scoreOption(ctx,o.patch,T,o.keys??S.keys,o.why)}))];
       // The tune and physics are dropped: the picker shows fits, and the cache would hold every solve.
       options=options.map(({tune,physics,...o})=>o);
@@ -5943,7 +6002,7 @@ const matchCode=({sender,carries,reader,sel,picks={},tier,held=[],hidden=[],phRe
   // anything is re-scored on the tune APPLY takes. Its other options keep the fits they had.
   const live=out.selectors.filter(x=>!x.held),pickedOf=x=>x.options.find(o=>out.picks[x.id]==='asSent'?o.asSent:!o.asSent&&o.key===out.picks[x.id]);
   const last=live.reduce((n,x,i)=>Object.keys(pickedOf(x)?.patch??{}).length?i:n,-1);
-  const fin={ch,fe,dr,ph};
+  const fin={ch,fe,dr,ph,su,manHz};
   for(const x of live.slice(0,Math.max(0,last))){
     const o=pickedOf(x);if(!o)continue;
     const S=MATCH_SELECTORS.find(y=>y.id===x.id),{tune,physics,...sc}=scoreOption(fin,{},T,o.keys??S.keys,o.why);
@@ -5955,7 +6014,7 @@ const matchCode=({sender,carries,reader,sel,picks={},tier,held=[],hidden=[],phRe
 };
 // The fe an option's printed values are read from: for the picked option, the tune APPLY takes
 // (a pick below may rewrite the row's own fields, as a balance pick refits the rebound anchor);
-// for the others, the code as it lands (sentFe) with the option's patch.
+// for the others, the code as it lands (sentFe, matchCode's sent) with the option's patch.
 const matchOptionFe=(match,x,o,sentFe)=>{
   const pick=match.picks?.[x.id];
   if(match.fe&&(pick==='asSent'?o.asSent:!o.asSent&&o.key===pick))return match.fe;
@@ -5967,9 +6026,11 @@ const matchOptLabel=(id,key)=>{
   const[base,v]=String(key).split('.'),lab=(c,x)=>HIDE_OPTS[c]?.find(o=>o[0]===x)?.[1]??String(x).toUpperCase();
   return lab(id,base)+(v&&MATCH_SUB[base]?' · '+lab(MATCH_SUB[base],MATCH_SUB_VALUE[v]??v):'');
 };
-// What an option sets, from the fe it lands on (f), in the reader's units. Damping and Bump Bias
-// read as their sliders do (displayed = −stored).
-const matchValueText=(id,key,f,gameMode)=>{
+// What an option sets, from the fe it lands on (f), in the reader's units; ch the chassis it lands on and
+// su the spring UNITS, for MANUAL's pairs. Damping and Bump Bias read as their sliders do (displayed = −stored).
+const matchValueText=(id,key,f,gameMode,ch=DEF_CH,su=springUnit())=>{
+  const group=matchManGroup(id,key),pair=group&&manualOf(f)[group];
+  if(group)return pair?manPairText(group,pair,ch,gameMode,su):'';
   const base=String(key).split('.')[0],n=(v,d)=>Number.isFinite(v)?(+v).toFixed(d):'—',sg=(v,d=0)=>Number.isFinite(v)?fmtSigned(+v,d):'—';
   switch(id){
     case'ride.stiffMode':return base==='bottomG'?`${n(f.rideBottomG,2)} g`:`${n(f.rideStiffness,2)} Hz`;
@@ -21667,8 +21728,8 @@ function App(){
                   // CHASSIS and SPRINGS are both ticked, and the code's MAN bars arrive in the
                   // reader's units (matchIncoming), so ARB without SPRINGS needs no warning now.
                   const match=pending?matchCode({sender:pending.tune,carries:pending.carries,reader:cur,sel,
-                    picks:matchPicks,tier:uiMode,held:heldHere,hidden:hiddenHere,phReader:phaseIn,
-                    cache:matchCacheFor(pending,ch,fe,dr,phaseIn)}):null;
+                    picks:matchPicks,tier:uiMode,held:heldHere,hidden:hiddenHere,phReader:phaseIn,su:mSpring,
+                    cache:matchCacheFor(pending,ch,fe,dr,phaseIn,mSpring)}):null;
                   // Everything below works off one merge, so APPLY and TO GARAGE can never
                   // disagree about what the ticks and picks mean.
                   const merged=pending?mergeMatched(cur,pending.tune,sel,match?.picks,match):null;
@@ -21691,7 +21752,6 @@ function App(){
                   // selector shows AS SENT, the closest option, your own mode and the pick, with
                   // SHOW ALL for the rest.
                   const FIT_MARK={ok:['✓',C_GOOD],near:['~',C_WARN],miss:['✗',C_ERR]};
-                  const sentFe=match?.status==='matched'?mergeTune(cur,matchIncoming(cur,pending.tune,sel),sel).fe:null;
                   const matchPart=(part,sels)=>{
                     const T=match.targets,tk=MATCH_PART_KEYS[part];
                     return<div style={{margin:'2px 0 8px 24px',fontSize:10,letterSpacing:0.3}}>
@@ -21709,7 +21769,7 @@ function App(){
                           <span style={{width:isMobile?64:96,flexShrink:0,color:'#94a3b8',paddingTop:2}}>{title}</span>
                           <div style={{flex:1,minWidth:0}}>
                             {shown.map(o=>{
-                              const f=matchOptionFe(match,x,o,sentFe);
+                              const f=matchOptionFe(match,x,o,match.sent);
                               const[mk,col]=FIT_MARK[o.fit]??FIT_MARK.miss;
                               // What a ~ or ✗ reached on its worst target, and why it stopped there.
                               const w=o.worst,reach=o.fit==='ok'||!w?'':`${matchKeyText(w,T[w]+o.miss[w])}${o.cause?` (${o.cause})`:''}`;
@@ -21723,7 +21783,7 @@ function App(){
                                   onChange={()=>setMatchPicks(m=>({...m,[x.id]:o.asSent?'asSent':o.key}))}
                                   style={{accentColor:'#94a3b8',margin:0,alignSelf:'center'}}/>
                                 <span style={{color:'#e2e8f0',minWidth:isMobile?0:200}}>{o.asSent?`${MATCH_COPY.asSent} ${matchOptLabel(x.id,o.key)}`:matchOptLabel(x.id,o.key)}</span>
-                                <span style={{color:'#cbd5e1',minWidth:isMobile?0:84}}>{matchValueText(x.id,o.key,f,fe.gameMode)}</span>
+                                <span style={{color:'#cbd5e1',minWidth:isMobile?0:84}}>{matchValueText(x.id,o.key,f,match.fe.gameMode,match.ch,mSpring)}</span>
                                 {o.available&&<span style={{color:col}}>{mk}{reach?' '+reach:''}</span>}
                                 {!o.available&&<span style={{color:C_WARN}}>{o.reason}{closest?` · ${closest}`:''}</span>}
                                 {o.hidden&&<span style={{color:T_FAINT}}>{MATCH_COPY.hidden}</span>}

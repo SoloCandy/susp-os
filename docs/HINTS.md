@@ -4530,7 +4530,23 @@ game and chassis offer, each with what it sets in your units and its fit:
 
   `rear Hz at its limit` · `front Hz at its limit` · `bars at the ceiling` · `bars at the floor` · `bars at their limit` · `roll target out of reach` · `no setting reaches it` · `bias at its end` · `NEUTRAL cannot hold the split` · `damper at its limit` · `outside this mode's reach`
 
-A ~ shows its reason the same way. ARB BALANCE lists every split under each mode
+A ~ shows its reason the same way. STIFFNESS, REBOUND and BUMP also offer **MANUAL**: the springs or
+dampers that do on your car what the tune did on the sender's, printed as a pair in your units
+(`400 / 300 lb/in`, `6.0 / 4.0`, or whole N/m and N/m/s), on the menu's own step and inside your game's
+range (`damper at its limit` where that held one). It sets both axles, so it is marked on both targets,
+front and rear ÷ front, and half a step of its numbers is half a step of the menu's. A MANUAL code's
+AS SENT is the sender's own numbers, marked the same way: ✓ on the same car, usually ~ or ✗ on another.
+Typed springs give a rear ÷ front Hz on no slider's grid, so for a MANUAL code MULTIPLIER and INDEPENDENT are ✓
+within half a step (0.0005) of their own boxes.
+
+**A row with nothing to choose is not listed**, and comes back when the pick above it changes: RIDE
+BALANCE under MANUAL springs, dampers BALANCE under MANUAL rebound, BUMP BALANCE under MANUAL bump, ARB
+BALANCE under MAN bars. Where the sender's own tune had such a row off, it has no AS SENT when it does
+come back: the mode stored there did nothing on their car (a MANUAL code carries stand-ins for older
+versions of the app, [CODEC.md](CODEC.md)), so the closest option is picked. CO-SOLVE is not
+offered beside MANUAL springs, as in the sidebar.
+
+ARB BALANCE lists every split under each mode
 (`WEIGHT · SAME`, `NEUTRAL · EQUAL ROLL`, `MECH · GRIP`, …); STIFFNESS's MAN bars are in your units.
 Each row is solved with the picks above it in force, so a pick re-solves only the rows below it;
 the picked option of each row above is then re-scored and printed from the tune APPLY takes, since a
@@ -4539,7 +4555,7 @@ option writes one.
 
 The pick starts on AS SENT. Where you can't run the code's option, AS SENT is greyed with the reason
 and the closest option you have is picked instead (the best fit, then the smallest miss, then your
-own mode), tagged
+own mode; never MANUAL springs or dampers, which don't follow the car), tagged
 
 > picked for you
 
@@ -4562,6 +4578,9 @@ A section HOLD keeps (`heldFields`) is not matched; its row reads
 
 > held — not loaded
 
+The same words grey a MANUAL code's AS SENT when your layout holds one of its two values and yours is
+blank: MANUAL can't run on one number, so it isn't offered either.
+
 On a phone each row shows AS SENT, the closest option, your own mode and the pick, with
 
 > SHOW ALL
@@ -4577,7 +4596,8 @@ CARRIES and no rows:
 > Old code — no chassis attached, so modes can't be matched to your car.
 
 Beginner keeps the plain picker. You keep your own game unless CHASSIS and SPRINGS are both ticked
-(then you take the sender's car as sent); a code's hand-set MAN bars arrive converted to your units.
+(then you take the sender's car as sent); a code's hand-set MAN bars and MANUAL dampers
+arrive converted to your units.
 Nothing about the match is stored: the picks reset whenever a code is staged.
 
 ## Layouts (INT / PRO)

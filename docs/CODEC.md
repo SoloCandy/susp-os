@@ -508,8 +508,10 @@ CODE also decides *which mode* each taken part lands in (`matchCode` / `mergeMat
 `── Share mode matching ──`): it solves the code on the sender's chassis, reads what the tune did
 (front Hz, Hz ratio, bar share, balance offset, ζ and splits), and lists every mode the reader can
 run, set to hit those on the reader's car. Each pick other than AS SENT is a patch applied after
-`mergeTune`, in dependency order; with every pick AS SENT the result is `mergeTune`'s, except for
-the game rule:
+`mergeTune`, in dependency order. A mode the sender's MANUAL left unused, sent as a
+stand-in for older versions, is never listed as AS SENT (`MATCH_SELECTORS`' `hiddenBy`), and a MANUAL
+pick writes the mode and its pair (131–136). With every pick AS SENT the result is `mergeTune`'s, except
+for the game rule:
 
 - **The reader keeps their game** unless CHASSIS and SPRINGS are both ticked (then the sender's car
   arrives as sent, game included). The code's MAN bars (ids 46/47) are converted from the sender's

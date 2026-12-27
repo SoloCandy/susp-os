@@ -330,7 +330,8 @@ the **share mode matching** after those (under `── Share mode matching ─�
 matching: the selectors ──` and `── Share mode matching: the picker ──`, just before
 `mergeDefaults` and outside the BeamNG helper's sliced regions: `targetsOf` reads what a tune
 did, `scoreOption` marks a candidate ✓ / ~ / ✗ against it with `MATCH_CAUSE`'s reason, one
-`match*` solver per selector writes each option's patch, `MATCH_SELECTORS` orders them,
+`match*` solver per selector writes each option's patch, `MATCH_SELECTORS` orders them
+(and says when a pick leaves the row below nothing to choose, `hiddenBy`), `matchMan` sets a MANUAL pair,
 `matchCode` runs them for LOAD CODE, `mergeMatched` is the merge APPLY and TO GARAGE take, and
 `matchIncoming` keeps the reader's game; `MATCH_COPY` is the picker's words, quoted in HINTS.md
 "LOAD CODE matching"; `switchSeed`'s closed forms come from `seedSpecOf`, shared with the
@@ -1470,7 +1471,8 @@ suggested mode is the better choice on a real car.
 real solver: `switchSeed` unchanged by the `seedSpecOf` split (frozen results), `targetsOf` and
 `scoreOption`, each selector's options self-matching on the sender's own car and hitting or
 naming their miss on other cars, and `matchCode` / `mergeMatched` (AS SENT equal to today's
-merge, the reader keeping their game, MAN bars crossing games, HOLD, tier, layout and ride
+merge, the reader keeping their game, MAN bars and MANUAL dampers crossing games, MANUAL as an option and
+as AS SENT, the rows a pick hides, HOLD, tier, layout and ride
 heights, a pick re-solving only the rows below it, and `MATCH_SOLVE_BUDGET`). It cannot show the
 picker; `smoke.mjs` opens it from a link in three tiers and on a phone.
 
