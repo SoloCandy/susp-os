@@ -884,6 +884,13 @@ async function dialogProblems(page, how, viewport) {
         if (await inside() !== 'inside') { problems.push(`${tab}, ${k} ${i + 1}: focus is ${await inside()}`); break; }
       }
     }
+    // With no clipboard API (plain http), the fallback copies from inside the dialog: outside it, the Tab trap takes the focus.
+    await share.getByRole('tab', { name: 'COPY CODE' }).click();
+    await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+      document.addEventListener('copy', () => { const t = document.activeElement; window.copied = t.value?.slice(t.selectionStart, t.selectionEnd) ?? ''; }, { once: true }); });
+    await share.getByRole('button', { name: 'COPY LINK' }).click(); await wait(100);
+    eq(await page.evaluate(() => /#t=./.test(window.copied)), true, 'a link copied with no clipboard API');
+    await share.getByRole('tab', { name: 'LOAD CODE' }).click(); await wait(100);
     await share.locator('[data-term-link]').click(); await wait(200);
     eq(await gloss(), 1, 'the glossary');
     await key('Escape'); eq([await gloss(), await share.count()], [0, 1], 'glossary and window after Escape');

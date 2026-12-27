@@ -14924,9 +14924,10 @@ const copyToClipboard=(text,onDone)=>{
     navigator.clipboard.writeText(text).then(onDone).catch(()=>{});
   } else {
     const ta=document.createElement('textarea');
-    ta.value=text;document.body.appendChild(ta);ta.select();
-    document.execCommand('copy');document.body.removeChild(ta);
-    onDone();
+    // Inside an open dialog: its focus trap (useDialog) would take the focus back before the copy.
+    ta.value=text;([...document.querySelectorAll('[aria-modal="true"]')].at(-1)??document.body).appendChild(ta);ta.select();
+    const ok=document.execCommand('copy');ta.remove();
+    if(ok)onDone();
   }
 };
 
