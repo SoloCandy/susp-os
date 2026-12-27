@@ -4957,6 +4957,74 @@ const checkArbRs=(ch,ax,menu)=>{
   return Math.max(0,jbActual(menu,jbAdj(ch,'Arb',ax)))*track*track*mrDiv(ch?.[`arbMotionRatio${ax}`])/2;
 };
 
+// ── DECODE import ──
+// The bias whose split gives back two typed ζ: STANDARD anchored front runs zR = zF·2^(−bias/50).
+// Each ζ is floored first, as the solve floors it, so a 0 damper asks for the softest end rather
+// than an even split.
+const decodeBias=(zF,zR)=>Math.max(-50,Math.min(50,50*Math.log2(Math.max(DAMP_ZETA_FLOOR,zF)/Math.max(DAMP_ZETA_FLOOR,zR))));
+// Tune Check's decoded numbers (computeCheck's `ck`, and the bars as typed) → prev with the fields
+// that reproduce them replaced. One function for both of its buttons, so they can't differ.
+// The front is the anchor (rideRef 'front', STANDARD), so the front lands on its own slider and the
+// rear is a ratio or bias off it. Nothing is rounded: a rounded Hz or ζ moved the printed click.
+// Beginner writes what BEG_LOCK would force on the next render anyway, and keeps BUMP RATIO
+// because its Damping slider is meant to carry bump with it. What can't come back as typed is
+// decodeLimits' to name.
+const decodeFe=(prev,ck,arb,{ch,gameMode,tier})=>{
+  const beg=tier==='beginner',lim=limitsOf(gameMode);
+  const hzF=clampHz(ck.hF),hzR=clampHz(ck.hR);
+  const zeta=(z,hi)=>Math.max(DAMP_ZETA_FLOOR,Math.min(hi,z));
+  const bar=(ax,v)=>isPhysical(gameMode)?checkArbRs(ch,ax,v):Math.max(1,Math.min(lim.arb,v));
+  return{...prev,
+    rideStiffMode:'hz',rideRef:'front',rideStiffness:hzF,
+    ...(beg?{rearHzMode:'multiplier',rearHzMult:Math.max(0.5,Math.min(3,hzR/hzF))}
+      :{rearHzMode:'independent',rearHzMan:hzR}),
+    dampCharMode:'zeta',dampBalMode:'standard',reboundZeta:zeta(ck.zRebF,DAMP_ZETA_CEIL),
+    dampingBias:beg?0:decodeBias(ck.zRebF,ck.zRebR),
+    ...(beg?{dampingMode:'ratio',bumpRatio:ck.zRebF>0?Math.max(1,Math.min(100,100*ck.zBmpF/ck.zRebF)):56,
+        bumpBalMode:'same',bumpDampingBias:0}
+      :{dampingMode:'independent',bumpZeta:zeta(ck.zBmpF,LANDING_ZETA_MAX),
+        bumpBalMode:'standard',bumpDampingBias:decodeBias(ck.zBmpF,ck.zBmpR)}),
+    // fe.arbMan* is roll stiffness, so a physical mode's typed N/m goes through checkArbRs.
+    arbMode:'man',arbBalMode:beg?'weight':'manual',arbManF:bar('F',arb.f),arbManR:bar('R',arb.r)};
+};
+// Why the import won't give back the typed numbers, as ids in DECODE_LIMIT_COPY. A value sitting
+// on a limit, to within float error, is not past it.
+const decodeLimits=(ck,{gameMode,tier})=>{
+  const beg=tier==='beginner';
+  const over=(a,b)=>a>b*(1+1e-6),under=(a,b)=>a<b*(1-1e-6);
+  const z=v=>Math.max(DAMP_ZETA_FLOOR,v);
+  // Front to rear split in log2: 1 is 2:1, the widest ±50 bias reaches.
+  const split=(a,b)=>Math.abs(Math.log2(z(a)/z(b)));
+  const mult=clampHz(ck.hR)/clampHz(ck.hF);
+  const hz=[ck.hF,ck.hR],zetas=[ck.zRebF,ck.zRebR,ck.zBmpF,ck.zBmpR];
+  return[
+    ['hzLow',hz.some(h=>under(h,HZ_MIN))],
+    ['hzHigh',hz.some(h=>over(h,HZ_MAX))],
+    ['begHz',beg&&(under(mult,0.5)||over(mult,3))],
+    ['dampLow',zetas.some(v=>under(v,DAMP_ZETA_FLOOR))],
+    ['rebHigh',over(ck.zRebF,DAMP_ZETA_CEIL)||over(ck.zRebR,DAMP_ZETA_CEIL)],
+    ['bumpHigh',!beg&&(over(ck.zBmpF,LANDING_ZETA_MAX)||over(ck.zBmpR,DAMP_ZETA_CEIL))],
+    ['rebSplit',!beg&&over(split(ck.zRebF,ck.zRebR),1)],
+    ['bumpSplit',!beg&&over(split(ck.zBmpF,ck.zBmpR),1)],
+    ['begBump',beg&&over(ck.zBmpF,ck.zRebF)],
+    ['begSplit',beg&&(split(ck.zRebF,ck.zRebR)>0.03||split(ck.zBmpF,ck.zBmpR)>0.03)],
+  ].flatMap(([id,hit])=>hit?[id]:[]);
+};
+// The words for each id. 'held' is the modal's own: a layout holding settings is nothing ck shows.
+const DECODE_LIMIT_COPY={
+  hzLow:'A spring is softer than the app can set (0.5 Hz), so it lands stiffer.',
+  hzHigh:'A spring is stiffer than the app can set (6 Hz), so it lands softer.',
+  begHz:'Beginner keeps the rear frequency within 0.5–3× the front, so the rear spring lands as close as it can.',
+  dampLow:'A damper is softer than the app can set (1% ζ), so it lands firmer.',
+  rebHigh:'Rebound tops out at 200% ζ on these springs, so it lands softer.',
+  bumpHigh:'Bump tops out on these springs (115% ζ front, 200% rear), so it lands softer.',
+  rebSplit:'The rebound split is wider than Damping Bias reaches (2:1), so the front is matched and the rear lands as close as it can.',
+  bumpSplit:'The bump split is wider than Bump Bias reaches (2:1), so the front is matched and the rear lands as close as it can.',
+  begBump:'Beginner keeps bump at or below rebound, so bump lands softer.',
+  begSplit:'Beginner uses the same damping ratio front and rear, so the rear dampers land away from what you typed.',
+  held:'Your layout holds some of these settings: IMPORT TUNE keeps your values there, SAVE TO GARAGE takes the typed ones.',
+};
+
 // ── Balance Guide readouts ──
 // The text PRO's Balance Guide prints under its YOUR TUNE strip, kept out of App so tests-balance.js
 // can slice it. Every distance names the zero it is measured from: NATURAL ("platform", the car with

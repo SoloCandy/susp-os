@@ -325,7 +325,9 @@ matchers),
 `settleRefHz` (the Hz SETTLE TIME times rebound on, shared by the back-solve and its seed) and
 `bottomGStep` (BOTTOM G's one decision per fire — resolve, mirror or stay dormant
 — which App's effect only feeds and applies; pure so `tests-ride.js` can drive
-it). `computeCheck` backs the TUNE CHECK reverse calculator.
+it). `computeCheck` backs the TUNE CHECK reverse calculator, and beside it `decodeFe` turns its
+decode into the tune that gives the typed numbers back, `decodeLimits` naming why one won't
+(their words in `DECODE_LIMIT_COPY`; `tests-decode.js`).
 
 In `App()` the chain is `resolveFeEffective` → `solveTune` (`feelToPhysics` →
 `computeTune`, repeated for the Forza target modes) → everything else, each in its
@@ -1468,6 +1470,11 @@ no landing flag for a step's rounding; the ARB Share % and 1-WHEEL % a flag sugg
 order, the button's state, and every link target having a place to open. It builds `flagsOf`'s input itself (`ctxOf`), so a change to
 `App`'s call needs making there too, and it cannot see the page: `smoke.mjs` opens the panel in every tier and game and follows links both ways.
 
+**`tests-decode.js` reads `index.html` the same way** and covers Tune Check's DECODE import
+(`decodeFe`, `decodeLimits`): typed numbers put through the real solver come back as typed, each
+limit is named, and a seeded run over every game and tier fails on a miss that names none. It
+drives the pure functions only, not `CheckerModal`.
+
 **`tests-dna.js` reads `index.html` the same way**, for the same reason: the DNA
 compiler drives the real solver, so only the real solver can test it. Where it can, it
 checks DNA against the app's own flags (`shareClamped`, `mechBalClamped`,
@@ -1528,3 +1535,5 @@ non-trivial edit:
    `mergeTune` or `crossArbUnits`. Then open a code in LOAD CODE at INT and PRO, and on a phone.
 20. `node tests/tests-flags.js` after touching `flagsOf`, the panel's helpers (`flagGroupsOf`, `flagSpotWhere`…), a clamp flag the solver returns
    (`rollClamped`, `dampClamp`…), `HIDE_ITEMS`, the Beginner panel's `guide` marks, or `PRESET_SAVES`.
+21. `node tests/tests-decode.js` after touching `decodeFe`, `decodeLimits`, `computeCheck`, or how
+   `feelToPhysics` and `computeTune` read the fields `decodeFe` writes.
