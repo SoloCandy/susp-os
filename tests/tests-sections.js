@@ -710,7 +710,7 @@ t('SLIDER_PHASE: tagged ids are HIDE_ITEMS rows drawing a slider; every tag has 
 // Slider guides (EACH END ▸): every entry is drawn, by its Hide's one slider or by a BEG slider's
 // `guide`, has all four parts, and names the slider's own end labels where those are words.
 t('SLIDER_GUIDE: every entry is drawn, has every part, and its ends are the slider\'s', () => {
-  ok(Object.keys(SLIDER_GUIDE).length >= 15, 'SLIDER_GUIDE lists fewer sliders than expected');
+  ok(Object.keys(SLIDER_GUIDE).length >= 24, 'SLIDER_GUIDE lists fewer sliders than expected');
   for (const [id, g] of Object.entries(SLIDER_GUIDE)) {
     ok(Array.isArray(g.ends) && g.ends.length === 2 && g.ends.every(e => typeof e === 'string' && e.trim()), `${id}: ends`);
     for (const f of ['left', 'right', 'use', 'past']) ok(typeof g[f] === 'string' && g[f].trim().length > 30, `${id}: ${f} missing or thin`);
@@ -721,10 +721,20 @@ t('SLIDER_GUIDE: every entry is drawn, has every part, and its ends are the slid
       blk = src.slice(at, src.indexOf('/>', src.indexOf('hint', at)));
     } else {
       ok(HIDE_BY_ID[id], `${id} is not a HIDE_ITEMS row`);
+      // The ALIGNMENT offsets are drawn by one map over ALIGN_INTENT_ROWS, each in its own Hide.
+      const row = src.match(new RegExp(`\\{k:'\\w+',hid:'${id.replace('.', '\\.')}',label:'[^']+',left:'([^']+)',right:'([^']+)'`));
+      if (row) {
+        ok(/<Hide key=\{k\} id=\{hid\}>/.test(src), `${id}: the offsets no longer sit in their own Hide`);
+        eq(g.ends, [row[1], row[2]], `${id}: ends vs the slider's end labels`);
+        continue;
+      }
       const at = src.indexOf(`<Hide id="${id}"`);
       ok(at >= 0, `${id}: no Hide in the render`);
       blk = src.slice(at, src.indexOf('</Hide>', at));
-      eq((blk.match(/<FeelSlider\b|<Field\b/g) || []).length, 1, `${id}: its Hide should draw exactly one slider`);
+      const n = (blk.match(/<FeelSlider\b|<Field\b/g) || []).length;
+      // Stiffness is one slider in two forms, HZ or BOTTOM G's: a ternary, never both.
+      if (id === 'ride.stiffness') ok(n === 2 && /^<Hide id="ride\.stiffness">\{[^\n]*\?\n/.test(blk), `${id}: not one slider in two forms`);
+      else eq(n, 1, `${id}: its Hide should draw exactly one slider`);
     }
     const L = /leftLabel="([A-Z][A-Z ]*)"/.exec(blk), R = /rightLabel="([A-Z][A-Z ]*)"/.exec(blk);
     if (L && R) eq(g.ends, [L[1], R[1]], `${id}: ends vs the slider's end labels`);

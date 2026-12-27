@@ -7963,7 +7963,8 @@ const PHASE_TAGS={
   EXIT:'Acts on throttle, out of the corner.',
   BUMPS:'Acts over kerbs, bumps and landings.',
 };
-// A balance slider's own short guide, behind an EACH END ▸ toggle under it (SliderGuide): what each
+// A slider's own short guide, behind an EACH END ▸ toggle under it (SliderGuide), for the balance
+// sliders, stiffness, rebound, bump and the camber and toe offsets: what each
 // end does to the car (`left`, `right`, under the slider's end labels, `ends`), where it is used
 // (`use`), and the point past which another mode or control is the better tool (`past`). Keyed like
 // SLIDER_PHASE, by the slider's Hide id; BEG's four sliders, outside a Hide, pass a 'beg.*' key as
@@ -8037,6 +8038,48 @@ const SLIDER_GUIDE={
     use:'set once mid-corner is right. 0 is traction-neutral, each axle driven in proportion to its load.',
     past:'when the split reads LIMIT, the target needs more than 45–90% rear can give: move the rear Exit lock or the mid-corner balance instead.',
   },
+  'ride.stiffness':{ends:['SOFT','STIFF'],
+    left:'softer springs: the tyres follow bumps and kerbs better on rough ground, but the car leans and pitches more, answers the steering later and runs out of travel sooner.',
+    right:'stiffer springs: less lean and pitch, and a quicker answer to the steering, but the car rides bumps harder and skips over rough surfaces instead of gripping.',
+    use:'set it early, to suit the surface: the bars and dampers build on it. The TYPICAL bracket shows where the build usually sits.',
+    past:'if you keep adding stiffness to stop the car leaning, use the bars: they cut roll without making the car harsher when both wheels hit a bump. If it is to stop the car bottoming, Stiffness BOTTOM G\'s sets that load directly.',
+  },
+  'dampers.reboundZeta':{ends:['SOFT','FIRM'],
+    left:'softer rebound: the wheels drop into dips freely, but the body floats and takes longer to settle after a bump or a change of direction.',
+    right:'firmer rebound: the body is held down, settles in fewer movements and takes its set sooner at turn-in; too far and the wheels can\'t drop back in time, so the car sinks down over a run of bumps and loses grip.',
+    use:'how quickly the body settles after a bump or a quick change of direction. The TYPICAL bracket shows where the build usually sits.',
+    past:'past 100% ζ the car settles slower, not faster, so stop well short of it. If only one end floats or feels tied down, use Damping Bias; if the car bottoms out, that is bump and springs, not rebound.',
+  },
+  'dampers.bumpRatio':{ends:['SOFT','FIRM'],
+    left:'softer bump: sharp hits and kerbs are soaked up and the tyres stay on the road, but the car dives and squats faster and can use up its travel on a big landing.',
+    right:'firmer bump: the car holds itself up under braking and on landings; too far and it skips across kerbs and rough roads instead of absorbing them.',
+    use:'below rebound on nearly every car: lower for rough roads and kerbs, higher for smooth circuits.',
+    past:'if landings still use up the travel, Bump Mode LANDING sizes bump for the drop itself. If one end skips and the other doesn\'t, set Bump Balance to anything but SAME and use Bump Bias.',
+  },
+  'align.ofsCamberF':{ends:['LESS','MORE'],
+    left:'less negative camber: the front tyres sit flatter on the straight, which helps braking, but the outside front gives up grip sooner in a corner and the car pushes wide.',
+    right:'more negative camber: the outside front holds on better once the car leans, so it turns more mid-corner; too far and the tyre runs on its inside edge, which costs braking grip.',
+    use:'trimming front grip mid-corner, a tenth or two at a time. AUTO has already allowed for the build and the car\'s roll.',
+    past:'if a few tenths don\'t cure the push, camber isn\'t the cause: use ARB Bias. To move both ends together, use the target above instead: Camber Target, or Rest Camber under TERRAIN.',
+  },
+  'align.ofsCamberR':{ends:['MORE','LESS'],
+    left:'more negative camber: the outside rear holds on better mid-corner, so the tail is steadier; too far and the rear tyres run on their inside edges, which costs traction in a straight line.',
+    right:'less negative camber: the rear tyres sit flatter for better drive in a straight line, but the outside rear gives up grip sooner and the car rotates more.',
+    use:'trimming how firmly the rear holds mid-corner, a tenth or two at a time.',
+    past:'if the tail steps out only on throttle, use the diff\'s Exit; if it is loose all through the corner, ARB Bias is the stronger tool.',
+  },
+  'align.ofsToeF':{ends:['STABLE','SHARP'],
+    left:'toward toe-in: the car tracks straighter and is calmer over bumps and under braking, but slower to answer the first touch of steering.',
+    right:'toward toe-out: the front bites sooner as you turn in; too far and the car wanders on the straights and the front tyres drag.',
+    use:'the first moment of turn-in. Move it one 0.1° step at a time.',
+    past:'past a step or two you mostly add drag and wander. For a sharper entry, move Brake Bias toward LOOSE or Damping Bias toward REAR instead.',
+  },
+  'align.ofsToeR':{ends:['PLANTED','FREE'],
+    left:'more toe-in: the rear stays in line when you lift, brake or get on the power, but the tyres drag on the straights and the car is slower to rotate.',
+    right:'less toe-in: the rear rotates more freely when you lift and the tyres roll easier; too far and the tail is nervous under braking and at speed.',
+    use:'calming or freeing the rear when you lift or brake. Move it one 0.1° step at a time.',
+    past:'stop where the rear toe reaches 0 on most builds: past it the rear toes out and the tail is hard to catch. If it is still nervous under braking, use Brake Bias; on throttle, the diff\'s Exit.',
+  },
   'beg.balance':{ends:['UNDERSTEER','OVERSTEER'],
     left:'a stiffer front: the car runs a little wider past the apex and stays calm when you lift mid-corner.',
     right:'a stiffer rear: the car turns in sooner and rotates when you lift; too far and the tail steps out mid-corner.',
@@ -8062,6 +8105,9 @@ const SLIDER_GUIDE={
     past:'far right on a rough road, or far left on a smooth circuit, usually means the Build or Stiffness is wrong, not the damping.',
   },
 };
+// Two sliders that set one thing in different units share their entry.
+SLIDER_GUIDE['dampers.settle']=SLIDER_GUIDE['dampers.reboundZeta'];
+SLIDER_GUIDE['dampers.bumpZeta']=SLIDER_GUIDE['dampers.bumpRatio'];
 const optOf=k=>{
   const i=typeof k==='string'?k.lastIndexOf(':'):-1;
   if(i<0)return null;

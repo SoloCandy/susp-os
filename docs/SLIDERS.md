@@ -94,7 +94,11 @@ the part of the corner the slider acts in (ENTRY, MID, EXIT, BUMPS; `SLIDER_PHAS
 `EACH END ▸` toggle under it opens what each end does to the car, where the slider is used, and the
 point past which another mode or control is the better tool (`SLIDER_GUIDE`): ARB Bias, the Rear /
 Front Multiplier, Damping Bias, Bump Bias, Brake Bias, Entry vs MID, the diff's Exit, Entry and
-Front Exit, POWER SPLIT, Exit vs MID, and Beginner's Stiffness, Balance, Damping and Throttle.
+Front Exit, POWER SPLIT, Exit vs MID, and Beginner's Stiffness, Balance, Damping and Throttle. The
+section, without a tag, is also under Ride Stiffness (and Bottom-Out), Rebound ζ (and Settle Target),
+Bump Ratio (and Bump ζ), Camber F, Camber R, Turn-in and Rear stability. Not under Steering feel, whose
+hint gives its trade-off, nor under measured values, MANUAL fields, or sliders that describe a
+situation (Drop, Decel, EXIT Load).
 MODE NOTES hides the sections. Quoted in [HINTS.md](HINTS.md#phase-tags-beg--int--pro).
 
 **Sliders carry two kinds of marker, zones and reference points** (`SliderTrack`, see [CODE_MAP.md](CODE_MAP.md)), with
