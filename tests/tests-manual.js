@@ -14,6 +14,7 @@
 //   7. A saved or shared MANUAL mode missing a value loads as its default.
 //   8. Mode switches into and out of MANUAL hold the printed tune wherever the new mode can.
 //   9. Beginner turns a MANUAL tune into the modes it runs, once.
+//  10. The MANUAL boxes: what is typed as the game's menu value is what the output prints.
 //
 // If the slice() markers below stop matching, index.html has been reorganised — fix the
 // markers rather than deleting the test.
@@ -36,7 +37,7 @@ const M = new Function(
   slice('const GAME_MODE_ENC=', 'const CODEC_FIELDS=') + '\n' +
   slice('const CODEC_FIELDS=', 'const useTwoTap=') +
   '\nreturn{DEF_CH,DEF_FE,DEF_DR,BEG_LOCK,encodeTune,decodeTune,sanitizeTune,repairFe,mergeTune,matchIncoming,CARRY_BIT,' +
-  ['manualEquivalents', 'manualExact', 'crossDampUnits', 'heldFeValues', 'switchSeed', 'begLockFe', 'begLockChanges', 'bottomGOf', 'settleTimeFromZeta', 'settleRefHz', 'landingSeedPct'].map(n => `${n}:typeof ${n}==="undefined"?null:${n}`).join(',') + ',solveTune,resolveFeEffective,printedTuneKey,springUnit,limitsOf,isPhysical,mrDiv,dampMr,' +
+  ['manualEquivalents', 'manualExact', 'crossDampUnits', 'heldFeValues', 'switchSeed', 'begLockFe', 'begLockChanges', 'bottomGOf', 'settleTimeFromZeta', 'settleRefHz', 'landingSeedPct', 'manSpringAt', 'manDampAt'].map(n => `${n}:typeof ${n}==="undefined"?null:${n}`).join(',') + ',solveTune,resolveFeEffective,printedTuneKey,springOutAx,dampOut,jbAdj,springUnit,limitsOf,isPhysical,mrDiv,dampMr,' +
   'LB_IN_TO_NM,DAMP_ZETA_FLOOR,DAMP_ZETA_CEIL,hasBalTargetSolve,' +
   'manualOf:typeof manualOf==="undefined"?null:manualOf,refZeta:typeof refZeta==="undefined"?null:refZeta};'
 )();
@@ -698,6 +699,36 @@ t('Beginner\'s note names Stiffness, Rebound Mode and Bump Mode', () => {
   eq(has(ALL_MAN), [true, true, true]); eq(has(M.DEF_FE), [false, false, false]);
   // Only MANUAL is reset: Beginner keeps INDEPENDENT bump and BOTTOM G's as stored.
   eq(has({ ...M.DEF_FE, dampingMode: 'independent', rideStiffMode: 'bottomG' }), [false, false, false]);
+});
+
+section('the boxes');
+
+t('a typed spring or damper is what the output prints, in every unit and through JBEAM ADJUST', () => {
+  const r = seeded(41);
+  let n = 0;
+  for (let i = 0; i < 3000; i++) {
+    const gm = GAMES[i % 3], ph = M.isPhysical(gm), unit = M.springUnit(['lbin', 'nmm', 'kgfmm'][i % 9 / 3 | 0]), lim = M.limitsOf(gm);
+    // JBEAM ADJUST and motion ratios are BeamNG's alone; set in Forza too, where they must do nothing.
+    const ch = { ...CH, motionRatioF: r.int(50, 120) / 100, motionRatioR: r.int(50, 120) / 100 };
+    for (const k of ['Spring', 'Bump', 'Reb']) for (const ax of ['F', 'R'])
+      Object.assign(ch, { [`jbScale${k}${ax}`]: r.int(50, 300) / 100, [`jbOffset${k}${ax}`]: r.int(-10, 10) * 100 });
+    for (const ax of ['F', 'R']) {
+      const menu = ph ? 500 * r.int(10, 300) : r.int(10, 2000) / 10 ** unit.dp;
+      const at = M.manSpringAt(ch, gm, unit, ax, menu), o = M.springOutAx(ch, { springF: at, springR: at }, gm, unit, ax);
+      eq(o.value.toFixed(o.decimals), menu.toFixed(o.decimals), `${gm} ${unit.label} spring ${ax}`);
+      for (const kind of ['Reb', 'Bump']) {
+        const d = ph ? 100 * r.int(30, 600) : r.int(10, lim.damping * 10) / 10;
+        const v = M.dampOut(M.manDampAt(ch, gm, kind, ax, d), lim, M.dampMr(ch, ax), M.jbAdj(ch, kind, ax));
+        eq(v.value.toFixed(v.decimals), d.toFixed(v.decimals), `${gm} ${kind} ${ax}`);
+        n++;
+      }
+    }
+  }
+  assert(n === 12000, `${n} dampers`);
+});
+t('a menu value an offset takes below nothing is held at nothing', () => {
+  const ch = { ...CH, jbOffsetSpringF: -90000, jbOffsetRebF: -9000 };
+  eq(M.manSpringAt(ch, 'beamng', null, 'F', 500), 0); eq(M.manDampAt(ch, 'beamng', 'Reb', 'F', 100), 0);
 });
 
 section('extremes');

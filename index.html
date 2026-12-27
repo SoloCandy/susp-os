@@ -4740,6 +4740,24 @@ const springOutAx=(ch,tune,gameMode,su,ax)=>ax==='F'
 const arbOutAx=(ch,tune,lim,ax)=>ax==='F'
   ? arbOut(tune.arbF,lim,ch.trackF,ch.arbMotionRatioF,jbAdj(ch,'Arb','F'))
   : arbOut(tune.arbR,lim,ch.trackR,ch.arbMotionRatioR,jbAdj(ch,'Arb','R'));
+// The MANUAL boxes hold the game's menu value; the tune stores the rate at the wheel (lb/in) or the
+// damper's clicks (N/m/s at the wheel in BeamNG). These invert springOutAx and dampOut, JBEAM ADJUST
+// and motion ratio included, so what is typed is what the output prints. A menu value whose
+// offset takes the part below nothing is held at 0, as arbManF's box holds it.
+const manSpringAt=(ch,gameMode,su,ax,menu)=>isPhysical(gameMode)
+  ? Math.max(0,jbActual(menu,jbAdj(ch,'Spring',ax)))*mrDiv(ax==='F'?ch.motionRatioF:ch.motionRatioR)/LB_IN_TO_NM
+  : menu/su.f;
+const manDampAt=(ch,gameMode,kind,ax,menu)=>isPhysical(gameMode)
+  ? Math.max(0,jbActual(menu,jbAdj(ch,kind,ax)))*mrDiv(dampMr(ch,ax))
+  : menu;
+// A MANUAL pair (manualOf's, by its group) as the output prints it, for every line that names one:
+// "400 / 300 lb/in", "6.0 / 4.0", "6000 / 4000 N/m/s".
+const manPairText=(group,pair,ch,gameMode,su)=>{
+  const phys=isPhysical(gameMode),o=['F','R'].map((ax,i)=>group==='spring'
+    ?springOutAx(ch,{springF:pair[0],springR:pair[1]},gameMode,su,ax)
+    :dampOut(pair[i],limitsOf(gameMode),dampMr(ch,ax),jbAdj(ch,group==='reb'?'Reb':'Bump',ax)));
+  return o.map(x=>x.value.toFixed(x.decimals)).join(' / ')+(group==='spring'||phys?' '+o[0].unit:'');
+};
 
 // ── mode-switch seeds ──
 // A mode button carries the value the car is on into the new mode's control, so the switch
@@ -5111,6 +5129,7 @@ const dampSuggestion=(ctx,stroke)=>{
   const mode=bump?ownBumpBalMode(fe.bumpBalMode,fe.dampingMode,hasRideHeights(ch))
     :(['standard','sync','hybrid','neutral'].includes(fe.dampBalMode)?fe.dampBalMode:'standard');
   const u=(bump?fe.bumpDampingBias:fe.dampingBias)??0;
+  if(manualOf(fe)[bump?'bump':'reb'])return null; // typed: neither the mode nor the bias is in force
   if(mode!=='standard'||Math.abs(u)<lim.min)return null;
   const mc=cornerMasses(ch),ratio=(k,b)=>{
     const z=splitDampZetas(k,ph.rideRef,mc.front,ph.frontHz,mc.rear,rHz,ph.baseZeta,b);
@@ -6591,6 +6610,11 @@ const restoreInto=(records,incoming,sel,currentCarId)=>{
 // the entry actually carries the payload it reads from, so a chassis-only entry gets no
 // Hz/build tag and a build-only entry gets no layout/balance tag.
 const NOTES_MAX=2000;
+// The Hz typed springs give on a chassis, at the Ride Reference (SHARED: the average), as Ride Stiffness is.
+const manRefHz=(man,ch,ref)=>{
+  const m=cornerMasses(ch),f=hzOfSpring(man[0],m.front),r=hzOfSpring(man[1],m.rear);
+  return ref==='rear'?r:ref==='shared'?(f+r)/2:f;
+};
 const autoTagsOf=e=>{
   const out=[];
   // A build's chassis is the one it was made on.
@@ -6605,8 +6629,12 @@ const autoTagsOf=e=>{
   if(e?.fe){
     // rsToHz FIRST — it auto-converts the legacy 0–100 rideStiffness scale. Skipping it
     // silently misclassifies old entries (a legacy 50 would read RACE instead of ROAD).
-    const[lbl,col]=hzCtx(rsToHz(e.fe.rideStiffness??1.75));
-    out.push({label:lbl,color:col});   // reuses the HZ_BANDS single source of truth
+    // MANUAL springs have a Hz only on a chassis: no chip without one, never the Hz left stored.
+    const man=manualOf(e.fe).spring,hz=man?ch&&manRefHz(man,{...DEF_CH,...ch},e.fe.rideRef):rsToHz(e.fe.rideStiffness??1.75);
+    if(hz){
+      const[lbl,col]=hzCtx(hz);
+      out.push({label:lbl,color:col});   // reuses the HZ_BANDS single source of truth
+    }
   }
   if(e?.dr){
     out.push({label:(e.dr.buildType??'street').toUpperCase(),color:'#94a3b8'});
@@ -6662,8 +6690,8 @@ const legacyUnits=()=>{
 
 // Summary line. Takes metricUnits because the old garage card hardcoded imperial and
 // ignored the units setting entirely. Wheelbase stays in metres in both unit systems,
-// matching how it's displayed everywhere else in the app.
-const entrySummary=(e,metric)=>{
+// matching how it's displayed everywhere else in the app. su: the UNITS spring unit, for MANUAL springs.
+const entrySummary=(e,metric,su=springUnit('lbin'))=>{
   // A build's chassis is the one it was made on (filled from DEF_CH: madeOn may be partial).
   const ch=e?.ch??(e?.kind==='build'&&obj(e.madeOn)?{...DEF_CH,...e.madeOn}:null);
   const bits=[];
@@ -6673,8 +6701,10 @@ const entrySummary=(e,metric)=>{
     bits.push(`${ch.wheelbase}m wb`);
   }
   if(e?.fe){
-    const hz=rsToHz(e.fe.rideStiffness??1.75);
-    bits.push(`${hz.toFixed(2)} Hz`);
+    // MANUAL prints what was typed; the Hz, ζ and ratio left stored under it are not in force.
+    const man=manualOf(e.fe),typed=g=>manPairText(g,man[g],ch??DEF_CH,e.fe.gameMode,su);
+    const hz=man.spring?ch&&manRefHz(man.spring,ch,e.fe.rideRef):rsToHz(e.fe.rideStiffness??1.75);
+    bits.push(man.spring?typed('spring'):`${hz.toFixed(2)} Hz`);
     if(ch){
       // A car, or a build made on a chassis, has a chassis, so the actual bottom-out g (not just the
       // stored target) can be computed on THIS entry's ride height — same sag model as
@@ -6695,9 +6725,9 @@ const entrySummary=(e,metric)=>{
       // meaningful (it's what re-solves Hz on whatever chassis the build gets applied to).
       bits.push(`${e.fe.rideBottomG.toFixed(2)} g target`);
     }
-    bits.push(`${e.fe.reboundZeta??70}% ζ`);
+    bits.push(man.reb?`${typed('reb')} rebound`:`${e.fe.reboundZeta??70}% ζ`);
     const dm=e.fe.dampingMode??'ratio';
-    bits.push(dm==='independent'
+    bits.push(man.bump?`${typed('bump')} bump`:dm==='independent'
       ?`${Math.round(e.fe.bumpZeta??39)}% bump ζ`
       :dm==='landing'
       ?`${Math.round(e.fe.landingPct??LANDING_PCT_DEF)}% landing`
@@ -7010,8 +7040,8 @@ const SECTION_VIS=[
   {key:'balance',   label:'BALANCE',        tiers:['pro'],                fields:['fe',['arbBalTarget','arbBalTargetMode','arbBalDelta','arbBalAbs','phaseExitG']]},
   {key:'alignment', label:'ALIGNMENT',      tiers:['intermediate','pro'], fields:['dr',['alignManual','alignManCamberF','alignManCamberR','alignManToeF','alignManToeR','alignManCaster','alignOfsCamberF','alignOfsCamberR','alignOfsToeF','alignOfsToeR','alignOfsCaster','alignCamberTarget','alignAuto','alignRestTarget']]},
   {key:'arb',       label:'ANTI-ROLL BARS', tiers:['intermediate','pro'], fields:['fe',['arbBias','arbMode','arbBalMode','springShare','arbTargetRollMan','arbShareMan','arbBasicMan','arbAutoOffset','arbWheelMan','arbSplitOpposite','arbNeutralEqual']]},
-  {key:'ride',      label:'RIDE',           tiers:['intermediate','pro'], fields:['fe',['rideStiffness','targetSpeed','rearHzMode','rearHzMan','rearHzMult','rideRef','rideStiffMode','rideBottomG']]},
-  {key:'dampers',   label:'DAMPERS',        tiers:['intermediate','pro'], fields:['fe',['dampingMode','dampingBias','reboundZeta','bumpRatio','bumpZeta','landingPct','dampCharMode','dampBalMode','bumpBalMode','bumpDampingBias','settleTarget']]},
+  {key:'ride',      label:'RIDE',           tiers:['intermediate','pro'], fields:['fe',['rideStiffness','targetSpeed','rearHzMode','rearHzMan','rearHzMult','rideRef','rideStiffMode','rideBottomG','rideManF','rideManR']]},
+  {key:'dampers',   label:'DAMPERS',        tiers:['intermediate','pro'], fields:['fe',['dampingMode','dampingBias','reboundZeta','bumpRatio','bumpZeta','landingPct','dampCharMode','dampBalMode','bumpBalMode','bumpDampingBias','settleTarget','rebManF','rebManR','bumpManF','bumpManR']]},
   {key:'brakes',    label:'BRAKES',         tiers:['intermediate','pro'], fields:['dr',['brakeStock','brakeBiasShift','brakeCentre','brakeDecel','brakeEntryTarget']]},
   {key:'drivetrain',label:'DRIVETRAIN',     tiers:['intermediate','pro'], fields:['dr',['diffType','diffManual','diffSplitMode','diffExitTarget','diffBiasExit','diffBiasEntry','diffFrontExitBias','diffAccel','diffDecel','diffFrontAccel','diffFrontDecel','diffRearAccel','diffRearDecel','diffCenter','diffCenterOfs']]},
   {key:'visuals',   label:'VISUALS',        tiers:['intermediate','pro'], fields:null},
@@ -7023,6 +7053,14 @@ const sectionKeysOf=key=>{
   const f=SECTION_VIS.find(s=>s.key===key)?.fields;
   return f?(f[1]??Object.keys(SECTION_DEFS[f[0]])):[];
 };
+// Which mode each MANUAL value belongs to: outside it the value is stored and does nothing (liveKeys).
+const MAN_KEY_MODE={rideManF:'rideStiffMode',rideManR:'rideStiffMode',rebManF:'dampCharMode',rebManR:'dampCharMode',
+  bumpManF:'dampingMode',bumpManR:'dampingMode'};
+// ARB Balance Mode as the bars run it: MAN bars have none (null), and MANUAL springs read a stored
+// CO-SOLVE as WEIGHT (feelToPhysics).
+const arbBalRun=fe=>fe.arbMode==='man'?null:fe.arbBalMode==='coSolve'&&manualOf(fe).spring?'weight':fe.arbBalMode??'weight';
+// RIDE BALANCE is in force: CO-SOLVE solves the rear springs itself, and MANUAL springs are typed.
+const rideBalOn=fe=>!manualOf(fe).spring&&arbBalRun(fe)!=='coSolve';
 // Every single part the edit view can hide, one row per <Hide id> / hid= in the render. sec is
 // the SECTION_VIS key it sits in, or toolbar / output / bar. fields ([state, keys]) are the
 // settings the control writes, a subset of its section's; a hidden item whose fields differ
@@ -7096,35 +7134,41 @@ const HIDE_ITEMS=[
   {id:'arb.manF',                sec:'arb', label:'Front ARB (MAN)', fields:['fe',['arbManF']],          live:st=>st.fe.arbMode==='man'},
   {id:'arb.manR',                sec:'arb', label:'Rear ARB (MAN)', fields:['fe',['arbManR']],          live:st=>st.fe.arbMode==='man'},
   {id:'arb.balMode',             sec:'arb', label:'Balance Mode', fields:['fe',['arbBalMode']],       live:st=>st.fe.arbMode!=='man'},
-  {id:'arb.splitDir',            sec:'arb', label:'Split Direction', fields:['fe',['arbSplitOpposite']], live:st=>st.fe.arbMode!=='man'&&['weight','chassis'].includes(st.fe.arbBalMode??'weight')},
+  {id:'arb.splitDir',            sec:'arb', label:'Split Direction', fields:['fe',['arbSplitOpposite']], live:st=>['weight','chassis'].includes(arbBalRun(st.fe))},
   {id:'arb.neutralMethod',       sec:'arb', label:'Neutral Method', fields:['fe',['arbNeutralEqual']],  live:st=>st.fe.arbMode!=='man'&&st.fe.arbBalMode==='neutral'},
   {id:'arb.mechSplit',           sec:'arb', label:'ARB Split read-out (MECH)', tiers:['pro']},
   {id:'arb.coSolveSplit',        sec:'arb', label:'ARB Split read-out (CO-SOLVE)', tiers:['pro']},
   {id:'arb.coSolveCorr',         sec:'arb', label:'Spring Correction read-out (CO-SOLVE)', tiers:['pro']},
-  {id:'arb.springShare',         sec:'arb', label:'Spring Share (CO-SOLVE)', tiers:['pro'], fields:['fe',['springShare','springShareAuto']], live:st=>st.fe.arbMode!=='man'&&st.fe.arbBalMode==='coSolve'},
-  {id:'arb.bias',                sec:'arb', label:'ARB Bias', fields:['fe',['arbBias']], live:st=>st.fe.arbMode!=='man'&&['weight','neutral','chassis'].includes(st.fe.arbBalMode??'weight')},
-  // RIDE. Under CO-SOLVE the rear Hz is solved, so the RIDE BALANCE controls do not apply.
+  {id:'arb.springShare',         sec:'arb', label:'Spring Share (CO-SOLVE)', tiers:['pro'], fields:['fe',['springShare','springShareAuto']], live:st=>arbBalRun(st.fe)==='coSolve'},
+  {id:'arb.bias',                sec:'arb', label:'ARB Bias', fields:['fe',['arbBias']], live:st=>['weight','neutral','chassis'].includes(arbBalRun(st.fe))},
+  // RIDE. Under CO-SOLVE the rear Hz is solved, and MANUAL springs are typed, so the RIDE BALANCE controls do not apply (rideBalOn).
   {id:'ride.ref',                sec:'ride', label:'Ride Ref.', fields:['fe',['rideRef']]},
-  {id:'ride.stiffMode',          sec:'ride', label:'Stiffness Mode', fields:['fe',['rideStiffMode']], live:st=>hasRideHeights(st.ch)},
-  {id:'ride.stiffness',          sec:'ride', label:'Ride Stiffness / Bottom-Out', fields:['fe',['rideStiffness','rideBottomG']]},
-  {id:'ride.hzMode',             sec:'ride', label:'Ride Balance', fields:['fe',['rearHzMode']], live:st=>!(st.fe.arbMode!=='man'&&st.fe.arbBalMode==='coSolve')},
-  {id:'ride.targetSpeed',        sec:'ride', label:'Target Speed (FLAT RIDE)', fields:['fe',['targetSpeed']], live:st=>(st.fe.rearHzMode??'flatRide')==='flatRide'&&!(st.fe.arbMode!=='man'&&st.fe.arbBalMode==='coSolve')},
-  {id:'ride.hzMult',             sec:'ride', label:'Rear Hz Multiplier', fields:['fe',['rearHzMult']],  live:st=>st.fe.rearHzMode==='multiplier'&&!(st.fe.arbMode!=='man'&&st.fe.arbBalMode==='coSolve')},
-  {id:'ride.hzMan',              sec:'ride', label:'Rear Hz (INDEPENDENT)', fields:['fe',['rearHzMan']],   live:st=>st.fe.rearHzMode==='independent'&&!(st.fe.arbMode!=='man'&&st.fe.arbBalMode==='coSolve')},
+  {id:'ride.stiffMode',          sec:'ride', label:'Stiffness Mode', fields:['fe',['rideStiffMode','rideManF','rideManR']]},
+  {id:'ride.stiffness',          sec:'ride', label:'Ride Stiffness / Bottom-Out', fields:['fe',['rideStiffness','rideBottomG']], live:st=>!manualOf(st.fe).spring},
+  {id:'ride.manF',               sec:'ride', label:'Front Spring (MANUAL)', fields:['fe',['rideManF']], live:st=>!!manualOf(st.fe).spring},
+  {id:'ride.manR',               sec:'ride', label:'Rear Spring (MANUAL)', fields:['fe',['rideManR']], live:st=>!!manualOf(st.fe).spring},
+  {id:'ride.hzMode',             sec:'ride', label:'Ride Balance', fields:['fe',['rearHzMode']], live:st=>rideBalOn(st.fe)},
+  {id:'ride.targetSpeed',        sec:'ride', label:'Target Speed (FLAT RIDE)', fields:['fe',['targetSpeed']], live:st=>(st.fe.rearHzMode??'flatRide')==='flatRide'&&rideBalOn(st.fe)},
+  {id:'ride.hzMult',             sec:'ride', label:'Rear Hz Multiplier', fields:['fe',['rearHzMult']],  live:st=>st.fe.rearHzMode==='multiplier'&&rideBalOn(st.fe)},
+  {id:'ride.hzMan',              sec:'ride', label:'Rear Hz (INDEPENDENT)', fields:['fe',['rearHzMan']],   live:st=>st.fe.rearHzMode==='independent'&&rideBalOn(st.fe)},
   {id:'ride.hzStrip',            sec:'ride', label:'Hz read-out strip'},
   {id:'ride.springStrip',        sec:'ride', label:'Spring rate read-out strip'},
   // DAMPERS
-  {id:'dampers.reboundMode',     sec:'dampers', label:'Rebound Mode', fields:['fe',['dampCharMode']]},
+  {id:'dampers.reboundMode',     sec:'dampers', label:'Rebound Mode', fields:['fe',['dampCharMode','rebManF','rebManR']]},
   {id:'dampers.settle',          sec:'dampers', label:'Settle Target', fields:['fe',['settleTarget']], live:st=>st.fe.dampCharMode==='settle'},
-  {id:'dampers.reboundZeta',     sec:'dampers', label:'Rebound ζ', fields:['fe',['reboundZeta']],  live:st=>st.fe.dampCharMode!=='settle'},
-  {id:'dampers.balMode',         sec:'dampers', label:'Damping Balance Mode', fields:['fe',['dampBalMode']]},
-  {id:'dampers.bias',            sec:'dampers', label:'Damping Bias', fields:['fe',['dampingBias']]},
-  {id:'dampers.bumpMode',        sec:'dampers', label:'Bump Mode', fields:['fe',['dampingMode']]},
+  {id:'dampers.reboundZeta',     sec:'dampers', label:'Rebound ζ', fields:['fe',['reboundZeta']],  live:st=>st.fe.dampCharMode!=='settle'&&!manualOf(st.fe).reb},
+  {id:'dampers.rebManF',         sec:'dampers', label:'Front Rebound (MANUAL)', fields:['fe',['rebManF']], live:st=>!!manualOf(st.fe).reb},
+  {id:'dampers.rebManR',         sec:'dampers', label:'Rear Rebound (MANUAL)', fields:['fe',['rebManR']], live:st=>!!manualOf(st.fe).reb},
+  {id:'dampers.balMode',         sec:'dampers', label:'Damping Balance Mode', fields:['fe',['dampBalMode']], live:st=>!manualOf(st.fe).reb},
+  {id:'dampers.bias',            sec:'dampers', label:'Damping Bias', fields:['fe',['dampingBias']], live:st=>!manualOf(st.fe).reb},
+  {id:'dampers.bumpMode',        sec:'dampers', label:'Bump Mode', fields:['fe',['dampingMode','bumpManF','bumpManR']]},
   {id:'dampers.landing',         sec:'dampers', label:'Drop (LANDING)', fields:['fe',['landingPct']], live:st=>st.fe.dampingMode==='landing'},
   {id:'dampers.bumpRatio',       sec:'dampers', label:'Bump Ratio', fields:['fe',['bumpRatio']],  live:st=>(st.fe.dampingMode??'ratio')==='ratio'},
   {id:'dampers.bumpZeta',        sec:'dampers', label:'Bump ζ (INDEPENDENT)', fields:['fe',['bumpZeta']],   live:st=>st.fe.dampingMode==='independent'},
-  {id:'dampers.bumpBalMode',     sec:'dampers', label:'Bump Balance', fields:['fe',['bumpBalMode']]},
-  {id:'dampers.bumpBias',        sec:'dampers', label:'Bump Bias', fields:['fe',['bumpDampingBias']], live:st=>ownBumpBalMode(st.fe.bumpBalMode,st.fe.dampingMode,hasRideHeights(st.ch))!=null},
+  {id:'dampers.bumpManF',        sec:'dampers', label:'Front Bump (MANUAL)', fields:['fe',['bumpManF']], live:st=>!!manualOf(st.fe).bump},
+  {id:'dampers.bumpManR',        sec:'dampers', label:'Rear Bump (MANUAL)', fields:['fe',['bumpManR']], live:st=>!!manualOf(st.fe).bump},
+  {id:'dampers.bumpBalMode',     sec:'dampers', label:'Bump Balance', fields:['fe',['bumpBalMode']], live:st=>!manualOf(st.fe).bump},
+  {id:'dampers.bumpBias',        sec:'dampers', label:'Bump Bias', fields:['fe',['bumpDampingBias']], live:st=>!manualOf(st.fe).bump&&ownBumpBalMode(st.fe.bumpBalMode,st.fe.dampingMode,hasRideHeights(st.ch))!=null},
   {id:'dampers.table',           sec:'dampers', label:'Damping read-out table'},
   // BRAKES. Below PRO only STOCK and the shift count (liveKeys), so the PRO-only rows never do
   // there; on STOCK nothing else does.
@@ -7275,11 +7319,11 @@ const HIDE_OPTS={
   'arb.splitDir':       [['same','SAME'],['opposite','OPPOSITE']],
   'arb.neutralMethod':  [['cancel','CANCEL'],['equal','EQUAL ROLL']],
   'ride.ref':           [['front','FRONT'],['shared','SHARED'],['rear','REAR']],
-  'ride.stiffMode':     [['hz','HZ'],['bottomG',"BOTTOM G's"]],
+  'ride.stiffMode':     [['hz','HZ'],['bottomG',"BOTTOM G's"],['man','MANUAL']],
   'ride.hzMode':        [['multiplier','MULTIPLIER'],['mech','MECH',{tiers:['pro']}],['flatRide','FLAT RIDE'],['independent','INDEPENDENT'],['shared','SHARED']],
-  'dampers.reboundMode':[['zeta','CHARACTER'],['settle','SETTLE TIME']],
+  'dampers.reboundMode':[['zeta','CHARACTER'],['settle','SETTLE TIME'],['man','MANUAL']],
   'dampers.balMode':    [['standard','STANDARD'],['sync','TIME SYNC'],['hybrid','HYBRID'],['neutral','EQUAL FORCE']],
-  'dampers.bumpMode':   [['ratio','BUMP RATIO'],['independent','INDEPENDENT'],['landing','LANDING']],
+  'dampers.bumpMode':   [['ratio','BUMP RATIO'],['independent','INDEPENDENT'],['landing','LANDING'],['man','MANUAL']],
   'dampers.bumpBalMode':[['same','SAME'],['standard','STANDARD'],['sync','TIME SYNC'],['hybrid','HYBRID'],['neutral','EQUAL FORCE'],['catch','EQUAL CATCH']],
   'brakes.stock':       [['race','RACE'],['stock','STOCK']],
   'brakes.centre':      [['rec','REC'],['grip','GRIP'],['entry','ENTRY']],
@@ -7611,12 +7655,13 @@ const MODE_GUIDE={
   },
   'ride.stiffMode':{
     def:'hz',
-    decides:'What the stiffness slider is measured in. HZ sets the springs as a ride frequency. BOTTOM G\'s sets the load, in g, at which the reference axle runs out of travel, and works the Hz out from its ride height.',
-    whyMode:'On any one car the two give the same springs; they part when the ride height changes. Under HZ, lowering the car keeps the springs and it bottoms out sooner. Under BOTTOM G\'s, lowering the car stiffens the springs so it still bottoms at the same load. Pick what you want held, then set the slider.',
+    decides:'What the stiffness slider is measured in. HZ sets the springs as a ride frequency. BOTTOM G\'s sets the load, in g, at which the reference axle runs out of travel, and works the Hz out from its ride height. MANUAL has no slider: you type each axle\'s spring rate.',
+    whyMode:'On any one car HZ and BOTTOM G\'s give the same springs; they part when the ride height changes. Under HZ, lowering the car keeps the springs and it bottoms out sooner. Under BOTTOM G\'s, lowering the car stiffens the springs so it still bottoms at the same load. Under MANUAL the rates stay whatever changes, weight included. Pick what you want held, then set the slider.',
     cols:['Mode','You set','Lower the car and','Best when'],
     rows:{
       hz:['spring frequency, in Hz','the springs stay; it bottoms sooner','smooth roads and circuits'],
       bottomG:['the load that bottoms the reference axle','the springs stiffen to hold that load','jumps, rough ground, cars that scrape'],
+      man:['front and rear spring rate','the springs stay; it bottoms sooner','copying a tune out of the game'],
     },
     options:{
       hz:{
@@ -7632,6 +7677,13 @@ const MODE_GUIDE={
         feel:'the springs are sized for travel rather than feel. A higher g stiffens them, so the car takes a harder hit before the bump stops; a lower g softens them and lets the car use all its travel. Change the ride height and the springs re-solve to bottom at the same load. The slider keeps the SOFT to RACE bands, carried into g.',
         use:'RALLY and OFFROAD builds, trucks and buggies, lowered cars that scrape.',
         avoid:'no ride heights entered (it is greyed until they are), or a smooth circuit, where how the springs feel matters more than the travel they leave.',
+      },
+      man:{
+        line:'Type the game\'s own numbers. They stay put when the car changes.',
+        pick:'you have the spring rates already: a tune you are copying, or numbers you found in the game.',
+        feel:'exactly the rates you type. Nothing follows: add weight and the same springs ride softer, change the build and they stay. Ride Balance goes, since there is no second axle left to work out, and so does CO-SOLVE; the other ARB Balance Modes still set the bars around your springs.',
+        use:'copying a known tune; checking what a particular pair of springs does.',
+        avoid:'you\'ll keep changing the car, or want one slider to move both axles together (HZ).',
       },
     },
   },
@@ -7688,12 +7740,13 @@ const MODE_GUIDE={
   },
   'dampers.reboundMode':{
     def:'zeta',
-    decides:'How the rebound damping on the reference axle is set: as a damping ratio, ζ (CHARACTER), or as the time the car takes to settle after a bump (SETTLE TIME), with the ζ solved from it. Damping Balance Mode then splits it front to rear.',
-    whyMode:'On any one car the two give the same damping; they part when the springs change. CHARACTER holds the ζ, so stiffer springs settle faster. SETTLE TIME holds the time, so stiffer springs get less ζ. Pick what you want held, then set the slider.',
+    decides:'How the rebound damping on the reference axle is set: as a damping ratio, ζ (CHARACTER), or as the time the car takes to settle after a bump (SETTLE TIME), with the ζ solved from it. Damping Balance Mode then splits it front to rear. MANUAL skips both: you type each axle\'s rebound.',
+    whyMode:'On any one car CHARACTER and SETTLE TIME give the same damping; they part when the springs change. CHARACTER holds the ζ, so stiffer springs settle faster. SETTLE TIME holds the time, so stiffer springs get less ζ. MANUAL holds the game\'s numbers. Pick what you want held, then set the slider.',
     cols:['Mode','You set','Stiffer springs and','Best when'],
     rows:{
       zeta:['rebound ζ, in %','the car settles faster','tuning by feel; most builds'],
       settle:['seconds to settle','the ζ drops to hold the time','one settle time kept across retunes'],
+      man:['front and rear rebound','the numbers stay, so the ζ drops','copying a tune out of the game'],
     },
     options:{
       zeta:{
@@ -7709,6 +7762,13 @@ const MODE_GUIDE={
         feel:'the reference axle settles in the time you set. Short, around 0.3 s, is planted: still again almost at once, on a firmer ride. Long, 1 s and more, is supple over rough surfaces but can leave the car still moving mid-corner. Change the springs and the ζ re-solves to keep the time.',
         use:'holding one settle time across cars or spring changes; with TIME SYNC, both axles settle together in the time you set.',
         avoid:'you want past critical damping (the solve stops at 100% ζ); under STANDARD, HYBRID or EQUAL FORCE only the reference axle keeps the time.',
+      },
+      man:{
+        line:'Type the game\'s own numbers. They stay put when the car changes.',
+        pick:'you have the rebound numbers already: a tune you are copying, or a setting you like in the game.',
+        feel:'exactly what you type. Nothing follows: stiffer springs or more weight on the same numbers settle looser, and the table below shows the ζ and settle time they come to. Damping Balance Mode and Damping Bias go, because you set each axle yourself. BUMP RATIO becomes a share of the rebound you typed.',
+        use:'copying a known tune; trying one click more or less on one axle.',
+        avoid:'you\'ll keep changing the springs or the car and want the damping to keep up (CHARACTER).',
       },
     },
   },
@@ -7756,13 +7816,14 @@ const MODE_GUIDE={
   },
   'dampers.bumpMode':{
     def:'ratio',
-    decides:'How the bump (compression) damping is set: as a share of rebound, as its own ζ, or from a drop the car should catch without bottoming. Bump decides how the car takes kerbs, bumps and landings; rebound how it settles after.',
-    whyMode:'Each mode holds something different when the rest of the tune moves: BUMP RATIO keeps bump in step with rebound, INDEPENDENT keeps the bump you typed, LANDING keeps the drop the car catches. Pick what you want held first; the slider under it sets the level.',
+    decides:'How the bump (compression) damping is set: as a share of rebound, as its own ζ, or from a drop the car should catch without bottoming. MANUAL takes the game\'s own numbers, front and rear. Bump decides how the car takes kerbs, bumps and landings; rebound how it settles after.',
+    whyMode:'Each mode holds something different when the rest of the tune moves: BUMP RATIO keeps bump in step with rebound, INDEPENDENT keeps the bump you typed, LANDING keeps the drop the car catches, MANUAL keeps the game\'s numbers. Pick what you want held first; the slider under it sets the level.',
     cols:['Mode','You set','Retune rebound and','Best when'],
     rows:{
       ratio:['bump as a % of rebound','bump follows','most builds'],
       independent:['bump ζ','bump stays','soft bump under firm rebound'],
       landing:['a drop to catch, as % of ride height','bump stays; the springs move it','jumps and big hits'],
+      man:['front and rear bump','bump stays','copying a tune out of the game'],
     },
     options:{
       ratio:{
@@ -7785,6 +7846,13 @@ const MODE_GUIDE={
         feel:'bump is the softest that catches the drop without bottoming, so the car is no firmer over small bumps than landings need. A bigger drop firms bump everywhere. Damping only goes so far: when even the most can\'t catch the drop the readout says ⚠ MAX, and the fix is stiffer springs or more ride height.',
         use:'RALLY, baja and trophy-truck builds; OFFROAD; any car that jumps.',
         avoid:'tarmac, where bump is about kerbs and turn-in, not landings; no ride heights entered (it is greyed).',
+      },
+      man:{
+        line:'Type the game\'s own numbers. They stay put when the car changes.',
+        pick:'you have the bump numbers already: a tune you are copying, or a setting you like in the game.',
+        feel:'exactly what you type. Nothing follows: change rebound, the springs or the weight and bump stays where it is. Bump Balance and Bump Bias go, because you set each axle yourself.',
+        use:'copying a known tune; trying one click more or less on one axle.',
+        avoid:'you\'ll keep changing rebound and want bump to follow (BUMP RATIO), or the car has to catch landings (LANDING).',
       },
     },
   },
@@ -8256,10 +8324,10 @@ const BUILD_MODE_PICK={
   'arb.balMode':s=>s.fe.arbBalMode??'weight',
   'arb.neutralMethod':s=>s.fe.arbNeutralEqual?'equal':'cancel',
   'ride.ref':s=>s.fe.rideRef??'front',
-  'ride.stiffMode':s=>(s.fe.rideStiffMode??'hz')==='bottomG'&&hasRideHeights(s.ch)?'bottomG':'hz',
+  'ride.stiffMode':s=>manualOf(s.fe).spring?'man':(s.fe.rideStiffMode??'hz')==='bottomG'&&hasRideHeights(s.ch)?'bottomG':'hz',
   'ride.hzMode':s=>s.fe.rearHzMode??'multiplier',
   'dampers.balMode':s=>['standard','sync','hybrid','neutral'].includes(s.fe.dampBalMode)?s.fe.dampBalMode:'standard',
-  'dampers.bumpMode':s=>(m=>m==='landing'&&!hasRideHeights(s.ch)?'independent':m)(s.fe.dampingMode??'ratio'),
+  'dampers.bumpMode':s=>manualOf(s.fe).bump?'man':(m=>m==='landing'&&!hasRideHeights(s.ch)?'independent':m==='man'?'ratio':m)(s.fe.dampingMode??'ratio'),
   'dampers.bumpBalMode':s=>ownBumpBalMode(s.fe.bumpBalMode,s.fe.dampingMode,hasRideHeights(s.ch))??'same',
   'brakes.centre':s=>s.dr.brakeCentre??'rec',
   'drive.diffType':s=>diffTypeOf(s.dr,s.fe.gameMode),
@@ -8269,14 +8337,13 @@ const BUILD_MODE_PICK={
 const buildModePickOf=(g,s)=>BUILD_MODE_PICK[g]?.(s)??null;
 const buildModeOf=(g,build,tier)=>tier==='beginner'?null:(BUILD_MODE[g]?.[build??'street']??null);
 // Drawn at all here (a greyed button counts): the choice's tier and game gates, its control's
-// live() (but STIFFNESS, which draws BOTTOM G's greyed without ride heights), and the choices a
-// selector adds only in some states.
+// live(), and the choices a selector adds only in some states.
 const BUILD_MODE_OFFER={
   'dampers.bumpBalMode:catch':s=>(s.fe.dampingMode??'ratio')==='landing',
   'ride.hzMode:shared':s=>(s.fe.rideRef??'front')==='shared'&&(s.fe.rideStiffMode??'hz')==='bottomG',
 };
 const buildModeOffered=(g,base,s,tier,game)=>hideIdApplies(`${g}:${base}`,tier,game)
-  &&(g==='ride.stiffMode'||(HIDE_BY_ID[g]?.live?.(s,tier)??true))
+  &&(HIDE_BY_ID[g]?.live?.(s,tier)??true)
   &&(BUILD_MODE_OFFER[`${g}:${base}`]?.(s)??true);
 // The one selector in a section that shows its nudge line, or null: the first nudge entry, in
 // table order, that is offered, not hidden by the layout and not already picked. None with MODE
@@ -8484,6 +8551,8 @@ const liveKeys=(sec,keys,st,tier)=>{
   if(sec==='drivetrain'&&diffTypesOf(st.fe?.gameMode).length<2)keys=keys.filter(k=>k!=='diffType');
   // The AWD split: AUTO applies the nudge, MANUAL its typed split; the other is idle.
   if(sec==='drivetrain')keys=keys.filter(k=>k!==(st.dr?.diffManual?'diffCenterOfs':'diffCenter'));
+  // Springs and dampers typed under MANUAL stay stored when another mode is picked, and do nothing there.
+  keys=keys.filter(k=>!MAN_KEY_MODE[k]||st.fe?.[MAN_KEY_MODE[k]]==='man');
   // ALIGNMENT applies its MANUAL values or its offsets, never both.
   if(sec==='alignment')return keys.filter(k=>k==='alignManual'||(st.dr?.alignManual?k.startsWith('alignMan'):k.startsWith('alignOfs')));
   return sec==='brakes'&&tier!=='pro'?keys.filter(k=>k==='brakeBiasShift'||k==='brakeStock'):keys;
@@ -8546,8 +8615,11 @@ const HOLD_DEPS={
   ...Object.fromEntries(['auto','basic','roll','share','wheel','manF','manR'].map(k=>['arb.'+k,['arb.mode']])),
   ...Object.fromEntries(['splitDir','neutralMethod','springShare','bias'].map(k=>['arb.'+k,['arb.balMode']])),
   'ride.stiffness':['ride.stiffMode','ride.ref'],
+  ...Object.fromEntries(['ride.manF','ride.manR'].map(k=>[k,['ride.stiffMode']])),
   'ride.targetSpeed':['ride.hzMode'],'ride.hzMult':['ride.hzMode'],'ride.hzMan':['ride.hzMode'],
   'dampers.settle':['dampers.reboundMode'],'dampers.reboundZeta':['dampers.reboundMode'],
+  ...Object.fromEntries(['rebManF','rebManR'].map(k=>['dampers.'+k,['dampers.reboundMode']])),
+  ...Object.fromEntries(['bumpManF','bumpManR'].map(k=>['dampers.'+k,['dampers.bumpMode']])),
   'dampers.bias':['dampers.balMode'],
   'dampers.landing':['dampers.bumpMode'],'dampers.bumpRatio':['dampers.bumpMode'],'dampers.bumpZeta':['dampers.bumpMode'],
   'dampers.bumpBias':['dampers.bumpBalMode'],
@@ -8575,8 +8647,9 @@ const holdWarnings=(held,tier,kept,changed)=>{
     const[st,keys]=HIDE_BY_ID[id].fields;
     if(!keys.some(k=>kept.has(st+'.'+k)))continue;
     for(const dep of HOLD_DEPS[id]??[]){
-      // The first of the mode's fields the commit changed (ALIGNMENT's has two).
-      const df=HIDE_BY_ID[dep]?.fields;const c=df&&df[1].map(k=>changed.get(df[0]+'.'+k)).find(Boolean);
+      // The first of the mode's fields the commit changed (ALIGNMENT's has two). The MANUAL values a mode
+      // holds with it are not its mode.
+      const df=HIDE_BY_ID[dep]?.fields;const c=df&&df[1].filter(k=>!MAN_KEY_MODE[k]).map(k=>changed.get(df[0]+'.'+k)).find(Boolean);
       if(c)out.push({id,dep,from:holdModeLabel(dep,c[0]),to:holdModeLabel(dep,c[1])});
     }
   }
@@ -11589,6 +11662,8 @@ const hzClampedOf=physics=>{
   const at=hz=>hz<=HZ_MIN+1e-6||hz>=HZ_MAX-1e-6;
   return physics.rideRef==='shared'?['F','R'].filter(ax=>at(ax==='F'?physics.frontHz:physics.rearHz)):[physics.rideRef==='rear'?'F':'R'];
 };
+// A typed click count as the flag quotes it: one decimal, more only where one would read as in range.
+const clicksText=v=>{const t=v.toFixed(1);return Math.abs(v-+t)>1e-9?String(+v.toFixed(3)):t;};
 // What a slider would have to be for its Missed flag to clear, for the two flags that name a figure.
 // The bars' stops, 0.1-click rounding and CO-SOLVE's own spring share all move the answer, so it is
 // found by solving the tune at each setting (as App solves it), not by a formula: a figure worked out
@@ -11603,7 +11678,7 @@ const arbAdviceOf=({ch,fe,build,phaseIn,tune,target})=>{
     out.share=Array.from({length:81},(_,i)=>i).filter(v=>v!==at).sort((a,b)=>Math.abs(a-at)-Math.abs(b-at))
       .find(v=>!solve({arbShareMan:v}).tune.shareClamped)??null;
   }
-  if(fe.arbMode==='wheel'&&(fe.arbBalMode==='mech'||fe.arbBalMode==='coSolve')&&Math.abs(tune.mechBalance-target)>0.01){
+  if(fe.arbMode==='wheel'&&(fe.arbBalMode==='mech'||fe.arbBalMode==='coSolve')&&hasBalTargetSolve(fe)&&Math.abs(tune.mechBalance-target)>0.01){
     for(let v=Math.floor((fe.arbWheelMan??10)*2)/2+0.5;v<=50;v+=0.5){
       const s=solve({arbWheelMan:v});
       if(Math.abs(s.tune.mechBalance-(s.target??target))<=0.01){out.wheel=v;break;}
@@ -11626,6 +11701,8 @@ const flagsOf=({ch,fe,dr,tier,physics,tune,target,arbAdvice,lim,metric,autoAlign
   const axleOf=axs=>axs.length>1?'both':axs[0]??null;
   const len=m=>lenText(m,metric.len);
   const WARN={term:'output-warnings'};
+  // The groups on MANUAL: their sliders are not on the page, so a flag names and points at the boxes.
+  const man=manualOf(fe),boxName=(ax,what)=>`${cap(side(ax))} ${what}`,boxes=(axs,what)=>axs.map(ax=>boxName(ax,what)).join(' and ');
   const ARB_OUT=['out.arbF','out.arbR'],HZ_OUT=['ride.hzStrip','out.springF','out.springR'];
   // The Mech Balance Target's control in the Target Mode in use.
   const targetSpot=balTargetModeOf(fe)==='natural'?'balance.targetNat':balTargetModeOf(fe)==='abs'?'balance.targetAbs':'balance.offset';
@@ -11693,7 +11770,7 @@ const flagsOf=({ch,fe,dr,tier,physics,tune,target,arbAdvice,lim,metric,autoAlign
   const balMissed=hasBalTargetSolve(fe)&&Math.abs(tune.mechBalance-target)>0.01;
   const hzCovered=balMissed&&hzClamp&&physics.rearHzMode==='mech';
   if(balMissed){
-    const r=barSolve?mechReachParts({tune,target,arbMode,arbBalMode,springShareAuto:fe.springShareAuto!==false,arbLim,wheelTo:arbAdvice.wheel})
+    const r=barSolve?mechReachParts({tune,target,arbMode,arbBalMode,springShareAuto:fe.springShareAuto!==false,arbLim,wheelTo:arbAdvice.wheel,manSpring:!!man.spring})
       :{cause:'RIDE BALANCE MECH sets it with the springs, and ran out of front/rear spring split.',
         fix:'Move the Mech Balance Target closer to the chassis natural balance, or let the bars solve it too: ARB Balance Mode MECH.'};
     add('arb.balTarget','missed','Mech balance target not reached',{
@@ -11729,7 +11806,7 @@ const flagsOf=({ch,fe,dr,tier,physics,tune,target,arbAdvice,lim,metric,autoAlign
     add('arb.neutral','missed',equal?'NEUTRAL can\'t hold equal roll':'NEUTRAL can\'t fully cancel',{
       detail:[`${equal?'NEUTRAL EQUAL ROLL can\'t hold its split':'NEUTRAL CANCEL can\'t fully cancel the springs\' balance'}: `
         +(end==='ceiling'?`a bar is at its ${lim.arb}-click ceiling.`:end==='cap'?'the 1-WHEEL % cap leaves the bars too little stiffness.':'the bars have too little stiffness to work with, or one is at its floor.')],
-      fix:[(end==='ceiling'?'Lower the bar stiffness':end==='cap'?'Raise 1-WHEEL %':'Raise the bar stiffness')+', or bring the front and rear Hz closer together (RIDE BALANCE).',WARN],
+      fix:[(end==='ceiling'?'Lower the bar stiffness':end==='cap'?'Raise 1-WHEEL %':'Raise the bar stiffness')+`, or bring the front and rear Hz closer together (${man.spring?'Front and Rear Spring':'RIDE BALANCE'}).`,WARN],
       control:pick(stiffSpot,'arb.mode'),sources:ARB_OUT,fp:[equal,end,tune.arbF,tune.arbR]});
   }
   const reach=mechReachOf({tune,target,arbMode,arbBalMode,arbLim});
@@ -11737,8 +11814,8 @@ const flagsOf=({ch,fe,dr,tier,physics,tune,target,arbAdvice,lim,metric,autoAlign
     const{pins,higher}=reach;
     add('arb.balEdge','risk','Bars at their limit',{axle:axleOf(pins.map(x=>x.side==='front'?'F':'R')),
       detail:[`Mech balance target (${target.toFixed(2)}) is reached with the ${pins.map(x=>`${x.side} bar at its ${x.pin==='FLOOR'?'floor':'ceiling'}`).join(' and ')}: a ${higher?'higher':'lower'} target can't be.`],
-      fix:[`For more, ${mechReachLever(arbBalMode,fe.springShareAuto!==false,higher)}.`,WARN],
-      control:pick(arbBalMode==='coSolve'?'arb.springShare':'ride.hzMode','arb.balMode','beg.balance'),
+      fix:[`For more, ${mechReachLever(arbBalMode,fe.springShareAuto!==false,higher,!!man.spring)}.`,WARN],
+      control:pick(arbBalMode==='coSolve'?'arb.springShare':man.spring?'ride.manR':'ride.hzMode','arb.balMode','beg.balance'),
       sources:pins.map(x=>x.side==='front'?'out.arbF':'out.arbR'),fp:[target,...pins.map(x=>x.side+x.pin)]});
   }
 
@@ -11766,8 +11843,10 @@ const flagsOf=({ch,fe,dr,tier,physics,tune,target,arbAdvice,lim,metric,autoAlign
   const balMode=physics.dampBalMode??'standard',ownBump=physics.bumpBalMode??null,settle=physics.dampCharMode==='settle';
   const AXS=[['F','f'],['R','r']];
   // The control that sets a stroke's ζ in the active modes, moved the way that brings it back in range.
-  const lever=(stroke,down)=>{
+  // A MANUAL stroke has one per axle, so it names the boxes of the axles (axs) the flag is about.
+  const lever=(stroke,down,axs=['F','R'])=>{
     if(beg)return`move Damping toward ${down?'SOFT':'FIRM'}`;
+    if(stroke==='reb'?man.reb:man.bump)return`${down?'lower':'raise'} ${boxes(axs,stroke==='reb'?'Rebound':'Bump')}`;
     if(stroke==='reb')return settle?`${down?'raise':'lower'} Settle Target`:`${down?'lower':'raise'} Rebound ζ`;
     return landing?`${down?'lower':'raise'} the LANDING Drop`
       :bumpMode==='independent'?`${down?'lower':'raise'} Bump ζ`:`${down?'lower':'raise'} Bump Ratio`;
@@ -11775,7 +11854,7 @@ const flagsOf=({ch,fe,dr,tier,physics,tune,target,arbAdvice,lim,metric,autoAlign
   // Beginner's Damping sets rebound, and bump only where bump follows it: a LANDING or INDEPENDENT bump
   // carried down from a higher tier stays put, so no Beginner control answers for that stroke.
   const movable=k=>!beg||k==='reb'||!(landing||bumpMode==='independent');
-  const leverSpot=stroke=>pick(stroke==='reb'?(settle?'dampers.settle':'dampers.reboundZeta')
+  const leverSpot=(stroke,ax='F')=>pick((stroke==='reb'?man.reb&&'dampers.rebMan'+ax:man.bump&&'dampers.bumpMan'+ax)||null,stroke==='reb'?(settle?'dampers.settle':'dampers.reboundZeta')
     :landing?'dampers.landing':bumpMode==='independent'?'dampers.bumpZeta':'dampers.bumpRatio','beg.damping');
   const strokeOut=(stroke,axs=['F','R'])=>axs.map(ax=>(stroke==='reb'?'out.reb':'out.bump')+ax);
   // LANDING: every axle that falls short of the drop, not only the ride-reference one. An axle is
@@ -11810,10 +11889,10 @@ const flagsOf=({ch,fe,dr,tier,physics,tune,target,arbAdvice,lim,metric,autoAlign
       detail:[`Short of the ${Math.round(physics.landingPct)}% (${len(drop)}) landing. ${why.map(a=>a.text).join(' ')}`],
       fix:[beg?'Raise Stiffness: stiffer springs buy the travel back, not more damping.':[stuck&&'Stiffer springs or more ride height buy the travel back, not more damping.',
         split&&(ownBump==='catch'?'Bump Bias sets that axle to catch a smaller drop; centre it for an equal catch.'
-          :`Bump is solved for the drop on the ${refName} ride height, then split by ${ownBump?'BUMP BALANCE':'Damping Balance Mode'}; BUMP BALANCE → EQUAL CATCH solves each axle for it.`)]
+          :`Bump is solved for the drop on the ${refName} ride height, then split by ${ownBump?'BUMP BALANCE':man.reb?'the typed rebound\'s own ratio':'Damping Balance Mode'}; BUMP BALANCE → EQUAL CATCH solves each axle for it.`)]
         .filter(Boolean).join(' '),{term:'landing'}],
       // A short split is BUMP BALANCE's to fix, which Beginner doesn't have.
-      control:pick(stuck?'ride.stiffness':ownBump==='catch'?'dampers.bumpBias':'dampers.bumpBalMode',stuck?'beg.stiffness':null),
+      control:pick(stuck?(man.spring?'ride.man'+shortAxs[0][0]:'ride.stiffness'):ownBump==='catch'?'dampers.bumpBias':'dampers.bumpBalMode',stuck?'beg.stiffness':null),
       sources:['dampers.table',...strokeOut('bmp',shortAxs.map(([ax])=>ax))],rows:['catch'],
       fp:[physics.landingPct,drop,...shortAxs.flatMap(([ax,s])=>[ax,dm.catch[s]])]});
   }
@@ -11867,26 +11946,37 @@ const flagsOf=({ch,fe,dr,tier,physics,tune,target,arbAdvice,lim,metric,autoAlign
     const axs=physics.rideRef==='rear'?['R']:physics.rideRef==='shared'?['F','R']:['F'];
     if(best-ask>0.005)add('damp.settleTarget','missed','Settle Target not reached',{axle:axleOf(axs),
       detail:[`Settle Target ${ask.toFixed(2)} s couldn't be reached: at ${hz.toFixed(2)} Hz, critical damping (100% ζ) settles in ${best.toFixed(2)} s and nothing settles faster.`],
-      fix:[`Raise Settle Target to ${best.toFixed(2)} s or more, or raise Ride Stiffness.`,{term:'settle-time'}],
+      fix:[`Raise Settle Target to ${best.toFixed(2)} s or more, or raise ${man.spring?boxes(axs,'Spring'):'Ride Stiffness'}.`,{term:'settle-time'}],
       control:pick('dampers.settle','beg.damping'),sources:['dampers.table',...strokeOut('reb',axs)],rows:['settle'],fp:[ask,best]});
   }
+  // MANUAL dampers typed for another game, or edited in a backup: the solve holds each value to this
+  // game's clicks (manualOf). Read from what is stored, since a held value sets no clamp. BeamNG has no
+  // ceiling, and 0, its slider's own start, is a value like any other there.
+  const off=phys?[]:[['reb','rebMan','rebound'],['bump','bumpMan','bump']].flatMap(([g,key,name])=>man[g]?AXS.map(([ax],i)=>
+    ({ax,g,key,name,typed:fe[key+ax],used:man[g][i]})).filter(x=>x.typed!==x.used):[]);
+  if(off.length)add('damp.manRange','missed','MANUAL dampers outside the game\'s range',{axle:axleOf(['F','R'].filter(ax=>off.some(x=>x.ax===ax))),
+    detail:[`The game takes 1–${lim.damping} clicks: ${off.map(x=>`${side(x.ax)} ${x.name} ${clicksText(x.typed)} is set to ${x.used.toFixed(1)}`).join(', ')}.`],
+    fix:[`Type 1 to ${lim.damping} in ${off.map(x=>boxName(x.ax,cap(x.name))).join(', ')}.`,{term:off[0].g==='reb'?'rebound-mode':'bump-mode'}],
+    control:pick('dampers.'+off[0].key+off[0].ax),sources:off.map(x=>(x.g==='reb'?'out.reb':'out.bump')+x.ax),fp:off.flatMap(x=>[x.key+x.ax,x.typed])});
   const noteFlag=(id,note,title,say,fixOf)=>{
     const rows=notes.filter(n=>n.note===note&&!(byClamp(n)&&scaled.some(([k])=>k===n.stroke)));
     if(!rows.length)return;
     const axs=['F','R'].filter(ax=>rows.some(n=>n.ax===ax));
     // Bump above rebound is fixed from either side, so Beginner's Damping always answers for it.
     const strokes=['reb','bmp'].filter(k=>rows.some(n=>n.stroke===k)&&(movable(k)||note==='CROSSED'));
-    add(id,'risk',title,{axle:axleOf(axs),detail:[say(rows)],fix:[fixOf(strokes),{term:'critical-damping'}],
-      control:strokes.length?leverSpot(strokes[0]):null,sources:['dampers.table',...rows.map(n=>strokeOut(n.stroke,[n.ax])[0])],
+    // The axles to name for a stroke: its own rows' (Bump above rebound's rows are all bump's).
+    const axsOf=k=>note==='CROSSED'?axs:axs.filter(ax=>rows.some(n=>n.ax===ax&&n.stroke===k));
+    add(id,'risk',title,{axle:axleOf(axs),detail:[say(rows)],fix:[fixOf(strokes,axsOf),{term:'critical-damping'}],
+      control:strokes.length?leverSpot(strokes[0],axsOf(strokes[0])[0]):null,sources:['dampers.table',...rows.map(n=>strokeOut(n.stroke,[n.ax])[0])],
       // As printed: a dismissed flag shouldn't come back for a drift nobody can see.
       fp:rows.flatMap(n=>[n.ax+n.stroke,Math.round(n.z),Math.round(n.reb??0)])});
   };
   noteFlag('damp.over','OVERDAMPED','Overdamped',rows=>`${cap(rows.map(row).join(', '))}: past critical damping (100%), so the wheel is slow to come back and grip suffers over bumps.`,
-    ks=>`${cap([...new Set(ks.map(k=>lever(k,true)))].join(' and '))}.`);
+    (ks,axsOf)=>`${cap([...new Set(ks.map(k=>lever(k,true,axsOf(k))))].join(' and '))}.`);
   noteFlag('damp.under','UNDERDAMPED','Underdamped',rows=>`${cap(rows.map(row).join(', '))}: below 40%, so the body keeps bouncing after a bump.`,
-    ks=>`${cap(lever(ks[0]??'reb',false))}.`);
+    (ks,axsOf)=>`${cap(lever(ks[0]??'reb',false,axsOf(ks[0]??'reb')))}.`);
   noteFlag('damp.crossed','CROSSED','Bump above rebound',rows=>`${rows.map(n=>`${cap(row(n))} is above its rebound ζ ${n.reb.toFixed(0)}%.`).join(' ')} Dampers usually run more rebound than bump.`,
-    ()=>beg?`${cap(lever('reb',false))}.`:`${cap(lever('bmp',true))}, or ${lever('reb',false)}.`);
+    (ks,axsOf)=>beg?`${cap(lever('reb',false))}.`:`${cap(lever('bmp',true,axsOf('bmp')))}, or ${lever('reb',false,axsOf('reb'))}.`);
 
   // ── brakes ──
   if(brakeEntry&&entrySolve?.clamped){
@@ -12094,7 +12184,7 @@ const FLAG_RISK_TAGS=['LIFT RISK','CROSSED','OVERDAMPED','UNDERDAMPED'];
 // is on its click ceiling. More bar budget cures the first and not the second; spring balance
 // cures both. MECH and CO-SOLVE on AUTO grow their own budget (autoReachBudget) up to half the roll
 // stiffness, so a miss there already means the springs are the lever. arbLim is null in physical modes (no ceiling).
-const mechReachParts=({tune,target,arbMode,arbBalMode,springShareAuto,arbLim,wheelTo})=>{
+const mechReachParts=({tune,target,arbMode,arbBalMode,springShareAuto,arbLim,wheelTo,manSpring=false})=>{
   const tooRear=tune.mechBalance>target;
   const far=tooRear?'rear':'front',near=tooRear?'front':'rear';
   const atCeil=arbLim!=null&&(tooRear?tune.arbF:tune.arbR)>=arbLim-0.05;
@@ -12104,6 +12194,7 @@ const mechReachParts=({tune,target,arbMode,arbBalMode,springShareAuto,arbLim,whe
   const springs=arbBalMode==='coSolve'
     ?(springShareAuto?'Disable AUTO Spring Share and raise it.'
                      :'Raise Spring Share.')
+    :manSpring?`${tooRear?'Lower Rear Spring or raise Front Spring':'Raise Rear Spring or lower Front Spring'}.`
     :`${tooRear?'Soften':'Stiffen'} the rear springs relative to the front (RIDE multiplier), or set RIDE BALANCE to MECH.`;
   // 1-WHEEL: the cap is a ceiling a Balance Target does not grow past (no autoReachBudget), so name it
   // and the setting that reaches the target (wheelTo, arbAdviceOf's), even with a bar at its ceiling.
@@ -12117,11 +12208,12 @@ const mechReachParts=({tune,target,arbMode,arbBalMode,springShareAuto,arbLim,whe
   return{cause,fix:springs+budget};
 };
 // Where to go when a target is met with a bar on its stop: arb.balEdge's fix.
-const mechReachLever=(arbBalMode,springShareAuto,higher)=>arbBalMode==='coSolve'
+const mechReachLever=(arbBalMode,springShareAuto,higher,manSpring=false)=>arbBalMode==='coSolve'
   ?(springShareAuto?'disable AUTO Spring Share and raise it':'raise Spring Share')
+  :manSpring?(higher?'raise Rear Spring or lower Front Spring':'lower Rear Spring or raise Front Spring')
   :`${higher?'stiffen':'soften'} the rear springs relative to the front (RIDE multiplier), or use CO-SOLVE`;
 // ── end of flags ──
-const HandlingVerdict=({total,bChassis,bSp,bAb,bDiffAccel,bDiffDecel,bDiffFront,bDiffRear,diffLayout,bBrakeEntry,bDampBias,gripBalance,uiMode,alignBal=null,phases=null})=>{
+const HandlingVerdict=({total,bChassis,bSp,bAb,bDiffAccel,bDiffDecel,bDiffFront,bDiffRear,diffLayout,bBrakeEntry,bDampBias,gripBalance,uiMode,alignBal=null,phases=null,man=null})=>{
   const abs=Math.abs(total);
   // positive = oversteer, negative = understeer
   const label=abs<3?'NEUTRAL':total>0?'OVERSTEER':'UNDERSTEER';
@@ -12164,6 +12256,8 @@ const HandlingVerdict=({total,bChassis,bSp,bAb,bDiffAccel,bDiffDecel,bDiffFront,
     chassis:   os?'The car itself leans toward oversteer before any tuning. Move the balance toward the front to counter it.'
                  :'The car itself leans toward understeer before any tuning. Move the balance toward the rear to counter it.',
     springs:   beg?(os?'The rear springs are stiff for the weight they carry. ':'The front springs are stiff for the weight they carry. ')+begBal
+                  :man?.spring?(os?'Rear springs are stiff for their load. Lower Rear Spring, or move ARB Bias toward UNDERSTEER.'
+                      :'Front springs are stiff for their load. Lower Front Spring, or move ARB Bias toward OVERSTEER.')
                   :(os?'Rear springs are stiff for their load. Lower the rear Hz relative to the front (RIDE multiplier), or move ARB Bias toward UNDERSTEER.'
                       :'Front springs are stiff for their load. Raise the rear Hz relative to the front (RIDE multiplier), or move ARB Bias toward OVERSTEER.'),
     ARB:       beg?(os?'The rear bar carries more than its share. ':'The front bar carries more than its share. ')+begBal
@@ -12178,6 +12272,8 @@ const HandlingVerdict=({total,bChassis,bSp,bAb,bDiffAccel,bDiffDecel,bDiffFront,
                  :((bBrakeEntry??0)>0?'Brake bias sits below 50% front, which this bar reads as oversteer. Brake Bias toward STABLE steadies entry; set it by feel, not to zero this row.'
                  :'Brake bias sits above 50% front, which this bar reads as understeer. Brake Bias toward LOOSE frees entry; set it by feel, not to zero this row.'),
     damping:   beg?begBal
+                  :man?.reb?(os?'Raise Front Rebound or lower Rear Rebound — firmer front damping resists weight transfer off the front.'
+                      :'Lower Front Rebound or raise Rear Rebound to let the front take weight more freely.')
                   :(os?'Move Damping Bias toward FRONT — firmer front damping resists weight transfer off the front.'
                       :'Move Damping Bias toward REAR to let the front take weight more freely.'),
     camber:    os?'The rear\'s dynamic camber is off its target. Move Camber R toward it (VISUALS → IS THE TYRE FLAT ON THE ROAD? shows where it sits).'
@@ -14495,7 +14591,7 @@ const copyToClipboard=(text,onDone)=>{
 // One garage record: a car (its folder toggle, CURRENT, EDITED with UPDATE CAR, LOAD CAR), a build
 // (LOAD BUILD, MOVE) or a corrupt record (delete only). A car's builds are
 // drawn under it by the panel, not here.
-const EntryCard=({entry,liveCh,liveDr,metricUnits,current,edited,folder,cars,codeOf,onLoadCar,onUpdateCar,onLoadBuild,onMove,onRewrite,onDelete,onRename,onNotes,onAddTag,onRemoveTag,allTags})=>{
+const EntryCard=({entry,liveCh,liveDr,metricUnits,springU,current,edited,folder,cars,codeOf,onLoadCar,onUpdateCar,onLoadBuild,onMove,onRewrite,onDelete,onRename,onNotes,onAddTag,onRemoveTag,allTags})=>{
   const kind=kindOf(entry);
   const km=KIND_META[kind]??KIND_META.empty;
   const[editing,setEditing]=useState(false);
@@ -14558,7 +14654,7 @@ const EntryCard=({entry,liveCh,liveDr,metricUnits,current,edited,folder,cars,cod
         <button className="tbtn" style={{fontSize:10,padding:'2px 6px',flexShrink:0}}
           onClick={()=>onUpdateCar(entry)}>UPDATE CAR</button>
       </div>}
-      {kind!=='empty'&&<span style={{fontSize:10,color:T_MUTED}}>{entrySummary(entry.fe?{...entry,fe:entryCodeFe(entry,liveCh,liveDr)}:entry,metricUnits)}</span>}
+      {kind!=='empty'&&<span style={{fontSize:10,color:T_MUTED}}>{entrySummary(entry.fe?{...entry,fe:entryCodeFe(entry,liveCh,liveDr)}:entry,metricUnits,springU)}</span>}
       {kind==='empty'&&<span style={{fontSize:10,color:C_WARN}}>Corrupt entry — no data. Delete it.</span>}
       {/* tags */}
       <div style={{display:'flex',flexWrap:'wrap',gap:3,alignItems:'center'}}>
@@ -15115,7 +15211,7 @@ const GLOSSARY=[
   {group:'Ride Setup',terms:[
     {id:'ride-stiffness',term:'Ride Stiffness',tier:'beginner',def:"Ride Stiffness sets the suspension's ride frequency in Hz — the main stiffness control (Beginner calls it Stiffness). Its readout names the band: SOFT (below 1.2 Hz) for a comfortable street ride or rough surfaces, ROAD (1.2–1.8) balanced, FIRM (1.8–2.5) responsive and sporty, RACE (2.5 and up) stiff, for smooth circuits only. Which band suits the car depends on what it is for: the TYPICAL bracket under the slider shows where the build picked usually sits, and in Beginner ★ marks that build's factory preset. It runs 0.5–6.0 Hz and starts at 1.75.\n\nIt sets one axle directly, normally the front, and the other follows at a set ratio.\n\n[INT] RIDE REF. picks the axle it sets, and its label follows: Ride Stiffness (front), Rear Stiffness, or Avg Stiffness (the average of both, with RIDE BALANCE holding the split). Beginner keeps whichever reference an Intermediate or Pro session left. With ride heights entered in CHASSIS, STIFFNESS can switch it to a bottom-out load in g.",see:['hz','ride-ref','hz-mode','bottom-g']},
     {id:'ride-ref',term:'Ride Reference (RIDE REF.)',tier:'intermediate',short:'RIDE REF.',def:"RIDE REF. chooses which axle the stiffness slider controls. FRONT: the slider sets front Hz and RIDE BALANCE derives the rear. REAR: the slider sets rear Hz and the front is derived. SHARED: the slider sets the average of both, and RIDE BALANCE sets the front/rear split around it. Switching never changes the actual front or rear frequencies, only which one the slider follows; a RIDE BALANCE mode the new reference cannot offer (INDEPENDENT under SHARED, SHARED outside it) becomes MULTIPLIER at the ratio the car already runs.\n\nThe reference axle also anchors damping: TIME SYNC, HYBRID and EQUAL FORCE hold it at your ζ and derive the other axle (under SHARED they balance both around it), SETTLE TIME back-solves on it, and STANDARD Damping Bias swings the other axle, or both half as far under SHARED.\n\n[PRO] It works in CO-SOLVE too: the slider is inverted through the solved rear/front ratio.",see:['ride-stiffness','hz-mode','damping-bias','bottom-g']},
-    {id:'bottom-g',term:'STIFFNESS (HZ / BOTTOM G\'s)',tier:'intermediate',short:'BOTTOM G\'s',def:"STIFFNESS picks what the stiffness slider sets. HZ sets spring frequency directly. BOTTOM G's sets the vertical load, in g, at which the RIDE REF. axle bottoms out, measured from rest: 1 + ride height ÷ static sag (the SAG vs LOAD chart's model), and back-solves the Hz that produces it. The slider runs 1.1–10 g on every car; the box takes any g that 0.5–6.0 Hz gives on that axle's ride height, and a value past the slider's ends is kept exactly. It needs ride heights entered in CHASSIS; without them it is greyed and a stored target lies dormant under the Hz slider.\n\nThe g target is saved with the build and share code and keeps re-solving Hz: change the ride height, or apply the build to a different chassis, and the Hz moves to hold the same g. Switching between HZ and BOTTOM G's carries the current value across, so the car does not jump. With RIDE REF. SHARED it also unlocks RIDE BALANCE SHARED, which solves each axle to bottom out at the same g; leaving BOTTOM G's swaps that mode for MULTIPLIER at the current ratio.",see:['bottoming','sag','ride-ref','hz-mode']},
+    {id:'bottom-g',term:'STIFFNESS (HZ / BOTTOM G\'s / MANUAL)',tier:'intermediate',short:'BOTTOM G\'s',def:"STIFFNESS picks what the stiffness slider sets. HZ sets spring frequency directly. BOTTOM G's sets the vertical load, in g, at which the RIDE REF. axle bottoms out, measured from rest: 1 + ride height ÷ static sag (the SAG vs LOAD chart's model), and back-solves the Hz that produces it. The slider runs 1.1–10 g on every car; the box takes any g that 0.5–6.0 Hz gives on that axle's ride height, and a value past the slider's ends is kept exactly. It needs ride heights entered in CHASSIS; without them it is greyed and a stored target lies dormant under the Hz slider.\n\nThe g target is saved with the build and share code and keeps re-solving Hz: change the ride height, or apply the build to a different chassis, and the Hz moves to hold the same g. Switching between HZ and BOTTOM G's carries the current value across, so the car does not jump. With RIDE REF. SHARED it also unlocks RIDE BALANCE SHARED, which solves each axle to bottom out at the same g; leaving BOTTOM G's swaps that mode for MULTIPLIER at the current ratio.\n\nMANUAL has no slider: you type the front and rear spring rates as the game shows them, to copy a tune or keep one you like. They do not follow the car, so a change of weight or build leaves them alone and moves the Hz instead. Nothing solves the springs, so RIDE BALANCE goes. Switching in or out keeps the springs the car has.\n\n[PRO] CO-SOLVE needs springs it can move, so it is greyed under MANUAL; MECH still solves the bars.",see:['bottoming','sag','ride-ref','hz-mode']},
     {id:'hz-mode',term:'Ride Balance',tier:'intermediate',def:"RIDE BALANCE (formerly Hz MODE) sets how the second axle's ride frequency is derived from the one the stiffness slider sets. MULTIPLIER, the default, holds a fixed ratio. FLAT RIDE picks the ratio that reduces pitch bounce over bumps at your Target Speed. INDEPENDENT lets you set the other axle's Hz by hand, free of the first; it is not offered with RIDE REF. SHARED. SHARED appears only with RIDE REF. SHARED and STIFFNESS BOTTOM G's, and solves both axles to bottom out at the same g from their own ride heights. Switching to MULTIPLIER or INDEPENDENT starts from the Hz the car already has.\n\nThe FRONT / REAR strip below shows both frequencies and their ratio in every mode; an axle held at the 0.5–6.0 Hz limit turns amber, and the SHARED readout adds CLAMPED.\n\n[PRO] A fifth mode, MECH, derives the second axle from the Mech Balance Target so the springs carry the balance, under any ARB Balance Mode except CO-SOLVE, and shows the solved Hz (CLAMPED if it hits the limit). RIDE BALANCE is hidden in CO-SOLVE, which solves rear Hz itself. MECH is hidden under NEUTRAL CANCEL, whose bars cancel whatever balance the springs set; picking CANCEL with MECH on switches it to MULTIPLIER at the current ratio.",see:['hz-multiplier','flat-ride','ride-ref','bal-cosolve']},
     {id:'balance-phases',term:'Which Phase Each Slider Acts In',tier:'beginner',short:'Slider phases',def:"A corner has three parts, and each balance slider works in one of them, so they are different tools, not one dial in several places. A small tag beside the slider's label names its phase: ENTRY, MID, EXIT or BUMPS. Pick the slider for the part of the corner where the car does what you don't want. A slider without a tag, such as stiffness or damping, acts throughout.\n\nMID, through the middle of the corner, loaded and turning: Balance. It sets which end gives up first.\n\nEXIT, on throttle out of the corner: Throttle. It sets the line on power, from wheelspin and running wide to the car tightening.\n\n[INT] MID: ARB Bias and the Rear/Front Multiplier (F/R Ratio under SHARED), which hold the balance through the corner.\n\n[INT] ENTRY, turn-in under braking or a lift and quick direction changes: Damping Bias decides which end settles first, and barely moves the mid-corner balance; Brake Bias, the diff's ENTRY and PRO's Entry vs MID decide how the car rotates while you trail the brakes or lift.\n\n[INT] EXIT: the diff's EXIT and Front Exit, POWER SPLIT, and PRO's Exit vs MID under SOLVE EXIT.\n\n[INT] BUMPS, over kerbs, bumps and landings: Bump Bias decides which end soaks up the hit.",see:['balance-slider','throttle','arb-bias','damping-bias','brake-balance','exit-bias','entry-bias','power-split']},
     {id:'hz-multiplier',term:'MULTIPLIER (Ride Balance)',tier:'intermediate',short:'Multiplier',def:"MULTIPLIER derives the second axle's Hz as a fixed ratio of the first. With a FRONT reference it is the Rear Multiplier: rear Hz = front × ratio. With REAR it is the Front Multiplier, applied as a divisor: ÷1.20 makes front Hz 83% of rear, useful when you want the front consistently softer. With SHARED it is the F/R Ratio, rear to front, which shifts stiffness between axles while Avg Stiffness holds the average. It runs ×0.50–×3.00; MATCH (×1.00) is equal Hz, and ×1.20 is the default and a typical starting point. A higher ratio stiffens the rear relative to the front and leans toward oversteer; lower leans toward understeer.\n\nIt is the default Ride Balance mode and the one Beginner always runs, where the Balance slider nudges it.",see:['hz-mode','ride-ref','balance-slider']},
@@ -15133,8 +15229,8 @@ const GLOSSARY=[
     {id:'settle-time',term:'Settle Time',tier:'beginner',def:"Settle time is the seconds until the suspension is back inside ±10% of the initial bump and stays there — the standard settling-time definition. Short feels planted and controlled; long is more compliant over rough surfaces but can leave the car still moving mid-corner. The DAMPERS card shows it per axle, from rebound ζ and ride frequency.\n\n[INT] Two figures carry the name: the DAMPERS rows and the damper table's Settle row give a quick estimate from rebound ζ and Hz alone, while the DYNAMICS chart and the table's MEAS figure measure the drawn curve, which also sees bump damping, so they can differ. The table grades the slower axle PLANTED (under 0.35 s), RACE (0.60), SPORT (0.90), ROAD (1.30) or SOFT.\n\n[INT] Settle Target, under REBOUND MODE SETTLE TIME, runs 0.10–4.00 s (default 0.80) and back-solves rebound ζ on the reference axle against the quick estimate, so bump damping does not move it. The solve stops at 100% ζ, since past critical damping more damping settles slower. Damping Bias skews the front/rear timing.",see:['zeta','rebound-mode','dynamics-chart','damper-table']},
     {id:'character',term:'Damping (Beginner)',tier:'beginner',short:'Damping',def:"Beginner's Damping slider sets rebound damping, as rebound ζ, shown in its box: 25% at SOFT to 95% at FIRM, 60% at the centre, where the app's dampers settle fastest. SOFT is lighter and livelier, quicker to change direction (agile); FIRM settles bumps and weight shifts quicker and is more planted (stable). Bump damping follows rebound, as a set ratio of it. ★ marks the build's factory preset; the TYPICAL bracket is where the build usually sits.\n\n[INT] It is the Rebound ζ slider; Bump Ratio keeps its value. Beginner always runs CHARACTER rebound mode, STANDARD damping balance and zero Damping Bias.",see:['zeta','bump-ratio','rebound','settle-time']},
     {id:'throttle',term:'Throttle (Beginner)',tier:'beginner',short:'Throttle',def:"Beginner's Throttle slider sets how the car behaves on power out of a corner, through the differential's accel lock. Left (GRIP) puts the power down more cleanly; right (LOOSE) lets the car rotate more. Centre is the build's own lock, so the readout says MORE TRACTION, AS BUILT or MORE ROTATION. ★ marks the build's factory preset. On FWD the lock is on the front wheels and works the other way round, so the slider flips it: right is still LOOSE.\n\nOn a RWD DRIFT build the rear is already fully locked, so the right half is shaded and reads MAX LOCK.\n\nThe diff's entry (lift-off) lock has no Beginner control; a note under Throttle shows it when a preset or Intermediate has set one.\n\n[INT] It is the diff's EXIT slider.",see:['accel-lock','decel-lock','build-type']},
-    {id:'rebound-mode',term:'Rebound Mode (CHARACTER / SETTLE TIME)',tier:'intermediate',short:'Rebound Mode',def:"REBOUND MODE decides how the anchor rebound ζ is obtained. CHARACTER: you type it on the Rebound ζ slider and nothing is back-solved. SETTLE TIME: you set a target settle time in seconds and the app back-solves the ζ that hits it on the ride-reference axle. Switching carries the value across — the time you were holding becomes the equivalent ζ and vice versa — so the car does not jump; above 100% ζ the round trip lands on the underdamped ζ with the same settle time, since time alone cannot tell the two apart.\n\nIt is independent of Damping Balance Mode, which decides how the anchor becomes a front/rear pair. Under SETTLE TIME only the anchored axle is guaranteed to hit the target: TIME SYNC matches the other axle to the same time at 0 Damping Bias, while STANDARD, HYBRID and EQUAL FORCE split differently, and the damper table shows the other axle's real time.",see:['settle-time','zeta','damping-balance-mode']},
-    {id:'bump-mode',term:'Bump Mode (BUMP RATIO / INDEPENDENT / LANDING)',tier:'intermediate',short:'Bump Mode',def:"BUMP MODE sets how bump damping is chosen. BUMP RATIO, the default, sets it as a percentage of rebound ζ, so the two strokes stay linked as rebound changes. INDEPENDENT sets a bump ζ directly, decoupled from rebound, for combinations the ratio cannot express, such as soft bump with firm rebound. LANDING solves bump ζ from a drop height, as a % of ride height, that the car should absorb without bottoming; it needs both ride heights entered in CHASSIS. Switching seeds the new control from the bump damping already in force (the ride-reference axle's, or the midpoint under SHARED), clamped to the new slider's range, so the tune does not jump; a crossed tune (bump above rebound) moves when switched to BUMP RATIO, which cannot express it. In every mode, Damping Balance Mode splits the bump stroke front/rear as well as rebound.",see:['bump','bump-ratio','bump-zeta','landing','damping-balance-mode']},
+    {id:'rebound-mode',term:'Rebound Mode (CHARACTER / SETTLE TIME / MANUAL)',tier:'intermediate',short:'Rebound Mode',def:"REBOUND MODE decides how the anchor rebound ζ is obtained. CHARACTER: you type it on the Rebound ζ slider and nothing is back-solved. SETTLE TIME: you set a target settle time in seconds and the app back-solves the ζ that hits it on the ride-reference axle. Switching carries the value across — the time you were holding becomes the equivalent ζ and vice versa — so the car does not jump; above 100% ζ the round trip lands on the underdamped ζ with the same settle time, since time alone cannot tell the two apart.\n\nIt is independent of Damping Balance Mode, which decides how the anchor becomes a front/rear pair. Under SETTLE TIME only the anchored axle is guaranteed to hit the target: TIME SYNC matches the other axle to the same time at 0 Damping Bias, while STANDARD, HYBRID and EQUAL FORCE split differently, and the damper table shows the other axle's real time.\n\nMANUAL has no anchor: you type front and rear rebound as the game shows them, to copy a tune or keep one you like. They do not follow the car, so stiffer springs or more weight leave them alone and lower the ζ, which the damper table shows. Damping Balance Mode and Damping Bias go, since each axle is set by hand, and BUMP RATIO takes its share of the values you typed.",see:['settle-time','zeta','damping-balance-mode']},
+    {id:'bump-mode',term:'Bump Mode (BUMP RATIO / INDEPENDENT / LANDING / MANUAL)',tier:'intermediate',short:'Bump Mode',def:"BUMP MODE sets how bump damping is chosen. BUMP RATIO, the default, sets it as a percentage of rebound ζ, so the two strokes stay linked as rebound changes. INDEPENDENT sets a bump ζ directly, decoupled from rebound, for combinations the ratio cannot express, such as soft bump with firm rebound. LANDING solves bump ζ from a drop height, as a % of ride height, that the car should absorb without bottoming; it needs both ride heights entered in CHASSIS. Switching seeds the new control from the bump damping already in force (the ride-reference axle's, or the midpoint under SHARED), clamped to the new slider's range, so the tune does not jump; a crossed tune (bump above rebound) moves when switched to BUMP RATIO, which cannot express it. In those three modes Damping Balance Mode splits the bump stroke front/rear as well as rebound.\n\nMANUAL takes front and rear bump as the game shows them, to copy a tune or keep one you like. They do not follow the car or the rebound, and Bump Balance and Bump Bias go, since each axle is set by hand.",see:['bump','bump-ratio','bump-zeta','landing','damping-balance-mode']},
     {id:'landing',term:'LANDING (Bump Mode)',tier:'intermediate',short:'LANDING',def:"LANDING sets bump damping from a drop height instead of a ratio. The drop is a percentage of the RIDE REF. axle's ride height (100% = a drop as tall as the ride height), and the app solves the softest bump ζ that absorbs that drop without bottoming. It is meant for rally, baja and trophy-truck builds, where the job of bump damping is catching big hits. It needs ride heights entered in CHASSIS (without them it is greyed, and a stored LANDING runs as INDEPENDENT on the bump it last solved), and the drop is saved with the build and share code, so bump re-solves on whatever chassis it lands on.\n\nThe solve uses the RIDE REF. axle's Hz and ride height, the same travel model as BOTTOM G's: ride height is the travel left at rest (static sag is already spent), less the top 12% kept clear for the bump stops (the band the SAG chart shades), and a hit at the landing speed √(2g·drop) compresses the suspension by (speed ÷ ωn) × a factor that falls with ζ. Because the drop scales with ride height, ride height cancels out of the solve: the ζ depends only on BOTTOM G's and the %, so the same % means the same severity on a lowered rally car and a long-travel truck. Damping Balance Mode then splits the result front/rear like any bump anchor, and the DAMPERS table's Catch row shows what each axle really absorbs. A small drop solves to the soft bump that just catches it, down to 1%. In Forza the game's 1-click minimum then applies, and both axles rise together so the split survives.\n\nDamping does less than you might expect: across the whole 1–115% range it changes peak compression by only about 2.9×. When even 115% bottoms, the readout says ⚠ MAX with the largest % it can catch, and the fix is stiffer springs or more ride height. In the results, a Bump row reads ⚠ SHORT, and a box under the card says why, for any axle that falls short. FLOOR means even 1% catches the drop.\n\n[PRO] Forza has one bump coefficient, not separate low- and high-speed settings, so the bump that catches a landing also firms up small chatter; that is why the solve picks the softest ζ that works. The model is linear and ignores tyre flex and how progressive the bump stops are, so treat the figure as a starting point, like BOTTOM G's. The Catch row's tooltip gives peak bump force per corner at the target drop, in model kN rather than game clicks.",see:['bump-mode','bump-zeta','bottom-g','bottoming','bump']},
     {id:'damping-balance-mode',term:'Damping Balance Mode',tier:'intermediate',def:"Damping Balance Mode decides how the single anchor ζ becomes a front/rear pair; it is independent of REBOUND MODE, which only decides how the anchor is obtained. It has four modes. STANDARD holds the anchor on the ride-reference axle and lets Damping Bias raise or lower the other by a percentage — simplest, and blind to any front/rear Hz difference. TIME SYNC gives both axles equal settle time from their own Hz and ignores mass. EQUAL FORCE gives equal damping force, scaled by corner mass × Hz. HYBRID sits halfway between TIME SYNC and EQUAL FORCE on each axle.\n\nWith BUMP BALANCE on SAME, all four split the bump stroke as well as rebound, under any BUMP MODE; any other BUMP BALANCE gives bump a mode of its own. The damper table highlights the row the mode equalises: Rebound ζ, Settle, Force, or both Settle and Force for HYBRID. The Damping Bias slider works in every mode and never resets on a switch; only the formula reading it changes. Under SETTLE TIME only the anchored axle is guaranteed to hit the target time.",see:['time-sync','equal-force','hybrid','damping-bias','bump-balance']},
     {id:'time-sync',term:'TIME SYNC (Damping Balance Mode)',tier:'intermediate',def:"TIME SYNC, one of four Damping Balance Modes, solves the front/rear damping split so both axles finish settling at the same time. It holds your ζ on the ride-reference axle and derives the other from its own spring frequency, so the stiffer axle gets proportionally less ζ; corner mass is ignored. It solves in settle-rate terms, so it stays exact past 100% ζ, and if the other axle's Hz is too low to ever match, that axle stops at 100% (critical damping).\n\nDamping Bias skews the timing: left (FRONT) makes the front settle faster, right (REAR) the rear, reaching a 2× ratio at ±50. Under SETTLE TIME it carries the target time to both axles. The damper table highlights its Settle row. Paired with FLAT RIDE it gives the lowest pitch in the app's model.",see:['damping-balance-mode','equal-force','hybrid','flat-ride-time-sync']},
@@ -15264,7 +15360,7 @@ const GLOSSARY_SUM={
   'bottoming':"Running out of suspension travel, so the chassis takes the hit; more ride height or spring helps.",
   'ride-stiffness':"The main stiffness control: ride frequency in Hz, from SOFT to RACE.",
   'ride-ref':"Which axle the stiffness slider sets: front, rear, or the average of both.",
-  'bottom-g':"Whether the stiffness slider sets Hz directly or the load, in g, at which the car bottoms out.",
+  'bottom-g':"Whether the stiffness slider sets Hz directly or the load, in g, at which the car bottoms out, or you type the game's spring rates (MANUAL).",
   'hz-mode':"How the second axle's Hz is worked out from the one the stiffness slider sets.",
   'balance-phases':"Which part of the corner each balance slider acts in: ENTRY, MID, EXIT or BUMPS, tagged beside its label.",
   'hz-multiplier':"Ride Balance mode that holds a fixed ratio between front and rear Hz.",
@@ -15279,9 +15375,9 @@ const GLOSSARY_SUM={
   'settle-time':"Seconds until a bounce stays within ±10%; short feels planted, long more compliant.",
   'character':"BEG's Damping slider: rebound ζ from SOFT, lighter and livelier, to FIRM, settling quicker.",
   'throttle':"BEG's Throttle slider: the diff's EXIT lock, from GRIP to LOOSE on power.",
-  'rebound-mode':"Whether you set rebound ζ directly (CHARACTER) or set a settle time it is solved from.",
+  'rebound-mode':"Whether you set rebound ζ directly (CHARACTER), set a settle time it is solved from, or type the game's own numbers (MANUAL).",
   'bump-zeta':"Bump damping as a % of critical; about 20–40% suits most cars, normally below rebound.",
-  'bump-mode':"Whether bump is a ratio of rebound, set on its own, or solved from a landing drop.",
+  'bump-mode':"Whether bump is a ratio of rebound, set on its own, solved from a landing drop, or typed as the game shows it (MANUAL).",
   'landing':"Bump Mode that solves the softest bump ζ that absorbs a drop without bottoming.",
   'damping-balance-mode':"How one anchor ζ becomes a front/rear pair: STANDARD, TIME SYNC, HYBRID or EQUAL FORCE.",
   'time-sync':"Damping Balance Mode that makes both axles finish settling at the same time.",
@@ -16982,7 +17078,33 @@ function App(){
   // BASIC stiffness mode, MAN click entry) has to null-check or hide under this.
   const physMode=isPhysical(fe.gameMode);
   const arbMode=fe.arbMode??'auto'; // ARB Stiffness Mode with the pre-field default; read by the effects and JSX below
-  const arbBalMode=fe.arbBalMode??'weight'; // ARB Balance Mode, likewise
+  // The groups on MANUAL, {spring,reb,bump}: a [front, rear] pair, or null where the mode solves.
+  const manOn=manualOf(fe);
+  // ARB Balance Mode, likewise. A CO-SOLVE stored under MANUAL springs runs as WEIGHT, and shows as it.
+  const arbBalMode=(m=>m==='coSolve'&&manOn.spring?'weight':m)(fe.arbBalMode??'weight');
+  // The two boxes a MANUAL group shows under its selector, laid out as the MAN bars' are. A box holds the
+  // game's own menu value; manSpringAt and manDampAt turn it into what the tune stores.
+  const manBoxes=group=>{
+    const[what,...keys]={spring:['Spring','rideManF','rideManR','ride.manF','ride.manR'],reb:['Rebound','rebManF','rebManR','dampers.rebManF','dampers.rebManR'],
+      bump:['Bump','bumpManF','bumpManR','dampers.bumpManF','dampers.bumpManR']}[group];
+    const kind=what.slice(0,group==='reb'?3:4),spring=group==='spring',term={spring:'bottom-g',reb:'rebound-mode',bump:'bump-mode'}[group];
+    const step=physMode?PHYS_SNAP[spring?'spring':'damp']:spring?mSpring.step:0.1;
+    // The lowest rate a UNITS decimal can show that is not under manualOf's 1 lb/in floor.
+    const lo=physMode?0:spring?+(Math.ceil(mSpring.f/step-1e-9)*step).toFixed(mSpring.dp):1;
+    return<div style={{display:'flex',gap:6,marginBottom:10}}>{['F','R'].map((ax,i)=>{
+      const key=keys[i],side=ax==='F'?'Front':'Rear',v=fe[key];
+      const o=spring?springOutAx(ch,{springF:v,springR:v},fe.gameMode,mSpring,ax):dampOut(v,lim,dampMr(ch,ax),jbAdj(ch,kind,ax));
+      return<div key={ax} style={{flex:1,minWidth:0}}><Hide id={keys[i+2]}><Field noSlider stacked label={`${side} ${what}`}
+        // Springs show the figure the output prints. A damper past the game's clicks shows as typed: damp.manRange says what is used.
+        value={spring||physMode?+o.value.toFixed(o.decimals):v}
+        onChange={x=>pFe(key)(spring?manSpringAt(ch,fe.gameMode,mSpring,ax,x):manDampAt(ch,fe.gameMode,kind,ax,x))}
+        min={lo} max={physMode||spring?Infinity:lim.damping} step={step} unit={spring||physMode?o.unit:undefined}
+        hint={physMode
+          ?`${side} ${what} in ${o.unit}, as BeamNG's slider shows it, with no ceiling. It stays put when the car changes; its Motion Ratio and JBEAM ADJUST do move it.`
+          :spring?`${side} spring rate as the game shows it, in the unit picked under UNITS. It stays put when the car changes.`
+          :`${side} ${what.toLowerCase()} clicks as the game shows them, 1 to ${lim.damping}. They stay put when the car changes.`} hintTerm={term}/></Hide></div>;
+    })}</div>;
+  };
   // A slider's TYPICAL bracket for this build (BUILD_TYPICAL), as SliderTrack takes it, or null where
   // the build or layout has none. `neg` is for a slider drawn negated from its stored field (AUTO
   // Offset's band is in its stored sign), and `at` is where the row's 0 sits on the slider (REC for the
@@ -17260,10 +17382,13 @@ function App(){
   },[cancelOn,rearHzMode]); // eslint-disable-line
   // The BUMP MODE in force: a stored LANDING lies dormant as INDEPENDENT (at the seeded Bump ζ)
   // without ride heights, as feelToPhysics solves it; the stored mode comes back with the heights.
-  const dampingMode=(m=>m==='landing'&&!hasRideHeights(ch)?'independent':m)(fe.dampingMode??'ratio');
-  const dampCharMode=fe.dampCharMode??'zeta';
-  const dampBalMode=fe.dampBalMode??'standard';
-  const bumpBalMode=ownBumpBalMode(fe.bumpBalMode,dampingMode,hasRideHeights(ch)); // null = BUMP BALANCE SAME (follows rebound), or EQUAL CATCH outside LANDING
+  // 'man' only where manualOf says so: missing a value, it runs as its default until repairManual writes that.
+  const dampingMode=manOn.bump?'man':(m=>m==='landing'&&!hasRideHeights(ch)?'independent':m==='man'?'ratio':m)(fe.dampingMode??'ratio');
+  const dampCharMode=manOn.reb?'man':(m=>m==='man'?'zeta':m)(fe.dampCharMode??'zeta');
+  const dampBalMode=manOn.reb?null:fe.dampBalMode??'standard'; // null: MANUAL rebound is not balanced by any mode
+  const sameBias=k=>!manOn.reb?fe.dampingBias??0:k==='catch'?0
+    :seedKeep(dampBiasFor(k,tune.bumpZetaR/tune.bumpZetaF,{ch,physics,tune},physics.bumpZeta));
+  const bumpBalMode=manOn.bump?null:ownBumpBalMode(fe.bumpBalMode,dampingMode,hasRideHeights(ch)); // null = BUMP BALANCE SAME (follows rebound), or EQUAL CATCH outside LANDING
   // ── DAMPERS output: header, rows and warnings ──
   // Built once for both layouts: the Forza DAMPERS card, and BeamNG's SuspensionCards and summary
   // strip. The header names the settings the tune was built from, never an intermediate solve value
@@ -17275,12 +17400,13 @@ function App(){
     const dm=damperMetrics(tune,ch);
     const balMode=physics.dampBalMode??'standard',ownBump=physics.bumpBalMode??null,mode=physics.dampingMode??'ratio';
     const NAME={standard:'STANDARD',sync:'TIME SYNC',hybrid:'HYBRID',neutral:'EQUAL FORCE',catch:'EQUAL CATCH'};
-    const source=mode==='landing'?`LANDING ${Math.round(physics.landingPct)}%`
+    const typed=g=>manPairText(g,manOn[g],ch,fe.gameMode,mSpring); // MANUAL's own numbers, never the ζ or mode left under them
+    const source=manOn.bump?`${typed('bump')} bump`:mode==='landing'?`LANDING ${Math.round(physics.landingPct)}%`
       :mode==='independent'?`BUMP ζ ${Math.round(physics.bumpZeta)}%`
       :`BUMP RATIO ${Math.round(physics.bumpRatioVal)}%`;
-    const header=`${NAME[balMode]} · ${source}${ownBump?` / ${NAME[ownBump]}`:''}`;
+    const header=`${manOn.reb?`${typed('reb')} rebound`:NAME[balMode]} · ${source}${ownBump?` / ${NAME[ownBump]}`:''}`;
     // In words, for the Forza card; BeamNG's alignment card headers keep `header`.
-    const head=`${NAME[balMode]} front/rear balance · `+(mode==='landing'?`bump catches a ${Math.round(physics.landingPct)}% LANDING`
+    const head=(manOn.reb?`${typed('reb')} rebound typed · `:`${NAME[balMode]} front/rear balance · `)+(manOn.bump?`${typed('bump')} bump typed`:mode==='landing'?`bump catches a ${Math.round(physics.landingPct)}% LANDING`
       :mode==='independent'?`bump set to ${Math.round(physics.bumpZeta)}% ζ`:`bump ${Math.round(physics.bumpRatioVal)}% of rebound`)
       +(ownBump?` · bump balanced by ${NAME[ownBump]}`:'');
     const landing=mode==='landing',drop=physics.landingDrop;
@@ -17297,20 +17423,22 @@ function App(){
     // both axles, so without its own BUMP BALANCE the ratio is the one set everywhere.
     const refAx=physics.rideRef==='rear'?'r':physics.rideRef==='shared'?null:'f';
     const follower=s=>refAx?s!==refAx:s==='r';
-    const settleSet=physics.dampCharMode==='settle';
-    const bumpMode=ownBump??balMode,bumpBias=ownBump?physics.bumpDampingBias??0:physics.dampingBias??0;
+    // MANUAL sets the clicks themselves, so every figure of that stroke is worked out from them; only bump's
+    // share of a typed rebound (BUMP RATIO on SAME) is still set, on both axles.
+    const settleSet=physics.dampCharMode==='settle',zetaSet=!settleSet&&!manOn.reb;
+    const rebMode=manOn.reb?null:balMode,bumpMode=manOn.bump?null:ownBump??rebMode,bumpBias=ownBump?physics.bumpDampingBias??0:physics.dampingBias??0;
     const evened=(m,bias,want,s)=>m===want&&!bias&&follower(s);
     const axle=s=>{
       const F=s==='f',z=dm.reb[s],bz=dm.bmp[s],c=dm.catch?.[s],ref=s===refAx;
       return{
         reb:{note:mark(dampNoteOf.reb(z)),meta:[
-          {k:'dmp.settle',kind:(settleSet&&ref)||evened(balMode,physics.dampingBias,'sync',s)?'set':'solved',text:`${dm.settle[s].toFixed(2)}s settle`},
-          {k:'dmp.force',kind:evened(balMode,physics.dampingBias,'neutral',s)?'set':'info',text:`${F?fP:100-fP}% force`},
-          {k:'dmp.zeta',kind:!settleSet&&ref?'set':'solved',text:`${z.toFixed(0)}% ζ`}]},
+          {k:'dmp.settle',kind:(settleSet&&ref)||evened(rebMode,physics.dampingBias,'sync',s)?'set':'solved',text:`${dm.settle[s].toFixed(2)}s settle`},
+          {k:'dmp.force',kind:evened(rebMode,physics.dampingBias,'neutral',s)?'set':'info',text:`${F?fP:100-fP}% force`},
+          {k:'dmp.zeta',kind:zetaSet&&ref?'set':'solved',text:`${z.toFixed(0)}% ζ`}]},
         bump:{note:mark(dampNoteOf.bump(bz,z,landing,short(s))),meta:[
           {k:'dmp.bsettle',kind:evened(bumpMode,bumpBias,'sync',s)?'set':'solved',text:`${dm.bsettle[s].toFixed(2)}s settle`},
           {k:'dmp.bforce',kind:evened(bumpMode,bumpBias,'neutral',s)?'set':'info',text:`${F?bfP:100-bfP}% force`},
-          z>0&&{k:'dmp.bratio',kind:mode==='ratio'&&(ref||(!ownBump&&balMode==='standard'))?'set':'solved',text:`${Math.round(bz/z*100)}% of reb`},
+          z>0&&{k:'dmp.bratio',kind:mode==='ratio'&&(ref||(!ownBump&&(manOn.reb||balMode==='standard')))?'set':'solved',text:`${Math.round(bz/z*100)}% of reb`},
           rhRef>0&&{k:'dmp.catch',kind:landing?(ref||ownBump==='catch'?'set':'solved'):'info',text:`catch ${pctRef(c)}`},
           {k:'dmp.bzeta',kind:mode==='independent'&&ref?'set':'solved',text:`${bz.toFixed(0)}% ζ`}]},
       };
@@ -17391,6 +17519,7 @@ function App(){
   const springView=(()=>{
     const co=physics.arbBalMode==='coSolve',hzMode=physics.rearHzMode;
     const target=feEffective.arbBalTarget,spd=fe.targetSpeed??70;
+    const typed=manOn.spring&&manPairText('spring',manOn.spring,ch,fe.gameMode,mSpring);
     const mode=co?`CO-SOLVE ${physics.springShareAuto?'AUTO':`${Math.round(physics.springShare)}%`}`
       :{multiplier:`MULTIPLIER ×${(fe.rearHzMult??1.20).toFixed(2)}`,
         flatRide:spd>=200?'FLAT RIDE OFF':`FLAT RIDE ${mSpeed?`${Math.round(spd*KMH_PER_MPH)} km/h`:`${spd} mph`}`,
@@ -17399,7 +17528,8 @@ function App(){
         // each unclamped axle then matches, not the stored target the RIDE effect follows it to.
         mech:`MECH ${target.toFixed(2)}`,
         shared:`SHARED ${bottomGOf(rsToHz(fe.rideStiffness??DEF_FE.rideStiffness),(ch.rideHeightF+ch.rideHeightR)/2).toFixed(2)} g`}[hzMode]??'MULTIPLIER';
-    const header=`${mode} · ${(physics.rideRef??'front').toUpperCase()} REF`;
+    // MANUAL springs are typed per axle: neither a ratio nor a reference axle says anything about them.
+    const header=typed?`MANUAL ${typed}`:`${mode} · ${(physics.rideRef??'front').toUpperCase()} REF`;
     // In words, for the Forza card: how the rear (or both) Hz is set, then which axle Ride
     // Stiffness sets. BeamNG's suspension mode line keeps `header`.
     const how=co?`CO-SOLVED with the bars${physics.springShareAuto?'':` at ${Math.round(physics.springShare)}% share`}`
@@ -17408,7 +17538,7 @@ function App(){
         independent:`rear set to ${(fe.rearHzMan??1.5).toFixed(2)} Hz`,
         mech:`rear solved for MECH ${target.toFixed(2)}`,
         shared:`both bottom out at ${mode.replace(/^SHARED /,'')}`}[hzMode]??'rear = front × multiplier';
-    const head=`${how} · ${{front:'FRONT',rear:'REAR',shared:'AVERAGE'}[physics.rideRef??'front']??'FRONT'} axle reference`;
+    const head=typed?`${typed} typed`:`${how} · ${{front:'FRONT',rear:'REAR',shared:'AVERAGE'}[physics.rideRef??'front']??'FRONT'} axle reference`;
     // Bottom-out g, the SAG chart's sag model, on each axle's own ride height: shown while the
     // RIDE slider sets it (BOTTOM G's, live) and under SHARED, which evens it front and rear.
     // Figures (OUT_FIGS) by what sets them. The axle Ride Stiffness sets: null under a SHARED
@@ -17418,7 +17548,7 @@ function App(){
     const refAx=physics.rideRef==='rear'?'r':physics.rideRef==='shared'?null:'f';
     const gAvail=uiMode!=='beginner'&&hasRideHeights(ch);
     const stiffG=gAvail&&(fe.rideStiffMode??'hz')==='bottomG';
-    const hzKind=s=>(s===refAx&&!stiffG)||(!co&&hzMode==='independent'&&refAx&&s!==refAx)?'set':'solved';
+    const hzKind=s=>typed?'solved':(s===refAx&&!stiffG)||(!co&&hzMode==='independent'&&refAx&&s!==refAx)?'set':'solved';
     const gKind=s=>(!co&&hzMode==='shared')||(stiffG&&s===refAx)?'set':'solved';
     const ratio=tune.fHz>0?tune.rHz/tune.fHz:null;
     const clampedAx=hzClampedOf(physics);
@@ -17855,7 +17985,7 @@ function App(){
       const merged={...DEF_FE,...buildFeOnLoad(e.fe,ch,e.dr?{...DEF_DR,...e.dr}:dr)};
       const dampBal=migrateDampBalMode(merged);
       const{settleMode:_sm,settleBias:_sb,...rest}=merged;
-      setFe({...rest,...dampBal});
+      setFe(repairManual({...rest,...dampBal})); // a MANUAL mode missing a value goes back to its default
     }
     // An entry saved before alignment moved into dr carries none: keep the live alignment.
     // A build-only entry saved before diffCenterOfs keeps its split, as a nudge on this car.
@@ -19375,7 +19505,7 @@ function App(){
               // Say how to unlock them and offer the switch here, rather than only pointing at
               // ANTI-ROLL BARS. Under MAN stiffness Balance Mode is hidden, so RIDE BALANCE MECH is the way.
               if(!_hasMechTarget){
-                const _man=arbMode==='man';
+                const _man=arbMode==='man',_spr=!!manOn.spring;
                 const _to=clampBalTarget(feEffective.arbBalTarget);
                 return(
                   <div style={{fontSize:11,color:'#94a3b8',lineHeight:1.5,background:'#0a0f1a',
@@ -19384,8 +19514,12 @@ function App(){
                       <span style={{fontSize:10,letterSpacing:1.5,color:'#e2e8f0',border:'1px solid #475569',borderRadius:2,padding:'0 5px'}}>TARGET OFF</span>
                       <span style={{fontSize:10,color:T_FAINT}}>read-only</span>
                     </div>
-                    The Balance Target controls unlock when something solves toward the target: ARB Balance Mode MECH or CO-SOLVE (ANTI-ROLL BARS), or RIDE BALANCE MECH (RIDE). Until then the BALANCE GUIDE shows your car's current balance. <TermLink id="mech-balance-target"/>
-                    <button className="tbtn" style={{width:'100%',marginTop:8,color:'#e2e8f0',borderColor:'#475569',letterSpacing:1}}
+                    {_man&&_spr
+                      ?"The bars and springs are both typed by hand, so nothing can solve toward a target. The BALANCE GUIDE shows your car's current balance."
+                      :_spr
+                      ?"The Balance Target controls unlock when something solves toward the target: with MANUAL springs, that is ARB Balance Mode MECH (ANTI-ROLL BARS). Until then the BALANCE GUIDE shows your car's current balance."
+                      :"The Balance Target controls unlock when something solves toward the target: ARB Balance Mode MECH or CO-SOLVE (ANTI-ROLL BARS), or RIDE BALANCE MECH (RIDE). Until then the BALANCE GUIDE shows your car's current balance."} <TermLink id="mech-balance-target"/>
+                    {!(_man&&_spr)&&<><button className="tbtn" style={{width:'100%',marginTop:8,color:'#e2e8f0',borderColor:'#475569',letterSpacing:1}}
                       onClick={()=>_man
                         ?switchToTarget({rearHzMode:'mech'},'RIDE BALANCE MECH')
                         :switchToTarget({arbBalMode:'mech'},'MECH')}>
@@ -19393,7 +19527,7 @@ function App(){
                     </button>
                     <div style={{fontSize:10,color:T_FAINT,marginTop:4}}>
                       Moves mech balance from {tune.mechBalance.toFixed(3)} to the target, {_to.toFixed(3)} ({_to>tune.mechBalance?'toward oversteer':'toward understeer'}). Undo with ↩.
-                    </div>
+                    </div></>}
                   </div>
                 );
               }
@@ -19857,7 +19991,7 @@ function App(){
                   const tgt=rsSp+(tune.arbAutoBudget??0)>0?rm/(rsSp+(tune.arbAutoBudget??0))*deg:0,nat=rm/autoNatRs(ch)*deg;
                   return <div style={{fontSize:10,color:T_MUTED,marginTop:-6,marginBottom:10,fontFamily:VIS_MONO}}>
                     target {tgt.toFixed(2)}°/g · natural {nat.toFixed(2)}°
-                    {tune.arbAutoHeld&&<span style={{color:T_MUTED}}> · raised for {(fe.arbBalMode==='mech'||fe.arbBalMode==='coSolve')?'Balance Target':(fe.arbBias??0)!==0?'ARB Bias':'NEUTRAL CANCEL'}</span>}
+                    {tune.arbAutoHeld&&<span style={{color:T_MUTED}}> · raised for {(arbBalMode==='mech'||arbBalMode==='coSolve')?'Balance Target':(fe.arbBias??0)!==0?'ARB Bias':'NEUTRAL CANCEL'}</span>}
                   </div>;
                 })()}</Hide>}
             {arbMode==='basic'&&!physMode&&
@@ -19939,7 +20073,8 @@ function App(){
                   onClick={()=>switchToTarget({arbBalMode:'mech'},'MECH')}>MECH</button>}
                 {uiMode==='pro'&&
                 <button data-opt="coSolve" className={`tog${arbBalMode==='coSolve'?' on':''}`}
-                  title={`Solves bars and rear springs to the Mech Balance Target (${feEffective.arbBalTarget.toFixed(3)}); mech balance is ${tune.mechBalance.toFixed(3)} now.`}
+                  disabled={!!manOn.spring}
+                  title={manOn.spring?'MANUAL springs are set by hand':`Solves bars and rear springs to the Mech Balance Target (${feEffective.arbBalTarget.toFixed(3)}); mech balance is ${tune.mechBalance.toFixed(3)} now.`}
                   onClick={()=>switchToTarget({arbBalMode:'coSolve'},'CO-SOLVE')}>CO-SOLVE</button>}
               </OptionSeg></Hide>
               {uiMode==='pro'&&balSwitchBanner&&<div style={{marginTop:8}}>{balSwitchBanner}</div>}
@@ -20134,8 +20269,11 @@ function App(){
               return(<>
                 {/* Ride reference toggle — always visible, works in CO-SOLVE via Hz inversion */}
                 <Hide id="ride.ref"><div style={{marginBottom:8}}>
-                  <span style={{fontSize:12,color:'#9ca3af',display:'flex',alignItems:'center',gap:4,marginBottom:3}}>Ride Ref.<Hint text="Which axle the stiffness slider sets. FRONT or REAR: that axle, the other is derived. SHARED: the average, with the mode below setting the ratio. Switching never changes the actual Hz." term="ride-ref"/></span>
-                  <OptionSeg label="Ride Ref.">
+                  <span style={{fontSize:12,color:'#9ca3af',display:'flex',alignItems:'center',gap:4,marginBottom:3}}>Ride Ref.<Hint text={manOn.spring
+                    ?"Which axle the damping modes anchor on. MANUAL springs are typed for each axle, so this never moves them."
+                    :"Which axle the stiffness slider sets. FRONT or REAR: that axle, the other is derived. SHARED: the average, with the mode below setting the ratio. Switching never changes the actual Hz."} term="ride-ref"/></span>
+                  {/* No guide under MANUAL springs: its lines are about the slider and RIDE BALANCE, both gone. */}
+                  <OptionSeg label="Ride Ref." guide={manOn.spring?'':null}>
                     <button data-opt="front" className={`tog${rRef==='front'?' on':''}`} onClick={()=>switchRef('front')}>FRONT</button>
                     <button data-opt="shared" className={`tog${rRef==='shared'?' on':''}`} onClick={()=>switchRef('shared')}>SHARED</button>
                     <button data-opt="rear" className={`tog${rRef==='rear'?' on':''}`} onClick={()=>switchRef('rear')}>REAR</button>
@@ -20145,18 +20283,19 @@ function App(){
                   // BOTTOM G's needs ride heights: greyed in place without them, and a stored one lies
                   // dormant (the Hz slider applies) until they're entered.
                   const rhSet=hasRideHeights(ch);
-                  const effStiffMode=(fe.rideStiffMode??'hz')==='bottomG'&&rhSet?'bottomG':'hz';
+                  const effStiffMode=manOn.spring?'man':(fe.rideStiffMode??'hz')==='bottomG'&&rhSet?'bottomG':'hz';
                   return<Hide id="ride.stiffMode"><div style={{marginBottom:8}}>
-                  <span style={{fontSize:12,color:'#9ca3af',display:'flex',alignItems:'center',gap:4,marginBottom:3}}>Stiffness<Hint text="What the stiffness slider below sets. HZ: spring frequency. BOTTOM G's: the vertical load at which the RIDE REF. axle bottoms out. BOTTOM G's needs ride heights (CHASSIS)." term="bottom-g"/></span>
+                  <span style={{fontSize:12,color:'#9ca3af',display:'flex',alignItems:'center',gap:4,marginBottom:3}}>Stiffness<Hint text="What the stiffness slider below sets. HZ: spring frequency. BOTTOM G's: the vertical load at which the RIDE REF. axle bottoms out. BOTTOM G's needs ride heights (CHASSIS). MANUAL: type the game's own spring rates." term="bottom-g"/></span>
                   <OptionSeg label="Stiffness">
-                    <button data-opt="hz" className={`tog${effStiffMode==='hz'?' on':''}`} onClick={()=>setFe(p=>({...p,rideStiffMode:'hz',
+                    <button data-opt="hz" className={`tog${effStiffMode==='hz'?' on':''}`} onClick={()=>manOn.spring?seedSwitch('ride.hz'):setFe(p=>({...p,rideStiffMode:'hz',
                       ...(p.rearHzMode==='shared'?holdHzRatio:{})}))}>HZ</button>
                     <button data-opt="bottomG" className={`tog${effStiffMode==='bottomG'?' on':''}`} disabled={!rhSet} title={rhSet?undefined:'Enter ride heights in CHASSIS'}
-                      onClick={()=>setFe(p=>({...p,rideStiffMode:'bottomG',rideBottomG:primaryBottomG}))}>BOTTOM G's</button>
+                      onClick={()=>manOn.spring?seedSwitch('ride.bottomG'):setFe(p=>({...p,rideStiffMode:'bottomG',rideBottomG:primaryBottomG}))}>BOTTOM G's</button>
+                    <button data-opt="man" className={`tog${effStiffMode==='man'?' on':''}`} onClick={()=>seedSwitch('ride.man',!!manOn.spring)}>MANUAL</button>
                   </OptionSeg>
                 </div></Hide>;
                 })()}
-                <Hide id="ride.stiffness">{(fe.rideStiffMode??'hz')==='bottomG'&&hasRideHeights(ch)?
+                {manOn.spring?manBoxes('spring'):<Hide id="ride.stiffness">{(fe.rideStiffMode??'hz')==='bottomG'&&hasRideHeights(ch)?
                 <FeelSlider
                   label={rRef==='rear'?'Rear Bottom-Out':rRef==='shared'?'Avg Bottom-Out':'Front Bottom-Out'}
                   value={shownBottomG}
@@ -20183,11 +20322,11 @@ function App(){
                     ?'Rear spring frequency, the reference; the mode below derives the front. The TYPICAL bracket is where this build usually sits.'
                     :rRef==='shared'
                     ?'Average of front and rear spring frequency; both axles move together while the mode below holds the ratio.'
-                    :'Front spring frequency, the reference; the mode below derives the rear. The TYPICAL bracket is where this build usually sits.'} hintTerm="ride-stiffness"/>}</Hide>
+                    :'Front spring frequency, the reference; the mode below derives the rear. The TYPICAL bracket is where this build usually sits.'} hintTerm="ride-stiffness"/>}</Hide>}
               </>);
             })()}
-            {/* secondary Hz mode toggle — hidden in CO-SOLVE (rear Hz solved automatically) */}
-            {!coSolveOn&&(()=>{
+            {/* secondary Hz mode toggle — hidden in CO-SOLVE (rear Hz solved automatically) and under MANUAL springs (both typed) */}
+            {!coSolveOn&&!manOn.spring&&(()=>{
               const isShared=(physics.rideRef??'front')==='shared';
               // SHARED Hz mode only makes sense with an actual per-axle bottom-out g to equalise —
               // that's only exposed while STIFFNESS is BOTTOM G's, and greyed without ride heights.
@@ -20212,7 +20351,7 @@ function App(){
                 </OptionSeg></Hide>
               </>;
             })()}
-            {!coSolveOn&&(()=>{
+            {!coSolveOn&&!manOn.spring&&(()=>{
               const rRef=physics.rideRef??'front';
               const isShared=rRef==='shared';
               const secLabel=rRef==='rear'?'front':'rear';
@@ -20362,7 +20501,9 @@ function App(){
             {uiMode!=='beginner'&&<>
               <Hide id="dampers.reboundMode"><div style={{display:'flex',alignItems:'center',gap:4,marginBottom:3}}>
                 <span style={{fontSize:12,color:'#9ca3af'}}>Rebound Mode</span>
-                <Hint text={dampCharMode==='settle'
+                <Hint text={dampCharMode==='man'
+                  ?"MANUAL: type front and rear rebound as the game shows them. Nothing is solved, and they stay put when the car changes. DAMPING BALANCE MODE goes, since each axle is set by hand."
+                  :dampCharMode==='settle'
                   ?"SETTLE TIME: set a target settle time and the app back-solves the rebound ζ that hits it on the ride-reference axle. DAMPING BALANCE MODE below sets how the other axle follows."
                   :"CHARACTER: type rebound ζ directly on the slider below; nothing is back-solved."} term="rebound-mode"/>
               </div>
@@ -20375,9 +20516,11 @@ function App(){
                   onClick={()=>seedSwitch('damp.zeta',dampCharMode==='zeta')}>CHARACTER</button>
                 <button data-opt="settle" className={`tog${dampCharMode==='settle'?' on':''}`}
                   onClick={()=>seedSwitch('damp.settle',dampCharMode==='settle')}>SETTLE TIME</button>
+                <button data-opt="man" className={`tog${dampCharMode==='man'?' on':''}`}
+                  onClick={()=>seedSwitch('damp.man',dampCharMode==='man')}>MANUAL</button>
               </OptionSeg></Hide>
             </>}
-            {dampCharMode==='settle'
+            {dampCharMode==='man'?manBoxes('reb'):dampCharMode==='settle'
               ? <Hide id="dampers.settle"><FeelSlider label="Settle Target" value={fe.settleTarget??0.80}
                   // Drawn mirrored (flip): a shorter settle is more damping, so the firm end is on
                   // the right, as on every stiffness slider. The box keeps the time in seconds.
@@ -20402,7 +20545,7 @@ function App(){
                     if(z>=68) return'BUTTERWORTH';
                     return null;
                   })()} hintTerm="zeta"/></Hide> }
-            <Hide id="dampers.balMode"><div style={{display:'flex',alignItems:'center',gap:4,marginBottom:3,marginTop:8}}>
+            {!manOn.reb&&<Hide id="dampers.balMode"><div style={{display:'flex',alignItems:'center',gap:4,marginBottom:3,marginTop:8}}>
               <span style={{fontSize:12,color:'#9ca3af'}}>Damping Balance Mode{bumpBalMode?' · Rebound':''}</span>
               <Hint text={`How the anchor ζ becomes a front/rear split. STANDARD: bias as a plain ratio. TIME SYNC: equal settle time. EQUAL FORCE: equal damping force. HYBRID: halfway between those two.${bumpBalMode?' BUMP BALANCE is set below, so this splits rebound only.':' Bump follows it unless BUMP BALANCE below says otherwise.'}`} term="damping-balance-mode"/>
             </div>
@@ -20412,8 +20555,8 @@ function App(){
               {[['standard','STANDARD'],['sync','TIME SYNC'],['hybrid','HYBRID'],['neutral','EQUAL FORCE']].map(([k,l])=>
                 <button key={k} data-opt={k} className={`tog${dampBalMode===k?' on':''}`}
                   onClick={()=>setFe(p=>({...p,dampBalMode:k}))}>{l}</button>)}
-            </OptionSeg></Hide>
-            {(()=>{
+            </OptionSeg></Hide>}
+            {!manOn.reb&&(()=>{
               const anchor=dampCharMode==='settle'?'the Settle Target':'Rebound ζ';
               const hint=dampBalMode==='sync'
                 ?`TIME SYNC: skews settle time front/rear; centre = equal settle time (anchored to ${anchor}). Left (FRONT) makes the front settle faster, right (REAR) the rear.`
@@ -20435,7 +20578,9 @@ function App(){
                 controls come first, then the bump ones with BUMP BALANCE. */}
             <Hide id="dampers.bumpMode"><div style={{display:'flex',alignItems:'center',gap:4,marginBottom:3,marginTop:2}}>
               <span style={{fontSize:12,color:'#9ca3af'}}>Bump Mode</span>
-              <Hint text={dampingMode==='independent'
+              <Hint text={dampingMode==='man'
+                ?"MANUAL: type front and rear bump as the game shows them. Nothing is solved, and they stay put when the car or the rebound changes. BUMP BALANCE goes, since each axle is set by hand."
+                :dampingMode==='independent'
                 ?"INDEPENDENT: set bump ζ directly, decoupled from rebound, e.g. soft bump with firm rebound."
                 :dampingMode==='landing'
                 ?"LANDING: set a drop height as a % of ride height and the app solves the softest bump ζ that absorbs it without bottoming, from the RIDE REF. axle's Hz and ride height. For rally, baja and trophy-truck builds."
@@ -20443,7 +20588,7 @@ function App(){
             </div>
             <OptionSeg label="Bump Mode" style={{marginBottom:10}}>
               <button data-opt="ratio" className={`tog${dampingMode==='ratio'?' on':''}`}
-                onClick={()=>setFe(p=>p.dampingMode==='ratio'?p:({...p,dampingMode:'ratio',
+                onClick={()=>manOn.bump?seedSwitch('bump.ratio'):setFe(p=>p.dampingMode==='ratio'?p:({...p,dampingMode:'ratio',
                   // Mirror of the INDEPENDENT seed below: express the bump anchor currently in
                   // force (bumpAnchorOf: under LANDING, the one computeTune re-solved) as a % of
                   // the rebound anchor, so INDEPENDENT/LANDING → RATIO lands on the tune already on
@@ -20453,7 +20598,7 @@ function App(){
                   bumpRatio:Math.max(1,Math.min(100,seedKeep(
                     physics.baseZeta>0?100*bumpAnchorOf(physics,tune,ch)/physics.baseZeta:56)))}))}>BUMP RATIO</button>
               <button data-opt="independent" className={`tog${dampingMode==='independent'?' on':''}`}
-                onClick={()=>setFe(p=>p.dampingMode==='independent'?p:({...p,dampingMode:'independent',
+                onClick={()=>manOn.bump?seedSwitch('bump.independent'):setFe(p=>p.dampingMode==='independent'?p:({...p,dampingMode:'independent',
                   // Seed the typed anchor with the anchor the solve split (bumpAnchorOf), which is
                   // what Bump ζ feeds, so RATIO/LANDING → INDEPENDENT lands on the tune already on
                   // screen. It used to read one axle back (the ride-reference axle, SHARED's
@@ -20467,7 +20612,7 @@ function App(){
                   LANDING lies dormant as INDEPENDENT until they're entered. */}
               <button data-opt="landing" className={`tog${dampingMode==='landing'?' on':''}`} disabled={!hasRideHeights(ch)}
                 title={hasRideHeights(ch)?undefined:'Enter ride heights in CHASSIS'}
-                onClick={()=>setFe(p=>{
+                onClick={()=>manOn.bump?seedSwitch('bump.landing'):setFe(p=>{
                   if(p.dampingMode==='landing')return p;
                   // Seed the drop height the current bump anchor already catches on the
                   // ride-reference axle, as a % of its ride height, so switching in does not move
@@ -20478,8 +20623,10 @@ function App(){
                   return{...p,dampingMode:'landing',
                     landingPct:landingSeedPct(physics.rideRef,physics.frontHz,tune.rHzTarget??tune.rHz,ch,physics.bumpZeta)};
                 })}>LANDING</button>
+              <button data-opt="man" className={`tog${dampingMode==='man'?' on':''}`}
+                onClick={()=>seedSwitch('bump.man',dampingMode==='man')}>MANUAL</button>
             </OptionSeg></Hide>
-            {dampingMode==='landing'
+            {dampingMode==='man'?manBoxes('bump'):dampingMode==='landing'
               ? (()=>{
                   // Stored as % of the ride-reference axle's ride height; the readout adds the
                   // absolute equivalent in the CHASSIS length unit.
@@ -20519,7 +20666,7 @@ function App(){
               : <Hide id="dampers.bumpZeta"><FeelSlider label="Bump ζ" value={fe.bumpZeta??39}
                   onChange={pFe('bumpZeta')} min={1} max={115} step={1}
                   leftLabel="1%" rightLabel="115%"
-                  hint="Bump damping ratio set directly, independent of rebound. Keep it below rebound for normal handling; BUMP BALANCE (or, on SAME, Damping Balance Mode) splits it front/rear."
+                  hint="Bump damping ratio set directly, independent of rebound. Keep it below rebound for normal handling; BUMP BALANCE (or, on SAME, rebound's own split) divides it front/rear."
                   bands={BUMP_ZETA_ZONES} typical={typicalBand('bumpZeta')}
                   readout={(()=>{
                     // Report what the axles actually run, not the raw typed number. Every
@@ -20545,10 +20692,13 @@ function App(){
                   box={{unit:'%'}} hintTerm="bump-zeta"/>{bumpFloorNote()}</Hide>}
             {/* BUMP BALANCE: bump's own Damping Balance Mode and bias. SAME keeps the one-mode behaviour
                 (bump split with rebound's mode and Damping Bias). Leaving SAME seeds Bump Bias from
-                Damping Bias, so the first click changes only the mode. */}
-            <Hide id="dampers.bumpBalMode"><div style={{display:'flex',alignItems:'center',gap:4,marginBottom:3,marginTop:2}}>
+                Damping Bias, so the first click changes only the mode. Under MANUAL rebound there is no
+                Damping Bias in force, so it is seeded with the bias that holds the split bump has. */}
+            {!manOn.bump&&<Hide id="dampers.bumpBalMode"><div style={{display:'flex',alignItems:'center',gap:4,marginBottom:3,marginTop:2}}>
               <span style={{fontSize:12,color:'#9ca3af'}}>Bump Balance</span>
-              <Hint text="How the bump anchor becomes a front/rear split. SAME: as rebound, with the same Damping Bias. Any other choice gives bump its own mode and Bump Bias. EQUAL CATCH (LANDING only): each axle absorbs the same drop." term="bump-balance"/>
+              <Hint text={manOn.reb
+                ?"How the bump anchor becomes a front/rear split. SAME: in the ratio of the rebound you typed. Any other choice gives bump its own mode and Bump Bias. EQUAL CATCH (LANDING only): each axle absorbs the same drop."
+                :"How the bump anchor becomes a front/rear split. SAME: as rebound, with the same Damping Bias. Any other choice gives bump its own mode and Bump Bias. EQUAL CATCH (LANDING only): each axle absorbs the same drop."} term="bump-balance"/>
             </div>
             <OptionSeg label="Bump Balance" style={{marginBottom:8}}>
               {/* EQUAL CATCH only exists under LANDING — it needs LANDING's drop height, and so ride
@@ -20559,8 +20709,8 @@ function App(){
                 return<button key={k} data-opt={k} className={`tog${(bumpBalMode??'same')===k?' on':''}`} disabled={off}
                   title={off?'Enter ride heights in CHASSIS':undefined}
                   onClick={()=>setFe(p=>({...p,bumpBalMode:k,
-                    ...(k!=='same'&&!ownBumpBalMode(p.bumpBalMode,p.dampingMode,hasRideHeights(ch))?{bumpDampingBias:p.dampingBias??0}:{})}))}>{l}</button>;})}
-            </OptionSeg></Hide>
+                    ...(k!=='same'&&!ownBumpBalMode(p.bumpBalMode,p.dampingMode,hasRideHeights(ch))?{bumpDampingBias:sameBias(k)}:{})}))}>{l}</button>;})}
+            </OptionSeg></Hide>}
             {bumpBalMode&&(()=>{
               const anchor=dampingMode==='ratio'?'Bump Ratio':dampingMode==='landing'?'the LANDING drop':'Bump ζ';
               const hint=bumpBalMode==='catch'
@@ -21456,10 +21606,15 @@ function App(){
                   const src=pending?pending.tune:cur;
                   const r1=v=>Math.round(v*10)/10;
                   const up=v=>String(v??'').toUpperCase();
+                  const man=t=>manualOf(t.fe),typed=(t,g)=>manPairText(g,man(t)[g],t.ch,t.fe.gameMode,mSpring);
                   const summary={
                     ch:  t=>`${Math.round(t.ch.weight)} lb · ${r1(t.ch.frontBias)}% front · ${t.ch.tyreF}`,
-                    ride:t=>`${r1(t.fe.rideStiffness)} Hz · rear ${up(t.fe.rearHzMode)}`,
-                    damp:t=>`${Math.round(t.fe.reboundZeta)}% ζ · bump ${Math.round(t.fe.bumpRatio)}% · ${up(t.fe.dampBalMode)}${ownBumpBalMode(t.fe.bumpBalMode,t.fe.dampingMode,hasRideHeights(t.ch))?` / bump ${up(t.fe.bumpBalMode)}`:''}`,
+                    // MANUAL prints what was typed, not the Hz, ζ or modes left stored under it.
+                    ride:t=>man(t).spring?typed(t,'spring'):`${r1(t.fe.rideStiffness)} Hz · rear ${up(t.fe.rearHzMode)}`,
+                    damp:t=>[man(t).reb?`${typed(t,'reb')} rebound`:`${Math.round(t.fe.reboundZeta)}% ζ`,
+                      man(t).bump?`${typed(t,'bump')} bump`:`bump ${Math.round(t.fe.bumpRatio)}%`,
+                      [man(t).reb?null:up(t.fe.dampBalMode),!man(t).bump&&ownBumpBalMode(t.fe.bumpBalMode,t.fe.dampingMode,hasRideHeights(t.ch))?`bump ${up(t.fe.bumpBalMode)}`:null]
+                        .filter(Boolean).join(' / ')].filter(Boolean).join(' · '),
                     arb: t=>`${up(t.fe.arbMode)} · bias ${Math.round(t.fe.arbBias)} · spring ${Math.round(t.fe.springShare)}%`,
                     dr:  t=>`${up(t.dr.buildType)} · ${up(t.dr.diffType)} diff`,
                     // Offsets from AUTO, toe in the reader's game sign, since APPLY lands them
@@ -22275,7 +22430,7 @@ function App(){
                 {phase?<PhaseVerdict phase={phase} diffLayout={diff.layout}
                   bDiffAccel={diff.bDiffAccel} bDiffDecel={diff.bDiffDecel} bDampBias={bDampBias}
                   brakeBias={brakeBias} brakeCentre={brakeEntry?'entry':brakeGrip?'grip':'rec'} gripBalance={tune.gripBalance} alignBal={alignBal}/>
-                :<HandlingVerdict total={intPhase?intPhase.mid:bNet} alignBal={intPhase?alignBal:null} phases={intPhase} bChassis={tune.bChassis} bSp={tune.bSp} bAb={tune.bAb}
+                :<HandlingVerdict man={manOn} total={intPhase?intPhase.mid:bNet} alignBal={intPhase?alignBal:null} phases={intPhase} bChassis={tune.bChassis} bSp={tune.bSp} bAb={tune.bAb}
                   bDiffAccel={diff.bDiffAccel} bDiffDecel={diff.bDiffDecel}
                   bDiffFront={diff.bDiffFront} bDiffRear={diff.bDiffRear}
                   diffLayout={diff.layout}
@@ -22535,7 +22690,7 @@ function App(){
                     const isCur=car.id===currentCarId;
                     return(
                       <div key={car.id} data-car={car.id}>
-                        <EntryCard entry={car} liveCh={ch} liveDr={dr} metricUnits={mMass} allTags={allTags}
+                        <EntryCard entry={car} liveCh={ch} liveDr={dr} metricUnits={mMass} springU={mSpring} allTags={allTags}
                           current={isCur} edited={isCur&&carEdited(car,ch)}
                           folder={{open,count:builds.length,onToggle:()=>setCarOpen(o=>({...o,[car.id]:!open}))}}
                           codeOf={garageCodeOf} onLoadCar={garageLoadCar} onUpdateCar={c=>garageRewrite(c.id)}
@@ -22546,7 +22701,7 @@ function App(){
                             ?<div style={{fontSize:10,color:T_FAINT,padding:'2px 0 6px'}}>
                                No builds yet. LOAD CAR, then SAVE BUILD files one here.</div>
                             :builds.map(b=>(
-                              <EntryCard key={b.id} entry={b} liveCh={ch} liveDr={dr} metricUnits={mMass} allTags={allTags}
+                              <EntryCard key={b.id} entry={b} liveCh={ch} liveDr={dr} metricUnits={mMass} springU={mSpring} allTags={allTags}
                                 cars={garageCars} codeOf={garageCodeOf} onLoadBuild={garageLoadBuildRec} onMove={garageMove}
                                 onRewrite={garageRewrite} onDelete={garageDelete} onRename={garageRename}
                                 onNotes={garageNotes} onAddTag={garageAddTag} onRemoveTag={garageRemoveTag}/>
@@ -22557,13 +22712,13 @@ function App(){
                   })}
                   {garageView.builds.length>0&&<div style={{fontSize:10,letterSpacing:2,color:T_FAINT,margin:'8px 0 5px'}}>BUILDS</div>}
                   {garageView.builds.map(b=>(
-                    <EntryCard key={b.id} entry={b} liveCh={ch} liveDr={dr} metricUnits={mMass} allTags={allTags}
+                    <EntryCard key={b.id} entry={b} liveCh={ch} liveDr={dr} metricUnits={mMass} springU={mSpring} allTags={allTags}
                       cars={garageCars} codeOf={garageCodeOf} onLoadBuild={garageLoadBuildRec} onMove={garageMove}
                       onRewrite={garageRewrite} onDelete={garageDelete} onRename={garageRename}
                       onNotes={garageNotes} onAddTag={garageAddTag} onRemoveTag={garageRemoveTag}/>
                   ))}
                   {garageView.empty.map(e=>(
-                    <EntryCard key={e.id} entry={e} liveCh={ch} liveDr={dr} metricUnits={mMass} allTags={allTags}
+                    <EntryCard key={e.id} entry={e} liveCh={ch} liveDr={dr} metricUnits={mMass} springU={mSpring} allTags={allTags}
                       onRewrite={garageRewrite} onDelete={garageDelete} onRename={garageRename}
                       onNotes={garageNotes} onAddTag={garageAddTag} onRemoveTag={garageRemoveTag}/>
                   ))}

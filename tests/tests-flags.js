@@ -111,6 +111,7 @@ const CATALOGUE = [
   ['damp.crit', 'missed', { fe: { dampBalMode: 'sync', reboundZeta: 90, dampingBias: -50 } }, { fe: { dampBalMode: 'sync', reboundZeta: 60 } }],
   ['damp.landing', 'missed', { ch: RH, fe: { dampingMode: 'landing', landingPct: 600 } }, { ch: RH, fe: { dampingMode: 'landing', landingPct: 75, bumpBalMode: 'catch', rideStiffness: 2.5 } }],
   ['damp.settleTarget', 'missed', { fe: { dampCharMode: 'settle', settleTarget: 0.10 } }, { fe: { dampCharMode: 'settle', settleTarget: 0.21 } }],
+  ['damp.manRange', 'missed', { fe: { dampCharMode: 'man', rebManF: 25, rebManR: 5 } }, { fe: { dampCharMode: 'man', rebManF: 20, rebManR: 5 } }],
   ['damp.over', 'risk', { fe: { reboundZeta: 130 } }, { fe: { reboundZeta: 80 } }],
   ['damp.under', 'risk', { fe: { reboundZeta: 25 } }, { fe: { reboundZeta: 60 } }],
   ['damp.crossed', 'risk', { fe: { dampingMode: 'independent', bumpZeta: 80, reboundZeta: 50 } }, { fe: { dampingMode: 'independent', bumpZeta: 40, reboundZeta: 70 } }],
@@ -570,6 +571,48 @@ t('softly outside the fitted range is the FIT? badge\'s, not a flag; stagger is 
   const soft = M.balanceEnvelope(x.ch, x.tune, 'horizon').some(e => e.tag === 'HZ' && !e.hard);
   return (soft && !ids(c).some(i => i.startsWith('model.')) && /_stagger\)>GUIDE_STAGGER_WARN/.test(SRC) && /fitSoft\.length/.test(SRC)) || ids(c).join();
 });
+
+console.log('\n── MANUAL springs and dampers ──');
+{
+  const REB = (f, r) => ({ dampCharMode: 'man', rebManF: f, rebManR: r }), BMP = (f, r) => ({ dampingMode: 'man', bumpManF: f, bumpManR: r });
+  const SPR = (f, r) => ({ rideStiffMode: 'man', rideManF: f, rideManR: r });
+  t('damp.manRange names the axle, the stroke and the value used', () => {
+    const f = get({ fe: { ...REB(25, 5), ...BMP(3, 0.4) } }, 'damp.manRange'), s = f && f.detail.join(' ');
+    return (f && f.axle === 'both' && /front rebound 25\.0/i.test(s) && /20\.0/.test(s) && /rear bump 0\.4/i.test(s) && /1\.0/.test(s) && f.control === 'dampers.rebManF') || JSON.stringify(f);
+  });
+  t('damp.manRange follows the game\'s own ceiling, and BeamNG has none', () => {
+    const on = (gameMode, v) => ids({ fe: { gameMode, ...REB(v, 5000) } }).includes('damp.manRange');
+    const one = (gameMode, v) => ids({ fe: { gameMode, ...REB(v, 5) } }).includes('damp.manRange');
+    const got = [one('horizon', 20), one('horizon', 20.1), one('motorsport', 25), one('motorsport', 41), on('beamng', 60000), on('beamng', 0)].join();
+    return got === 'false,true,false,true,false,false' || got;
+  });
+  t('a damping flag on a MANUAL stroke names its box and points at it', () => {
+    const over = get({ fe: { ...REB(20, 5), ...BMP(3, 3) } }, 'damp.over'), under = get({ fe: REB(6, 1) }, 'damp.under'), cross = get({ fe: { ...REB(5, 5), ...BMP(3, 9) } }, 'damp.crossed');
+    const got = [over, under, cross].map(f => f && `${f.axle} ${f.control} ${textOf(f.fix)}`).join(' | ');
+    return got === 'F dampers.rebManF Lower Front Rebound. | R dampers.rebManR Raise Rear Rebound. | R dampers.bumpManR Lower Rear Bump, or raise Rear Rebound.' || got;
+  });
+  // The page parts MANUAL takes away, and the words for them.
+  const GONE = { spring: [/^ride\.(stiffness|hzMode|targetSpeed|hzMult|hzMan)$/, /RIDE multiplier|RIDE BALANCE|Ride Stiffness|CO-SOLVE|Rear\/Front Multiplier|Target Speed/],
+    reb: [/^dampers\.(settle|reboundZeta|balMode|bias)$/, /Rebound ζ(?! \d)|Settle Target|Damping Bias|Damping Balance Mode/],
+    bump: [/^dampers\.(landing|bumpRatio|bumpZeta|bumpBalMode|bumpBias)$/, /Bump Ratio|LANDING Drop|Bump Bias|BUMP BALANCE/] };
+  t('no flag points at, or names, a control MANUAL hides', () => {
+    let n = 0;
+    const vals = [[1, 1], [3, 9], [20, 5], [25, 0.2], [6, 4]], springs = [[40, 900], [400, 300], [2500, 200], [9000, 9000]];
+    for (const tier of ['intermediate', 'pro']) for (const gameMode of GAMES) for (const on of [['spring'], ['reb'], ['bump'], ['spring', 'reb', 'bump']])
+      for (const s of springs) for (const v of vals) for (const rest of [{}, mech(0.85), { arbBalMode: 'coSolve', arbBalTargetMode: 'abs', arbBalAbs: 0.3 }, { arbBalMode: 'neutral', arbMode: 'basic', arbBasicMan: 0 },
+        { dampingMode: 'landing', landingPct: 500 }, { dampCharMode: 'settle', settleTarget: 0.1 }, { dampBalMode: 'sync', dampingBias: -50, reboundZeta: 90 }]) {
+        const k = gameMode === 'beamng' ? 1000 : 1;
+        const fe = { ...rest, gameMode, rideRef: 'front', ...(on.includes('spring') ? SPR(...s) : {}), ...(on.includes('reb') ? REB(v[0] * k, v[1] * k) : {}), ...(on.includes('bump') ? BMP(v[1] * k, v[0] * k) : {}) };
+        for (const f of flags({ tier, ch: RH, fe })) for (const g of on) {
+          n++;
+          const text = [...f.detail, ...f.fix].filter(p => typeof p === 'string').join(' ');
+          if (GONE[g][0].test(f.control ?? '')) return `${f.id} points at ${f.control} under MANUAL ${g}`;
+          if (GONE[g][1].test(text)) return `${f.id} under MANUAL ${g}: ${text}`;
+        }
+      }
+    return n > 1000 || `only ${n} flags read`;
+  });
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

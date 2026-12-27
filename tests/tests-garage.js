@@ -13,6 +13,8 @@
 //   3. BRAKES: BEG shows none, INT shows the shift but never a centre, PRO's ENTRY
 //      replaces the shift, and a pre-tier entry shows what it stores.
 //   4. Provenance: DNA only on a stamped build, then TIER last.
+//   5. MANUAL: the summary prints the typed springs and dampers, never the Hz or ζ left stored under
+//      them; the Hz chip reads the typed springs on the entry's chassis; LOAD BUILD repairs a bad one.
 //
 // If the slice() markers below stop matching, index.html has been reorganised — fix the
 // markers rather than deleting the test.
@@ -28,16 +30,13 @@ const slice = (a, b) => {
 };
 
 const M = new Function(
-  slice('// ── colour meanings ──', 'const KG_TO_LB=') + '\n' + // C_*, CAT_RAMP: read by the slices below
-  slice('const rsToHz=', '\n') + '\n' +
-  slice('const HZ_BANDS=', '// ── Zone tables ──') + '\n' +
-  slice('const DIFF_TYPE_DEC=', '// Community-estimated scale factors') + '\n' + // diffTypesOf, diffTypeOf
-  slice('const DEF_DR=', 'const BRAKE_CENTRE_DEC=') + '\n' +
+  slice('// ── colour meanings ──', 'const arbRowMeta=') + '\n' +
+  slice('const DEF_CH=', 'const BRAKE_CENTRE_DEC=') + '\n' +
   slice('const TIER_DEC=', '// meta is a codec group') + '\n' +
-  slice('const NOTES_MAX=', '// ── units ──') +
-  '\nreturn{autoTagsOf,DEF_DR};'
+  slice('const obj=', '\n') + '\n' + slice('const hasRideHeights=', '\n') + '\n' + slice('const NOTES_MAX=', 'const KIND_META=') +
+  '\nreturn{autoTagsOf,entrySummary,DEF_CH,DEF_FE,DEF_DR,hzCtx,cornerMasses,hzOfSpring,springUnit};'
 )();
-const { autoTagsOf, DEF_DR } = M;
+const { autoTagsOf, entrySummary, DEF_CH, DEF_FE, DEF_DR } = M;
 
 let pass = 0, fail = 0;
 const t = (name, fn) => {
@@ -285,6 +284,44 @@ t('TIER last, and no DNA chip even on an old build stamped from one (DNA is reti
     // arbAutoOffset is a converted key, like rideBottomG: no arbMode stored means AUTO (DEF_FE's), so
     // the old AUTO bars convert.
     assert(JSON.stringify(Object.keys(e.fe).sort()) === JSON.stringify(['arbAutoOffset', 'rideBottomG', 'rideStiffMode', 'schemaV']), JSON.stringify(e.fe));
+  });
+}
+
+section('MANUAL springs and dampers');
+{
+  const ALL_MAN = { ...DEF_FE, rideStiffness: 5.5, reboundZeta: 133, rideStiffMode: 'man', rideManF: 400, rideManR: 300, dampCharMode: 'man', rebManF: 6, rebManR: 4,
+    dampingMode: 'man', bumpManF: 3.6, bumpManR: 2.4 };
+  const on = (fe, ch) => ({ kind: 'build', fe: { ...ALL_MAN, ...fe }, ...(ch ? { madeOn: { ...DEF_CH, ...ch } } : {}) });
+  t('the summary prints the typed values, never the leftover Hz or ζ', () => {
+    for (const ch of [null, {}, { rideHeightF: 0.13, rideHeightR: 0.12 }]) {
+      const s = entrySummary(on({}, ch), false);
+      for (const w of ['400 / 300 lb/in', '6.0 / 4.0 rebound', '3.6 / 2.4 bump']) if (!s.includes(w)) throw new Error(`no ${w}: ${s}`);
+      if (/Hz|ζ|% bump/.test(s)) throw new Error(s);
+    }
+  });
+  t('the summary uses the UNITS spring unit, and BeamNG\'s own', () => {
+    const s = entrySummary(on({}), true, M.springUnit('nmm')), b = entrySummary(on({ gameMode: 'beamng', rideManF: 399.7, rebManF: 6000, rebManR: 4000 }), false);
+    if (!s.includes('700.5 / 525.4 N/mm')) throw new Error(s);
+    if (!b.includes('70000 / 52500 N/m') || !b.includes('6000 / 4000 N/m/s rebound')) throw new Error(b);
+  });
+  t('one group on MANUAL leaves the others as they read', () => {
+    const s = entrySummary(on({ rideStiffMode: 'hz', dampingMode: 'ratio', bumpRatio: 50 }), false);
+    if (!/5\.50 Hz · 6\.0 \/ 4\.0 rebound · 50% bump/.test(s)) throw new Error(s);
+  });
+  t('the Hz chip reads the typed springs on the entry\'s chassis, and is absent without one', () => {
+    const band = fe => { const ch = { ...DEF_CH }, hz = M.hzOfSpring(fe.rideManF, M.cornerMasses(ch).front); return M.hzCtx(hz)[0]; };
+    const soft = { rideManF: 60, rideManR: 60 }, all = ['SOFT', 'ROAD', 'FIRM', 'RACE'];
+    eq(labels(on(soft, {})).filter(l => all.includes(l)), [band(soft)]);
+    if (band(soft) === M.hzCtx(5.5)[0]) throw new Error('the case cannot tell the leftover Hz apart');
+    eq(labels(on(soft)).filter(l => all.includes(l)), []);
+  });
+  t('LOAD BUILD repairs a MANUAL mode missing a value', () => {
+    const load = new Function('e', 'let out=null;const commit=(l,f)=>f(),ch={},dr={},setFe=v=>{out=v;},setDr=()=>{},buildFeOnLoad=fe=>fe,migrateDampBalMode=()=>({});' +
+      slice('const GAME_LIMITS=', '// Nominal full-scale') + slice('const manualOf=', '// The Hz a wheel rate') + slice('const DEF_FE=', 'const DEF_DR=') +
+      slice('const MAN_DAMP_KEYS=', '\n') + '\n' + slice('const MAN_MODES=', '// The fe values a load leaves alone') +
+      slice('const garageLoadBuild=', '// LOAD BUILD: straight') + 'garageLoadBuild(e);return out;');
+    const f = load({ name: 'x', fe: { ...ALL_MAN, rideManR: null, rebManF: 'x' } });
+    eq([f.rideStiffMode, f.dampCharMode, f.dampingMode, f.rebManF, f.bumpManF], ['hz', 'zeta', 'man', null, 3.6]);
   });
 }
 
