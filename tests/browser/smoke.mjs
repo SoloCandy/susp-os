@@ -1453,7 +1453,8 @@ async function pillProblems(page, how, tier, game, viewport) {
       const root = document.querySelector('[data-damp-pill]'), b = root.getBoundingClientRect();
       return [...root.querySelectorAll('*')].filter(e => { const r = e.getBoundingClientRect(); return r.width && !e.closest('clipPath, pattern, defs') && !e.closest('[data-pill-clip]') && (r.left < b.left - 2 || r.right > b.right + 2); }).map(e => e.outerHTML.slice(0, 80)); });
       if (w.length) problems.push(`${when}: wider than the section: ${w[0]}`); };
-    const clean = async when => { if (await page.evaluate(() => /NaN|Infinity|undefined/.test(document.querySelector('#zone-damping').innerHTML))) problems.push(`${when}: NaN in the section`); };
+    // The rock shading is a base64 picture, which can spell NaN by chance.
+    const clean = async when => { if (await page.evaluate(() => /NaN|Infinity|undefined/.test(document.querySelector('#zone-damping').innerHTML.replace(/data:image[^"]*/g, '')))) problems.push(`${when}: NaN in the section`); };
     await inside('at first'); await match('at first'); await fits('at first'); await clean('at first');
     if (how === 'edge') {
       const f = await feOf();
@@ -1461,7 +1462,7 @@ async function pillProblems(page, how, tier, game, viewport) {
       return problems;
     }
     if (how === 'layersoff') {
-      if (await has('[data-pill-land], [data-pill-drop], [data-pill-grip]')) problems.push('the landing line shows with its layer off');
+      if (await has('[data-pill-land], [data-pill-drop], [data-pill-grip], [data-pill-rock], [data-pill-limit]')) problems.push('a layer shows switched off');
       return problems;
     }
     if (how === 'landing') {
@@ -1498,8 +1499,12 @@ async function pillProblems(page, how, tier, game, viewport) {
     const names = await page.evaluate(() => [...document.querySelectorAll('[data-pill-line]')].map(e => e.dataset.pillLine).sort().join());
     if (names !== 'neutral,standard,sync') problems.push(`lines: ${names}`);
     const fe0 = await feOf(), out0 = await printed();
+    // Rock: shaded, with its contour, by rebound position and what bump does: moving R leaves it, a new bump doesn't.
+    const rockImg = () => page.evaluate(() => document.querySelector('[data-pill-rock]')?.getAttribute('href') ?? null), rock0 = await rockImg();
+    if (!rock0 || !(await page.evaluate(() => document.querySelector('[data-pill-limit]')?.getAttribute('d')))) problems.push('no rock shading');
     // Up.
     await drag(R, 0, -40);
+    if ((await rockImg()) !== rock0) problems.push('moving R changed the rock shading');
     let f = await feOf(), o = await printed();
     if (!(o.rebF > out0.rebF && o.rebR > out0.rebR)) problems.push(`R up 40 px: rebound ${o.rebF}/${o.rebR}, was ${out0.rebF}/${out0.rebR}`);
     if (f.dampingBias !== fe0.dampingBias || f.dampBalMode !== fe0.dampBalMode) problems.push(`R up changed the balance: ${JSON.stringify(f)}`);
@@ -1552,6 +1557,7 @@ async function pillProblems(page, how, tier, game, viewport) {
     await page.fill('[data-pill-read="bumpR"] input', '4'); await page.press('[data-pill-read="bumpR"] input', 'Enter'); await wait(400);
     o = await printed(); f = await feOf();
     if (o.bumpR !== 4 || !(o.bumpF > out0.bumpF) || f.dampingBias !== fe0.dampingBias) problems.push(`4 typed at rear bump prints ${o.bumpF} / ${o.bumpR}`);
+    if ((await rockImg()) === rock0) problems.push('a new bump left the rock shading as it was');
     await match('after typing'); await clean('at the end'); await fits('at the end');
   }
   return problems;

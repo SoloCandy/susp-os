@@ -241,7 +241,7 @@ without ride heights.
 
 **Interfaces, consumed:** `computeOscillation(hz, reb, bump, seconds, nPts, delay)`, `bumpDelayOf(wheelbase, mph)`, `bumpMphOf(physics, targetSpeed)`,
 `rockBackOf(front, rear, delay)`.
-**Interfaces, produced:** `pillRockField(ctx) → {cells, limit}`: `cells[row][col]` for 17 rows of rebound `z` from 30 to 90 and 21 columns of `b` from
+**Interfaces, produced:** `pillRockField(ctx) → {cells, limit}`: `cells[row][col]` for 22 rows of rebound `z` from 11.25 to 90 and 21 columns of `b` from
 `mid − 30` to `mid + 30`, rock-back in % of the bump with the current bump rule applied; `null` where an axle passes 100%. `limit` is the 10% contour as `[{b,z}]` runs.
 
 - [ ] **Step 1: Write the failing tests.** Every cell is within 0.4 of `rockBackOf`, for front Hz 0.9, 2.2 and 5.0 with rear ÷ front 0.92 and 1.15.

@@ -28,7 +28,7 @@ const M = new Function(
   slice('const BUILD_PRESET_MAP=', "// WHY FOR <BUILD>'s last sentence: what the build's factory") +
   '\nreturn{DEF_CH,DEF_FE,PRESET_SAVES,solveTune,resolveFeEffective,splitDampZetas,solveDampRaw,impliedZeta,cornerMasses,' +
   'damperMetrics,manualOf,isPhysical,refZeta,DAMPING_CALIBRATION,PHYS_SNAP,LANDING_PCT_MIN,LANDING_PCT_MAX,' +
-  'PILL_B,PILL_Z,PILL_SNAP,pillDotOf,pillPairOf,pillAskOf,pillCentreOf,pillMidOf,pillPatch,pillHold,pillSnapOf,pillType,pillX,pillY,pillWide,PILL_UI_DEF,repairPillUI,pillPresetPatch,pillSays,pillLandingOf,pillDropPatch,landingCatchDrop,LANDING_ZETA_MAX,LANDING_ZETA_MIN,BUILD_PRESET_MAP,sectionDefaults};'
+  'PILL_B,PILL_Z,PILL_SNAP,pillDotOf,pillPairOf,pillAskOf,pillCentreOf,pillMidOf,pillPatch,pillHold,pillSnapOf,pillType,pillX,pillY,pillWide,PILL_UI_DEF,repairPillUI,pillPresetPatch,pillSays,pillLandingOf,pillDropPatch,landingCatchDrop,LANDING_ZETA_MAX,LANDING_ZETA_MIN,pillRockField,pillBumpRule,rockBackOf,bumpDelayOf,bumpMphOf,BUILD_PRESET_MAP,sectionDefaults};'
 )();
 
 let pass = 0, fail = 0;
@@ -376,6 +376,63 @@ t('a push past the line’s end never moves the drop the other way', () => {
   ok(M.pillDropPatch({ b, z: 90 }, c, 1).landingPct === 600, 'up from the top');
   const s = solve(CH, { landingPct: 10 });
   ok(M.pillDropPatch({ b, z: 1 }, s, -1).landingPct === 10, 'down from the bottom');
+});
+
+console.log('\nRock');
+
+const delayOf = c => M.bumpDelayOf(c.ch.wheelbase, M.bumpMphOf(c.physics, c.fe.targetSpeed));
+const rockAt = (c, dot) => {
+  const p = M.pillPairOf(refOf(c), dot), u = M.pillBumpRule(c)(p);
+  return M.rockBackOf({ hz: c.tune.fHz, reb: p.zF, bmp: u.zF }, { hz: c.tune.rHz, reb: p.zR, bmp: u.zR }, delayOf(c));
+};
+const ROCK = [];
+for (const rideRef of REFS) for (const rideStiffness of [0.9, 2.2, 5]) for (const rearHzMult of [0.92, 1.15]) for (const bump of [{ bumpRatio: 50 }, { dampingMode: 'independent', bumpZeta: 30 }])
+  ROCK.push(solve(CH, { rideRef, rideStiffness, rearHzMult, ...bump }));
+
+t('the bump rule gives the bump the tune asks for, at the rebound it has', () => {
+  for (const c of cases()) {
+    const a = M.pillAskOf(c), u = M.pillBumpRule(c)(a.reb);
+    near(u.zF, a.bump.zF, 0.02, `${c.name} front`); near(u.zR, a.bump.zR, 0.02, `${c.name} rear`);
+  }
+});
+
+t('the bump rule at another rebound is what the app solves there', () => {
+  let n = 0;
+  for (const c of cases()) {
+    if (c.rm === 'man') continue;
+    const d = after(c, M.pillPatch('reb', { b: M.pillMidOf(c) + 8, z: 47 }, c)), a = M.pillAskOf(d), u = M.pillBumpRule(c)(a.reb);
+    // HYBRID on SHARED has an anchor off the pair's mean.
+    near(u.zF, a.bump.zF, 0.15, `${c.name} front`); near(u.zR, a.bump.zR, 0.15, `${c.name} rear`); n++;
+  }
+  ok(n > 500, `only ${n}`);
+});
+
+t('every cell is the rock-back DYNAMICS prints', () => {
+  let n = 0, worst = 0;
+  for (const c of ROCK) {
+    const F = M.pillRockField(c), mid = M.pillMidOf(c);
+    ok(F.cells.length === 22 && F.cells.every(r => r.length === 21), 'grid');
+    F.cells.forEach((row, j) => row.forEach((v, i) => {
+      const dot = { b: mid - 30 + i * 3, z: 11.25 + j * 3.75 }, p = M.pillPairOf(refOf(c), dot);
+      if (Math.max(p.zF, p.zR) > 100) { ok(v === null, `a cell past 100% reads ${v}`); return; }
+      n++; const want = rockAt(c, dot); worst = Math.max(worst, Math.abs(v - want));
+      near(v, want, 0.4, `${refOf(c)} ${c.tune.fHz.toFixed(2)}/${c.tune.rHz.toFixed(2)} Hz at ${dot.b.toFixed(0)}, ${dot.z}`);
+    }));
+  }
+  ok(n > 5000, `only ${n} cells`); console.log(`       worst cell ${worst.toFixed(3)} points out`);
+});
+
+t('the contour is where it reads 10%', () => {
+  let n = 0;
+  for (const c of ROCK) for (const run of M.pillRockField(c).limit) for (const p of run) { n++; near(rockAt(c, p), 10, 0.5, `${refOf(c)} ${c.tune.fHz.toFixed(2)} Hz at ${p.b.toFixed(1)}, ${p.z.toFixed(1)}`); }
+  ok(n > 100, `only ${n} points`);
+});
+
+t('one field is quick enough to redraw on a change', () => {
+  M.pillRockField(ROCK[0]);
+  const t0 = process.hrtime.bigint(); for (let i = 0; i < 10; i++) M.pillRockField(ROCK[i]);
+  const ms = Number(process.hrtime.bigint() - t0) / 1e7;
+  ok(ms < 40, `${ms.toFixed(1)} ms`); console.log(`       ${ms.toFixed(1)} ms a field`);
 });
 
 console.log('\nWhere a dot cannot go');

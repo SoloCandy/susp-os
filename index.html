@@ -5778,6 +5778,60 @@ const pillDropPatch=(dot,ctx,way=0)=>{
   const pct=100*Math.min(landingCatchDrop(p.zF,tune.fHz,ch.rideHeightF),landingCatchDrop(p.zR,tune.rHz,ch.rideHeightR))/landingRef(ph.rideRef,0,0,ch).rh;
   return{landingPct:pillKeep(way>0?Math.max(pct,was):way<0?Math.min(pct,was):pct,fe.landingPct,0.1,LANDING_PCT_MIN,LANDING_PCT_MAX)};
 };
+// Bump as it is set now, for a rebound pair the tune doesn't have: a function of that pair. Only a bump that is a
+// ratio of rebound, or split like it, follows it.
+const pillBumpRule=ctx=>{
+  const{fe,physics:ph,tune,ch}=ctx,ref=ph.rideRef,now=pillAskOf(ctx),own=ph.bumpBalMode,ratio=ph.dampingMode==='ratio';
+  if(ph.bumpMan||own==='catch'||(own&&!ratio))return()=>now.bump;
+  // On SHARED a pair's mean sits a little off its anchor, so this holds the mean bump has now.
+  if(!ratio){const z=refZeta(ref,now.bump.zF,now.bump.zR);return p=>bumpLikeRebound(ref,z,p);}
+  const anchor=bumpAnchorOf(ph,tune,ch);
+  if(own){const k=anchor/refZeta(ref,now.reb.zF,now.reb.zR);return p=>pillSplit(ctx,own,refZeta(ref,p.zF,p.zR)*k,ph.bumpDampingBias);}
+  const k=anchor/bumpBaseOf(ph,tune);
+  if(!ph.rebMan)return p=>floorDampPair({zF:p.zF*k,zR:p.zR*k});
+  const fl=catchFloorOf(fe.gameMode,tune.fHz,tune.rHz,cornerMasses(ch));
+  return p=>({zF:Math.max(fl.zF,p.zF*k),zR:Math.max(fl.zR,p.zR*k)});
+};
+// Rock-back (rockBackOf, % of the bump) for each rebound the pill can hold, bump following pillBumpRule: cells[row][col],
+// ζ up from PILL_ROCK.z0 and b across from mid − PILL_B; null where an axle's rebound passes 100%. Its own shorter scan:
+// rockBackOf over the grid is too slow to run on every change. limit: the PILL_ROCK.at contour, as runs of {b,z}.
+// A map of where a car rocks, never a target (docs/KNOWN_ISSUES.md).
+const PILL_ROCK={z0:11.25,rows:22,dz:3.75,cols:21,db:3,at:10};
+const pillRockField=(ctx,mid=pillMidOf(ctx))=>{
+  const{ch,fe,physics:ph,tune}=ctx,{z0,rows,dz,cols,db,at}=PILL_ROCK,rule=pillBumpRule(ctx);
+  const delay=bumpDelayOf(ch.wheelbase,bumpMphOf(ph,fe.targetSpeed)),dur=delay+3/Math.min(tune.fHz,tune.rHz);
+  const B=i=>mid-PILL_B+i*db,Z=j=>z0+j*dz;
+  const cells=Array.from({length:rows},(_,j)=>Array.from({length:cols},(_,i)=>{
+    const p=pillPairOf(ph.rideRef,{b:B(i),z:Z(j)});
+    if(Math.max(p.zF,p.zR)>100)return null;
+    const u=rule(p),f=computeOscillation(tune.fHz,p.zF,u.zF,dur,150),r=computeOscillation(tune.rHz,p.zR,u.zR,dur,150,delay);
+    let m=0;
+    for(let k=0;k<f.length;k++)m=Math.max(m,f[k].x-r[k].x);
+    return 100*m;
+  }));
+  // Marching squares: each square's crossings, joined end to end by the grid edge they share.
+  const ends=new Map(),pts=new Map();
+  const cross=(j,i,up)=>{
+    const a=cells[j][i],c=up?cells[j+1][i]:cells[j][i+1];
+    if((a<at)===(c<at))return null;
+    const id=`${j},${i},${up}`,k=(at-a)/(c-a);
+    if(!pts.has(id)){pts.set(id,up?{b:B(i),z:Z(j)+k*dz}:{b:B(i)+k*db,z:Z(j)});ends.set(id,[]);}
+    return id;
+  };
+  for(let j=0;j<rows-1;j++)for(let i=0;i<cols-1;i++){
+    if([cells[j][i],cells[j][i+1],cells[j+1][i],cells[j+1][i+1]].some(v=>v===null))continue;
+    const hit=[cross(j,i,false),cross(j,i,true),cross(j+1,i,false),cross(j,i+1,true)].filter(Boolean);
+    for(let k=0;k+1<hit.length;k+=2){ends.get(hit[k]).push(hit[k+1]);ends.get(hit[k+1]).push(hit[k]);}
+  }
+  const seen=new Set(),limit=[];
+  const walk=id=>{const run=[];while(id){seen.add(id);run.push(pts.get(id));id=ends.get(id).find(n=>!seen.has(n));}return run;};
+  for(const open of[true,false])for(const[id,n]of ends)if(!seen.has(id)&&(!open||n.length===1)){
+    const run=walk(id);
+    if(!open&&run.length>2)run.push(run[0]);
+    limit.push(run);
+  }
+  return{cells,limit};
+};
 // Where a dot, line or box is drawn: b against the middle, on a pill w × h px, and ζ up it. pillWide is the
 // pill's half width in b at a height (a 240 × 340 stadium, whatever size it is drawn).
 const pillX=(b,mid,w)=>w/2+(b-mid)/PILL_B*w/2;
@@ -11914,6 +11968,21 @@ const PillSelect=({value,options,onPick,label,disabled=false,...rest})=>(
 const PILL_WAIT=[10.5,89.5],PILL_STIR=0.5;
 // The landing chip: how far off the middle it sits on its line, and the heights at which it is still on the pill there.
 const PILL_CHIP=15,PILL_CHIP_Z=[14,86];
+// The rock field as a picture, one pixel a cell, for the browser to smooth: purple, stronger the more the car rocks,
+// nothing under 4%. A cell past 100% rebound takes its neighbour's, so the smoothing doesn't pale the edge of the hatching that covers it.
+const pillRockImage=({cells})=>{
+  const{rows,cols}=PILL_ROCK,cv=document.createElement('canvas');
+  cv.width=cols;cv.height=rows;
+  const g=cv.getContext('2d'),im=g.createImageData(cols,rows);
+  for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
+    const row=cells[rows-1-j],k=((j*cols)+i)*4;
+    let v=row[i];
+    for(let d=1;v===null&&d<cols;d++)v=row[i-d]??row[i+d]??null;
+    im.data.set([139,92,246,Math.round(255*Math.max(0,Math.min(.6,((v??0)-4)/18)))],k);
+  }
+  g.putImageData(im,0,0);
+  return cv.toDataURL();
+};
 // A typed figure on the pill: commits on Enter or blur, Escape cancels, and a box not edited writes nothing.
 const PillBox=({text,onCommit,label,style,className})=>{
   const[draft,setDraft]=useState(null);
@@ -12042,6 +12111,18 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
   };
   const hold=mode=>write(pillHold(active,mode,ctx));
   const landD=land&&land.pts.map((q,i)=>`${i?'L':'M'}${X(q.b).toFixed(1)} ${clamp(Y(q.z),-9,2*h).toFixed(1)}`).join('');
+  // ── rock ── worked out again only when something it hangs on changes: the Hz, the delay, the middle, or what bump does
+  // at three rebounds, which is all its rule can say. Moving R changes none of them. It is drawn for the middle being
+  // slid to, not the one passing by.
+  const rockMid=drag?view:mid;
+  const rockKey=layers.rock?[ref,tune.fHz,tune.rHz,bumpDelayOf(ch.wheelbase,bumpMphOf(physics,fe.targetSpeed)),rockMid,
+    ...(rule=>[[40,40],[60,75],[90,45]].flatMap(([zF,zR])=>{const u=rule({zF,zR});return[u.zF.toFixed(2),u.zR.toFixed(2)];}))(pillBumpRule(ctx))].join():null;
+  const rock=useMemo(()=>{
+    if(!rockKey)return null;
+    const f=pillRockField(ctx,rockMid);
+    return{limit:f.limit,img:pillRockImage(f)};
+  },[rockKey]); // eslint-disable-line
+  const rockXY=q=>[pillX(q.b,rockMid,w),Y(q.z)];
   // ── the lines ── each one's own split at every height, so they bend where the app's do.
   const showHybrid=held.reb==='hybrid'||held.bump==='hybrid';
   const lines=['standard','sync','neutral',...(showHybrid?['hybrid']:[])].map(mode=>{
@@ -12062,6 +12143,17 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
       for(const[d,rx,ry]of[[dots.reb,18,30],[dots.bump,18,30],...(chip?[[chip,34,23]]:[])].sort((a,b)=>a[0].y-b[0].y))
         if(Math.abs(d.x-l.x)<l.wide/2+rx&&Math.abs(d.y-y)<ry)y=d.y+ry;
       spots.current[l.mode]=y;y+=24;
+    }
+  }
+  // The contour's label: the first place along it, from the top, clear of the labels, the dots, the chip and the edge.
+  const rockTag=useRef(null);
+  if(!drag){
+    const busy=[...lines.map(l=>[l.x,spots.current[l.mode],l.wide/2]),[dots.reb.x,dots.reb.y,20],[dots.bump.x,dots.bump.y,20],...(chip?[[chip.x,chip.y,34]]:[])];
+    rockTag.current=null;
+    for(const q of(rock?rock.limit.flat():[]).sort((a,b)=>b.z-a.z)){
+      const[x,y]=rockXY(q),half=pillWide(q.z)/PILL_B*w/2;
+      const tx=[x-20,x+20].find(t=>Math.abs(t-w/2)+18<half&&busy.every(([bx,by,bw])=>Math.abs(bx-t)>bw+19||Math.abs(by-y)>26));
+      if(tx!==undefined&&y>30){rockTag.current=[tx,y];break;}
     }
   }
   // ── TYPICAL ── the build's usual bias round the line each stroke is held to, so a new balance leaves them be.
@@ -12147,7 +12239,10 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
             <pattern id="pill-short" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#fbbf24" opacity=".05"/><rect width="2" height="8" fill="#fbbf24" opacity=".34"/></pattern>
           </defs>
           <g data-pill-clip="" clipPath="url(#pill-clip)">
-            <rect width={w} height={h} fill="url(#pill-ground)"/>
+            <rect width={w} height={h} fill={rock?'#0f172a':'url(#pill-ground)'}/>
+            {rock&&<image data-pill-rock="" href={rock.img} preserveAspectRatio="none" x={-w*PILL_ROCK.db/PILL_B/4} width={w*(1+PILL_ROCK.db/PILL_B/2)}
+              y={Y(90+PILL_ROCK.dz/2)} height={Y(PILL_ROCK.z0-PILL_ROCK.dz/2)-Y(90+PILL_ROCK.dz/2)}/>}
+            {rock&&<path data-pill-limit="" d={rock.limit.map(run=>run.map((q,i)=>`${i?'L':'M'}${rockXY(q).map(v=>v.toFixed(1)).join(' ')}`).join('')).join('')} fill="none" stroke="#c4b5fd" strokeWidth="2" strokeLinejoin="round"/>}
             {land&&<path d={`${landD}L${w} ${2*h}L0 ${2*h}Z`} fill="url(#pill-short)"/>}
             {land&&<path data-pill-land="" d={landD} fill="none" stroke="#fbbf24" strokeWidth="2.5"/>}
             {typical.map(z=><rect key={z.k} data-pill-typical={z.k} x={z.x} y={z.y} width={Math.max(0,z.w)} height={Math.max(0,z.h)} rx="10"
@@ -12164,6 +12259,7 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
           })}
         </svg>
         {settleZ!=null&&<div aria-hidden="true" style={{position:'absolute',left:6,top:Y(settleZ)-18,padding:'0 3px',background:'#020617',color:'#cbd5e1',fontSize:11,fontWeight:700,lineHeight:'14px'}}>{fe.settleTarget.toFixed(2)} s</div>}
+        {rock&&rockTag.current&&<div aria-hidden="true" data-pill-limit-tag="" style={{position:'absolute',left:rockTag.current[0],top:rockTag.current[1]-8,transform:'translateX(-50%)',padding:'0 3px',borderRadius:2,background:'#020617',color:'#c4b5fd',fontSize:11,fontWeight:700,lineHeight:'16px',pointerEvents:'none'}}>10%</div>}
         {chip&&<div aria-hidden="true" className="pill-grip" data-pill-grip="" style={{left:0,width:w,top:chip.y}} onPointerDown={down('drop')} onPointerMove={move} onPointerUp={drop} onPointerCancel={drop} onLostPointerCapture={drop}/>}
         {chip&&<button type="button" role="slider" className="pill-chip" data-pill-drop="" aria-label="Drop to catch" aria-orientation="vertical"
           aria-valuemin={LANDING_PCT_MIN} aria-valuemax={LANDING_PCT_MAX} aria-valuenow={Math.round(physics.landingPct)} aria-valuetext={fmtLen(land.drop)}
