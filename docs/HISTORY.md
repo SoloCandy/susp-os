@@ -20,6 +20,9 @@ controls are unchanged. It shades rock-back, which is otherwise deliberately ung
 Its car was redrawn from the mockup's: there the wheels were drawn over the body and rose through the bonnet, jumped up the step in one
 frame, and a soft car snapped level when a drop ended. `tests-damp-pill.js` holds all three.
 
+It first left out what the standard controls explain, and a guide swapped it for them. It now has their COMPARE, EACH END and ◆, in its own names,
+follows the layout's MODE NOTES, and stays on in a guide, whose damper steps have a wording for it.
+
 ## Added — a BUMP view on the DYNAMICS chart (December 2026)
 
 RIDE starts both axles at the same moment, so it can't show what FLAT RIDE is for: the rear wheel reaches a bump

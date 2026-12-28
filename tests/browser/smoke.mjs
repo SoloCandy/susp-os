@@ -244,7 +244,11 @@ const cases = [
     layouts: [{ id: 'l1', name: 'MINE', hidden: [], pins: ['dampers.bumpRatio'], startOpen: ['mine'] }],
     assign: Object.fromEntries(['intermediate', 'pro'].map(t => [t, Object.fromEntries(GAMES.map(g => [g, 'l1']))])) } },
     name: 'pro · horizon · desktop · a pinned damper control works with the pill on, and the edit view brings the rest back' },
-  { tier: 'intermediate', game: 'horizon', viewport: DESKTOP, pill: 'guide', seed: PILL_ON, name: 'intermediate · horizon · desktop · a guide finds the standard damper controls with the pill on' },
+  { tier: 'intermediate', game: 'horizon', viewport: DESKTOP, pill: 'guide', seed: PILL_ON, name: 'intermediate · horizon · desktop · the damper steps of a guide with the pill on' },
+  ...[DESKTOP, NARROW].map(viewport => ({ tier: 'pro', game: 'horizon', viewport, seen: true, pill: 'notes', seed: PILL_ON, dr: { buildType: 'rally' },
+    ch: { rideHeightF: 0.13, rideHeightR: 0.12 }, name: `pro · horizon · ${viewport === DESKTOP ? 'desktop' : '375 px'} · damper pill: COMPARE, EACH END and the ◆` })),
+  { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, pill: 'notesoff', dr: { buildType: 'rally' }, seed: { ...PILL_ON, suspos_layouts_v1: {
+    layouts: [{ id: 'l1', name: 'MINE', hidden: [], modeNotes: false }], assign: { pro: { horizon: 'l1' } } } }, name: 'pro · horizon · desktop · damper pill with MODE NOTES off' },
   ...[DESKTOP, NARROW].map(viewport => ({ tier: 'pro', game: 'horizon', viewport, seen: true, pill: 'use', seed: PILL_ON,
     name: `pro · horizon · ${viewport === DESKTOP ? 'desktop' : '375 px'} · damper pill` })),
   ...[DESKTOP, NARROW].map(viewport => ({ tier: 'pro', game: 'beamng', viewport, seen: true, pill: 'edge', seed: PILL_ON, fe: { reboundZeta: 130, dampingBias: 45 },
@@ -1366,8 +1370,44 @@ async function pillProblems(page, how, tier, game, viewport) {
     if (!(await seen(MODE))) problems.push('no Rebound Mode in the edit view');
     if (await has(PILL)) problems.push('the pill shows in the edit view');
   } else if (how === 'guide') {
-    if (!(await seen(MODE))) problems.push('no Rebound Mode during a guide');
-    if (await has(PILL)) problems.push('the pill shows during a guide');
+    const step = () => page.evaluate(() => document.querySelector('[data-tut-body]')?.closest('div[style*="fixed"]')?.innerText ?? '');
+    const next = async () => { await page.evaluate(() => [...document.querySelectorAll('button')].find(b => /^NEXT/.test(b.textContent.trim()))?.click()); await wait(650); };
+    const lit = q => page.evaluate(q => { let e = document.querySelector(q); if (!e) return null; for (; e; e = e.parentElement) if (+getComputedStyle(e).opacity < 0.9) return false; return true; }, q);
+    for (let i = 0; i < 12 && !/\nDampers\n/.test(await step()); i++) await next();
+    if (!(await seen(PILL)) || await seen(MODE)) problems.push('the Dampers step does not show the pill');
+    if (!/R is rebound/.test(await step())) problems.push(`the Dampers step reads "${await step()}"`);
+    if (!(await lit('[data-pill-pad]'))) problems.push('the Dampers step dims the pad');
+    await page.evaluate(() => document.querySelector('[data-pill-toggle]').click()); await wait(500);
+    if (!/Rebound ζ starts/.test(await step()) || !(await seen(MODE))) problems.push('with the pill switched off the step keeps its wording');
+    await page.evaluate(() => document.querySelector('[data-pill-toggle]').click()); await wait(500);
+    await next();
+    if (!/amber line/.test(await step()) || !(await has('[data-tut-absent]'))) problems.push(`the landing step without ride heights reads "${await step()}"`);
+  } else if (how === 'notes' || how === 'notesoff') {
+    if (viewport.width <= 768) { await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'INPUTS')?.click()); await wait(400); await openDampers(); }
+    const note = '[data-pill-note]', text = q => page.evaluate(q => document.querySelector(q)?.innerText ?? '', q);
+    const tog = name => page.evaluate(n => { const b = [...document.querySelectorAll('[data-pill-guides] .guide-tog')].find(b => b.textContent.startsWith(n)); b?.click(); return !!b; }, name);
+    const opts = k => page.evaluate(k => [...document.querySelectorAll(`[data-pill-${k}] option`)].filter(o => /◆/.test(o.textContent)).map(o => o.value), k);
+    if (how === 'notesoff') {
+      if (await has(note) || await has('[data-pill-guides] .guide-tog')) problems.push('MODE NOTES off left the note or a toggle');
+      if ((await opts('keep="bump"')).length) problems.push('MODE NOTES off left a ◆');
+      return problems;
+    }
+    // RALLY: ◆ on TIME, LANDING and EQUAL CATCH, none on what rebound keeps.
+    const marks = []; for (const k of ['keep="reb"', 'bal="reb"', 'keep="bump"', 'bal="bump"']) marks.push(await opts(k));
+    if (JSON.stringify(marks) !== '[[],["sync"],["landing"],["catch"]]') problems.push(`the ◆ marks are ${JSON.stringify(marks)}`);
+    const wide = () => page.evaluate(() => { const b = document.querySelector('#zone-damping').getBoundingClientRect(); return [...document.querySelectorAll('[data-pill-guides] *')].filter(e => !e.closest('table') && e.getBoundingClientRect().right > b.right + 1).length; });
+    for (const n of ['COMPARE KEEPS', 'COMPARE BALANCE', 'EACH END']) if (!(await tog(n))) problems.push(`no ${n}`);
+    await wait(300);
+    let t = await text('[data-pill-guides]');
+    for (const w of ['WHAT THIS DECIDES', 'EVEN ζ', 'SETTLE TIME', 'WHY FOR RALLY', '▴ FIRM', '◂ FRONT', '· selected']) if (!t.includes(w)) problems.push(`COMPARE for rebound lacks "${w}"`);
+    if (/CHARACTER|TIME SYNC|EQUAL FORCE|MANUAL|slider/.test(t)) problems.push('the pill shows a standard control\'s name');
+    if (await wide()) problems.push('the guide text is wider than the section');
+    // The other dot: bump on SAME has no sideways.
+    await page.focus('[data-pill-dot="bump"]'); await wait(300); t = await text('[data-pill-guides]');
+    if (!t.includes('EQUAL CATCH') || t.includes('◂ FRONT')) problems.push('B\'s guide is not its own');
+    // CLICKS has no balance to compare.
+    await page.selectOption('[data-pill-keep="bump"]', 'man'); await wait(400);
+    if (await tog('COMPARE BALANCE')) problems.push('CLICKS still compares balances');
   } else if (how === 'around' || how === 'noheights' || how === 'flag') {
     if (viewport.width <= 768) { await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'INPUTS')?.click()); await wait(400); await openDampers(); }
     const state = () => page.evaluate(() => JSON.parse(localStorage.getItem('suspos_fe_v8') || '{}'));

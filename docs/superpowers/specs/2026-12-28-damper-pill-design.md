@@ -60,8 +60,8 @@ move to VISUALS ("The table, in VISUALS"). Off: the section is exactly as it is 
 
 **Where the standard controls come back while it is on** *(my call)*:
 
-- During a guide and in the layout edit view. Guides point at those controls, and the edit view hides, pins and
-  holds them by id. The pill gets no `HIDE_ITEMS` ids while it is experimental, so a layout can't hide it.
+- In the layout edit view, which hides, pins and holds them by id. (A guide did too at first. Now it keeps the pill, and
+  its damper steps have a wording for it.) The pill gets no `HIDE_ITEMS` ids while it is experimental, so a layout can't hide it.
 - A DAMPERS control pinned to MY CONTROLS keeps working there. Its home section must build it, so with a pin the
   standard controls stay mounted with `display:none`, as `Sec` does for a folded section.
 - HOLD is about loads, not edits. A held control still keeps its value on a load, and the pill can still move it.
@@ -179,6 +179,9 @@ kerbs. Even front to rear.` **The pill raises no warnings of its own.** The mock
 - Keeps goes through `seedSwitch` and `bumpSwitch`, so the printed tune stays put as it does today.
 - LANDING and EQUAL CATCH are greyed without ride heights, with today's tooltip. EQUAL CATCH also needs LANDING.
 - CLICKS greys that stroke's Balance. In BeamNG it reads N/M/S.
+- ◆ marks the choice that suits the build, as on the standard selectors.
+- Under them, COMPARE KEEPS, COMPARE BALANCE and EACH END open the standard controls' guide text for the dot last touched,
+  in the pill's names. MODE NOTES off hides them, the note and the ◆.
 - Under it, one note says what those choices mean. If the printed dampers have moved since you last changed a damper
   (a weight edit, a new spring rate, a loaded car), it shows them: `Rebound 5.0 / 6.0 → 5.4 / 6.3`.
 - The mockup's "Try on" car and Ride Ref. pickers are left out. CHASSIS, LOAD CODE and SPRINGS do those jobs.
@@ -299,7 +302,7 @@ Three PRs. Each is complete behind the toggle.
 
 The owner decides, after using it on real tunes.
 
-- **It stays:** separate design. It needs a decision on the build picker, `HIDE_ITEMS` ids, guide steps, the ◆ and
+- **It stays:** separate design. It needs a decision on the build picker, `HIDE_ITEMS` ids, the
   suggestion lines, a permanent home for the table, and an answer for Beginner.
 - **It goes:** delete the component, its functions and its tests; list the storage key as retired. No tune needs
   converting, because nothing in a tune knows the pill exists.
