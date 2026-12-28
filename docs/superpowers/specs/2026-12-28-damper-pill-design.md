@@ -164,7 +164,7 @@ the height of its axle's ζ, with a pointer at the pill's edge. BeamNG shows N/m
 **No-go hatching.** Where either axle's rebound would pass 100%. Which side it is on depends on Ride Ref.
 
 **Status line.** One line, under the pill. It shows the worst live `damp.*` or `susp.bumpStops` flag from `flagsOf`, a
-count when there are more, and opens FLAGS when clicked. With none, a plain description: `✓ Supple body, normal over
+count when there are more, and opens FLAGS when clicked. With none, a plain description: `✓ Soft body, normal over
 kerbs. Even front to rear.` **The pill raises no warnings of its own.** The mockup's own warnings ("It see-saws",
 "off the pill") are dropped: FLAGS is the one list.
 

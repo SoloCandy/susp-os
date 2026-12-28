@@ -303,7 +303,7 @@ t("★ LOAD: a build's preset dampers, and nothing else", () => {
 
 t('the plain words follow the dots', () => {
   const say = fe => M.pillSays(solve(CH, fe));
-  ok(say({ reboundZeta: 50, bumpRatio: 50 }) === 'Supple body, normal over kerbs. Even front to rear.', say({ reboundZeta: 50, bumpRatio: 50 }));
+  ok(say({ reboundZeta: 50, bumpRatio: 50 }) === 'Soft body, normal over kerbs. Even front to rear.', say({ reboundZeta: 50, bumpRatio: 50 }));
   ok(say({ reboundZeta: 85, bumpRatio: 60, dampingBias: -20 }) === 'Held tight, firm over kerbs. Rotates more turning in.', say({ reboundZeta: 85, bumpRatio: 60, dampingBias: -20 }));
   ok(say({ reboundZeta: 30, bumpRatio: 40, dampingBias: 6 }) === 'Loose body, soaks up kerbs. A touch steadier turning in.', say({ reboundZeta: 30, bumpRatio: 40, dampingBias: 6 }));
 });

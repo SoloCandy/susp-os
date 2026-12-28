@@ -5748,7 +5748,7 @@ const pillType=(stroke,ax,v,ctx)=>{
 // The status line's plain words, when no flag has more to say.
 const pillSays=ctx=>{
   const ref=ctx.physics.rideRef,ask=pillAskOf(ctx),{b,z}=pillDotOf(ref,ask.reb),u=pillDotOf(ref,ask.bump).z;
-  const body=z<42?'Loose body':z<56?'Supple body':z<70?'Settles fast':'Held tight';
+  const body=z<42?'Loose body':z<56?'Soft body':z<70?'Settles fast':'Held tight';
   const kerbs=u<20?'soaks up kerbs':u<34?'normal over kerbs':'firm over kerbs';
   const turn=b<-12?'Steadier turning in.':b<-3?'A touch steadier turning in.':b>12?'Rotates more turning in.':b>3?'Rotates a touch more turning in.':'Even front to rear.';
   return`${body}, ${kerbs}. ${turn}`;
@@ -12087,7 +12087,7 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
           <div style={{fontSize:slim?12:14,fontWeight:700,color:'#e2e8f0',lineHeight:'18px'}}>{name}</div>
           <div style={{...cap,color:c}}>{word}</div>
         </div>)}
-      {[['TIED DOWN',{top:2}],['SUPPLE',{bottom:4}]].map(([t,at])=>
+      {[['TIED DOWN',{top:2}],['SOFT',{bottom:4}]].map(([t,at])=>
         <div key={t} aria-hidden="true" style={{position:'absolute',left:col,width:w,textAlign:'center',fontSize:12,lineHeight:'18px',fontWeight:700,color:'#e2e8f0',...at}}>{t}</div>)}
       <div ref={padRef} data-pill-pad="" style={{position:'absolute',left:col,top,width:w,height:h}}>
         <svg aria-hidden="true" width={w} height={h} viewBox={`0 0 ${w} ${h}`} style={{display:'block',overflow:'visible'}}>

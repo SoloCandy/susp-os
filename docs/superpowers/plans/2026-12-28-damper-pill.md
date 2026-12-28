@@ -177,7 +177,7 @@ one mapping every layer uses.
   - Load `{reboundZeta:130, dampingBias:45}`: both dots are inside the pill's box, readouts match the output card, and `fe` is untouched.
   - No `NaN` in the section, no page error, and at 375 px nothing in the section is wider than it.
 - [ ] **Step 2: Run it.** Expected: fail, no dots.
-- [ ] **Step 3: Draw it** from the mockup: the outline, TIED DOWN and SUPPLE, FRONT and REAR columns, lines and labels, TYPICAL boxes,
+- [ ] **Step 3: Draw it** from the mockup: the outline, TIED DOWN and SOFT, FRONT and REAR columns, lines and labels, TYPICAL boxes,
   no-go hatching, dots and their joining line. The middle is one number, `view`, eased from the old `pillMidOf` to the new over
   220 ms and used only for drawing. A drag uses the `pillMidOf` it started with; everything else uses the current one. Size with a `ResizeObserver` on the root by the spec's "Sizes" rules.
 - [ ] **Step 4: Dragging.** Pointer events with `setPointerCapture`; `touch-action:none` on the dots only. Work from where the drag

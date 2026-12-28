@@ -29,7 +29,7 @@ option{background:#0a0f1a;color:#e2e8f0}
 <div style="position: absolute; left: 0; top: 0; width: 84px; text-align: left"><div style="font-size: 14px; font-weight: 700; color: #e2e8f0; line-height: 18px">FRONT</div><div style="color: #60a5fa; line-height: 16px">◂ stable</div></div>
 <div style="position: absolute; right: 0; top: 0; width: 84px; text-align: right"><div style="font-size: 14px; font-weight: 700; color: #e2e8f0; line-height: 18px">REAR</div><div style="color: #fb923c; line-height: 16px">rotate ▸</div></div>
 <div aria-hidden="true" style="position: absolute; left: 88px; right: 88px; top: 0; text-align: center; font-weight: 700; color: #e2e8f0">TIED DOWN</div>
-<div aria-hidden="true" style="position: absolute; left: 88px; right: 88px; bottom: 6px; text-align: center; font-weight: 700; color: #e2e8f0">SUPPLE</div>
+<div aria-hidden="true" style="position: absolute; left: 88px; right: 88px; bottom: 6px; text-align: center; font-weight: 700; color: #e2e8f0">SOFT</div>
 <div aria-hidden="true" style="position: absolute; left: 88px; top: 23px; width: 240px; height: 340px">
 <div style="position: absolute; inset: 0; clip-path: {{pillClip}}; background: {{ground}}">
 <sc-if value="{{rockOn}}" hint-placeholder-val="{{ true }}">
@@ -372,7 +372,7 @@ class Component extends DCLogic {
     if (crit) warns.push('Past 100% rebound, that end settles slower, not faster.');
     if (pr.out || pu.out) warns.push((pr.out ? 'Rebound' : 'Bump') + ' is off the pill, so ' + (pr.out ? 'R' : 'B') + ' waits at the edge. The numbers beside it are the real ones.');
     if (kr.under || ku.under) warns.push((kr.under ? 'Rebound' : 'Bump') + ' cannot go under 1 click, so it ends up firmer than this.');
-    const body = pr.z < 42 ? 'Loose body' : pr.z < 56 ? 'Supple body' : pr.z < 70 ? 'Settles fast' : 'Held tight', wheel = pu.z < 20 ? 'soaks up kerbs' : pu.z < 34 ? 'normal over kerbs' : 'firm over kerbs';
+    const body = pr.z < 42 ? 'Loose body' : pr.z < 56 ? 'Soft body' : pr.z < 70 ? 'Settles fast' : 'Held tight', wheel = pu.z < 20 ? 'soaks up kerbs' : pu.z < 34 ? 'normal over kerbs' : 'firm over kerbs';
     const turn = pr.b < -12 ? 'Steadier turning in.' : pr.b < -3 ? 'A touch steadier turning in.' : pr.b > 12 ? 'Rotates more turning in.' : pr.b > 3 ? 'Rotates a touch more turning in.' : 'Even front to rear.';
     const wi = warns.length ? s.warn % warns.length : 0;
     // ---- the numbers beside the pill: front on the left, rear on the right, at the height each one sits ----
