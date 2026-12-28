@@ -232,8 +232,8 @@ DYNAMICS    [ RIDE  ROLL  BUMP ]
   verdict colour and no "move here" text.
 - Speed is `bumpMphOf`: Target Speed under FLAT RIDE, else 70 mph. The mockup used 100, so its shading differs a little.
 - `rockBackOf` is too slow to run for every cell on each drag frame (85 ms for the grid on the test machine). The
-  shading uses its own scan: 21 × 17 cells, 150 steps over the rear's delay + 3 ÷ the slower axle's Hz. About 4 ms, and
-  within 0.25 points of `rockBackOf` from 0.9 to 5.5 Hz. The printed figure is always `rockBackOf`.
+  shading uses its own scan: 21 × 22 cells, the pill's full height, 150 steps over the rear's delay + 3 ÷ the slower axle's Hz. About 4 ms, and
+  within 0.4 points of `rockBackOf` from 0.9 to 5 Hz. The printed figure is always `rockBackOf`.
 
 **This reopens a rejected idea.** KNOWN_ISSUES rejects a band, grade or target for rock-back, because more damping lowers
 it on most tunes, so a target would push damping up for the wrong reason. That reason still holds, which is why the

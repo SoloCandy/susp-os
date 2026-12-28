@@ -294,6 +294,16 @@ Catch rows (plus Bump Settle and Bump Force under an own BUMP BALANCE) are drawn
 rows. App's `damperTable` draws both places. It belongs to `visuals.q.ride.damp`: hiding the tracks hides it, and FLAGS' SHOW RESULT for
 `dampers.table` opens this group.
 
+**The pill's own two layers** are drawn on the pad in DAMPERS:
+
+- **Rock**, purple: how far the car would rock back after BUMP's step (`rockBackOf`, the figure DYNAMICS prints) with rebound at each spot
+  and bump as it is set now. Nothing under 4% of the bump, full strength near 15%, and a lilac line at 10%. Bump on RATIO, or split like
+  rebound, follows rebound across the map; otherwise it stays put. The speed is BUMP's own: Target Speed under FLAT RIDE, else 70 mph.
+  `pillRockField` uses a shorter scan than `rockBackOf`, close enough for a shade; no figure is printed from it. A map, not a target
+  ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
+- **Landing**, amber: the softest bump that keeps both ends off the bump stops for LANDING's drop, hatched where it is short
+  ([SLIDERS.md](SLIDERS.md)). Needs ride heights.
+
 REBOUND ζ's zones are `ZETA_ZONES`, the same table the Rebound ζ slider draws its zones from, 40, 70 and 100:
 
 | Zone | Range | Label | Colour |

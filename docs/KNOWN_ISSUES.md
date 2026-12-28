@@ -505,6 +505,9 @@ DYNAMICS' BUMP view prints rock-back (`rockBackOf`) as plain text. It has no ban
 damping moves it as much as the rear Hz does. On most tunes more damping lowers it, so a target would push damping up for
 the wrong reason; near critical, equal Hz reads lower than FLAT RIDE ([PHYSICS.md](PHYSICS.md#rock-back-what-dynamics-bump-view-measures)).
 
+The experimental damper pill shades where a car rocks and draws a line at 10%. That is a map, not a grade: for the reason above it still
+has no target, verdict or flag, and nothing else on the pill reacts to it.
+
 Total pitch, the obvious other figure, always favours a stiffer rear, even past FLAT RIDE, so it can't show FLAT
 RIDE working. Plotting pitch against speed shows no dip at Target Speed either. A rounded bump was tried in place of a
 step: the car rocks back coming down its far side whatever the springs do, which hides the difference.

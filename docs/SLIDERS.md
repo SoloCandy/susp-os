@@ -351,6 +351,9 @@ each move writes the field its mode's slider writes, inside that slider's range,
 | | LANDING | `landingPct` | `bumpDampingBias` |
 | | MANUAL | `bumpManF`, `bumpManR` | the same two |
 
+- **The amber landing line** (its chip, or anywhere along it) writes `landingPct`, up and down, in every Bump Mode. Only LANDING solves
+  from it, so elsewhere it moves no damper. It is the softest bump that keeps **both** ends off the bump stops; the hatching below it is
+  short. LANDING solves the Ride Reference axle, so B sits below the line where the other axle needs more. No ride heights, no line.
 - Bump under Bump Balance SAME or EQUAL CATCH moves up and down only: rebound's split, or the drops, set its other axis.
 - Taking a line (its label, or letting go of a dot near it) sets that stroke's balance mode **and puts its bias to 0**. The standard
   mode buttons keep the bias. On MANUAL there is no balance to hold, so the pair is typed onto the line and the mode stays.
