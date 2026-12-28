@@ -23,10 +23,12 @@ const M = new Function(
   slice('const GAME_MODE_ENC=', 'const CODEC_FIELDS=') + '\n' +
   slice('const KG_TO_LB=', 'const arbRowMeta=') + '\n' +
   slice('// ── Damper pill (experimental) ──', '// ── Balance Guide readouts ──') + '\n' +
-  slice('const PRESET_SAVES=', 'const PRESET_DESC') +
+  slice('// ── Section visibility', '// Every preset authors damping') + '\n' +
+  slice('const PRESET_SAVES=', 'const PRESET_DESC') + '\n' +
+  slice('const BUILD_PRESET_MAP=', "// WHY FOR <BUILD>'s last sentence: what the build's factory") +
   '\nreturn{DEF_CH,DEF_FE,PRESET_SAVES,solveTune,resolveFeEffective,splitDampZetas,solveDampRaw,impliedZeta,cornerMasses,' +
   'damperMetrics,manualOf,isPhysical,refZeta,DAMPING_CALIBRATION,PHYS_SNAP,LANDING_PCT_MIN,LANDING_PCT_MAX,' +
-  'PILL_B,PILL_Z,PILL_SNAP,pillDotOf,pillPairOf,pillAskOf,pillCentreOf,pillMidOf,pillPatch,pillHold,pillSnapOf,pillType,pillX,pillY,pillWide,PILL_UI_DEF,repairPillUI};'
+  'PILL_B,PILL_Z,PILL_SNAP,pillDotOf,pillPairOf,pillAskOf,pillCentreOf,pillMidOf,pillPatch,pillHold,pillSnapOf,pillType,pillX,pillY,pillWide,PILL_UI_DEF,repairPillUI,pillPresetPatch,pillSays,BUILD_PRESET_MAP,sectionDefaults};'
 )();
 
 let pass = 0, fail = 0;
@@ -286,6 +288,24 @@ t('across and up: one mapping, whatever the size', () => {
   near(M.pillX(7, 7, 240), 120, 1e-9, 'the middle'); near(M.pillX(37, 7, 168), 168, 1e-9, 'the right edge');
   near(M.pillY(90, 340), 0, 1e-9, 'the top'); near(M.pillY(10, 238), 238, 1e-9, 'the bottom');
   near(M.pillWide(50), 30, 1e-9, 'half width at the middle'); near(M.pillWide(90), 0, 1e-6, 'at the top');
+});
+
+t("★ LOAD: a build's preset dampers, and nothing else", () => {
+  const keys = Object.keys(M.sectionDefaults('dampers')).sort().join();
+  for (const b of Object.keys(M.BUILD_PRESET_MAP)) {
+    const p = M.pillPresetPatch(b);
+    ok(p && Object.keys(p).sort().join() === keys, `${b}: ${p && Object.keys(p)}`);
+    ok(Object.values(p).every(v => v !== undefined), `${b} has an undefined value`);
+  }
+  const p = M.pillPresetPatch('rally');
+  ok(p.reboundZeta === 58 && p.bumpRatio === 38 && p.dampingBias === -3.52, JSON.stringify(p));
+});
+
+t('the plain words follow the dots', () => {
+  const say = fe => M.pillSays(solve(CH, fe));
+  ok(say({ reboundZeta: 50, bumpRatio: 50 }) === 'Supple body, normal over kerbs. Even front to rear.', say({ reboundZeta: 50, bumpRatio: 50 }));
+  ok(say({ reboundZeta: 85, bumpRatio: 60, dampingBias: -20 }) === 'Held tight, firm over kerbs. Rotates more turning in.', say({ reboundZeta: 85, bumpRatio: 60, dampingBias: -20 }));
+  ok(say({ reboundZeta: 30, bumpRatio: 40, dampingBias: 6 }) === 'Loose body, soaks up kerbs. A touch steadier turning in.', say({ reboundZeta: 30, bumpRatio: 40, dampingBias: 6 }));
 });
 
 t('off by default, and a bad value takes its default', () => {

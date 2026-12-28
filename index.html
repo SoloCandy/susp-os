@@ -296,9 +296,19 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none}
 .pill-dot:active{cursor:grabbing}
 .pill-dot span{display:block;width:28px;height:28px;margin:0 auto;box-sizing:border-box;border:3px solid;border-radius:50%;font-size:14px;font-weight:700;line-height:22px;text-align:center}
 .pill-dot i{position:absolute;left:18px;top:17px;width:0;height:0;border:5px solid transparent;border-left-width:7px;border-right-width:0}  /* past the pill: over or under the dot, clear of the figures beside it */
+div:has(>.pill-sel:disabled){opacity:.45}
+.pill-sel{appearance:none;-webkit-appearance:none;width:100%;height:44px;padding:0 20px 0 8px;border:1px solid #334155;border-radius:2px;background:#0a0f1a;color:#e2e8f0;font-family:inherit;font-size:12px;cursor:pointer;text-overflow:ellipsis}
+.pill-sel:disabled{cursor:default}
+.pill-sel option{background:#0a0f1a;color:#e2e8f0}
+.pill-sel option:disabled{color:#64748b}
+.pill-load{min-height:32px;padding:0 10px;border:1px solid #334155;border-radius:2px;background:#0a0f1a;color:#c4b5fd;font-family:inherit;font-size:11px;cursor:pointer}
+.pill-load:hover,button.pill-status:hover,.pill-sel:hover:not(:disabled){border-color:#e2e8f0}
+.pill-status{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;min-height:44px;margin:4px 0 0;padding:6px 10px;border:1px solid #1e293b;border-radius:2px;background:#0a0f1a;
+  color:#cbd5e1;font-family:inherit;font-size:12px;line-height:17px;text-align:left}
+button.pill-status{cursor:pointer}
 .pill-in{box-sizing:border-box;pointer-events:auto;padding:0;border:none;border-radius:0;background:none;font-family:inherit}
 .pill-in:focus{outline:none;background:#1e293b}
-.pill-line:focus-visible,.pill-dot:focus-visible{outline:2px solid #818cf8;outline-offset:1px}
+.pill-line:focus-visible,.pill-dot:focus-visible,.pill-sel:focus-visible,.pill-load:focus-visible,button.pill-status:focus-visible{outline:2px solid #818cf8;outline-offset:1px}
 .tog.opt-kept{border-style:dashed}
 .tog.opt-off{opacity:.35;text-decoration:line-through}
 .card{background:#020617;border:1px solid #1e293b;border-radius:2px;overflow:hidden;margin-bottom:10px}
@@ -335,6 +345,7 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none}
   .tyre-in{font-size:16px}  /* under 16px iOS zooms the page on focus */
   .hint-i::after,.copy-front::after,.sli-ref::after,.pill-tog::after{content:'';position:absolute}
   .pill-tog::after{inset:-11px -2px -11px -8px}
+  .pill-load{min-height:44px}
   .pill-z{font-size:16px}  /* iOS, as .tyre-in */
   .hint-i::after{inset:-5px -6px}
   .copy-front::after{inset:-4px -2px}
@@ -5734,6 +5745,14 @@ const pillType=(stroke,ax,v,ctx)=>{
     ?(bump?{zF:tune.bumpZetaF,zR:tune.bumpZetaR}:{zF:tune.zetaF,zR:tune.zetaR}):{...pillAskOf(ctx)[stroke]};
   return pillPatch(stroke,pillDotOf(ref,{...pair,[mine]:want}),ctx,true);
 };
+// The status line's plain words, when no flag has more to say.
+const pillSays=ctx=>{
+  const ref=ctx.physics.rideRef,ask=pillAskOf(ctx),{b,z}=pillDotOf(ref,ask.reb),u=pillDotOf(ref,ask.bump).z;
+  const body=z<42?'Loose body':z<56?'Supple body':z<70?'Settles fast':'Held tight';
+  const kerbs=u<20?'soaks up kerbs':u<34?'normal over kerbs':'firm over kerbs';
+  const turn=b<-12?'Steadier turning in.':b<-3?'A touch steadier turning in.':b>12?'Rotates more turning in.':b>3?'Rotates a touch more turning in.':'Even front to rear.';
+  return`${body}, ${kerbs}. ${turn}`;
+};
 // Where a dot, line or box is drawn: b against the middle, on a pill w × h px, and ζ up it. pillWide is the
 // pill's half width in b at a height (a 240 × 340 stadium, whatever size it is drawn).
 const pillX=(b,mid,w)=>w/2+(b-mid)/PILL_B*w/2;
@@ -9554,6 +9573,11 @@ const presetExitOf=(preset,layout)=>{
 const BUILD_PRESET_MAP={street:[1],track:[2],rally:[3],drift:[4],race:[5],offroad:[6],drag:[7]};
 // The ★ preset for a build: the build points on Beginner's FEEL sliders and what its USE ALL loads.
 const buildPresetOf=build=>PRESET_SAVES[(BUILD_PRESET_MAP[build??'street']??[])[0]]??null;
+// The damper pill's ★ LOAD: that preset's dampers, over the fields DAMPERS' RESET owns and no others.
+const pillPresetPatch=build=>{
+  const s=buildPresetOf(build);
+  return s&&Object.fromEntries(Object.entries(sectionDefaults('dampers')).map(([k,d])=>[k,s.fe[k]??d]));
+};
 // WHY FOR <BUILD>'s last sentence: what the build's factory preset loads on this selector, when it
 // isn't the ◆ (presets stay on Beginner's modes; docs/PRESETS.md). null when it is, or no preset.
 const buildModePresetNote=(g,build,ch)=>{
@@ -10794,7 +10818,7 @@ const lightSpot=els=>{
 // Focus goes to a slider or a button before a number box, and never to a box on a touch screen or at
 // phone width, where it would raise the keyboard, or hide the tab bar as if it had; failing those, to the target itself.
 const showSpot=id=>{
-  const sel=`[data-flag-spot="${id}"]`;
+  const sel=`[data-flag-spot~="${id}"]`; // ~=: a part of the damper pill stands for several controls
   const els=[...document.querySelectorAll(sel)].filter(e=>e.getClientRects().length&&!e.parentElement.closest(sel));
   if(!els.length)return false;
   scrollSpot(els[0],els[0].closest('.sidebar-scroll')?.querySelector('.jumpbar')?.offsetHeight??0);
@@ -11838,7 +11862,28 @@ const Readout=({label,value,unit,warn=false,decimals=1,ctx=null,primary=false,su
 // passes on what is dragged, typed or picked. Sizes follow the section's own width (the spec's "Sizes").
 const PILL_LINES={standard:{name:'ζ',say:'equal ζ',hue:'#e2e8f0',y:22},sync:{name:'TIME',say:'equal settle time',hue:'#60a5fa',y:46},
   neutral:{name:'FORCE',say:'equal force',hue:'#f472b6',y:70},hybrid:{name:'HYBRID',say:'halfway between TIME and FORCE',hue:'#93c5fd',y:94}};
-const PILL_STROKES={reb:{name:'Rebound',dot:'R',hue:'#e2e8f0'},bump:{name:'Bump',dot:'B',hue:'#2dd4bf'}};
+// spots: the DAMPERS controls each dot stands for, where FLAGS' GO TO CONTROL lands with the pill on.
+const PILL_STROKES={
+  reb:{name:'Rebound',dot:'R',hue:'#e2e8f0',spots:'dampers.reboundZeta dampers.settle dampers.bias',man:'dampers.rebMan',keepSpot:'dampers.reboundMode',balSpot:'dampers.balMode'},
+  bump:{name:'Bump',dot:'B',hue:'#2dd4bf',spots:'dampers.bumpRatio dampers.bumpZeta dampers.landing dampers.bumpBias',man:'dampers.bumpMan',keepSpot:'dampers.bumpMode',balSpot:'dampers.bumpBalMode'}};
+// WHAT STAYS PUT: the modes, in the pill's words, and what each choice means.
+const PILL_KEEPS={reb:[['zeta','DAMPING'],['settle','SETTLE TIME'],['man','CLICKS']],bump:[['ratio','RATIO'],['independent','DAMPING'],['landing','LANDING'],['man','CLICKS']]};
+const PILL_BALS={reb:[['standard','EVEN ζ'],['sync','TIME'],['hybrid','HYBRID'],['neutral','FORCE']],
+  bump:[['same','SAME AS REBOUND'],['standard','EVEN ζ'],['sync','TIME'],['hybrid','HYBRID'],['neutral','FORCE'],['catch','EQUAL CATCH']]};
+const PILL_WHY={standard:'Same damping ratio at both ends.',sync:'Both ends settle together.',hybrid:'Halfway between TIME and FORCE.',neutral:'Both ends push equally hard.',
+  same:'Bump is split like rebound.',catch:'Both ends catch the same drop.'};
+const pillKeepSays=(stroke,keep,unit)=>({zeta:`The damping stays; ${unit} follow the car.`,independent:`Bump damping stays; ${unit} follow the car.`,
+  settle:'The settle time stays; damping follows the springs.',ratio:'Bump stays a share of rebound.',landing:'Always the least bump that catches the drop.',
+  man:`The ${unit} stay; damping changes with the car.`})[keep];
+// A dropdown on the pill's panel. options: [value, text, why it is greyed or null].
+const PillSelect=({value,options,onPick,label,disabled=false,...rest})=>(
+  <div style={{position:'relative',minWidth:0}}>
+    <select className="pill-sel" aria-label={label} value={value} disabled={disabled} onChange={e=>onPick(e.currentTarget.value)} {...rest}>
+      {options.map(([v,t,off])=><option key={v} value={v} disabled={!!off} title={off||undefined}>{t}</option>)}
+    </select>
+    <span aria-hidden="true" style={{position:'absolute',right:8,top:0,lineHeight:'44px',pointerEvents:'none',color:'#94a3b8'}}>▾</span>
+  </div>
+);
 // How near its edge a dot waits when the tune is past it, and how far (b or ζ) a drag goes before an axis moves:
 // under that the axis keeps its stored value, so a straight drag stays straight.
 const PILL_WAIT=[10.5,89.5],PILL_STIR=0.5;
@@ -11860,7 +11905,7 @@ const PillBox=({text,onCommit,label,style,className})=>{
       else if(e.key==='Escape'&&draft!==null){e.stopPropagation();dropRef.current=true;e.currentTarget.blur();}
     }}/>;
 };
-const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band})=>{
+const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,build,onLoad})=>{
   const ctx={ch,fe,physics,tune},ref=physics.rideRef,phys=isPhysical(fe.gameMode);
   const rootRef=useRef(null),padRef=useRef(null),dragRef=useRef(null);
   const[W,setW]=useState(0);
@@ -12013,11 +12058,30 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band})=>{
     const line=held[k]&&held[k]!=='standard'?`, held to ${PILL_LINES[held[k]].say}`:k==='bump'&&!man.bump&&!own?', split as rebound':'';
     return`${PILL_STROKES[k].name} ${Math.round(z)}%, ${n?`${b>0?'rear':'front'} ${n} firmer`:'even front to rear'}${line}`;
   };
+  // ── around it ── FLAGS is the one list of warnings: its worst live one about the dampers, or plain words.
+  const live=[...new Set(Object.values(F.byId))].filter(f=>(f.id.startsWith('damp.')||f.id==='susp.bumpStops')&&!F.gone(f))
+    .sort((a,b)=>FLAG_LEVELS.indexOf(a.level)-FLAG_LEVELS.indexOf(b.level));
+  const heights=hasRideHeights(ch),noRH=heights?null:'Enter ride heights in CHASSIS',unit=phys?'N/m/s':'clicks';
+  const keeps={reb:physics.dampCharMode,bump:physics.dampingMode},bals={reb:physics.dampBalMode,bump:own??'same'};
+  const num=v=>String(+v.toFixed(1)),amount={zeta:()=>num(fe.reboundZeta)+'%',settle:()=>fe.settleTarget.toFixed(2)+' s',ratio:()=>num(fe.bumpRatio)+'%',
+    independent:()=>num(fe.bumpZeta)+'%',landing:()=>num(physics.landingPct)+'%'};
+  const keepOpts=k=>PILL_KEEPS[k].map(([v,t])=>[v,v==='man'?(phys?'N/M/S':t):v===keeps[k]?`${v==='settle'?'SETTLE':t} ${amount[v]()}`:t,v==='landing'?noRH:null]);
+  const balOpts=k=>PILL_BALS[k].map(([v,t])=>[v,v==='same'&&W<360?'SAME':t,v!=='catch'?null:noRH??(keeps.bump==='landing'?null:'Needs LANDING')]);
+  const keepTo=(k,v)=>k==='bump'&&v!=='man'?bumpSwitch(v):seedSwitch(`${k==='reb'?'damp':'bump'}.${v}`,keeps[k]===v);
+  const shift=!man[active]&&!(active==='bump'&&!own)?-(active==='reb'?physics.dampingBias:physics.bumpDampingBias):0;
+  const note=`${PILL_STROKES[active].dot}: ${pillKeepSays(active,keeps[active],unit)}${man[active]?'':' '+PILL_WHY[bals[active]]}`
+    +(Math.abs(shift)<0.05?'':` Offset ${num(Math.abs(shift))} to the ${shift>0?'rear':'front'}.`);
   const cap={fontSize:slim?11:12,lineHeight:'16px',whiteSpace:'nowrap'};
   const side=ax=>({position:'absolute',[ax==='F'?'left':'right']:0,width:col-2,textAlign:ax==='F'?'left':'right'});
   return(
-    <div data-damp-pill="" ref={rootRef} role="group" aria-label="Damper pill" style={{position:'relative',marginBottom:10,height:W?top+h+27:undefined,minHeight:1}}>
+    <div data-damp-pill="" ref={rootRef} role="group" aria-label="Damper pill" style={{marginBottom:10,minHeight:1}}>
       {W>0&&<>
+      <div data-pill-around="" style={{display:'flex',alignItems:'center',gap:8,marginBottom:8}}>
+        <span style={{flex:1,fontSize:11,letterSpacing:.5,color:'#94a3b8'}}>TYPICAL · {buildLabelOf(build)}</span>
+        <button type="button" className="pill-load" data-pill-load="" onClick={onLoad} title={`Load the ${buildLabelOf(build)} preset's dampers, and nothing else`}
+          aria-label={`Load the ${buildLabelOf(build)} preset's dampers`}>★ LOAD</button>
+      </div>
+      <div style={{position:'relative',height:top+h+27}}>
       {[['F','FRONT','◂ stable','#60a5fa'],['R','REAR','rotate ▸','#fb923c']].map(([ax,name,word,c])=>
         <div key={ax} style={{...side(ax),top:0}}>
           <div style={{fontSize:slim?12:14,fontWeight:700,color:'#e2e8f0',lineHeight:'18px'}}>{name}</div>
@@ -12054,7 +12118,7 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band})=>{
         {['bump','reb'].map(k=>{
           const d=dots[k],S=PILL_STROKES[k],on=active===k;
           return(
-            <button key={k} type="button" role="slider" data-pill-dot={k} className="pill-dot" aria-label={`${S.name} damping and balance`}
+            <button key={k} type="button" role="slider" data-pill-dot={k} className="pill-dot" data-flag-spot={S.spots} aria-label={`${S.name} damping and balance`}
               aria-valuemin={PILL_Z[0]} aria-valuemax={PILL_Z[1]} aria-valuenow={Math.round(d.z)} aria-valuetext={spoken(k)}
               onPointerDown={down(k)} onPointerMove={move} onPointerUp={drop} onPointerCancel={drop} onLostPointerCapture={drop}
               onKeyDown={key(k)} onFocus={()=>setActive(k)} style={{left:d.x,top:d.y,zIndex:on?2:1}}>
@@ -12066,7 +12130,7 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band})=>{
       {reads.map(r=>{
         const S=PILL_STROKES[r.k],where=`${r.ax==='F'?'front':'rear'} ${S.name.toLowerCase()}`,text=r.o.value.toFixed(r.o.decimals),zt=zText(r.z),end=r.ax==='F'?'flex-start':'flex-end';
         return(
-          <div key={r.id} data-pill-read={r.id} style={{...side(r.ax),width:bw,top:r.t,height:72,zIndex:3,pointerEvents:'none'}}>
+          <div key={r.id} data-pill-read={r.id} data-flag-spot={S.man+r.ax} style={{...side(r.ax),width:bw,top:r.t,height:72,zIndex:3,pointerEvents:'none'}}>
             <div style={{...cap,fontWeight:700,color:S.hue}}>{S.name.toUpperCase()}</div>
             {/* Only as wide as its figure: a dot waiting at the pill's edge reaches over this column, and stays grabbable. */}
             <div style={{display:'flex',justifyContent:end,height:34,boxSizing:'border-box',borderBottom:'1px solid #334155'}}>
@@ -12079,7 +12143,28 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band})=>{
             </div>
           </div>);
       })}
-      {['F','R'].map(ax=><div key={ax} aria-hidden="true" style={{...side(ax),bottom:4,...cap,color:'#94a3b8'}}>{phys?'N/m/s':'clicks'}</div>)}
+      {['F','R'].map(ax=><div key={ax} aria-hidden="true" style={{...side(ax),bottom:4,...cap,color:'#94a3b8'}}>{unit}</div>)}
+      </div>
+      <div data-pill-around="">
+        {live.length?<button type="button" data-pill-status="" className="pill-status" onClick={()=>F.open(live.map(f=>f.id))} title="Open in FLAGS">
+            <FlagBadge level={live[0].level}/><span style={{flex:1,color:live[0].level==='missed'?C_WARN:'#cbd5e1'}}>{live[0].title}</span>
+            {live.length>1&&<span style={{color:'#94a3b8',whiteSpace:'nowrap'}}>+{live.length-1} more</span>}
+          </button>
+          :<p data-pill-status="" role="status" className="pill-status"><span aria-hidden="true">✓</span><span>{pillSays(ctx)}</span></p>}
+        <div style={{margin:'12px 0 6px',fontSize:11,fontWeight:700,letterSpacing:.5,color:'#e2e8f0'}}>WHAT STAYS PUT WHEN THE CAR CHANGES</div>
+        <div style={{display:'grid',gridTemplateColumns:'auto minmax(0,1fr) minmax(0,1fr)',gap:'6px 8px',alignItems:'center'}}>
+          {['reb','bump'].map(k=>{
+            const S=PILL_STROKES[k];
+            return<React.Fragment key={k}>
+              <span style={{fontSize:12,fontWeight:700,color:S.hue}}>{S.name}</span>
+              <PillSelect data-pill-keep={k} data-flag-spot={S.keepSpot} label={`${S.name}: what stays put`} value={keeps[k]} options={keepOpts(k)} onPick={v=>{setActive(k);keepTo(k,v);}}/>
+              <PillSelect data-pill-bal={k} data-flag-spot={S.balSpot} label={`${S.name}: front to rear balance`} value={bals[k]} options={balOpts(k)} disabled={man[k]}
+                onPick={v=>{setActive(k);write(pillHold(k,v,ctx));}}/>
+            </React.Fragment>;
+          })}
+        </div>
+        <p data-pill-note="" style={{margin:'8px 0 0',fontSize:11,lineHeight:'16px',color:'#94a3b8'}}>{note}</p>
+      </div>
       </>}
     </div>
   );
@@ -18068,8 +18153,10 @@ function App(){
     setTimeout(()=>showSpot(id),wait);
   };
   // GO TO CONTROL's state: 'hidden' when the layout hides the control or its section.
-  const flagControlHidden=id=>flagHiders(spotHome(id),fe.gameMode).some(layoutCtx.isHidden);
-  const showFlagControl=id=>{setManyHidden(flagHiders(spotHome(id),fe.gameMode),false);goToSpot(id);};
+  // The damper pill reaches every DAMPERS control, so with it on only the section can be hidden.
+  const controlHiders=id=>flagHiders(spotHome(id),fe.gameMode).filter(k=>!(pillOn&&HIDE_BY_ID[k]?.sec==='dampers'));
+  const flagControlHidden=id=>controlHiders(id).some(layoutCtx.isHidden);
+  const showFlagControl=id=>{setManyHidden(controlHiders(id),false);goToSpot(id);};
   const resultHidden=k=>layoutCtx.isHidden(k)||(k==='visuals'&&!visAllowed);
   const flagResult=f=>flagResultOf(f,fe.gameMode,k=>spotHome(k)===k?resultHidden(k):flagHiders(spotHome(k),fe.gameMode).some(resultHidden));
   // What the panel marks "still applies": hidden sections and parts whose settings differ from
@@ -21521,7 +21608,8 @@ function App(){
                 onClick={()=>setPillUI(u=>({...u,on:!u.on}))}><span aria-hidden="true" className="pill-tog-sw"/>EXPERIMENTAL: PILL</button>
               <Hint text="A new way to set dampers, still being tried out. Same tune, same share codes: switching changes only what you see here."/>
             </div>}
-            {pillOn&&<DamperPill {...{ch,fe,physics,tune,setFe,setFeRaw}} band={typicalBand}/>}
+            {pillOn&&<DamperPill {...{ch,fe,physics,tune,setFe,setFeRaw,seedSwitch,bumpSwitch}} band={typicalBand} build={dr.buildType}
+              onLoad={()=>commit(`load ${buildLabelOf(dr.buildType)} dampers`,()=>setFe(p=>({...p,...pillPresetPatch(dr.buildType)})))}/>}
             {/* The standard controls. With the pill on they stay built, undrawn, only while one is pinned: a pinned
                 control is drawn in MY CONTROLS by its home section (Hide). */}
             {(!pillOn||pillPinned)&&<div style={{display:pillOn?'none':'contents'}}>
