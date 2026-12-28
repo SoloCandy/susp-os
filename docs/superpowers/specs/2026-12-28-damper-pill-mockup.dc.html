@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dampers: front on the left, rear on the right</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#020617}
+a{color:#818cf8}a:hover{color:#a5b4fc}
+button,input,select{font-family:inherit}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #818cf8;outline-offset:2px}
+select{appearance:none;-webkit-appearance:none}
+option{background:#0a0f1a;color:#e2e8f0}
+</style>
+</helmet>
+<div style="width: 440px; height: 1052px; box-sizing: border-box; background: #020617; color: #cbd5e1; font-family: 'JetBrains Mono', 'Courier New', monospace; font-size: 12px; line-height: 1.5; border: 1px solid #1e293b">
+<div style="height: 60px; box-sizing: border-box; padding: 8px 12px; border-bottom: 1px solid #1e293b; display: flex; align-items: center; gap: 8px">
+<h2 style="flex: 1; margin: 0; font-size: 14px; font-weight: 700; letter-spacing: 2px; color: #e2e8f0">DAMPERS</h2>
+<label for="b9" style="color: #94a3b8">typical for</label>
+<div style="position: relative"><select id="b9" value="{{build}}" onChange="{{setBuild}}" style="width: 104px; height: 44px; padding: 0 24px 0 10px; border: 1px solid #334155; border-radius: 2px; background: #0a0f1a; color: #e2e8f0; font-size: 12px; cursor: pointer"><sc-for list="{{builds}}" as="o" hint-placeholder-count="7"><option value="{{o.v}}">{{o.t}}</option></sc-for></select><span aria-hidden="true" style="position: absolute; right: 9px; top: 13px; pointer-events: none; color: #94a3b8">▾</span></div>
+<button type="button" onClick="{{loadPreset}}" aria-label="{{presetLabel}}" style="min-height: 44px; padding: 0 10px; border: 1px solid #334155; border-radius: 2px; background: #0a0f1a; color: #c4b5fd; font-size: 12px; cursor: pointer">★ LOAD</button>
+</div>
+<div style="position: relative; width: 416px; height: 390px; margin: 12px 11px 0">
+<div style="position: absolute; left: 0; top: 0; width: 84px; text-align: left"><div style="font-size: 14px; font-weight: 700; color: #e2e8f0; line-height: 18px">FRONT</div><div style="color: #60a5fa; line-height: 16px">◂ stable</div></div>
+<div style="position: absolute; right: 0; top: 0; width: 84px; text-align: right"><div style="font-size: 14px; font-weight: 700; color: #e2e8f0; line-height: 18px">REAR</div><div style="color: #fb923c; line-height: 16px">rotate ▸</div></div>
+<div aria-hidden="true" style="position: absolute; left: 88px; right: 88px; top: 0; text-align: center; font-weight: 700; color: #e2e8f0">TIED DOWN</div>
+<div aria-hidden="true" style="position: absolute; left: 88px; right: 88px; bottom: 6px; text-align: center; font-weight: 700; color: #e2e8f0">SUPPLE</div>
+<div aria-hidden="true" style="position: absolute; left: 88px; top: 23px; width: 240px; height: 340px">
+<div style="position: absolute; inset: 0; clip-path: {{pillClip}}; background: {{ground}}">
+<sc-if value="{{rockOn}}" hint-placeholder-val="{{ true }}">
+<div style="position: absolute; inset: 0; display: flex; flex-direction: column"><sc-for list="{{heat}}" as="h" hint-placeholder-count="68"><div style="height: 5px; flex: none; background: {{h.bg}}"></div></sc-for></div>
+<div style="position: absolute; inset: 0; clip-path: {{limitClip}}; background: #c4b5fd"></div>
+<div style="position: absolute; left: {{tagX}}; top: {{tagY}}; opacity: {{tagOp}}; padding: 0 4px; border-radius: 2px; background: #020617; color: #c4b5fd; font-weight: 700; line-height: 16px">10%</div>
+</sc-if>
+<div style="position: absolute; inset: 0; clip-path: {{shortClip}}; background: repeating-linear-gradient(135deg, rgba(251,191,36,0.05) 0 6px, rgba(251,191,36,0.34) 6px 8px)"></div>
+<div style="position: absolute; inset: 0; clip-path: {{lineClip}}; background: #fbbf24"></div>
+<sc-for list="{{zones}}" as="z" hint-placeholder-count="2"><div style="position: absolute; left: {{z.left}}; top: {{z.top}}; width: {{z.w}}; height: {{z.h}}; box-sizing: border-box; border: 1px dashed {{z.color}}; border-radius: 10px; background: {{z.fill}}"></div></sc-for>
+<sc-for list="{{holds}}" as="h" hint-placeholder-count="2"><div style="position: absolute; left: {{h.left}}; top: {{h.top}}; width: {{h.w}}; height: {{h.h}}; background: {{h.color}}; opacity: {{h.op}}"></div></sc-for>
+</div>
+<div style="position: absolute; inset: 0; clip-path: {{noGoClip}}; background: repeating-linear-gradient(135deg, #020617 0 5px, #334155 5px 7px)"></div>
+<div style="position: absolute; inset: 0; box-sizing: border-box; border: 1.5px solid #64748b; border-radius: 120px"></div>
+<div style="position: absolute; left: 6px; top: {{secY}}; opacity: {{secOp}}; padding: 0 4px; background: #020617; color: #cbd5e1; font-weight: 700; line-height: 16px; white-space: nowrap">{{secText}}</div>
+<div style="position: absolute; left: {{now.x}}; top: {{now.y}}; width: {{now.len}}; height: 0; border-top: 2px {{now.line}} #e2e8f0; transform-origin: 0 0; transform: rotate({{now.ang}})"></div>
+<sc-for list="{{ticks}}" as="k" hint-placeholder-count="4"><div style="position: absolute; left: {{k.x}}; top: {{k.y}}; width: 9px; height: 10px; margin-top: -5px; background: {{k.color}}; clip-path: {{k.shape}}"></div></sc-for>
+</div>
+<sc-for list="{{marks}}" as="k" hint-placeholder-count="3">
+<button type="button" onClick="{{k.pick}}" disabled="{{k.off}}" aria-label="{{k.label}}" aria-pressed="{{k.on}}" style="position: absolute; left: {{k.left}}; top: {{k.top}}; transform: translateX({{k.shift}}); height: 20px; padding: 0 5px; border: 1px solid {{k.border}}; border-radius: 2px; background: #020617; color: {{k.color}}; font-size: 12px; font-weight: {{k.weight}}; line-height: 18px; white-space: nowrap; cursor: pointer">{{k.name}}</button>
+</sc-for>
+<sc-if value="{{landing}}" hint-placeholder-val="{{ true }}">
+<div aria-hidden="true" onPointerDown="{{gripDown}}" onPointerMove="{{move}}" onPointerUp="{{up}}" onPointerCancel="{{up}}" style="position: absolute; left: 88px; top: {{gripY}}; width: 240px; height: 36px; margin-top: -18px; cursor: ns-resize; touch-action: none"></div>
+<button type="button" aria-label="{{dropLabel}}" onKeyDown="{{dropKey}}" onPointerDown="{{gripDown}}" onPointerMove="{{move}}" onPointerUp="{{up}}" onPointerCancel="{{up}}" style="position: absolute; left: 114px; top: {{gripY}}; width: 64px; height: 44px; margin-top: -22px; padding: 0; border: none; background: transparent; cursor: ns-resize; touch-action: none"><span style="display: block; width: 58px; margin: 0 auto; border: 2px solid #020617; border-radius: 10px; background: #fbbf24; color: #020617; font-size: 12px; font-weight: 700; line-height: 18px">{{dropIn}} in</span></button>
+</sc-if>
+<sc-for list="{{dots}}" as="d" hint-placeholder-count="2">
+<button type="button" aria-label="{{d.label}}" onKeyDown="{{d.key}}" onPointerDown="{{d.down}}" onPointerMove="{{move}}" onPointerUp="{{up}}" onPointerCancel="{{up}}" style="position: absolute; left: {{d.x}}; top: {{d.y}}; width: 44px; height: 44px; margin: -22px 0 0 -22px; padding: 0; border: none; border-radius: 50%; background: transparent; cursor: grab; touch-action: none"><span style="display: block; width: 28px; height: 28px; margin: 0 auto; box-sizing: border-box; border-radius: 50%; background: {{d.fill}}; border: 3px solid {{d.color}}; box-shadow: 0 0 0 2px #020617, 0 0 0 {{d.ring}} {{d.color}}; color: {{d.ink}}; font-size: 14px; font-weight: 700; line-height: 22px; text-align: center">{{d.name}}</span></button>
+</sc-for>
+<sc-for list="{{reads}}" as="k" hint-placeholder-count="4">
+<div style="position: absolute; left: {{k.left}}; top: {{k.top}}; width: 80px; height: 72px; text-align: {{k.align}}">
+<div style="color: {{k.color}}; font-weight: 700; line-height: 16px">{{k.name}}</div>
+<input type="text" inputmode="decimal" aria-label="{{k.cLabel}}" value="{{k.c}}" onFocus="{{k.cFocus}}" onChange="{{edit}}" onBlur="{{commit}}" onKeyDown="{{enter}}" style="display: block; width: 80px; height: 34px; box-sizing: border-box; padding: 0; border: none; border-bottom: 1px solid #334155; border-radius: 0; background: transparent; color: {{k.big}}; font-size: 26px; font-weight: 700; text-align: {{k.align}}">
+<div style="display: flex; justify-content: {{k.just}}; align-items: center; height: 22px; color: #94a3b8"><input type="text" inputmode="decimal" aria-label="{{k.zLabel}}" value="{{k.z}}" onFocus="{{k.zFocus}}" onChange="{{edit}}" onBlur="{{commit}}" onKeyDown="{{enter}}" style="width: {{k.zw}}; height: 22px; box-sizing: border-box; padding: 0; border: none; background: transparent; color: #cbd5e1; font-size: 12px; text-align: left"><span>% ζ</span></div>
+</div>
+</sc-for>
+<div aria-hidden="true" style="position: absolute; left: 0; bottom: 6px; width: 84px; color: #94a3b8">clicks</div>
+<div aria-hidden="true" style="position: absolute; right: 0; bottom: 6px; width: 84px; color: #94a3b8; text-align: right">clicks</div>
+</div>
+<div style="margin: 4px 11px 0; height: 54px; box-sizing: border-box; padding: 0 10px; border: 1px solid {{msgBorder}}; border-radius: 2px; background: #0a0f1a; display: flex; align-items: center; gap: 10px">
+<span aria-hidden="true" style="flex: none; width: 18px; font-size: 16px; font-weight: 700; color: {{msgCol}}; text-align: center">{{msgIcon}}</span>
+<p role="status" style="flex: 1; margin: 0; line-height: 17px; color: {{msgCol}}">{{msg}}</p>
+<sc-if value="{{moreWarn}}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{nextWarn}}" aria-label="Show the next warning" style="min-width: 44px; min-height: 44px; border: none; background: transparent; color: #fbbf24; font-size: 12px; font-weight: 700; cursor: pointer">{{moreWarn}}</button></sc-if>
+</div>
+<div role="img" aria-label="{{carLabel}}" style="position: relative; width: 416px; height: 158px; margin: -8px 11px 0; overflow: hidden">
+<div style="position: absolute; left: 0; right: 0; top: 146px; height: 12px; background: #0f172a; border-top: 1px solid #475569; box-sizing: border-box"></div>
+<div style="position: absolute; left: 0; top: {{roadY}}; width: {{roadW}}; height: 40px; background: #1e293b; border-top: 2px solid #94a3b8; box-sizing: border-box"></div>
+<div style="position: absolute; inset: 0; transform-origin: 210px 100px; transform: {{body}}"><svg width="416" height="158" viewBox="0 0 416 158" style="display: block"><path d="M22 128L19 113Q18 101 33 96Q84 81 152 77Q184 52 214 46Q250 40 288 50Q334 64 374 73Q394 77 397 91L399 113Q399 126 387 128L353 128A33 33 0 0 0 287 128L133 128A33 33 0 0 0 67 128Z" fill="#1e293b" stroke="#cbd5e1" stroke-width="1.5" stroke-linejoin="round"></path><path d="M168 76Q192 57 217 52L246 49L246 76Z M253 49Q278 51 298 60L318 71L302 76L253 76Z" fill="#020617" stroke="#64748b" stroke-width="1"></path><path d="M248 80L246 122M262 88L274 88" fill="none" stroke="#64748b" stroke-width="1.5"></path><path d="M26 102L46 98L44 105L27 108Z" fill="#cbd5e1"></path></svg></div>
+<sc-for list="{{wheels}}" as="w" hint-placeholder-count="2"><div style="position: absolute; left: {{w.x}}; top: 90px; width: 56px; height: 56px; box-sizing: border-box; border-radius: 50%; background: #0a0f1a; border: 8px solid {{w.color}}; transform: {{w.move}}"><div style="position: absolute; left: 13px; top: 13px; width: 14px; height: 14px; border-radius: 50%; background: #94a3b8"></div></div></sc-for>
+</div>
+<div style="display: flex; gap: 8px; margin: 8px 11px 0">
+<div style="flex: 1; min-width: 0; height: 122px; box-sizing: border-box; border: 1px solid #1e293b; border-radius: 2px; background: #0a0f1a">
+<div style="display: flex; align-items: stretch; height: 44px; border-bottom: 1px solid #1e293b">
+<button type="button" onClick="{{toggleRock}}" aria-pressed="{{rockOn}}" aria-label="Show rock on the pill" style="flex: 1; display: flex; align-items: center; gap: 8px; padding: 0 10px; border: none; background: transparent; color: #c4b5fd; font-size: 12px; font-weight: 700; text-align: left; cursor: pointer"><span style="width: 12px; height: 12px; box-sizing: border-box; border: 2px solid #c4b5fd; background: {{rockBox}}"></span>ROCK <span style="color: #e2e8f0">{{rock}}%</span></button>
+<button type="button" onClick="{{playBump}}" aria-label="Play a bump at 100 mph" style="width: 44px; border: none; border-left: 1px solid #1e293b; background: transparent; color: #e2e8f0; font-size: 14px; cursor: pointer">▶</button>
+</div>
+<div aria-hidden="true" style="position: relative; height: 46px; margin: 4px 10px 0"><div style="position: absolute; left: 0; right: 0; top: 30px; height: 1px; background: #475569"></div><div style="position: absolute; left: 0; right: 0; top: 36px; height: 0; border-top: 1px dashed #c4b5fd; opacity: 0.7"></div><div style="position: absolute; inset: 0; clip-path: {{leanClip}}; background: #c4b5fd"></div></div>
+<div style="padding: 2px 10px 0; line-height: 18px; color: #cbd5e1; white-space: nowrap">{{rockText}}</div>
+</div>
+<div style="flex: 1; min-width: 0; height: 122px; box-sizing: border-box; border: 1px solid #1e293b; border-radius: 2px; background: #0a0f1a">
+<div style="display: flex; align-items: stretch; height: 44px; border-bottom: 1px solid #1e293b">
+<button type="button" onClick="{{toggleLand}}" aria-pressed="{{landing}}" aria-label="Show the landing line on the pill" style="flex: 1; display: flex; align-items: center; gap: 8px; padding: 0 10px; border: none; background: transparent; color: #fbbf24; font-size: 12px; font-weight: 700; text-align: left; cursor: pointer"><span style="width: 12px; height: 12px; box-sizing: border-box; border: 2px solid #fbbf24; background: {{landBox}}"></span>DROP <span style="color: #e2e8f0">{{dropIn}} in</span></button>
+<button type="button" onClick="{{playDrop}}" aria-label="Play the drop" style="width: 44px; border: none; border-left: 1px solid #1e293b; background: transparent; color: #e2e8f0; font-size: 14px; cursor: pointer">▶</button>
+</div>
+<div style="height: 46px; margin: 4px 10px 0; display: flex; flex-direction: column; justify-content: center; gap: 6px">
+<sc-for list="{{bars}}" as="b" hint-placeholder-count="2"><div style="display: flex; align-items: center; gap: 8px; line-height: 16px"><span style="width: 38px; color: #94a3b8">{{b.name}}</span><div aria-hidden="true" style="position: relative; flex: 1; height: 8px; background: #1e293b"><div style="position: absolute; left: 0; top: 0; bottom: 0; width: {{b.w}}; background: {{b.color}}"></div><div style="position: absolute; left: 80%; top: -3px; width: 2px; height: 14px; background: #e2e8f0"></div></div></div></sc-for>
+</div>
+<div style="padding: 2px 10px 0; line-height: 18px; color: {{landCol}}; white-space: nowrap">{{landText}}</div>
+</div>
+</div>
+<div style="margin: 14px 0 0; padding: 10px 11px 0; border-top: 1px solid #1e293b">
+<h2 style="margin: 0 0 6px; font-size: 12px; font-weight: 700; letter-spacing: 1px; color: #e2e8f0">WHAT STAYS PUT WHEN THE CAR CHANGES</h2>
+<div style="display: grid; grid-template-columns: 66px minmax(0, 1fr) minmax(0, 1fr); gap: 6px 8px; align-items: center">
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="3">
+<span style="font-weight: 700; color: {{r.color}}">{{r.name}}</span>
+<div style="position: relative"><select aria-label="{{r.aLabel}}" value="{{r.a}}" onChange="{{r.setA}}" style="width: 100%; height: 44px; padding: 0 22px 0 9px; border: 1px solid #334155; border-radius: 2px; background: #0a0f1a; color: #e2e8f0; font-size: 12px; cursor: pointer"><sc-for list="{{r.as}}" as="o" hint-placeholder-count="3"><option value="{{o.v}}" disabled="{{o.off}}">{{o.t}}</option></sc-for></select><span aria-hidden="true" style="position: absolute; right: 8px; top: 13px; pointer-events: none; color: #94a3b8">▾</span></div>
+<div style="position: relative"><select aria-label="{{r.bLabel}}" value="{{r.b}}" onChange="{{r.setB}}" disabled="{{r.bOff}}" style="width: 100%; height: 44px; padding: 0 22px 0 9px; border: 1px solid #334155; border-radius: 2px; background: #0a0f1a; color: {{r.bCol}}; font-size: 12px; cursor: pointer"><sc-for list="{{r.bs}}" as="o" hint-placeholder-count="4"><option value="{{o.v}}" disabled="{{o.off}}">{{o.t}}</option></sc-for></select><span aria-hidden="true" style="position: absolute; right: 8px; top: 13px; pointer-events: none; color: #94a3b8">▾</span></div>
+</sc-for>
+</div>
+<p style="margin: 8px 0 0; line-height: 17px; color: #94a3b8">{{note}}</p>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":440,"height":1052}}'>
+
+// ---- the pill: Damping Bias across, damping up ----
+const BMAX = 30, ZMID = 50, ZSPAN = 40, HW = 120, HH = 170, OX = 88, OY = 23, ZLOW = 10.5, ZTOP = 89.5;
+const MPH = 100, LIMIT = 10, SHOW = 0.9, SLOW = 0.3, LIFT = 14, PRE = 0.03, WHEEL = [100, 320], IN = 0.0254, G0 = 9.81, CLICKS = 20;
+// Rebound, bias and Bump Ratio of the app's presets, then its typical bands: rebound, bias, bump.
+const BUILDS = [
+  { name: 'STREET', z: 45, b: 0, k: 52, tz: [40, 60], tb: [-10, 5], tu: [15, 30] },
+  { name: 'TRACK', z: 45, b: -3.7, k: 58, tz: [40, 60], tb: [-10, 5], tu: [20, 38] },
+  { name: 'RACE', z: 65, b: -7.6, k: 64, tz: [55, 75], tb: [-15, 0], tu: [30, 50] },
+  { name: 'DRIFT', z: 60, b: -14.3, k: 40, tz: [50, 70], tb: [-20, 10], tu: [20, 35] },
+  { name: 'RALLY', z: 58, b: 3.5, k: 38, tz: [45, 65], tb: [0, 10], tu: [16, 30] },
+  { name: 'OFFROAD', z: 45, b: -3.7, k: 38, tz: [40, 55], tb: [-10, 5], tu: [10, 22] },
+  { name: 'DRAG', z: 45, b: 10.1, k: 50, tz: [40, 60], tb: [10, 30], tu: [15, 30] }
+];
+// The hatch and the big GT are made up, to show a tune landing on another car.
+const CARS = [
+  { id: 'gts', name: 'GT S', lb: 2968, wf: 0.49, hF: 2.2, hR: 2.53, rhF: 4.0, rhR: 4.3, wb: 2.63 },
+  { id: 'hatch', name: 'HOT HATCH', lb: 2600, wf: 0.62, hF: 2.4, hR: 2.4, rhF: 4.6, rhR: 4.6, wb: 2.6 },
+  { id: 'big', name: 'BIG GT', lb: 4700, wf: 0.54, hF: 1.8, hR: 1.7, rhF: 4.8, rhR: 4.8, wb: 2.95 }
+];
+const lim = (v, a, b) => Math.max(a, Math.min(b, v));
+const xOf = (F, R) => 50 * Math.log2(R / F);
+const refZ = (ref, F, R) => ref === 'rear' ? R : ref === 'shared' ? Math.sqrt(F * R) : F;
+const refAvg = (ref, a, b) => ref === 'rear' ? b : ref === 'shared' ? (a + b) / 2 : a;
+const floorPair = (F, R) => { const lo = Math.min(F, R), k = lo > 0 && lo < 1 ? 1 / lo : 1; return [lim(F * k, 1, 200), lim(R * k, 1, 200)]; };
+// ---- the app's four balance splits ----
+const rateOf = z => { const q = z / 100; return q <= 1 ? q : q - Math.sqrt(q * q - 1); };
+const zOfRate = r => r >= 1 ? 100 : Math.max(0, r) * 100;
+const linSplit = (ref, wF, wR, a, m) => { if (ref === 'rear') return [a * (wR / wF) / m, a];
+  if (ref === 'shared') { const v = (wF + wR) / 2, b = Math.sqrt(m); return [a * (v / wF) / b, a * (v / wR) * b]; } return [a, a * (wF / wR) * m]; };
+const timeSplit = (ref, hF, hR, a, m) => { const q = rateOf(a); if (ref === 'rear') return [zOfRate(q * hR / (hF * m)), a];
+  if (ref === 'shared') { const t = q * (hF + hR) / 2, b = Math.sqrt(m); return [zOfRate(t / (hF * b)), zOfRate(t * b / hR)]; } return [a, zOfRate(q * hF * m / hR)]; };
+const split = (mode, ref, a, bias, car) => {
+  const m = Math.pow(2, lim(bias, -50, 50) / 50);
+  if (mode === 'zeta') return ref === 'rear' ? floorPair(a / m, a) : ref === 'shared' ? floorPair(a / Math.sqrt(m), a * Math.sqrt(m)) : floorPair(a, a * m);
+  const t = mode === 'force' ? null : timeSplit(ref, car.hF, car.hR, a, m), f = mode === 'time' ? null : linSplit(ref, car.wf * car.hF, (1 - car.wf) * car.hR, a, m);
+  return mode === 'time' ? floorPair(t[0], t[1]) : mode === 'force' ? floorPair(f[0], f[1]) : floorPair((t[0] + f[0]) / 2, (t[1] + f[1]) / 2);
+};
+const centre = (mode, ref, car) => { const p = split(mode, ref, 20, 0, car); return xOf(p[0], p[1]); };
+// ---- clicks, settle time and landing, as the app works them out ----
+const critOf = (car, front) => 4 * Math.PI * (front ? car.hF : car.hR) * car.lb / 2.20462 * (front ? car.wf : 1 - car.wf) / 2 * 0.001;
+const settleOf = (z, hz) => 2.302 / (rateOf(z) * hz * 2 * Math.PI);
+const factor = zp => { const z = zp / 100; if (Math.abs(z - 1) < 1e-6) return Math.exp(-1);
+  if (z < 1) { const q = Math.sqrt(1 - z * z); return Math.exp(-z / q * Math.atan2(q, z)); }
+  const q = Math.sqrt(z * z - 1), t = Math.atanh(q / z) / q; return Math.exp(-z * t) * Math.sinh(q * t) / q; };
+const catches = (z, hz, rh) => { const V = rh * IN * 0.88 * 2 * Math.PI * hz / factor(z); return V * V / (2 * G0) / IN; };
+const needs = (drop, hz, rh) => { let lo = 1, hi = 115; if (catches(lo, hz, rh) >= drop) return lo; if (catches(hi, hz, rh) < drop) return hi;
+  for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (catches(m, hz, rh) < drop) lo = m; else hi = m; } return hi; };
+// ---- the bump and the rock after it ----
+const strokeOf = (wn, z) => {
+  if (z < 1 - 1e-6) { const s = Math.sqrt(1 - z * z), wd = wn * s;
+    return { len: Math.PI / wd, keep: -Math.exp(-Math.PI * z / s), x: u => Math.exp(-z * wn * u) * (Math.cos(wd * u) + z / s * Math.sin(wd * u)) }; }
+  if (z <= 1 + 1e-6) return { len: Infinity, keep: 0, x: u => (1 + wn * u) * Math.exp(-wn * u) };
+  const q = Math.sqrt(z * z - 1), p = wn * (z - q), r = wn * (z + q);
+  return { len: Infinity, keep: 0, x: u => (r * Math.exp(-p * u) - p * Math.exp(-r * u)) / (r - p) };
+};
+const trace = (hz, reb, bump, delay, dur, n) => {
+  const wn = 2 * Math.PI * hz, st = [strokeOf(wn, reb / 100), strokeOf(wn, bump / 100)], out = [];
+  let k = 0, t0 = 0, amp = 1;
+  for (let i = 0; i <= n; i++) { const u = Math.max(0, i * dur / n - delay);
+    while (u - t0 > st[k].len) { t0 += st[k].len; amp *= st[k].keep; k = 1 - k; }
+    out.push(amp * st[k].x(u - t0)); }
+  return out;
+};
+const lagOf = car => car.wb / (MPH * 0.44704);
+const rockAt = (q, car, n) => { const f = trace(car.hF, q.zF, q.uF, 0, 1.5, n), b = trace(car.hR, q.zR, q.uR, lagOf(car), 1.5, n);
+  let m = 0; for (let i = 0; i <= n; i++) if (f[i] - b[i] > m) m = f[i] - b[i]; return 100 * m; };
+// Compression after a drop, in inches: down on bump damping, then the bounce that follows, held at the bump stops.
+const landing = (hz, reb, bump, drop, stop, dur, n) => {
+  const wn = 2 * Math.PI * hz, z = bump / 100, v = Math.sqrt(2 * G0 * drop * IN) / IN; let tp, sh;
+  if (z < 1 - 1e-6) { const q = Math.sqrt(1 - z * z); tp = Math.atan2(q, z) / (wn * q); sh = t => Math.exp(-z * wn * t) * Math.sin(wn * q * t) / (wn * q); }
+  else if (z <= 1 + 1e-6) { tp = 1 / wn; sh = t => t * Math.exp(-wn * t); }
+  else { const q = Math.sqrt(z * z - 1); tp = Math.atanh(q / z) / (wn * q); sh = t => Math.exp(-z * wn * t) * Math.sinh(wn * q * t) / (wn * q); }
+  const top = v * sh(tp), rest = trace(hz, reb, bump, 0, dur, n), out = [];
+  for (let i = 0; i <= n; i++) { const t = i * dur / n; out.push(Math.min(stop, t <= tp ? v * sh(t) : top * rest[Math.min(n, Math.round((t - tp) / dur * n))])); }
+  return out;
+};
+// ---- the shape ----
+const PX = b => HW + b / BMAX * HW, PY = z => HH - (z - ZMID) / ZSPAN * HH;
+const wide = z => { const c = Math.abs(z - ZMID) / ZSPAN * HH - (HH - HW); return c <= 0 ? BMAX : BMAX * Math.sqrt(Math.max(0, 1 - (c / HW) * (c / HW))); };
+// Rebound also stops short of critical damping (100%) on either end, blended so the edge stays smooth.
+const soft = (a, b) => Math.max(0, Math.min(a, -2.5 * Math.log(Math.exp(-a / 2.5) + Math.exp(-b / 2.5))));
+const pathOf = p => 'M' + p.map(q => q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join('L') + 'Z';
+const PILL = (() => { const r = [], l = []; for (let i = 0; i <= 160; i++) { const z = 90 - i / 2; r.push([PX(wide(z)), PY(z)]); l.push([PX(-wide(z)), PY(z)]); } return "path('" + pathOf(r.concat(l.reverse())) + "')"; })();
+const room = (z, ref, side, c) => { const free = side > 0 ? ref === 'rear' : ref === 'front'; return free ? wide(z) : soft(wide(z), Math.max(0, (ref === 'shared' ? 100 : 50) * Math.log2(100 / z) - side * c)); };
+const noGo = (ref, c) => { const out = []; [1, -1].forEach(d => { const a = [], b = [];
+  for (let z = 90; z >= 55; z -= 0.5) { const s = room(z, ref, d, c), w = wide(z); if (w - s > 0.25) { a.push([PX(d * s), PY(z)]); b.push([PX(d * w), PY(z)]); } }
+  if (a.length > 1) out.push(pathOf(a.concat(b.reverse()))); }); return "path('" + (out.join('') || 'M0 0Z') + "')"; };
+const sg = v => (Math.abs(v) < 0.05 ? '' : (v > 0 ? ' +' : ' −') + Math.abs(v).toFixed(Math.abs(v) < 9.95 ? 1 : 0));
+const NAMES = { zeta: 'ζ', time: 'TIME', hybrid: 'HYBRID', force: 'FORCE', same: 'SAME', catch: 'CATCH' };
+class Component extends DCLogic {
+  constructor(p) { super(p);
+    this.state = { build: 'STREET', car: 'gts', ref: 'front', sel: 'r', land: true, rockOn: true, pct: 150, t: null, clip: 'bump', edit: null, from: null, warn: 0, view: null,
+      r: { keep: 'zeta', z: 55, sec: 0.3, bal: 'zeta', bias: 0, cF: 5, cR: 5 }, u: { keep: 'ratio', k: 52, z: 29, bal: 'same', bias: 0, cF: 3, cR: 3 } };
+    this.drag = null; this.memo = {}; this.raf = 0; this.slide = 0; }
+  componentWillUnmount() { cancelAnimationFrame(this.raf); cancelAnimationFrame(this.slide); }
+  carOf(s) { return CARS.find(c => c.id === s.car); }
+  dropOf(s) { const c = this.carOf(s); return s.pct / 100 * refAvg(s.ref, c.rhF, c.rhR); }
+  // The middle of the pill is the balance rebound is held to, so a dot in the middle is on target.
+  mid(s) { return s.r.keep === 'man' ? 0 : centre(s.r.bal, s.ref, this.carOf(s)); }
+  // Change something, and slide the pill across to its new middle.
+  go(n) {
+    const from = this.state.view === null ? this.mid(this.state) : this.state.view; this.setState(n); const to = this.mid(Object.assign({}, this.state, n)); cancelAnimationFrame(this.slide);
+    if (Math.abs(to - from) < 0.05 || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) { this.setState({ view: null }); return; }
+    const t0 = performance.now(), step = now => { const k = lim((now - t0) / 220, 0, 1); if (k >= 1) { this.setState({ view: null }); return; } this.setState({ view: from + (to - from) * (1 - Math.pow(1 - k, 3)) }); this.slide = requestAnimationFrame(step); };
+    this.setState({ view: from }); this.slide = requestAnimationFrame(step);
+  }
+  bumpBal(u) { return u.bal === 'catch' && u.keep !== 'landing' ? 'same' : u.bal; }
+  // Everything the modes hold, turned into damping at each end. `over` replaces rebound, for the shading.
+  solve(s, over) {
+    const car = this.carOf(s), r = s.r, u = s.u, ref = s.ref, out = {};
+    if (over) { out.zF = over[0]; out.zR = over[1]; out.base = refZ(ref, over[0], over[1]); }
+    else if (r.keep === 'man') { out.zF = r.cF / critOf(car, true) * 100; out.zR = r.cR / critOf(car, false) * 100; out.base = refZ(ref, out.zF, out.zR); }
+    else { out.base = r.keep === 'settle' ? lim(2.302 / (r.sec * refAvg(ref, car.hF, car.hR) * 2 * Math.PI) * 100, 10, 100) : r.z;
+      const p = split(r.bal, ref, out.base, r.bias, car); out.zF = p[0]; out.zR = p[1]; }
+    const bal = this.bumpBal(u);
+    if (u.keep === 'man') { out.uF = u.cF / critOf(car, true) * 100; out.uR = u.cR / critOf(car, false) * 100; return out; }
+    if (bal === 'catch') { const d = this.dropOf(s), k = Math.pow(2, u.bias / 50), m = ref === 'rear' ? [d / k, d] : ref === 'shared' ? [d / Math.sqrt(k), d * Math.sqrt(k)] : [d, d * k];
+      out.uF = needs(m[0], car.hF, car.rhF); out.uR = needs(m[1], car.hR, car.rhR); return out; }
+    if (u.keep === 'ratio' && bal === 'same') { const p = floorPair(out.zF * u.k / 100, out.zR * u.k / 100); out.uF = p[0]; out.uR = p[1]; return out; }
+    const a = u.keep === 'ratio' ? Math.max(1, out.base * u.k / 100) : u.keep === 'landing' ? needs(this.dropOf(s), refAvg(ref, car.hF, car.hR), refAvg(ref, car.rhF, car.rhR)) : u.z;
+    const p = bal !== 'same' ? split(bal, ref, a, u.bias, car) : over || r.keep === 'man' ? split('zeta', ref, a, xOf(out.zF, out.zR), car) : split(r.bal, ref, a, r.bias, car);
+    out.uF = p[0]; out.uR = p[1]; return out;
+  }
+  // The other way: put these two numbers into whatever the current modes keep.
+  putReb(s, F, R) {
+    const car = this.carOf(s), r = Object.assign({}, s.r);
+    if (r.keep === 'man') { r.cF = lim(Math.round(F * critOf(car, true) / 10) / 10, 1, CLICKS); r.cR = lim(Math.round(R * critOf(car, false) / 10) / 10, 1, CLICKS); }
+    else { r.bias = lim(xOf(F, R) - centre(r.bal, s.ref, car), -50, 50);
+      const one = split(r.bal, s.ref, 20, r.bias, car), z = refZ(s.ref, F, R) / refZ(s.ref, one[0], one[1]) * 20; r.z = lim(z, 1, 200);
+      r.sec = lim(settleOf(lim(z, 1, 100), refAvg(s.ref, car.hF, car.hR)), 0.1, 4); }
+    return Object.assign({}, s, { r });
+  }
+  putBump(s, F, R) {
+    const car = this.carOf(s), u = Object.assign({}, s.u), bal = this.bumpBal(u), q = this.solve(s); let pct = s.pct;
+    if (u.keep === 'man') { u.cF = lim(Math.round(F * critOf(car, true) / 10) / 10, 1, CLICKS); u.cR = lim(Math.round(R * critOf(car, false) / 10) / 10, 1, CLICKS); return Object.assign({}, s, { u }); }
+    if (bal === 'catch') { const a = catches(F, car.hF, car.rhF), b = catches(R, car.hR, car.rhR); u.bias = lim(50 * Math.log2(b / a), -50, 50);
+      pct = refZ(s.ref, a, b) / refAvg(s.ref, car.rhF, car.rhR) * 100; }
+    else {
+      let one; if (bal === 'same') one = s.r.keep === 'man' ? [q.zF, q.zR] : split(s.r.bal, s.ref, 20, s.r.bias, car);
+      else { u.bias = lim(xOf(F, R) - centre(bal, s.ref, car), -50, 50); one = split(bal, s.ref, 20, u.bias, car); }
+      const unit = bal === 'same' && s.r.keep === 'man' ? refZ(s.ref, one[0], one[1]) : 20, a = refZ(s.ref, F, R) / refZ(s.ref, one[0], one[1]) * unit;
+      if (u.keep === 'ratio') u.k = lim(a / q.base * 100, 1, 100); else if (u.keep === 'zeta') u.z = lim(a, 1, 115);
+      else pct = catches(lim(a, 1, 115), refAvg(s.ref, car.hF, car.hR), refAvg(s.ref, car.rhF, car.rhR)) / refAvg(s.ref, car.rhF, car.rhR) * 100;
+    }
+    return Object.assign({}, s, { u, pct: lim(pct, 10, 600) });
+  }
+  // A drag or an arrow key: b across, z up, kept inside the pill.
+  shift(id, b, z) {
+    const s = this.state, car = this.carOf(s), c = this.mid(s), tied = this.bumpBal(s.u) === 'same' && s.u.keep !== 'man', q = this.solve(s);
+    if (id === 'r') { z = lim(z, 30, 89); const rooms = [z]; if (tied && s.u.keep === 'ratio') rooms.push(lim(z * s.u.k / 100, 12, 88));
+      b = c + lim(b - c, -Math.min(room(z, s.ref, -1, c), ...rooms.map(wide)), Math.min(room(z, s.ref, 1, c), ...rooms.map(wide)));
+      const p = split('zeta', s.ref, z, b, car); this.setState(this.putReb(s, p[0], p[1])); }
+    else { z = lim(z, 11, 89); if (tied) b = xOf(q.uF, q.uR); else b = c + lim(b - c, -wide(z), wide(z));
+      const p = split('zeta', s.ref, z, b, car); this.setState(this.putBump(s, p[0], p[1])); }
+  }
+  // Let go within a pixel or so of a balance line after moving sideways, and the dot holds to it.
+  settleOnLine(d) {
+    const s = this.state, part = d.id, o = s[part], car = this.carOf(s), q = this.solve(s); if (o.keep === 'man' || !d.side || (part === 'u' && ['same', 'catch'].includes(this.bumpBal(o)))) return;
+    const F = part === 'r' ? q.zF : q.uF, R = part === 'r' ? q.zR : q.uR, x = xOf(F, R);
+    const hit = ['zeta', 'time', 'force'].map(k => [k, Math.abs(centre(k, s.ref, car) - x)]).sort((a, b) => a[1] - b[1])[0]; if (hit[1] > 1.1) return;
+    const n = Object.assign({}, s, { [part]: Object.assign({}, o, { bal: hit[0], bias: 0 }) }), p = split(hit[0], s.ref, 20, 0, car), k = refZ(s.ref, F, R) / refZ(s.ref, p[0], p[1]);
+    this.go(part === 'r' ? this.putReb(n, p[0] * k, p[1] * k) : this.putBump(n, p[0] * k, p[1] * k));
+  }
+  setDrop(d) { const c = this.carOf(this.state); this.setState({ pct: lim(d / refAvg(this.state.ref, c.rhF, c.rhR) * 100, 10, 600) }); }
+  // The least bump, on the reference end, that catches the drop at both ends for a given balance.
+  lineAt(s, b, nF, nR) { const m = Math.pow(2, b / 50); return s.ref === 'rear' ? Math.max(nR, nF * m) : s.ref === 'shared' ? Math.max(nF * Math.sqrt(m), nR / Math.sqrt(m)) : Math.max(nF, nR / m); }
+  commitEdit() {
+    const s = this.state, e = s.edit; if (!e) return; const n = parseFloat(String(e.v).replace(',', '.')), clear = { edit: null };
+    if (!e.dirty || !isFinite(n) || n <= 0) return this.setState(clear);
+    const reb = e.id[0] === 'r', front = e.id[1] === 'F', car = this.carOf(s), q = this.solve(s), man = (reb ? s.r : s.u).keep === 'man';
+    const v = e.id[2] === 'c' ? lim(n, 1, CLICKS) / critOf(car, front) * 100 : n; let F = reb ? q.zF : q.uF, R = reb ? q.zR : q.uR;
+    const tied = !reb && !man && this.bumpBal(s.u) === 'same', k = R / F;
+    if (front) { F = v; if (tied) R = v * k; } else { R = v; if (tied) F = v / k; }
+    this.setState(Object.assign({}, reb ? this.putReb(s, F, R) : this.putBump(s, F, R), clear));
+  }
+  play(clip) {
+    cancelAnimationFrame(this.raf);
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) { this.setState({ t: 'still', clip }); return; }
+    const t0 = performance.now(), end = clip === 'drop' ? SHOW + this.fallOf(this.state) : SHOW, from = clip === 'drop' ? 0 : -PRE;
+    const step = now => { const t = from + Math.max(0, (now - t0) / 1000 * SLOW); if (t > end) { this.setState({ t: null }); return; } this.setState({ t, clip }); this.raf = requestAnimationFrame(step); };
+    this.raf = requestAnimationFrame(step);
+  }
+  fallOf(s) { return Math.sqrt(2 * this.dropOf(s) * IN / G0); }
+  // Where the body and wheels are for the frame being shown. Front is on the left.
+  pose(s, car, q, drop) {
+    const p = { f: 0, r: 0, wf: 0, wr: 0, road: 0, roadW: 0, hitF: false, hitR: false }; if (s.t === null) return p;
+    const n = 200;
+    if (s.clip === 'drop') {
+      const fall = this.fallOf(s), px = Math.min(6, 34 / drop), stopF = car.rhF * 0.88, stopR = car.rhR * 0.88, a = landing(car.hF, q.zF, q.uF, drop, stopF, SHOW, n), b = landing(car.hR, q.zR, q.uR, drop, stopR, SHOW, n);
+      const t = s.t === 'still' ? null : s.t; if (t !== null && t < fall) { const h = (drop - 0.5 * G0 / IN * t * t) * px; p.f = p.r = p.wf = p.wr = h; return p; }
+      let i = t === null ? 0 : lim(Math.round((t - fall) / SHOW * n), 0, n); if (t === null) a.forEach((v, j) => { if (v > a[i]) i = j; });
+      p.f = -a[i] * 3; p.r = -b[i] * 3; p.hitF = a[i] >= stopF - 1e-6; p.hitR = b[i] >= stopR - 1e-6; return p;
+    }
+    const lag = lagOf(car), f = trace(car.hF, q.zF, q.uF, 0, SHOW, n), b = trace(car.hR, q.zR, q.uR, lag, SHOW, n);
+    let t = s.t; if (t === 'still') { let i = 0; f.forEach((v, j) => { if (v - b[j] > f[i] - b[i]) i = j; }); t = i / n * SHOW; }
+    const i = lim(Math.round(t / SHOW * n), 0, n), fade = s.t === 'still' ? 1 : lim(1 - (t / SHOW - 0.82) / 0.18, 0, 1), up = LIFT * fade;
+    p.road = up; p.roadW = lim(WHEEL[0] + t / lag * (WHEEL[1] - WHEEL[0]), 0, 416); p.wf = t >= 0 ? up : 0; p.wr = t >= lag ? up : 0;
+    p.f = t >= 0 ? up * (1 - f[i]) : 0; p.r = t >= 0 ? up * (1 - b[i]) : 0; return p;
+  }
+  // Rock-back for every rebound position, with bump as it is set now. Kept until something it depends on changes.
+  field(s) {
+    const u = s.u, mid = this.mid(s), key = [mid.toFixed(2), s.car, s.ref, u.keep, this.bumpBal(u), u.k.toFixed(2), u.z.toFixed(2), u.bias.toFixed(1), u.cF, u.cR, u.keep === 'landing' ? s.pct.toFixed(1) : ''].join('|');
+    if (this.memo.key === key) return this.memo;
+    const car = this.carOf(s), rows = [], left = [], right = [];
+    for (let j = 0; j < 68; j++) {
+      const y = j * 5 + 2.5, z = ZMID + (HH - y) / HH * ZSPAN;
+      if (z < 22 || z > 89.5) { rows.push({ bg: 'transparent' }); continue; }
+      const v = [], c = [];
+      for (let i = 0; i <= 20; i++) { const q = rockAt(this.solve(s, split('zeta', s.ref, z, mid - BMAX + i * 3, car)), car, 80); v.push(q);
+        c.push('rgba(139,92,246,' + (lim((q - 4) / 18, 0, 0.6) * lim((z - 22) / 9, 0, 1)).toFixed(3) + ') ' + (i * 5) + '%'); }
+      rows.push({ bg: 'linear-gradient(to right,' + c.join(',') + ')' });
+      let lo = 0; v.forEach((q, i) => { if (q < v[lo]) lo = i; });
+      if (z >= 30 && v[lo] < LIMIT) {
+        for (let i = lo; i > 0; i--) if (v[i - 1] >= LIMIT) { left.push([(i - (LIMIT - v[i]) / (v[i - 1] - v[i])) * 12, y]); break; }
+        for (let i = lo; i < 20; i++) if (v[i + 1] >= LIMIT) { right.push([(i + (LIMIT - v[i]) / (v[i + 1] - v[i])) * 12, y]); break; }
+      }
+    }
+    const band = p => { let d = ''; for (let i = 1; i < p.length; i++) { const a = p[i - 1], e = p[i]; if (e[1] - a[1] > 6) continue; d += pathOf([[a[0] - 1, a[1]], [a[0] + 1, a[1]], [e[0] + 1, e[1] + 0.2], [e[0] - 1, e[1] + 0.2]]); } return d; };
+    this.memo = { key, rows, tag: left.find(q => q[1] >= 112) || null, limit: "path('" + (band(left) + band(right) || 'M0 0Z') + "')" };
+    return this.memo;
+  }
+  renderVals() {
+    const s = this.state, car = this.carOf(s), ref = s.ref, g = BUILDS.find(x => x.name === s.build), q = this.solve(s), reb = s.sel === 'r', m = reb ? s.r : s.u;
+    const mid = s.view === null ? this.mid(s) : s.view, off = "path('M0 0Z')", drop = this.dropOf(s), nF = needs(drop, car.hF, car.rhF), nR = needs(drop, car.hR, car.rhR), land = s.land || s.u.keep === 'landing';
+    const at = (F, R) => { const z = refZ(ref, F, R), b = xOf(F, R), zz = lim(z, ZLOW, ZTOP), w = wide(zz), bb = lim(b - mid, -w, w); return { x: PX(bb), y: PY(zz), out: Math.abs(z - zz) > 0.5 || Math.abs(b - mid - bb) > 0.6, z, b }; };
+    const pr = at(q.zF, q.zR), pu = at(q.uF, q.uR), dx = pu.x - pr.x, dy = pu.y - pr.y;
+    const click = (F, R, own) => { const a = F / 100 * critOf(car, true), b = R / 100 * critOf(car, false), hi = Math.max(a, b), lo = Math.min(a, b), k = own ? 1 : hi > CLICKS ? CLICKS / hi : lo < 1 ? 1 / lo : 1;
+      return { f: lim(a * k, 1, CLICKS).toFixed(1), r: lim(b * k, 1, CLICKS).toFixed(1), over: hi > CLICKS + 0.05, under: !own && lo < 0.95 }; };
+    const ub = this.bumpBal(s.u), kr = click(q.zF, q.zR, s.r.keep === 'man'), ku = click(q.uF, q.uR, s.u.keep === 'man' || ub === 'catch');
+    const cF = catches(q.uF, car.hF, car.rhF), cR = catches(q.uR, car.hR, car.rhR), lowF = cF < drop * 0.985, lowR = cR < drop * 0.985;
+    const edge = []; for (let b = -BMAX; b <= BMAX; b += 1) edge.push([PX(b), Math.min(PY(this.lineAt(s, mid + b, nF, nR)), 2 * HH + 4)]);
+    const gripAt = Math.min(PY(this.lineAt(s, mid - 15.5, nF, nR)), 2 * HH - 14);
+    const rock = rockAt(q, car, 600), field = s.rockOn ? this.field(s) : { rows: [], limit: off, tag: null };
+    // ---- choosing what stays put: the tune never moves; choosing a balance snaps to its line ----
+    const keep = (part, k) => { if (s[part].keep === k) return; const n = Object.assign({}, s, { sel: part, edit: null, [part]: Object.assign({}, s[part], { keep: k }) });
+      if (part === 'u' && s.u.bal === 'catch' && k !== 'landing') n.u.bal = 'same'; this.go(part === 'r' ? this.putReb(n, q.zF, q.zR) : this.putBump(n, q.uF, q.uR)); };
+    const bal = (part, k) => { const n = Object.assign({}, s, { sel: part, edit: null, [part]: Object.assign({}, s[part], { bal: k, bias: 0 }) }); if (part === 'u' && k === 'catch') return this.setState(n);
+      const o = this.solve(n), z = part === 'r' ? refZ(ref, q.zF, q.zR) / refZ(ref, o.zF, o.zR) : refZ(ref, q.uF, q.uR) / refZ(ref, o.uF, o.uR); this.go(part === 'r' ? this.putReb(n, o.zF * z, o.zR * z) : this.putBump(n, o.uF * z, o.uR * z)); };
+    const cr = centre(s.r.bal, ref, car), cu = ub === 'same' ? cr : ub === 'catch' ? 0 : centre(ub, ref, car);
+    const zone = (tb, c, tz, color, fill) => ({ left: PX(tb[0] + c - mid) + 'px', top: PY(tz[1]) + 'px', w: (tb[1] - tb[0]) * 4 + 'px', h: (PY(tz[0]) - PY(tz[1])) + 'px', color, fill });
+    const HUE = { zeta: '#e2e8f0', time: '#60a5fa', hybrid: '#93c5fd', force: '#f472b6' }, held = { r: s.r.keep === 'man' ? null : s.r.bal, u: s.u.keep === 'man' || ub === 'same' ? null : ub }, holds = [], marks = [];
+    ['zeta', 'time', 'hybrid', 'force'].forEach((k, i) => {
+      const on = held.r === k || held.u === k; if (k === 'hybrid' && !on) return;
+      const x = centre(k, ref, car) - mid, out = Math.abs(x) > BMAX, mine = (reb ? held.r : held.u) === k;
+      if (!out) holds.push({ left: (PX(x) - (on ? 1 : 0.5)) + 'px', top: '0', w: on ? '2px' : '1px', h: '340px', color: HUE[k], op: on ? 1 : 0.6 });
+      marks.push({ name: out ? (x < 0 ? '◂ ' + NAMES[k] : NAMES[k] + ' ▸') : NAMES[k], on: mine, off: m.keep === 'man', color: HUE[k], border: mine ? HUE[k] : '#334155', weight: on ? 700 : 500,
+        left: (OX + (out ? (x < 0 ? 4 : 236) : PX(x))) + 'px', top: (OY + [22, 46, 94, 70][i]) + 'px', shift: out ? (x < 0 ? '0' : '-100%') : '-50%', label: 'Hold ' + (reb ? 'rebound' : 'bump') + ' balance to ' + (k === 'zeta' ? 'equal damping' : NAMES[k]), pick: () => bal(s.sel, k) });
+    });
+    const sec = s.r.keep === 'settle' && q.base > ZLOW && q.base < ZTOP; if (sec) holds.push({ left: '0', top: (PY(q.base) - 1) + 'px', w: '240px', h: '2px', op: 1, color: '#cbd5e1' });
+    // ---- one place for everything that is flagging ----
+    const crossed = q.uF > q.zF * 1.005 || q.uR > q.zR * 1.005, crit = q.zF > 100.5 || q.zR > 100.5, ends = lowF && lowR ? 'front and rear hit' : lowF ? 'front hits' : 'rear hits', warns = [];
+    if (kr.over || ku.over) warns.push((kr.over ? 'Rebound' : 'Bump') + ' runs out at 20 clicks. Both ends are scaled down to fit, so it is softer than you asked.');
+    if (crossed) warns.push('Bump is above rebound: firm going in, then it springs back. Rarely what you want.');
+    if (land && (lowF || lowR)) warns.push('The ' + ends + ' the bump stops on a ' + drop.toFixed(1) + ' in drop. ' + (nF >= 115 || nR >= 115 ? 'No bump fixes it: add height or spring.' : 'Move B above the amber line.'));
+    if (rock >= LIMIT) warns.push('It see-saws after a bump. Move R toward the dark part of the pill.');
+    if (crit) warns.push('Past 100% rebound, that end settles slower, not faster.');
+    if (pr.out || pu.out) warns.push((pr.out ? 'Rebound' : 'Bump') + ' is off the pill, so ' + (pr.out ? 'R' : 'B') + ' waits at the edge. The numbers beside it are the real ones.');
+    if (kr.under || ku.under) warns.push((kr.under ? 'Rebound' : 'Bump') + ' cannot go under 1 click, so it ends up firmer than this.');
+    const body = pr.z < 42 ? 'Loose body' : pr.z < 56 ? 'Supple body' : pr.z < 70 ? 'Settles fast' : 'Held tight', wheel = pu.z < 20 ? 'soaks up kerbs' : pu.z < 34 ? 'normal over kerbs' : 'firm over kerbs';
+    const turn = pr.b < -12 ? 'Steadier turning in.' : pr.b < -3 ? 'A touch steadier turning in.' : pr.b > 12 ? 'Rotates more turning in.' : pr.b > 3 ? 'Rotates a touch more turning in.' : 'Even front to rear.';
+    const wi = warns.length ? s.warn % warns.length : 0;
+    // ---- the numbers beside the pill: front on the left, rear on the right, at the height each one sits ----
+    const stack = (a, b) => { const lo = 42, hi = 284, gap = 78; let ya = lim(OY + PY(lim(a, 10, 90)) - 32, lo, hi), yb = lim(OY + PY(lim(b, 10, 90)) - 32, lo, hi); const flip = yb < ya; let t = Math.min(ya, yb), u = Math.max(ya, yb);
+      if (u - t < gap) { const mid = (t + u) / 2; t = mid - gap / 2; u = mid + gap / 2; if (t < lo) { t = lo; u = lo + gap; } if (u > hi) { u = hi; t = hi - gap; } } return flip ? [u, t] : [t, u]; };
+    const yF = stack(q.zF, q.uF), yR = stack(q.zR, q.uR), num = v => (Math.round(v * 10) / 10).toString();
+    const box = (id, v) => s.edit && s.edit.id === id ? s.edit.v : v, foc = (id, v, part) => () => this.setState({ sel: part, edit: { id, v, dirty: false } });
+    const read = (part, front, c, z, top, warn) => { const id = part + (front ? 'F' : 'R'), what = (front ? 'Front ' : 'Rear ') + (part === 'r' ? 'rebound' : 'bump');
+      return { name: part === 'r' ? 'REBOUND' : 'BUMP', color: part === 'r' ? '#e2e8f0' : '#2dd4bf', big: warn ? '#fbbf24' : part === 'r' ? '#e2e8f0' : '#2dd4bf', left: front ? '0' : '336px', top: top + 'px', align: front ? 'left' : 'right', just: front ? 'flex-start' : 'flex-end',
+        c: box(id + 'c', c), z: box(id + 'z', num(z)), zw: (String(box(id + 'z', num(z))).length + 0.4) + 'ch', cLabel: what + ', clicks', zLabel: what + ', percent of critical damping', cFocus: foc(id + 'c', c, part), zFocus: foc(id + 'z', num(z), part) }; };
+    const tick = (z, front, color) => { const zz = lim(z, 11, 89), w = wide(zz); return { x: (front ? PX(-w) - 13 : PX(w) + 4) + 'px', y: PY(zz) + 'px', color, shape: front ? 'polygon(0 0, 100% 50%, 0 100%)' : 'polygon(100% 0, 0 50%, 100% 100%)' }; };
+    // ---- the car, the lean after a bump, and how much travel a drop uses ----
+    const p = this.pose(s, car, q, drop), nT = 90, lf = trace(car.hF, q.zF, q.uF, 0, 0.7, nT), lr = trace(car.hR, q.zR, q.uR, lagOf(car), 0.7, nT), pts = lf.map((v, i) => [i / nT * 184, lim(30 - (lr[i] - v) * 60, 1, 45)]);
+    const lean = "path('M" + pts.map(e => e[0].toFixed(1) + ' ' + (e[1] - 1).toFixed(1)).join('L') + 'L' + pts.slice().reverse().map(e => e[0].toFixed(1) + ' ' + (e[1] + 1).toFixed(1)).join('L') + "Z')";
+    const spare = Math.min(cF - drop, cR - drop), worst = cF - drop < cR - drop ? 'Front' : 'Rear', bar = (name, c, low) => ({ name, w: lim(Math.sqrt(drop / c) * 80, 0, 100) + '%', color: low ? '#fbbf24' : '#2dd4bf' });
+    // ---- what stays put ----
+    const opt = (v, t, dead) => ({ v, t, off: !!dead }), tail = b => Math.abs(b) < 0.05 ? '' : sg(b), rh = refAvg(ref, car.rhF, car.rhR);
+    const balT = { zeta: 'EVEN ζ', time: 'TIME', hybrid: 'HYBRID', force: 'FORCE', same: 'SAME AS REBOUND', catch: 'EQUAL CATCH' };
+    const bals = (ids, cur, bias) => ids.map(k => opt(k, balT[k] + (k === cur ? tail(bias) : ''), k === 'catch' && s.u.keep !== 'landing'));
+    const sig = JSON.stringify([s.r, s.u, s.ref]), was = s.from && s.from.sig === sig && s.from.id !== s.car ? s.from : null;
+    const why = { zeta: 'Same damping ratio at both ends.', time: 'Both ends settle together.', hybrid: 'Halfway between TIME and FORCE.', force: 'Both ends push equally hard.', same: 'Bump is split like rebound.', catch: 'Both ends catch the same drop.' };
+    const hold = { zeta: 'The damping stays; clicks follow the car.', settle: 'The settle time stays; damping follows the springs.', man: 'The clicks stay; damping changes with the car.', ratio: 'Bump stays a share of rebound.', landing: 'Always the least bump that catches the drop.' };
+    const note = was ? 'From ' + was.name + ': rebound ' + was.r + ' → ' + kr.f + ' / ' + kr.r + ', bump ' + was.u + ' → ' + ku.f + ' / ' + ku.r + ' clicks. Rock ' + was.rock + '% → ' + rock.toFixed(1) + '%.'
+      : (reb ? 'R: ' : 'B: ') + (m.keep === 'zeta' && !reb ? 'Bump stays; clicks follow the car.' : hold[m.keep]) + (m.keep === 'man' ? '' : ' ' + why[reb ? s.r.bal : ub] + (Math.abs(m.bias) < 0.05 || (!reb && ub === 'same') ? '' : ' Offset' + sg(m.bias) + '.'));
+    const grab = (id, b) => e => { const el = e.currentTarget; this.drag = { id, b, cx: e.clientX, cy: e.clientY, x: 0, y: gripAt, k: el.getBoundingClientRect().width / el.offsetWidth }; if (el.setPointerCapture) el.setPointerCapture(e.pointerId); };
+    const dot = (id, name, pt, F, R, color, fill, ink) => ({ name, color, fill, ink, ring: s.sel === id ? '4px' : '2px', x: (OX + pt.x) + 'px', y: (OY + pt.y) + 'px', label: (id === 'r' ? 'Rebound' : 'Bump') + ' point: front ' + Math.round(F) + '%, rear ' + Math.round(R) + '%. Arrow keys move it.',
+      down: e => { const k = e.currentTarget.getBoundingClientRect().width / 44; this.drag = { id, cx: e.clientX, cy: e.clientY, x: pt.x, y: pt.y, k }; if (s.sel !== id) this.setState({ sel: id, edit: null }); if (e.currentTarget.setPointerCapture) e.currentTarget.setPointerCapture(e.pointerId); },
+      key: e => { const a = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key]; if (!a) return; e.preventDefault(); this.shift(id, pt.b + a[0], pt.z + a[1]); } });
+    return {
+      build: s.build, builds: BUILDS.map(x => opt(x.name, x.name)), setBuild: e => this.setState({ build: e.target.value }), presetLabel: 'Load the ' + s.build + ' preset',
+      loadPreset: () => { this.go({ edit: null, r: Object.assign({}, s.r, { keep: 'zeta', z: g.z, bal: 'zeta', bias: g.b }), u: Object.assign({}, s.u, { keep: 'ratio', k: g.k, bal: 'same', bias: 0 }) }); this.play('bump'); },
+      pillClip: PILL, noGoClip: this.noGoOf(ref, mid), ground: s.rockOn ? '#0f172a' : 'linear-gradient(to right, #183a66, #0f172a 50%, #5f3119)', rockOn: s.rockOn, heat: field.rows, limitClip: field.limit,
+      tagX: ((field.tag || [0, 0])[0] - 40) + 'px', tagY: ((field.tag || [0, 0])[1] + 2) + 'px', tagOp: field.tag ? 1 : 0,
+      zones: [zone(g.tb, cr, g.tz, '#94a3b8', 'rgba(226,232,240,0.10)'), zone(g.tb, cu, g.tu, '#2dd4bf', 'rgba(45,212,191,0.12)')], holds, marks,
+      secOp: sec ? 1 : 0, secY: (sec ? PY(q.base) + 5 : 0) + 'px', secText: s.r.sec.toFixed(2) + ' s',
+      now: { x: pr.x + 'px', y: pr.y + 'px', len: Math.hypot(dx, dy) + 'px', ang: Math.atan2(dy, dx) + 'rad', line: s.u.keep === 'ratio' ? 'solid' : 'dotted' },
+      ticks: [tick(q.zF, true, '#e2e8f0'), tick(q.uF, true, '#2dd4bf'), tick(q.zR, false, '#e2e8f0'), tick(q.uR, false, '#2dd4bf')],
+      reads: [read('r', true, kr.f, q.zF, yF[0], kr.over), read('u', true, ku.f, q.uF, yF[1], ku.over), read('r', false, kr.r, q.zR, yR[0], kr.over), read('u', false, ku.r, q.uR, yR[1], ku.over)],
+      edit: e => { if (s.edit) this.setState({ edit: { id: s.edit.id, v: e.target.value, dirty: true } }); }, commit: () => this.commitEdit(), enter: e => { if (e.key === 'Enter') { this.commitEdit(); e.currentTarget.blur(); } },
+      landing: land, shortClip: land ? "path('M" + edge.map(e => e[0] + ' ' + e[1].toFixed(1)).join('L') + 'L240 340L0 340Z' + "')" : off,
+      lineClip: land ? "path('M" + edge.map(e => e[0] + ' ' + (e[1] - 1.2).toFixed(1)).join('L') + 'L' + edge.slice().reverse().map(e => e[0] + ' ' + (e[1] + 1.2).toFixed(1)).join('L') + "Z')" : off,
+      gripY: (OY + gripAt) + 'px', gripDown: grab('drop', mid - 15.5), dropIn: drop.toFixed(1), dropLabel: 'Drop to catch, ' + drop.toFixed(1) + ' inches. Up and down arrows change it.',
+      dropKey: e => { const a = { ArrowUp: 0.5, ArrowDown: -0.5 }[e.key]; if (!a) return; e.preventDefault(); this.setDrop(Math.round(drop * 2) / 2 + a); },
+      dots: [dot('u', 'B', pu, q.uF, q.uR, '#2dd4bf', '#020617', '#2dd4bf'), dot('r', 'R', pr, q.zF, q.zR, '#e2e8f0', '#e2e8f0', '#020617')],
+      move: e => { const d = this.drag; if (!d) return; const x = d.x + (e.clientX - d.cx) / d.k, y = d.y + (e.clientY - d.cy) / d.k, z = ZMID + (HH - y) / HH * ZSPAN;
+        if (d.id === 'drop') { const pp = split('zeta', this.state.ref, lim(z, 10, 80), d.b, car); return this.setDrop(Math.min(catches(pp[0], car.hF, car.rhF), catches(pp[1], car.hR, car.rhR))); }
+        if (Math.abs(e.clientX - d.cx) > 3 * d.k) d.side = true; this.shift(d.id, this.mid(this.state) + (x - HW) / HW * BMAX, z); },
+      up: () => { const d = this.drag; this.drag = null; if (!d) return; if (d.id === 'drop') return this.play('drop'); this.settleOnLine(d); this.play('bump'); },
+      playBump: () => this.play('bump'), playDrop: () => this.play('drop'),
+      msg: warns.length ? warns[wi] : body + ', ' + wheel + '. ' + turn, msgIcon: warns.length ? '!' : '✓', msgCol: warns.length ? '#fbbf24' : '#e2e8f0', msgBorder: warns.length ? '#92681a' : '#1e293b',
+      moreWarn: warns.length > 1 ? (wi + 1) + '/' + warns.length : '', nextWarn: () => this.setState({ warn: wi + 1 }),
+      carLabel: 'The car, front on the left. After a bump it rocks back ' + rock.toFixed(1) + ' percent. It catches ' + cF.toFixed(1) + ' inches in front and ' + cR.toFixed(1) + ' at the rear.',
+      roadY: (146 - p.road) + 'px', roadW: p.roadW + 'px', body: 'translateY(' + (-(p.f + p.r) / 2).toFixed(2) + 'px) rotate(' + ((p.f - p.r) / 220 * 2.1).toFixed(4) + 'rad)',
+      wheels: [[0, p.wf, p.hitF], [1, p.wr, p.hitR]].map(w => ({ x: (WHEEL[w[0]] - 28) + 'px', move: 'translateY(' + (-w[1]).toFixed(2) + 'px)', color: w[2] ? '#fbbf24' : '#475569' })),
+      rock: rock.toFixed(1), rockBox: s.rockOn ? '#c4b5fd' : 'transparent', toggleRock: () => this.setState({ rockOn: !s.rockOn }), leanClip: lean, rockText: rock < 3 ? 'Nose up once, then level' : rock < 7 ? 'Slight rock, then level' : rock < LIMIT ? 'Near the 10% limit' : 'See-saws past 10%',
+      landBox: land ? '#fbbf24' : 'transparent', toggleLand: () => this.setState({ land: !s.land }), bars: [bar('Front', cF, lowF), bar('Rear', cR, lowR)], landCol: lowF || lowR ? '#fbbf24' : '#cbd5e1', landText: lowF || lowR ? worst + ' ' + (-spare).toFixed(1) + ' in short' : worst + ' has ' + Math.max(0, spare).toFixed(1) + ' in spare',
+      rows: [
+        { name: 'Rebound', color: '#e2e8f0', aLabel: 'Rebound keeps', a: s.r.keep, setA: e => keep('r', e.target.value), as: [opt('zeta', 'DAMPING' + (s.r.keep === 'zeta' ? ' ' + Math.round(s.r.z) + '%' : '')), opt('settle', 'SETTLE' + (s.r.keep === 'settle' ? ' ' + s.r.sec.toFixed(2) + ' s' : ' TIME')), opt('man', 'CLICKS')],
+          bLabel: 'Rebound balance', b: s.r.bal, setB: e => bal('r', e.target.value), bOff: s.r.keep === 'man', bCol: s.r.keep === 'man' ? '#64748b' : HUE[s.r.bal], bs: bals(['zeta', 'time', 'hybrid', 'force'], s.r.bal, s.r.bias) },
+        { name: 'Bump', color: '#2dd4bf', aLabel: 'Bump keeps', a: s.u.keep, setA: e => keep('u', e.target.value), as: [opt('ratio', 'RATIO' + (s.u.keep === 'ratio' ? ' ' + Math.round(s.u.k) + '%' : '')), opt('zeta', 'DAMPING' + (s.u.keep === 'zeta' ? ' ' + Math.round(s.u.z) + '%' : '')), opt('landing', 'LANDING' + (s.u.keep === 'landing' ? ' ' + Math.round(s.pct) + '%' : '')), opt('man', 'CLICKS')],
+          bLabel: 'Bump balance', b: ub, setB: e => bal('u', e.target.value), bOff: s.u.keep === 'man', bCol: s.u.keep === 'man' ? '#64748b' : HUE[ub] || '#e2e8f0', bs: bals(['same', 'zeta', 'time', 'hybrid', 'force', 'catch'], ub, s.u.bias) },
+        { name: 'Try on', color: '#94a3b8', aLabel: 'Load this tune onto', a: s.car, as: CARS.map(c => opt(c.id, c.name)), setA: e => { this.go({ car: e.target.value, edit: null, from: { id: s.car, name: car.name, sig, r: kr.f + ' / ' + kr.r, u: ku.f + ' / ' + ku.r, rock: rock.toFixed(1) } }); this.play('bump'); },
+          bLabel: 'Ride reference', b: ref, bOff: false, bCol: '#e2e8f0', bs: [opt('front', 'RIDE REF. FRONT'), opt('shared', 'RIDE REF. SHARED'), opt('rear', 'RIDE REF. REAR')], setB: e => { const v = e.target.value; const n = Object.assign({}, s, { ref: v, edit: null, pct: lim(drop / refAvg(v, car.rhF, car.rhR) * 100, 10, 600) }); this.go(this.putBump(this.putReb(n, q.zF, q.zR), q.uF, q.uR)); } }
+      ], note
+    };
+  }
+  noGoOf(ref, c) { const k = ref + c.toFixed(2); if (this.ng !== k) { this.ng = k; this.ngPath = noGo(ref, c); } return this.ngPath; }
+}
+</script>
+</body>
+</html>
