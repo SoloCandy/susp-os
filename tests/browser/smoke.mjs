@@ -245,6 +245,12 @@ const cases = [
     assign: Object.fromEntries(['intermediate', 'pro'].map(t => [t, Object.fromEntries(GAMES.map(g => [g, 'l1']))])) } },
     name: 'pro · horizon · desktop · a pinned damper control works with the pill on, and the edit view brings the rest back' },
   { tier: 'intermediate', game: 'horizon', viewport: DESKTOP, pill: 'guide', seed: PILL_ON, name: 'intermediate · horizon · desktop · a guide finds the standard damper controls with the pill on' },
+  ...[DESKTOP, NARROW].map(viewport => ({ tier: 'pro', game: 'horizon', viewport, seen: true, pill: 'use', seed: PILL_ON,
+    name: `pro · horizon · ${viewport === DESKTOP ? 'desktop' : '375 px'} · damper pill` })),
+  ...[DESKTOP, NARROW].map(viewport => ({ tier: 'pro', game: 'beamng', viewport, seen: true, pill: 'edge', seed: PILL_ON, fe: { reboundZeta: 130, dampingBias: 45 },
+    name: `pro · beamng · ${viewport === DESKTOP ? 'desktop' : '375 px'} · damper pill, dots past its edge` })),
+  { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, pill: 'edge', seed: PILL_ON, fe: { reboundZeta: 130, dampingBias: 45 },
+    name: 'pro · horizon · desktop · damper pill, dots past its edge' },
 ];
 const T0 = 1700000000000;
 const GARAGE_SEED = {
@@ -1262,8 +1268,6 @@ async function manualProblems(page, how, tier, game, viewport) {
   return problems;
 }
 
-// SAVE, TO GARAGE (a code's and DECODE's) and RESTORE on a full storage: the line shows, and the garage, the
-// typed name and the open dialog stay as they were. With room again, SAVE works.
 // The damper pill (docs/superpowers/specs/2026-12-28-damper-pill-design.md). how: a case's `pill`.
 async function pillProblems(page, how, tier, game, viewport) {
   const problems = [], wait = ms => page.waitForTimeout(ms);
@@ -1350,9 +1354,108 @@ async function pillProblems(page, how, tier, game, viewport) {
   } else if (how === 'guide') {
     if (!(await seen(MODE))) problems.push('no Rebound Mode during a guide');
     if (await has(PILL)) problems.push('the pill shows during a guide');
+  } else if (how === 'use' || how === 'edge') {
+    if (viewport.width <= 768) { await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'INPUTS')?.click()); await wait(400); await openDampers(); }
+    const FIELDS = ['reboundZeta', 'dampingBias', 'dampBalMode', 'bumpRatio', 'bumpDampingBias', 'bumpBalMode', 'dampCharMode', 'dampingMode'];
+    const feOf = () => page.evaluate(ks => { const f = JSON.parse(localStorage.getItem('suspos_fe_v8') || '{}'); return Object.fromEntries(ks.map(k => [k, f[k] ?? null])); }, FIELDS);
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    // Printed dampers off the output card, and the pill's own boxes.
+    const printed = () => page.evaluate(() => Object.fromEntries(['rebF', 'rebR', 'bumpF', 'bumpR'].map(k =>
+      [k, parseFloat(document.querySelector(`#zone-output [data-flag-spot="out.${k}"]`)?.children[2]?.textContent ?? 'NaN')])));
+    const boxes = () => page.evaluate(() => Object.fromEntries(['rebF', 'rebR', 'bumpF', 'bumpR'].map(k =>
+      [k, parseFloat(document.querySelector(`[data-pill-read="${k}"] input`)?.value ?? 'NaN')])));
+    const rect = q => page.evaluate(q => { const r = document.querySelector(q)?.getBoundingClientRect(); return r && { x: r.x + r.width / 2, y: r.y + r.height / 2, l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width }; }, q);
+    const R = '[data-pill-dot="reb"]', B = '[data-pill-dot="bump"]', PAD = '[data-pill-pad]';
+    const lines = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-pill-path]')].map(p => [p.dataset.pillPath, p.getAttribute('d')])));
+    const zones = () => page.evaluate(() => [...document.querySelectorAll('[data-pill-typical]')].map(p => ['x', 'y', 'width', 'height'].map(k => (+p.getAttribute(k)).toFixed(1)).join()).join(' '));
+    const show = () => page.evaluate(q => document.querySelector(q)?.scrollIntoView({ block: 'center' }), PAD);
+    const drag = async (q, dx, dy, mid = null) => {
+      await show(); const p = await rect(q);
+      await page.mouse.move(p.x, p.y); await page.mouse.down();
+      for (let i = 1; i <= 8; i++) await page.mouse.move(p.x + dx * i / 8, p.y + dy * i / 8);
+      await wait(150); const m = mid && await mid();
+      await page.mouse.up(); await wait(450); return m;
+    };
+    const undo = async () => { await page.evaluate(() => document.querySelector('.undo-btn[aria-label="Undo"]').click()); await wait(450); };
+    if (!(await rect(R)) || !(await rect(B))) return [...problems, 'no dots'];
+    await show();
+    const pad0 = await rect(PAD), px = pad0.w / 60; // px per unit of bias
+    const inside = async when => { const p = await rect(PAD); for (const q of [R, B]) { const d = await rect(q); if (d.x < p.l - 1 || d.x > p.r + 1 || d.y < p.t || d.y > p.b) problems.push(`${when}: ${q} is off the pill`); } };
+    const match = async when => { const a = await printed(), b = await boxes(); for (const k of Object.keys(a)) if (!(Math.abs(a[k] - b[k]) < 0.051)) problems.push(`${when}: ${k} prints ${a[k]}, the pill's box reads ${b[k]}`); };
+    const fits = async when => { const w = await page.evaluate(() => {
+      const root = document.querySelector('[data-damp-pill]'), b = root.getBoundingClientRect();
+      return [...root.querySelectorAll('*')].filter(e => { const r = e.getBoundingClientRect(); return r.width && !e.closest('clipPath, pattern, defs') && !e.closest('[data-pill-clip]') && (r.left < b.left - 2 || r.right > b.right + 2); }).map(e => e.outerHTML.slice(0, 80)); });
+      if (w.length) problems.push(`${when}: wider than the section: ${w[0]}`); };
+    const clean = async when => { if (await page.evaluate(() => /NaN|Infinity|undefined/.test(document.querySelector('#zone-damping').innerHTML))) problems.push(`${when}: NaN in the section`); };
+    await inside('at first'); await match('at first'); await fits('at first'); await clean('at first');
+    if (how === 'edge') {
+      const f = await feOf();
+      if (f.reboundZeta !== 130 || f.dampingBias !== 45) problems.push(`showing the pill changed fe: ${JSON.stringify(f)}`);
+      return problems;
+    }
+    const names = await page.evaluate(() => [...document.querySelectorAll('[data-pill-line]')].map(e => e.dataset.pillLine).sort().join());
+    if (names !== 'neutral,standard,sync') problems.push(`lines: ${names}`);
+    const fe0 = await feOf(), out0 = await printed();
+    // Up.
+    await drag(R, 0, -40);
+    let f = await feOf(), o = await printed();
+    if (!(o.rebF > out0.rebF && o.rebR > out0.rebR)) problems.push(`R up 40 px: rebound ${o.rebF}/${o.rebR}, was ${out0.rebF}/${out0.rebR}`);
+    if (f.dampingBias !== fe0.dampingBias || f.dampBalMode !== fe0.dampBalMode) problems.push(`R up changed the balance: ${JSON.stringify(f)}`);
+    await match('after R up'); await undo();
+    if (!same(await feOf(), fe0)) problems.push(`one ↩ after R up left ${JSON.stringify(await feOf())}`);
+    // Sideways: the lines hold still until release.
+    const l0 = await lines();
+    const l1 = await drag(R, -20 * px, 0, lines);
+    if (!same(l0, l1)) problems.push('the lines moved during a drag');
+    if (!((await feOf()).dampingBias > 15)) problems.push(`R 20 left gave bias ${(await feOf()).dampingBias}`);
+    await undo();
+    // Onto TIME.
+    const at = await page.evaluate(() => { const p = document.querySelector('[data-pill-path="sync"]'), s = p.ownerSVGElement.getBoundingClientRect(), v = p.ownerSVGElement.viewBox.baseVal;
+      const len = p.getTotalLength(), r = document.querySelector('[data-pill-dot="reb"]').getBoundingClientRect(), y = (r.y + r.height / 2 - s.y) / s.height * v.height;
+      let best = null; for (let i = 0; i <= 400; i++) { const q = p.getPointAtLength(len * i / 400); if (!best || Math.abs(q.y - y) < Math.abs(best.y - y)) best = q; }
+      return s.x + best.x / v.width * s.width; });
+    await show(); const r0 = await rect(R);
+    if (Math.abs(at - r0.x) < 4) problems.push('TIME is under the dot on this car: the case tests nothing');
+    await drag(R, at - r0.x + 1.5, 0);
+    f = await feOf();
+    if (f.dampBalMode !== 'sync' || f.dampingBias !== 0) problems.push(`dropped on TIME: ${JSON.stringify(f)}`);
+    await undo();
+    if (!same(await feOf(), fe0)) problems.push(`one ↩ after TIME left ${JSON.stringify(await feOf())}`);
+    // FORCE by its label.
+    const z0 = await zones();
+    await show(); await page.click('[data-pill-line="neutral"]'); await wait(500);
+    f = await feOf(); o = await printed();
+    if (f.dampBalMode !== 'neutral' || f.dampingBias !== 0) problems.push(`FORCE: ${JSON.stringify(f)}`);
+    if (!(Math.abs(o.rebF - o.rebR) <= 0.1001)) problems.push(`FORCE prints ${o.rebF} / ${o.rebR}`);
+    const c = await rect(R), p = await rect(PAD);
+    if (Math.abs(c.x - p.x) > 1) problems.push(`R is ${c.x - p.x} px off the middle on FORCE`);
+    if ((await zones()) !== z0 || !z0) problems.push(`TYPICAL moved from ${z0} to ${await zones()}`);
+    await undo();
+    // Keys.
+    await page.focus(R); await page.keyboard.press('ArrowRight'); await wait(300);
+    f = await feOf();
+    if (Math.abs(f.dampingBias - ((fe0.dampingBias ?? 0) - 1)) > 1e-6) problems.push(`ArrowRight: stored bias ${f.dampingBias}, was ${fe0.dampingBias}`);
+    if (!/rear 1 firmer/.test(await page.getAttribute(R, 'aria-valuetext'))) problems.push(`R says "${await page.getAttribute(R, 'aria-valuetext')}"`);
+    await undo();
+    // A typed box, then Escape, then a box left alone.
+    const box = '[data-pill-read="rebF"] input';
+    await page.fill(box, '7'); await page.press(box, 'Enter'); await wait(400);
+    o = await printed();
+    if (o.rebF !== 7 || o.rebR !== out0.rebR) problems.push(`7 typed at the front prints ${o.rebF} / ${o.rebR}, rear was ${out0.rebR}`);
+    await undo();
+    await page.fill(box, '9'); await page.press(box, 'Escape'); await wait(300);
+    await page.focus(box); await page.evaluate(() => document.activeElement.blur()); await wait(200);
+    if (!same(await feOf(), fe0)) problems.push('Escape, or a box left alone, wrote something');
+    // Bump on SAME moves both ends, up and down only.
+    await page.fill('[data-pill-read="bumpR"] input', '4'); await page.press('[data-pill-read="bumpR"] input', 'Enter'); await wait(400);
+    o = await printed(); f = await feOf();
+    if (o.bumpR !== 4 || !(o.bumpF > out0.bumpF) || f.dampingBias !== fe0.dampingBias) problems.push(`4 typed at rear bump prints ${o.bumpF} / ${o.bumpR}`);
+    await match('after typing'); await clean('at the end'); await fits('at the end');
   }
   return problems;
 }
+// SAVE, TO GARAGE (a code's and DECODE's) and RESTORE on a full storage: the line shows, and the garage, the
+// typed name and the open dialog stay as they were. With room again, SAVE works.
 async function fullProblems(page) {
   const problems = [];
   const wait = ms => page.waitForTimeout(ms);

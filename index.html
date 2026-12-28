@@ -288,6 +288,17 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none}
 .pill-tog-sw::after{content:'';position:absolute;left:2px;top:2px;width:8px;height:8px;border-radius:50%;background:#94a3b8}
 .pill-tog[aria-checked=true] .pill-tog-sw{border-color:#e2e8f0;background:#1e293b}
 .pill-tog[aria-checked=true] .pill-tog-sw::after{left:auto;right:2px;background:#e2e8f0}
+.pill-line,.pill-dot{position:absolute;font-family:inherit;cursor:pointer}
+.pill-line{transform:translateX(-50%);height:20px;padding:0 5px;border:1px solid #334155;border-radius:2px;background:#020617;font-size:12px;line-height:18px;white-space:nowrap}
+.pill-line:hover{background:#1e293b}
+.pill-line::after{content:'';position:absolute;inset:-3px -8px}  /* the lines' labels are 24px apart: as tall as fits */
+.pill-dot{width:44px;height:44px;margin:-22px 0 0 -22px;padding:0;border:none;border-radius:50%;background:none;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.pill-dot:active{cursor:grabbing}
+.pill-dot span{display:block;width:28px;height:28px;margin:0 auto;box-sizing:border-box;border:3px solid;border-radius:50%;font-size:14px;font-weight:700;line-height:22px;text-align:center}
+.pill-dot i{position:absolute;left:18px;top:17px;width:0;height:0;border:5px solid transparent;border-left-width:7px;border-right-width:0}  /* past the pill: over or under the dot, clear of the figures beside it */
+.pill-in{box-sizing:border-box;pointer-events:auto;padding:0;border:none;border-radius:0;background:none;font-family:inherit}
+.pill-in:focus{outline:none;background:#1e293b}
+.pill-line:focus-visible,.pill-dot:focus-visible{outline:2px solid #818cf8;outline-offset:1px}
 .tog.opt-kept{border-style:dashed}
 .tog.opt-off{opacity:.35;text-decoration:line-through}
 .card{background:#020617;border:1px solid #1e293b;border-radius:2px;overflow:hidden;margin-bottom:10px}
@@ -324,6 +335,7 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none}
   .tyre-in{font-size:16px}  /* under 16px iOS zooms the page on focus */
   .hint-i::after,.copy-front::after,.sli-ref::after,.pill-tog::after{content:'';position:absolute}
   .pill-tog::after{inset:-11px -2px -11px -8px}
+  .pill-z{font-size:16px}  /* iOS, as .tyre-in */
   .hint-i::after{inset:-5px -6px}
   .copy-front::after{inset:-4px -2px}
   .flag-mark::after{inset:-9px -7px}
@@ -5684,7 +5696,7 @@ const pillSet=(stroke,dot,ctx,mode,{bias=null,exact=false}={})=>{
   }
   anchor=pillAnchorFor(ref,dot.z,anchor,a=>split(a,stored),lo,hi);
   if(!bump&&by==='settle')
-    out.settleTarget=pillKeep(settleTimeFromZeta(anchor,settleRefHz(ref,ph.frontHz,ph.rearHz)),fe.settleTarget,0.001,0.10,SETTLE_TARGET_MAX);
+    out.settleTarget=pillKeep(settleTimeFromZeta(anchor,settleRefHz(ref,ph.frontHz,ph.rearHz)),fe.settleTarget,exact?0.0001:0.001,0.10,SETTLE_TARGET_MAX);
   else if(!bump)out.reboundZeta=pillKeep(anchor,fe.reboundZeta,st,DAMP_ZETA_FLOOR,DAMP_ZETA_CEIL);
   else if(by==='ratio')out.bumpRatio=pillKeep(100*anchor/base,fe.bumpRatio,st,1,100);
   else if(by==='landing')out.landingPct=pillKeep(landingSeedPct(ref,ph.frontHz,tune.rHzTarget??tune.rHz,ch,anchor),fe.landingPct,st,LANDING_PCT_MIN,LANDING_PCT_MAX);
@@ -5695,22 +5707,51 @@ const pillSet=(stroke,dot,ctx,mode,{bias=null,exact=false}={})=>{
 const pillPatch=(stroke,dot,ctx,exact=false)=>pillSet(stroke,dot,ctx,stroke==='bump'?ctx.physics.bumpBalMode:ctx.physics.dampBalMode,{exact});
 // Holding a line: that balance at bias 0, the dot's height kept. SAME writes only itself. A MANUAL stroke has
 // no balance to hold, so its pair is typed onto the line and it stays on MANUAL.
-const pillHold=(stroke,mode,ctx)=>{
+// at: the height to hold it at, when the dot has moved since ctx was solved (a drop).
+const pillHold=(stroke,mode,ctx,at=null)=>{
   const bump=stroke==='bump',{physics:ph}=ctx,ref=ph.rideRef;
   if(bump&&mode==='same')return{bumpBalMode:'same'};
-  const{z}=pillDotOf(ref,pillAskOf(ctx)[stroke]);
+  const z=at??pillDotOf(ref,pillAskOf(ctx)[stroke]).z;
   if(bump?ph.bumpMan:ph.rebMan)return pillSet(stroke,{b:pillCentreOf(mode,ctx,z),z},ctx,mode);
   return{...(bump?{bumpBalMode:mode,bumpDampingBias:0}:{dampBalMode:mode,dampingBias:0}),...pillSet(stroke,{b:0,z},ctx,mode,{bias:0})};
+};
+// One axle's damper typed as v (clicks, or N/m/s at the wheel): the patch that prints it. The other axle
+// keeps what it prints, except bump on SAME or EQUAL CATCH, where the pair moves together.
+const pillType=(stroke,ax,v,ctx)=>{
+  const{ch,fe,physics:ph,tune}=ctx,ref=ph.rideRef,bump=stroke==='bump',m=cornerMasses(ch);
+  const set=holdManDamp(v,fe.gameMode);
+  if(bump?ph.bumpMan:ph.rebMan)return{[(bump?'bumpMan':'rebMan')+ax]:set};
+  const mine='z'+ax,want=impliedZeta(set,ax==='F'?tune.fHz:tune.rHz,ax==='F'?m.front:m.rear,isPhysical(fe.gameMode)?1:DAMPING_CALIBRATION);
+  if(bump&&(!ph.bumpBalMode||ph.bumpBalMode==='catch')){
+    // The one number the pair hangs on, solved for this axle: the drop, or bump's anchor.
+    const pairAt=ph.bumpBalMode?x=>pillCatchAsk(ctx,x/100*landingRef(ref,0,0,ch).rh,ph.bumpDampingBias):x=>pillBumpSplit(ctx,null,x,0);
+    const[lo,hi]=ph.bumpBalMode?[LANDING_PCT_MIN,LANDING_PCT_MAX]:[DAMP_ZETA_FLOOR,LANDING_ZETA_MAX];
+    const x=bisectFor(q=>pairAt(q)[mine],want,lo,hi,40)??(Math.abs(pairAt(lo)[mine]-want)<Math.abs(pairAt(hi)[mine]-want)?lo:hi);
+    return pillPatch(stroke,pillDotOf(ref,pairAt(x)),ctx,true);
+  }
+  // Fitted to the click range, a pair prints other than it asks: hold the axle not typed to its print.
+  const side=tune.dampClamp?.[bump?'bmp':'reb'],pair=side==='ceil'||side==='floor'
+    ?(bump?{zF:tune.bumpZetaF,zR:tune.bumpZetaR}:{zF:tune.zetaF,zR:tune.zetaR}):{...pillAskOf(ctx)[stroke]};
+  return pillPatch(stroke,pillDotOf(ref,{...pair,[mine]:want}),ctx,true);
+};
+// Where a dot, line or box is drawn: b against the middle, on a pill w × h px, and ζ up it. pillWide is the
+// pill's half width in b at a height (a 240 × 340 stadium, whatever size it is drawn).
+const pillX=(b,mid,w)=>w/2+(b-mid)/PILL_B*w/2;
+const pillY=(z,h)=>h/2-(z-(PILL_Z[0]+PILL_Z[1])/2)/((PILL_Z[1]-PILL_Z[0])/2)*h/2;
+const pillWide=z=>{
+  const up=Math.abs(pillY(z,340)-170)-50;
+  return up<=0?PILL_B:PILL_B*Math.sqrt(Math.max(0,1-(up/120)**2));
 };
 // suspos_damp_pill_v1: the toggle, and the two layers' switches. A key that isn't a boolean takes its default.
 const PILL_UI_DEF={on:false,rock:true,drop:true};
 const repairPillUI=v=>Object.fromEntries(Object.entries(PILL_UI_DEF).map(([k,d])=>[k,typeof v?.[k]==='boolean'?v[k]:d]));
 // The DAMPERS table's rows that go to VISUALS with the pill on: the ζ tracks above them print the other two.
 const PILL_TABLE_ROWS=['settle','force','bsettle','bforce','roll','catch'];
-// The line a dot let go at `dot` takes, or null: the nearest of the three always drawn, within PILL_SNAP.
-const pillSnapOf=(dot,ctx,anchor)=>{
+// The line a dot let go at `dot` takes, or null: the nearest of the three always drawn (HYBRID too
+// while it is), within PILL_SNAP.
+const pillSnapOf=(dot,ctx,anchor,hybrid=false)=>{
   let best=null,least=PILL_SNAP;
-  for(const mode of['standard','sync','neutral']){
+  for(const mode of['standard','sync','neutral',...(hybrid?['hybrid']:[])]){
     const d=Math.abs(dot.b-pillCentreOf(mode,ctx,anchor));
     if(d<=least){least=d;best=mode;}
   }
@@ -11792,7 +11833,257 @@ const Readout=({label,value,unit,warn=false,decimals=1,ctx=null,primary=false,su
 );
 
 // ── DamperPill (experimental) ──
-const DamperPill=()=><div data-damp-pill="" style={{minHeight:1}}/>;
+// DAMPERS as two dots on a pad: R rebound, B bump. Across is rear ζ ÷ front ζ, centred on the balance rebound
+// is held to; up is the ride-reference axle's ζ. The arithmetic is ── Damper pill ── above: this draws it and
+// passes on what is dragged, typed or picked. Sizes follow the section's own width (the spec's "Sizes").
+const PILL_LINES={standard:{name:'ζ',say:'equal ζ',hue:'#e2e8f0',y:22},sync:{name:'TIME',say:'equal settle time',hue:'#60a5fa',y:46},
+  neutral:{name:'FORCE',say:'equal force',hue:'#f472b6',y:70},hybrid:{name:'HYBRID',say:'halfway between TIME and FORCE',hue:'#93c5fd',y:94}};
+const PILL_STROKES={reb:{name:'Rebound',dot:'R',hue:'#e2e8f0'},bump:{name:'Bump',dot:'B',hue:'#2dd4bf'}};
+// How near its edge a dot waits when the tune is past it, and how far (b or ζ) a drag goes before an axis moves:
+// under that the axis keeps its stored value, so a straight drag stays straight.
+const PILL_WAIT=[10.5,89.5],PILL_STIR=0.5;
+// A typed figure on the pill: commits on Enter or blur, Escape cancels, and a box not edited writes nothing.
+const PillBox=({text,onCommit,label,style,className})=>{
+  const[draft,setDraft]=useState(null);
+  const dropRef=useRef(false);
+  const commit=e=>{
+    // The window lost focus, not the box (alt-tab to the game mid-entry): keep the draft.
+    if(document.activeElement===e.currentTarget)return;
+    const v=parseFloat(String(draft??'').replace(',','.')),edited=draft!==null&&draft!==text&&!dropRef.current;
+    dropRef.current=false;setDraft(null);
+    if(edited&&Number.isFinite(v)&&v>0)onCommit(v);
+  };
+  return<input type="text" inputMode="decimal" aria-label={label} className={className} style={style} value={draft??text}
+    onFocus={e=>e.currentTarget.select()} onChange={e=>setDraft(e.currentTarget.value)} onBlur={commit}
+    onKeyDown={e=>{
+      if(e.key==='Enter')e.currentTarget.blur();
+      else if(e.key==='Escape'&&draft!==null){e.stopPropagation();dropRef.current=true;e.currentTarget.blur();}
+    }}/>;
+};
+const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band})=>{
+  const ctx={ch,fe,physics,tune},ref=physics.rideRef,phys=isPhysical(fe.gameMode);
+  const rootRef=useRef(null),padRef=useRef(null),dragRef=useRef(null);
+  const[W,setW]=useState(0);
+  const[active,setActive]=useState('reb'); // the stroke a line's label holds: the last one touched
+  const[drag,setDrag]=useState(false);
+  useLayoutEffect(()=>{
+    const el=rootRef.current;
+    if(!el)return;
+    setW(el.clientWidth);
+    if(typeof ResizeObserver==='undefined')return;
+    const ro=new ResizeObserver(()=>setW(el.clientWidth));
+    ro.observe(el);
+    return()=>ro.disconnect();
+  },[]);
+  // ── sizes ──
+  const full=W>=240+2*58,col=full?Math.min(88,(W-240)/2):58,slim=col<80;
+  const w=Math.max(60,Math.min(240,W-2*col)),h=w*340/240,top=23;
+  // ── the middle ── `view` is only what is drawn: it slides to the held line when that changes, and holds
+  // still through a drag.
+  const mid=pillMidOf(ctx);
+  const[view,setView]=useState(mid);
+  const viewRef=useRef(view);viewRef.current=view;
+  useLayoutEffect(()=>{
+    const from=viewRef.current;
+    if(drag||from===mid)return;
+    if(Math.abs(from-mid)<0.05||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches){setView(mid);return;}
+    let raf=0;const t0=performance.now();
+    const step=now=>{
+      const k=Math.max(0,Math.min(1,(now-t0)/220));
+      setView(k>=1?mid:from+(mid-from)*(1-Math.pow(1-k,3)));
+      if(k<1)raf=requestAnimationFrame(step);
+    };
+    raf=requestAnimationFrame(step);
+    return()=>cancelAnimationFrame(raf);
+  },[mid,drag]);
+  const X=b=>pillX(b,view,w),Y=z=>pillY(z,h),clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+  // ── what the tune asks for ──
+  const ask=pillAskOf(ctx),own=physics.bumpBalMode;
+  const man={reb:!!physics.rebMan,bump:!!physics.bumpMan},tied={reb:false,bump:!man.bump&&(!own||own==='catch')};
+  const held={reb:man.reb?null:physics.dampBalMode,bump:man.bump||tied.bump?null:own};
+  const dots={};
+  for(const k of['reb','bump']){
+    const at=pillDotOf(ref,ask[k]),z=clamp(at.z,...PILL_WAIT),room=pillWide(z),b=view+clamp(at.b-view,-room,room);
+    const out=Math.abs(at.z-z)>0.5||Math.abs(at.b-b)>0.6;
+    dots[k]={at,b,z,x:X(b),y:Y(z),turn:out?Math.atan2(-(at.z-z)/40*h/2,(at.b-b)/PILL_B*w/2)*180/Math.PI:null};
+  }
+  // ── writing ──
+  const write=(patch,set=setFe)=>{if(Object.keys(patch).some(k=>patch[k]!==fe[k]))set(p=>({...p,...patch}));};
+  const down=k=>e=>{
+    if(e.button||dragRef.current)return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const d=dots[k];
+    // Everything is measured from here, on the solve it started with, so a drag held at a limit doesn't drift.
+    dragRef.current={k,id:e.pointerId,x:e.clientX,y:e.clientY,px:(padRef.current.getBoundingClientRect().width/w)||1,at:d.at,b:d.b,z:d.z,view,ctx,to:null,side:false};
+    setActive(k);setDrag(true);
+  };
+  const move=e=>{
+    const g=dragRef.current;
+    if(!g||e.pointerId!==g.id)return;
+    const db=(e.clientX-g.x)/g.px/(w/2)*PILL_B,dz=-(e.clientY-g.y)/g.px/(h/2)*40;
+    g.side=!tied[g.k]&&Math.abs(db)>=PILL_STIR;
+    const up=Math.abs(dz)>=PILL_STIR;
+    if(!g.side&&!up&&!g.to)return;
+    const z=up?clamp(g.z+dz,...PILL_WAIT):g.at.z,room=pillWide(clamp(z,...PILL_WAIT));
+    g.to={b:g.side?g.view+clamp(g.b+db-g.view,-room,room):g.at.b,z};
+    const patch=pillPatch(g.k,g.to,g.ctx);
+    setFe(p=>({...p,...patch}));
+  };
+  const drop=e=>{
+    const g=dragRef.current;
+    if(!g||e.pointerId!==g.id)return;
+    dragRef.current=null;setDrag(false);
+    if(e.type!=='pointerup'||!g.to||!g.side)return;
+    const mode=pillSnapOf(g.to,g.ctx,g.to.z,showHybrid);
+    if(!mode)return;
+    // The drag's undo step closed with the pointer and holds the "before": the snap joins it.
+    const patch=pillHold(g.k,mode,g.ctx,g.to.z);
+    setFeRaw(p=>({...p,...patch}));
+  };
+  const key=k=>e=>{
+    const n=e.shiftKey?5:1,d={ArrowRight:[n,0],ArrowLeft:[-n,0],ArrowUp:[0,n],ArrowDown:[0,-n]}[e.key];
+    if(!d)return;
+    e.preventDefault();
+    if(d[0]&&tied[k])return;
+    const{b,z}=dots[k].at;
+    write(pillPatch(k,{b:b+d[0],z:Math.max(DAMP_ZETA_FLOOR,z+d[1])},ctx));
+  };
+  const hold=mode=>write(pillHold(active,mode,ctx));
+  // ── the lines ── each one's own split at every height, so they bend where the app's do.
+  const showHybrid=held.reb==='hybrid'||held.bump==='hybrid';
+  const lines=['standard','sync','neutral',...(showHybrid?['hybrid']:[])].map(mode=>{
+    const pts=[];
+    for(let z=PILL_Z[0];z<=PILL_Z[1];z+=5)pts.push(pillDotOf(ref,pillSplit(ctx,mode,z,0)));
+    const L=PILL_LINES[mode],zl=PILL_Z[1]-L.y/h*(PILL_Z[1]-PILL_Z[0]),b=pillCentreOf(mode,ctx,zl)-view,off=Math.abs(b)>PILL_B;
+    const text=!off?L.name:b<0?`◂ ${L.name}`:`${L.name} ▸`,wide=text.length*7.3+12,half=pillWide(zl)/PILL_B*w/2;
+    return{mode,...L,text,on:held.reb===mode||held.bump===mode,mine:held[active]===mode,
+      d:pts.map((p,i)=>`${i?'L':'M'}${X(p.b).toFixed(2)} ${Y(p.z).toFixed(2)}`).join(''),
+      wide,x:w/2+clamp(b/PILL_B*w/2,-Math.max(0,half-wide/2+6),Math.max(0,half-wide/2+6))};
+  });
+  // The labels step down past a dot that would cover one, and past each other. Not during a drag: they hold still.
+  const spots=useRef({});
+  if(!drag){
+    let y=0;spots.current={};
+    for(const l of[...lines].sort((a,b)=>a.y-b.y)){
+      y=Math.max(l.y,y);
+      for(const d of[dots.reb,dots.bump].sort((a,b)=>a.y-b.y))if(Math.abs(d.x-l.x)<l.wide/2+18&&Math.abs(d.y-y)<30)y=d.y+30;
+      spots.current[l.mode]=y;y+=24;
+    }
+  }
+  // ── TYPICAL ── the build's usual bias round the line each stroke is held to, so a new balance leaves them be.
+  const bias=band('dampBias'),typical=['reb','bump'].map(k=>{
+    const z=band(k==='reb'?'reboundZeta':'bumpZeta');
+    if(!z||!bias)return null;
+    const c=k==='bump'&&held.bump?pillCentreOf(held.bump,ctx,dots.bump.at.z)-mid:0;
+    const x=pillX(c+bias.lo,0,w),y=Y(Math.min(z.hi,90));
+    return{k,x,y,w:pillX(c+bias.hi,0,w)-x,h:Y(Math.max(z.lo,10))-y};
+  }).filter(Boolean);
+  // ── no-go ── where either axle's rebound passes 100%: past the axle Ride Ref doesn't set, or either on SHARED.
+  const noGo=[1,-1].filter(s=>ref==='shared'||(ref==='rear')===(s<0)).map(s=>{
+    const a=[],far=s*(PILL_B+Math.abs(view)+5);
+    for(let z=90;z>=10;z-=2){const lim=(ref==='shared'?100:50)*Math.log2(100/z);a.push(`${X(s>0?Math.min(lim,view+PILL_B+5):Math.max(-lim,view-PILL_B-5)).toFixed(1)} ${Y(z).toFixed(1)}`);}
+    return`M${X(view+far)} ${Y(90)}L${a.join('L')}L${X(view+far)} ${Y(10)}Z`;
+  });
+  const settleZ=!man.reb&&physics.dampCharMode==='settle'&&physics.baseZeta>PILL_WAIT[0]&&physics.baseZeta<PILL_WAIT[1]?physics.baseZeta:null;
+  // ── the printed tune, at the sides ──
+  const F=React.useContext(FlagCtx),dm=damperMetrics(tune,ch),m=cornerMasses(ch);
+  const reads=['F','R'].flatMap(ax=>{
+    const pair=['reb','bump'].map(k=>{
+      const id=k+ax,v=tune[id],o=manOutAx(k,ch,fe.gameMode,null,ax,v),z=dm[k==='reb'?'reb':'bmp'][ax==='F'?'f':'r'],zz=clamp(z,...PILL_WAIT);
+      return{k,ax,id,o,z,y:top+Y(zz),edge:pillWide(zz)/PILL_B*w/2,t:top+Y(zz)-33,
+        missed:flagMissedAt(F.bySpot,'out.'+id)};
+    });
+    // Slid to their heights, kept 72 px apart and between the column's title and its unit.
+    const[hi,lo]=pair[0].t<=pair[1].t?pair:[pair[1],pair[0]],minT=36,maxT=top+h+27-22-72;
+    const over=72-(lo.t-hi.t);
+    if(over>0){hi.t-=over/2;lo.t+=over/2;}
+    if(hi.t<minT){lo.t=Math.max(lo.t,minT+72);hi.t=minT;}
+    if(lo.t>maxT){hi.t=Math.min(hi.t,maxT-72);lo.t=maxT;}
+    return pair;
+  });
+  const typeV=(r,x)=>write(pillType(r.k,r.ax,manDampAt(ch,fe.gameMode,r.k==='reb'?'Reb':'Bump',r.ax,x),ctx));
+  const typeZ=(r,z)=>{
+    const raw=solveDampRaw(r.ax==='F'?tune.fHz:tune.rHz,r.ax==='F'?m.front:m.rear,clamp(z,1,200),phys?1:DAMPING_CALIBRATION),s=phys?PHYS_SNAP.damp:0.1;
+    write(pillType(r.k,r.ax,man[r.k]?+(Math.round(raw/s)*s).toFixed(6):raw,ctx));
+  };
+  const bw=col-(slim?9:8),fig=t=>Math.min(26,Math.floor((bw-1)/(Math.max(3,t.length)*0.605)));
+  const zText=z=>z>=100?z.toFixed(0):String(+z.toFixed(1));
+  const spoken=k=>{
+    const{b,z}=dots[k].at,n=Math.round(Math.abs(b));
+    const line=held[k]&&held[k]!=='standard'?`, held to ${PILL_LINES[held[k]].say}`:k==='bump'&&!man.bump&&!own?', split as rebound':'';
+    return`${PILL_STROKES[k].name} ${Math.round(z)}%, ${n?`${b>0?'rear':'front'} ${n} firmer`:'even front to rear'}${line}`;
+  };
+  const cap={fontSize:slim?11:12,lineHeight:'16px',whiteSpace:'nowrap'};
+  const side=ax=>({position:'absolute',[ax==='F'?'left':'right']:0,width:col-2,textAlign:ax==='F'?'left':'right'});
+  return(
+    <div data-damp-pill="" ref={rootRef} role="group" aria-label="Damper pill" style={{position:'relative',marginBottom:10,height:W?top+h+27:undefined,minHeight:1}}>
+      {W>0&&<>
+      {[['F','FRONT','◂ stable','#60a5fa'],['R','REAR','rotate ▸','#fb923c']].map(([ax,name,word,c])=>
+        <div key={ax} style={{...side(ax),top:0}}>
+          <div style={{fontSize:slim?12:14,fontWeight:700,color:'#e2e8f0',lineHeight:'18px'}}>{name}</div>
+          <div style={{...cap,color:c}}>{word}</div>
+        </div>)}
+      {[['TIED DOWN',{top:2}],['SUPPLE',{bottom:4}]].map(([t,at])=>
+        <div key={t} aria-hidden="true" style={{position:'absolute',left:col,width:w,textAlign:'center',fontSize:12,lineHeight:'18px',fontWeight:700,color:'#e2e8f0',...at}}>{t}</div>)}
+      <div ref={padRef} data-pill-pad="" style={{position:'absolute',left:col,top,width:w,height:h}}>
+        <svg aria-hidden="true" width={w} height={h} viewBox={`0 0 ${w} ${h}`} style={{display:'block',overflow:'visible'}}>
+          <defs>
+            <clipPath id="pill-clip"><rect x="0" y="0" width={w} height={h} rx={w/2}/></clipPath>
+            <linearGradient id="pill-ground"><stop offset="0" stopColor="#183a66"/><stop offset=".5" stopColor="#0f172a"/><stop offset="1" stopColor="#5f3119"/></linearGradient>
+            <pattern id="pill-nogo" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#020617"/><rect width="2" height="7" fill="#334155"/></pattern>
+          </defs>
+          <g data-pill-clip="" clipPath="url(#pill-clip)">
+            <rect width={w} height={h} fill="url(#pill-ground)"/>
+            {typical.map(z=><rect key={z.k} data-pill-typical={z.k} x={z.x} y={z.y} width={Math.max(0,z.w)} height={Math.max(0,z.h)} rx="10"
+              fill={z.k==='reb'?'rgba(226,232,240,.10)':'rgba(45,212,191,.12)'} stroke={z.k==='reb'?'#94a3b8':'#2dd4bf'} strokeDasharray="3 2"/>)}
+            {lines.map(l=><path key={l.mode} data-pill-path={l.mode} d={l.d} fill="none" stroke={l.hue} strokeWidth={l.on?2:1} opacity={l.on?1:.6}/>)}
+            {settleZ!=null&&<path d={`M0 ${Y(settleZ)}H${w}`} stroke="#cbd5e1" strokeWidth="2"/>}
+            {noGo.map((d,i)=><path key={i} d={d} fill="url(#pill-nogo)"/>)}
+          </g>
+          <rect x=".75" y=".75" width={w-1.5} height={h-1.5} rx={w/2-.75} fill="none" stroke="#64748b" strokeWidth="1.5"/>
+          <path d={`M${dots.reb.x} ${dots.reb.y}L${dots.bump.x} ${dots.bump.y}`} stroke="#e2e8f0" strokeWidth="2" strokeDasharray={!man.bump&&physics.dampingMode==='ratio'?undefined:'2 3'}/>
+          {reads.map(r=>{
+            const s=r.ax==='F'?-1:1,x=w/2+s*(r.edge+(slim?2:4)),y=r.y-top,l=slim?6:9;
+            return<path key={r.id} d={`M${x+s*l} ${y-5}L${x} ${y}L${x+s*l} ${y+5}Z`} fill={PILL_STROKES[r.k].hue}/>;
+          })}
+        </svg>
+        {settleZ!=null&&<div aria-hidden="true" style={{position:'absolute',left:6,top:Y(settleZ)-18,padding:'0 3px',background:'#020617',color:'#cbd5e1',fontSize:11,fontWeight:700,lineHeight:'14px'}}>{fe.settleTarget.toFixed(2)} s</div>}
+        {lines.map(l=><button key={l.mode} type="button" className="pill-line" data-pill-line={l.mode} aria-pressed={l.mine} onClick={()=>hold(l.mode)}
+          aria-label={`Hold ${PILL_STROKES[active].name.toLowerCase()} to ${l.say}`} title={`${PILL_STROKES[active].name}: ${l.say}`}
+          style={{left:l.x,top:(spots.current[l.mode]??l.y)-10,color:l.hue,borderColor:l.mine?l.hue:'#334155',fontWeight:l.on?700:500}}>{l.text}</button>)}
+        {['bump','reb'].map(k=>{
+          const d=dots[k],S=PILL_STROKES[k],on=active===k;
+          return(
+            <button key={k} type="button" role="slider" data-pill-dot={k} className="pill-dot" aria-label={`${S.name} damping and balance`}
+              aria-valuemin={PILL_Z[0]} aria-valuemax={PILL_Z[1]} aria-valuenow={Math.round(d.z)} aria-valuetext={spoken(k)}
+              onPointerDown={down(k)} onPointerMove={move} onPointerUp={drop} onPointerCancel={drop} onLostPointerCapture={drop}
+              onKeyDown={key(k)} onFocus={()=>setActive(k)} style={{left:d.x,top:d.y,zIndex:on?2:1}}>
+              <span style={{background:k==='reb'?S.hue:'#020617',borderColor:S.hue,color:k==='reb'?'#020617':S.hue,boxShadow:`0 0 0 2px #020617,0 0 0 ${on?4:3}px ${S.hue}`}}>{S.dot}</span>
+              {d.turn!=null&&<i data-pill-past="" style={{borderLeftColor:S.hue,transform:`translateY(${d.y<40?24:-24}px) rotate(${d.turn}deg)`}}/>}
+            </button>);
+        })}
+      </div>
+      {reads.map(r=>{
+        const S=PILL_STROKES[r.k],where=`${r.ax==='F'?'front':'rear'} ${S.name.toLowerCase()}`,text=r.o.value.toFixed(r.o.decimals),zt=zText(r.z),end=r.ax==='F'?'flex-start':'flex-end';
+        return(
+          <div key={r.id} data-pill-read={r.id} style={{...side(r.ax),width:bw,top:r.t,height:72,zIndex:3,pointerEvents:'none'}}>
+            <div style={{...cap,fontWeight:700,color:S.hue}}>{S.name.toUpperCase()}</div>
+            {/* Only as wide as its figure: a dot waiting at the pill's edge reaches over this column, and stays grabbable. */}
+            <div style={{display:'flex',justifyContent:end,height:34,boxSizing:'border-box',borderBottom:'1px solid #334155'}}>
+              <PillBox text={text} onCommit={x=>typeV(r,x)} label={`${where}, ${phys?'N/m/s':'clicks'}`} className="pill-in"
+                style={{width:`${Math.max(3,text.length)+.1}ch`,maxWidth:'100%',color:r.missed?C_WARN:S.hue,fontSize:fig(text),fontWeight:700,textAlign:r.ax==='F'?'left':'right'}}/>
+            </div>
+            <div style={{display:'flex',alignItems:'center',justifyContent:end,height:22,color:'#94a3b8',fontSize:slim?11:12}}>
+              <PillBox text={zt} onCommit={z=>typeZ(r,z)} label={`${where}, % ζ`} className="pill-in pill-z" style={{width:`${zt.length+.3}ch`,height:22,color:'#cbd5e1'}}/>
+              <span>{slim?'%':'% ζ'}</span>
+            </div>
+          </div>);
+      })}
+      {['F','R'].map(ax=><div key={ax} aria-hidden="true" style={{...side(ax),bottom:4,...cap,color:'#94a3b8'}}>{phys?'N/m/s':'clicks'}</div>)}
+      </>}
+    </div>
+  );
+};
 // ── Output rows ─────────────────────────────────────────────────────────────
 // The output panel is a "read it, type it into the game" checklist, so each value
 // gets one full-width line rather than a bordered mini-card (Readout, still used by
@@ -21230,7 +21521,7 @@ function App(){
                 onClick={()=>setPillUI(u=>({...u,on:!u.on}))}><span aria-hidden="true" className="pill-tog-sw"/>EXPERIMENTAL: PILL</button>
               <Hint text="A new way to set dampers, still being tried out. Same tune, same share codes: switching changes only what you see here."/>
             </div>}
-            {pillOn&&<DamperPill/>}
+            {pillOn&&<DamperPill {...{ch,fe,physics,tune,setFe,setFeRaw}} band={typicalBand}/>}
             {/* The standard controls. With the pill on they stay built, undrawn, only while one is pinned: a pinned
                 control is drawn in MY CONTROLS by its home section (Hide). */}
             {(!pillOn||pillPinned)&&<div style={{display:pillOn?'none':'contents'}}>

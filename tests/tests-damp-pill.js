@@ -26,7 +26,7 @@ const M = new Function(
   slice('const PRESET_SAVES=', 'const PRESET_DESC') +
   '\nreturn{DEF_CH,DEF_FE,PRESET_SAVES,solveTune,resolveFeEffective,splitDampZetas,solveDampRaw,impliedZeta,cornerMasses,' +
   'damperMetrics,manualOf,isPhysical,refZeta,DAMPING_CALIBRATION,PHYS_SNAP,LANDING_PCT_MIN,LANDING_PCT_MAX,' +
-  'PILL_B,PILL_Z,PILL_SNAP,pillDotOf,pillPairOf,pillAskOf,pillCentreOf,pillMidOf,pillPatch,pillHold,pillSnapOf,PILL_UI_DEF,repairPillUI};'
+  'PILL_B,PILL_Z,PILL_SNAP,pillDotOf,pillPairOf,pillAskOf,pillCentreOf,pillMidOf,pillPatch,pillHold,pillSnapOf,pillType,pillX,pillY,pillWide,PILL_UI_DEF,repairPillUI};'
 )();
 
 let pass = 0, fail = 0;
@@ -261,6 +261,32 @@ t('exact: a typed axle keeps the other to 0.001', () => {
 });
 
 console.log('\nThe toggle, as stored');
+
+t('a typed damper is what prints, and the other axle stays', () => {
+  const KEY = { reb: ['rebF', 'rebR'], bump: ['bumpF', 'bumpR'] };
+  let n = 0;
+  for (const c of cases()) for (const stroke of ['reb', 'bump']) for (const [i, ax] of ['F', 'R'].entries()) for (const k of [0.85, 1.12]) {
+    const phys = M.isPhysical(c.fe.gameMode), step = phys ? 100 : 0.1, max = phys ? Infinity : c.fe.gameMode === 'motorsport' ? 40 : 20;
+    const [mine, other] = [KEY[stroke][i], KEY[stroke][1 - i]];
+    const v = Math.max(1, Math.min(max, +(Math.round(c.tune[mine] * k / step) * step).toFixed(6)));
+    const p = M.pillType(stroke, ax, v, c), got = after(c, p);
+    const at = (key, lo, hi) => p[key] != null && (p[key] <= lo || p[key] >= hi);
+    if (at('dampingBias', -50, 50) || at('bumpDampingBias', -50, 50) || at('bumpRatio', 1, 100) || at('landingPct', 10, 600) || at('bumpZeta', 1, 115) || at('settleTarget', 0.1, 4)) continue;
+    n++;
+    const what = `${c.name} ${mine} ${c.tune[mine]} → ${v}`, tied = stroke === 'bump' && c.bm !== 'man' && (c.bb === 'same' || c.bb === 'catch');
+    // A pair that moves together stops where its other end meets the click range.
+    if (tied && got.tune.dampClamp.bmp && Math.abs(got.tune[mine] - v) > step * 1.001) { ok(got.tune[other] <= 1.001 || got.tune[other] >= max - 1e-3, `${what}: clamped, with ${other} at ${got.tune[other]}`); continue; }
+    near(got.tune[mine], v, step * 1.001, what);
+    if (!tied) near(got.tune[other], c.tune[other], step * 1.001, `${what}: ${other}`);
+  }
+  ok(n > 5000, `only ${n} cases`);
+});
+
+t('across and up: one mapping, whatever the size', () => {
+  near(M.pillX(7, 7, 240), 120, 1e-9, 'the middle'); near(M.pillX(37, 7, 168), 168, 1e-9, 'the right edge');
+  near(M.pillY(90, 340), 0, 1e-9, 'the top'); near(M.pillY(10, 238), 238, 1e-9, 'the bottom');
+  near(M.pillWide(50), 30, 1e-9, 'half width at the middle'); near(M.pillWide(90), 0, 1e-6, 'at the top');
+});
 
 t('off by default, and a bad value takes its default', () => {
   ok(JSON.stringify(M.PILL_UI_DEF) === '{"on":false,"rock":true,"drop":true}', JSON.stringify(M.PILL_UI_DEF));
