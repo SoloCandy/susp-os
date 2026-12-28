@@ -3433,6 +3433,33 @@ FRONT:
 
 ## DAMPERS
 
+**EXPERIMENTAL: PILL** (the toggle above every other control, `suspos_damp_pill_v1`)
+> A new way to set dampers, still being tried out. Same tune, same share codes: switching changes only what you see here.
+
+**The pill's WHAT STAYS PUT note** (one line under its dropdowns, for the stroke last touched: what its first dropdown keeps, then what its
+balance means, then any bias as an offset; {unit} is clicks, or N/m/s in BeamNG). Written out here as the app joins them, so not as quotes:
+
+| Keeps | Reads |
+|---|---|
+| DAMPING, rebound | The damping stays; {unit} follow the car. |
+| DAMPING, bump | Bump damping stays; {unit} follow the car. |
+| SETTLE TIME | The settle time stays; damping follows the springs. |
+| RATIO | Bump stays a share of rebound. |
+| LANDING | Always the least bump that catches the drop. |
+| CLICKS | The {unit} stay; damping changes with the car. |
+
+| Balance | Reads |
+|---|---|
+| EVEN ζ | Same damping ratio at both ends. |
+| TIME | Both ends settle together. |
+| HYBRID | Halfway between TIME and FORCE. |
+| FORCE | Both ends push equally hard. |
+| SAME AS REBOUND | Bump is split like rebound. |
+| EQUAL CATCH | Both ends catch the same drop. |
+
+The status line above it shows the worst live damper flag, or `pillSays`' plain words when there is none. The words come from ζ and the
+bias alone; they are a description, not a grade.
+
 **REBOUND MODE** (INT/PRO) — MANUAL, SETTLE TIME, then CHARACTER:
 
 > MANUAL: type front and rear rebound as the game shows them. Nothing is solved, and they stay put when the car changes. DAMPING BALANCE MODE goes, since each axle is set by hand.

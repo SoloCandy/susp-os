@@ -336,6 +336,27 @@ band inside its slider's range.
 | <!--@range dr.alignOfsCaster-->Steering feel (ALIGNMENT AUTO, INT+) | slider −1.5..1.5 °; typed, no limit / no limit, step 0.1 | Caster offset. Right = WEIGHTED (more caster), left = LIGHT | Not in the balance model; caster feeds the RESPONSE bar |
 | Camber F/R, Toe F/R, Caster (Alignment MANUAL, INT+) | The game's full span (`alignSpan`): Forza's menu (`ALIGN_GAME`), camber and toe −5.0..+5.0°, caster 1.0–7.0°; BeamNG none (each car's jbeam sets its own), step 0.1° | Direct entry (`dr.alignMan*`), bypasses `computeAlignment`. Switching AUTO ↔ MANUAL carries the numbers across; see [ALIGNMENT.md](ALIGNMENT.md) | None directly — whatever you type |
 
+### Damper pill (experimental)
+
+INT and PRO. With `EXPERIMENTAL: PILL` on, two dots stand in for the DAMPERS controls above. It adds no field and no range:
+each move writes the field its mode's slider writes, inside that slider's range, and MANUAL's boxes inside the game's click range.
+
+| Stroke | Mode | Up / down writes | Sideways writes |
+|---|---|---|---|
+| R, rebound | CHARACTER | `reboundZeta` | `dampingBias` |
+| | SETTLE TIME | `settleTarget` | `dampingBias` |
+| | MANUAL | `rebManF`, `rebManR` | the same two |
+| B, bump | BUMP RATIO | `bumpRatio` | `bumpDampingBias` |
+| | INDEPENDENT | `bumpZeta` | `bumpDampingBias` |
+| | LANDING | `landingPct` | `bumpDampingBias` |
+| | MANUAL | `bumpManF`, `bumpManR` | the same two |
+
+- Bump under Bump Balance SAME or EQUAL CATCH moves up and down only: rebound's split, or the drops, set its other axis.
+- Taking a line (its label, or letting go of a dot near it) sets that stroke's balance mode **and puts its bias to 0**. The standard
+  mode buttons keep the bias. On MANUAL there is no balance to hold, so the pair is typed onto the line and the mode stays.
+- A drag steps 0.1 (settle time 0.001 s). A typed figure steps finer, so the axle not typed keeps its print. An axis a drag barely
+  moves (under 0.5) keeps its stored value.
+
 ## Auto-computed by default, or ALIGNMENT's intent and MANUAL
 
 BRAKES (balance % — pressure was removed as dead output) is computed from build type/
