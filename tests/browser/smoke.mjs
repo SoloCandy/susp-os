@@ -1382,6 +1382,19 @@ async function pillProblems(page, how, tier, game, viewport) {
     await page.evaluate(() => document.querySelector('[data-pill-toggle]').click()); await wait(500);
     await next();
     if (!/amber line/.test(await step()) || !(await has('[data-tut-absent]'))) problems.push(`the landing step without ride heights reads "${await step()}"`);
+    // The DROP switch the note names works in this step, and the note goes once the line is there.
+    const off = () => page.evaluate(() => { const b = document.querySelector('[data-pill-layer="drop"]'); const r = b.getBoundingClientRect(); return getComputedStyle(b).pointerEvents === 'none' || !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); });
+    await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('suspos_ch_v8') || '{}'); localStorage.setItem('suspos_ch_v8', JSON.stringify({ ...d, schemaV: 2, rideHeightF: 0.13, rideHeightR: 0.12 })); localStorage.setItem('suspos_damp_pill_v1', '{"on":true,"drop":false}'); });
+    await page.reload(); await page.waitForSelector('#zone-output', { state: 'attached' }); await wait(700);
+    await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === '?')?.click()); await wait(300);
+    await page.evaluate(() => [...document.querySelectorAll('[role="menuitem"], button')].find(b => /GUIDE/.test(b.textContent) && !/LAYOUT|VISUALS|HANDLING/.test(b.textContent))?.click()); await wait(400);
+    await page.evaluate(() => [...document.querySelectorAll('button')].find(b => /^RESUME/.test(b.textContent.trim()))?.click()); await wait(900);
+    if (!/amber line/.test(await step())) problems.push(`the guide did not resume on the landing step: "${(await step()).slice(0, 80)}"`);
+    if (!(await has('[data-tut-absent]'))) problems.push('no note with the DROP layer off');
+    await page.evaluate(() => document.querySelector('[data-pill-layer="drop"]').scrollIntoView({ block: 'center' })); await wait(200);
+    if (await off()) problems.push('the DROP switch cannot be clicked in the step that names it');
+    await page.evaluate(() => document.querySelector('[data-pill-layer="drop"]').click()); await wait(700);
+    if (!(await has('[data-pill-drop]')) || await has('[data-tut-absent]')) problems.push('the note stays after the line is switched on');
   } else if (how === 'notes' || how === 'notesoff') {
     if (viewport.width <= 768) { await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'INPUTS')?.click()); await wait(400); await openDampers(); }
     const note = '[data-pill-note]', text = q => page.evaluate(q => document.querySelector(q)?.innerText ?? '', q);

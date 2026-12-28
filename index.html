@@ -16797,7 +16797,7 @@ const UnitsPicker=({units,setUnits,physical=false})=>{
   );})}
 </>);};
 
-const TutorialPanel=({mode,step,quick=false,onQuick,onNext,onPrev,onClose,onDone,zoom=1,units,setUnits,appState,notice,shown,endNote,game,setGame,pill=false})=>{
+const TutorialPanel=({mode,step,quick=false,onQuick,onNext,onPrev,onClose,onDone,zoom=1,units,setUnits,appState,notice,shown,endNote,game,setGame,pill=false,shows=null})=>{
   const steps=tutSteps(mode,quick);
   const t=tutView(steps[step],pill);
   // shown: which steps this car and tier run (a step's skip); App's NEXT / PREV step over the
@@ -16857,14 +16857,15 @@ const TutorialPanel=({mode,step,quick=false,onQuick,onNext,onPrev,onClose,onDone
   // scrolling one part away to show another.
   const[spotOff,setSpotOff]=useState({above:0,below:0});
   // absent: a step whose controls only render in another mode says how to reach them, when none
-  // of absent.ids is on the page. Re-read as the tune changes, since the reader may switch now.
+  // of absent.ids is on the page. Re-read as the tune changes, since the reader may switch now, and as `shows` does:
+  // what else puts the pill's landing line there (App passes its layers and whether there are ride heights).
   const[absentOn,setAbsentOn]=useState(false);
   useEffect(()=>{
     const ids=t?.absent?.ids??t?.spot??[];
     if(!t?.absent){setAbsentOn(false);return;}
     const tid=setTimeout(()=>setAbsentOn(!ids.some(id=>spotElsOf(id).length)),320);
     return()=>clearTimeout(tid);
-  },[mode,step,appState,pill]); // eslint-disable-line
+  },[mode,step,appState,pill,shows]); // eslint-disable-line
   useEffect(()=>{
     const vh=()=>(window.visualViewport&&window.visualViewport.height)||window.innerHeight;
     const count=()=>{
@@ -20436,7 +20437,7 @@ function App(){
         onClose={closeTut}
         onDone={finishTut}
         shown={tutShown} endNote={TUT_END_NOTE[tutMode]}
-        zoom={effZoom} units={units} setUnits={setUnits} appState={fe} notice={tutNotice} game={fe.gameMode} setGame={switchGameMode} pill={pillOn}/>}
+        zoom={effZoom} units={units} setUnits={setUnits} appState={fe} notice={tutNotice} game={fe.gameMode} setGame={switchGameMode} pill={pillOn} shows={`${pillUI.drop} ${hasRideHeights(ch)}`}/>}
       {balTutOpen&&<TutorialPanel mode='balance' step={balTutStep} game={fe.gameMode}
         onNext={()=>setBalTutStep(s=>Math.min(s+1,(TUTORIALS.balance?.length??1)-1))}
         onPrev={()=>setBalTutStep(s=>Math.max(s-1,0))}
