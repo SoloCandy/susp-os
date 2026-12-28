@@ -3433,6 +3433,9 @@ FRONT:
 
 ## DAMPERS
 
+**EXPERIMENTAL: PILL** (the toggle above every other control, `suspos_damp_pill_v1`)
+> A new way to set dampers, still being tried out. Same tune, same share codes: switching changes only what you see here.
+
 **REBOUND MODE** (INT/PRO) — MANUAL, SETTLE TIME, then CHARACTER:
 
 > MANUAL: type front and rear rebound as the game shows them. Nothing is solved, and they stay put when the car changes. DAMPING BALANCE MODE goes, since each axle is set by hand.

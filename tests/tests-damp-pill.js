@@ -26,7 +26,7 @@ const M = new Function(
   slice('const PRESET_SAVES=', 'const PRESET_DESC') +
   '\nreturn{DEF_CH,DEF_FE,PRESET_SAVES,solveTune,resolveFeEffective,splitDampZetas,solveDampRaw,impliedZeta,cornerMasses,' +
   'damperMetrics,manualOf,isPhysical,refZeta,DAMPING_CALIBRATION,PHYS_SNAP,LANDING_PCT_MIN,LANDING_PCT_MAX,' +
-  'PILL_B,PILL_Z,PILL_SNAP,pillDotOf,pillPairOf,pillAskOf,pillCentreOf,pillMidOf,pillPatch,pillHold,pillSnapOf};'
+  'PILL_B,PILL_Z,PILL_SNAP,pillDotOf,pillPairOf,pillAskOf,pillCentreOf,pillMidOf,pillPatch,pillHold,pillSnapOf,PILL_UI_DEF,repairPillUI};'
 )();
 
 let pass = 0, fail = 0;
@@ -258,6 +258,16 @@ t('exact: a typed axle keeps the other to 0.001', () => {
   const c = solve(CH, { reboundZeta: 58, dampBalMode: 'sync' }), a = M.pillAskOf(c).reb;
   const p = M.pillPatch('reb', M.pillDotOf(refOf(c), { zF: 61.234, zR: a.zR }), c, true), b = M.pillAskOf(after(c, p)).reb;
   near(b.zF, 61.234, 0.002, 'front'); near(b.zR, a.zR, 0.002, 'rear');
+});
+
+console.log('\nThe toggle, as stored');
+
+t('off by default, and a bad value takes its default', () => {
+  ok(JSON.stringify(M.PILL_UI_DEF) === '{"on":false,"rock":true,"drop":true}', JSON.stringify(M.PILL_UI_DEF));
+  const same = (v, want) => ok(JSON.stringify(M.repairPillUI(v)) === JSON.stringify(want), `${JSON.stringify(v)} -> ${JSON.stringify(M.repairPillUI(v))}`);
+  same({ on: 'yes' }, { on: false, rock: true, drop: true });
+  same({ on: true, rock: false, drop: 1, extra: 3 }, { on: true, rock: false, drop: true });
+  same(null, { on: false, rock: true, drop: true });
 });
 
 console.log('\nWhere a dot cannot go');

@@ -289,6 +289,11 @@ narrow on this axis for the track's own labels: only FIRM prints under it.
 Until this split there was one DAMPING ζ track, rebound filled and bump hollow, joined by a bar,
 both on rebound's zones, so the default 39% bump read BOUNCY here and SPORT on the Bump ζ slider.
 
+**With the damper pill on** (DAMPERS' experimental toggle), the DAMPERS table leaves the sidebar and its Settle, Force, Roll ζ and
+Catch rows (plus Bump Settle and Bump Force under an own BUMP BALANCE) are drawn right under these tracks, which print the two ζ
+rows. App's `damperTable` draws both places. It belongs to `visuals.q.ride.damp`: hiding the tracks hides it, and FLAGS' SHOW RESULT for
+`dampers.table` opens this group.
+
 REBOUND ζ's zones are `ZETA_ZONES`, the same table the Rebound ζ slider draws its zones from, 40, 70 and 100:
 
 | Zone | Range | Label | Colour |

@@ -279,6 +279,15 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none}
    outside the box only, so nothing inside moves or is covered). */
 .held{box-shadow:-6px 0 0 -4px #818cf8}
 [data-pin-slot]:empty{display:none}
+/* DAMPERS' experimental toggle: a small switch, with its hit area grown on phones like the ⓘ's. */
+.pill-tog{position:relative;display:inline-flex;align-items:center;gap:7px;padding:4px 6px 4px 0;border:none;background:none;
+  color:#9ca3af;font-family:inherit;font-size:10px;letter-spacing:1px;cursor:pointer;border-radius:2px}
+.pill-tog:hover,.pill-tog[aria-checked=true]{color:#e2e8f0}
+.pill-tog:focus-visible{outline:1px solid #818cf8;outline-offset:2px}
+.pill-tog-sw{position:relative;width:26px;height:14px;box-sizing:border-box;border:1px solid #475569;border-radius:7px;background:#0a0f1a}
+.pill-tog-sw::after{content:'';position:absolute;left:2px;top:2px;width:8px;height:8px;border-radius:50%;background:#94a3b8}
+.pill-tog[aria-checked=true] .pill-tog-sw{border-color:#e2e8f0;background:#1e293b}
+.pill-tog[aria-checked=true] .pill-tog-sw::after{left:auto;right:2px;background:#e2e8f0}
 .tog.opt-kept{border-style:dashed}
 .tog.opt-off{opacity:.35;text-decoration:line-through}
 .card{background:#020617;border:1px solid #1e293b;border-radius:2px;overflow:hidden;margin-bottom:10px}
@@ -313,7 +322,8 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none}
   .jumpchip{min-height:32px;min-width:32px}
   .guide-tog{min-height:34px;padding:6px 12px}
   .tyre-in{font-size:16px}  /* under 16px iOS zooms the page on focus */
-  .hint-i::after,.copy-front::after,.sli-ref::after{content:'';position:absolute}
+  .hint-i::after,.copy-front::after,.sli-ref::after,.pill-tog::after{content:'';position:absolute}
+  .pill-tog::after{inset:-11px -2px -11px -8px}
   .hint-i::after{inset:-5px -6px}
   .copy-front::after{inset:-4px -2px}
   .flag-mark::after{inset:-9px -7px}
@@ -5692,6 +5702,11 @@ const pillHold=(stroke,mode,ctx)=>{
   if(bump?ph.bumpMan:ph.rebMan)return pillSet(stroke,{b:pillCentreOf(mode,ctx,z),z},ctx,mode);
   return{...(bump?{bumpBalMode:mode,bumpDampingBias:0}:{dampBalMode:mode,dampingBias:0}),...pillSet(stroke,{b:0,z},ctx,mode,{bias:0})};
 };
+// suspos_damp_pill_v1: the toggle, and the two layers' switches. A key that isn't a boolean takes its default.
+const PILL_UI_DEF={on:false,rock:true,drop:true};
+const repairPillUI=v=>Object.fromEntries(Object.entries(PILL_UI_DEF).map(([k,d])=>[k,typeof v?.[k]==='boolean'?v[k]:d]));
+// The DAMPERS table's rows that go to VISUALS with the pill on: the ζ tracks above them print the other two.
+const PILL_TABLE_ROWS=['settle','force','bsettle','bforce','roll','catch'];
 // The line a dot let go at `dot` takes, or null: the nearest of the three always drawn, within PILL_SNAP.
 const pillSnapOf=(dot,ctx,anchor)=>{
   let best=null,least=PILL_SNAP;
@@ -11776,6 +11791,8 @@ const Readout=({label,value,unit,warn=false,decimals=1,ctx=null,primary=false,su
   </div>
 );
 
+// ── DamperPill (experimental) ──
+const DamperPill=()=><div data-damp-pill="" style={{minHeight:1}}/>;
 // ── Output rows ─────────────────────────────────────────────────────────────
 // The output panel is a "read it, type it into the game" checklist, so each value
 // gets one full-width line rather than a bordered mini-card (Readout, still used by
@@ -16838,6 +16855,14 @@ function App(){
     return{edit:editing,guide:guideOn,visGuide:visOpen,modeNotes,isHidden:id=>list.includes(id)&&!(visOpen&&id.startsWith('visuals.')),toggle:id=>setSecHidden(id,!hiddenHere.includes(id)),
            isPinned:id=>pins.includes(id),pinOn,togglePin,heldBy,toggleHold};
   },[editing,guideOn,hiddenHere,heldHere,uiMode,activeLayout,pinOn,!!visGuide]); // eslint-disable-line
+  // The damper pill (experimental): off, and in Beginner, a guide or the edit view, DAMPERS is the standard
+  // controls: guides point at them and the edit view hides, pins and holds them by id. A preference of this
+  // browser, so not in share codes, backups, layouts or undo.
+  const[pillUI,setPillUI]=usePersist('suspos_damp_pill_v1',PILL_UI_DEF,repairPillUI);
+  const pillOn=pillUI.on&&uiMode!=='beginner'&&!guideOn&&!editing;
+  const pillPinned=pinOn&&minePins.some(id=>HIDE_BY_ID[id]?.sec==='dampers');
+  // Where a flag's id is drawn: with the pill on, the DAMPERS table is in VISUALS, under the ζ tracks.
+  const spotHome=id=>pillOn&&id==='dampers.table'?'visuals.q.ride.damp':id;
   // Every Sec's visibility props in one spread: its own hide, plus the line for hidden
   // controls inside it that still change the tune (hiddenChangedIn).
   const secProps=key=>{
@@ -17727,7 +17752,7 @@ function App(){
   // jumpTo's. On a wide screen the drawer stays for a sidebar target, so several flags can be fixed in a
   // row; it closes for the results, the balance bar and VISUALS, which it would cover.
   const goToSpot=id=>{
-    const w=flagSpotWhere(id,uiMode);
+    const home=spotHome(id),w=flagSpotWhere(home,uiMode);
     if(!w)return;
     // An opening sidebar animates its width, which rewraps it: wait for that.
     const wait=w.place==='inputs'&&!isMobile&&!sidebarOpen?240:0;
@@ -17739,7 +17764,7 @@ function App(){
       if(id==='chassis.jbeamAdjust')setJbOpen(true);
       if(isMobile)goView('inputs');else setSidebarOpen(true);
     }else if(w.place==='visuals'){
-      const q=id.split('.')[2],grp='vis'+q[0].toUpperCase()+q.slice(1);
+      const q=home.split('.')[2],grp='vis'+q[0].toUpperCase()+q.slice(1);
       if(VIS_KEYS.includes(grp))setOpen(p=>({...p,[grp]:true}));
       if(isMobile)goView('visuals');
       else{setFlagsOpen(false);if(visWide)setVisUI(u=>({...u,dock:true}));else setVisView(true);}
@@ -17752,9 +17777,10 @@ function App(){
     setTimeout(()=>showSpot(id),wait);
   };
   // GO TO CONTROL's state: 'hidden' when the layout hides the control or its section.
-  const flagControlHidden=id=>flagHiders(id,fe.gameMode).some(layoutCtx.isHidden);
-  const showFlagControl=id=>{setManyHidden(flagHiders(id,fe.gameMode),false);goToSpot(id);};
-  const flagResult=f=>flagResultOf(f,fe.gameMode,k=>layoutCtx.isHidden(k)||(k==='visuals'&&!visAllowed));
+  const flagControlHidden=id=>flagHiders(spotHome(id),fe.gameMode).some(layoutCtx.isHidden);
+  const showFlagControl=id=>{setManyHidden(flagHiders(spotHome(id),fe.gameMode),false);goToSpot(id);};
+  const resultHidden=k=>layoutCtx.isHidden(k)||(k==='visuals'&&!visAllowed);
+  const flagResult=f=>flagResultOf(f,fe.gameMode,k=>spotHome(k)===k?resultHidden(k):flagHiders(spotHome(k),fe.gameMode).some(resultHidden));
   // What the panel marks "still applies": hidden sections and parts whose settings differ from
   // the defaults, as the sidebar's stub and "hidden settings changed" lines count them.
   const layoutChangedIds=()=>{
@@ -19072,6 +19098,120 @@ function App(){
                   </div>
                 </div>);
   };
+  // The DAMPERS table, drawn in its section or, with the damper pill on, in VISUALS under the ζ tracks
+  // (PILL_TABLE_ROWS: the tracks print the two ζ rows). keys: the rows to draw, null = all. A function,
+  // so both places read one copy.
+  const damperTable=(keys=null)=>{
+      // DAMPERS table: fixed label | FRONT | REAR, every row always two-column so nothing
+      // reflows as the tune moves (the old box switched layout on a `biased` test). A
+      // mismatched row turns its values amber and points ◄/► at the axle that leads or
+      // is faster; the wording lives in the row's title. The row the chosen Damping
+      // Balance Mode equalises is highlighted. physics.zeta* already reflect the active
+      // REBOUND MODE + mode combination, so the table reads them rather than re-deriving.
+      const worst=Math.max(tune.settleF,tune.settleR);
+      const[cat,col]=settleGrade(worst); // SETTLE_ZONES, shared with the Settle Target slider
+      const pct=v=>`${Math.round(v)}%`;
+      // Relative front-rear difference; n>0 means front is larger.
+      const rel=(f,r)=>{const a=(f+r)/2;return a>0?(f-r)/a:0;};
+      // MEAS: the DYNAMICS chart's bump-aware settle. SETTLE stays analytic because
+      // SETTLE TIME mode back-solves against it (type 0.55s, read 0.55s); see HISTORY.
+      // The tune's own zetas (damperMetrics): computeTune re-solves the balance on the final
+      // (post-CO-SOLVE) rear Hz and re-derives ζ from the snapped game damper values.
+      // physics.zeta* is the pre-CO-SOLVE solve, so pairing it with tune.fHz/rHz made the Force
+      // row miss 50/50 under EQUAL FORCE.
+      const dm=damperMetrics(tune,ch);
+      const{f:zetaF,r:zetaR}=dm.reb,{f:bumpZetaF,r:bumpZetaR}=dm.bmp;
+      const measF=traceSettle(tune.fHz,zetaF,bumpZetaF),measR=traceSettle(tune.rHz,zetaR,bumpZetaR);
+      const fmtS=s=>s!=null?`${s.toFixed(2)}s`:`>${DYN_WINDOW_MAX.toFixed(2)}s`;
+      const{mF,mR}=dm;
+      const fP=Math.round(dm.force*100);
+      // The less roll-damped axle takes its load first on turn-in.
+      const{f:rlF,r:rlR}=dm.roll;
+      const rlD=rel(rlF,rlR);
+      const avgF=(zetaF+bumpZetaF)/2,avgR=(zetaR+bumpZetaR)/2;
+      const sD=tune.settleF-tune.settleR;
+      const rows=[
+        {k:'reb',l:'Rebound ζ',f:pct(zetaF),r:pct(zetaR),
+         mis:Math.abs(zetaF-zetaR)>0.5,dir:zetaF>zetaR?'F':'R',
+         t:'Rebound damping ratio per axle. The arrow points at the firmer axle.'},
+        {k:'bmp',l:'Bump ζ',f:pct(bumpZetaF),r:pct(bumpZetaR),
+         mis:Math.abs(bumpZetaF-bumpZetaR)>0.5,dir:bumpZetaF>bumpZetaR?'F':'R',
+         t:`Bump damping ratio per axle. AVG ζ (bump/rebound mean): F ≈${Math.round(avgF)}% · R ≈${Math.round(avgR)}%.`},
+        {k:'settle',l:'Settle',f:`${tune.settleF.toFixed(2)}s`,r:`${tune.settleR.toFixed(2)}s`,
+         mis:Math.abs(sD)>=0.01,dir:sD<0?'F':'R',col,
+         t:`Settle estimate SETTLE TIME targets. Arrow = faster axle; grade ${cat} is the slower axle's. MEAS: F ${fmtS(measF)} · R ${fmtS(measR)}.`},
+        {k:'force',l:'Force',f:`${fP}%`,r:`${100-fP}%`,
+         mis:Math.abs(fP-50)>=1,dir:fP>50?'F':'R',
+         t:'Share of actual damping force (ζ × corner mass × Hz). Arrow = axle doing more work. EQUAL FORCE targets 50/50.'},
+        {k:'roll',l:'Roll ζ',f:pct(rlF),r:pct(rlR),
+         mis:Math.abs(rlD)>=0.03,dir:rlD<0?'F':'R',
+         t:`Rebound ζ in roll; the ARB adds no damping. Arrow = less roll-damped axle, loads first on turn-in${Math.abs(rlD)>=0.03?` (${rlD<0?'F':'R'} LEADS ${Math.round(Math.abs(rlD)*100)}%)`:' (MATCHED)'}.`},
+      ];
+      if(bumpBalMode){
+        // An own BUMP BALANCE equalises a bump metric the rebound Settle/Force rows can't show,
+        // so bump gets its own pair, from the same formulas on the final bump ζ. Inserted
+        // after Force so the two strokes' pairs read as a block above Roll ζ.
+        const{f:bsF,r:bsR}=dm.bsettle,bsD=bsF-bsR;
+        const bfP=Math.round(dm.bforce*100);
+        rows.splice(rows.findIndex(r=>r.k==='roll'),0,
+          {k:'bsettle',l:'Bump Settle',f:`${bsF.toFixed(2)}s`,r:`${bsR.toFixed(2)}s`,
+           mis:Math.abs(bsD)>=0.01,dir:bsD<0?'F':'R',
+           t:'Settle estimate at each axle\'s bump ζ, the Settle row\'s formula. Arrow = faster axle. BUMP BALANCE TIME SYNC targets equal.'},
+          {k:'bforce',l:'Bump Force',f:`${bfP}%`,r:`${100-bfP}%`,
+           mis:Math.abs(bfP-50)>=1,dir:bfP>50?'F':'R',
+           t:'Share of bump damping force (bump ζ × corner mass × Hz). Arrow = axle doing more work. BUMP BALANCE EQUAL FORCE targets 50/50.'});
+      }
+      if(!hasRideHeights(ch))rows.push({k:'catch',l:'Catch',f:'—',r:'—',mis:false,t:'Enter ride heights in CHASSIS'});
+      else{
+        // What each axle's FINAL bump ζ (after the balance split and the click snap)
+        // actually catches, on its own Hz and ride height. Under LANDING it is amber when an
+        // axle falls short of the target — under STANDARD/TIME SYNC/etc. only the
+        // ride-reference axle is solved to it, the same way SETTLE TIME only guarantees that
+        // axle's time. Under BUMP RATIO and INDEPENDENT there is no target, so the row is a
+        // plain reading (it needs real ride heights, as LANDING does).
+        // Shown as % of the ride-reference axle's ride height — the same base the target uses.
+        const refName=physics.rideRef==='rear'?'rear':physics.rideRef==='shared'?'average':'front';
+        const rhRef=landingRef(physics.rideRef,0,0,ch).rh,pc=c=>rhRef>0?`${Math.round(c/rhRef*100)}%`:'—';
+        const{f:cF,r:cR}=dm.catch;
+        const base=`Drop height each axle absorbs before reaching the bump-stop zone (the top ${Math.round(BUMP_STOP_ZONE*100)}% of ride height) at its final bump ζ, as % of the ${refName} ride height (F ${fmtLen(cF)} · R ${fmtLen(cR)}`;
+        if(landingSol){
+          const drop=physics.landingDrop,V=Math.sqrt(2*LANDING_G*drop);
+          // Peak bump force per corner at the target drop, model units (not game clicks).
+          const pk=(z,hz,mass)=>2*mass*2*Math.PI*hz*(z/100)*V/1000;
+          const got=landingCaughtOf(tune,ch,fe.gameMode);
+          rows.push({k:'catch',l:'Catch',f:pc(cF),r:pc(cR),
+            mis:landingShort(got.f,drop)||landingShort(got.r,drop),dir:cF<cR?'F':'R',
+            t:`${base}; target ${Math.round(physics.landingPct)}% = ${fmtLen(drop)}). Arrow = axle that falls short. Peak bump force per corner at the target: F ≈${pk(bumpZetaF,tune.fHz,mF).toFixed(1)} kN · R ≈${pk(bumpZetaR,tune.rHz,mR).toFixed(1)} kN.`});
+        }else{
+          rows.push({k:'catch',l:'Catch',f:pc(cF),r:pc(cR),mis:false,
+            t:`${base}). A reading, not a target: BUMP MODE → LANDING solves bump ζ for a drop instead.`});
+        }
+      }
+      // The row(s) each mode equalises: rebound under Damping Balance Mode, bump under an own BUMP BALANCE.
+      const target=damperTargets(dampBalMode,bumpBalMode),missedRows=flagRowsMissed(flags);
+      const hd={fontSize:10,color:T_MUTED,letterSpacing:1,textAlign:'right'};
+      return(
+        <div data-damper-table="" style={{padding:'4px 8px',background:'#0a0f1a',borderRadius:2,border:'1px solid #1e293b',
+                     marginBottom:keys?0:4,marginTop:keys?0:-6,display:'grid',gridTemplateColumns:'1fr 64px 64px',
+                     columnGap:4,rowGap:1,alignItems:'center'}}>
+          <span style={{display:'flex'}}><FlagMark flagAt="dampers.table"/></span><span style={hd}>FRONT</span><span style={hd}>REAR</span>
+          {rows.filter(r=>!keys||keys.includes(r.k)).map(r=>{
+            const on=target.includes(r.k);
+            const vc=missedRows.has(r.k)?C_WARN:'#9ca3af';
+            const cell=(v,side)=><span title={r.t} style={{fontFamily:'var(--font-mono)',fontSize:11,color:vc,textAlign:'right',
+              background:on?'#1e293b':'transparent',padding:'0 2px'}}>
+              {r.mis&&r.dir===side&&side==='F'?'◄ ':''}{v}{r.mis&&r.dir===side&&side==='R'?' ►':''}</span>;
+            return(
+              <div key={r.k} data-row={r.k} style={{display:'contents'}}>
+                <span title={r.t} style={{fontSize:10,letterSpacing:1,color:on?'#e2e8f0':'#94a3b8',
+                  background:on?'#1e293b':'transparent',padding:'0 2px',borderLeft:on?'2px solid #38bdf8':'2px solid transparent'}}>
+                  {r.l}{r.col&&<span style={{color:r.col,fontSize:10,marginLeft:4}}>{cat}</span>}</span>
+                {cell(r.f,'F')}{cell(r.r,'R')}
+              </div>);
+          })}
+        </div>
+      );
+  };
   const visualsBody=()=>{
     // Each question's answer line, from the figure its charts or the balance bar already show
     // (the vis*Answer helpers; docs/VISUALS.md). Computed here, so only while VISUALS is drawn.
@@ -19147,6 +19287,7 @@ function App(){
               <div style={{background:'#0a0f1a',border:'1px solid #1e293b',borderRadius:3,padding:'6px 8px',marginBottom:10,display:'flex',flexDirection:'column',gap:8}}>
                 <VisSuspTracks {...suspTrackProps()} parts={['hz','damp']}/>
               </div>
+              {pillOn&&!layoutCtx.isHidden('visuals.q.ride.damp')&&<div data-flag-spot="dampers.table" style={{marginBottom:10}}>{damperTable(PILL_TABLE_ROWS)}</div>}
               <VisPart id="visuals.q.ride.dynamics">{visDynBody()}</VisPart>
               </>}
               </div></Hide>
@@ -21084,6 +21225,15 @@ function App(){
           dampers:<>
           <div id="zone-damping" style={dim('damping')}><Sec title="DAMPERS" open={open.dampers} onToggle={tog('dampers')} {...secProps('dampers')}
             onReset={()=>setFe(p=>({...p,...sectionDefaults('dampers')}))}>
+            {uiMode!=='beginner'&&<div style={{display:'flex',alignItems:'center',gap:4,marginBottom:10}}>
+              <button type="button" role="switch" aria-checked={pillUI.on} data-pill-toggle="" className="pill-tog"
+                onClick={()=>setPillUI(u=>({...u,on:!u.on}))}><span aria-hidden="true" className="pill-tog-sw"/>EXPERIMENTAL: PILL</button>
+              <Hint text="A new way to set dampers, still being tried out. Same tune, same share codes: switching changes only what you see here."/>
+            </div>}
+            {pillOn&&<DamperPill/>}
+            {/* The standard controls. With the pill on they stay built, undrawn, only while one is pinned: a pinned
+                control is drawn in MY CONTROLS by its home section (Hide). */}
+            {(!pillOn||pillPinned)&&<div style={{display:pillOn?'none':'contents'}}>
             {/* damping character mode toggle — INT/PRO only */}
             {uiMode!=='beginner'&&<>
               <Hide id="dampers.reboundMode"><div style={{display:'flex',alignItems:'center',gap:4,marginBottom:3}}>
@@ -21292,117 +21442,8 @@ function App(){
                   hint={hint} hintTerm="bump-balance"/>{suggestLine('bump')}</Hide>
               );
             })()}
-            {(()=>{
-              // DAMPERS table: fixed label | FRONT | REAR, every row always two-column so nothing
-              // reflows as the tune moves (the old box switched layout on a `biased` test). A
-              // mismatched row turns its values amber and points ◄/► at the axle that leads or
-              // is faster; the wording lives in the row's title. The row the chosen Damping
-              // Balance Mode equalises is highlighted. physics.zeta* already reflect the active
-              // REBOUND MODE + mode combination, so the table reads them rather than re-deriving.
-              const worst=Math.max(tune.settleF,tune.settleR);
-              const[cat,col]=settleGrade(worst); // SETTLE_ZONES, shared with the Settle Target slider
-              const pct=v=>`${Math.round(v)}%`;
-              // Relative front-rear difference; n>0 means front is larger.
-              const rel=(f,r)=>{const a=(f+r)/2;return a>0?(f-r)/a:0;};
-              // MEAS: the DYNAMICS chart's bump-aware settle. SETTLE stays analytic because
-              // SETTLE TIME mode back-solves against it (type 0.55s, read 0.55s); see HISTORY.
-              // The tune's own zetas (damperMetrics): computeTune re-solves the balance on the final
-              // (post-CO-SOLVE) rear Hz and re-derives ζ from the snapped game damper values.
-              // physics.zeta* is the pre-CO-SOLVE solve, so pairing it with tune.fHz/rHz made the Force
-              // row miss 50/50 under EQUAL FORCE.
-              const dm=damperMetrics(tune,ch);
-              const{f:zetaF,r:zetaR}=dm.reb,{f:bumpZetaF,r:bumpZetaR}=dm.bmp;
-              const measF=traceSettle(tune.fHz,zetaF,bumpZetaF),measR=traceSettle(tune.rHz,zetaR,bumpZetaR);
-              const fmtS=s=>s!=null?`${s.toFixed(2)}s`:`>${DYN_WINDOW_MAX.toFixed(2)}s`;
-              const{mF,mR}=dm;
-              const fP=Math.round(dm.force*100);
-              // The less roll-damped axle takes its load first on turn-in.
-              const{f:rlF,r:rlR}=dm.roll;
-              const rlD=rel(rlF,rlR);
-              const avgF=(zetaF+bumpZetaF)/2,avgR=(zetaR+bumpZetaR)/2;
-              const sD=tune.settleF-tune.settleR;
-              const rows=[
-                {k:'reb',l:'Rebound ζ',f:pct(zetaF),r:pct(zetaR),
-                 mis:Math.abs(zetaF-zetaR)>0.5,dir:zetaF>zetaR?'F':'R',
-                 t:'Rebound damping ratio per axle. The arrow points at the firmer axle.'},
-                {k:'bmp',l:'Bump ζ',f:pct(bumpZetaF),r:pct(bumpZetaR),
-                 mis:Math.abs(bumpZetaF-bumpZetaR)>0.5,dir:bumpZetaF>bumpZetaR?'F':'R',
-                 t:`Bump damping ratio per axle. AVG ζ (bump/rebound mean): F ≈${Math.round(avgF)}% · R ≈${Math.round(avgR)}%.`},
-                {k:'settle',l:'Settle',f:`${tune.settleF.toFixed(2)}s`,r:`${tune.settleR.toFixed(2)}s`,
-                 mis:Math.abs(sD)>=0.01,dir:sD<0?'F':'R',col,
-                 t:`Settle estimate SETTLE TIME targets. Arrow = faster axle; grade ${cat} is the slower axle's. MEAS: F ${fmtS(measF)} · R ${fmtS(measR)}.`},
-                {k:'force',l:'Force',f:`${fP}%`,r:`${100-fP}%`,
-                 mis:Math.abs(fP-50)>=1,dir:fP>50?'F':'R',
-                 t:'Share of actual damping force (ζ × corner mass × Hz). Arrow = axle doing more work. EQUAL FORCE targets 50/50.'},
-                {k:'roll',l:'Roll ζ',f:pct(rlF),r:pct(rlR),
-                 mis:Math.abs(rlD)>=0.03,dir:rlD<0?'F':'R',
-                 t:`Rebound ζ in roll; the ARB adds no damping. Arrow = less roll-damped axle, loads first on turn-in${Math.abs(rlD)>=0.03?` (${rlD<0?'F':'R'} LEADS ${Math.round(Math.abs(rlD)*100)}%)`:' (MATCHED)'}.`},
-              ];
-              if(bumpBalMode){
-                // An own BUMP BALANCE equalises a bump metric the rebound Settle/Force rows can't show,
-                // so bump gets its own pair, from the same formulas on the final bump ζ. Inserted
-                // after Force so the two strokes' pairs read as a block above Roll ζ.
-                const{f:bsF,r:bsR}=dm.bsettle,bsD=bsF-bsR;
-                const bfP=Math.round(dm.bforce*100);
-                rows.splice(rows.findIndex(r=>r.k==='roll'),0,
-                  {k:'bsettle',l:'Bump Settle',f:`${bsF.toFixed(2)}s`,r:`${bsR.toFixed(2)}s`,
-                   mis:Math.abs(bsD)>=0.01,dir:bsD<0?'F':'R',
-                   t:'Settle estimate at each axle\'s bump ζ, the Settle row\'s formula. Arrow = faster axle. BUMP BALANCE TIME SYNC targets equal.'},
-                  {k:'bforce',l:'Bump Force',f:`${bfP}%`,r:`${100-bfP}%`,
-                   mis:Math.abs(bfP-50)>=1,dir:bfP>50?'F':'R',
-                   t:'Share of bump damping force (bump ζ × corner mass × Hz). Arrow = axle doing more work. BUMP BALANCE EQUAL FORCE targets 50/50.'});
-              }
-              if(!hasRideHeights(ch))rows.push({k:'catch',l:'Catch',f:'—',r:'—',mis:false,t:'Enter ride heights in CHASSIS'});
-              else{
-                // What each axle's FINAL bump ζ (after the balance split and the click snap)
-                // actually catches, on its own Hz and ride height. Under LANDING it is amber when an
-                // axle falls short of the target — under STANDARD/TIME SYNC/etc. only the
-                // ride-reference axle is solved to it, the same way SETTLE TIME only guarantees that
-                // axle's time. Under BUMP RATIO and INDEPENDENT there is no target, so the row is a
-                // plain reading (it needs real ride heights, as LANDING does).
-                // Shown as % of the ride-reference axle's ride height — the same base the target uses.
-                const refName=physics.rideRef==='rear'?'rear':physics.rideRef==='shared'?'average':'front';
-                const rhRef=landingRef(physics.rideRef,0,0,ch).rh,pc=c=>rhRef>0?`${Math.round(c/rhRef*100)}%`:'—';
-                const{f:cF,r:cR}=dm.catch;
-                const base=`Drop height each axle absorbs before reaching the bump-stop zone (the top ${Math.round(BUMP_STOP_ZONE*100)}% of ride height) at its final bump ζ, as % of the ${refName} ride height (F ${fmtLen(cF)} · R ${fmtLen(cR)}`;
-                if(landingSol){
-                  const drop=physics.landingDrop,V=Math.sqrt(2*LANDING_G*drop);
-                  // Peak bump force per corner at the target drop, model units (not game clicks).
-                  const pk=(z,hz,mass)=>2*mass*2*Math.PI*hz*(z/100)*V/1000;
-                  const got=landingCaughtOf(tune,ch,fe.gameMode);
-                  rows.push({k:'catch',l:'Catch',f:pc(cF),r:pc(cR),
-                    mis:landingShort(got.f,drop)||landingShort(got.r,drop),dir:cF<cR?'F':'R',
-                    t:`${base}; target ${Math.round(physics.landingPct)}% = ${fmtLen(drop)}). Arrow = axle that falls short. Peak bump force per corner at the target: F ≈${pk(bumpZetaF,tune.fHz,mF).toFixed(1)} kN · R ≈${pk(bumpZetaR,tune.rHz,mR).toFixed(1)} kN.`});
-                }else{
-                  rows.push({k:'catch',l:'Catch',f:pc(cF),r:pc(cR),mis:false,
-                    t:`${base}). A reading, not a target: BUMP MODE → LANDING solves bump ζ for a drop instead.`});
-                }
-              }
-              // The row(s) each mode equalises: rebound under Damping Balance Mode, bump under an own BUMP BALANCE.
-              const target=damperTargets(dampBalMode,bumpBalMode),missedRows=flagRowsMissed(flags);
-              const hd={fontSize:10,color:T_MUTED,letterSpacing:1,textAlign:'right'};
-              return(<Hide id="dampers.table">
-                <div style={{padding:'4px 8px',background:'#0a0f1a',borderRadius:2,border:'1px solid #1e293b',
-                             marginBottom:4,marginTop:-6,display:'grid',gridTemplateColumns:'1fr 64px 64px',
-                             columnGap:4,rowGap:1,alignItems:'center'}}>
-                  <span style={{display:'flex'}}><FlagMark/></span><span style={hd}>FRONT</span><span style={hd}>REAR</span>
-                  {rows.map(r=>{
-                    const on=target.includes(r.k);
-                    const vc=missedRows.has(r.k)?C_WARN:'#9ca3af';
-                    const cell=(v,side)=><span title={r.t} style={{fontFamily:'var(--font-mono)',fontSize:11,color:vc,textAlign:'right',
-                      background:on?'#1e293b':'transparent',padding:'0 2px'}}>
-                      {r.mis&&r.dir===side&&side==='F'?'◄ ':''}{v}{r.mis&&r.dir===side&&side==='R'?' ►':''}</span>;
-                    return(
-                      <div key={r.k} style={{display:'contents'}}>
-                        <span title={r.t} style={{fontSize:10,letterSpacing:1,color:on?'#e2e8f0':'#94a3b8',
-                          background:on?'#1e293b':'transparent',padding:'0 2px',borderLeft:on?'2px solid #38bdf8':'2px solid transparent'}}>
-                          {r.l}{r.col&&<span style={{color:r.col,fontSize:10,marginLeft:4}}>{cat}</span>}</span>
-                        {cell(r.f,'F')}{cell(r.r,'R')}
-                      </div>);
-                  })}
-                </div></Hide>
-              );
-            })()}
+            <Hide id="dampers.table">{damperTable()}</Hide>
+            </div>}
           </Sec></div>
           </>,
           brakes:<>
