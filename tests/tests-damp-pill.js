@@ -1,0 +1,286 @@
+// SUSP.OS — damper pill tests (experimental, docs/superpowers/specs/2026-12-28-damper-pill-design.md)
+// Run with: node tests/tests-damp-pill.js
+// No dependencies required.
+//
+// The pill draws the app's own solve as two dots and turns a dragged dot back into fe fields. These
+// tests pin both directions against solveTune, so the pill can never compute a damper the app wouldn't.
+// Like tests-bias.js, this file lifts the real functions out of index.html. If the slice() markers stop
+// matching, index.html has been reorganised: fix the markers rather than deleting the test.
+
+const fs = require('fs');
+const path = require('path');
+
+const src = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const slice = (a, b) => {
+  const i = src.indexOf(a), j = src.indexOf(b);
+  if (i < 0 || j < 0 || j <= i) throw new Error(`index.html slice failed: "${a}" .. "${b}"`);
+  return src.slice(i, j);
+};
+
+const M = new Function(
+  slice('// ── colour meanings ──', 'const KG_TO_LB=') + '\n' +
+  slice('const DEF_CH=', 'const BRAKE_BIAS_SCALE=') + '\n' +
+  slice('const GAME_MODE_ENC=', 'const CODEC_FIELDS=') + '\n' +
+  slice('const KG_TO_LB=', 'const arbRowMeta=') + '\n' +
+  slice('// ── Damper pill (experimental) ──', '// ── Balance Guide readouts ──') + '\n' +
+  slice('const PRESET_SAVES=', 'const PRESET_DESC') +
+  '\nreturn{DEF_CH,DEF_FE,PRESET_SAVES,solveTune,resolveFeEffective,splitDampZetas,solveDampRaw,impliedZeta,cornerMasses,' +
+  'damperMetrics,manualOf,isPhysical,refZeta,DAMPING_CALIBRATION,PHYS_SNAP,LANDING_PCT_MIN,LANDING_PCT_MAX,' +
+  'PILL_B,PILL_Z,PILL_SNAP,pillDotOf,pillPairOf,pillAskOf,pillCentreOf,pillMidOf,pillPatch,pillHold,pillSnapOf};'
+)();
+
+let pass = 0, fail = 0;
+const t = (name, fn) => {
+  try { fn(); pass++; console.log(`  ✓  ${name}`); }
+  catch (e) { fail++; console.log(`  ✗  ${name}\n       ${e.message}`); }
+};
+const ok = (cond, msg) => { if (!cond) throw new Error(msg); };
+const near = (got, want, tol, what) => {
+  if (!(Math.abs(got - want) <= tol)) throw new Error(`${what}: got ${got}, expected ${want} (+/-${tol})`);
+};
+
+const RH = { rideHeightF: 0.14, rideHeightR: 0.15 };
+const CH = { ...M.DEF_CH, ...RH };
+const FE = { ...M.DEF_FE };
+// The app's own solve as the pill reads it.
+const solve = (ch, fe) => {
+  const c = { ...M.DEF_CH, ...ch }, f = { ...M.DEF_FE, ...fe };
+  return { ch: c, fe: f, ...M.solveTune(c, M.resolveFeEffective(c, f, 'street', null), f.gameMode, 'street', null) };
+};
+const refOf = c => c.physics.rideRef;
+const dotOf = (c, stroke = 'reb') => M.pillDotOf(refOf(c), M.pillAskOf(c)[stroke]);
+const after = (c, patch) => solve(c.ch, { ...c.fe, ...patch });
+
+const REFS = ['front', 'rear', 'shared'];
+const MODES = ['standard', 'sync', 'hybrid', 'neutral'];
+const MAN = { horizon: { reb: [6.2, 7.4], bump: [3.1, 3.9] }, motorsport: { reb: [6.2, 7.4], bump: [3.1, 3.9] }, beamng: { reb: [4200, 5100], bump: [2100, 2600] } };
+const rebFields = (mode, gm) => mode === 'man'
+  ? { dampCharMode: 'man', rebManF: MAN[gm].reb[0], rebManR: MAN[gm].reb[1] }
+  : { dampCharMode: mode, reboundZeta: 58, settleTarget: 0.31 };
+const bumpFields = (mode, gm) => mode === 'man'
+  ? { dampingMode: 'man', bumpManF: MAN[gm].bump[0], bumpManR: MAN[gm].bump[1] }
+  : { dampingMode: mode, bumpRatio: 52, bumpZeta: 31, landingPct: 95 };
+const SPRINGS = [{ rearHzMult: 1.2 }, { rearHzMult: 0.9 }, { arbBalMode: 'coSolve' }];
+// Rebound modes × bump modes × balances × Ride Refs × games, CO-SOLVE included.
+let CASES = null;
+const cases = () => {
+  if (CASES) return CASES;
+  CASES = [];
+  for (const gm of ['horizon', 'motorsport', 'beamng']) for (const rideRef of REFS) for (const [si, sp] of SPRINGS.entries())
+    for (const rm of ['zeta', 'settle', 'man']) for (const bm of ['ratio', 'independent', 'landing', 'man'])
+      for (const [i, bal] of MODES.entries()) for (const bb of ['same', MODES[(i + 1) % 4], ...(bm === 'landing' ? ['catch'] : [])]) {
+        const fe = { gameMode: gm, rideRef, ...sp, ...rebFields(rm, gm), ...bumpFields(bm, gm), dampBalMode: bal, bumpBalMode: bb, dampingBias: -6, bumpDampingBias: 4 };
+        CASES.push({ ...solve(CH, fe), name: `${gm} ${rideRef} s${si} ${rm}/${bm} ${bal}/${bb}`, rm, bm, bb });
+      }
+  return CASES;
+};
+// Deterministic random numbers, so a failure repeats.
+let seed = 7;
+const rnd = (a, b) => { seed = (seed * 16807) % 2147483647; return a + (b - a) * seed / 2147483647; };
+
+console.log('\nDots and pairs');
+
+t('dot and pair are inverses', () => {
+  for (const ref of REFS) for (const b of [-30, -7, 0, 12, 30]) for (const z of [12, 55, 88]) {
+    const d = M.pillDotOf(ref, M.pillPairOf(ref, { b, z }));
+    near(d.b, b, 1e-9, 'b'); near(d.z, z, 1e-9, 'z');
+  }
+});
+
+t('ask matches the printed tune', () => {
+  let n = 0;
+  for (const c of cases()) {
+    if (c.tune.dampingClamped) continue;
+    n++;
+    const a = M.pillAskOf(c), m = M.cornerMasses(c.ch), phys = M.isPhysical(c.fe.gameMode);
+    const calib = phys ? 1 : M.DAMPING_CALIBRATION, step = phys ? M.PHYS_SNAP.damp : 0.1;
+    // EQUAL CATCH steps an axle up where rounding left it short of its drop (catchUp).
+    const half = step * 0.501, up = c.physics.bumpBalMode === 'catch' ? step * 1.1 : half;
+    const raw = (hz, mass, z) => M.solveDampRaw(hz, mass, z, calib);
+    near(raw(c.tune.fHz, m.front, a.reb.zF), c.tune.rebF, half, `${c.name} rebF`);
+    near(raw(c.tune.rHz, m.rear, a.reb.zR), c.tune.rebR, half, `${c.name} rebR`);
+    near(raw(c.tune.fHz, m.front, a.bump.zF), c.tune.bumpF, up, `${c.name} bumpF`);
+    near(raw(c.tune.rHz, m.rear, a.bump.zR), c.tune.bumpR, up, `${c.name} bumpR`);
+  }
+  ok(n > 500, `only ${n} unclamped cases`);
+});
+
+t('a tune far outside the pill keeps its true numbers', () => {
+  const c = solve(CH, { reboundZeta: 130, dampingBias: 45 }), d = dotOf(c);
+  near(d.z, 130, 1e-9, 'z'); near(d.b, -45, 1e-9, 'b');
+});
+
+t('no ride heights, LANDING and CATCH stored: dormant, finite', () => {
+  const c = solve({ rideHeightF: null, rideHeightR: null }, { dampingMode: 'landing', bumpBalMode: 'catch' });
+  ok(Object.values(M.pillAskOf(c).bump).every(Number.isFinite), 'finite');
+  ok(Object.values(M.pillPatch('bump', { b: 0, z: 40 }, c)).every(Number.isFinite), 'patch finite');
+});
+
+console.log('\nLines and the middle');
+
+t('TIME and FORCE sit where the formulas say', () => {
+  const c = solve(CH, { rideRef: 'front', reboundZeta: 50 });
+  const m = M.cornerMasses(c.ch), f = c.physics.frontHz, r = c.tune.rHzTarget;
+  near(M.pillCentreOf('standard', c, 50), 0, 1e-9, 'ζ');
+  near(M.pillCentreOf('sync', c, 50), 50 * Math.log2(f / r), 1e-6, 'TIME');
+  near(M.pillCentreOf('neutral', c, 50), 50 * Math.log2(m.front * f / (m.rear * r)), 1e-6, 'FORCE');
+});
+
+t('CO-SOLVE on REAR: lines use the solved rear Hz', () => {
+  const c = solve(CH, { rideRef: 'rear', arbBalMode: 'coSolve', reboundZeta: 50 });
+  near(M.pillCentreOf('sync', c, 50), 50 * Math.log2(c.physics.frontHz / c.tune.rHzTarget), 1e-6, 'TIME');
+});
+
+t('a held dot is in the middle', () => {
+  for (const rideRef of REFS) for (const mode of MODES) {
+    const c0 = solve(CH, { rideRef, reboundZeta: 58, dampingBias: -9 }), c = after(c0, M.pillHold('reb', mode, c0));
+    near(dotOf(c).b, M.pillMidOf(c), 0.01, `${rideRef} ${mode}`);
+    ok(c.fe.dampingBias === 0 && c.fe.dampBalMode === mode, 'mode set, bias 0');
+  }
+});
+
+t('distance from the middle is the displayed bias', () => {
+  for (const mode of MODES) {
+    const c = solve(CH, { dampBalMode: mode, dampingBias: -8, reboundZeta: 50 });
+    near(dotOf(c).b - M.pillMidOf(c), 8, 0.01, mode);
+  }
+});
+
+t('the middle is 0 on MANUAL rebound', () => {
+  ok(M.pillMidOf(solve(CH, { ...rebFields('man', 'horizon'), dampBalMode: 'sync' })) === 0, 'mid');
+});
+
+t('holding FORCE evens the force', () => {
+  const c = solve(CH, { reboundZeta: 60 }), held = after(c, M.pillHold('reb', 'neutral', c));
+  near(M.damperMetrics(held.tune, held.ch).force, 0.5, 0.01, 'share');
+});
+
+t('holding a line keeps the height, on both strokes', () => {
+  for (const rideRef of REFS) for (const stroke of ['reb', 'bump']) for (const mode of MODES) for (const bm of ['ratio', 'independent', 'landing']) {
+    const c = solve(CH, { rideRef, reboundZeta: 62, ...bumpFields(bm, 'horizon') });
+    const held = after(c, M.pillHold(stroke, mode, c));
+    near(dotOf(held, stroke).z, dotOf(c, stroke).z, 0.15, `${rideRef} ${stroke} ${mode} ${bm}`);
+  }
+});
+
+t('on MANUAL a line only places the pair: the mode stays', () => {
+  const c = solve(CH, rebFields('man', 'horizon')), p = M.pillHold('reb', 'neutral', c);
+  ok(Object.keys(p).sort().join() === 'rebManF,rebManR', Object.keys(p).join());
+  near(p.rebManF, p.rebManR, 0.11, 'even force');
+});
+
+t('snap reach', () => {
+  const c = solve(CH, { rearHzMult: 1.6, reboundZeta: 50 });
+  ok(M.pillSnapOf({ b: 1.0, z: 50 }, c, 50) === 'standard', 'in');
+  ok(M.pillSnapOf({ b: 1.2, z: 50 }, c, 50) === null, 'out');
+  ok(M.pillSnapOf({ b: M.pillCentreOf('sync', c, 50) + 0.4, z: 50 }, c, 50) === 'sync', 'TIME');
+});
+
+console.log('\nDragging');
+
+const ALLOWED = {
+  reb: { zeta: ['reboundZeta', 'dampingBias'], settle: ['settleTarget', 'dampingBias'], man: ['rebManF', 'rebManR'] },
+  bump: { ratio: ['bumpRatio', 'bumpDampingBias'], independent: ['bumpZeta', 'bumpDampingBias'], landing: ['landingPct', 'bumpDampingBias'], man: ['bumpManF', 'bumpManR'] },
+};
+// Could any setting put the stroke there? false where a slider's own limit is in the way.
+const atLimit = p => ['dampingBias', 'bumpDampingBias'].some(k => Math.abs(p[k] ?? 0) >= 50)
+  || p.landingPct != null && (p.landingPct <= M.LANDING_PCT_MIN || p.landingPct >= M.LANDING_PCT_MAX)
+  || p.bumpRatio >= 100 || p.bumpRatio <= 1 || p.settleTarget <= 0.10 || p.settleTarget >= 4;
+const tolOf = (c, stroke) => {
+  const man = stroke === 'reb' ? c.physics.rebMan : c.physics.bumpMan;
+  if (!man) return stroke === 'reb' && c.physics.dampCharMode === 'settle' ? { b: 0.06, z: 0.3 } : { b: 0.06, z: 0.06 };
+  // MANUAL lands on the menu's own step: half of one on each axle, as ζ and as a share of the pair.
+  const phys = M.isPhysical(c.fe.gameMode), v = phys ? M.PHYS_SNAP.damp : 0.1, calib = phys ? 1 : M.DAMPING_CALIBRATION, m = M.cornerMasses(c.ch);
+  const z = Math.max(M.impliedZeta(v, c.tune.fHz, m.front, calib), M.impliedZeta(v, c.tune.rHz, m.rear, calib)) * 0.51;
+  return { z, b: null, zAxle: z };
+};
+
+t('a patch puts the dot where it was dropped', () => {
+  let n = 0;
+  for (const stroke of ['reb', 'bump']) for (const mode of Object.keys(ALLOWED[stroke])) for (const rideRef of REFS) for (let i = 0; i < 300; i++) {
+    const gm = i % 5 ? 'horizon' : 'beamng', bal = MODES[i % 4], own = stroke === 'bump' && i % 2 ? MODES[(i >> 1) % 4] : 'same';
+    const fe = { gameMode: gm, rideRef, rearHzMult: rnd(0.85, 1.25), dampBalMode: bal, bumpBalMode: own, ...(i % 7 ? {} : { arbBalMode: 'coSolve' }),
+      ...rebFields(stroke === 'reb' ? mode : 'zeta', gm), reboundZeta: 88, ...bumpFields(stroke === 'bump' ? mode : 'ratio', gm) };
+    const c = solve(CH, fe), mid = stroke === 'reb' ? M.pillMidOf(c) : 0;
+    const want = { b: mid + rnd(-28, 28), z: rnd(12, stroke === 'reb' ? 88 : 80) };
+    const p = M.pillPatch(stroke, want, c), ctx = `${stroke} ${mode} ${rideRef} ${gm} ${bal}/${own} b=${want.b.toFixed(2)} z=${want.z.toFixed(2)} ${JSON.stringify(p)}`;
+    ok(Object.keys(p).every(k => ALLOWED[stroke][mode].includes(k)), `writes ${Object.keys(p)}: ${ctx}`);
+    if (atLimit(p)) continue;
+    const c2 = after(c, p), pair = M.pillAskOf(c2)[stroke], got = M.pillDotOf(rideRef, pair), tol = tolOf(c2, stroke);
+    // SYNC and HYBRID hold an axle at critical damping: past it no bias reaches the ratio.
+    if (Math.max(pair.zF, pair.zR) >= 99.9) continue;
+    if (mode === 'man') {
+      const w = M.pillPairOf(rideRef, want), v = M.isPhysical(gm) ? M.PHYS_SNAP.damp : 1;
+      const floor = k => M.impliedZeta(v, k === 'zF' ? c2.tune.fHz : c2.tune.rHz, M.cornerMasses(CH)[k === 'zF' ? 'front' : 'rear'], M.isPhysical(gm) ? 1 : M.DAMPING_CALIBRATION);
+      for (const k of ['zF', 'zR']) if (w[k] > floor(k)) near(pair[k], w[k], tol.zAxle, `${k} ${ctx}`);
+    } else {
+      if (!(stroke === 'bump' && own === 'same')) near(got.b, want.b, tol.b, `b ${ctx}`);
+      near(got.z, want.z, tol.z, `z ${ctx}`);
+    }
+    n++;
+  }
+  ok(n > 4000, `only ${n} drags checked`);
+});
+
+t('no move writes nothing new, whatever decimals are stored', () => {
+  const c = solve(CH, { reboundZeta: 58.37, dampingBias: -3.52, bumpBalMode: 'sync', bumpDampingBias: 2.27, bumpRatio: 38.41 });
+  for (const stroke of ['reb', 'bump']) for (const [k, v] of Object.entries(M.pillPatch(stroke, dotOf(c, stroke), c)))
+    ok(v === c.fe[k], `${k}: ${c.fe[k]} -> ${v}`);
+});
+
+t('a straight up drag leaves a stored bias alone', () => {
+  const c = solve(CH, { dampingBias: -3.52 }), d = dotOf(c), p = M.pillPatch('reb', { b: d.b, z: d.z - 12 }, c);
+  ok((p.dampingBias ?? -3.52) === -3.52, `bias ${p.dampingBias}`);
+});
+
+t('bump on SAME moves up and down only', () => {
+  for (const bm of ['ratio', 'independent', 'landing']) {
+    const p = M.pillPatch('bump', { b: 20, z: 30 }, solve(CH, bumpFields(bm, 'horizon')));
+    ok(!('bumpDampingBias' in p), `${bm}: no bias`);
+  }
+});
+
+t('EQUAL CATCH moves up and down only, and lands', () => {
+  for (const rideRef of REFS) for (const z of [45, 60, 75]) { // under about 34 this car's rear sits on the 1-click floor
+    const c = solve(CH, { rideRef, dampingMode: 'landing', bumpBalMode: 'catch', bumpDampingBias: 5 });
+    const p = M.pillPatch('bump', { b: 20, z }, c);
+    ok(Object.keys(p).join() === 'landingPct', Object.keys(p).join());
+    near(dotOf(after(c, p), 'bump').z, z, 0.1, `${rideRef} z`);
+  }
+});
+
+t('BUMP RATIO of MANUAL rebound lands', () => {
+  const c = solve(CH, rebFields('man', 'horizon')), z = dotOf(c).z * 0.4;
+  near(dotOf(after(c, M.pillPatch('bump', { b: 0, z }, c)), 'bump').z, z, 0.06, 'z');
+});
+
+t('exact: a typed axle keeps the other to 0.001', () => {
+  const c = solve(CH, { reboundZeta: 58, dampBalMode: 'sync' }), a = M.pillAskOf(c).reb;
+  const p = M.pillPatch('reb', M.pillDotOf(refOf(c), { zF: 61.234, zR: a.zR }), c, true), b = M.pillAskOf(after(c, p)).reb;
+  near(b.zF, 61.234, 0.002, 'front'); near(b.zR, a.zR, 0.002, 'rear');
+});
+
+console.log('\nWhere a dot cannot go');
+
+t('a bias past ±50 stops there', () => {
+  const c = solve(CH, { bumpBalMode: 'standard' });
+  ok(M.pillPatch('bump', { b: 70, z: 30 }, c).bumpDampingBias === -50, 'rear'); ok(M.pillPatch('bump', { b: -70, z: 30 }, c).bumpDampingBias === 50, 'front');
+});
+
+t('a drop past 10–600% stops there', () => {
+  const c = solve({ ...CH, rideHeightF: 0.4, rideHeightR: 0.4 }, { dampingMode: 'landing', rideStiffness: 4 });
+  ok(M.pillPatch('bump', { b: 0, z: 90 }, c).landingPct === M.LANDING_PCT_MAX, 'top');
+  const s = solve({ ...CH, rideHeightF: 0.03, rideHeightR: 0.03 }, { dampingMode: 'landing', rideStiffness: 0.6 });
+  ok(M.pillPatch('bump', { b: 0, z: 1 }, s).landingPct === M.LANDING_PCT_MIN, 'bottom');
+});
+
+t('EQUAL CATCH with an axle on the 1-click floor stays finite and in range', () => {
+  for (const z of [2, 6, 12]) {
+    const c = solve({ ...CH, weight: 1500 }, { dampingMode: 'landing', bumpBalMode: 'catch', landingPct: 10, bumpDampingBias: 40 });
+    const { landingPct } = M.pillPatch('bump', { b: 0, z }, c);
+    ok(Number.isFinite(landingPct) && landingPct >= M.LANDING_PCT_MIN && landingPct <= M.LANDING_PCT_MAX, `drop ${landingPct}`);
+  }
+});
+
+console.log(`\n${pass} passed, ${fail} failed\n`);
+process.exit(fail ? 1 : 0);

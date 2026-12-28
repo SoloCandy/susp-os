@@ -5565,6 +5565,143 @@ const decodeStage=(ctx,vals,on,held)=>{
   return{sender:{ch,...sent},reader:{ch,fe:on.spr&&!on.arb?{...fe,arbBalMode}:fe,dr},sel:{ride:!!on.spr,damp:!!on.dmp,arb:!!on.arb}};
 };
 
+// ── Damper pill (experimental) ──
+// DAMPERS as two dots on one pad (DamperPill; docs/superpowers/specs/2026-12-28-damper-pill-design.md).
+// These functions only read the app's own solve and write the fe fields the standard controls write:
+// no damper is computed here that computeTune wouldn't print. ctx = {ch, fe, physics, tune}, the
+// current solve; stroke = 'reb' | 'bump'; a pair = {zF, zR} in % ζ; a dot = {b, z}:
+//   b = 50·log2(rear ζ ÷ front ζ), + = rear firmer, the scale Damping Bias is displayed on;
+//   z = the ride-reference axle's ζ (refZeta).
+// PILL_B is the pill's half width in b, PILL_Z its height, PILL_SNAP how near a line a dropped dot takes it.
+const PILL_B=30,PILL_Z=[10,90],PILL_SNAP=1.1;
+const pillDotOf=(ref,{zF,zR})=>({b:50*Math.log2(zR/zF),z:refZeta(ref,zF,zR)});
+const pillPairOf=(ref,{b,z})=>{
+  const q=Math.pow(2,b/50);
+  return ref==='rear'?{zF:z/q,zR:z}:ref==='shared'?{zF:z/Math.sqrt(q),zR:z*Math.sqrt(q)}:{zF:z,zR:z*q};
+};
+// splitDampZetas on what computeTune splits: the front Hz before the snap and the solved rear target,
+// never physics.rearHz, which CO-SOLVE moves on.
+const pillSplit=({ch,physics,tune},mode,anchor,storedBias)=>{
+  const m=cornerMasses(ch);
+  return splitDampZetas(mode,physics.rideRef,m.front,physics.frontHz,m.rear,tune.rHzTarget??tune.rHz,anchor,storedBias);
+};
+const pillRebAsk=ctx=>ctx.physics.rebMan?{zF:ctx.tune.zetaF,zR:ctx.tune.zetaR}
+  :pillSplit(ctx,ctx.physics.dampBalMode,ctx.physics.baseZeta,ctx.physics.dampingBias);
+// The bump pair `anchor` gives under BUMP BALANCE `own` (null = SAME) at a stored bias: the branches of
+// computeTune's bump split, bar EQUAL CATCH's, which has no one anchor (pillCatchAsk).
+const pillBumpSplit=(ctx,own,anchor,storedBias)=>{
+  const{physics:ph,tune}=ctx;
+  if(own)return pillSplit(ctx,own,anchor,storedBias);
+  if(ph.dampingMode==='ratio'){
+    const r=pillRebAsk(ctx),k=anchor/bumpBaseOf(ph,tune),pair={zF:r.zF*k,zR:r.zR*k};
+    if(!ph.rebMan)return floorDampPair(pair);
+    // BUMP RATIO of typed rebound holds each axle to the game's smallest step on its own (bumpOfRebound).
+    const fl=catchFloorOf(ctx.fe.gameMode,tune.fHz,tune.rHz,cornerMasses(ctx.ch));
+    return{zF:Math.max(fl.zF,pair.zF),zR:Math.max(fl.zR,pair.zR)};
+  }
+  return ph.rebMan?bumpLikeRebound(ph.rideRef,anchor,pillRebAsk(ctx)):pillSplit(ctx,ph.dampBalMode,anchor,ph.dampingBias);
+};
+const pillCatchAsk=(ctx,drop,storedBias)=>{
+  const{ch,fe,physics:ph,tune}=ctx,rHz=tune.rHzTarget??tune.rHz;
+  return catchZetas(ph.rideRef,ph.frontHz,rHz,ch,drop,storedBias,catchFloorOf(fe.gameMode,ph.frontHz,rHz,cornerMasses(ch)));
+};
+// What the tune asks of each stroke, before it is rounded to clicks and fitted to their range: the dots.
+// A MANUAL stroke asks for what is typed.
+const pillAskOf=ctx=>{
+  const{physics:ph,tune}=ctx;
+  return{reb:pillRebAsk(ctx),
+    bump:ph.bumpMan?{zF:tune.bumpZetaF,zR:tune.bumpZetaR}
+      :ph.bumpBalMode==='catch'?pillCatchAsk(ctx,ph.landingDrop,ph.bumpDampingBias)
+      :pillBumpSplit(ctx,ph.bumpBalMode,bumpAnchorOf(ph,tune,ctx.ch),ph.bumpDampingBias)};
+};
+// Where a balance sits across the pill: its split at bias 0. EQUAL CATCH has no line of its own.
+const pillCentreOf=(mode,ctx,anchor)=>pillDotOf(ctx.physics.rideRef,mode==='catch'?pillAskOf(ctx).bump:pillSplit(ctx,mode,anchor,0)).b;
+// The middle of the pill: the balance rebound is held to, so a dot's distance from it is Damping Bias as
+// displayed. MANUAL rebound holds none.
+const pillMidOf=ctx=>ctx.physics.rebMan?0:pillCentreOf(ctx.physics.dampBalMode,ctx,ctx.physics.baseZeta);
+// A written value: held to the slider's range, then to `step`. A stored value within half a step stays as
+// it is, so a move along one axis never rounds the other (presets carry biases like 3.52).
+const pillKeep=(v,was,step,lo,hi)=>{
+  const c=Math.max(lo,Math.min(hi,v));
+  return was!=null&&was>=lo&&was<=hi&&Math.abs(c-was)<=step/2+1e-9?was:Math.max(lo,Math.min(hi,+(Math.round(c/step)*step).toFixed(6)));
+};
+// The anchor whose split puts the dot at height z. Every split is proportional to its anchor bar HYBRID
+// on SHARED (and past critical damping), so this is one pass nearly always.
+const pillAnchorFor=(ref,z,start,split,lo,hi)=>{
+  let a=Math.max(lo,Math.min(hi,start));
+  for(let i=0;i<10;i++){
+    const got=pillDotOf(ref,split(a)).z;
+    if(!(got>0)||Math.abs(got-z)<1e-4)break;
+    const n=Math.max(lo,Math.min(hi,a*z/got));
+    if(n===a)break;
+    a=n;
+  }
+  return a;
+};
+// The fe patch that puts a stroke at `dot` under balance `mode` (bump: null = SAME, or 'catch'), keeping
+// whether it is set by ζ, time, ratio, drop or clicks. bias: a stored bias to use as it is, else solved
+// from dot.b. exact: typed values keep 0.001 where a drag steps 0.1.
+const pillSet=(stroke,dot,ctx,mode,{bias=null,exact=false}={})=>{
+  const{ch,fe,physics:ph,tune}=ctx,ref=ph.rideRef,bump=stroke==='bump',st=exact?0.001:0.1;
+  if(bump?ph.bumpMan:ph.rebMan){
+    const m=cornerMasses(ch),phys=isPhysical(fe.gameMode),calib=phys?1:DAMPING_CALIBRATION,p=pillPairOf(ref,dot),k=bump?'bumpMan':'rebMan';
+    const s=phys?PHYS_SNAP.damp:0.1,at=(hz,mass,z)=>holdManDamp(+(Math.round(solveDampRaw(hz,mass,z,calib)/s)*s).toFixed(6),fe.gameMode);
+    return{[k+'F']:at(tune.fHz,m.front,p.zF),[k+'R']:at(tune.rHz,m.rear,p.zR)};
+  }
+  const biasKey=bump?'bumpDampingBias':'dampingBias',out={};
+  if(bump&&mode==='catch'){
+    const rh=landingRef(ref,0,0,ch).rh,zAt=pct=>pillDotOf(ref,pillCatchAsk(ctx,pct/100*rh,bias??ph.bumpDampingBias)).z;
+    const pct=bisectFor(zAt,dot.z,LANDING_PCT_MIN,LANDING_PCT_MAX,40)
+      ??(Math.abs(zAt(LANDING_PCT_MIN)-dot.z)<Math.abs(zAt(LANDING_PCT_MAX)-dot.z)?LANDING_PCT_MIN:LANDING_PCT_MAX);
+    return{landingPct:pillKeep(pct,fe.landingPct,st,LANDING_PCT_MIN,LANDING_PCT_MAX)};
+  }
+  const by=bump?ph.dampingMode:ph.dampCharMode,base=bumpBaseOf(ph,tune);
+  const[lo,hi]=!bump?[DAMP_ZETA_FLOOR,by==='settle'?100:DAMP_ZETA_CEIL]
+    :by==='ratio'?[Math.max(DAMP_ZETA_FLOOR,base/100),Math.max(DAMP_ZETA_FLOOR,base)]:[DAMP_ZETA_FLOOR,LANDING_ZETA_MAX];
+  const split=(a,b)=>bump?pillBumpSplit(ctx,mode,a,b):pillSplit(ctx,mode,a,b);
+  let stored=bias??0,anchor=dot.z;
+  if(bias==null&&!(bump&&!mode)){
+    // The bias a ratio needs moves with the anchor only where a mode bends (SYNC and HYBRID near critical).
+    const ratio=Math.pow(2,dot.b/50);
+    for(let i=0;i<10;i++){
+      stored=dampBiasFor(mode,ratio,ctx,anchor,40);
+      const n=pillAnchorFor(ref,dot.z,anchor,a=>split(a,stored),lo,hi);
+      if(Math.abs(n-anchor)<1e-4)break;
+      anchor=n;
+    }
+    stored=pillKeep(stored,fe[biasKey],st,-50,50)+0; // +0: never −0
+    out[biasKey]=stored;
+  }
+  anchor=pillAnchorFor(ref,dot.z,anchor,a=>split(a,stored),lo,hi);
+  if(!bump&&by==='settle')
+    out.settleTarget=pillKeep(settleTimeFromZeta(anchor,settleRefHz(ref,ph.frontHz,ph.rearHz)),fe.settleTarget,0.001,0.10,SETTLE_TARGET_MAX);
+  else if(!bump)out.reboundZeta=pillKeep(anchor,fe.reboundZeta,st,DAMP_ZETA_FLOOR,DAMP_ZETA_CEIL);
+  else if(by==='ratio')out.bumpRatio=pillKeep(100*anchor/base,fe.bumpRatio,st,1,100);
+  else if(by==='landing')out.landingPct=pillKeep(landingSeedPct(ref,ph.frontHz,tune.rHzTarget??tune.rHz,ch,anchor),fe.landingPct,st,LANDING_PCT_MIN,LANDING_PCT_MAX);
+  else out.bumpZeta=pillKeep(anchor,fe.bumpZeta,st,DAMP_ZETA_FLOOR,LANDING_ZETA_MAX);
+  return out;
+};
+// A dragged dot. Bump on SAME or EQUAL CATCH ignores dot.b: its split is rebound's, or the drops'.
+const pillPatch=(stroke,dot,ctx,exact=false)=>pillSet(stroke,dot,ctx,stroke==='bump'?ctx.physics.bumpBalMode:ctx.physics.dampBalMode,{exact});
+// Holding a line: that balance at bias 0, the dot's height kept. SAME writes only itself. A MANUAL stroke has
+// no balance to hold, so its pair is typed onto the line and it stays on MANUAL.
+const pillHold=(stroke,mode,ctx)=>{
+  const bump=stroke==='bump',{physics:ph}=ctx,ref=ph.rideRef;
+  if(bump&&mode==='same')return{bumpBalMode:'same'};
+  const{z}=pillDotOf(ref,pillAskOf(ctx)[stroke]);
+  if(bump?ph.bumpMan:ph.rebMan)return pillSet(stroke,{b:pillCentreOf(mode,ctx,z),z},ctx,mode);
+  return{...(bump?{bumpBalMode:mode,bumpDampingBias:0}:{dampBalMode:mode,dampingBias:0}),...pillSet(stroke,{b:0,z},ctx,mode,{bias:0})};
+};
+// The line a dot let go at `dot` takes, or null: the nearest of the three always drawn, within PILL_SNAP.
+const pillSnapOf=(dot,ctx,anchor)=>{
+  let best=null,least=PILL_SNAP;
+  for(const mode of['standard','sync','neutral']){
+    const d=Math.abs(dot.b-pillCentreOf(mode,ctx,anchor));
+    if(d<=least){least=d;best=mode;}
+  }
+  return best;
+};
+
 // ── Balance Guide readouts ──
 // The text PRO's Balance Guide prints under its YOUR TUNE strip, kept out of App so tests-balance.js
 // can slice it. Every distance names the zero it is measured from: NATURAL ("platform", the car with

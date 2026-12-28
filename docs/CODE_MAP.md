@@ -321,6 +321,12 @@ the **mode-suggestion finders** right after it (`arbSuggestion`, `dampSuggestion
 the output the user's bias gives, by `bisectFor` on the solver or closed-form, and `suggestSeed`
 holds USE's patch to the printed tune as `switchSeed` does; App's suggestion effect runs them 300 ms
 after the last change and `suggestLine` draws `ModeSuggest`; HINTS.md "Mode suggestions"),
+the **damper pill's arithmetic** after those (under `── Damper pill (experimental) ──`, outside the BeamNG
+helper's sliced regions; every function takes the solve as `ctx = {ch, fe, physics, tune}`: `pillAskOf` is the ζ
+pair each stroke asks for before clicks, by the branches of `computeTune`'s two splits, `pillDotOf` / `pillPairOf`
+turn a pair into a dot and back, `pillCentreOf` is where a balance sits, `pillMidOf` the middle of the pill,
+`pillPatch` the `fe` patch that puts a dot somewhere, `pillHold` the one that holds a line, `pillSnapOf` the line a
+dropped dot takes; a change to either split must be made in `pillAskOf` too, which `tests-damp-pill.js` checks),
 the **Balance Guide readouts** after those (under `── Balance Guide readouts ──`, outside the
 BeamNG helper's sliced regions: `fmtGuideSigned`, `fromPlatformOf`, `fromGripNeutralOf`, `rangeStatusOf`,
 `barsAtLimitOf`, `GUIDE_REQUEST_MISS`, `staggerTermOf` with `GUIDE_STAGGER_WARN`
@@ -1520,6 +1526,10 @@ beside every other mode, a group missing a value runs its default mode, bump fol
 says, and extreme values stay finite. Share codes, game changes, switches into and out of MANUAL
 (`switchSeed`), the Bump Mode and Bump Balance buttons beside MANUAL rebound (`bumpModeSeed`, `sameBumpBias`) and Beginner's conversion (`begLockFe`) are swept the same way, and the boxes' `manSpringAt` / `manDampAt` against the output they invert. Seeded sweeps, so a failure names a tune that can be re-run.
 
+**`tests-damp-pill.js` reads `index.html` the same way** and covers the damper pill's arithmetic: the dots against the
+printed clicks in every mode, Ride Ref. and game, and seeded random drags solved again to see the dot land where it was dropped.
+How the pill looks and drags is `smoke.mjs`'s.
+
 **`tests-dna.js` reads `index.html` the same way**, for the same reason: the DNA
 compiler drives the real solver, so only the real solver can test it. Where it can, it
 checks DNA against the app's own flags (`shareClamped`, `mechBalClamped`,
@@ -1584,3 +1594,5 @@ non-trivial edit:
    `manSpringAt` / `manDampAt`, or how `feelToPhysics` and `computeTune` read the fields the import writes.
 22. `node tests/tests-manual.js` after touching `manualOf`, the damper or spring half of `feelToPhysics` or
    `computeTune`, `hasBalTargetSolve`, `hasArbBiasSolve`, `manualExact`, `crossDampUnits`, `heldFeValues` or `repairManual`.
+23. `node tests/tests-damp-pill.js` after touching anything under `── Damper pill (experimental) ──`, `splitDampZetas`,
+   `catchZetas`, or either copy of the damper split (`feelToPhysics`, `computeTune`), which `pillAskOf` follows.
