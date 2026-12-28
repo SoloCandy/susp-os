@@ -470,12 +470,31 @@ t('on a bump the nose goes up first, and the still is where it has rocked back f
   }
 });
 
-t('a drop squashes each end by its share of the travel', () => {
+t('every tune takes the same bump, and leans back by exactly its rock-back', () => {
+  let n = 0;
   for (const { c, k, clip, name } of clips()) {
-    if (k !== 'drop') continue;
-    const all = frames(clip), [f, r] = catches(c, { zF: c.tune.bumpZetaF, zR: c.tune.bumpZetaR }), share = v => Math.min(1, Math.sqrt(c.physics.landingDrop / v)) * M.PILL_CAR.room;
-    near(-Math.min(...all.map(p => p.f)), share(f), 0.4, `${name} front`); near(-Math.min(...all.map(p => p.r)), share(r), 0.4, `${name} rear`);
+    if (k !== 'bump') continue;
+    near(Math.max(...frames(clip).map(p => p.up)), M.PILL_CAR.step, 1e-9, `${name} bump`);
+    const back = M.rockBackOf({ hz: c.tune.fHz, reb: c.tune.zetaF, bmp: c.tune.bumpZetaF }, { hz: c.tune.rHz, reb: c.tune.zetaR, bmp: c.tune.bumpZetaR }, delayOf(c));
+    // rockBackOf looks 8 s ahead; the clip is shorter, so a floaty car can peak after it.
+    const drawn = (clip.still.r - clip.still.f) / M.PILL_CAR.step * 100;
+    ok(drawn <= back + 0.5, `${name}: leans ${drawn} of ${back}`);
+    if (c.fe.reboundZeta >= 45 && c.tune.fHz > 1.5) { n++; near(drawn, back, 0.5, `${name} lean`); }
   }
+  ok(n > 50, `only ${n}`);
+});
+
+t('a drop squashes each end by its real travel, on one scale, the car’s own where that fits', () => {
+  let own = 0;
+  for (const c0 of CARS) for (const ch of [{}, { rideHeightF: 0.10, rideHeightR: 0.18 }, { rideHeightF: 0.10, rideHeightR: 0.11 }]) {
+    const c = solve({ ...c0.ch, ...ch }, c0.fe), clip = M.pillCarClip('drop', c), all = frames(clip), C = M.PILL_CAR;
+    const [f, r] = catches(c, { zF: c.tune.bumpZetaF, zR: c.tune.bumpZetaR }), T = [c.ch.rideHeightF * 0.88, c.ch.rideHeightR * 0.88];
+    const px = Math.min((C.axle[1] - C.axle[0]) / c.ch.wheelbase, C.room / Math.max(...T)), deep = (v, i) => Math.min(1, Math.sqrt(c.physics.landingDrop / v)) * T[i] * px;
+    if (px < C.room / Math.max(...T)) own++;
+    near(-Math.min(...all.map(p => p.f)), deep(f, 0), 0.4, 'front'); near(-Math.min(...all.map(p => p.r)), deep(r, 1), 0.4, 'rear');
+    near(all[0].wf, Math.min(C.fall, c.physics.landingDrop * px), 1e-6, 'fall');
+  }
+  ok(own > 20, `only ${own} at the car's own scale`);
 });
 
 t('no ride heights, no drop to play', () => ok(M.pillCarClip('drop', solve({}, {})) === null && M.pillCarClip('bump', solve({}, {})) !== null, 'clip'));

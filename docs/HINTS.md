@@ -3458,7 +3458,7 @@ balance means, then any bias as an offset; {unit} is clicks, or N/m/s in BeamNG)
 | EQUAL CATCH | Both ends catch the same drop. |
 
 **The pill's car** (the ⓘ on the side view under the pill)
-> Let go of a dot and the car takes a bump; let go of the amber line and it takes the drop. In slow motion, with the movement exaggerated so you can see it.
+> Let go of a dot and the car takes a bump; let go of the amber line and it takes the drop. In slow motion, but not exaggerated: every tune gets the same bump, and leans and squashes by its real share.
 
 When a change to the car (weight, springs, a loaded chassis) has moved the printed dampers since a damper setting was last changed, a line under
 the note shows both: The car change moved Rebound 5.0 / 6.0 → 5.4 / 6.3. Changing any damper setting, an undo or a reload clears it.

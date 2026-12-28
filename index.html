@@ -5838,9 +5838,9 @@ const pillRockField=(ctx,mid=pillMidOf(ctx))=>{
   return{cells,limit};
 };
 // The pill's car: a side view, front on the left, in a 416 × 158 box. axle: the hubs' x. room: how far a wheel can
-// rise into its arch, which no clip passes. step: the bump's height at most. lean: how much the body's lean is
-// exaggerated over a bump. ramp: seconds a wheel takes up the bump. slow: playing speed, faster if a clip would pass `most` s.
-const PILL_CAR={w:416,h:158,axle:[100,320],road:146,wheel:26,arch:36,room:10,step:12,lean:2.1,ramp:0.04,slow:0.3,most:4.5,fall:34};
+// rise into its arch, which no clip passes. step: the bump, the same for every tune, so two can be compared by eye; the
+// body is never past it, so it fits. Nothing is exaggerated: a lean is its true share of the bump. ramp: seconds a wheel takes up the bump. slow: playing speed, faster if a clip would pass `most` s.
+const PILL_CAR={w:416,h:158,axle:[100,320],road:146,wheel:26,arch:36,room:10,step:9.8,ramp:0.04,slow:0.3,most:4.5,fall:34};
 // One clip, 'bump' (DYNAMICS BUMP's step) or 'drop' (the landing line's), from the app's own traces. at(t) is a pose, in px, up +:
 // f and r the body over each axle, wf and wr the wheels, up the bump's height, edge where its top ends and ramp how
 // long its slope is. still: the moment worth seeing when nothing may move. A drop needs ride heights (null).
@@ -5851,12 +5851,14 @@ const pillCarClip=(clip,ctx)=>{
   if(clip==='drop'){
     const drop=ph.landingDrop,axs=landingAxesOf(tune,ph,ch,drop);
     if(!axs)return null;
-    const fall=Math.sqrt(2*drop/LANDING_G),sec=0.9,dur=fall+sec,high=Math.min(C.fall,drop*240);
+    const fall=Math.sqrt(2*drop/LANDING_G),sec=0.9,dur=fall+sec,long=Math.max(...axs.map(a=>a.travel));
+    // One scale for the fall and both ends: the drawn car's own (its wheelbase), or less where the travel wouldn't fit.
+    const px=Math.min((C.axle[1]-C.axle[0])/ch.wheelbase,C.room/long),high=Math.min(C.fall,drop*px);
     const tr=axs.map(a=>landingTraceOf(a.hz,a.reb,a.bmp,a.peak,sec,n).pts);
     // Its points aren't evenly spaced: the first stroke has its own.
     const x=(pts,t)=>{let j=0;while(j<pts.length-2&&pts[j+1].t<t)j++;const a=pts[j],b=pts[j+1];return a.x+(b.x-a.x)*hold((t-a.t)/(b.t-a.t||1),0,1);};
-    // 1 is the bump stops, drawn as the top of the arch.
-    const squash=(i,t)=>hold(x(tr[i],t),-.8,1)*C.room*(1-ease((t/sec-.75)/.25));
+    // In shares of that axle's own travel: 1 is its bump stops.
+    const squash=(i,t)=>hold(x(tr[i],t),-.8,1)*axs[i].travel*px*(1-ease((t/sec-.75)/.25));
     const at=t=>{
       if(t<fall){const y=high*(1-(t/fall)**2);return{...rest,f:y,r:y,wf:y,wr:y};}
       return{...rest,f:-squash(0,t-fall),r:-squash(1,t-fall)};
@@ -5869,13 +5871,13 @@ const pillCarClip=(clip,ctx)=>{
   const front=computeOscillation(tune.fHz,tune.zetaF,tune.bumpZetaF,sec,n),rear=computeOscillation(tune.rHz,tune.zetaR,tune.bumpZetaR,sec,n,lag);
   // The traces are a step's. The slope ends as each one starts, so a wheel rolls up instead of jumping.
   const climb=t=>hold(1+t/C.ramp,0,1),unit=t=>{
-    const f=t>0?1-read(front,sec,t):0,r=t>0?1-read(rear,sec,t):0,m=(f+r)/2,l=C.lean*(f-r)/2;
-    return{f:m+l,r:m-l,wf:climb(t),wr:climb(t-lag)};
+    const f=t>0?1-read(front,sec,t):0,r=t>0?1-read(rear,sec,t):0;
+    return{f,r,wf:climb(t),wr:climb(t-lag)};
   };
   const lead=C.ramp+Math.max(C.ramp,xF/(xR-xF)*lag);
-  let deep=0,back=0,backT=0;
-  for(let i=0;i<=n;i++){const t=i*sec/n,p=unit(t);deep=Math.max(deep,p.wf-p.f,p.wr-p.r);if(p.r-p.f>back){back=p.r-p.f;backT=t;}}
-  const step=Math.min(C.step,(C.room-.2)/deep),speed=(xR-xF)/lag;
+  let back=0,backT=0;
+  for(let i=0;i<=n;i++){const t=i*sec/n,p=unit(t);if(p.r-p.f>back){back=p.r-p.f;backT=t;}}
+  const step=C.step,speed=(xR-xF)/lag;
   const pose=(t,k)=>{const p=unit(t),y=step*k;return{f:p.f*y,r:p.r*y,wf:p.wf*y,wr:p.wr*y,up:y,edge:xF+speed*t,ramp:speed*C.ramp};};
   return{dur:lead+sec,rate:Math.max(C.slow,(lead+sec)/C.most),at:t=>pose(t-lead,1-ease(((t-lead)/sec-.78)/.22)),still:pose(backT,1)};
 };
@@ -12433,7 +12435,7 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
           :<p data-pill-status="" role="status" className="pill-status"><span aria-hidden="true">✓</span><span>{pillSays(ctx)}</span></p>}
         <div style={{position:'relative',marginTop:8}}>
           <PillCar ctx={ctx} play={play} amber={amber} label={`The car, front on the left. After a bump it rocks back ${back.toFixed(1)}%.${lands?` On a ${fmtLen(physics.landingDrop)} drop: ${dropSays.toLowerCase()}.`:''}`}/>
-          <span style={{position:'absolute',right:0,top:0}}><Hint text="Let go of a dot and the car takes a bump; let go of the amber line and it takes the drop. In slow motion, with the movement exaggerated so you can see it."/></span>
+          <span style={{position:'absolute',right:0,top:0}}><Hint text="Let go of a dot and the car takes a bump; let go of the amber line and it takes the drop. In slow motion, but not exaggerated: every tune gets the same bump, and leans and squashes by its real share."/></span>
         </div>
         <div style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) minmax(0,1fr)',gap:8,marginTop:8}}>
           {card('rock','ROCK','#c4b5fd',back<.05?'<0.1%':`${back.toFixed(1)}%`,'bump',

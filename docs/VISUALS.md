@@ -305,9 +305,12 @@ rows. App's `damperTable` draws both places. It belongs to `visuals.q.ride.damp`
   ([SLIDERS.md](SLIDERS.md)). Needs ride heights.
 
 **Under the pad, a side view of the car**, front on the left so its wheels sit under FRONT and REAR. Letting go of a dot plays BUMP's step;
-letting go of the landing line plays the drop. The motion is the app's own (`computeOscillation`, `landingTraceOf`), slowed down and
-exaggerated: the lean over a bump by `PILL_CAR.lean`, and the step scaled so a wheel never passes its arch. On a drop the top of the arch
-is the bump stops, so how far a wheel rises into it is the share of travel used. The road's step is drawn as a short slope. With reduced
+letting go of the landing line plays the drop. The motion is the app's own (`computeOscillation`, `landingTraceOf`), slowed down but
+not exaggerated. Every tune takes the same bump (`PILL_CAR.step`), so two can be compared by eye, and the body leans by its true share of it:
+rocked back furthest, that is ROCK's figure. A drop is drawn on one scale for the fall and both ends, the car's own by its wheelbase, or
+smaller where the travel wouldn't fit the arch; a very tall fall is cut short. What isn't the model's: the road's step is drawn as a short
+slope, which the wheels finish climbing as the traces start, and the last part of a clip eases back to rest. The model has no tyre, no
+mass at the wheel, and treats each axle on its own ([PHYSICS.md](PHYSICS.md)). With reduced
 motion nothing plays by itself, and ▶ shows the clip's telling moment (furthest rocked back, or deepest squash), then the car at rest again.
 
 **ROCK** prints DYNAMICS BUMP's rock-back and draws the car's lean over the first 0.7 s, nose up above the line, 10% nose down dashed.
