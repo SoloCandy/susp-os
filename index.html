@@ -5724,6 +5724,20 @@ const pillSet=(stroke,dot,ctx,mode,{bias=null,exact=false}={})=>{
 };
 // A dragged dot. Bump on SAME or EQUAL CATCH ignores dot.b: its split is rebound's, or the drops'.
 const pillPatch=(stroke,dot,ctx,exact=false)=>pillSet(stroke,dot,ctx,stroke==='bump'?ctx.physics.bumpBalMode:ctx.physics.dampBalMode,{exact});
+// An arrow key on a dot: db across, dz up, on the solve it has. On MANUAL a soft damper's press can round back to
+// the value typed, so there it moves at least one step: across, the axle a drag moves (the other one when that is
+// at its limit); up and down, both.
+const pillNudge=(stroke,db,dz,ctx)=>{
+  const{fe,physics:ph}=ctx,ref=ph.rideRef,{b,z}=pillDotOf(ref,pillAskOf(ctx)[stroke]);
+  const patch=pillPatch(stroke,{b:b+db,z:Math.max(DAMP_ZETA_FLOOR,z+dz)},ctx);
+  if(!(stroke==='bump'?ph.bumpMan:ph.rebMan))return patch;
+  const[kF,kR]=Object.keys(patch),F=holdManDamp(fe[kF],fe.gameMode),R=holdManDamp(fe[kR],fe.gameMode),s=isPhysical(fe.gameMode)?PHYS_SNAP.damp:0.1;
+  if(db?(patch[kR]/patch[kF]-R/F)*db>1e-9:(patch[kF]+patch[kR]-F-R)*dz>1e-9)return patch;
+  const step=(v,way)=>holdManDamp(+(v+Math.sign(way)*s).toFixed(6),fe.gameMode);
+  if(!db)return{[kF]:step(F,dz),[kR]:step(R,dz)};
+  const front={[kF]:step(F,-db),[kR]:R},rear={[kF]:F,[kR]:step(R,db)};
+  return ref==='rear'?(front[kF]!==F?front:rear):rear[kR]!==R?rear:front;
+};
 // Holding a line: that balance at bias 0, the dot's height kept. SAME writes only itself. A MANUAL stroke has
 // no balance to hold, so its pair is typed onto the line and it stays on MANUAL.
 // at: the height to hold it at, when the dot has moved since ctx was solved (a drop).
@@ -12082,8 +12096,12 @@ const PillCar=({ctx,play,amber,label})=>{
       const a=x(p.edge),b=x(p.edge+p.ramp);
       bump.current.setAttribute('d',p.up>0?`M-9 ${C.h}L-9 ${yAt(-9).toFixed(2)}L${a.toFixed(1)} ${yAt(a).toFixed(2)}L${b.toFixed(1)} ${yAt(b).toFixed(2)}L${b.toFixed(1)} ${C.h}Z`:'M0 0');
   };
-  // A change to the chassis stops a clip and stands the car at its new heights. Before the player below, which runs after.
-  useLayoutEffect(()=>{cancelAnimationFrame(rafRef.current);put(none);},[JSON.stringify(car)]); // eslint-disable-line
+  // A change to the chassis stops a clip and stands the car at its new heights; a still that is up is drawn again there,
+  // or `play` would say it shows when it doesn't. Before the player below, which runs after.
+  useLayoutEffect(()=>{
+    cancelAnimationFrame(rafRef.current);
+    put((play.still&&play.clip&&pillCarClip(play.clip,ctxRef.current)?.still)||none);
+  },[JSON.stringify(car)]); // eslint-disable-line
   useLayoutEffect(()=>{
     const clip=play.clip&&pillCarClip(play.clip,ctxRef.current);
     if(!clip){put(none);return;}
@@ -12228,8 +12246,7 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
     e.preventDefault();
     if(k==='drop'){if(d[1])write(pillDropPatch({b:chip.b,z:Math.max(DAMP_ZETA_FLOOR,chip.at+d[1])},ctx,d[1]));return;}
     if(d[0]&&tied[k])return;
-    const{b,z}=dots[k].at;
-    write(pillPatch(k,{b:b+d[0],z:Math.max(DAMP_ZETA_FLOOR,z+d[1])},ctx));
+    write(pillNudge(k,d[0],d[1],ctx));
   };
   const hold=mode=>write(pillHold(active,mode,ctx));
   const landD=land&&land.pts.map((q,i)=>`${i?'L':'M'}${X(q.b).toFixed(1)} ${clamp(Y(q.z),-9,2*h).toFixed(1)}`).join('');
@@ -18188,9 +18205,10 @@ function App(){
   const physics=solved.physics,tune=solved.tune;
   // What a change to the car did to the printed dampers, for the pill's note: as they printed when a damper setting was
   // last changed (or the game, an undo, or this page load), against now. Kept here, not in DamperPill, which goes when
-  // DAMPERS is folded, and CHASSIS may be edited while it is.
+  // DAMPERS is folded, and CHASSIS may be edited while it is. A live LANDING's bumpZeta is the app's own write
+  // (landingBumpSeed, on a car change), not a setting changed.
   const dampWasRef=useRef(null);
-  const dampNow={key:JSON.stringify([fe.gameMode,...Object.keys(sectionDefaults('dampers')).map(k=>fe[k])]),
+  const dampNow={key:JSON.stringify([fe.gameMode,...Object.keys(sectionDefaults('dampers')).map(k=>k==='bumpZeta'&&physics.dampingMode==='landing'?null:fe[k])]),
     reb:manPairText('reb',[tune.rebF,tune.rebR],ch,fe.gameMode),bump:manPairText('bump',[tune.bumpF,tune.bumpR],ch,fe.gameMode)};
   if(dampWasRef.current?.key!==dampNow.key)dampWasRef.current=dampNow;
   const dampMoved=['reb','bump'].filter(k=>dampWasRef.current[k]!==dampNow[k]).map(k=>({k,was:dampWasRef.current[k].replace(/ N\/m\/s$/,''),now:dampNow[k]}));

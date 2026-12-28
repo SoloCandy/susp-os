@@ -325,7 +325,7 @@ the **damper pill's arithmetic** after those (under `── Damper pill (experim
 helper's sliced regions; every function takes the solve as `ctx = {ch, fe, physics, tune}`: `pillAskOf` is the ζ
 pair each stroke asks for before clicks, by the branches of `computeTune`'s two splits, `pillDotOf` / `pillPairOf`
 turn a pair into a dot and back, `pillCentreOf` is where a balance sits, `pillMidOf` the middle of the pill,
-`pillPatch` the `fe` patch that puts a dot somewhere, `pillHold` the one that holds a line, `pillSnapOf` the line a
+`pillPatch` the `fe` patch that puts a dot somewhere, `pillNudge` an arrow key's (at least one step on MANUAL, where a soft damper's press would round back to nothing), `pillHold` the one that holds a line, `pillSnapOf` the line a
 dropped dot takes, `pillType` the patch for one axle typed, `pillLandingOf` the landing line and `pillDropPatch` the drop that puts it at a height, `pillRockField` the rock shading's grid and 10% contour, with bump from `pillBumpRule`, `pillCarOf` how the car stands (scale, tyres, gaps, lift) and `pillCarClip` its two clips as poses over time (`PILL_CAR` the box they fit), `pillX` / `pillY` / `pillWide` the one mapping everything
 on the pill is drawn with; a change to either split must be made in `pillAskOf` too, which `tests-damp-pill.js` checks),
 the **Balance Guide readouts** after those (under `── Balance Guide readouts ──`, outside the

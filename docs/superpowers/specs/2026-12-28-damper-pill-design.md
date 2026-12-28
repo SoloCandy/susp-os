@@ -144,7 +144,8 @@ The dots never change a mode by themselves, except by landing on a line.
   It stops at the nearest setting there is.
 
 **Keyboard.** Each dot is a focusable `role="slider"` with a spoken value ("Rebound 55%, rear 3 firmer"). Arrows move
-1, with Shift 5, and don't snap. The landing chip is the same, up and down only.
+1, with Shift 5, and don't snap. The landing chip is the same, up and down only. On CLICKS a press always moves at
+least one step of the box, short of the end of its range.
 
 **Undo.** One drag, with its snap and all, is one undo step.
 

@@ -28,7 +28,7 @@ const M = new Function(
   slice('const BUILD_PRESET_MAP=', "// WHY FOR <BUILD>'s last sentence: what the build's factory") +
   '\nreturn{DEF_CH,DEF_FE,PRESET_SAVES,solveTune,resolveFeEffective,splitDampZetas,solveDampRaw,impliedZeta,cornerMasses,' +
   'damperMetrics,manualOf,isPhysical,refZeta,DAMPING_CALIBRATION,PHYS_SNAP,LANDING_PCT_MIN,LANDING_PCT_MAX,' +
-  'PILL_B,PILL_Z,PILL_SNAP,pillDotOf,pillPairOf,pillAskOf,pillCentreOf,pillMidOf,pillPatch,pillHold,pillSnapOf,pillType,pillX,pillY,pillWide,PILL_UI_DEF,repairPillUI,pillPresetPatch,pillSays,pillLandingOf,pillDropPatch,landingCatchDrop,LANDING_ZETA_MAX,LANDING_ZETA_MIN,PILL_CAR,pillCarOf,pillCarClip,pillRockField,pillBumpRule,rockBackOf,bumpDelayOf,bumpMphOf,BUILD_PRESET_MAP,sectionDefaults};'
+  'PILL_B,PILL_Z,PILL_SNAP,pillDotOf,pillPairOf,pillAskOf,pillCentreOf,pillMidOf,pillPatch,pillNudge,pillHold,pillSnapOf,pillType,pillX,pillY,pillWide,PILL_UI_DEF,repairPillUI,pillPresetPatch,pillSays,pillLandingOf,pillDropPatch,landingCatchDrop,LANDING_ZETA_MAX,LANDING_ZETA_MIN,PILL_CAR,pillCarOf,pillCarClip,pillRockField,pillBumpRule,rockBackOf,bumpDelayOf,bumpMphOf,BUILD_PRESET_MAP,sectionDefaults};'
 )();
 
 let pass = 0, fail = 0;
@@ -222,6 +222,28 @@ t('a patch puts the dot where it was dropped', () => {
     n++;
   }
   ok(n > 4000, `only ${n} drags checked`);
+});
+
+t('on CLICKS every arrow press moves a damper the way it points', () => {
+  const T = { horizon: [[1.4, 1.5], [1.8, 2], [3, 3.4], [5, 6], [8, 9]], beamng: [[1400, 1500], [2100, 2600], [2400, 2600], [7000, 8000]] };
+  const stuck = [];
+  for (const [gm, pairs] of Object.entries(T)) for (const rideRef of REFS) for (const [F, R] of pairs) for (const stroke of ['reb', 'bump']) {
+    const k = stroke + 'Man', c = solve(CH, { gameMode: gm, rideRef, dampCharMode: 'man', dampingMode: 'man',
+      rebManF: F, rebManR: R, bumpManF: F, bumpManR: R });
+    for (const [db, dz] of [[1, 0], [-1, 0], [5, 0], [-5, 0], [0, 1], [0, -1]]) {
+      const p = M.pillNudge(stroke, db, dz, c), f = p[k + 'F'], r = p[k + 'R'], at = `${gm} ${rideRef} ${stroke} ${F}/${R} (${db},${dz}) -> ${f}/${r}`;
+      if (!(db ? (r / f - R / F) * db > 0 : (f + r - F - R) * dz > 0)) stuck.push(at);
+      // Across keeps the Ride Ref's axle, as a drag does.
+      if (db && rideRef !== 'shared') ok(rideRef === 'front' ? f === F : r === R, `moved the ${rideRef} axle: ${at}`);
+    }
+  }
+  ok(!stuck.length, `${stuck.length} presses did nothing or went back, first ${stuck[0]}`);
+});
+
+t('on CLICKS an arrow at the end of the range moves the other axle, or nothing', () => {
+  const at = (F, R, db, dz) => { const c = solve(CH, { rideRef: 'front', dampCharMode: 'man', rebManF: F, rebManR: R }), p = M.pillNudge('reb', db, dz, c); return [p.rebManF, p.rebManR]; };
+  ok(at(1.5, 1, -1, 0).join() === '1.6,1', `rear on the floor, left: ${at(1.5, 1, -1, 0)}`);
+  ok(at(1, 1, 0, -1).join() === '1,1', `both on the floor, down: ${at(1, 1, 0, -1)}`);
 });
 
 t('no move writes nothing new, whatever decimals are stored', () => {
