@@ -253,6 +253,10 @@ const cases = [
     name: 'pro · horizon · desktop · damper pill, dots past its edge' },
   ...[['horizon', DESKTOP, 'desktop'], ['beamng', NARROW, '375 px']].map(([game, viewport, at]) => ({ tier: 'pro', game, viewport, seen: true, pill: 'around', seed: PILL_ON,
     ch: { rideHeightF: 0.13, rideHeightR: 0.12 }, fe: { reboundZeta: 63, dampingBias: 7, bumpRatio: 49 }, dr: { buildType: 'rally' }, name: `pro · ${game} · ${at} · damper pill: what stays put, and LOAD` })),
+  ...[['horizon', DESKTOP, 'desktop'], ['beamng', NARROW, '375 px']].map(([game, viewport, at]) => ({ tier: 'pro', game, viewport, seen: true, pill: 'landing', seed: PILL_ON,
+    ch: { rideHeightF: 0.13, rideHeightR: 0.12 }, fe: { reboundZeta: 70, bumpRatio: 50, landingPct: 90 }, name: `pro · ${game} · ${at} · damper pill: the landing line` })),
+  { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, pill: 'layersoff', seed: { suspos_damp_pill_v1: { on: true, rock: false, drop: false } },
+    ch: { rideHeightF: 0.13, rideHeightR: 0.12 }, name: 'pro · horizon · desktop · damper pill with its layers off' },
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, pill: 'noheights', seed: PILL_ON, name: 'pro · horizon · desktop · damper pill without ride heights' },
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, pill: 'flag', fe: { dampingMode: 'independent', bumpZeta: 80, reboundZeta: 50 },
     seed: { ...PILL_ON, suspos_layouts_v1: { layouts: [{ id: 'l1', name: 'MINE', hidden: ['dampers.bumpZeta'] }], assign: { pro: { horizon: 'l1' } } } },
@@ -1454,6 +1458,41 @@ async function pillProblems(page, how, tier, game, viewport) {
     if (how === 'edge') {
       const f = await feOf();
       if (f.reboundZeta !== 130 || f.dampingBias !== 45) problems.push(`showing the pill changed fe: ${JSON.stringify(f)}`);
+      return problems;
+    }
+    if (how === 'layersoff') {
+      if (await has('[data-pill-land], [data-pill-drop], [data-pill-grip]')) problems.push('the landing line shows with its layer off');
+      return problems;
+    }
+    if (how === 'landing') {
+      const DROP = '[data-pill-drop]', pct = async () => (await feOf()).landingPct, fe0 = await feOf(), out0 = await printed();
+      if (!(await seen(DROP)) || !(await has('[data-pill-land]'))) return [...problems, 'no landing line'];
+      if ((await page.evaluate(q => document.querySelector(q).getBoundingClientRect().height, DROP)) < 44) problems.push('the chip is under 44 px tall');
+      // Outside LANDING the line is a reference: it moves alone, by the chip or by the line itself.
+      const c0 = await rect(DROP); await drag(DROP, 0, -30); const c1 = await rect(DROP);
+      if (!((await pct()) > fe0.landingPct)) problems.push(`the chip 30 px up left the drop at ${await pct()}`);
+      if (Math.abs(c1.y - c0.y + 30) > 4) problems.push(`the chip moved ${c1.y - c0.y} px for a 30 px drag`);
+      if (!same(await printed(), out0)) problems.push('dragging the drop moved a damper outside LANDING');
+      await undo();
+      if (!same(await feOf(), fe0)) problems.push('one ↩ did not undo the drop');
+      await show();
+      const p = await rect(PAD), line = await rect(DROP), from = { x: p.r - 30, y: line.y };
+      const hit = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-pill-grip]') !== null, from);
+      if (hit) { await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move(from.x, from.y + 10); await page.mouse.move(from.x, from.y + 20); await page.mouse.up(); await wait(400);
+        if (!((await pct()) < fe0.landingPct)) problems.push('the line itself does not drag'); await undo(); }
+      else problems.push('nothing to grab on the line');
+      await page.focus(DROP); await page.keyboard.press('ArrowUp'); await wait(300);
+      if (!((await pct()) > fe0.landingPct)) problems.push('ArrowUp left the drop alone');
+      await undo();
+      // Under LANDING, B rides it. The front is the end that needs the bump on this car (Ride Ref. FRONT).
+      await page.selectOption('[data-pill-keep="bump"]', 'landing'); await wait(400);
+      const gap = () => page.evaluate(() => { const l = document.querySelector('[data-pill-land]'), s = l.ownerSVGElement.getBoundingClientRect(), b = document.querySelector('[data-pill-dot="bump"]').getBoundingClientRect();
+        const x = b.x + b.width / 2 - s.x, y = b.y + b.height / 2 - s.y, n = l.getTotalLength(); let best = 1e9;
+        for (let i = 0; i <= 400; i++) { const q = l.getPointAtLength(n * i / 400); best = Math.min(best, Math.hypot(q.x - x, q.y - y)); } return best; });
+      const g0 = await gap(), o0 = await printed(); await drag(DROP, 0, -30); const g1 = await gap(), o1 = await printed();
+      if (!(o1.bumpF > o0.bumpF) || o1.rebF !== o0.rebF) problems.push(`the drop up under LANDING prints ${JSON.stringify(o1)}, was ${JSON.stringify(o0)}`);
+      if (g0 > 3 || g1 > 3) problems.push(`B is ${g0.toFixed(1)} then ${g1.toFixed(1)} px off its line`);
+      await match('after the drop'); await clean('after the drop'); await fits('after the drop');
       return problems;
     }
     const names = await page.evaluate(() => [...document.querySelectorAll('[data-pill-line]')].map(e => e.dataset.pillLine).sort().join());

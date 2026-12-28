@@ -28,7 +28,7 @@ const M = new Function(
   slice('const BUILD_PRESET_MAP=', "// WHY FOR <BUILD>'s last sentence: what the build's factory") +
   '\nreturn{DEF_CH,DEF_FE,PRESET_SAVES,solveTune,resolveFeEffective,splitDampZetas,solveDampRaw,impliedZeta,cornerMasses,' +
   'damperMetrics,manualOf,isPhysical,refZeta,DAMPING_CALIBRATION,PHYS_SNAP,LANDING_PCT_MIN,LANDING_PCT_MAX,' +
-  'PILL_B,PILL_Z,PILL_SNAP,pillDotOf,pillPairOf,pillAskOf,pillCentreOf,pillMidOf,pillPatch,pillHold,pillSnapOf,pillType,pillX,pillY,pillWide,PILL_UI_DEF,repairPillUI,pillPresetPatch,pillSays,BUILD_PRESET_MAP,sectionDefaults};'
+  'PILL_B,PILL_Z,PILL_SNAP,pillDotOf,pillPairOf,pillAskOf,pillCentreOf,pillMidOf,pillPatch,pillHold,pillSnapOf,pillType,pillX,pillY,pillWide,PILL_UI_DEF,repairPillUI,pillPresetPatch,pillSays,pillLandingOf,pillDropPatch,landingCatchDrop,LANDING_ZETA_MAX,LANDING_ZETA_MIN,BUILD_PRESET_MAP,sectionDefaults};'
 )();
 
 let pass = 0, fail = 0;
@@ -314,6 +314,68 @@ t('off by default, and a bad value takes its default', () => {
   same({ on: 'yes' }, { on: false, rock: true, drop: true });
   same({ on: true, rock: false, drop: 1, extra: 3 }, { on: true, rock: false, drop: true });
   same(null, { on: false, rock: true, drop: true });
+});
+
+console.log('\nThe landing line');
+
+const catches = (c, { zF, zR }) => [M.landingCatchDrop(zF, c.tune.fHz, c.ch.rideHeightF), M.landingCatchDrop(zR, c.tune.rHz, c.ch.rideHeightR)];
+const LAND = [];
+for (const rideRef of REFS) for (const sp of SPRINGS) for (const landingPct of [40, 95, 160]) for (const dampBalMode of MODES)
+  LAND.push(solve(CH, { rideRef, ...sp, landingPct, dampBalMode, dampingBias: -6 }));
+
+t('the line is the softest bump that catches the drop at both ends', () => {
+  let n = 0, tight = 0;
+  for (const c of LAND) {
+    const L = M.pillLandingOf(c), mid = M.pillMidOf(c), ref = refOf(c);
+    near(L.pts[0].b, mid - 30, 1e-9, 'left end'); near(L.pts[L.pts.length - 1].b, mid + 30, 1e-9, 'right end');
+    ok(L.pts.length >= 61 && L.drop === c.physics.landingDrop, 'points');
+    for (const p of L.pts) {
+      const pair = M.pillPairOf(ref, p);
+      if (Math.max(pair.zF, pair.zR) >= M.LANDING_ZETA_MAX - 0.01 || Math.min(pair.zF, pair.zR) <= M.LANDING_ZETA_MIN + 0.01) continue;
+      n++;
+      ok(Math.min(...catches(c, pair)) >= L.drop * 0.999, `${ref} b ${p.b}: catches ${catches(c, pair)} of ${L.drop}`);
+      if (p.z > 2) { tight++; ok(Math.min(...catches(c, M.pillPairOf(ref, { b: p.b, z: p.z - 1 }))) < L.drop, `${ref} b ${p.b}: one softer still catches it`); }
+    }
+  }
+  ok(n > 2000 && tight > 2000, `only ${n} points checked`);
+});
+
+t('at its bend both ends catch the same drop', () => {
+  let n = 0;
+  for (const c of LAND) {
+    const L = M.pillLandingOf(c), z = L.pts.reduce((m, p) => Math.abs(p.b - L.bend) < Math.abs(m.b - L.bend) ? p : m);
+    if (Math.abs(z.b - L.bend) > 1e-9) continue; // off the pill
+    const pair = M.pillPairOf(refOf(c), z), [f, r] = catches(c, pair);
+    if (Math.max(pair.zF, pair.zR) >= M.LANDING_ZETA_MAX - 0.01 || Math.min(pair.zF, pair.zR) <= M.LANDING_ZETA_MIN + 0.01) continue;
+    n++; near(f / r, 1, 0.005, 'front ÷ rear catch');
+  }
+  ok(n > 30, `only ${n} bends`);
+});
+
+t('no ride heights, no line', () => {
+  for (const fe of [{}, { dampingMode: 'landing' }, { dampingMode: 'landing', bumpBalMode: 'catch' }]) ok(M.pillLandingOf(solve({}, fe)) === null, JSON.stringify(fe));
+});
+
+t('dragging the line puts it where it is dropped, and moves dampers only under LANDING', () => {
+  let n = 0;
+  for (const c0 of LAND) for (const dampingMode of ['ratio', 'landing']) {
+    const c = solve(c0.ch, { ...c0.fe, dampingMode }), at = { b: M.pillMidOf(c) - 15, z: rnd(25, 60) };
+    const patch = M.pillDropPatch(at, c), d = after(c, patch);
+    ok(Object.keys(patch).join() === 'landingPct', Object.keys(patch).join());
+    if (patch.landingPct === M.LANDING_PCT_MIN || patch.landingPct === M.LANDING_PCT_MAX) continue;
+    n++;
+    const p = M.pillLandingOf(d).pts.find(q => Math.abs(q.b - at.b) < 1e-9);
+    near(p.z, at.z, 0.6, `${refOf(c)} ${dampingMode} line`);
+    if (dampingMode === 'ratio') for (const k of ['rebF', 'rebR', 'bumpF', 'bumpR']) ok(d.tune[k] === c.tune[k], `${k} moved under RATIO`);
+  }
+  ok(n > 150, `only ${n} drags`);
+});
+
+t('a push past the line’s end never moves the drop the other way', () => {
+  const c = solve(CH, { landingPct: 600 }), b = M.pillMidOf(c) - 15;
+  ok(M.pillDropPatch({ b, z: 90 }, c, 1).landingPct === 600, 'up from the top');
+  const s = solve(CH, { landingPct: 10 });
+  ok(M.pillDropPatch({ b, z: 1 }, s, -1).landingPct === 10, 'down from the bottom');
 });
 
 console.log('\nWhere a dot cannot go');
