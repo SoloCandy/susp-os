@@ -203,6 +203,9 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none}
            -webkit-tap-highlight-color:transparent;transition:color .12s,border-color .12s,background .12s}
 .guide-tog:hover{border-color:#475569;color:#e2e8f0}
 .guide-tog[aria-expanded="true"]{background:#1e293b;border-color:#475569;color:#e2e8f0}
+.pill-guides{display:flex;flex-wrap:wrap;gap:4px 6px;margin-top:4px}  /* the toggles in a row, what they open under it */
+.pill-guides>div{display:contents}
+.pill-guides .guide-body{order:1;flex:1 0 100%;min-width:0;max-width:100%;box-sizing:border-box}
 .guide-body{margin-top:6px;padding:4px 0 2px 10px;border-left:2px solid #334155;
             font-size:12px;line-height:1.55;color:#cbd5e1}
 .collapsible-hdr:hover{background:#0a0f1a}
@@ -9221,6 +9224,26 @@ const SLIDER_GUIDE={
 // Two sliders that set one thing in different units share their entry.
 SLIDER_GUIDE['dampers.settle']=SLIDER_GUIDE['dampers.reboundZeta'];
 SLIDER_GUIDE['dampers.bumpZeta']=SLIDER_GUIDE['dampers.bumpRatio'];
+// MODE_GUIDE's, SLIDER_GUIDE's and BUILD_MODE's text as the damper pill shows it: its own names for the modes, and
+// nothing about a slider, table or suggestion line it doesn't have. In order: phrases first, then the names.
+// tests-sections.js checks that no standard control's name is left.
+const PILL_WORDS=[
+  [/Damping Balance Mode and Damping Bias go,/g,'Rebound\'s balance greys out,'],[/Bump Balance and Bump Bias go,/g,'Bump\'s balance greys out,'],
+  [/Damping Balance Mode then splits/g,'Rebound\'s balance then splits'],[/(?:Damping Balance Mode|Bump Balance) (?=TIME SYNC)/g,''],
+  [/ \(the ≈ line says when\)/g,''],[/then set the slider\./g,'then move the dot.'],[/The bands on the slider name the feel\./g,'Higher on the pill is firmer.'],
+  [/the slider under it sets the level/g,'how high B sits sets the level'],[/The table below shows both\./g,'The table in VISUALS shows both.'],
+  [/The TYPICAL bracket shows/g,'The dashed box shows'],[/the readout says ⚠ MAX/g,'the DROP card turns amber'],
+  [/give bump a mode and a Bump Bias of its own/g,'give bump a balance of its own'],
+  [/you want Damping Bias to set the front\/rear ratio directly/g,'you want to set the front/rear ratio yourself'],
+  [/set Bump Balance to anything but SAME and use Bump Bias/g,'give bump a balance of its own and move B sideways'],
+  [/ Under EQUAL CATCH it decides which end catches the bigger drop, up to 2× at ±50\./g,''],
+  [/ Bump Bias lets one end catch a bigger drop than the other, up to 2× at ±50\./g,''],
+  [/Equal at 0 (?:Bump Bias|bias)/g,'Equal on its line'],[/at 0 bias both/g,'with R on its line both'],[/at 0 Bump Bias both/g,'with B on its line both'],
+  [/, up to 2× at ±50/g,''],[/use Damping Bias/g,'move R sideways'],[/use Bump Bias/g,'move B sideways'],
+  [/(^|[.] )Damping Bias/g,'$1Moving R sideways'],[/(^|[.] )Bump Bias/g,'$1Moving B sideways'],[/Damping Bias/g,'moving R sideways'],[/Bump Bias/g,'moving B sideways'],
+  [/(?:BUMP MODE|Bump Mode) (?=LANDING)/g,''],[/BUMP RATIO/g,'RATIO'],[/CHARACTER|INDEPENDENT/g,'DAMPING'],[/STANDARD/g,'EVEN ζ'],[/TIME SYNC/g,'TIME'],
+  [/EQUAL FORCE/g,'FORCE'],[/\bSAME\b/g,'SAME AS REBOUND']];
+const pillWords=(t,phys)=>PILL_WORDS.reduce((x,[a,b])=>x.replace(a,b),t).replace(/MANUAL/g,phys?'N/M/S':'CLICKS');
 const optOf=k=>{
   const i=typeof k==='string'?k.lastIndexOf(':'):-1;
   if(i<0)return null;
@@ -9592,6 +9615,10 @@ const SPOT_MARKS=[
   {id:'lp.hold',        zone:'layout'},
   {id:'lp.figs',        zone:'layout'},
   {id:'lp.saved',       zone:'layout'},
+  {id:'pill.pad',       zone:'damping'},
+  {id:'pill.reads',     zone:'damping'},
+  {id:'pill.drop',      zone:'damping'},
+  {id:'pill.keeps',     zone:'damping'},
 ];
 const spotZone=id=>SPOT_MARKS.find(m=>m.id===id)?.zone??SEC_ZONE[HIDE_BY_ID[id]?.sec]??null;
 const spotSel=id=>`[data-hid="${id}"],[data-spot="${id}"]`;
@@ -10534,6 +10561,22 @@ const SliderGuide=({guide=null})=>{
     </div>}
   </div>);
 };
+// The same for a dot on the damper pill, both ways it moves: up and down by the stroke's own slider's entry, sideways
+// by its bias slider's. across: false where the dot only goes up and down.
+const PillEachEnd=({stroke,across,words})=>{
+  const[open,setOpen]=useState(false),bump=stroke==='bump';
+  const parts=[[bump?'dampers.bumpRatio':'dampers.reboundZeta','▾','▴','UP AND DOWN'],...(across?[[bump?'dampers.bumpBias':'dampers.bias','◂','▸','SIDEWAYS']]:[])];
+  return(<div>
+    <button type="button" className="guide-tog" aria-expanded={open} onClick={()=>setOpen(o=>!o)}>EACH END {open?'▾':'▸'}</button>
+    {open&&<div className="guide-body">{parts.map(([key,lo,hi,way])=>{
+      const g=SLIDER_GUIDE[key];
+      return<div key={key} data-slider-guide={key} style={{marginBottom:8}}>
+        <div style={{fontSize:10,letterSpacing:1.5,color:'#94a3b8',marginBottom:2}}>{bump?'B':'R'}, {way}</div>
+        {[[`${lo} ${g.ends[0]}`,g.left],[`${hi} ${g.ends[1]}`,g.right],['Typical use',g.use],['When to stop',g.past]].map(([l,t])=>
+          <div key={l} style={{marginBottom:4}}><span style={{color:'#94a3b8'}}>{l}:</span> {words(t)}</div>)}
+      </div>;})}</div>}
+  </div>);
+};
 const FeelSlider=({label,value,onChange,min,max,step=1,leftLabel,rightLabel,readout=null,locked=false,hint=null,bands=null,refs=null,box={},noSlider=false,hintTerm=null,flip=false,typical=null,dim=null,lockedText='MANUAL',phase=null,guide=null})=>{
   const hid=React.useContext(HideIdCtx);
   const wrapRef=useRef(null);
@@ -11031,7 +11074,8 @@ const guideLabelOf=(gKey,k)=>MODE_GUIDE[gKey]?.options[k]?.label
 const guideProOnly=(gKey,k)=>{const t=HIDE_OPTS[gKey]?.find(o=>o[0]===guideBase(k))?.[2]?.tiers;return!!t&&!t.includes('intermediate');};
 // bm: the build-mode mark for this selector (GuideLine's), whose option gets WHY FOR <BUILD> above
 // its parts; open / setOpen / seek: GuideLine's, so its nudge's "See why" can open this at that block.
-const ModeCompare=({gKey,offered,picked,mb=0,bm=null,open:openP=null,setOpen:setOpenP=null,seek=0})=>{
+// name / words: the damper pill's, which has two of these side by side and its own names for the modes (pillWords).
+const ModeCompare=({gKey,offered,picked,mb=0,bm=null,open:openP=null,setOpen:setOpenP=null,seek=0,name='COMPARE',words=x=>x})=>{
   const[own,setOwn]=useState(false);
   const open=openP??own,setOpen=setOpenP??setOwn;
   const whyRef=useRef(null);
@@ -11046,38 +11090,38 @@ const ModeCompare=({gKey,offered,picked,mb=0,bm=null,open:openP=null,setOpen:set
   const head={fontSize:10,letterSpacing:1.5,color:'#94a3b8',marginBottom:2};
   const cell={padding:'2px 6px 2px 0',verticalAlign:'top',textAlign:'left',fontWeight:'normal'};
   return(<div style={{marginTop:2,marginBottom:mb}}>
-    <button type="button" className="guide-tog" aria-expanded={open} onClick={()=>setOpen(o=>!o)}>COMPARE {open?'▾':'▸'}</button>
+    <button type="button" className="guide-tog" aria-expanded={open} onClick={()=>setOpen(o=>!o)}>{name} {open?'▾':'▸'}</button>
     {open&&<div data-mode-compare={gKey} className="guide-body">
       <div style={head}>WHAT THIS DECIDES</div>
-      <div style={{marginBottom:6}}>{g.decides}</div>
+      <div style={{marginBottom:6}}>{words(g.decides)}</div>
       <div style={head}>PICK THIS FIRST</div>
-      <div style={{marginBottom:6}}>{g.whyMode}</div>
+      <div style={{marginBottom:6}}>{words(g.whyMode)}</div>
       <div style={{overflowX:'auto',marginBottom:g.note?2:8}}>
         <table style={{borderCollapse:'collapse',fontSize:11,lineHeight:1.45,width:'100%'}}>
-          <thead><tr>{g.cols.map((c,i)=><th key={i} scope="col" style={{...cell,color:'#94a3b8',letterSpacing:0.5}}>{c}</th>)}</tr></thead>
+          <thead><tr>{g.cols.map((c,i)=><th key={i} scope="col" style={{...cell,color:'#94a3b8',letterSpacing:0.5}}>{words(c)}</th>)}</tr></thead>
           <tbody>{keys.filter(k=>g.rows[k]).map(k=>(
             <tr key={k} style={{borderTop:'1px solid #1e293b'}}>
-              <th scope="row" style={{...cell,color:k===picked?'#e2e8f0':'#cbd5e1',whiteSpace:'nowrap'}}>{guideLabelOf(gKey,k)}{k===bmOpt&&<span style={{color:bmCol}}> ◆</span>}</th>
-              {g.rows[k].map((c,i)=><td key={i} style={{...cell,color:'#94a3b8'}}>{c}</td>)}
+              <th scope="row" style={{...cell,color:k===picked?'#e2e8f0':'#cbd5e1',whiteSpace:'nowrap'}}>{words(guideLabelOf(gKey,k))}{k===bmOpt&&<span style={{color:bmCol}}> ◆</span>}</th>
+              {g.rows[k].map((c,i)=><td key={i} style={{...cell,color:'#94a3b8'}}>{words(c)}</td>)}
             </tr>))}</tbody>
         </table>
       </div>
-      {g.note&&<div style={{fontSize:11,color:T_MUTED,marginBottom:8}}>{g.note}</div>}
+      {g.note&&<div style={{fontSize:11,color:T_MUTED,marginBottom:8}}>{words(g.note)}</div>}
       {keys.map(k=>{
         const o=g.options[k],tags=[k===g.def&&'default',guideProOnly(gKey,k)&&'PRO',k===bmOpt&&`◆ ${bmB}`].filter(Boolean);
         const note=k===bmOpt?buildModePresetNote(gKey,bm.build,bm.ch):null;
         return(<div key={k} data-guide-opt={k} ref={k===bmOpt?whyRef:undefined} style={{marginBottom:8}}>
           <div style={{fontSize:11,letterSpacing:1,color:k===picked?'#e2e8f0':'#94a3b8',fontWeight:k===picked?700:400}}>
-            {guideLabelOf(gKey,k)}{tags.length>0&&<span style={{fontWeight:400,color:T_MUTED}}> ({tags.join(', ')})</span>}
+            {words(guideLabelOf(gKey,k))}{tags.length>0&&<span style={{fontWeight:400,color:T_MUTED}}> ({tags.join(', ')})</span>}
             {k===picked&&<span style={{fontWeight:400,color:T_MUTED}}> · selected</span>}
           </div>
           {k===bmOpt&&<div data-guide-why style={{borderLeft:`2px solid ${bmCol}`,background:`${bmCol}14`,
             padding:'3px 6px',margin:'2px 0 3px'}}>
             <div style={{fontSize:10,letterSpacing:1.5,color:bmCol}}>◆ WHY FOR {bmB}</div>
-            <div>{bm.e.why}{note&&<> {note}</>}</div>
+            <div>{words(bm.e.why)}{note&&<> {words(note)}</>}</div>
           </div>}
           {GUIDE_PARTS.filter(([f])=>o[f]).map(([f,l])=>
-            <div key={f}><span style={{color:'#94a3b8'}}>{l}:</span> {o[f]}</div>)}
+            <div key={f}><span style={{color:'#94a3b8'}}>{l}:</span> {words(o[f])}</div>)}
         </div>);
       })}
       {proMissing&&g.proLine&&<div style={{fontSize:11,color:T_MUTED,marginBottom:4}}>{g.proLine}</div>}
@@ -12345,8 +12389,14 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
   const keeps={reb:physics.dampCharMode,bump:physics.dampingMode},bals={reb:physics.dampBalMode,bump:own??'same'};
   const num=v=>String(+v.toFixed(1)),amount={zeta:()=>num(fe.reboundZeta)+'%',settle:()=>fe.settleTarget.toFixed(2)+' s',ratio:()=>num(fe.bumpRatio)+'%',
     independent:()=>num(fe.bumpZeta)+'%',landing:()=>num(physics.landingPct)+'%'};
-  const keepOpts=k=>PILL_KEEPS[k].map(([v,t])=>[v,v==='man'?(phys?'N/M/S':t):v===keeps[k]?`${v==='settle'?'SETTLE':t} ${amount[v]()}`:t,v==='landing'?noRH:null]);
-  const balOpts=k=>PILL_BALS[k].map(([v,t])=>[v,v==='same'&&W<360?'SAME':t,v!=='catch'?null:noRH??(keeps.bump==='landing'?null:'Needs LANDING')]);
+  // ◆ on the choice that suits the build, and the guide text under the dropdowns, as OptionSeg has them: MODE NOTES off
+  // (the layout's) takes both, and the note. The text is the standard controls', in the pill's words.
+  const notes=React.useContext(LayoutCtx).modeNotes!==false,bmc=React.useContext(BuildModeCtx),words=t=>pillWords(t,phys);
+  const markOf=id=>{const e=notes&&bmc?buildModeOf(id,bmc.build,bmc.tier):null;return e?{e,build:bmc.build,ch:bmc.ch}:null;};
+  const marked=(id,opts)=>{const m=markOf(id);return m?opts.map(([v,t,off])=>[v,v===guideBase(m.e.opt)?`${t} ◆`:t,off]):opts;};
+  const keepOpts=k=>marked(PILL_STROKES[k].keepSpot,PILL_KEEPS[k].map(([v,t])=>[v,v==='man'?(phys?'N/M/S':t):v===keeps[k]?`${v==='settle'?'SETTLE':t} ${amount[v]()}`:t,v==='landing'?noRH:null]));
+  const balOpts=k=>marked(PILL_STROKES[k].balSpot,PILL_BALS[k].map(([v,t])=>[v,v==='same'&&W<360?'SAME':t,v!=='catch'?null:noRH??(keeps.bump==='landing'?null:'Needs LANDING')]));
+  const compare=(name,id,list,picked)=><ModeCompare name={name} gKey={id} offered={list.map(o=>o[0])} picked={picked} bm={markOf(id)} words={words}/>;
   const keepTo=(k,v)=>k==='bump'&&v!=='man'?bumpSwitch(v):seedSwitch(`${k==='reb'?'damp':'bump'}.${v}`,keeps[k]===v);
   const shift=!man[active]&&!(active==='bump'&&!own)?-(active==='reb'?physics.dampingBias:physics.bumpDampingBias):0;
   const note=`${PILL_STROKES[active].dot}: ${pillKeepSays(active,keeps[active],unit)}${man[active]?'':' '+PILL_WHY[bals[active]]}`
@@ -12393,7 +12443,7 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
         </div>)}
       {[['TIED DOWN',{top:2}],['SOFT',{bottom:4}]].map(([t,at])=>
         <div key={t} aria-hidden="true" style={{position:'absolute',left:col,width:w,textAlign:'center',fontSize:12,lineHeight:'18px',fontWeight:700,color:'#e2e8f0',...at}}>{t}</div>)}
-      <div ref={padRef} data-pill-pad="" style={{position:'absolute',left:col,top,width:w,height:h}}>
+      <div ref={padRef} data-pill-pad="" data-spot="pill.pad" style={{position:'absolute',left:col,top,width:w,height:h}}>
         <svg aria-hidden="true" width={w} height={h} viewBox={`0 0 ${w} ${h}`} style={{display:'block',overflow:'visible'}}>
           <defs>
             <clipPath id="pill-clip"><rect x="0" y="0" width={w} height={h} rx={w/2}/></clipPath>
@@ -12424,7 +12474,7 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
         {settleZ!=null&&<div aria-hidden="true" style={{position:'absolute',left:6,top:Y(settleZ)-18,padding:'0 3px',background:'#020617',color:'#cbd5e1',fontSize:11,fontWeight:700,lineHeight:'14px'}}>{fe.settleTarget.toFixed(2)} s</div>}
         {rock&&rockTag.current&&<div aria-hidden="true" data-pill-limit-tag="" style={{position:'absolute',left:rockTag.current[0],top:rockTag.current[1]-8,transform:'translateX(-50%)',padding:'0 3px',borderRadius:2,background:'#020617',color:'#c4b5fd',fontSize:11,fontWeight:700,lineHeight:'16px',pointerEvents:'none'}}>10%</div>}
         {chip&&<div aria-hidden="true" className="pill-grip" data-pill-grip="" style={{left:0,width:w,top:chip.y}} onPointerDown={down('drop')} onPointerMove={move} onPointerUp={drop} onPointerCancel={drop} onLostPointerCapture={drop}/>}
-        {chip&&<button type="button" role="slider" className="pill-chip" data-pill-drop="" aria-label="Drop to catch" aria-orientation="vertical"
+        {chip&&<button type="button" role="slider" className="pill-chip" data-pill-drop="" data-spot="pill.drop" aria-label="Drop to catch" aria-orientation="vertical"
           aria-valuemin={LANDING_PCT_MIN} aria-valuemax={LANDING_PCT_MAX} aria-valuenow={Math.round(physics.landingPct)} aria-valuetext={fmtLen(land.drop)}
           title="The drop the amber line catches. Drag up or down." onKeyDown={key('drop')} style={{left:chip.x,top:chip.y}}
           onPointerDown={down('drop')} onPointerMove={move} onPointerUp={drop} onPointerCancel={drop} onLostPointerCapture={drop}><span>{fmtLen(land.drop)}</span></button>}
@@ -12446,7 +12496,7 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
       {reads.map(r=>{
         const S=PILL_STROKES[r.k],where=`${r.ax==='F'?'front':'rear'} ${S.name.toLowerCase()}`,text=r.o.value.toFixed(r.o.decimals),zt=zText(r.z),end=r.ax==='F'?'flex-start':'flex-end';
         return(
-          <div key={r.id} data-pill-read={r.id} data-flag-spot={S.man+r.ax} style={{...side(r.ax),width:bw,top:r.t,height:72,zIndex:3,pointerEvents:'none'}}>
+          <div key={r.id} data-pill-read={r.id} data-spot="pill.reads" data-flag-spot={S.man+r.ax} style={{...side(r.ax),width:bw,top:r.t,height:72,zIndex:3,pointerEvents:'none'}}>
             <div style={{...cap,fontWeight:700,color:S.hue}}>{S.name.toUpperCase()}</div>
             {/* Only as wide as its figure: a dot waiting at the pill's edge reaches over this column, and stays grabbable. */}
             <div style={{display:'flex',justifyContent:end,height:34,boxSizing:'border-box',borderBottom:'1px solid #334155'}}>
@@ -12482,7 +12532,7 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
                 </div></div>)}</div>,dropSays,amber('F')||amber('R')?C_WARN:'#cbd5e1')}
         </div>
         <div style={{margin:'12px 0 6px',fontSize:11,fontWeight:700,letterSpacing:.5,color:'#e2e8f0'}}>WHAT STAYS PUT WHEN THE CAR CHANGES</div>
-        <div style={{display:'grid',gridTemplateColumns:'auto minmax(0,1fr) minmax(0,1fr)',gap:'6px 8px',alignItems:'center'}}>
+        <div data-spot="pill.keeps" style={{display:'grid',gridTemplateColumns:'auto minmax(0,1fr) minmax(0,1fr)',gap:'6px 8px',alignItems:'center'}}>
           {['reb','bump'].map(k=>{
             const S=PILL_STROKES[k];
             return<React.Fragment key={k}>
@@ -12493,7 +12543,14 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
             </React.Fragment>;
           })}
         </div>
-        <p data-pill-note="" style={{margin:'8px 0 0',fontSize:11,lineHeight:'16px',color:'#94a3b8'}}>{note}</p>
+        {notes&&<>
+          <p data-pill-note="" style={{margin:'8px 0 0',fontSize:11,lineHeight:'16px',color:'#94a3b8'}}>{note}</p>
+          <div data-pill-guides="" className="pill-guides">
+            {compare('COMPARE KEEPS',PILL_STROKES[active].keepSpot,PILL_KEEPS[active],keeps[active])}
+            {!man[active]&&compare('COMPARE BALANCE',PILL_STROKES[active].balSpot,PILL_BALS[active],bals[active])}
+            <PillEachEnd stroke={active} across={!tied[active]} words={words}/>
+          </div>
+        </>}
         {moved.length>0&&<p data-pill-moved="" role="status" style={{margin:'6px 0 0',fontSize:11,lineHeight:'16px',color:'#e2e8f0'}}>The car change moved {moved.map((m,i)=>
           <React.Fragment key={m.k}>{i>0&&' · '}<span style={{whiteSpace:'nowrap'}}>{PILL_STROKES[m.k].name} {m.was} →</span> <span style={{whiteSpace:'nowrap'}}>{m.now}</span></React.Fragment>)}</p>}
       </div>
@@ -16089,11 +16146,16 @@ const TUTORIALS={
      focus:['damping'],spot:['dampers.reboundZeta','dampers.bumpRatio','dampers.bias','dampers.rebManF','dampers.rebManR','dampers.bumpManF','dampers.bumpManR'],
      absent:{ids:['dampers.reboundZeta','dampers.bumpRatio','dampers.bias'],text:'With REBOUND MODE and BUMP MODE both on MANUAL you type the game\'s own numbers instead. Rebound ζ and Damping Bias show under CHARACTER, and Bump Ratio under BUMP RATIO.'},
      body:'Rebound ζ starts at 70% (Butterworth); Bump Ratio sets bump as a share of rebound; its TYPICAL bracket shows the build\'s range. Damping Bias toward FRONT leaves the front relatively firmer (planted entry), toward REAR the rear (easier direction changes); DAMP in the Handling Balance ENTRY lane shows it.',
+     pill:{spot:['pill.pad','pill.reads'],absent:null,
+       body:'R is rebound, B is bump. Higher is firmer; left or right makes the front or rear firmer, and the middle is the balance rebound is held to. Drag a dot, or type a figure beside the pill. The dashed boxes show the build\'s range. R to the left gives a planted entry, to the right easier direction changes; DAMP in the Handling Balance ENTRY lane shows it.'},
      glossary:['zeta','bump-ratio','damping-bias']},
     {title:'Audit with LANDING',
      focus:['damping'],spot:['dampers.bumpMode','dampers.landing','dampers.table'],
      absent:{ids:['dampers.landing'],text:'LANDING needs ride heights: enter Ride Height F and R in CHASSIS, then pick it under BUMP MODE to see Drop.'},
      body:'The table\'s Catch row shows the drop your bump already absorbs. To work back, pick LANDING under BUMP MODE (it opens on that drop), drag Drop to the biggest landing this car meets and read the ζ it needs. ⚠ MAX, or far above your bump, is a spring problem. Reset Drop before BUMP RATIO: it keeps the bump in force.',
+     pill:{spot:['pill.pad','pill.drop','pill.keeps'],
+       absent:{ids:['pill.drop'],text:'The line needs ride heights: enter Ride Height F and R in CHASSIS, and leave the DROP card switched on.'},
+       body:'The amber line is the softest bump that catches a drop at both ends. Drag its chip to the biggest landing this car meets: with B above the line both ends have enough bump, under it one is short. LANDING, in Bump\'s first dropdown, keeps the RIDE REF. axle at the least bump that catches it. A line far above your bump is a spring problem.'},
      glossary:['landing','bump-zeta','bottom-g']},
     {title:'Brakes',
      focus:['brakes'],spot:['brakes.stock','brakes.bias'],
@@ -16327,6 +16389,9 @@ const TUT_END_NOTE={
   intermediate:'🔓 PRO is unlocked: switch to PRO in the header\'s game · level menu for every control.',
   pro:'That\'s everything PRO adds. Reopen this guide any time with GUIDE, under ? in the header (⋯ on a phone).',
 };
+// A step as the panel shows it: with the damper pill on, a step on the DAMPERS controls takes its `pill` wording, spots
+// and absent note.
+const tutView=(t,pill)=>pill&&t?.pill?{...t,...t.pill}:t;
 const tutSteps=(mode,quick)=>{const all=TUTORIALS[mode]??[];return quick?all.filter(x=>x.quick):all;};
 // Which VISUALS guide cards show: each one whose need list holds now. Worked out when the guide
 // opens, so the card count doesn't change under it.
@@ -16732,9 +16797,9 @@ const UnitsPicker=({units,setUnits,physical=false})=>{
   );})}
 </>);};
 
-const TutorialPanel=({mode,step,quick=false,onQuick,onNext,onPrev,onClose,onDone,zoom=1,units,setUnits,appState,notice,shown,endNote,game,setGame})=>{
+const TutorialPanel=({mode,step,quick=false,onQuick,onNext,onPrev,onClose,onDone,zoom=1,units,setUnits,appState,notice,shown,endNote,game,setGame,pill=false,shows=null})=>{
   const steps=tutSteps(mode,quick);
-  const t=steps[step];
+  const t=tutView(steps[step],pill);
   // shown: which steps this car and tier run (a step's skip); App's NEXT / PREV step over the
   // rest, so the count, the progress bar and DONE go by the shown ones alone.
   const live=steps.map((_,i)=>shown?shown[i]!==false:true);
@@ -16792,14 +16857,15 @@ const TutorialPanel=({mode,step,quick=false,onQuick,onNext,onPrev,onClose,onDone
   // scrolling one part away to show another.
   const[spotOff,setSpotOff]=useState({above:0,below:0});
   // absent: a step whose controls only render in another mode says how to reach them, when none
-  // of absent.ids is on the page. Re-read as the tune changes, since the reader may switch now.
+  // of absent.ids is on the page. Re-read as the tune changes, since the reader may switch now, and as `shows` does:
+  // what else puts the pill's landing line there (App passes its layers and whether there are ride heights).
   const[absentOn,setAbsentOn]=useState(false);
   useEffect(()=>{
     const ids=t?.absent?.ids??t?.spot??[];
     if(!t?.absent){setAbsentOn(false);return;}
     const tid=setTimeout(()=>setAbsentOn(!ids.some(id=>spotElsOf(id).length)),320);
     return()=>clearTimeout(tid);
-  },[mode,step,appState]); // eslint-disable-line
+  },[mode,step,appState,pill,shows]); // eslint-disable-line
   useEffect(()=>{
     const vh=()=>(window.visualViewport&&window.visualViewport.height)||window.innerHeight;
     const count=()=>{
@@ -16825,7 +16891,7 @@ const TutorialPanel=({mode,step,quick=false,onQuick,onNext,onPrev,onClose,onDone
     window.addEventListener('resize',onScroll);
     return()=>{clearTimeout(tid);cancelAnimationFrame(raf);
       document.removeEventListener('scroll',onScroll,true);window.removeEventListener('resize',onScroll);};
-  },[mode,step]); // eslint-disable-line
+  },[mode,step,pill]); // eslint-disable-line
   useEffect(()=>{
     const el=focusKey?document.getElementById('zone-'+focusKey):null;
     // The topmost spotted part (spot lists name both games' cards, so list order isn't page
@@ -17016,7 +17082,7 @@ const TutorialPanel=({mode,step,quick=false,onQuick,onNext,onPrev,onClose,onDone
       document.removeEventListener('transitionend',again,true);
       window.removeEventListener('resize',measure);
       if(window.visualViewport)window.visualViewport.removeEventListener('resize',measure);};
-  },[focusKey,step]); // eslint-disable-line
+  },[focusKey,step,pill]); // eslint-disable-line
 
   // The lines this card adds after it is placed change its height: place it again. The
   // ResizeObserver above covers this too, but only where the page is rendering frames.
@@ -17563,11 +17629,11 @@ function App(){
     return{edit:editing,guide:guideOn,visGuide:visOpen,modeNotes,isHidden:id=>list.includes(id)&&!(visOpen&&id.startsWith('visuals.')),toggle:id=>setSecHidden(id,!hiddenHere.includes(id)),
            isPinned:id=>pins.includes(id),pinOn,togglePin,heldBy,toggleHold};
   },[editing,guideOn,hiddenHere,heldHere,uiMode,activeLayout,pinOn,!!visGuide]); // eslint-disable-line
-  // The damper pill (experimental): off, and in Beginner, a guide or the edit view, DAMPERS is the standard
-  // controls: guides point at them and the edit view hides, pins and holds them by id. A preference of this
-  // browser, so not in share codes, backups, layouts or undo.
+  // The damper pill (experimental): off, and in Beginner or the edit view, DAMPERS is the standard controls: the
+  // edit view hides, pins and holds them by id. A guide keeps it: its damper steps have a wording for it (tutView).
+  // A preference of this browser, so not in share codes, backups, layouts or undo.
   const[pillUI,setPillUI]=usePersist('suspos_damp_pill_v1',PILL_UI_DEF,repairPillUI);
-  const pillOn=pillUI.on&&uiMode!=='beginner'&&!guideOn&&!editing;
+  const pillOn=pillUI.on&&uiMode!=='beginner'&&!editing;
   const pillPinned=pinOn&&minePins.some(id=>HIDE_BY_ID[id]?.sec==='dampers');
   // Where a flag's id is drawn: with the pill on, the DAMPERS table is in VISUALS, under the ζ tracks.
   const spotHome=id=>pillOn&&id==='dampers.table'?'visuals.q.ride.damp':id;
@@ -17588,7 +17654,7 @@ function App(){
   // The balance guide dims nothing outside the bar, so its spots dim only inside it.
   const guideStep=tutMode?tutSteps(tutMode,tutQuick)[tutStep]:balTutOpen?TUTORIALS.balance[balTutStep]
     :lpTut!=null?TUTORIALS.layout[lpTut]:visGuide?TUTORIALS.visuals[visGuide.step]:null;
-  const guideCss=spotCss(guideStep?.spot,tutMode?tutFocus:balTutOpen?['balance-bar']:visGuide?['visuals']:[]);
+  const guideCss=spotCss(tutView(guideStep,pillOn)?.spot,tutMode?tutFocus:balTutOpen?['balance-bar']:visGuide?['visuals']:[]);
   useEffect(()=>{if(!layoutPanel)setLpTut(null);},[layoutPanel]);
   useEffect(()=>{const t=lpTut!=null&&TUTORIALS.layout[lpTut]?.lpTab;if(t)setLayoutPanel(t);},[lpTut]);
   // On phones the bar's stack folds behind its summary line: a step pointing into the bar opens it.
@@ -20371,7 +20437,7 @@ function App(){
         onClose={closeTut}
         onDone={finishTut}
         shown={tutShown} endNote={TUT_END_NOTE[tutMode]}
-        zoom={effZoom} units={units} setUnits={setUnits} appState={fe} notice={tutNotice} game={fe.gameMode} setGame={switchGameMode}/>}
+        zoom={effZoom} units={units} setUnits={setUnits} appState={fe} notice={tutNotice} game={fe.gameMode} setGame={switchGameMode} pill={pillOn} shows={`${pillUI.drop} ${hasRideHeights(ch)}`}/>}
       {balTutOpen&&<TutorialPanel mode='balance' step={balTutStep} game={fe.gameMode}
         onNext={()=>setBalTutStep(s=>Math.min(s+1,(TUTORIALS.balance?.length??1)-1))}
         onPrev={()=>setBalTutStep(s=>Math.max(s-1,0))}

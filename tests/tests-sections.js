@@ -71,7 +71,7 @@ const M = new Function(
   '\nreturn{SECTION_VIS,HIDE_ITEMS,liveKeys,sectionKeysOf,sectionDefaults,sectionChanged,hiddenChangedIn,repairHidden,DEF_CH,DEF_FE,DEF_DR,' +
   'SEC_ZONE,SPOT_MARKS,spotZone,spotCss,TUTORIALS,DEF_TUT_PROGRESS,repairTutProgress,TUT_V1_TITLES,tutProgressFromV1,tutResumeStep,heldFields,holdWarnings,HOLD_DEPS,holdable,HIDE_BY_ID,' +
   'LAYOUT_GAMES,LAYOUT_MAX,LAYOUT_NAME_MAX,LAYOUT_FILE_KIND,LAYOUT_SECS,repairLayouts,legacyLayouts,importLayouts,hideIdApplies,' +
-  'HIDE_OPTS,optOf,hideIdValid,OUT_ORDER_DEF,outFamily,OUT_FIGS,outFigShown,outFigApplies,outFigAutoFrom,repairFigs,MODE_GUIDE,SLIDER_PHASE,PHASE_TAGS,SLIDER_GUIDE,MARKS_DEF,repairMarks,' +
+  'HIDE_OPTS,optOf,hideIdValid,OUT_ORDER_DEF,outFamily,OUT_FIGS,outFigShown,outFigApplies,outFigAutoFrom,repairFigs,MODE_GUIDE,SLIDER_PHASE,PHASE_TAGS,SLIDER_GUIDE,pillWords,tutView,BUILD_MODE,MARKS_DEF,repairMarks,' +
   'VIS_KEYS,VIS_HIDE_MIGRATE,VIS_PIN_MIGRATE,migrateVisHidden,repairVisUI,VIS_UI_DEF,mergeDefaults,visGuideShown,stepOver,HIDE_RETIRED};'
 )();
 const { SECTION_VIS, HIDE_ITEMS, liveKeys, sectionKeysOf, sectionDefaults, sectionChanged, hiddenChangedIn, repairHidden,
@@ -327,6 +327,8 @@ const tiersOf = id => {
   return it?.tiers ?? SECTION_VIS.find(s => s.key === it?.sec)?.tiers ?? TIERS;
 };
 const steps = Object.entries(TUTORIALS).flatMap(([g, list]) => list.map(s => ({ g, ...s })));
+// A step's wording for the damper pill is held to the same rules as the step.
+steps.push(...steps.filter(s => s.pill).map(s => ({ ...M.tutView(s, true), g: s.g })));
 const spotted = steps.filter(s => s.spot);
 t('spot marks are unique and share no id with HIDE_ITEMS or SECTION_VIS', () => {
   const all = [...SECTION_VIS.map(s => s.key), ...HIDE_IDS, ...markIds];
@@ -759,6 +761,28 @@ t('SLIDER_GUIDE: every entry is drawn, has every part, and its ends are the slid
     if (L && R) eq(g.ends, [L[1], R[1]], `${id}: ends vs the slider's end labels`);
   }
   ok(/<SliderGuide guide=\{guide\}\/>/.test(src) && /\{!noSlider&&<SliderGuide\/>\}/.test(src), 'FeelSlider and Field draw SliderGuide');
+});
+// The pill has its own names for the modes, and no sliders, table or suggestion line: the guide text it shows
+// (COMPARE and EACH END) must not send anyone to a control that isn't there.
+t('pillWords: what the pill shows names nothing that only the standard controls have', () => {
+  const texts = [], walk = (at, v) => { if (typeof v === 'string') texts.push([at, v]); else if (v && typeof v === 'object') for (const k of Object.keys(v)) if (!['def', 'ends', 'src', 'opt'].includes(k)) walk(`${at}.${k}`, v[k]); };
+  for (const id of ['dampers.reboundMode', 'dampers.balMode', 'dampers.bumpMode', 'dampers.bumpBalMode']) { walk(id, MODE_GUIDE[id]); walk(`build ${id}`, M.BUILD_MODE[id]); for (const o of HIDE_OPTS[id]) texts.push([`${id}:${o[0]}`, o[1]]); }
+  for (const id of ['dampers.reboundZeta', 'dampers.bumpRatio', 'dampers.bias', 'dampers.bumpBias']) walk(id, SLIDER_GUIDE[id]);
+  ok(texts.length > 100, `only ${texts.length} texts`);
+  const old = /CHARACTER|INDEPENDENT|MANUAL|STANDARD|TIME SYNC|EQUAL FORCE|BUMP RATIO|BUMP MODE|SAME(?! AS REBOUND)|(Damping|Bump) Bias|Bump Mode|Bump Balance|Damping Balance|slider|bracket|≈|table below|Rebound Mode|undefined/;
+  eq(texts.flatMap(([at, v]) => [false, true].map(p => [at, M.pillWords(v, p)])).filter(([, v]) => old.test(v)).map(([at, v]) => `${at}: ${v}`), []);
+  eq(M.pillWords('MANUAL', false), 'CLICKS'); eq(M.pillWords('MANUAL', true), 'N/M/S');
+  // Every sentence still starts with a capital where it did.
+  for (const [at, v] of texts) ok(!/[.] [a-z]/.test(M.pillWords(v, false).replace(/i\.e\. |e\.g\. /g, '')) || /[.] [a-z]/.test(v), `${at}: ${M.pillWords(v, false)}`);
+});
+t('every guide step on a damper control has a wording for the pill, on the pill\'s own parts', () => {
+  const list = Object.values(TUTORIALS).flat().filter(s => s.spot?.some(id => HIDE_BY_ID[id]?.sec === 'dampers'));
+  ok(list.length >= 2, 'no damper steps');
+  for (const s of list) {
+    ok(s.pill?.body && s.pill.spot?.length && 'absent' in s.pill, `${s.title}: no pill wording`);
+    eq(s.pill.spot.filter(id => !id.startsWith('pill.')), [], s.title);
+    eq(M.tutView(s, false).body, s.body); eq(M.tutView(s, true).body, s.pill.body);
+  }
 });
 t('layout marks: defaults for old layouts, junk repaired, times clamped, null hold kept; import keeps them', () => {
   const r = repairLayouts({ layouts: [{ id: 'a', name: 'A' },
