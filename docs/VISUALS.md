@@ -304,6 +304,16 @@ rows. App's `damperTable` draws both places. It belongs to `visuals.q.ride.damp`
 - **Landing**, amber: the softest bump that keeps both ends off the bump stops for LANDING's drop, hatched where it is short
   ([SLIDERS.md](SLIDERS.md)). Needs ride heights.
 
+**Under the pad, a side view of the car**, front on the left so its wheels sit under FRONT and REAR. Letting go of a dot plays BUMP's step;
+letting go of the landing line plays the drop. The motion is the app's own (`computeOscillation`, `landingTraceOf`), slowed down and
+exaggerated: the lean over a bump by `PILL_CAR.lean`, and the step scaled so a wheel never passes its arch. On a drop the top of the arch
+is the bump stops, so how far a wheel rises into it is the share of travel used. The road's step is drawn as a short slope. With reduced
+motion nothing plays by itself, and ▶ shows the clip's telling moment (furthest rocked back, or deepest squash), then the car at rest again.
+
+**ROCK** prints DYNAMICS BUMP's rock-back and draws the car's lean over the first 0.7 s, nose up above the line, 10% nose down dashed.
+**DROP** prints the landing line's drop and each axle's share of its travel, the tick being the bump stops. Each has the switch for its layer
+and a ▶. Neither grades: a bar, a wheel or DROP's text is amber only where `damp.landing` is Missed.
+
 REBOUND ζ's zones are `ZETA_ZONES`, the same table the Rebound ζ slider draws its zones from, 40, 70 and 100:
 
 | Zone | Range | Label | Colour |

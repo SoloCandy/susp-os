@@ -11,6 +11,15 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Added — an experimental damper pill (December 2026)
+
+DAMPERS asks for four numbers through up to seven controls, and its four balance modes read as unrelated choices when each is one point on the
+same scale, rear ζ ÷ front ζ. The pill draws that scale, with a dot for rebound and one for bump. It is off by default and the standard
+controls are unchanged. It shades rock-back, which is otherwise deliberately ungraded ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
+
+Its car was redrawn from the mockup's: there the wheels were drawn over the body and rose through the bonnet, jumped up the step in one
+frame, and a soft car snapped level when a drop ended. `tests-damp-pill.js` holds all three.
+
 ## Added — a BUMP view on the DYNAMICS chart (December 2026)
 
 RIDE starts both axles at the same moment, so it can't show what FLAT RIDE is for: the rear wheel reaches a bump

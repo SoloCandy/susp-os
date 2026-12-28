@@ -255,6 +255,10 @@ const cases = [
     ch: { rideHeightF: 0.13, rideHeightR: 0.12 }, fe: { reboundZeta: 63, dampingBias: 7, bumpRatio: 49 }, dr: { buildType: 'rally' }, name: `pro · ${game} · ${at} · damper pill: what stays put, and LOAD` })),
   ...[['horizon', DESKTOP, 'desktop'], ['beamng', NARROW, '375 px']].map(([game, viewport, at]) => ({ tier: 'pro', game, viewport, seen: true, pill: 'landing', seed: PILL_ON,
     ch: { rideHeightF: 0.13, rideHeightR: 0.12 }, fe: { reboundZeta: 70, bumpRatio: 50, landingPct: 90 }, name: `pro · ${game} · ${at} · damper pill: the landing line` })),
+  ...[['horizon', DESKTOP, 'desktop'], ['beamng', NARROW, '375 px']].map(([game, viewport, at]) => ({ tier: 'pro', game, viewport, seen: true, pill: 'car', seed: PILL_ON,
+    ch: { rideHeightF: 0.13, rideHeightR: 0.12 }, fe: { reboundZeta: 40, bumpRatio: 50, landingPct: 90 }, name: `pro · ${game} · ${at} · damper pill: the car, ROCK and DROP` })),
+  { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, pill: 'carstill', seed: PILL_ON, ch: { rideHeightF: 0.13, rideHeightR: 0.12 }, name: 'pro · horizon · desktop · damper pill: the car with reduced motion' },
+  { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, pill: 'moved', seed: PILL_ON, fe: { schemaV: 99 }, name: 'pro · horizon · desktop · damper pill: what a car change moved' },
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, pill: 'layersoff', seed: { suspos_damp_pill_v1: { on: true, rock: false, drop: false } },
     ch: { rideHeightF: 0.13, rideHeightR: 0.12 }, name: 'pro · horizon · desktop · damper pill with its layers off' },
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, pill: 'noheights', seed: PILL_ON, name: 'pro · horizon · desktop · damper pill without ride heights' },
@@ -1378,6 +1382,8 @@ async function pillProblems(page, how, tier, game, viewport) {
     if (how === 'noheights') {
       if (await off(KEEP.bump, 'landing') !== true || await off(BAL.bump, 'catch') !== true) problems.push('LANDING or EQUAL CATCH is offered without ride heights');
       if (await off(KEEP.bump, 'independent') !== false) problems.push('bump DAMPING is greyed');
+      if (!/Enter ride heights in CHASSIS/.test(await page.evaluate(() => document.querySelector('[data-pill-card="drop"]').innerText))) problems.push('DROP does not ask for ride heights');
+      if (!(await page.isDisabled('[data-pill-play="drop"]')) || await page.isDisabled('[data-pill-play="bump"]')) problems.push('▶: DROP should be off and ROCK on without ride heights');
       return problems;
     }
     if (how === 'flag') {
@@ -1463,6 +1469,73 @@ async function pillProblems(page, how, tier, game, viewport) {
     }
     if (how === 'layersoff') {
       if (await has('[data-pill-land], [data-pill-drop], [data-pill-grip], [data-pill-rock], [data-pill-limit]')) problems.push('a layer shows switched off');
+      return problems;
+    }
+    if (how === 'car' || how === 'carstill') {
+      const pose = () => page.evaluate(() => [...document.querySelectorAll('[data-pill-body], [data-pill-wheel]')].map(e => e.getAttribute('transform')).join('|') + document.querySelector('[data-pill-road]').getAttribute('d'));
+      const atRest = p => p.replace(/-0\.0+/g, m => m.slice(1)).replace(/translate\(0 0\.00\)/g, 'T') === 'T|T|T rotate(0.000 210 120)M0 0';
+      await page.evaluate(() => document.querySelector('[data-pill-car]').scrollIntoView({ block: 'center' }));
+      if (!atRest(await pose())) problems.push(`the car starts at ${await pose()}`);
+      if (how === 'carstill') {
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await drag(R, 0, -40); const a = await pose(); await wait(250);
+        if (!atRest(a) || (await pose()) !== a) problems.push('the car moves on a drag with reduced motion');
+        await page.click('[data-pill-play="bump"]'); await wait(100); const s = await pose(); await wait(300);
+        if (atRest(s)) problems.push('▶ shows nothing with reduced motion');
+        if ((await pose()) !== s) problems.push('▶ moves the car with reduced motion');
+        await page.click('[data-pill-play="bump"]'); await wait(100);
+        if (!atRest(await pose())) problems.push('▶ again did not put the car back');
+        return problems;
+      }
+      // Its wheels sit inside the arches, under the FRONT and REAR halves, and stay there while a clip runs.
+      const deep = () => page.evaluate(() => { const y = e => +(/translate\(0 (-?[\d.]+)\)/.exec(e.getAttribute('transform'))[1]), b = document.querySelector('[data-pill-body]');
+        const tilt = Math.tan(+/rotate\((-?[\d.]+)/.exec(b.getAttribute('transform'))[1] * Math.PI / 180) * 110, w = k => y(document.querySelector(`[data-pill-wheel="${k}"]`));
+        return Math.max(y(b) - tilt - w('F'), y(b) + tilt - w('R')); });
+      await drag(R, 0, -30); await page.evaluate(() => document.querySelector('[data-pill-car]').scrollIntoView({ block: 'center' }));
+      const seenPoses = new Set(); let most = 0; const t0 = Date.now();
+      while (Date.now() - t0 < 5000) { const p = await pose(); most = Math.max(most, await deep()); if (atRest(p) && seenPoses.size > 1) break; seenPoses.add(p); await wait(30); }
+      if (seenPoses.size < 5) problems.push('letting go of R played nothing');
+      if (!atRest(await pose())) problems.push('the clip is still running after 5 s');
+      if (most > 10.1) problems.push(`a wheel went ${most.toFixed(1)} px into its arch`);
+      for (const clip of ['bump', 'drop']) { await page.click(`[data-pill-play="${clip}"]`); await wait(700); if (atRest(await pose())) problems.push(`▶ on ${clip} played nothing`); }
+      // The next drag stops a clip.
+      await show(); const r = await rect(R); await page.mouse.move(r.x, r.y); await page.mouse.down(); await wait(100);
+      if (!atRest(await pose())) problems.push('a drag left the clip running'); await page.mouse.up(); await wait(200);
+      // ROCK is DYNAMICS BUMP's rock-back.
+      if (viewport.width > 768) {
+        const rock = await page.evaluate(() => document.querySelector('[data-pill-layer="rock"] b').textContent);
+        const dyn = await page.evaluate(async () => { const open = [...document.querySelectorAll('#zone-visuals .stog:not(.stog-open), #zone-visuals button[aria-expanded="false"]')]; for (const b of open) { b.click(); await new Promise(r => setTimeout(r, 60)); }
+          await new Promise(r => setTimeout(r, 300)); [...document.querySelectorAll('#zone-visuals button')].find(b => b.textContent.trim() === 'BUMP')?.click(); await new Promise(r => setTimeout(r, 300));
+          return document.querySelector('[data-rock-back]')?.textContent ?? ''; });
+        if (!dyn.startsWith(`ROCK-BACK ${rock}`)) problems.push(`ROCK reads ${rock}, DYNAMICS "${dyn}"`);
+      }
+      // The switches, and folding the section mid-clip.
+      await page.click('[data-pill-layer="rock"]'); await page.click('[data-pill-layer="drop"]'); await wait(200);
+      if (await has('[data-pill-rock], [data-pill-land]')) problems.push('a switch left its layer on');
+      await page.click('[data-pill-layer="rock"]'); await page.click('[data-pill-layer="drop"]'); await wait(200);
+      if (!(await has('[data-pill-rock]')) || !(await has('[data-pill-land]'))) problems.push('a switch did not bring its layer back');
+      await fits('with the car'); await clean('with the car');
+      await page.click('[data-pill-play="bump"]'); await wait(150);
+      await page.evaluate(() => document.querySelector('#zone-damping .stog').click()); await wait(400);
+      return problems;
+    }
+    if (how === 'moved') {
+      const note = () => page.evaluate(() => document.querySelector('[data-pill-moved]')?.innerText.replace(/\s+/g, ' ') ?? null);
+      const f1 = v => v.toFixed(1);
+      if (await note()) problems.push(`a fresh page says "${await note()}"`);
+      const weight = async by => { const q = 'input.num[aria-label="Weight"]'; await page.evaluate(() => document.querySelector('#zone-chassis .stog:not(.stog-open)')?.click()); await wait(300);
+        const v = parseFloat(await page.inputValue(q)); await page.fill(q, String(v + by)); await page.press(q, 'Enter'); await wait(400); };
+      const a = await printed(); await weight(600); const b = await printed();
+      if (a.rebF === b.rebF) problems.push('600 more weight moved no damper: the case tests nothing');
+      const want = `Rebound ${f1(a.rebF)} / ${f1(a.rebR)} → ${f1(b.rebF)} / ${f1(b.rebR)}`;
+      if (!(await note())?.includes(want)) problems.push(`after a weight edit: "${await note()}", expected ${want}`);
+      // Folding DAMPERS keeps it; an undo, or moving a dot, clears it.
+      await page.evaluate(() => document.querySelector('#zone-damping .stog').click()); await wait(200); await openDampers(); await wait(200);
+      if (!(await note())?.includes(want)) problems.push('folding DAMPERS lost the note');
+      await undo(); if (await note()) problems.push(`after ↩: "${await note()}"`);
+      await weight(600); await drag(R, 0, -20); if (await note()) problems.push(`after moving R: "${await note()}"`);
+      await page.selectOption('[data-pill-keep="reb"]', 'man'); await page.selectOption('[data-pill-keep="bump"]', 'man'); await wait(300); await weight(-600);
+      if (await note()) problems.push(`on CLICKS: "${await note()}"`);
       return problems;
     }
     if (how === 'landing') {

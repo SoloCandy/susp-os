@@ -28,7 +28,7 @@ const M = new Function(
   slice('const BUILD_PRESET_MAP=', "// WHY FOR <BUILD>'s last sentence: what the build's factory") +
   '\nreturn{DEF_CH,DEF_FE,PRESET_SAVES,solveTune,resolveFeEffective,splitDampZetas,solveDampRaw,impliedZeta,cornerMasses,' +
   'damperMetrics,manualOf,isPhysical,refZeta,DAMPING_CALIBRATION,PHYS_SNAP,LANDING_PCT_MIN,LANDING_PCT_MAX,' +
-  'PILL_B,PILL_Z,PILL_SNAP,pillDotOf,pillPairOf,pillAskOf,pillCentreOf,pillMidOf,pillPatch,pillHold,pillSnapOf,pillType,pillX,pillY,pillWide,PILL_UI_DEF,repairPillUI,pillPresetPatch,pillSays,pillLandingOf,pillDropPatch,landingCatchDrop,LANDING_ZETA_MAX,LANDING_ZETA_MIN,pillRockField,pillBumpRule,rockBackOf,bumpDelayOf,bumpMphOf,BUILD_PRESET_MAP,sectionDefaults};'
+  'PILL_B,PILL_Z,PILL_SNAP,pillDotOf,pillPairOf,pillAskOf,pillCentreOf,pillMidOf,pillPatch,pillHold,pillSnapOf,pillType,pillX,pillY,pillWide,PILL_UI_DEF,repairPillUI,pillPresetPatch,pillSays,pillLandingOf,pillDropPatch,landingCatchDrop,LANDING_ZETA_MAX,LANDING_ZETA_MIN,PILL_CAR,pillCarClip,pillRockField,pillBumpRule,rockBackOf,bumpDelayOf,bumpMphOf,BUILD_PRESET_MAP,sectionDefaults};'
 )();
 
 let pass = 0, fail = 0;
@@ -434,6 +434,51 @@ t('one field is quick enough to redraw on a change', () => {
   const ms = Number(process.hrtime.bigint() - t0) / 1e7;
   ok(ms < 40, `${ms.toFixed(1)} ms`); console.log(`       ${ms.toFixed(1)} ms a field`);
 });
+
+console.log('\nThe car');
+
+// Soft to stiff, floaty to tied down, small and huge drops, a slow Target Speed (a late rear wheel).
+const CARS = [];
+for (const rideRef of ['front', 'shared']) for (const rideStiffness of [0.9, 2.2, 5]) for (const reboundZeta of [12, 45, 95]) for (const landingPct of [20, 95, 600])
+  for (const sp of [{ rearHzMult: 0.92 }, { rearHzMult: 1.4 }, { rearHzMode: 'flatRide', targetSpeed: 20 }])
+    CARS.push(solve(CH, { rideRef, rideStiffness, rearHzMode: 'multiplier', ...sp, reboundZeta, landingPct }));
+const clips = () => CARS.flatMap(c => ['bump', 'drop'].map(k => ({ c, k, clip: M.pillCarClip(k, c), name: `${k} ${c.tune.fHz.toFixed(2)}/${c.tune.rHz.toFixed(2)} Hz ${c.fe.reboundZeta}% drop ${c.fe.landingPct}` })));
+const frames = clip => { const out = [], dt = clip.rate / 60; for (let t = 0; t < clip.dur; t += dt) out.push(clip.at(t)); return [...out, clip.at(clip.dur)]; };
+
+t('a wheel never leaves its arch', () => {
+  for (const { clip, name } of clips()) for (const p of [...frames(clip), clip.still])
+    ok(Math.max(p.wf - p.f, p.wr - p.r) <= M.PILL_CAR.room + 1e-6, `${name}: ${(p.wf - p.f).toFixed(1)} / ${(p.wr - p.r).toFixed(1)} px into the arch`);
+});
+
+t('nothing jumps between two frames, and every clip starts and ends still', () => {
+  for (const { k, clip, name } of clips()) {
+    const all = frames(clip);
+    ok(all.every(p => [p.f, p.r, p.wf, p.wr, p.up].every(Number.isFinite)), `${name}: not finite`);
+    all.slice(1).forEach((p, i) => { for (const a of ['f', 'r', 'wf', 'wr', 'up']) ok(Math.abs(p[a] - all[i][a]) < 3, `${name}: ${a} jumps ${(p[a] - all[i][a]).toFixed(1)} px`); });
+    const end = all[all.length - 1]; for (const a of ['f', 'r', 'wf', 'wr', 'up']) near(end[a], 0, 0.05, `${name} ends with ${a}`);
+    if (k === 'bump') for (const a of ['f', 'r', 'wf', 'wr']) near(all[0][a], 0, 1e-9, `${name} starts with ${a}`);
+    ok(clip.dur / clip.rate <= 5, `${name}: ${(clip.dur / clip.rate).toFixed(1)} s`);
+  }
+});
+
+t('on a bump the nose goes up first, and the still is where it has rocked back furthest', () => {
+  for (const { c, k, clip, name } of clips()) {
+    if (k !== 'bump') continue;
+    const lean = frames(clip).map(p => p.f - p.r), first = lean.find(v => Math.abs(v) > 0.05);
+    ok(first > 0, `${name}: first lean ${first}`);
+    if (rockAt(c, dotOf(c)) > 8) ok(clip.still.f - clip.still.r < 0, `${name}: the still leans ${clip.still.f - clip.still.r}`);
+  }
+});
+
+t('a drop squashes each end by its share of the travel', () => {
+  for (const { c, k, clip, name } of clips()) {
+    if (k !== 'drop') continue;
+    const all = frames(clip), [f, r] = catches(c, { zF: c.tune.bumpZetaF, zR: c.tune.bumpZetaR }), share = v => Math.min(1, Math.sqrt(c.physics.landingDrop / v)) * M.PILL_CAR.room;
+    near(-Math.min(...all.map(p => p.f)), share(f), 0.4, `${name} front`); near(-Math.min(...all.map(p => p.r)), share(r), 0.4, `${name} rear`);
+  }
+});
+
+t('no ride heights, no drop to play', () => ok(M.pillCarClip('drop', solve({}, {})) === null && M.pillCarClip('bump', solve({}, {})) !== null, 'clip'));
 
 console.log('\nWhere a dot cannot go');
 

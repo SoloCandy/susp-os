@@ -245,7 +245,7 @@ the experiment allows and what it doesn't.
 - A side view facing left, its wheels under the matching columns. Letting go of a dot plays a bump; letting go of the
   landing line plays a drop. Motion is exaggerated, and the ⓘ says so.
 - **ROCK** and **DROP** cards: a switch for that layer, its value, ▶ to replay, a small graph and one line of plain text.
-- Nothing moves with `prefers-reduced-motion`; the car stands still and ▶ shows the end state.
+- Nothing moves with `prefers-reduced-motion`; the car stands still and ▶ shows the clip's telling moment.
 - Curves come from `computeOscillation` and `landingTraceOf`, the ones DYNAMICS draws.
 
 ## Sizes
