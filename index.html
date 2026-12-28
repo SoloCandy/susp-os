@@ -5837,28 +5837,39 @@ const pillRockField=(ctx,mid=pillMidOf(ctx))=>{
   }
   return{cells,limit};
 };
-// The pill's car: a side view, front on the left, in a 416 × 158 box. axle: the hubs' x. room: how far a wheel can
-// rise into its arch, which no clip passes. step: the bump, the same for every tune, so two can be compared by eye; the
-// body is never past it, so it fits. Nothing is exaggerated: a lean is its true share of the bump. ramp: seconds a wheel takes up the bump. slow: playing speed, faster if a clip would pass `most` s.
-const PILL_CAR={w:416,h:158,axle:[100,320],road:146,wheel:26,arch:36,room:10,step:9.8,ramp:0.04,slow:0.3,most:4.5,fall:34};
+// The pill's car: a side view, front on the left, in a 416 × 158 box. axle: the hubs' x, fixed under FRONT and REAR. hub: the
+// arches' centre on the body as drawn. room: the gap over a tyre without ride heights. step: the bump, lower on a car whose
+// gap is less, so it always fits. ramp: seconds a wheel takes up it. slow: playing speed, faster if a clip would pass `most` s.
+// fall: how high a drop may start. rMax, gapMax: the biggest wheel and gap that fit.
+const PILL_CAR={w:416,h:158,axle:[100,320],road:146,hub:120,room:10,step:9.8,ramp:0.04,slow:0.3,most:4.5,fall:34,rMax:32,gapMax:24};
+// How this car stands, [front, rear] in px. One scale, px a metre, by the wheelbase since the wheels can't move (less for a car
+// that wouldn't fit): its tyres, and over each the travel left at rest, so a wheel meets its arch at the bump stops. arch: the
+// arch's radius. lift: how far the body as drawn moves up over that axle.
+const pillCarOf=({ch,tune})=>{
+  const C=PILL_CAR,T=[ch.tyreF,ch.tyreR].map(s=>{const t=parseTyre(s);return t?.radius>0?{r:t.radius/1000,rim:t.rimDiameter*0.0127}:{r:0.321,rim:0.229};});
+  const travel=hasRideHeights(ch)?[landingTravel(tune.fHz,ch.rideHeightF),landingTravel(tune.rHz,ch.rideHeightR)]:null;
+  const px=Math.min((C.axle[1]-C.axle[0])/ch.wheelbase,C.rMax/Math.max(T[0].r,T[1].r),travel?C.gapMax/Math.max(...travel,1e-6):Infinity);
+  const r=T.map(t=>t.r*px),gap=travel?travel.map(v=>v*px):[C.room,C.room],arch=r.map(v=>Math.min(v+10,38));
+  return{px,r,rim:T.map(t=>t.rim*px),gap,arch,lift:r.map((v,i)=>2*v+gap[i]+C.hub-arch[i]-C.road)};
+};
 // One clip, 'bump' (DYNAMICS BUMP's step) or 'drop' (the landing line's), from the app's own traces. at(t) is a pose, in px, up +:
 // f and r the body over each axle, wf and wr the wheels, up the bump's height, edge where its top ends and ramp how
 // long its slope is. still: the moment worth seeing when nothing may move. A drop needs ride heights (null).
 const pillCarClip=(clip,ctx)=>{
-  const{ch,fe,physics:ph,tune}=ctx,C=PILL_CAR,hold=(v,lo,hi)=>Math.max(lo,Math.min(hi,v)),ease=k=>{const q=hold(k,0,1);return q*q*(3-2*q);};
+  const{ch,fe,physics:ph,tune}=ctx,C=PILL_CAR,car=pillCarOf(ctx),hold=(v,lo,hi)=>Math.max(lo,Math.min(hi,v)),ease=k=>{const q=hold(k,0,1);return q*q*(3-2*q);};
   const read=(pts,sec,t)=>{const i=hold(t/sec*(pts.length-1),0,pts.length-1),j=Math.min(pts.length-2,Math.floor(i));return pts[j].x+(pts[j+1].x-pts[j].x)*(i-j);};
   const rest={f:0,r:0,wf:0,wr:0,up:0,edge:-C.w,ramp:1},n=600;
   if(clip==='drop'){
     const drop=ph.landingDrop,axs=landingAxesOf(tune,ph,ch,drop);
     if(!axs)return null;
-    const fall=Math.sqrt(2*drop/LANDING_G),sec=0.9,dur=fall+sec,long=Math.max(...axs.map(a=>a.travel));
-    // One scale for the fall and both ends: the drawn car's own (its wheelbase), or less where the travel wouldn't fit.
-    const px=Math.min((C.axle[1]-C.axle[0])/ch.wheelbase,C.room/long),high=Math.min(C.fall,drop*px);
+    const fall=Math.sqrt(2*drop/LANDING_G),sec=0.9,dur=fall+sec;
+    // At the drawn car's own scale; a tall fall starts as high as the box allows.
+    const high=Math.max(0,Math.min(C.fall,40-Math.max(...car.lift),drop*car.px));
     const tr=axs.map(a=>landingTraceOf(a.hz,a.reb,a.bmp,a.peak,sec,n).pts);
     // Its points aren't evenly spaced: the first stroke has its own.
     const x=(pts,t)=>{let j=0;while(j<pts.length-2&&pts[j+1].t<t)j++;const a=pts[j],b=pts[j+1];return a.x+(b.x-a.x)*hold((t-a.t)/(b.t-a.t||1),0,1);};
     // In shares of that axle's own travel: 1 is its bump stops.
-    const squash=(i,t)=>hold(x(tr[i],t),-.8,1)*axs[i].travel*px*(1-ease((t/sec-.75)/.25));
+    const squash=(i,t)=>hold(x(tr[i],t),-.8,1)*axs[i].travel*car.px*(1-ease((t/sec-.75)/.25));
     const at=t=>{
       if(t<fall){const y=high*(1-(t/fall)**2);return{...rest,f:y,r:y,wf:y,wr:y};}
       return{...rest,f:-squash(0,t-fall),r:-squash(1,t-fall)};
@@ -5877,7 +5888,7 @@ const pillCarClip=(clip,ctx)=>{
   const lead=C.ramp+Math.max(C.ramp,xF/(xR-xF)*lag);
   let back=0,backT=0;
   for(let i=0;i<=n;i++){const t=i*sec/n,p=unit(t);if(p.r-p.f>back){back=p.r-p.f;backT=t;}}
-  const step=C.step,speed=(xR-xF)/lag;
+  const step=Math.min(C.step,...car.gap),speed=(xR-xF)/lag;
   const pose=(t,k)=>{const p=unit(t),y=step*k;return{f:p.f*y,r:p.r*y,wf:p.wf*y,wr:p.wr*y,up:y,edge:xF+speed*t,ramp:speed*C.ramp};};
   return{dur:lead+sec,rate:Math.max(C.slow,(lead+sec)/C.most),at:t=>pose(t-lead,1-ease(((t-lead)/sec-.78)/.22)),still:pose(backT,1)};
 };
@@ -12057,42 +12068,48 @@ const pillStill=()=>!!window.matchMedia?.('(prefers-reduced-motion: reduce)').ma
 const PillCar=({ctx,play,amber,label})=>{
   const C=PILL_CAR,body=useRef(null),wF=useRef(null),wR=useRef(null),bump=useRef(null);
   const ctxRef=useRef(ctx);ctxRef.current=ctx;
-  useLayoutEffect(()=>{
-    const[xF,xR]=C.axle;
-    const put=p=>{
+  // Standing at its own heights: the body's lift over each axle is under every pose.
+  const car=pillCarOf(ctx),carRef=useRef(car);carRef.current=car;
+  const rafRef=useRef(0);
+  const none={f:0,r:0,wf:0,wr:0,up:0,edge:-C.w,ramp:1};
+  const put=p=>{
       if(!body.current)return;
-      const tilt=Math.atan2(p.f-p.r,xR-xF)*180/Math.PI;
-      body.current.setAttribute('transform',`translate(0 ${(-(p.f+p.r)/2).toFixed(2)}) rotate(${tilt.toFixed(3)} ${(xF+xR)/2} ${C.road-C.wheel})`);
+      const[xF,xR]=C.axle,[lF,lR]=carRef.current.lift,f=p.f+lF,r=p.r+lR,tilt=Math.atan2(f-r,xR-xF)*180/Math.PI;
+      body.current.setAttribute('transform',`translate(0 ${(-(f+r)/2).toFixed(2)}) rotate(${tilt.toFixed(3)} ${(xF+xR)/2} ${C.hub})`);
       wF.current.setAttribute('transform',`translate(0 ${(-p.wf).toFixed(2)})`);
       wR.current.setAttribute('transform',`translate(0 ${(-p.wr).toFixed(2)})`);
       const x=v=>Math.max(-9,Math.min(C.w+9,v)),yAt=v=>C.road-p.up*Math.max(0,Math.min(1,1-(v-p.edge)/p.ramp));
       const a=x(p.edge),b=x(p.edge+p.ramp);
       bump.current.setAttribute('d',p.up>0?`M-9 ${C.h}L-9 ${yAt(-9).toFixed(2)}L${a.toFixed(1)} ${yAt(a).toFixed(2)}L${b.toFixed(1)} ${yAt(b).toFixed(2)}L${b.toFixed(1)} ${C.h}Z`:'M0 0');
-    };
-    const none={f:0,r:0,wf:0,wr:0,up:0,edge:-C.w,ramp:1},clip=play.clip&&pillCarClip(play.clip,ctxRef.current);
+  };
+  // A change to the chassis stops a clip and stands the car at its new heights. Before the player below, which runs after.
+  useLayoutEffect(()=>{cancelAnimationFrame(rafRef.current);put(none);},[JSON.stringify(car)]); // eslint-disable-line
+  useLayoutEffect(()=>{
+    const clip=play.clip&&pillCarClip(play.clip,ctxRef.current);
     if(!clip){put(none);return;}
     if(play.still){put(clip.still);return;}
-    let raf=0;const t0=performance.now();
+    const t0=performance.now();
     const step=now=>{
       const t=Math.max(0,(now-t0)/1000*clip.rate);
       if(t>=clip.dur){put(none);return;}
-      put(clip.at(t));raf=requestAnimationFrame(step);
+      put(clip.at(t));rafRef.current=requestAnimationFrame(step);
     };
-    put(clip.at(0));raf=requestAnimationFrame(step);
-    return()=>cancelAnimationFrame(raf);
+    put(clip.at(0));rafRef.current=requestAnimationFrame(step);
+    return()=>cancelAnimationFrame(rafRef.current);
   },[play.n]); // eslint-disable-line
   const wheel=(ax,ref)=>{
-    const x=C.axle[ax==='F'?0:1],y=C.road-C.wheel;
-    return<g ref={ref} data-pill-wheel={ax}><circle cx={x} cy={y} r={C.wheel-4} fill="#0a0f1a" stroke={amber(ax)?C_WARN:'#475569'} strokeWidth="8"/><circle cx={x} cy={y} r="7" fill="#94a3b8"/></g>;
+    const i=ax==='F'?0:1,x=C.axle[i],r=car.r[i],rim=Math.min(car.rim[i],r-2),y=C.road-r;
+    return<g ref={ref} data-pill-wheel={ax}><circle cx={x} cy={y} r={r} fill={amber(ax)?C_WARN:'#475569'}/><circle cx={x} cy={y} r={rim} fill="#0a0f1a"/><circle cx={x} cy={y} r={r*.27} fill="#94a3b8"/></g>;
   };
+  // The sill, broken by each arch: a bite of its radius round the hub's place on the body.
+  const bite=i=>{const a=car.arch[i],x=C.axle[i],half=Math.sqrt(a*a-(130-C.hub)**2);return`L${(x+half).toFixed(1)} 130A${a.toFixed(1)} ${a.toFixed(1)} 0 1 0 ${(x-half).toFixed(1)} 130`;};
   return(
-    <svg data-pill-car="" role="img" aria-label={label} viewBox={`0 0 ${C.w} ${C.h}`} style={{display:'block',width:'100%',height:'auto',overflow:'hidden'}}>
+    <svg data-pill-car="" data-gap={car.gap.map(v=>v.toFixed(2)).join(' ')} role="img" aria-label={label} viewBox={`0 0 ${C.w} ${C.h}`} style={{display:'block',width:'100%',height:'auto',overflow:'hidden'}}>
       <path d={`M0 ${C.road}H${C.w}V${C.h}H0Z`} fill="#0f172a"/><path d={`M0 ${C.road+.5}H${C.w}`} stroke="#475569"/>
       <path ref={bump} data-pill-road="" d="M0 0" fill="#1e293b" stroke="#94a3b8" strokeWidth="1.5"/>
       {wheel('F',wF)}{wheel('R',wR)}
       <g ref={body} data-pill-body="">
-        {/* Each arch is a bite of PILL_CAR.arch round its hub: room to spare all round the tyre. */}
-        <path d="M22 130L19 113Q18 99 33 92Q84 75 152 73Q184 50 214 45Q250 39 288 49Q334 62 374 72Q394 76 397 91L399 114Q399 128 387 130L354.6 130A36 36 0 1 0 285.4 130L134.6 130A36 36 0 1 0 65.4 130Z" fill="#1e293b" stroke="#cbd5e1" strokeWidth="1.5" strokeLinejoin="round"/>
+        <path d={`M22 130L19 113Q18 99 33 92Q84 75 152 73Q184 50 214 45Q250 39 288 49Q334 62 374 72Q394 76 397 91L399 114Q399 128 387 130${bite(1)}${bite(0)}Z`} fill="#1e293b" stroke="#cbd5e1" strokeWidth="1.5" strokeLinejoin="round"/>
         <path d="M168 74Q192 55 217 50L246 47L246 74Z M253 47Q278 49 298 58L318 69L302 74L253 74Z" fill="#020617" stroke="#64748b"/>
         <path d="M248 80L246 122M262 88L274 88" fill="none" stroke="#64748b" strokeWidth="1.5"/>
         <path d="M25 101L45 96L43 103L26 107Z" fill="#cbd5e1"/>
@@ -12435,7 +12452,7 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
           :<p data-pill-status="" role="status" className="pill-status"><span aria-hidden="true">✓</span><span>{pillSays(ctx)}</span></p>}
         <div style={{position:'relative',marginTop:8}}>
           <PillCar ctx={ctx} play={play} amber={amber} label={`The car, front on the left. After a bump it rocks back ${back.toFixed(1)}%.${lands?` On a ${fmtLen(physics.landingDrop)} drop: ${dropSays.toLowerCase()}.`:''}`}/>
-          <span style={{position:'absolute',right:0,top:0}}><Hint text="Let go of a dot and the car takes a bump; let go of the amber line and it takes the drop. In slow motion, but not exaggerated: every tune gets the same bump, and leans and squashes by its real share."/></span>
+          <span style={{position:'absolute',right:0,top:0}}><Hint text="Let go of a dot and the car takes a bump; let go of the amber line and it takes the drop. Slow motion, not exaggerated. It stands at your ride heights, wheelbase and tyre sizes: the gap over each tyre is the travel before the bump stops. The body is a sketch."/></span>
         </div>
         <div style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) minmax(0,1fr)',gap:8,marginTop:8}}>
           {card('rock','ROCK','#c4b5fd',back<.05?'<0.1%':`${back.toFixed(1)}%`,'bump',

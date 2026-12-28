@@ -326,7 +326,7 @@ helper's sliced regions; every function takes the solve as `ctx = {ch, fe, physi
 pair each stroke asks for before clicks, by the branches of `computeTune`'s two splits, `pillDotOf` / `pillPairOf`
 turn a pair into a dot and back, `pillCentreOf` is where a balance sits, `pillMidOf` the middle of the pill,
 `pillPatch` the `fe` patch that puts a dot somewhere, `pillHold` the one that holds a line, `pillSnapOf` the line a
-dropped dot takes, `pillType` the patch for one axle typed, `pillLandingOf` the landing line and `pillDropPatch` the drop that puts it at a height, `pillRockField` the rock shading's grid and 10% contour, with bump from `pillBumpRule`, `pillCarClip` the car's two clips as poses over time (`PILL_CAR` its sizes), `pillX` / `pillY` / `pillWide` the one mapping everything
+dropped dot takes, `pillType` the patch for one axle typed, `pillLandingOf` the landing line and `pillDropPatch` the drop that puts it at a height, `pillRockField` the rock shading's grid and 10% contour, with bump from `pillBumpRule`, `pillCarOf` how the car stands (scale, tyres, gaps, lift) and `pillCarClip` its two clips as poses over time (`PILL_CAR` the box they fit), `pillX` / `pillY` / `pillWide` the one mapping everything
 on the pill is drawn with; a change to either split must be made in `pillAskOf` too, which `tests-damp-pill.js` checks),
 the **Balance Guide readouts** after those (under `── Balance Guide readouts ──`, outside the
 BeamNG helper's sliced regions: `fmtGuideSigned`, `fromPlatformOf`, `fromGripNeutralOf`, `rangeStatusOf`,

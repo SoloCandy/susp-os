@@ -1473,9 +1473,9 @@ async function pillProblems(page, how, tier, game, viewport) {
     }
     if (how === 'car' || how === 'carstill') {
       const pose = () => page.evaluate(() => [...document.querySelectorAll('[data-pill-body], [data-pill-wheel]')].map(e => e.getAttribute('transform')).join('|') + document.querySelector('[data-pill-road]').getAttribute('d'));
-      const atRest = p => p.replace(/-0\.0+/g, m => m.slice(1)).replace(/translate\(0 0\.00\)/g, 'T') === 'T|T|T rotate(0.000 210 120)M0 0';
+      const atRest = p => p === rest;
       await page.evaluate(() => document.querySelector('[data-pill-car]').scrollIntoView({ block: 'center' }));
-      if (!atRest(await pose())) problems.push(`the car starts at ${await pose()}`);
+      const rest = await pose(); if (/NaN|undefined/.test(rest)) problems.push(`the car starts at ${rest}`);
       if (how === 'carstill') {
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await drag(R, 0, -40); const a = await pose(); await wait(250);
@@ -1489,15 +1489,23 @@ async function pillProblems(page, how, tier, game, viewport) {
       }
       // Its wheels sit inside the arches, under the FRONT and REAR halves, and stay there while a clip runs.
       const deep = () => page.evaluate(() => { const y = e => +(/translate\(0 (-?[\d.]+)\)/.exec(e.getAttribute('transform'))[1]), b = document.querySelector('[data-pill-body]');
-        const tilt = Math.tan(+/rotate\((-?[\d.]+)/.exec(b.getAttribute('transform'))[1] * Math.PI / 180) * 110, w = k => y(document.querySelector(`[data-pill-wheel="${k}"]`));
-        return Math.max(y(b) - tilt - w('F'), y(b) + tilt - w('R')); });
+        const gap = document.querySelector('[data-pill-car]').dataset.gap.split(' ').map(Number), tilt = Math.tan(+/rotate\((-?[\d.]+)/.exec(b.getAttribute('transform'))[1] * Math.PI / 180) * 110, w = k => y(document.querySelector(`[data-pill-wheel="${k}"]`));
+        return [y(b) - tilt - w('F'), y(b) + tilt - w('R'), ...gap]; }); // each end's body against its wheel, down +, and the gaps
+      const d0 = await deep();
       await drag(R, 0, -30); await page.evaluate(() => document.querySelector('[data-pill-car]').scrollIntoView({ block: 'center' }));
       const seenPoses = new Set(); let most = 0; const t0 = Date.now();
-      while (Date.now() - t0 < 5000) { const p = await pose(); most = Math.max(most, await deep()); if (atRest(p) && seenPoses.size > 1) break; seenPoses.add(p); await wait(30); }
+      while (Date.now() - t0 < 5000) { const p = await pose(); const d = await deep(); most = Math.max(most, d[0] - d0[0] - d[2], d[1] - d0[1] - d[3]); if (atRest(p) && seenPoses.size > 1) break; seenPoses.add(p); await wait(30); }
       if (seenPoses.size < 5) problems.push('letting go of R played nothing');
       if (!atRest(await pose())) problems.push('the clip is still running after 5 s');
-      if (most > 10.1) problems.push(`a wheel went ${most.toFixed(1)} px into its arch`);
+      if (most > 0.1) problems.push(`a wheel went ${most.toFixed(1)} px past its arch`);
       for (const clip of ['bump', 'drop']) { await page.click(`[data-pill-play="${clip}"]`); await wait(700); if (atRest(await pose())) problems.push(`▶ on ${clip} played nothing`); }
+      // It stands lower at the front alone when the front is lowered.
+      if (viewport.width > 768) {
+        const q = 'input.num[aria-label="Ride Height F"]'; await page.evaluate(() => document.querySelector('#zone-chassis .stog:not(.stog-open)')?.click()); await wait(300);
+        if (await page.$(q)) { const v = parseFloat(await page.inputValue(q)); await page.fill(q, String(+(v * 0.7).toFixed(2))); await page.press(q, 'Enter'); await wait(400);
+          const e = await deep(); if (!(e[0] > d0[0] + 1 && Math.abs(e[1] - d0[1]) < 0.1)) problems.push(`a lower front stands at ${e}, was ${d0}`); await undo(); }
+        else problems.push('no front ride height box');
+      }
       // The next drag stops a clip.
       await show(); const r = await rect(R); await page.mouse.move(r.x, r.y); await page.mouse.down(); await wait(100);
       if (!atRest(await pose())) problems.push('a drag left the clip running'); await page.mouse.up(); await wait(200);
