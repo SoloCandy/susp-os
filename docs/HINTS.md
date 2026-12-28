@@ -3457,6 +3457,12 @@ balance means, then any bias as an offset; {unit} is clicks, or N/m/s in BeamNG)
 | SAME AS REBOUND | Bump is split like rebound. |
 | EQUAL CATCH | Both ends catch the same drop. |
 
+**The pill's car** (the ⓘ on the side view under the pill)
+> Let go of a dot and the car takes a bump; let go of the amber line and it takes the drop. Slow motion, not exaggerated. It stands at your ride heights, wheelbase and tyre sizes: the gap over each tyre is the travel before the bump stops. The body is a sketch.
+
+When a change to the car (weight, springs, a loaded chassis) has moved the printed dampers since a damper setting was last changed, a line under
+the note shows both: The car change moved Rebound 5.0 / 6.0 → 5.4 / 6.3. Changing any damper setting, an undo or a reload clears it.
+
 The status line above it shows the worst live damper flag, or `pillSays`' plain words when there is none. The words come from ζ and the
 bias alone; they are a description, not a grade.
 

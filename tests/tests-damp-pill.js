@@ -28,7 +28,7 @@ const M = new Function(
   slice('const BUILD_PRESET_MAP=', "// WHY FOR <BUILD>'s last sentence: what the build's factory") +
   '\nreturn{DEF_CH,DEF_FE,PRESET_SAVES,solveTune,resolveFeEffective,splitDampZetas,solveDampRaw,impliedZeta,cornerMasses,' +
   'damperMetrics,manualOf,isPhysical,refZeta,DAMPING_CALIBRATION,PHYS_SNAP,LANDING_PCT_MIN,LANDING_PCT_MAX,' +
-  'PILL_B,PILL_Z,PILL_SNAP,pillDotOf,pillPairOf,pillAskOf,pillCentreOf,pillMidOf,pillPatch,pillHold,pillSnapOf,pillType,pillX,pillY,pillWide,PILL_UI_DEF,repairPillUI,pillPresetPatch,pillSays,pillLandingOf,pillDropPatch,landingCatchDrop,LANDING_ZETA_MAX,LANDING_ZETA_MIN,pillRockField,pillBumpRule,rockBackOf,bumpDelayOf,bumpMphOf,BUILD_PRESET_MAP,sectionDefaults};'
+  'PILL_B,PILL_Z,PILL_SNAP,pillDotOf,pillPairOf,pillAskOf,pillCentreOf,pillMidOf,pillPatch,pillNudge,pillHold,pillSnapOf,pillType,pillX,pillY,pillWide,PILL_UI_DEF,repairPillUI,pillPresetPatch,pillSays,pillLandingOf,pillDropPatch,landingCatchDrop,LANDING_ZETA_MAX,LANDING_ZETA_MIN,PILL_CAR,pillCarOf,pillCarClip,pillRockField,pillBumpRule,rockBackOf,bumpDelayOf,bumpMphOf,BUILD_PRESET_MAP,sectionDefaults};'
 )();
 
 let pass = 0, fail = 0;
@@ -222,6 +222,28 @@ t('a patch puts the dot where it was dropped', () => {
     n++;
   }
   ok(n > 4000, `only ${n} drags checked`);
+});
+
+t('on CLICKS every arrow press moves a damper the way it points', () => {
+  const T = { horizon: [[1.4, 1.5], [1.8, 2], [3, 3.4], [5, 6], [8, 9]], beamng: [[1400, 1500], [2100, 2600], [2400, 2600], [7000, 8000]] };
+  const stuck = [];
+  for (const [gm, pairs] of Object.entries(T)) for (const rideRef of REFS) for (const [F, R] of pairs) for (const stroke of ['reb', 'bump']) {
+    const k = stroke + 'Man', c = solve(CH, { gameMode: gm, rideRef, dampCharMode: 'man', dampingMode: 'man',
+      rebManF: F, rebManR: R, bumpManF: F, bumpManR: R });
+    for (const [db, dz] of [[1, 0], [-1, 0], [5, 0], [-5, 0], [0, 1], [0, -1]]) {
+      const p = M.pillNudge(stroke, db, dz, c), f = p[k + 'F'], r = p[k + 'R'], at = `${gm} ${rideRef} ${stroke} ${F}/${R} (${db},${dz}) -> ${f}/${r}`;
+      if (!(db ? (r / f - R / F) * db > 0 : (f + r - F - R) * dz > 0)) stuck.push(at);
+      // Across keeps the Ride Ref's axle, as a drag does.
+      if (db && rideRef !== 'shared') ok(rideRef === 'front' ? f === F : r === R, `moved the ${rideRef} axle: ${at}`);
+    }
+  }
+  ok(!stuck.length, `${stuck.length} presses did nothing or went back, first ${stuck[0]}`);
+});
+
+t('on CLICKS an arrow at the end of the range moves the other axle, or nothing', () => {
+  const at = (F, R, db, dz) => { const c = solve(CH, { rideRef: 'front', dampCharMode: 'man', rebManF: F, rebManR: R }), p = M.pillNudge('reb', db, dz, c); return [p.rebManF, p.rebManR]; };
+  ok(at(1.5, 1, -1, 0).join() === '1.6,1', `rear on the floor, left: ${at(1.5, 1, -1, 0)}`);
+  ok(at(1, 1, 0, -1).join() === '1,1', `both on the floor, down: ${at(1, 1, 0, -1)}`);
 });
 
 t('no move writes nothing new, whatever decimals are stored', () => {
@@ -434,6 +456,92 @@ t('one field is quick enough to redraw on a change', () => {
   const ms = Number(process.hrtime.bigint() - t0) / 1e7;
   ok(ms < 40, `${ms.toFixed(1)} ms`); console.log(`       ${ms.toFixed(1)} ms a field`);
 });
+
+console.log('\nThe car');
+
+// Soft to stiff, floaty to tied down, small and huge drops, a slow Target Speed (a late rear wheel).
+const CARS = [];
+for (const rideRef of ['front', 'shared']) for (const rideStiffness of [0.9, 2.2, 5]) for (const reboundZeta of [12, 45, 95]) for (const landingPct of [20, 95, 600])
+  for (const sp of [{ rearHzMult: 0.92 }, { rearHzMult: 1.4 }, { rearHzMode: 'flatRide', targetSpeed: 20 }])
+    CARS.push(solve(CH, { rideRef, rideStiffness, rearHzMode: 'multiplier', ...sp, reboundZeta, landingPct }));
+// Slammed, raked, a tall truck, a small city car, odd tyres.
+const STANCES = [{ rideHeightF: 0.06, rideHeightR: 0.07 }, { rideHeightF: 0.10, rideHeightR: 0.18 }, { rideHeightF: 0.30, rideHeightR: 0.32, wheelbase: 3.4, tyreF: '315/70R17', tyreR: '315/70R17' },
+  { rideHeightF: 0.12, rideHeightR: 0.12, wheelbase: 2.2, tyreF: '165/65R14', tyreR: '165/65R14' }, { tyreF: '245/35R19', tyreR: '345/30R20', wheelbase: 2.65 }]
+  .flatMap(ch => [40, 150, 600].map(landingPct => solve({ ...CH, ...ch }, { landingPct })));
+const clips = () => [...CARS, ...STANCES].flatMap(c => ['bump', 'drop'].map(k => ({ c, k, clip: M.pillCarClip(k, c), name: `${k} ${c.tune.fHz.toFixed(2)}/${c.tune.rHz.toFixed(2)} Hz ${c.fe.reboundZeta}% drop ${c.fe.landingPct}` })));
+const frames = clip => { const out = [], dt = clip.rate / 60; for (let t = 0; t < clip.dur; t += dt) out.push(clip.at(t)); return [...out, clip.at(clip.dur)]; };
+
+t('a wheel never leaves its arch', () => {
+  for (const { c, clip, name } of clips()) for (const p of [...frames(clip), clip.still])
+    ok(p.wf - p.f <= M.pillCarOf(c).gap[0] + 1e-6 && p.wr - p.r <= M.pillCarOf(c).gap[1] + 1e-6, `${name}: ${(p.wf - p.f).toFixed(1)} / ${(p.wr - p.r).toFixed(1)} px into the arch`);
+});
+
+t('nothing jumps between two frames, and every clip starts and ends still', () => {
+  for (const { k, clip, name } of clips()) {
+    const all = frames(clip);
+    ok(all.every(p => [p.f, p.r, p.wf, p.wr, p.up].every(Number.isFinite)), `${name}: not finite`);
+    all.slice(1).forEach((p, i) => { for (const a of ['f', 'r', 'wf', 'wr', 'up']) ok(Math.abs(p[a] - all[i][a]) < 3, `${name}: ${a} jumps ${(p[a] - all[i][a]).toFixed(1)} px`); });
+    const end = all[all.length - 1]; for (const a of ['f', 'r', 'wf', 'wr', 'up']) near(end[a], 0, 0.05, `${name} ends with ${a}`);
+    if (k === 'bump') for (const a of ['f', 'r', 'wf', 'wr']) near(all[0][a], 0, 1e-9, `${name} starts with ${a}`);
+    ok(clip.dur / clip.rate <= 5, `${name}: ${(clip.dur / clip.rate).toFixed(1)} s`);
+  }
+});
+
+t('on a bump the nose goes up first, and the still is where it has rocked back furthest', () => {
+  for (const { c, k, clip, name } of clips()) {
+    if (k !== 'bump') continue;
+    const lean = frames(clip).map(p => p.f - p.r), first = lean.find(v => Math.abs(v) > 0.05);
+    ok(first > 0, `${name}: first lean ${first}`);
+    if (rockAt(c, dotOf(c)) > 8) ok(clip.still.f - clip.still.r < 0, `${name}: the still leans ${clip.still.f - clip.still.r}`);
+  }
+});
+
+t('every tune of a car takes the same bump, and leans back by exactly its rock-back', () => {
+  let n = 0;
+  for (const { c, k, clip, name } of clips()) {
+    if (k !== 'bump') continue;
+    const step = Math.min(M.PILL_CAR.step, ...M.pillCarOf(c).gap);
+    near(Math.max(...frames(clip).map(p => p.up)), step, 1e-9, `${name} bump`);
+    const back = M.rockBackOf({ hz: c.tune.fHz, reb: c.tune.zetaF, bmp: c.tune.bumpZetaF }, { hz: c.tune.rHz, reb: c.tune.zetaR, bmp: c.tune.bumpZetaR }, delayOf(c));
+    // rockBackOf looks 8 s ahead; the clip is shorter, so a floaty car can peak after it.
+    const drawn = (clip.still.r - clip.still.f) / step * 100;
+    ok(drawn <= back + 0.5, `${name}: leans ${drawn} of ${back}`);
+    if (c.fe.reboundZeta >= 45 && c.tune.fHz > 1.5) { n++; near(drawn, back, 0.5, `${name} lean`); }
+  }
+  ok(n > 50, `only ${n}`);
+});
+
+t('a drop squashes each end by its real travel, at the drawn car’s own scale', () => {
+  for (const c of [...CARS, ...STANCES]) {
+    const clip = M.pillCarClip('drop', c), all = frames(clip), { px } = M.pillCarOf(c), T = [c.ch.rideHeightF * 0.88, c.ch.rideHeightR * 0.88];
+    const got = catches(c, { zF: c.tune.bumpZetaF, zR: c.tune.bumpZetaR }), deep = i => Math.min(1, Math.sqrt(c.physics.landingDrop / got[i])) * T[i] * px;
+    near(-Math.min(...all.map(p => p.f)), deep(0), 0.4, 'front'); near(-Math.min(...all.map(p => p.r)), deep(1), 0.4, 'rear');
+    ok(all[0].wf <= c.physics.landingDrop * px + 1e-6, 'fall');
+  }
+});
+
+t('it stands at its ride heights, wheelbase and tyre sizes', () => {
+  const px = 220 / 2.7, k = M.pillCarOf(solve(CH, {}));
+  near(k.px, px, 1e-9, 'scale'); near(k.r[0], 0.32135 * px, 1e-6, '265/35R18'); near(k.rim[0], 0.2286 * px, 1e-6, '18 in rim');
+  near(k.gap[0], RH.rideHeightF * 0.88 * px, 1e-9, 'front gap is its travel'); near(k.gap[1], RH.rideHeightR * 0.88 * px, 1e-9, 'rear gap');
+  const at = ch => M.pillCarOf(solve({ ...CH, ...ch }, {}));
+  ok(at({ rideHeightF: 0.10 }).lift[0] < k.lift[0] && at({ rideHeightF: 0.10 }).lift[1] === k.lift[1], 'a lower front drops the front alone');
+  near(k.lift[0] - at({ rideHeightF: 0.10 }).lift[0], 0.04 * 0.88 * px, 1e-9, 'by its share');
+  ok(at({ wheelbase: 3.2 }).r[0] < k.r[0] && at({ tyreF: '265/45R18' }).r[0] > k.r[0], 'a longer car has smaller wheels for its length');
+  // The top of the arch sits exactly the gap above the tyre, whatever the car.
+  for (const c of STANCES) { const a = M.pillCarOf(c); for (const i of [0, 1]) near((M.PILL_CAR.hub - a.arch[i] - a.lift[i]) - (M.PILL_CAR.road - 2 * a.r[i]), -a.gap[i], 1e-9, 'arch over tyre'); }
+  const none = M.pillCarOf(solve({}, {})); ok(none.gap[0] === none.gap[1] && none.gap[0] > 5, 'a plain stance without ride heights');
+});
+
+t('any car fits its box', () => {
+  for (const c of [...STANCES, ...[0.01, 0.4, 9].map(wheelbase => solve({ ...CH, wheelbase }, {})), solve({ ...CH, tyreF: '265', tyreR: '' }, {}), solve({ ...CH, rideHeightF: 0.001, rideHeightR: 2 }, {})]) {
+    const a = M.pillCarOf(c), n = JSON.stringify(a);
+    ok(!/null/.test(n) && Math.max(...a.r) <= 32 + 1e-9 && Math.max(...a.gap) <= 24 + 1e-9 && Math.max(...a.arch) <= 38, n);
+    for (const k of ['bump', 'drop']) for (const p of frames(M.pillCarClip(k, c))) ok([p.f, p.r, p.wf, p.wr].every(Number.isFinite) && 43 - Math.max(p.f + a.lift[0], p.r + a.lift[1]) > -1, `${k}: roof off the top ${JSON.stringify(p)} ${n}`);
+  }
+});
+
+t('no ride heights, no drop to play', () => ok(M.pillCarClip('drop', solve({}, {})) === null && M.pillCarClip('bump', solve({}, {})) !== null, 'clip'));
 
 console.log('\nWhere a dot cannot go');
 

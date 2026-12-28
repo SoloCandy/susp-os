@@ -144,7 +144,8 @@ The dots never change a mode by themselves, except by landing on a line.
   It stops at the nearest setting there is.
 
 **Keyboard.** Each dot is a focusable `role="slider"` with a spoken value ("Rebound 55%, rear 3 firmer"). Arrows move
-1, with Shift 5, and don't snap. The landing chip is the same, up and down only.
+1, with Shift 5, and don't snap. The landing chip is the same, up and down only. On CLICKS a press always moves at
+least one step of the box, short of the end of its range.
 
 **Undo.** One drag, with its snap and all, is one undo step.
 
@@ -243,9 +244,9 @@ the experiment allows and what it doesn't.
 ## The car and the two cards
 
 - A side view facing left, its wheels under the matching columns. Letting go of a dot plays a bump; letting go of the
-  landing line plays a drop. Motion is exaggerated, and the ⓘ says so.
+  landing line plays a drop. Slow motion, not exaggerated (owner, on seeing it), and the ⓘ says so.
 - **ROCK** and **DROP** cards: a switch for that layer, its value, ▶ to replay, a small graph and one line of plain text.
-- Nothing moves with `prefers-reduced-motion`; the car stands still and ▶ shows the end state.
+- Nothing moves with `prefers-reduced-motion`; the car stands still and ▶ shows the clip's telling moment.
 - Curves come from `computeOscillation` and `landingTraceOf`, the ones DYNAMICS draws.
 
 ## Sizes
