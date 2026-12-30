@@ -47,9 +47,10 @@ math before.
 
 Under every mode selector, one muted line for the choice picked says what that mode is *for* (the
 ⓘ beside the label keeps how it works), and a `COMPARE ▸` toggle under it opens inline and stays
-open until closed. It holds WHAT THIS DECIDES, PICK THIS FIRST (why the mode comes before the slider
-under it), a side-by-side table, and one block per option: Pick this if, Feels like, Typical use,
-Don't use when, and Watch out where there is one. It lists only the options the selector offers in
+open until closed. It holds a side-by-side table, WHAT THIS DECIDES, PICK THIS FIRST (why the mode comes before the slider
+under it), and one row per option, shut at first, that opens its text: Pick this if, Feels like, Typical use,
+Don't use when, and Watch out where there is one. It explains the modes and never ranks them or quotes the tune: the choice is the
+user's. It lists only the options the selector offers in
 this tier and game; the selected one reads `· selected`, the default `(default)`, a PRO-only one
 `(PRO)`. In INT, a selector with a PRO-only choice ends with a line naming what PRO adds. `OptionSeg`
 draws line and toggle (`GuideLine`) from `MODE_GUIDE`, keyed by the control's layout id; the
@@ -732,7 +733,7 @@ Under PICK THIS FIRST:
 
 The table (rows for the options the selector offers):
 
-| Source | CG height | Lower the car and | Best when |
+| Source | CG height | When you lower the car | Best when |
 |---|---|---|---|
 | RIDE HEIGHT | estimated from ride heights and tyres | the CG drops with it | there is no measured figure |
 | MANUAL | typed, or the BeamNG helper's | the CG stays | you have a measured CG |
@@ -885,7 +886,7 @@ Under PICK THIS FIRST:
 
 The table (rows for the options the selector offers):
 
-| Mode | You set | Lower the car and | Best when |
+| Mode | You set | When you lower the car | Best when |
 |---|---|---|---|
 | HZ | spring frequency, in Hz | the springs stay; it bottoms sooner | smooth roads and circuits |
 | BOTTOMG | the load that bottoms the reference axle | the springs stiffen to hold that load | jumps, rough ground, cars that scrape |
@@ -1107,7 +1108,7 @@ Under PICK THIS FIRST:
 
 The table (rows for the options the selector offers):
 
-| Mode | You set | Stiffer springs and | Best when |
+| Mode | You set | With stiffer springs | Best when |
 |---|---|---|---|
 | CHARACTER | rebound ζ, in % | the car settles faster | tuning by feel; most builds |
 | SETTLE TIME | seconds to settle | the ζ drops to hold the time | one settle time kept across retunes |
@@ -1197,7 +1198,7 @@ Under PICK THIS FIRST:
 
 The table (rows for the options the selector offers):
 
-| Mode | Equal at 0 bias | Counts | Best when |
+| Mode | Equal at 0 bias | Takes into account | Best when |
 |---|---|---|---|
 | STANDARD | rebound ζ | nothing else | a first tune; springs near equal |
 | TIME SYNC | settle time | spring frequency | even settling; with FLAT RIDE |
@@ -1306,7 +1307,7 @@ Under PICK THIS FIRST:
 
 The table (rows for the options the selector offers):
 
-| Mode | You set | Retune rebound and | Best when |
+| Mode | You set | When you retune rebound | Best when |
 |---|---|---|---|
 | BUMP RATIO | bump as a % of rebound | bump follows | most builds |
 | INDEPENDENT | bump ζ | bump stays | soft bump under firm rebound |
@@ -1566,7 +1567,7 @@ Under PICK THIS FIRST:
 
 The table (rows for the options the selector offers):
 
-| Mode | You set | Change the build or springs and | Best when |
+| Mode | You set | When the build or springs change | Best when |
 |---|---|---|---|
 | AUTO | feel offsets from a recommendation | it follows | every tune |
 | TERRAIN | a Rest Camber, then feel offsets | it follows (camber by Rest Camber) | fast rough ground: desert, gravel |
@@ -1929,7 +1930,7 @@ Under PICK THIS FIRST:
 
 The table (rows for the options the selector offers):
 
-| Mode | You set | Change the build or diff and | Best when |
+| Mode | You set | When the build or diff changes | Best when |
 |---|---|---|---|
 | AUTO | EXIT, ENTRY, POWER SPLIT, by feel | the locks follow | every tune |
 | MANUAL | each lock % | the locks stay | copying known locks |
@@ -1992,7 +1993,7 @@ Under PICK THIS FIRST:
 
 The table (rows for the options the selector offers):
 
-| Mode | You set | Change the springs or bars and | Best when |
+| Mode | You set | When the springs or bars change | Best when |
 |---|---|---|---|
 | SET | the rear share of drive | the split stays; exit moves | a split you know |
 | SOLVE EXIT | exit against mid-corner | the split moves; exit stays | tuning exit balance |
@@ -2829,7 +2830,7 @@ Balance Guide, so a violet ◆ there would read as a marker on it.
 
 with DIFF TYPE's option as "{type} diff" (`buildNudgeLabel`: its options share the builds' names,
 so "RALLY suits RALLY" would read as an echo), and the greyed button's title after the first sentence where it is greyed. **See why** opens
-COMPARE and scrolls to the ◆ option, once: COMPARE's own toggle reopening it later doesn't scroll; it never picks the mode. A section shows at most one: the
+COMPARE with the ◆ option's row open and scrolls to it, once: COMPARE's own toggle reopening it later doesn't scroll; it never picks the mode. A section shows at most one: the
 first nudge entry, in the table's order, that is offered, not hidden and not picked. None shows in
 a section where a mode suggestion line shows (the suggestion is about this tune; the ◆ about the
 build; one under a slider the layout hides doesn't count). While the suggestion snapshot is worked
@@ -2838,7 +2839,7 @@ out on a drag's first tick and moves the slider below it under the finger. On a 
 a tap around its text (`.bm-why::after`), as the ⓘ marks do. Once the
 ◆ option is picked there is no line: the lit button with its ◆ says it.
 
-**WHY FOR {BUILD}** heads the ◆ option's block in COMPARE, above Pick this if, on a left rule in the ◆'s colour:
+**WHY FOR {BUILD}** heads the ◆ option's text in COMPARE, above Pick this if, on a left rule in the ◆'s colour:
 the row's why, then, when the build's factory preset loads another option, one more sentence
 (`buildModePresetNote`):
 
@@ -3436,6 +3437,12 @@ FRONT:
 **EXPERIMENTAL: PILL** (the toggle above every other control, `suspos_damp_pill_v1`)
 > A new way to set dampers, still being tried out. Same tune, same share codes: switching changes only what you see here.
 
+**The pill's key** (the ⓘ beside TYPICAL)
+> Dashed boxes: this build's usual rebound (white) and bump (teal). Purple: where the car rocks after a bump. The curve marks 10%. Grey hatching: an axle's rebound passes 100%. Amber line: the least bump to catch the drop at both ends. Below it, one is short.
+
+Without ride heights the DROP card's line, Enter ride heights in CHASSIS, is a button that goes there; it is plain text while the layout
+hides that box.
+
 **The pill's WHAT STAYS PUT note** (one line under its dropdowns, for the stroke last touched: what its first dropdown keeps, then what its
 balance means, then any bias as an offset; {unit} is clicks, or N/m/s in BeamNG). Written out here as the app joins them, so not as quotes:
 
@@ -3457,9 +3464,9 @@ balance means, then any bias as an offset; {unit} is clicks, or N/m/s in BeamNG)
 | SAME AS REBOUND | Bump is split like rebound. |
 | EQUAL CATCH | Both ends catch the same drop. |
 
-**The pill's COMPARE KEEPS ▸, COMPARE BALANCE ▸ and EACH END ▸** (under that note, for the same dot) are the standard controls' COMPARE ▸ and
+**The pill's COMPARE KEEPS ▸, COMPARE BALANCE ▸ and WHAT MOVING R DOES ▸** (or B; under that note, for the same dot, one open at a time) are the standard controls' COMPARE ▸ and
 EACH END ▸ text below, not a second copy: `pillWords` puts it in the pill's names (EVEN ζ for STANDARD, TIME for TIME SYNC, FORCE for EQUAL FORCE,
-CLICKS or N/M/S for MANUAL, DAMPING for CHARACTER and INDEPENDENT) and drops what it says about sliders the pill doesn't have. EACH END gives a dot
+CLICKS or N/M/S for MANUAL, DAMPING for CHARACTER and INDEPENDENT) and drops what it says about sliders the pill doesn't have. The third gives a dot
 both its directions, or up and down alone where bump is tied to rebound or to EQUAL CATCH. MODE NOTES off hides these, the note and the ◆ in the dropdowns.
 
 **The pill's car** (the ⓘ on the side view under the pill)
@@ -3468,7 +3475,12 @@ both its directions, or up and down alone where bump is tied to rebound or to EQ
 When a change to the car (weight, springs, a loaded chassis) has moved the printed dampers since a damper setting was last changed, a line under
 the note shows both: The car change moved Rebound 5.0 / 6.0 → 5.4 / 6.3. Changing any damper setting, an undo or a reload clears it.
 
-The status line above it shows the worst live damper flag, or `pillSays`' plain words when there is none. The words come from ζ and the
+Under the pad, **R balance** (or **B balance**, the dot last touched) names a strip of buttons, one per line: ζ, TIME, FORCE, and HYBRID while it is held.
+The names on the pill itself are only names.
+
+The status line under it shows the worst live damper flag; with none, what the last change made on the pill did, for 6 s (`pillReport`, such as
+TIME: rear rebound 6.4 → 5.4 · rear bump 3.6 → 3.0 · ROCK 0.3 → 5.8%); otherwise `pillSays`' plain words. The report gives facts, never a
+verdict, and goes early when the next drag starts or the tune changes some other way. The words come from ζ and the
 bias alone; they are a description, not a grade.
 
 **REBOUND MODE** (INT/PRO) — MANUAL, SETTLE TIME, then CHARACTER:

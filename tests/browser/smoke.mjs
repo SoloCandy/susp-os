@@ -251,6 +251,8 @@ const cases = [
     layouts: [{ id: 'l1', name: 'MINE', hidden: [], modeNotes: false }], assign: { pro: { horizon: 'l1' } } } }, name: 'pro · horizon · desktop · damper pill with MODE NOTES off' },
   ...[DESKTOP, NARROW].map(viewport => ({ tier: 'pro', game: 'horizon', viewport, seen: true, pill: 'use', seed: PILL_ON,
     name: `pro · horizon · ${viewport === DESKTOP ? 'desktop' : '375 px'} · damper pill` })),
+  ...[DESKTOP, NARROW].map(viewport => ({ tier: 'intermediate', game: 'horizon', viewport, seen: true, pill: 'strip', seed: PILL_ON,
+    name: `intermediate · horizon · ${viewport === DESKTOP ? 'desktop' : '375 px'} · damper pill: the balance strip, and what a change did` })),
   ...[DESKTOP, NARROW].map(viewport => ({ tier: 'pro', game: 'beamng', viewport, seen: true, pill: 'edge', seed: PILL_ON, fe: { reboundZeta: 130, dampingBias: 45 },
     name: `pro · beamng · ${viewport === DESKTOP ? 'desktop' : '375 px'} · damper pill, dots past its edge` })),
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, pill: 'edge', seed: PILL_ON, fe: { reboundZeta: 130, dampingBias: 45 },
@@ -265,7 +267,11 @@ const cases = [
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, pill: 'moved', seed: PILL_ON, ch: { rideHeightF: 0.13, rideHeightR: 0.12 }, fe: { schemaV: 99 }, name: 'pro · horizon · desktop · damper pill: what a car change moved' },
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, pill: 'layersoff', seed: { suspos_damp_pill_v1: { on: true, rock: false, drop: false } },
     ch: { rideHeightF: 0.13, rideHeightR: 0.12 }, name: 'pro · horizon · desktop · damper pill with its layers off' },
-  { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, pill: 'noheights', seed: PILL_ON, name: 'pro · horizon · desktop · damper pill without ride heights' },
+  ...[DESKTOP, NARROW].map(viewport => ({ tier: 'pro', game: 'horizon', viewport, seen: true, pill: 'noheights', seed: PILL_ON, name: `pro · horizon · ${viewport === DESKTOP ? 'desktop' : '375 px'} · damper pill without ride heights` })),
+  { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, pill: 'heightshidden', seed: { ...PILL_ON, suspos_layouts_v1: {
+    layouts: [{ id: 'l1', name: 'MINE', hidden: ['chassis.rideHeightF'] }], assign: { pro: { horizon: 'l1' } } } }, name: 'pro · horizon · desktop · damper pill with Ride Height F hidden by the layout' },
+  ...[DESKTOP, NARROW].map(viewport => ({ tier: 'intermediate', game: 'horizon', viewport, seen: true, pill: 'marks', seed: PILL_ON, ch: { rideHeightF: 0.13, rideHeightR: 0.12 },
+    name: `intermediate · horizon · ${viewport === DESKTOP ? 'desktop' : '375 px'} · damper pill: the key, the lines' edge, and a landing line off the pill` })),
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, pill: 'flag', fe: { dampingMode: 'independent', bumpZeta: 80, reboundZeta: 50 },
     seed: { ...PILL_ON, suspos_layouts_v1: { layouts: [{ id: 'l1', name: 'MINE', hidden: ['dampers.bumpZeta'] }], assign: { pro: { horizon: 'l1' } } } },
     name: "pro · horizon · desktop · damper pill: a flag in its status line, and GO TO CONTROL" },
@@ -1409,19 +1415,40 @@ async function pillProblems(page, how, tier, game, viewport) {
     const marks = []; for (const k of ['keep="reb"', 'bal="reb"', 'keep="bump"', 'bal="bump"']) marks.push(await opts(k));
     if (JSON.stringify(marks) !== '[[],["sync"],["landing"],["catch"]]') problems.push(`the ◆ marks are ${JSON.stringify(marks)}`);
     const wide = () => page.evaluate(() => { const b = document.querySelector('#zone-damping').getBoundingClientRect(); return [...document.querySelectorAll('[data-pill-guides] *')].filter(e => !e.closest('table') && e.getBoundingClientRect().right > b.right + 1).length; });
-    for (const n of ['COMPARE KEEPS', 'COMPARE BALANCE', 'EACH END']) if (!(await tog(n))) problems.push(`no ${n}`);
-    await wait(300);
-    let t = await text('[data-pill-guides]');
-    for (const w of ['WHAT THIS DECIDES', 'EVEN ζ', 'SETTLE TIME', 'WHY FOR RALLY', '▴ FIRM', '◂ FRONT', '· selected']) if (!t.includes(w)) problems.push(`COMPARE for rebound lacks "${w}"`);
-    if (/CHARACTER|TIME SYNC|EQUAL FORCE|MANUAL|slider/.test(t)) problems.push('the pill shows a standard control\'s name');
-    if (await wide()) problems.push('the guide text is wider than the section');
+    // One guide open at a time, under its own row. unfold: the modes' text, shut at first.
+    const unfold = () => page.evaluate(() => { for (const b of document.querySelectorAll('[data-pill-guides] .guide-fold[aria-expanded="false"]')) b.click(); });
+    const guides = () => page.evaluate(() => { const box = document.querySelector('[data-pill-guides]').getBoundingClientRect(); return {
+      rows: [...document.querySelectorAll('[data-pill-guides] .guide-tog')].map(b => { const r = b.getBoundingClientRect(); return { name: b.textContent.replace(/ [▸▾]$/, ''), h: r.height, off: Math.abs(r.width - box.width) }; }),
+      gaps: [...document.querySelectorAll('[data-pill-guides] .guide-body')].map(e => Math.round(e.getBoundingClientRect().top - e.parentElement.querySelector('.guide-tog').getBoundingClientRect().bottom)) }; });
+    const g0 = await guides();
+    if (g0.rows.map(r => r.name).join() !== 'COMPARE KEEPS,COMPARE BALANCE,WHAT MOVING R DOES') problems.push(`the pill's guides are ${g0.rows.map(r => r.name)}`);
+    if (g0.rows.some(r => r.off > 2 || (viewport.width <= 768 && r.h < 43.5))) problems.push(`a guide's row is not full size: ${JSON.stringify(g0.rows)}`);
+    let t = '';
+    for (const [n, list] of [['COMPARE KEEPS', ['WHAT THIS DECIDES', 'SETTLE TIME', '· selected']], ['COMPARE BALANCE', ['EVEN ζ', 'WHY FOR RALLY', '· selected']], ['WHAT MOVING R DOES', ['▴ FIRM', '◂ FRONT']]]) {
+      if (!(await tog(n))) { problems.push(`no ${n}`); continue; }
+      await wait(200); await unfold(); await wait(200);
+      const g = await guides(); t = await text('[data-pill-guides]');
+      if (g.gaps.length !== 1 || g.gaps[0] < 0 || g.gaps[0] > 12) problems.push(`${n}: bodies open ${g.gaps.length}, ${g.gaps} px under their rows`);
+      for (const w of list) if (!t.includes(w)) problems.push(`${n} lacks "${w}"`);
+      if (/CHARACTER|TIME SYNC|EQUAL FORCE|MANUAL|EACH END|slider/.test(t)) problems.push(`${n} shows a standard control's name`);
+      if (await wide()) problems.push(`${n} is wider than the section`);
+    }
+    // Pressing a row under an open guide shuts that one: the pressed row stays where the finger is.
+    await tog('COMPARE KEEPS'); await wait(200); await unfold(); await wait(200);
+    const rowTop = n => page.evaluate(n => [...document.querySelectorAll('[data-pill-guides] .guide-tog')].find(b => b.textContent.startsWith(n)).getBoundingClientRect().top, n);
+    await page.evaluate(() => [...document.querySelectorAll('[data-pill-guides] .guide-tog')][1].scrollIntoView({ block: 'center' })); await wait(200);
+    const top0 = await rowTop('COMPARE BALANCE'); await tog('COMPARE BALANCE'); await wait(200); const top1 = await rowTop('COMPARE BALANCE');
+    if (Math.abs(top1 - top0) > 2) problems.push(`COMPARE BALANCE jumped ${Math.round(top1 - top0)} px when pressed`);
     // The other dot: bump on SAME has no sideways.
-    await page.focus('[data-pill-dot="bump"]'); await wait(300); t = await text('[data-pill-guides]');
-    if (!t.includes('EQUAL CATCH') || t.includes('◂ FRONT')) problems.push('B\'s guide is not its own');
+    await page.focus('[data-pill-dot="bump"]'); await wait(300); await unfold(); await wait(200); t = await text('[data-pill-guides]');
+    if (!t.includes('EQUAL CATCH')) problems.push('B\'s COMPARE BALANCE is not its own');
+    if (!(await tog('WHAT MOVING B DOES'))) problems.push('no WHAT MOVING B DOES');
+    await wait(200); t = await text('[data-pill-guides]');
+    if (!t.includes('▴') || t.includes('◂ FRONT')) problems.push('B\'s guide is not its own');
     // CLICKS has no balance to compare.
     await page.selectOption('[data-pill-keep="bump"]', 'man'); await wait(400);
     if (await tog('COMPARE BALANCE')) problems.push('CLICKS still compares balances');
-  } else if (how === 'around' || how === 'noheights' || how === 'flag') {
+  } else if (how === 'around' || how === 'noheights' || how === 'heightshidden' || how === 'flag') {
     if (viewport.width <= 768) { await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'INPUTS')?.click()); await wait(400); await openDampers(); }
     const state = () => page.evaluate(() => JSON.parse(localStorage.getItem('suspos_fe_v8') || '{}'));
     const rows = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#zone-output [data-flag-spot^="out."]')].map(e => [e.dataset.flagSpot, e.children[2]?.textContent ?? ''])));
@@ -1432,15 +1459,31 @@ async function pillProblems(page, how, tier, game, viewport) {
     const off = (q, v) => page.evaluate(([q, v]) => document.querySelector(`${q} option[value="${v}"]`)?.disabled ?? null, [q, v]);
     const says = () => page.evaluate(() => document.querySelector('[data-pill-status]')?.innerText ?? null);
     if (!(await has(KEEP.reb))) return [...problems, 'no what-stays-put panel'];
+    const goes = () => page.evaluate(() => { const b = [...document.querySelectorAll('[data-pill-card="drop"] button')].find(b => /Enter ride heights/.test(b.textContent)); return b ? { h: b.offsetHeight } : null; });
+    if (how === 'heightshidden') {
+      if (await goes()) problems.push('DROP offers to go to a control the layout hides');
+      if (!/Enter ride heights in CHASSIS/.test(await page.evaluate(() => document.querySelector('[data-pill-card="drop"]').innerText))) problems.push('DROP does not ask for ride heights');
+      return problems;
+    }
     if (how === 'noheights') {
       if (await off(KEEP.bump, 'landing') !== true || await off(BAL.bump, 'catch') !== true) problems.push('LANDING or EQUAL CATCH is offered without ride heights');
       if (await off(KEEP.bump, 'independent') !== false) problems.push('bump DAMPING is greyed');
       if (!/Enter ride heights in CHASSIS/.test(await page.evaluate(() => document.querySelector('[data-pill-card="drop"]').innerText))) problems.push('DROP does not ask for ride heights');
       if (!(await page.isDisabled('[data-pill-play="drop"]')) || await page.isDisabled('[data-pill-play="bump"]')) problems.push('▶: DROP should be off and ROCK on without ride heights');
+      if (!(await page.isDisabled('[data-pill-layer="drop"]'))) problems.push('the DROP switch is on without ride heights');
+      const g = await goes();
+      if (!g || (viewport.width <= 768 && g.h < 43.5)) problems.push(`DROP's way to the ride heights: ${JSON.stringify(g)}`);
+      else {
+        await page.evaluate(() => [...document.querySelectorAll('[data-pill-card="drop"] button')].find(b => /Enter ride heights/.test(b.textContent)).click()); await wait(900);
+        const at = await page.evaluate(() => { const r = document.querySelector('[data-flag-spot~="chassis.rideHeightF"]')?.getBoundingClientRect(); return r && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight; });
+        if (!at) problems.push('DROP\'s button did not bring Ride Height F on screen');
+      }
       return problems;
     }
     if (how === 'flag') {
       if (!/Bump above rebound/.test(await says() ?? '')) problems.push(`the status line reads "${await says()}"`);
+      await page.click('[data-pill-strip] [data-pill-line="sync"]'); await wait(400);
+      if (await has('[data-pill-report]') || !/Bump above rebound/.test(await says() ?? '')) problems.push(`a report covers a live flag: "${await says()}"`);
       await page.click('button[data-pill-status]'); await wait(500);
       if (await page.evaluate(() => getComputedStyle(document.getElementById('zone-flags')).visibility) === 'hidden') problems.push('the status line did not open FLAGS');
       const go = await page.evaluate(() => { const b = [...document.querySelectorAll('#zone-flags button')].find(b => /^(GO TO CONTROL|SHOW IN LAYOUT)$/.test(b.textContent.trim())); b?.click(); return b?.textContent.trim(); });
@@ -1480,7 +1523,7 @@ async function pillProblems(page, how, tier, game, viewport) {
     if (!/(kerbs|\w)/.test(await says() ?? '')) problems.push('the status line is empty');
     const wide = await page.evaluate(() => { const b = document.querySelector('#zone-damping').getBoundingClientRect(); return [...document.querySelectorAll('#zone-damping [data-pill-around] *')].some(e => e.getBoundingClientRect().right > b.right + 1); });
     if (wide) problems.push('something is wider than the section');
-  } else if (!['use', 'edge', 'landing', 'layersoff', 'car', 'carstill', 'moved'].includes(how)) {
+  } else if (!['use', 'strip', 'marks', 'edge', 'landing', 'layersoff', 'car', 'carstill', 'moved'].includes(how)) {
     problems.push(`no checks for pill: '${how}'`);
   } else {
     if (viewport.width <= 768) { await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'INPUTS')?.click()); await wait(400); await openDampers(); }
@@ -1506,6 +1549,9 @@ async function pillProblems(page, how, tier, game, viewport) {
     };
     const undo = async () => { await page.evaluate(() => document.querySelector('.undo-btn[aria-label="Undo"]').click()); await wait(450); };
     if (!(await rect(R)) || !(await rect(B))) return [...problems, 'no dots'];
+    // The status line, in CSS px whatever the page's zoom.
+    const status = () => page.evaluate(() => { const e = document.querySelector('[data-pill-status]'), r = e.querySelector('[data-pill-report]');
+      return { text: e.innerText.replace(/\s+/g, ' ').trim(), report: r?.innerText ?? null, flag: e.tagName === 'BUTTON', h: e.offsetHeight, cut: [e, ...e.children].some(x => x.scrollWidth > x.clientWidth + 1 && x.clientWidth > 0) }; });
     await show();
     const pad0 = await rect(PAD), px = pad0.w / 60; // px per unit of bias
     const inside = async when => { const p = await rect(PAD); for (const q of [R, B]) { const d = await rect(q); if (d.x < p.l - 1 || d.x > p.r + 1 || d.y < p.t || d.y > p.b) problems.push(`${when}: ${q} is off the pill`); } };
@@ -1520,6 +1566,12 @@ async function pillProblems(page, how, tier, game, viewport) {
     if (how === 'edge') {
       const f = await feOf();
       if (f.reboundZeta !== 130 || f.dampingBias !== 45) problems.push(`showing the pill changed fe: ${JSON.stringify(f)}`);
+      // All four figures at their longest: the report keeps to two lines.
+      if (game === 'beamng') {
+        await drag(R, 0, 60); await drag(R, -30, 0);
+        const st = await status(); if (!st.report && !st.flag) problems.push('no report after a drag');
+        if (st.h > 50 || st.cut) problems.push(`the status line is ${st.h} px tall${st.cut ? ', and cut off' : ''}: ${st.text}`);
+      }
       return problems;
     }
     if (how === 'layersoff') {
@@ -1649,6 +1701,79 @@ async function pillProblems(page, how, tier, game, viewport) {
       if (g0 > 3 || g1 > 3) problems.push(`B is ${g0.toFixed(1)} then ${g1.toFixed(1)} px off its line`);
       await match('after the drop'); await clean('after the drop'); await fits('after the drop');
       return problems;
+    }
+    if (how === 'marks') {
+      const DROP = '[data-pill-drop]', chip = () => page.evaluate(q => document.querySelector(q)?.textContent ?? null, DROP);
+      const onPad = () => page.evaluate(() => { const p = document.querySelector('[data-pill-pad]').getBoundingClientRect(), l = document.querySelector('[data-pill-land]').getBoundingClientRect(); return l.top < p.bottom; });
+      if (await onPad()) problems.push('the landing line is on the pill: the case tests nothing');
+      if (!/ ▾$/.test(await chip())) problems.push(`with its line below the pill the chip reads "${await chip()}"`);
+      if (/▾/.test(await page.getAttribute(DROP, 'aria-valuetext'))) problems.push('the chip speaks its arrow');
+      await fits('with the arrow');
+      await drag(DROP, 0, -90); if (!(await onPad()) || /[▾▴]/.test(await chip())) problems.push(`with its line on the pill the chip reads "${await chip()}"`);
+      // Every line but ζ has a dark edge, all of them under every line, and the held line is on top: with equal ride
+      // frequencies TIME lies on ζ, and its edge must not cover it.
+      const order = () => page.evaluate(() => [...document.querySelectorAll('[data-pill-edge], [data-pill-path]')].map(e => [e.dataset.pillEdge ? 'edge' : 'line', e.dataset.pillEdge ?? e.dataset.pillPath, e.getAttribute('d')]));
+      const drawn = await order(), of = k => drawn.filter(e => e[0] === k), held = (await feOf()).dampBalMode ?? 'standard';
+      if (of('edge').map(e => e[1]).sort().join() !== of('line').map(e => e[1]).filter(m => m !== 'standard').sort().join()) problems.push(`edges for ${of('edge').map(e => e[1])}`);
+      if (of('edge').some(e => of('line').find(l => l[1] === e[1])?.[2] !== e[2])) problems.push('an edge is off its line');
+      if (drawn.findIndex(e => e[0] === 'line') < of('edge').length) problems.push(`an edge is drawn over a line: ${drawn.map(e => e[0] + ' ' + e[1])}`);
+      if (drawn.at(-1)[1] !== held) problems.push(`${held} is held, and ${drawn.at(-1)[1]} is drawn on top`);
+      // The key, beside TYPICAL.
+      const i = await has('[data-pill-around] .hint-i'); if (i) await page.click('[data-pill-around] .hint-i'); await wait(300);
+      const tip = await page.evaluate(() => document.querySelector('[role="tooltip"]')?.innerText ?? '');
+      if (!i || !/The curve marks 10%/.test(tip) || !/^Dashed boxes/.test(tip.trim())) problems.push(`the key reads "${tip}"`);
+      return problems;
+    }
+    if (how === 'strip') {
+      const STRIP = '[data-pill-strip]', on = m => `${STRIP} [data-pill-line="${m}"]`, fe0 = await feOf(), out0 = await printed(), words = (await status()).text;
+      const strip = () => page.evaluate(q => { const e = document.querySelector(q), pad = document.querySelector('[data-pill-pad]'); return e && { label: e.getAttribute('aria-label'), top: e.getBoundingClientRect().top - pad.getBoundingClientRect().bottom,
+        text: e.innerText.replace(/\s+/g, ' ').trim(), h: [...e.querySelectorAll('button')].map(b => b.offsetHeight), pressed: [...e.querySelectorAll('[aria-pressed="true"]')].map(b => b.dataset.pillLine).join(), onPad: pad.querySelectorAll('.pill-line, [data-pill-line]').length }; }, STRIP);
+      let s = await strip();
+      if (!s) return [...problems, 'no balance strip'];
+      if (s.label !== 'R balance' || !s.text.startsWith('R balance') || s.pressed !== 'standard') problems.push(`the strip starts as ${JSON.stringify(s)}`);
+      if (s.top < 0 || s.onPad || s.h.length !== 3 || s.h.some(h => h < 43.5)) problems.push(`the strip's buttons: ${JSON.stringify(s)}`);
+      // The names on the pill are only names.
+      await show(); const tag = await rect('[data-pill-tag="sync"]');
+      if (!tag) problems.push('no TIME on the pill'); else { await page.mouse.click(tag.x, tag.y); await wait(300); if (!same(await feOf(), fe0)) problems.push('a press on TIME\'s name wrote something'); }
+      // TIME, and one undo.
+      await page.click(on('sync')); await wait(400); let f = await feOf(), st = await status(); s = await strip();
+      if (f.dampBalMode !== 'sync' || s.pressed !== 'sync') problems.push(`TIME: ${JSON.stringify(f)}, pressed ${s.pressed}`);
+      if (!/^TIME: rear rebound 6\.\d → 5\.\d · rear bump .* · ROCK 0\.\d → 5\.\d%$/.test(st.report ?? '')) problems.push(`TIME reports "${st.report}"`);
+      if (st.h > 50 || st.cut) problems.push(`the report is ${st.h} px tall${st.cut ? ' and cut off' : ''}`);
+      await undo(); st = await status();
+      if (!same(await feOf(), fe0) || st.report) problems.push(`one ↩ after TIME left ${JSON.stringify(await feOf())}, "${st.report}"`);
+      // The line already held.
+      await page.click(on('standard')); await wait(300);
+      if ((await status()).report) problems.push(`holding the held line reports "${(await status()).report}"`);
+      // B on SAME: nothing pressed; FORCE is bump's own.
+      await page.focus(B); await wait(200); s = await strip();
+      if (s.label !== 'B balance' || s.pressed) problems.push(`B's strip: ${JSON.stringify(s)}`);
+      await page.click(on('neutral')); await wait(400); f = await feOf();
+      if (f.bumpBalMode !== 'neutral' || f.dampBalMode !== fe0.dampBalMode) problems.push(`B on FORCE: ${JSON.stringify(f)}`);
+      await undo();
+      // A drag: after release, not before; gone when the next begins.
+      const during = await drag(R, 0, -40, async () => (await status()).report); st = await status();
+      if (during) problems.push(`a report during a drag: "${during}"`);
+      if (!/^Rebound 5\.8 \/ 6\.4 → /.test(st.report ?? '')) problems.push(`a drag reports "${st.report}"`);
+      const p = await rect(R); await page.mouse.move(p.x, p.y); await page.mouse.down(); await wait(150);
+      if ((await status()).report) problems.push('the report stays into the next drag');
+      await page.mouse.up(); await undo();
+      // Quick arrow presses are one change, from before the first.
+      await page.focus(R); for (let i = 0; i < 3; i++) { await page.keyboard.press('Shift+ArrowUp'); await wait(120); } await wait(200); st = await status();
+      const now = await printed(); if (!(st.report ?? '').startsWith(`Rebound ${out0.rebF.toFixed(1)} / ${out0.rebR.toFixed(1)} → ${now.rebF.toFixed(1)} / ${now.rebR.toFixed(1)}`)) problems.push(`three presses report "${st.report}"`);
+      // Any other write takes it away: LOAD here.
+      await page.click('[data-pill-load]'); await wait(400);
+      if ((await status()).report) problems.push(`LOAD left "${(await status()).report}"`);
+      while (!same(await feOf(), fe0) && !(await page.isDisabled('.undo-btn[aria-label="Undo"]'))) await undo();
+      // It goes by itself.
+      await page.click(on('sync')); await wait(5000); if (!(await status()).report) problems.push('the report went before 5 s');
+      await wait(1600); if ((await status()).report) problems.push('the report is still there after 6.6 s');
+      await undo(); if ((await status()).text !== words) problems.push(`the plain words became "${(await status()).text}"`);
+      // HYBRID joins while it is held; everything still fits.
+      await page.selectOption('[data-pill-bal="reb"]', 'hybrid'); await wait(500); s = await strip();
+      if (s.pressed !== 'hybrid' || s.h.length !== 4) problems.push(`HYBRID's strip: ${JSON.stringify(s)}`);
+      if (!/^HYBRID: /.test((await status()).report ?? '')) problems.push(`the Balance dropdown reports "${(await status()).report}"`);
+      await fits('with HYBRID'); return problems;
     }
     const names = await page.evaluate(() => [...document.querySelectorAll('[data-pill-line]')].map(e => e.dataset.pillLine).sort().join());
     if (names !== 'neutral,standard,sync') problems.push(`lines: ${names}`);
@@ -2155,13 +2280,29 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
         });
         if (!reach) problems.push('no See why on the phone');
         else if (!reach.every(Boolean)) problems.push(`See why does not take a tap 8px above or 3px below its text: ${reach}`);
+        const fold = await page.evaluate(() => { document.querySelector('[data-build-nudge="dampers.balMode"] button')?.click(); return new Promise(r => setTimeout(() => r(document.querySelector('[data-mode-compare="dampers.balMode"] .guide-fold')?.getBoundingClientRect().height ?? 0), 200)); });
+        if (!(fold >= 43.5)) problems.push(`a mode's row in COMPARE is ${fold} px tall on a phone`);
       }
       if (buildMode === 'rally') {
         if (!(await count('button[data-opt="sync"][data-build-mode="RALLY"]'))) problems.push('no ◆ on TIME SYNC for RALLY');
         if (!(await count('[data-build-nudge="dampers.balMode"]'))) problems.push('no nudge under Damping Balance Mode');
         else {
+          // COMPARE by its own toggle: the table first, every mode's text folded, any number of them open.
+          const CMP = '[data-mode-compare="dampers.balMode"]', folds = () => page.evaluate(q => Object.fromEntries([...document.querySelectorAll(`${q} [data-guide-opt]`)]
+            .map(e => [e.dataset.guideOpt, e.querySelector('.guide-fold')?.getAttribute('aria-expanded') ?? null])), CMP);
+          const flip = () => page.evaluate(() => document.querySelector('[data-build-nudge="dampers.balMode"]').nextElementSibling.querySelector('.guide-tog').click());
+          await flip(); await page.waitForTimeout(100);
+          const cmp = await page.evaluate(q => { const e = document.querySelector(q), t = e.textContent; return { order: [t.indexOf(e.querySelector('table').textContent), t.indexOf('WHAT THIS DECIDES'), t.indexOf('PICK THIS FIRST')], pick: t.includes('Pick this if') }; }, CMP);
+          if (!(cmp.order[0] >= 0 && cmp.order[0] < cmp.order[1] && cmp.order[1] < cmp.order[2])) problems.push(`COMPARE's table, decides and first are at ${cmp.order}`);
+          if (cmp.pick || Object.values(await folds()).some(v => v !== 'false')) problems.push(`COMPARE opens with a mode's text showing: ${JSON.stringify(await folds())}`);
+          for (const k of ['standard', 'neutral']) await page.evaluate(([q, k]) => document.querySelector(`${q} [data-guide-opt="${k}"] .guide-fold`)?.click(), [CMP, k]);
+          await page.waitForTimeout(100);
+          const want = JSON.stringify({ standard: 'true', sync: 'false', hybrid: 'false', neutral: 'true' });
+          if (JSON.stringify(await folds()) !== want) problems.push(`two modes pressed: ${JSON.stringify(await folds())}`);
+          await flip(); await page.waitForTimeout(100);
           await page.evaluate(() => document.querySelector('[data-build-nudge="dampers.balMode"] button').click());
           await page.waitForTimeout(150);
+          if (JSON.stringify(await folds()) !== want.replace('"sync":"false"', '"sync":"true"')) problems.push(`See why left the modes ${JSON.stringify(await folds())}`);
           if (!(await count('[data-mode-compare="dampers.balMode"] [data-guide-opt="sync"] [data-guide-why]')))
             problems.push('See why did not open COMPARE at TIME SYNC\'s WHY FOR RALLY');
           // See why scrolls to the WHY block once; COMPARE's own toggle reopening it later doesn't.

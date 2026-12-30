@@ -302,7 +302,10 @@ rows. App's `damperTable` draws both places. It belongs to `visuals.q.ride.damp`
   `pillRockField` uses a shorter scan than `rockBackOf`, close enough for a shade; no figure is printed from it. A map, not a target
   ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
 - **Landing**, amber: the softest bump that keeps both ends off the bump stops for LANDING's drop, hatched where it is short
-  ([SLIDERS.md](SLIDERS.md)). Needs ride heights.
+  ([SLIDERS.md](SLIDERS.md)). Needs ride heights. While the line is off the pill its chip carries an arrow towards it (▾ below, ▴ above):
+  on a default street car the opening drop asks for less bump than the pill's foot.
+
+TIME, FORCE and HYBRID are drawn on a dark edge, so they still read where they cross the purple.
 
 **Under the pad, a side view of the car**, front on the left so its wheels sit under FRONT and REAR. Letting go of a dot plays BUMP's step;
 letting go of the landing line plays the drop. The motion is the app's own (`computeOscillation`, `landingTraceOf`), slowed down but

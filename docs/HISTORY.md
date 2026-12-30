@@ -11,6 +11,12 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — COMPARE starts with its table (December 2026)
+
+An open COMPARE ran well past a phone screen: two paragraphs, a table, then every mode's four or five paragraphs. The table now comes
+first and each mode's text opens from its own row. "See why" opens the ◆ mode's row, which is rendered an update after the press, so the
+scroll waits for it. Column heads that needed the cell to finish them ("Stiffer springs and") read as cut off, and are whole now.
+
 ## Added — an experimental damper pill (December 2026)
 
 DAMPERS asks for four numbers through up to seven controls, and its four balance modes read as unrelated choices when each is one point on the
@@ -22,6 +28,10 @@ frame, and a soft car snapped level when a drop ended. `tests-damp-pill.js` hold
 
 It first left out what the standard controls explain, and a guide swapped it for them. It now has their COMPARE, EACH END and ◆, in its own names,
 follows the layout's MODE NOTES, and stays on in a guide, whose damper steps have a wording for it.
+
+A look at it on a phone showed that a tap's effect was out of sight: taking a line slides the pill under the dot, so the dot looks as if it hasn't moved, and the
+ROCK card is a screen further down. The status line now says what each change did. The lines' names took a tap over 24 px, and are a strip of
+44 px buttons under the pad instead. Its guides open one at a time: with two open, the second's table was three screens below its button.
 
 ## Added — a BUMP view on the DYNAMICS chart (December 2026)
 

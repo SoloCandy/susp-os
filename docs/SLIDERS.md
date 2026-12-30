@@ -83,8 +83,8 @@ drawn mirrored for the same reason (Turn-in STABLE ↔ SHARP, Rear stability PLA
 
 **Every mode selector carries the mode guide** (`MODE_GUIDE`), Chassis Layout alone excepted:
 under the buttons, the picked option's line, read as "Pick this if…", and a `COMPARE ▸` toggle that
-opens, inline, what the setting decides, why to pick the mode before touching the slider under it,
-a side-by-side table, and per option Pick this if / Feels like / Typical use / Don't use when. The
+opens, inline, a side-by-side table, what the setting decides, why to pick the mode before touching the slider under it,
+and a row per option that opens its Pick this if / Feels like / Typical use / Don't use when. The
 ⓘ keeps the mechanism. Beginner's Build and Balance Mode carry it too, and so does CO-SOLVE's Spring
 Share, an AUTO button over a slider, where it is drawn by hand under the slider for AUTO on or off.
 A layout's MODE NOTES switch hides all of them. Quoted in [HINTS.md](HINTS.md#mode-guide-beg--int--pro).
@@ -355,7 +355,7 @@ each move writes the field its mode's slider writes, inside that slider's range,
   from it, so elsewhere it moves no damper. It is the softest bump that keeps **both** ends off the bump stops; the hatching below it is
   short. LANDING solves the Ride Reference axle, so B sits below the line where the other axle needs more. No ride heights, no line.
 - Bump under Bump Balance SAME or EQUAL CATCH moves up and down only: rebound's split, or the drops, set its other axis.
-- Taking a line (its label, or letting go of a dot near it) sets that stroke's balance mode **and puts its bias to 0**. The standard
+- Taking a line (its button in the strip under the pill, or letting go of a dot near it) sets that stroke's balance mode **and puts its bias to 0**. The standard
   mode buttons keep the bias. On MANUAL there is no balance to hold, so the pair is typed onto the line and the mode stays.
 - A drag steps 0.1 (settle time 0.001 s). A typed figure steps finer, so the axle not typed keeps its print. An axis a drag barely
   moves (under 0.5) keeps its stored value.
