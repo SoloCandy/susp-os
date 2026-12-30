@@ -762,6 +762,9 @@ t('SLIDER_GUIDE: every entry is drawn, has every part, and its ends are the slid
   }
   ok(/<SliderGuide guide=\{guide\}\/>/.test(src) && /\{!noSlider&&<SliderGuide\/>\}/.test(src), 'FeelSlider and Field draw SliderGuide');
 });
+t('MODE_GUIDE: no column head stops mid-sentence', () => {
+  eq(Object.entries(MODE_GUIDE).flatMap(([id, g]) => g.cols.filter(c => / and$/.test(c) || c === 'Counts').map(c => `${id}: ${c}`)), []);
+});
 // The pill has its own names for the modes, and no sliders, table or suggestion line: the guide text it shows
 // (COMPARE and EACH END) must not send anyone to a control that isn't there.
 t('pillWords: what the pill shows names nothing that only the standard controls have', () => {

@@ -11,6 +11,12 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — COMPARE starts with its table (December 2026)
+
+An open COMPARE ran well past a phone screen: two paragraphs, a table, then every mode's four or five paragraphs. The table now comes
+first and each mode's text opens from its own row. "See why" opens the ◆ mode's row, which is rendered an update after the press, so the
+scroll waits for it. Column heads that needed the cell to finish them ("Stiffer springs and") read as cut off, and are whole now.
+
 ## Added — an experimental damper pill (December 2026)
 
 DAMPERS asks for four numbers through up to seven controls, and its four balance modes read as unrelated choices when each is one point on the

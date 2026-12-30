@@ -83,8 +83,8 @@ drawn mirrored for the same reason (Turn-in STABLE ↔ SHARP, Rear stability PLA
 
 **Every mode selector carries the mode guide** (`MODE_GUIDE`), Chassis Layout alone excepted:
 under the buttons, the picked option's line, read as "Pick this if…", and a `COMPARE ▸` toggle that
-opens, inline, what the setting decides, why to pick the mode before touching the slider under it,
-a side-by-side table, and per option Pick this if / Feels like / Typical use / Don't use when. The
+opens, inline, a side-by-side table, what the setting decides, why to pick the mode before touching the slider under it,
+and a row per option that opens its Pick this if / Feels like / Typical use / Don't use when. The
 ⓘ keeps the mechanism. Beginner's Build and Balance Mode carry it too, and so does CO-SOLVE's Spring
 Share, an AUTO button over a slider, where it is drawn by hand under the slider for AUTO on or off.
 A layout's MODE NOTES switch hides all of them. Quoted in [HINTS.md](HINTS.md#mode-guide-beg--int--pro).

@@ -1410,7 +1410,8 @@ async function pillProblems(page, how, tier, game, viewport) {
     if (JSON.stringify(marks) !== '[[],["sync"],["landing"],["catch"]]') problems.push(`the ◆ marks are ${JSON.stringify(marks)}`);
     const wide = () => page.evaluate(() => { const b = document.querySelector('#zone-damping').getBoundingClientRect(); return [...document.querySelectorAll('[data-pill-guides] *')].filter(e => !e.closest('table') && e.getBoundingClientRect().right > b.right + 1).length; });
     for (const n of ['COMPARE KEEPS', 'COMPARE BALANCE', 'EACH END']) if (!(await tog(n))) problems.push(`no ${n}`);
-    await wait(300);
+    const unfold = () => page.evaluate(() => { for (const b of document.querySelectorAll('[data-pill-guides] .guide-fold[aria-expanded="false"]')) b.click(); });
+    await wait(300); await unfold(); await wait(200);
     let t = await text('[data-pill-guides]');
     for (const w of ['WHAT THIS DECIDES', 'EVEN ζ', 'SETTLE TIME', 'WHY FOR RALLY', '▴ FIRM', '◂ FRONT', '· selected']) if (!t.includes(w)) problems.push(`COMPARE for rebound lacks "${w}"`);
     if (/CHARACTER|TIME SYNC|EQUAL FORCE|MANUAL|slider/.test(t)) problems.push('the pill shows a standard control\'s name');
@@ -2155,13 +2156,29 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
         });
         if (!reach) problems.push('no See why on the phone');
         else if (!reach.every(Boolean)) problems.push(`See why does not take a tap 8px above or 3px below its text: ${reach}`);
+        const fold = await page.evaluate(() => { document.querySelector('[data-build-nudge="dampers.balMode"] button')?.click(); return new Promise(r => setTimeout(() => r(document.querySelector('[data-mode-compare="dampers.balMode"] .guide-fold')?.getBoundingClientRect().height ?? 0), 200)); });
+        if (!(fold >= 43.5)) problems.push(`a mode's row in COMPARE is ${fold} px tall on a phone`);
       }
       if (buildMode === 'rally') {
         if (!(await count('button[data-opt="sync"][data-build-mode="RALLY"]'))) problems.push('no ◆ on TIME SYNC for RALLY');
         if (!(await count('[data-build-nudge="dampers.balMode"]'))) problems.push('no nudge under Damping Balance Mode');
         else {
+          // COMPARE by its own toggle: the table first, every mode's text folded, any number of them open.
+          const CMP = '[data-mode-compare="dampers.balMode"]', folds = () => page.evaluate(q => Object.fromEntries([...document.querySelectorAll(`${q} [data-guide-opt]`)]
+            .map(e => [e.dataset.guideOpt, e.querySelector('.guide-fold')?.getAttribute('aria-expanded') ?? null])), CMP);
+          const flip = () => page.evaluate(() => document.querySelector('[data-build-nudge="dampers.balMode"]').nextElementSibling.querySelector('.guide-tog').click());
+          await flip(); await page.waitForTimeout(100);
+          const cmp = await page.evaluate(q => { const e = document.querySelector(q), t = e.textContent; return { order: [t.indexOf(e.querySelector('table').textContent), t.indexOf('WHAT THIS DECIDES'), t.indexOf('PICK THIS FIRST')], pick: t.includes('Pick this if') }; }, CMP);
+          if (!(cmp.order[0] >= 0 && cmp.order[0] < cmp.order[1] && cmp.order[1] < cmp.order[2])) problems.push(`COMPARE's table, decides and first are at ${cmp.order}`);
+          if (cmp.pick || Object.values(await folds()).some(v => v !== 'false')) problems.push(`COMPARE opens with a mode's text showing: ${JSON.stringify(await folds())}`);
+          for (const k of ['standard', 'neutral']) await page.evaluate(([q, k]) => document.querySelector(`${q} [data-guide-opt="${k}"] .guide-fold`)?.click(), [CMP, k]);
+          await page.waitForTimeout(100);
+          const want = JSON.stringify({ standard: 'true', sync: 'false', hybrid: 'false', neutral: 'true' });
+          if (JSON.stringify(await folds()) !== want) problems.push(`two modes pressed: ${JSON.stringify(await folds())}`);
+          await flip(); await page.waitForTimeout(100);
           await page.evaluate(() => document.querySelector('[data-build-nudge="dampers.balMode"] button').click());
           await page.waitForTimeout(150);
+          if (JSON.stringify(await folds()) !== want.replace('"sync":"false"', '"sync":"true"')) problems.push(`See why left the modes ${JSON.stringify(await folds())}`);
           if (!(await count('[data-mode-compare="dampers.balMode"] [data-guide-opt="sync"] [data-guide-why]')))
             problems.push('See why did not open COMPARE at TIME SYNC\'s WHY FOR RALLY');
           // See why scrolls to the WHY block once; COMPARE's own toggle reopening it later doesn't.
