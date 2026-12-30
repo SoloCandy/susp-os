@@ -115,6 +115,16 @@ the preset loads instead ("The RALLY preset loads STANDARD; TIME SYNC is the ste
 names DRIFT for a DRIFT build on every layout, though DRIFT's own `avoid:` says "FWD cars". Not
 changed by the marks; a follow-up for the recommendation itself.
 
+## Open — the alignment baseline is a choice, and the builds' figures are estimates
+
+The baseline every car starts from ([ALIGNMENT.md](ALIGNMENT.md), "The baseline, and a build's suggestion") is dyn −1.0°, toe 0.0
+and caster 5.2°. None is calibrated: 5.2° is STREET's old base and 0.0 is the plain zero to measure from. The builds'
+tables, now suggestions, are general setup convention, as they always were. Camber runs at several targets on one car,
+timed or read off tyre temperatures, would settle both.
+
+**A build pick can still move camber by 0.1°.** It writes nothing in the alignment, but with BALANCE on RANGE the build's band
+moves the bars, the car's roll moves with them, and AUTO's camber follows roll.
+
 ## Open — TERRAIN's alignment figures are estimates
 
 TERRAIN ([ALIGNMENT.md](ALIGNMENT.md)) takes its Rest Camber defaults (`TERRAIN_REST_BY_BUILD`), the
