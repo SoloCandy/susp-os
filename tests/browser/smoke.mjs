@@ -1537,6 +1537,13 @@ async function pillProblems(page, how, tier, game, viewport) {
     if (wide.length) problems.push(`wider than the chart: ${wide[0]}`);
     const small = await page.evaluate(() => { const c = document.querySelector('[data-landing-chart]'); return Math.min(...[...c.querySelectorAll('svg')].map(s => 11 * s.getBoundingClientRect().width / s.viewBox.baseVal.width)); });
     if (small < 10) problems.push(`its text is ${small.toFixed(1)} px tall`);
+    // The charts beside it: F or R on every readout, one front blue, inches at one decimal.
+    await page.evaluate(() => [...document.querySelectorAll('#zone-visuals .collapsible-hdr')].filter(h => /RIDE AND SETTLE/.test(h.textContent) && /▼/.test(h.textContent)).forEach(h => h.click())); await wait(400);
+    const near = await page.evaluate(() => { const v = document.querySelector('#zone-visuals'), of = q => [...(v.querySelector(q)?.querySelectorAll('span') ?? [])].filter(e => /^rgb\((96, 165, 250|251, 146, 60|56, 189, 248)\)$/.test(e.style.color)).map(e => e.textContent);
+      return { dyn: of('[data-dyn-readouts]'), sag: of('[data-sag-readouts]'), blue: /#38bdf8|rgb\(56, 189, 248\)/.test(v.innerHTML) }; });
+    if (near.dyn.length !== 4 || near.sag.length !== 6 || [...near.dyn, ...near.sag].some(t => !/^[FR] /.test(t))) problems.push(`readouts without F or R: ${JSON.stringify(near)}`);
+    if (near.blue) problems.push('a second front blue in VISUALS');
+    if (!near.sag.some(t => /ride \d+\.\d in/.test(t)) || near.sag.some(t => /\d\.\d\d/.test(t))) problems.push(`SAG prints ${near.sag}`);
     // Folding the group mid-clip.
     await page.evaluate(() => [...document.querySelectorAll('#zone-visuals .collapsible-hdr')].find(h => /WILL IT BOTTOM/.test(h.textContent)).click()); await wait(700);
     if (await has('[data-landing-chart]')) problems.push('the group did not fold');

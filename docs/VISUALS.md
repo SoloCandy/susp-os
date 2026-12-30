@@ -104,14 +104,13 @@ about four words and a figure. Amber only for a Missed flag, so only the tyre li
 | bottom | SAG's risk (`bottomGOf`, `bottomRiskOf`) and what the weaker end catches on the test landing (`landingViewOf`), both in `visBottomAnswer`: the group answers for both, and either alone could contradict the other's chart | `F MED RISK · CATCHES 39%`, `LOW RISK · CATCHES 120%`, `R BOTTOMS · CATCHES 39%`; the axle with the lower bottom-out g, front on a tie. Under BUMP MODE LANDING a drop an end misses takes their place, `F MISSES 220% DROP` (no letter when both do), exactly when `damp.landing` or `susp.bumpStops` is up; `BOTTOMS` still comes first. `NEEDS RIDE HEIGHT` without ride heights | never |
 | tyre | CAMBER vs ROLL's `dyn` figures against `computeAlignment`'s target (`visTyreAnswer`) | `ON TARGET` within 0.25° on both axles, else the worse, `F 0.6° OFF`; under TERRAIN, which aims at rest, `TERRAIN · F −2.6° at roll` | any `align.limit` value |
 
-**Colours.** Front is blue and rear is orange throughout. The ROLL SPLIT and the
-tracks and SAG vs LOAD use `#60a5fa` / `#fb923c` (`VIS_COL_F`/`VIS_COL_R`, which SAG's
-local `COL_F`/`COL_R` alias); DYNAMICS uses a lighter sky blue, `#38bdf8`, for the front
-trace. Grey `#94a3b8` means the chassis's **natural** balance and green `#4ade80` the
+**Colours.** Front is blue and rear is orange throughout. Every chart uses `#60a5fa` / `#fb923c`
+(`VIS_COL_F`/`VIS_COL_R`, which SAG's local `COL_F`/`COL_R` alias), and every per-axle readout starts with its `F` or `R`, so colour is never
+the only sign of which end it is. Grey `#94a3b8` means the chassis's **natural** balance and green `#4ade80` the
 **Balance Target**, in every group that shows either. Amber `#f59e0b` on a figure means a Missed flag names it, and
 nothing else: a near-limit value, a Risk, a Check and a plain reading such as a lifted wheel are
 neutral. Bands and labels that belong to a chart's scale keep theirs: SAG vs LOAD's risk bands, the
-ARB track's top band, GRIP USE's last 5%, LANDING's BUMP STOPS zone and labels.
+ARB track's top band, GRIP USE's last 5%.
 
 These and the app's other meaning-colours are named once, under the `── colour meanings ──`
 banner in `index.html`, and used everywhere rather than retyped:
@@ -431,8 +430,8 @@ it overshoots, and how ride Hz and damping interact.
 | small ring on the centre line | the first neutral (ride-height) crossing: a rise-speed marker, not a settle marker. None when it falls after the window; the readout still gives it |
 
 Readouts per axle: `settle Xs` (or `>4.00s` when the trace is still outside the band
-then, with the dashed line pinned to the window's edge), and `neutral ≈Xs` (or
-`no neutral cross` for a trace that never crosses, or not within 4 s, as just under critical).
+then, with the dashed line pinned to the window's edge), and `F neutral ≈Xs` (or
+`F no neutral cross` for a trace that never crosses, or not within 4 s, as just under critical).
 
 Under them, in RIDE only, one line: `CYCLE 2 · F x% · R y%`, the height the trace starts
 its second cycle at, as a % of the first. It is `cycleResidual(rebound ζ, bump ζ)`, fed the
@@ -529,8 +528,8 @@ The left edge carries only `0` and the length unit. Each axle's ride height and 
 under the chart instead (`F ride … · sag … in`), as text that wraps: four values in the margin
 collided, front beside rear (`5.124.72`) and the tallest ride height under the axis label.
 
-Readouts per axle: `bottoms ≈Xg` (or `no bottom ≤gMax g`) for the vertical line, and
-`outside ≈Xg lat` (or `outside: no bottom`) for the cornering line. The two are g of
+Readouts per axle: `F bottoms ≈Xg` (or `F no bottom ≤gMax g`) for the vertical line, and
+`F outside ≈Xg lat` (or `F outside: no bottom`) for the cornering line. The two are g of
 different things, vertical load and cornering, so either can come first. On the default car
 the vertical one comes first: about 2.6 g at the front, against about 4.9 g lateral outside.
 

@@ -19749,7 +19749,7 @@ function App(){
                       <line x1={0} y1={midY+SETTLE_ENV*yScale} x2={W} y2={midY+SETTLE_ENV*yScale}
                             stroke="#475569" strokeWidth={0.5} strokeDasharray="2 3" opacity={0.7}/>
                       <text x={W-4} y={midY-SETTLE_ENV*yScale-3} textAnchor="end" {...label} fill={T_MUTED}>±10%</text>
-                      <line x1={fSetX} y1={0} x2={fSetX} y2={plotH} stroke="#38bdf855" strokeWidth={1} strokeDasharray="3 3"/>
+                      <line x1={fSetX} y1={0} x2={fSetX} y2={plotH} stroke={VIS_COL_F+'55'} strokeWidth={1} strokeDasharray="3 3"/>
                       <line x1={rSetX} y1={0} x2={rSetX} y2={plotH} stroke="#fb923c55" strokeWidth={1} strokeDasharray="3 3"/>
                       </>}
                       {bump&&<>
@@ -19761,23 +19761,23 @@ function App(){
                         {!sameHz&&<polyline data-dyn-equal points={toPolyPts(leanEq,leanY)} fill="none" stroke="#94a3b8" strokeWidth={1.5} strokeDasharray="3 2" opacity={0.75}/>}
                         <polyline data-dyn-lean points={toPolyPts(lean,leanY)} fill="none" stroke="#e2e8f0" strokeWidth={1.5} strokeLinejoin="round"/>
                       </>}
-                      <text x={W-6} y={13} textAnchor="end" {...label} fill="#38bdf8">F</text>
-                      <text x={W-6} y={25} textAnchor="end" {...label} fill="#fb923c">R</text>
-                      <polyline points={toPolyPts(rearPts)}  fill="none" stroke="#fb923c" strokeWidth={1.5} strokeLinejoin="round"/>
-                      <polyline points={toPolyPts(frontPts)} fill="none" stroke="#38bdf8" strokeWidth={1.5} strokeLinejoin="round"/>
-                      {!bump&&crossMarker(rCross,'#fb923c')}
-                      {!bump&&crossMarker(fCross,'#38bdf8')}
+                      <text x={W-6} y={13} textAnchor="end" {...label} fill={VIS_COL_F}>F</text>
+                      <text x={W-6} y={25} textAnchor="end" {...label} fill={VIS_COL_R}>R</text>
+                      <polyline points={toPolyPts(rearPts)}  fill="none" stroke={VIS_COL_R} strokeWidth={1.5} strokeLinejoin="round"/>
+                      <polyline points={toPolyPts(frontPts)} fill="none" stroke={VIS_COL_F} strokeWidth={1.5} strokeLinejoin="round"/>
+                      {!bump&&crossMarker(rCross,VIS_COL_R)}
+                      {!bump&&crossMarker(fCross,VIS_COL_F)}
                     </svg>
                     {/* Always three lines tall (RIDE's), so the buttons stay put when the view changes. */}
                     <div data-dyn-readouts style={{display:'flex',flexDirection:'column',gap:2,fontFamily:'var(--font-mono)',lineHeight:'13px',minHeight:43}}>
                       {!bump&&<>
                       <div style={{display:'flex',gap:12}}>
-                        <span style={{fontSize:10,color:'#38bdf8'}}>settle {fSettle!=null?`${fSettle.toFixed(2)}s`:`>${durSec.toFixed(2)}s`}</span>
-                        <span style={{fontSize:10,color:'#fb923c'}}>settle {rSettle!=null?`${rSettle.toFixed(2)}s`:`>${durSec.toFixed(2)}s`}</span>
+                        <span style={{fontSize:10,color:VIS_COL_F}}>F settle {fSettle!=null?`${fSettle.toFixed(2)}s`:`>${durSec.toFixed(2)}s`}</span>
+                        <span style={{fontSize:10,color:VIS_COL_R}}>R settle {rSettle!=null?`${rSettle.toFixed(2)}s`:`>${durSec.toFixed(2)}s`}</span>
                       </div>
                       <div style={{display:'flex',gap:12}}>
-                        <span style={{fontSize:10,color:'#38bdf8',opacity:0.75}}>{fCross!=null?`neutral ≈${fCross.toFixed(2)}s`:'no neutral cross'}</span>
-                        <span style={{fontSize:10,color:'#fb923c',opacity:0.75}}>{rCross!=null?`neutral ≈${rCross.toFixed(2)}s`:'no neutral cross'}</span>
+                        <span style={{fontSize:10,color:VIS_COL_F,opacity:0.75}}>{fCross!=null?`F neutral ≈${fCross.toFixed(2)}s`:'F no neutral cross'}</span>
+                        <span style={{fontSize:10,color:VIS_COL_R,opacity:0.75}}>{rCross!=null?`R neutral ≈${rCross.toFixed(2)}s`:'R no neutral cross'}</span>
                       </div>
                       </>}
                       {/* What one cycle leaves per axle: the first return peak, from the closed form
@@ -19831,7 +19831,6 @@ function App(){
                 const plotW=W-padL-padR,plotH=H-padT-padB;
                 const xS=g_=>padL+(g_/gMax)*plotW;
                 const yS=mm=>padT+plotH-(mm/yMax)*plotH;
-                const toDisp=mm=>mLen?mm/10:mm/IN_TO_MM;
                 const gEndF=Math.min(gMax,1+yMax/sagF),gEndR=Math.min(gMax,1+yMax/sagR);
                 const gEndOutF=dSagF>0?Math.min(gMax,yMax/dSagF):gMax,gEndOutR=dSagR>0?Math.min(gMax,yMax/dSagR):gMax;
                 const xTicks=Array.from({length:Math.floor(gMax)+1},(_,i)=>i).filter(g_=>g_<=gMax);
@@ -19879,19 +19878,19 @@ function App(){
                       {gBottomF<=gMax&&<circle cx={xS(gBottomF)} cy={yS(rhF)} r={2.5} fill={COL_F}/>}
                       {gBottomR<=gMax&&<circle cx={xS(gBottomR)} cy={yS(rhR)} r={2.5} fill={COL_R}/>}
                     </svg>
-                    <div style={{display:'flex',flexDirection:'column',gap:2,fontFamily:'var(--font-mono)'}}>
+                    <div data-sag-readouts="" style={{display:'flex',flexDirection:'column',gap:2,fontFamily:'var(--font-mono)'}}>
                       {/* Ride height (the dashed line) and static sag (spent at rest; the line's rise per g), per axle, in the length unit. */}
                       <div style={{display:'flex',gap:12,flexWrap:'wrap'}}>
-                        <span style={{fontSize:10,color:COL_F}}>F ride {toDisp(rhF).toFixed(mLen?1:2)} · sag {toDisp(sagF).toFixed(mLen?1:2)} {mLen?'cm':'in'}</span>
-                        <span style={{fontSize:10,color:COL_R}}>R ride {toDisp(rhR).toFixed(mLen?1:2)} · sag {toDisp(sagR).toFixed(mLen?1:2)} {mLen?'cm':'in'}</span>
+                        <span style={{fontSize:10,color:COL_F}}>F ride {fmtLen(ch.rideHeightF)} · sag {fmtLen(L.F.sag)}</span>
+                        <span style={{fontSize:10,color:COL_R}}>R ride {fmtLen(ch.rideHeightR)} · sag {fmtLen(L.R.sag)}</span>
                       </div>
                       <div style={{display:'flex',gap:12}}>
-                        <span style={{fontSize:10,color:COL_F}}>{gBottomF<=gMax?`bottoms ≈${gBottomF.toFixed(1)}g`:`no bottom ≤${gMax.toFixed(1)}g`}</span>
-                        <span style={{fontSize:10,color:COL_R}}>{gBottomR<=gMax?`bottoms ≈${gBottomR.toFixed(1)}g`:`no bottom ≤${gMax.toFixed(1)}g`}</span>
+                        <span style={{fontSize:10,color:COL_F}}>{gBottomF<=gMax?`F bottoms ≈${gBottomF.toFixed(1)}g`:`F no bottom ≤${gMax.toFixed(1)}g`}</span>
+                        <span style={{fontSize:10,color:COL_R}}>{gBottomR<=gMax?`R bottoms ≈${gBottomR.toFixed(1)}g`:`R no bottom ≤${gMax.toFixed(1)}g`}</span>
                       </div>
                       <div style={{display:'flex',gap:12}}>
-                        <span style={{fontSize:10,color:COL_F,opacity:0.75}}>{isFinite(gBottomOutF)&&gBottomOutF<=gMax?`outside ≈${gBottomOutF.toFixed(1)}g lat`:'outside: no bottom'}</span>
-                        <span style={{fontSize:10,color:COL_R,opacity:0.75}}>{isFinite(gBottomOutR)&&gBottomOutR<=gMax?`outside ≈${gBottomOutR.toFixed(1)}g lat`:'outside: no bottom'}</span>
+                        <span style={{fontSize:10,color:COL_F,opacity:0.75}}>{isFinite(gBottomOutF)&&gBottomOutF<=gMax?`F outside ≈${gBottomOutF.toFixed(1)}g lat`:'F outside: no bottom'}</span>
+                        <span style={{fontSize:10,color:COL_R,opacity:0.75}}>{isFinite(gBottomOutR)&&gBottomOutR<=gMax?`R outside ≈${gBottomOutR.toFixed(1)}g lat`:'R outside: no bottom'}</span>
                       </div>
                     </div>
                   </div>
