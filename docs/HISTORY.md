@@ -11,6 +11,28 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — every landing picture plays one test landing (December 2026)
+
+A landing was worked out in four places and they disagreed. The pill's DROP card and its amber line used LANDING's stored drop even
+where no damper read it. The LANDING chart used that drop only inside BUMP MODE → LANDING, and outside it the drop bump just caught, so one tune
+printed two DROPs. The line could be dragged outside LANDING with nothing on the car moving.
+
+The cause was one word for two things: the landing you ask for, and the landing your bump catches. Playing the drop bump catches also hid what
+bump does, since a firmer bump came with a bigger landing and peaked on the line every time. Now everything plays a drop of 100% of ride height,
+worked out once (`landingViewOf`), and says what each end catches of it. An end under 100% always reaches its stops. LANDING's own drop is judged in words.
+The amber line and its chip are gone, and the pill's B carries the figure.
+
+A review of ride height, bump and landing had raised most of it, and these went with it:
+
+- The pill's car cut soft cars' clips short: the clip lasted a fixed 0.9 s, and a soft car rocks back seconds after a bump. A clip now runs until its furthest
+  lean or squash has shown. ROCK's graph had the same fixed window.
+- Only a drag played a clip. Arrow keys, typed figures and balance picks do too.
+- With reduced motion a still kept showing the tune before. The car's hint claimed your ride heights when none were entered, and its spoken rock-back read 0.0% where
+  the card printed `<0.1%`.
+- DROP's margin counted the half-step rounding allowance as length to spare, and the chip jumped as a drag began. Both went with the line.
+- LANDING had no time axis, and its caption said the reference axle "peaks on the line by design". The guide's card described one BUMP MODE only.
+- DYNAMICS drew the front in a second blue, its readouts and SAG vs LOAD's had no F or R, and SAG printed inches to two decimals.
+
 ## Changed — COMPARE starts with its table (December 2026)
 
 An open COMPARE ran well past a phone screen: two paragraphs, a table, then every mode's four or five paragraphs. The table now comes

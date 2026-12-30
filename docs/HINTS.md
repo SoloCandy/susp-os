@@ -3438,9 +3438,9 @@ FRONT:
 > A new way to set dampers, still being tried out. Same tune, same share codes: switching changes only what you see here.
 
 **The pill's key** (the ⓘ beside TYPICAL)
-> Dashed boxes: this build's usual rebound (white) and bump (teal). Purple: where the car rocks after a bump. The curve marks 10%. Grey hatching: an axle's rebound passes 100%. Amber line: the least bump to catch the drop at both ends. Below it, one is short.
+> Dashed boxes: this build's usual rebound (white) and bump (teal). Purple: where the car rocks after a bump. The curve marks 10%. Grey hatching: an axle's rebound passes 100%.
 
-Without ride heights the DROP card's line, Enter ride heights in CHASSIS, is a button that goes there; it is plain text while the layout
+Without ride heights the Test landing card's line, Enter ride heights in CHASSIS, is a button that goes there; it is plain text while the layout
 hides that box.
 
 **The pill's WHAT STAYS PUT note** (one line under its dropdowns, for the stroke last touched: what its first dropdown keeps, then what its
@@ -3470,7 +3470,11 @@ CLICKS or N/M/S for MANUAL, DAMPING for CHARACTER and INDEPENDENT) and drops wha
 both its directions, or up and down alone where bump is tied to rebound or to EQUAL CATCH. MODE NOTES off hides these, the note and the ◆ in the dropdowns.
 
 **The pill's car** (the ⓘ on the side view under the pill)
-> Let go of a dot and the car takes a bump; let go of the amber line and it takes the drop. Slow motion, not exaggerated. It stands at your ride heights, wheelbase and tyre sizes: the gap over each tyre is the travel before the bump stops. The body is a sketch.
+> Let go of B and the car takes the test landing; let go of R and it takes a bump. Slow motion, not exaggerated. It stands at your ride heights, wheelbase and tyre sizes: the gap over each tyre is the travel before the bump stops. The body is a sketch.
+
+Without ride heights:
+
+> Let go of a dot and the car takes a bump. Slow motion, not exaggerated. Its height is a placeholder until you enter ride heights in CHASSIS. The body is a sketch.
 
 When a change to the car (weight, springs, a loaded chassis) has moved the printed dampers since a damper setting was last changed, a line under
 the note shows both: The car change moved Rebound 5.0 / 6.0 → 5.4 / 6.3. Changing any damper setting, an undo or a reload clears it.
@@ -3543,9 +3547,9 @@ usual Bump ζ (`bumpFloorNote`; OFFROAD on most cars):
 
 > Forza's softest bump, 1 click, is about {z}% ζ on this car, firmer than {build}'s usual {lo}–{hi}%. 1 click is as close as the game allows.
 
-**Drop** (LANDING) — `{axle}` is front, rear or average by RIDE REF.; `{len}` is that % as a length in the CHASSIS unit:
+**Drop** (LANDING) — `{axle}` is front, rear or average by RIDE REF.; the drop's height, in the CHASSIS length unit, starts the slider's readout:
 
-> Drop height the {axle} axle should absorb before the bump stops (the top {zone}% of travel), as a % of its ride height (now {len}). Bump ζ solves to the softest that catches it, so it depends only on BOTTOM G's and this %. FLOOR means even 1% catches it.
+> Drop height the {axle} axle should absorb before the bump stops (the top {zone}% of travel), as a % of its ride height. Bump ζ solves to the softest that catches it, so it depends only on BOTTOM G's and this %. FLOOR means even 1% catches it.
 
 **Bump ζ:**
 
@@ -3643,7 +3647,7 @@ their ⓘ says.
 
 > The slower axle's settle time after one bump, from DYNAMICS. BUMP > REB = an axle's bump ζ is above its rebound.
 
-> The worse of the load that bottoms each axle from rest (MED below 2 g, HIGH below 1.5 g) and a landing into the bump stops.
+> The load that bottoms each axle from rest (MED below 2 g, HIGH below 1.5 g), and the biggest drop both ends catch, as % of ride height.
 
 > The outside tyre's camber at this tune's roll (RALLY ×0.7, OFFROAD ×0.6: a loose surface's grip) against the camber target: ON TARGET within 0.25°. Amber = an alignment value at its limit.
 
@@ -3679,21 +3683,17 @@ BUMP:
 
 > Both axles after a step up in the road; the rear starts when its wheel gets there. White = the car's lean, dashed = the same car with equal Hz. ROCK-BACK = the largest nose-down swing, as % of the bump.
 
-LANDING, now its own chart under WILL IT BOTTOM OUT? (`{zone}` is `BUMP_STOP_ZONE` as a %, `{unit}` the CHASSIS length unit, cm or in):
+LANDING, under WILL IT BOTTOM OUT?:
 
-> A landing per axle, from BUMP MODE → LANDING's drop, or outside LANDING the drop your bump catches: the first stroke is bump. Height = compression from rest in {unit}. Dashed lines = each axle's bump stops: ride height less the top {zone}%; ring = peak.
+> Each end takes the same hit from below: a drop as high as the ride height. More bump reaches the bump stops later and slower, then leaves a gap. LANDING's own drop is judged in words underneath.
 
 WILL IT BOTTOM OUT? with ride heights not set shows one line in place of both its charts:
 
 > CHECKING TRAVEL NEEDS RIDE HEIGHTS: ENTER RIDE HEIGHT F AND R IN CHASSIS.
 
-Under the LANDING chart's readouts, one of two lines (inside BUMP MODE → LANDING, and outside it):
-
-> The ride-reference axle peaks on the line by design: bump ζ is the softest that catches this drop.
-
-> The drop is the one your bump catches on the {ref}: what BUMP MODE → LANDING would open on.
-
-`{ref}` is `front axle`, `rear axle` or `average of both axles`, after RIDE REF.
+Under the LANDING chart, and on the pill's Test landing card, the landing in words (`landingSays`): `Both ends bottom out`, `Front bottoms out`,
+`Rear bottoms out` or `Both ends catch it`. Under BUMP MODE → LANDING a second line judges its own drop: `Your 220% drop: the front misses it`
+(or `the rear misses it`, `neither end catches it`, `caught`). Each plot's readout is `landingEndSays`: `hits its stops at 2.1 mph`, `just reaches its stops` or `0.9 in to spare`.
 
 **SAG vs LOAD** (with both ride heights entered):
 

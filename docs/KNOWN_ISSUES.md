@@ -654,15 +654,25 @@ like BOTTOM G's, and shares its assumptions:
   so it shows the shortfall. EQUAL CATCH caps each axle at the ceiling on its own instead, so only
   the capped axle is short and the car no longer lands level.
 
+## Limitation — coming back off the bump stops is a drawing
+
+The model says when an end reaches its stops and how fast. It has nothing for what happens then: a stop's own spring, its rebound, the tyre. The LANDING chart and
+the pill's car take the stops to absorb the speed that is left and let the axle go from there (`landingTraceOf`), and the car's jolt is only a sign of the hit. Read the
+line up to the burst; past it, only the direction means anything.
+
+## Decided — bottoming out on the test landing raises no flag outside LANDING
+
+The test landing is a yardstick, the same for every car, not a landing you said you wanted. Most road and track tunes are under 100% on purpose, so a flag for it
+would be up nearly always and say nothing. Under RATIO and INDEPENDENT the app doesn't know which drop you care about. To have one checked, pick BUMP MODE → LANDING: its
+Drop is what you asked for, and `damp.landing` and `susp.bumpStops` judge that.
+
 ## Limitation — entering LANDING firms a bump that catches less than 10% of ride height
 
 Entering BUMP MODE → LANDING seeds Drop with the drop the current bump already catches, so the tune
 doesn't move (`landingSeedPct`, kept to five decimals so the clicks come back exactly). Drop's floor is
 10% of the RIDE REF. axle's ride height, though. A soft bump on short travel (the default car's
 rear at a REAR ride reference catches under 10%) seeds the floor, and LANDING solves a firmer bump
-for it. The LANDING chart under WILL IT BOTTOM OUT? measures the same catch outside LANDING, so it
-shows that axle past the line before the switch rather than disagreeing after it, and the group's
-answer reads `LANDING INTO STOPS` (the default car at a REAR ride reference does). Lowering the floor would let LANDING express
+for it. The pill and the LANDING chart show what the bump catches before the switch, so the change can be seen. Lowering the floor would let LANDING express
 drops too small to mean a landing; it stays.
 
 ## Limitation — an old LANDING code converts on its own chassis, even when only its DAMPERS load
@@ -829,10 +839,9 @@ rather than solve for it.
 
 ## Open — bump's catch against drop size has no curve
 
-VISUALS grades bump's value (the BUMP ζ track) and, in the LANDING chart, shows one landing:
-LANDING's drop (outside BUMP MODE → LANDING, the drop the bump catches) against the bump-stop line,
-each axle's peak as a % of its travel. What it doesn't show is how that peak moves with the size of
-the drop, and the drop can't be changed from the chart. One idea is left:
+VISUALS grades bump's value (the BUMP ζ track) and, in the LANDING chart, shows one landing, the 100% test
+landing, against the bump stops, with the biggest drop each axle catches. What it doesn't show is how that moves
+with the size of the drop, and the drop can't be changed from the chart. One idea is left:
 
 - **A catch curve**: peak compression (% of usable travel) against drop %, per axle at the
   current bump ζ, with faint curves at ζ 1% and 115%. Damping spans only about 2.9× in peak

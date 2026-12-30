@@ -421,7 +421,7 @@ Welcome card and live in the glossary.
 | 5 | Compare & Each End | `arb` | `arb.balMode` / `.bias` | | Every selector's purpose line and COMPARE ▸; mode first, bias second; EACH END ▸ under the balance sliders. Absent note under Stiffness Mode MAN, which hides both. |
 | 6 | Ride Ref & Rear Hz | `feel` | `ride.ref` / `.hzMode` / `.targetSpeed` / `.hzMult` / `.hzMan` | | RIDE REF.; RIDE BALANCE MULTIPLIER / FLAT RIDE / INDEPENDENT / SHARED. Absent note under MANUAL springs and CO-SOLVE, which hide RIDE BALANCE. |
 | 7 | Dampers | `damping` | `dampers.reboundZeta` / `.bumpRatio` / `.bias` / `.rebManF` / `.rebManR` / `.bumpManF` / `.bumpManR` | | Rebound ζ, Bump Ratio, Damping Bias and DAMP in the ENTRY lane. Under MANUAL it lights the typed boxes; absent note when none of the first three shows. With the damper pill on: `pill.pad` / `.reads`, and its own text. |
-| 8 | Audit with LANDING | `damping` | `dampers.bumpMode` / `.landing` / `.table` | | The Catch row reads the drop your bump already absorbs; LANDING (which opens on that drop) works back from a target drop to the ζ it needs. ⚠ MAX or far above your bump points at the springs; returning to BUMP RATIO keeps the bump in force, so reset Drop first. Absent note until LANDING is picked (it needs both ride heights). No `bng`: nothing in it is Forza-only. With the damper pill on: `pill.pad` / `.drop` / `.keeps`, and the landing line in place of the Drop slider. |
+| 8 | Audit with LANDING | `damping` | `dampers.bumpMode` / `.landing` / `.table` | | The Catch row reads the drop your bump already absorbs; LANDING (which opens on that drop) works back from a target drop to the ζ it needs. ⚠ MAX or far above your bump points at the springs; returning to BUMP RATIO keeps the bump in force, so reset Drop first. Absent note until LANDING is picked (it needs both ride heights). No `bng`: nothing in it is Forza-only. With the damper pill on: `pill.pad` / `.keeps`, B in place of the Drop slider, and no absent note. |
 | 9 | Brakes | `brakes` | `brakes.stock` / `.bias` | | Brake Bias: a STABLE ↔ LOOSE shift from the recommendation; STOCK for a car without race brakes. |
 | 10 | Alignment | `alignment` | `align.mode` / `.ofsCamberF` / `.ofsCamberR` / `.ofsToeF` / `.ofsToeR` / `.ofsCaster` | | AUTO's five intent sliders and MANUAL; switching carries the numbers across. Absent note under MANUAL. `bng`: BeamNG's % sliders against its live readout. |
 | 11 | Differential | `drivetrain` | `drive.diffType` / `.exit` / `.entry` | | Horizon's diff types (Sport is accel-only) and the ◆ on the build's, then EXIT (GRIP ↔ LOOSE) and ENTRY (STABLE ↔ LOOSE); right = more rotation; DIFF in the lanes follows. One step for every game: the type sentence names Horizon, so Motorsport and BeamNG need no skip. |
@@ -656,11 +656,7 @@ Absent note (shown while its controls are not on screen):
 
 With the damper pill on:
 
-> The amber line is the softest bump that catches a drop at both ends. Drag its chip to the biggest landing this car meets: with B above the line both ends have enough bump, under it one is short. LANDING, in Bump's first dropdown, keeps the RIDE REF. axle at the least bump that catches it. A line far above your bump is a spring problem.
-
-Its absent note (no landing line on the pill):
-
-> The line needs ride heights: enter Ride Height F and R in CHASSIS, and leave the DROP card switched on.
+> B shows the biggest landing your bump catches, as a % of ride height. To work back, pick LANDING in Bump's first dropdown: it opens on what the RIDE REF. axle catches. Drag B to the biggest landing this car meets. A drop far above what your bump caught is a spring problem.
 
 #### 9. Brakes
 
@@ -900,7 +896,7 @@ In BeamNG (`bng`):
 
 #### 11. Will It Bottom Out?
 
-> Whether the suspension runs out of travel: under load and cornering (SAG vs LOAD), and landing a drop (LANDING). The answer gives the worse axle's risk, LOW RISK up to BOTTOMS, or LANDING INTO STOPS. Both charts need ride heights: until Ride Height F and R are entered in CHASSIS, the group says so.
+> Whether the suspension runs out of travel: under load and cornering (SAG vs LOAD), and landing a drop (LANDING). The answer gives the worse axle's risk under load, LOW RISK up to BOTTOMS, and the drop both ends catch, as a % of ride height; under 100% the test landing bottoms out. Both charts need ride heights: until Ride Height F and R are entered in CHASSIS, the group says so.
 
 #### 12. SAG vs LOAD
 
@@ -908,7 +904,7 @@ In BeamNG (`bng`):
 
 #### 13. LANDING
 
-> The car lands from a drop: each trace is an axle's compression after touchdown, in distance from rest, against its own BUMP STOPS line. The ring is the peak. The drop is the one your bump damping catches on the Ride Reference axle (SHARED: their average), so that axle sits on or near the line. Watch the other: more bump damping or ride height on it keeps it under.
+> Each end takes the same hit from below: a drop as high as the RIDE REF. axle's ride height (SHARED: their average), whatever the Bump Mode. The line is the wheel pushed up towards its bump stops. More bump reaches them later and slower, then leaves a gap. "Catches" is the biggest drop that end absorbs: under 100% it bottoms out. LANDING's own drop is judged in words underneath.
 
 #### 14. Is the Tyre Flat?
 

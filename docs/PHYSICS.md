@@ -2185,7 +2185,7 @@ the drop. The DAMPERS table's **Catch** row (shown under every BUMP MODE
 whenever both ride heights are entered, since it needs real ones; under
 BUMP RATIO and INDEPENDENT it is a reading with no target) shows `landingCatchDrop` for each axle's *final* bump ζ (after the split
 and the click snap) on that axle's own Hz and ride height, as a % of the
-reference ride height the target uses (lengths in the tooltip), and under LANDING
+reference ride height the target uses (`landingViewOf`'s figure, so it agrees with the chart), and under LANDING
 turns amber when an axle falls short (`damp.landing`). The output panel uses the same test: catch under 99% of the drop, with half a damper step
 allowed for rounding (`landingCaughtOf`), since the solve aims at the bump that only just catches it. That axle's Bump row reads `⚠ SHORT`, and the landing warning names each short axle with its cause: bump ζ pinned at 115%, or a split that gave it less than the drop needs (only the reference axle is solved for it, unless EQUAL CATCH, where Bump Bias can ask an axle to catch less). The flag is Missed when the
 drop LANDING solves for is out of reach (either axle under EQUAL CATCH, else the ride reference), and a
@@ -2205,13 +2205,19 @@ Switching in seeds the % that the current bump anchor already catches
 (`landingSeedPct`, to five decimals, on the Hz the solve uses), so the tune doesn't move.
 
 **The VISUALS picture of it.** The LANDING chart under WILL IT BOTTOM OUT? draws this same landing per axle
-([VISUALS.md](VISUALS.md#landing)), in fractions of each axle's travel. Its peak is
+([VISUALS.md](VISUALS.md#landing)), but always for the test landing: a drop of 100% (`TEST_LANDING_PCT`, `landingDropOf`), whatever
+BUMP MODE is on. `landingViewOf` works it out once for the chart, the pill, the header, the Catch row and the flags. Its peak is
 `landingPeakOf = √(drop / landingCatchDrop)`, which follows from the formulas above (peak goes
 as V, V as √drop) and reads exactly 1 at the drop a bump catches. The first stroke is drawn
 from the closed form behind `peakCompressionFactor` (`landingTraceOf`), because it starts with
 speed rather than from rest. At the peak the axle is displaced with
 zero velocity, `computeOscillation`'s own starting state, so the rest of the trace is that
 function's (the RIDE view's) scaled by the peak.
+
+An axle that can't catch it reaches its stops part-way up that stroke (`landingContactOf`: when, and how fast). More bump makes
+that later and slower, until it no longer gets there. What follows is drawn as if the stops took the speed that was left and let the axle go
+from there: an assumption, since the model has no stop to bounce off. `landingStopsOf` judges a landing with half a damper step's allowance,
+so an axle a click's rounding short still catches it, and `landingViewOf` prints it as 100%.
 
 The model's limits are the same ones the bottoming badge has, plus one of
 its own. They are listed in [KNOWN_ISSUES.md](KNOWN_ISSUES.md#open--landing-solves-one-linear-coefficient-against-a-rigid-floor).

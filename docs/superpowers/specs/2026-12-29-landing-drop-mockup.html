@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Landing drop mockup</title>
+<style>
+*{box-sizing:border-box}
+:root{--mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace}
+body{margin:0;background:#020617;color:#e2e8f0;font:12px/16px var(--mono)}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;background:transparent;border:1px solid #334155;border-radius:3px;min-height:32px;padding:0 10px}
+button:focus-visible,input:focus-visible{outline:2px solid #60a5fa;outline-offset:1px}
+.try{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;padding:10px 16px;background:#0f172a;border-bottom:1px solid #334155}
+.try b{font-weight:700;color:#94a3b8}
+.seg{display:inline-flex;align-items:center;gap:6px}
+.seg button[aria-pressed=true]{background:#1e293b;border-color:#94a3b8}
+main{display:flex;flex-wrap:wrap;gap:16px;padding:16px;justify-content:center;align-items:flex-start}
+.col{width:360px;max-width:100%}
+h2{margin:0 0 10px;font-size:12px;letter-spacing:2px;color:#94a3b8;font-weight:700}
+.box{background:#0a0f1a;border:1px solid #1e293b;border-radius:3px;padding:8px 10px;margin-bottom:10px}
+.muted{color:#94a3b8}.f{color:#60a5fa}.r{color:#fb923c}
+.row{display:flex;align-items:center;gap:8px}
+.link{border:1px solid #60a5fa;color:#60a5fa;min-height:44px;width:100%}
+.inp{width:74px;height:36px;background:#020617;border:1px solid #475569;border-radius:3px;text-align:right;padding:0 8px;font-weight:700;font-size:14px}
+.card h3{margin:0;font-size:12px;color:#e2e8f0;flex:1}
+.card h3 span{color:#e2e8f0}
+.bars{position:relative;margin:14px 0 8px}
+.bar{display:grid;grid-template-columns:42px 1fr 94px;gap:8px;align-items:center;height:22px}
+.track{position:relative;height:10px;background:#1e293b}
+.track i{position:absolute;left:0;top:0;bottom:0;background:#2dd4bf}
+.track em{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(45deg,#94a3b8 0 2px,transparent 2px 6px)}
+.track s{position:absolute;top:-3px;bottom:-3px;background:#475569}
+.track u{position:absolute;top:-6px;bottom:-6px;width:2px;background:#e2e8f0}
+.pillwrap{display:flex;justify-content:center;gap:12px;align-items:center}
+.reads{width:70px}.reads .n{font-size:22px;line-height:28px;font-weight:700;color:#2dd4bf}.reads .w{color:#e2e8f0}
+.chip{cursor:ns-resize;touch-action:none}
+.ans{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+svg{display:block;width:100%;height:auto}
+svg text{font-family:var(--mono)}
+#chart text{font-size:11px;fill:#94a3b8;paint-order:stroke;stroke:#0a0f1a;stroke-width:3px;stroke-linejoin:round}
+.end{display:flex;justify-content:space-between;gap:8px;margin-top:8px}
+.status{display:flex;gap:8px;align-items:center;min-height:36px;margin:8px 0}
+.badge{border:1px solid #94a3b8;border-radius:3px;padding:0 5px;font-weight:700}
+</style></head><body>
+<div class="try" id="try"></div>
+<main>
+ <section class="col"><h2>DAMPERS</h2>
+  <div class="box" id="dropbox"></div>
+  <div class="box"><div class="pillwrap" id="pill"></div><div class="status" id="status" role="status"></div>
+   <div id="car"></div></div>
+  <div class="box card" id="card"></div>
+ </section>
+ <section class="col"><h2>VISUALS</h2>
+  <div class="ans"><span class="muted">WILL IT BOTTOM OUT?</span><b id="answer"></b></div>
+  <div class="box" id="chart"></div>
+ </section>
+</main>
+<script>
+// Mockup only. The formulas are index.html's (peakCompressionFactor, landingCatchDrop, landingStrokeOf); the split is STANDARD, RIDE REF. FRONT.
+const G=9.81,IN=.0254,FC='#60a5fa',RC='#fb923c';
+const CARS={soft:{say:'Soft',hz:[1,1.2],reb:[29.5,30.5],bmp:[21.1,20.9]},street:{say:'Street',hz:[1.75,2.1],reb:[70,70],bmp:[40,39]}};
+const RH=[.14,.15],T=RH.map(v=>v*.88),K=[.0472,.044],TYP=[100,140],STD=100;
+// STD is RATIO's fixed hit: a drop as high as the ride height, so under 100% bottoms out. k scales the car's bump under RATIO; drop is only used under LANDING.
+const S={car:'soft',rh:true,mode:'ratio',k:1,drop:null,said:'',ghost:null};
+const MPH=2.23694,SPAN=.6;
+const $=id=>document.getElementById(id),len=m=>(m/IN).toFixed(1)+' in',pct=m=>Math.round(m/RH[0]*100)+'%',cl=(v,a,b)=>Math.max(a,Math.min(b,v));
+const fac=z=>{z/=100;if(Math.abs(z-1)<1e-6)return Math.exp(-1);if(z<1){const s=Math.sqrt(1-z*z);return Math.exp(-z/s*Math.atan2(s,z));}const s=Math.sqrt(z*z-1),t=Math.atanh(s/z)/s;return Math.exp(-z*t)*Math.sinh(s*t)/s;};
+const takes=(z,i,hz)=>{const V=T[i]*2*Math.PI*hz/fac(z);return V*V/(2*G);};
+const need=(d,i,hz)=>{let a=1,b=115;if(takes(a,i,hz)>=d)return a;if(takes(b,i,hz)<d)return b;for(let k=0;k<40;k++){const m=(a+b)/2;takes(m,i,hz)<d?a=m:b=m;}return b;};
+const clampDrop=d=>cl(d,.1*RH[0],6*RH[0]);
+const tune=()=>{const c=CARS[S.car],ld=S.mode==='landing';let b=c.bmp.map((z,i)=>cl(z*S.k,1,c.reb[i]));if(ld){const z=need(S.drop,0,c.hz[0]);b=[z,z];}
+  const clicks=b.map((z,i)=>Math.max(1,Math.round(z*c.hz[i]*K[i]*10)/10));
+  if(ld)b=clicks.map((n,i)=>n/(c.hz[i]*K[i]));
+  let tk=b.map((z,i)=>takes(z,i,c.hz[i]));
+  // One judge, landingStopsOf's: half a click short of a landing still catches it, and prints it.
+  // Every mode plays the test landing. The drop is only judged.
+  const hit=STD/100*RH[0],misses=d=>b.map((z,i)=>Math.round(Math.sqrt(d/takes(z*(1+.05/clicks[i]),i,c.hz[i]))*100)>100);
+  const over=misses(hit),short=ld?misses(S.drop):[false,false];
+  tk=tk.map((t,i)=>Math.max(t,ld&&!short[i]?S.drop:0,over[i]?0:hit));
+  return{...c,b,clicks,tk,hit,over,short,ld,least:Math.min(...tk),use:tk.map(t=>Math.sqrt(hit/t))};};
+// One end's compression after the hit, m. An end that reaches its stops loses the rest of its speed there and
+// comes back from them: at = when, mph = how fast it hit.
+const trace=(c,i)=>{const wn=2*Math.PI*c.hz[i],z=c.b[i]/100,s=Math.sqrt(Math.abs(1-z*z)),free=c.use[i]*T[i];
+  const tf=z<1?Math.atan2(s,z)/(wn*s):Math.atanh(s/z)/(wn*s),sh=t=>Math.exp(-z*wn*t)*(z<1?Math.sin(wn*s*t):Math.sinh(wn*s*t)),v=free/sh(tf),up=t=>v*sh(t);
+  let at=null,mph=0,tp=tf,pk=free;
+  if(c.over[i]){let a=0,b=tf;for(let k=0;k<40;k++){const m=(a+b)/2;up(m)<T[i]?a=m:b=m;}at=tp=b;pk=T[i];mph=(up(b+1e-6)-up(b-1e-6))/2e-6*MPH;}
+  const st=zz=>{const q=Math.sqrt(1-zz*zz),w=wn*q;return{len:Math.PI/w,keep:-Math.exp(-Math.PI*zz/q),x:u=>Math.exp(-zz*wn*u)*(Math.cos(w*u)+zz/q*Math.sin(w*u))};};
+  const strokes=[st(Math.min(.99,c.reb[i]/100)),st(Math.min(.99,z))];
+  return{tp,pk,at,mph,x:t=>{if(t<=0)return 0;if(t<tp)return up(t);let u=t-tp,k=0,a=pk;while(u>strokes[k].len){u-=strokes[k].len;a*=strokes[k].keep;k=1-k;}return a*strokes[k].x(u);}};};
+const NAME=['Front','Rear'];
+const verdict=c=>{const o=c.over;return o[0]&&o[1]?'Both ends bottom out':o[0]||o[1]?NAME[o[0]?0:1]+' bottoms out':'Both ends catch it';};
+const dropSays=c=>c.ld?`Your ${pct(S.drop)} drop: ${c.short[0]&&c.short[1]?'neither end catches it':c.short[0]?'the front misses it':c.short[1]?'the rear misses it':'caught'}`:'';
+const setMode=m=>{S.ghost=null;const c=tune(),was=c.clicks.join(' / ');
+  if(m==='landing'){S.drop=clampDrop(c.tk[0]);S.mode=m;const now=tune().clicks.join(' / ');S.said=`Opens on the ${pct(S.drop)} your bump catches. Bump ${was===now?'unchanged':was+' → '+now}`;}
+  else{const o=CARS[S.car];S.k=Math.min(c.b[0],o.reb[0])/o.bmp[0];S.mode=m;const now=tune().clicks.join(' / ');S.said=was===now?'Bump unchanged':`${c.b[0]>o.reb[0]?'RATIO stops at rebound. ':''}Bump ${was} → ${now}`;}
+  draw();};
+const rhBtn='<button class="link" onclick="S.rh=true;draw()">Enter ride heights in CHASSIS</button>';
+
+const C={w:416,h:158,ax:[100,320],road:146,hub:120};
+const px=220/2.7,R=.32135*px;
+const carGeo=()=>{const gap=S.rh?T.map(v=>v*px):[10,10],arch=Math.min(R+10,38);return{gap,arch,lift:gap.map(g=>2*R+g+C.hub-arch-C.road)};};
+// The chart and the car share one clock: seconds since the hit.
+const secOf=(c,tr)=>cl(Math.max(...tr.map(q=>q.tp))+1.5/Math.min(...c.hz),.6,3);
+let raf=0,chartAt=()=>{};const stop=()=>{cancelAnimationFrame(raf);pose(0,0,0);chartAt(-9);S.ghost=null;document.querySelectorAll('.gh').forEach(e=>e.remove());};
+function pose(f,r,air,hit=[false,false]){const b=$('body');if(!b)return;const g=carGeo(),a=f+g.lift[0],c=r+g.lift[1],tilt=Math.atan2(a-c,220)*180/Math.PI;
+  b.setAttribute('transform',`translate(0 ${-(a+c)/2}) rotate(${tilt} 210 ${C.hub})`);[0,1].forEach(i=>{$('w'+i).setAttribute('transform',`translate(0 ${-air})`);$('hit'+i).style.display=hit[i]?'':'none';});}
+function play(){if(!S.rh)return;cancelAnimationFrame(raf);const c=tune(),tr=[0,1].map(i=>trace(c,i)),high=Math.min(34,c.hit*px),fall=Math.sqrt(2*c.hit/G),sec=secOf(c,tr),dur=fall+sec,rate=Math.max(.3,dur/4.5);
+  const struck=tr.map(q=>q.at??9e9);
+  const at=t=>{if(t<fall)chartAt(t-fall);if(t<fall){const y=high*(1-(t/fall)**2);return pose(y,y,y);}t-=fall;const e=cl((t/sec-.85)/.15,0,1),k=1-e*e*(3-2*e);chartAt(t,k);
+    pose(...tr.map((q,i)=>-cl(q.x(t),-.8*T[i],T[i])*px*k-(t>struck[i]?3*Math.exp(-(t-struck[i])*14)*Math.cos((t-struck[i])*110):0)),0,struck.map(s=>t>=s));};
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return at(fall+tr[c.use[0]>=c.use[1]?0:1].tp);
+  const t0=performance.now(),step=n=>{const t=(n-t0)/1000*rate;if(t>=dur)return stop();at(Math.max(0,t));raf=requestAnimationFrame(step);};raf=requestAnimationFrame(step);}
+
+function draw(){cancelAnimationFrame(raf);const c=tune(),ld=c.ld,bad=c.short[0]||c.short[1];
+  const seg=(l,k,o)=>`<span class="seg"><b>${l}</b>${o.map(([v,t])=>`<button aria-pressed="${String(S[k])===String(v)}" data-k="${k}" data-v="${v}">${t}</button>`).join('')}</span>`;
+  $('try').innerHTML=seg('Springs','car',[['soft','Soft'],['street','Street']])+seg('Ride heights','rh',[[true,'Entered'],[false,'Blank']]);
+  document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{if(b.dataset.k==='rh'){S.rh=b.dataset.v==='true';if(!S.rh&&ld){S.k=c.b[0]/c.bmp[0];S.mode='ratio';}}else{S.car=b.dataset.v;S.k=1;S.mode='ratio';}S.said='';S.ghost=null;draw();});
+  // Controls
+  const ratio=Math.round(c.b[0]/c.reb[0]*100);
+  $('dropbox').innerHTML=`<div class="row" style="margin-bottom:8px"><span class="muted" style="flex:1">BUMP MODE</span><button id="mr" aria-pressed="${!ld}" ${ld?'':'style="background:#1e293b"'}>RATIO</button><button id="ml" aria-pressed="${ld}" ${S.rh?(ld?'style="background:#1e293b"':''):'disabled title="Enter ride heights" style="color:#64748b"'}>LANDING</button></div>`
+   +(ld?`<div class="row"><label for="val" style="flex:1">Drop</label><input class="inp" id="val" inputmode="decimal" value="${Math.round(S.drop/RH[0]*100)}"><span>%</span><span class="muted">· ${len(S.drop)}</span></div>`
+       :`<div class="row"><label for="val" style="flex:1">Bump ratio</label><input class="inp" id="val" inputmode="decimal" value="${ratio}"><span>% of rebound</span></div>`)
+   +(S.rh?`<div class="muted" style="margin-top:6px">Typical landing for STREET: ${TYP.join('–')}%</div>`:'');
+  $('mr').onclick=()=>ld&&setMode('ratio');$('ml').onclick=()=>S.rh&&!ld&&setMode('landing');
+  $('val').onchange=()=>{const v=parseFloat($('val').value);if(v>0){S.ghost=c;if(ld)S.drop=clampDrop(v/100*RH[0]);else S.k=cl(v/100*c.reb[0],3,c.reb[0])/c.bmp[0];}S.said='';draw();play();};
+  // Pill
+  const w=170,h=240,Y=z=>h/2-(cl(z,17,83)-50)/40*h/2,tag=!S.rh?'':ld?'drop '+pct(S.drop):'catches '+pct(c.least),by=Y(c.b[0]);
+  const read=(i,n)=>`<div class="reads" style="text-align:${i?'left':'right'}"><div class="w">${n}</div><div class="n">${c.clicks[i].toFixed(1)}</div><div class="muted">bump</div></div>`;
+  $('pill').innerHTML=read(0,'FRONT')+`<svg id="ps" viewBox="0 0 ${w} ${h}" style="width:${w}px;flex:none;overflow:visible"><defs><clipPath id="pc"><rect width="${w}" height="${h}" rx="85"/></clipPath><linearGradient id="gd"><stop offset="0" stop-color="#183a66"/><stop offset=".5" stop-color="#0f172a"/><stop offset="1" stop-color="#5f3119"/></linearGradient></defs>
+   <g clip-path="url(#pc)"><rect width="${w}" height="${h}" fill="url(#gd)"/><path d="M${w/2} 0V${h}" stroke="#e2e8f0"/></g>
+   <rect x=".75" y=".75" width="${w-1.5}" height="${h-1.5}" rx="84" fill="none" stroke="#64748b" stroke-width="1.5"/>
+   <circle cx="${w/2}" cy="${Y(c.reb[0])}" r="13" fill="#e2e8f0"/><text x="${w/2}" y="${Y(c.reb[0])+4}" text-anchor="middle" font-size="12" font-weight="700" fill="#020617">R</text>
+   <g id="bn" class="chip">${tag?`<rect x="${w/2+8}" y="${by-10}" width="${tag.length*6.5+12}" height="20" rx="3" fill="#020617" stroke="#2dd4bf"/><text x="${w/2+15}" y="${by+4}" font-size="10" font-weight="700" fill="#e2e8f0">${tag}</text>`:''}<circle cx="${w/2}" cy="${by}" r="22" fill="transparent"/><circle cx="${w/2}" cy="${by}" r="13" fill="#020617" stroke="#2dd4bf" stroke-width="2.5"/><text x="${w/2}" y="${by+4}" text-anchor="middle" font-size="12" font-weight="700" fill="#2dd4bf">B</text></g></svg>`+read(1,'REAR');
+  $('bn').onpointerdown=e=>{S.ghost=c;const y0=e.clientY,z0=ld?need(S.drop,0,c.hz[0]):c.b[0],ps=$('ps').getBoundingClientRect().height;
+    const mv=q=>{const z=cl(z0-(q.clientY-y0)/ps*80,3,115);if(ld)S.drop=clampDrop(takes(z,0,c.hz[0]));else S.k=Math.min(z,c.reb[0])/c.bmp[0];S.said='';draw();},up=()=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',up);play();};
+    addEventListener('pointermove',mv);addEventListener('pointerup',up);e.preventDefault();};
+  $('status').innerHTML=S.said?`<span>Δ</span><span>${S.said}</span>`:bad?`<span class="badge">!</span><span>Short of the landing drop</span>`:`<span>✓</span><span>${c.reb[0]<42?'Loose':'Held tight'}, ${c.b[0]<25?'normal':c.b[0]<50?'firm':'harsh'} over kerbs.</span>`;
+  // Car
+  const g=carGeo(),a=g.arch,half=Math.sqrt(a*a-100),bite=x=>`L${x+half} 130A${a} ${a} 0 1 0 ${x-half} 130`;
+  $('car').innerHTML=`<svg viewBox="0 0 416 158" role="img" aria-label="Side view of the car"><path d="M0 146H416V158H0Z" fill="#0f172a"/><path d="M0 146.5H416" stroke="#475569"/>${C.ax.map((x,i)=>`<g id="w${i}"><circle cx="${x}" cy="${146-R}" r="${R}" fill="#475569"/><circle cx="${x}" cy="${146-R}" r="18.6" fill="#0a0f1a"/><circle cx="${x}" cy="${146-R}" r="7" fill="#94a3b8"/></g>`).join('')}
+   <g id="body"><path d="M22 130L19 113Q18 99 33 92Q84 75 152 73Q184 50 214 45Q250 39 288 49Q334 62 374 72Q394 76 397 91L399 114Q399 128 387 130${bite(320)}${bite(100)}Z" fill="#1e293b" stroke="#cbd5e1" stroke-width="1.5"/><path d="M168 74Q192 55 217 50L246 47L246 74Z M253 47Q278 49 298 58L318 69L302 74L253 74Z" fill="#020617" stroke="#64748b"/><path d="M25 101L45 96L43 103L26 107Z" fill="#cbd5e1"/></g>${C.ax.map((x,i)=>`<g id="hit${i}" style="display:none"><path d="M${x-22} 84L${x-30} 74M${x} 80V67M${x+22} 84L${x+30} 74" stroke="#e2e8f0" stroke-width="3"/><rect x="${x-32}" y="20" width="64" height="18" rx="3" fill="#e2e8f0"/><text x="${x}" y="33" text-anchor="middle" font-size="12" font-weight="700" fill="#020617">STOPS</text></g>`).join('')}</svg>${S.rh?'':'<div class="muted">Placeholder stance: enter ride heights to see yours.</div>'}`;
+  pose(0,0,0);
+  const head=`Test landing ${STD}%`,tail=`<div>${verdict(c)}</div>${ld?`<div style="margin-top:2px">${dropSays(c)}</div>`:''}`;
+  // Card: a scale that only steps, so the bars move when bump does.
+  const full=[200,400,600].find(v=>v>=Math.max(...c.tk,c.hit)/RH[0]*100)||600,bar=i=>`<div class="bar"><span class="${i?'r':'f'}">${NAME[i]}</span><div class="track"><s style="left:${TYP[0]/full*100}%;width:${(TYP[1]-TYP[0])/full*100}%"></s><i style="width:${Math.min(100,c.tk[i]/RH[0]*1e4/full)}%"></i><u style="left:${Math.min(99,c.hit/RH[0]*1e4/full)}%"></u></div><span>catches ${pct(c.tk[i])}</span></div>`;
+  $('card').innerHTML=!S.rh?`<h3>LANDING</h3><div style="height:10px"></div>${rhBtn}`:`<div class="row"><h3>${head}</h3><button id="pl" aria-label="Play the landing">▶</button></div><div class="bars">${bar(0)}${bar(1)}<div class="bar muted"><span></span><span style="display:flex;justify-content:space-between"><span>0</span><span>▒ typical</span><span>${full}%</span></span></div></div>${tail}`;
+  if(S.rh)$('pl').onclick=play;
+  // Header
+  const gb=RH.map((v,i)=>1+v*(2*Math.PI*c.hz[i])**2/G),wi=gb[1]<gb[0]?1:0,m=gb[wi];
+  $('answer').textContent=!S.rh?'NEEDS RIDE HEIGHT':bad?(c.short[0]&&c.short[1]?'':c.short[0]?'F ':'R ')+'MISSES '+pct(S.drop)+' DROP':(m<1.5?'FR'[wi]+' HIGH RISK':m<2?'FR'[wi]+' MED RISK':'LOW RISK')+' · CATCHES '+pct(c.least);
+  // Chart
+  if(!S.rh){chartAt=()=>{};$('chart').innerHTML='<div style="margin-bottom:8px">Checking travel needs ride heights.</div>'+rhBtn;return;}
+  // Both axes are fixed, so two settings can be compared by eye. Height comes from ride height, time is the first 0.6 s.
+  const W=330,H=170,L=48,tr=[0,1].map(i=>trace(c,i)),old=S.ghost&&[0,1].map(i=>trace(S.ghost,i)),sec=SPAN,t0=-.06;
+  const hi=1.25*T[1],lo=-.62*hi,y=v=>(hi-v)/(hi-lo)*H,x=t=>L+(t-t0)/(sec-t0)*(W-L),r=y(0),arrow=26;
+  const pts=q=>Array.from({length:301},(_,j)=>t0+(sec-t0)*j/300).concat(q.tp).sort((a,b)=>a-b).map(t=>x(t).toFixed(1)+','+y(q.x(t)).toFixed(1)).join(' ');
+  const burst=(X,Y,R)=>'M'+Array.from({length:16},(_,j)=>{const q=j%2?R*.45:R,a=j*Math.PI/8;return(X+q*Math.sin(a)).toFixed(1)+' '+(Y-q*Math.cos(a)).toFixed(1);}).join('L')+'Z';
+  const end=i=>{const q=tr[i],s=y(T[i]),k=i?RC:FC,gap=T[i]-q.pk,R=4+q.mph*3,say=q.at!=null?`hits its stops at ${q.mph.toFixed(1)} mph`:gap<.05*IN?'just reaches its stops':len(gap)+' to spare';
+    return`<div class="end"><span class="${i?'r':'f'}">${NAME[i]} catches ${pct(c.tk[i])}</span><span>${say}</span></div><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${NAME[i]}: bump stops ${len(T[i])} above ride height, ${say}"><rect x="${L}" width="${W-L}" height="${s}" fill="#1e293b"/><path d="M${L} ${r}H${W}" stroke="#64748b"/><text x="${x(0)+14}" y="${r+16}">Ride height</text><path d="M2 ${s}H${W}" stroke="#e2e8f0" stroke-width="2"/>
+     ${old?`<g class="gh" opacity=".55"><polyline points="${pts(old[i])}" fill="none" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 3"/><circle cx="${x(old[i].tp)}" cy="${y(old[i].pk)}" r="3" fill="none" stroke="#cbd5e1" stroke-width="1.5"/></g>`:''}<polyline id="ln${i}" points="${pts(q)}" fill="none" stroke="${k}" stroke-width="2.5"/>${q.at!=null?`<path id="st${i}" d="${burst(x(q.at),s,R)}" fill="#e2e8f0" stroke="${k}" stroke-width="1.5"/><text x="${x(q.at)+R+5}" y="${s-7}" style="fill:#e2e8f0;font-weight:700">BOTTOMS OUT</text>`:''}<path d="M${x(0)} ${r+arrow}V${r+10}" stroke="#e2e8f0" stroke-width="5"/><path d="M${x(0)-8} ${r+12}H${x(0)+8}L${x(0)} ${r+1}Z" fill="#e2e8f0"/>
+     <text x="${W-2}" y="${s+14}" text-anchor="end" style="fill:#e2e8f0">Bump stops, ${len(T[i])} up</text>
+     <rect x="4" y="${s-10}" width="34" height="10" rx="3" fill="#64748b"/><path id="sp${i}" fill="none" stroke="#94a3b8" stroke-width="2"/><rect id="wh${i}" x="7" width="28" height="13" rx="3" fill="${k}"/><circle id="dt${i}" r="4.5" fill="${k}" stroke="#0a0f1a" stroke-width="2"/></svg>`;};
+  const tick=.2;
+  $('chart').innerHTML=`<div class="row"><span class="muted" style="flex:1;letter-spacing:1px">LANDING</span><b>${head}</b><button id="pl2" aria-label="Play the landing">▶</button></div>${end(0)}${end(1)}<svg viewBox="0 0 ${W} 16" aria-hidden="true"><text x="${x(0)}" y="12" text-anchor="middle" style="fill:#e2e8f0">Hit</text>${Array.from({length:Math.floor(sec/tick)},(_,k)=>(k+1)*tick).map(t=>`<text x="${Math.min(x(t),W-14)}" y="12" text-anchor="middle">${+t.toFixed(2)}${t===tick?' s':''}</text>`).join('')}</svg><div style="margin-top:6px">${tail}</div>`;
+  chartAt=(t,ease=1)=>{[0,1].forEach(i=>{const w=$('wh'+i);if(!w)return;const v=t>0?tr[i].x(t)*ease:0,a=y(v),b=y(T[i]);w.setAttribute('y',a);
+    $('sp'+i).setAttribute('d',`M21 ${b}`+[1,2,3,4,5,6,7].map(k=>`L${k%2?29:13} ${b+(a-b)*k/8}`).join('')+`L21 ${a}`);const d=$('dt'+i);d.setAttribute('cx',x(cl(t,t0,sec)));d.setAttribute('cy',a);d.style.display=t>sec?'none':'';});};
+  chartAt(-9);$('pl2').onclick=play;
+}
+draw();
+</script></body></html>

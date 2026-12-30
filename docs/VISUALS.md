@@ -101,17 +101,16 @@ about four words and a figure. Amber only for a Missed flag, so only the tyre li
 | lean | the balance bar's MID headline figure, `hbVal` (`visLeanAnswer`, through `balWord`) | `NEUTRAL`, or PUSH / LOOSE (STRONG past the strong band) and the figure: `LOOSE +1.2%` in PRO, `PUSH −4 PTS` in INT | never |
 | grip | `gripUseOf` at the group's phase (`visGripAnswer`) | `{PHASE} · EVEN` when the axle with grip to spare has under 2% of it, else `{PHASE} · FRONT FIRST · R 12% SPARE` | never |
 | ride | the DYNAMICS RIDE trace's settle (`traceSettle`, `visRideAnswer`) | `SETTLES 0.71 S`, the slower axle; `>4.00 S` when one runs past the window; adds `· BUMP > REB` when bump crosses above rebound (`dampZetasOf`, the DAMPERS table's 0.5-point margin) | never |
-| bottom | SAG's risk (`bottomGOf`, `bottomRiskOf`) and whether an axle lands into its bump stops (`landingStopsOf`), worst first (`visBottomAnswer`) | `F BOTTOMS`, `LANDING INTO STOPS` (a peak rounding past 100% by more than half a damper step's rounding, as the LANDING chart and the `susp.bumpStops` flag judge it, under BUMP MODE LANDING only: outside it the drop is the one the reference axle can just catch, so the softer axle passes by design), `R HIGH RISK`, `F MED RISK`, `LOW RISK`; the axle with the lower bottom-out g, front on a tie; `NEEDS RIDE HEIGHT` without ride heights | never |
+| bottom | SAG's risk (`bottomGOf`, `bottomRiskOf`) and what the weaker end catches on the test landing (`landingViewOf`), both in `visBottomAnswer`: the group answers for both, and either alone could contradict the other's chart | `F MED RISK · CATCHES 39%`, `LOW RISK · CATCHES 120%`, `R BOTTOMS · CATCHES 39%`; the axle with the lower bottom-out g, front on a tie. Under BUMP MODE LANDING a drop an end misses takes their place, `F MISSES 220% DROP` (no letter when both do), exactly when `damp.landing` or `susp.bumpStops` is up; `BOTTOMS` still comes first. `NEEDS RIDE HEIGHT` without ride heights | never |
 | tyre | CAMBER vs ROLL's `dyn` figures against `computeAlignment`'s target (`visTyreAnswer`) | `ON TARGET` within 0.25° on both axles, else the worse, `F 0.6° OFF`; under TERRAIN, which aims at rest, `TERRAIN · F −2.6° at roll` | any `align.limit` value |
 
-**Colours.** Front is blue and rear is orange throughout. The ROLL SPLIT and the
-tracks and SAG vs LOAD use `#60a5fa` / `#fb923c` (`VIS_COL_F`/`VIS_COL_R`, which SAG's
-local `COL_F`/`COL_R` alias); DYNAMICS uses a lighter sky blue, `#38bdf8`, for the front
-trace. Grey `#94a3b8` means the chassis's **natural** balance and green `#4ade80` the
+**Colours.** Front is blue and rear is orange throughout. Every chart uses `#60a5fa` / `#fb923c`
+(`VIS_COL_F`/`VIS_COL_R`, which SAG's local `COL_F`/`COL_R` alias), and every per-axle readout starts with its `F` or `R`, so colour is never
+the only sign of which end it is. Grey `#94a3b8` means the chassis's **natural** balance and green `#4ade80` the
 **Balance Target**, in every group that shows either. Amber `#f59e0b` on a figure means a Missed flag names it, and
 nothing else: a near-limit value, a Risk, a Check and a plain reading such as a lifted wheel are
 neutral. Bands and labels that belong to a chart's scale keep theirs: SAG vs LOAD's risk bands, the
-ARB track's top band, GRIP USE's last 5%, LANDING's BUMP STOPS zone and labels.
+ARB track's top band, GRIP USE's last 5%.
 
 These and the app's other meaning-colours are named once, under the `── colour meanings ──`
 banner in `index.html`, and used everywhere rather than retyped:
@@ -294,36 +293,41 @@ Catch rows (plus Bump Settle and Bump Force under an own BUMP BALANCE) are drawn
 rows. App's `damperTable` draws both places. It belongs to `visuals.q.ride.damp`: hiding the tracks hides it, and FLAGS' SHOW RESULT for
 `dampers.table` opens this group.
 
-**The pill's own two layers** are drawn on the pad in DAMPERS:
+**The pill's own layer** is drawn on the pad in DAMPERS:
 
 - **Rock**, purple: how far the car would rock back after BUMP's step (`rockBackOf`, the figure DYNAMICS prints) with rebound at each spot
   and bump as it is set now. Nothing under 4% of the bump, full strength near 15%, and a lilac line at 10%. Bump on RATIO, or split like
   rebound, follows rebound across the map; otherwise it stays put. The speed is BUMP's own: Target Speed under FLAT RIDE, else 70 mph.
   `pillRockField` uses a shorter scan than `rockBackOf`, close enough for a shade; no figure is printed from it. A map, not a target
   ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
-- **Landing**, amber: the softest bump that keeps both ends off the bump stops for LANDING's drop, hatched where it is short
-  ([SLIDERS.md](SLIDERS.md)). Needs ride heights. While the line is off the pill its chip carries an arrow towards it (▾ below, ▴ above):
-  on a default street car the opening drop asks for less bump than the pill's foot.
+
+**B carries the landing's figure**: `catches 39%`, the biggest drop bump catches at both ends as a % of ride height, or under LANDING the
+drop it is set to, `drop 75%` (`pillTag` on `landingViewOf`). An amber line of the least bump for the drop used to say this. It sat off the
+pill on a soft car, and moved outside LANDING without any damper moving. The tag is to B's right, or its left when B is right of the middle or R is in the way. With no room on either side it sits below or above B, kept on the pad.
 
 TIME, FORCE and HYBRID are drawn on a dark edge, so they still read where they cross the purple.
 
-**Under the pad, a side view of the car**, front on the left so its wheels sit under FRONT and REAR. Letting go of a dot plays BUMP's step;
-letting go of the landing line plays the drop. The motion is the app's own (`computeOscillation`, `landingTraceOf`), slowed down but
+**Under the pad, a side view of the car**, front on the left so its wheels sit under FRONT and REAR. Letting go of R plays BUMP's step and
+letting go of B the test landing (the step without ride heights). An arrow key, a typed figure or a balance pick plays the same clip a moment after.
+The motion is the app's own (`computeOscillation`, `landingTraceOf`), slowed down but
 not exaggerated. Every tune of a car takes the same bump (`PILL_CAR.step`, or its smaller gap), so two can be compared by eye, and the
 body leans by its true share of it: rocked back furthest, that is ROCK's figure.
 
 The car stands as entered (`pillCarOf`). The wheels can't move from under their columns, so the wheelbase sets the scale instead: a longer
 car's tyres and movements are smaller. Tyres and rims are to size, and the gap over each tyre is that end's travel to the bump stops
-(`landingTravel`), so rake shows and a wheel meets its arch as it bottoms. A drop falls and squashes on that scale; a tall fall starts only as
-high as fits. A very tall or short car is drawn smaller all round, bar its wheelbase. Without ride heights both gaps are a plain default. The
+(`landingTravel`), so rake shows and a wheel meets its arch as it bottoms. The landing falls and squashes on that scale; a tall fall starts only as
+high as fits. An end that reaches its stops jolts, and a `STOPS` tag stays over that wheel until the clip ends. A very tall or short car is drawn smaller all round, bar its wheelbase. Without ride heights both gaps are a plain default. The
 body is one sketch for every car. What isn't the model's: the road's step is drawn as a short
-slope, which the wheels finish climbing as the traces start, and the last part of a clip eases back to rest. The model has no tyre, no
+slope, which the wheels finish climbing as the traces start, the jolt at the stops is only a sign of them, and the last part of a clip eases back to rest. A clip lasts until its furthest lean or squash has shown,
+so a soft car's is longer, and plays faster. The model has no tyre, no
 mass at the wheel, and treats each axle on its own ([PHYSICS.md](PHYSICS.md)). With reduced
-motion nothing plays by itself, and ▶ shows the clip's telling moment (furthest rocked back, or deepest squash), then the car at rest again.
+motion nothing plays by itself, and ▶ shows the clip's telling moment (furthest rocked back, or deepest squash) for the tune as it is now, then the car at rest again.
 
-**ROCK** prints DYNAMICS BUMP's rock-back and draws the car's lean over the first 0.7 s, nose up above the line, 10% nose down dashed.
-**DROP** prints the landing line's drop and each axle's share of its travel, the tick being the bump stops. Each has the switch for its layer
-and a ▶. Neither grades: a bar, a wheel or DROP's text is amber only where `damp.landing` is Missed.
+**ROCK** prints DYNAMICS BUMP's rock-back and draws the car's lean over DYNAMICS' window (`dynWindowOf`), nose up above the line, 10% nose down dashed.
+**Test landing 100%** has a bar per end, the drop it catches as a % of ride height, against a white line at 100: short of the line, that end
+bottoms out on the test landing. The scale steps, 200, 400 or 600% (`pillBarFull`), to fit both catches and the build's typical range, so bars can be compared between tunes, and the grey behind
+is the build's usual landings. Then the verdict in words, and under LANDING whether its own drop is caught (`landingSays`). ROCK has its layer's switch, and both have a
+▶. Neither grades: a bar, a wheel or a figure is amber only where `damp.landing` is Missed.
 
 REBOUND ζ's zones are `ZETA_ZONES`, the same table the Rebound ζ slider draws its zones from, 40, 70 and 100:
 
@@ -425,9 +429,9 @@ it overshoots, and how ride Hz and damping interact.
 | dashed vertical line | settle time: the **last** time the trace leaves the ±10% band |
 | small ring on the centre line | the first neutral (ride-height) crossing: a rise-speed marker, not a settle marker. None when it falls after the window; the readout still gives it |
 
-Readouts per axle: `settle Xs` (or `>4.00s` when the trace is still outside the band
-then, with the dashed line pinned to the window's edge), and `neutral ≈Xs` (or
-`no neutral cross` for a trace that never crosses, or not within 4 s, as just under critical).
+Readouts per axle: `F settle Xs` (or `F settle >4.00s` when the trace is still outside the band
+then, with the dashed line pinned to the window's edge), and `F neutral ≈Xs` (or
+`F no neutral cross` for a trace that never crosses, or not within 4 s, as just under critical).
 
 Under them, in RIDE only, one line: `CYCLE 2 · F x% · R y%`, the height the trace starts
 its second cycle at, as a % of the first. It is `cycleResidual(rebound ζ, bump ζ)`, fed the
@@ -524,8 +528,8 @@ The left edge carries only `0` and the length unit. Each axle's ride height and 
 under the chart instead (`F ride … · sag … in`), as text that wraps: four values in the margin
 collided, front beside rear (`5.124.72`) and the tallest ride height under the axis label.
 
-Readouts per axle: `bottoms ≈Xg` (or `no bottom ≤gMax g`) for the vertical line, and
-`outside ≈Xg lat` (or `outside: no bottom`) for the cornering line. The two are g of
+Readouts per axle: `F bottoms ≈Xg` (or `F no bottom ≤gMax g`) for the vertical line, and
+`F outside ≈Xg lat` (or `F outside: no bottom`) for the cornering line. The two are g of
 different things, vertical load and cornering, so either can come first. On the default car
 the vertical one comes first: about 2.6 g at the front, against about 4.9 g lateral outside.
 
@@ -534,70 +538,35 @@ BOTTOMED and every bottom-out figure as a prompt to check, not a certainty.
 
 ### LANDING
 
-Once a DYNAMICS view (`visLandingBody`, part `visuals.q.bottom.landing`). The RIDE trace starts
-displaced, so its first stroke is rebound and bump only acts on the overshoot. LANDING shows bump's
-own job: the car drops the stored LANDING height, each axle meets
-the ground at √(2g·drop), and the first stroke is a compression arriving at speed, against the
-bump stops.
+`LandingChart`, part `visuals.q.bottom.landing`. The RIDE trace starts displaced, so its first stroke is rebound and bump only acts on
+the overshoot. LANDING shows bump's own job: both ends take one hit from below, and the line is how far the wheel is pushed up towards its bump stops.
 
-- **Inputs:** the drop (the same metres for both axles), and per axle `tune.fHz`/`rHz`, rebound and
-  bump ζ (as the RIDE view) and `ch.rideHeightF`/`R`. These are the DAMPERS table's own inputs, so
-  each peak² is the drop over that axle's Catch row.
-- **Drop:** `landingDropOf`. Inside BUMP MODE → LANDING, its own Drop (`physics.landingDrop`, `landingPct` % of the
-  RIDE REF. axle's ride height). Outside it, the drop the current bump catches on the RIDE REF. axle
-  (SHARED: the axles' mean bump, Hz and ride height), so the chart depends only on the dampers. It is
-  measured with `landingSeedPct` on the printed bump ζ and Hz the peaks are drawn from, so that axle
-  sits exactly on the line: the requested anchor on the pre-snap Hz, which entering LANDING seeds
-  from, put it a click's rounding past (101% on BeamNG's default car) and turned the answer line
-  amber. The two drops differ by that rounding only. It once used the stored `landingPct` there, which is 75%
-  on a fresh tune whatever the bump, so the same clicks measured differently per BUMP MODE until
-  LANDING had been opened once. A bump that catches less than the Drop slider's 10% floor seeds
-  10%, so its RIDE REF. axle reads past the line here and LANDING firms it up.
-- **Gate:** both ride heights (`hasRideHeights(ch)`), like BUMP MODE's LANDING and the Catch row,
-  through the group: without them the group shows its direction line instead of both charts. Tyre
-  sizes are not needed.
-- **Peak:** `landingPeakOf(drop, bump ζ, Hz, ride height)`, as a fraction of the axle's travel to
-  the bump stops (`landingTravel`, carried per axle as `landingAxesOf`'s `travel`): `√(drop / landingCatchDrop)`.
-  The chart draws it times that travel, as a distance. It is the LANDING solve's own
-  figure, exactly 1 at the drop the bump catches, so inside BUMP MODE → LANDING the RIDE REF. axle
-  peaks on the line by design (below it at FLOOR, above it at ⚠ MAX).
-- **Trace:** `landingTraceOf`. The bump stroke up to the peak is the closed form (`landingStrokeOf`,
-  the same three damping cases as `peakCompressionFactor`), because it starts with
-  speed rather than from rest. From the peak on it is
-  `computeOscillation` (the RIDE view's trace, which starts displaced at rest) scaled by the
-  peak, so rebound and the later strokes behave as there. `tests.js` checks the drawn maximum
-  against `landingPeakOf` and the independent `V·factor/ωn`, and the tail against
-  `computeOscillation`.
-- **Window:** `landingWindowOf`: the later axle's peak time plus 1.5 periods of the slower axle,
-  0.6–3 s, shared by both traces.
-- **Axes:** a 280 × 90 frame with a 28-unit left gutter for the height ticks. Height is
-  compression from rest as a distance, one scale for both axles: each trace is
-  `landingTraceOf`'s fractions times its axle's travel. With `T` the larger axle's travel, the range
-  runs from −0.25·T (or the trace's lowest point) to 1.15·T (or the highest peak plus 0.08·T),
-  capped at 3·T, past which the trace is clipped and the readout carries the number. It used to be
-  each axle's own % of travel. That scale stretched with Hz (sag moves the travel) and put front and
-  rear on different rulers on one plot.
-- **Ticks:** `landingTicksOf`: whole steps of the CHASSIS length unit (cm or in) from a 1, 2, 2.5,
-  5 ladder, the smallest with at most four above rest, the top one carrying the unit. Labels keep up
-  to two decimals (0.25, not 0.3) and stay inside the frame at the top.
+- **One test landing:** a drop of 100% (`TEST_LANDING_PCT`) of the RIDE REF. axle's ride height (SHARED: the average), in every BUMP MODE
+  (`landingViewOf`). The chart used to play LANDING's own drop, or outside it the drop bump caught. A firmer bump then came with a
+  bigger landing, so its effect couldn't be seen. Now more bump reaches the stops later and slower, then leaves a growing gap. LANDING's own drop is judged in words.
+- **% is always a drop**, a length is always suspension movement, and a speed is only how fast an end hits its stops.
+- **Under 100% bottoms out**, 100% or more never does. An end within half a damper step's rounding catches it, and reads 100%.
+- **Gate:** both ride heights (`hasRideHeights(ch)`), through the group: without them the group shows its direction line instead of
+  both charts.
+- **Trace:** `landingTraceOf`, scaled by the end's travel ([PHYSICS.md](PHYSICS.md)). An end that reaches its stops stops there and comes back from them.
+- **Axes:** both hold still, so two tunes compare by eye. Time is −0.06 to 0.6 s from the hit. Height runs from 1.25 times the larger travel
+  down to 0.62 of that below ride height, one scale for both plots, so a taller end's stops sit higher.
+- **▶** plays the pill's car and this chart together, on `landingClock`: the wheel at the left and the marker on each line move with it. The clip runs
+  on past the chart's 0.6 s, when the marker goes. With reduced motion it shows the moment the end nearest its stops is deepest, and again puts it back. A chart opened while the
+  moment is held shows it too.
+- **The dotted line** is the landing before the last change to bump in the pill (App's `landGhost`). It goes when the clip after it ends, after 6 s if none
+  plays, and at once on a change to the car, its springs, RIDE REF. or the BUMP MODE, or an undo.
 
 | Mark | Meaning |
 |---|---|
-| dashed line in the axle's colour, labelled `F BUMP STOPS` / `R BUMP STOPS` (the letter in the axle's colour, the words amber), faint amber above it | that axle's bump stops, at its own travel from rest (`landingTravel`: ride height less the top `BUMP_STOP_ZONE`): the axle's verdict line. The label sits under its line, or above it when the line is too close to REST for the label to clear it. Two lines closer than a label share one label, `F R BUMP STOPS`, placed for the lower |
-| line at 0, labelled REST in the gutter | the car at rest on its springs |
-| gutter numbers, faint guides | compression in the length unit |
-| blue / orange trace | front / rear compression after touchdown |
-| ring | the axle's peak compression; amber under LANDING when a Missed `damp.landing` names the axle |
+| white line, `Bump stops, 4.9 in up` | that end's bump stops, at its travel from rest (`landingTravel`: ride height less the top `BUMP_STOP_ZONE`) |
+| grey line, `Ride height` | the car at rest on its springs |
+| arrow, `Hit` | the moment the landing reaches the wheel |
+| blue / orange line | front / rear wheel, up from ride height |
+| burst, `BOTTOMS OUT` | that end reached its stops there; a harder hit draws a bigger one |
 
-Readouts per axle: `F peak 1.3 in of 1.9 in · 68%`, the peak and that axle's travel as lengths,
-then the %, with `⚠ INTO BUMP STOPS` once it rounds past 100% under BUMP MODE LANDING by more than half a damper step's rounding (amber as the ring). Outside
-LANDING the softer axle passes 100% by design, so nothing is said. Then
-`TRAVEL = ride height − 12%, from rest`, so what sets each line is on screen: static sag is
-already spent at rest, so it takes nothing off. Then `DROP p% of {front / rear / average} ride height · length`,
-then one muted line. Inside BUMP MODE → LANDING it says the reference axle peaks on the line by
-design. Outside it, it says the drop is the one the bump catches on the RIDE REF. axle, what LANDING
-would open on. Neither
-the ±10% band nor the settle and neutral markers are drawn, since this view is about the peak.
+Over each plot, `Front catches 39%` and `hits its stops at 2.1 mph`, `just reaches its stops` or `0.9 in to spare`. Under both, which ends bottom
+out, and whether LANDING's drop is caught. The words over a plot are amber only where a Missed `damp.landing` names that end.
 
 ## IS THE TYRE FLAT ON THE ROAD?
 
