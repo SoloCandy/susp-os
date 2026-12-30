@@ -1188,13 +1188,17 @@ EQUAL FORCE:
 
 > When one end feels harsher: both axles push the same damping force, counting corner mass.
 
+LEAST ROCK:
+
+> For a calm car over bumps: the split that rocks it back least at the damping you set.
+
 COMPARE ▸ opens, under WHAT THIS DECIDES:
 
 > How the rebound damping is split front to rear, from the ζ on the reference axle. The end that settles first takes its load sooner, so the split decides how the car takes turn-in and quick direction changes. It barely moves the mid-corner balance.
 
 Under PICK THIS FIRST:
 
-> Each mode makes something different equal between the axles: STANDARD the ζ, TIME SYNC the settle time, EQUAL FORCE the damping force, HYBRID halfway between the last two. When the springs or weights differ front to rear they land far apart, so pick what you want even first; Damping Bias is for the last few clicks.
+> Each mode makes something different equal between the axles: STANDARD the ζ, TIME SYNC the settle time, EQUAL FORCE the damping force, HYBRID halfway between the last two. LEAST ROCK evens nothing: it finds the split that rocks the car least after a bump. When the springs or weights differ front to rear they land far apart, so pick what you want even first; Damping Bias is for the last few clicks.
 
 The table (rows for the options the selector offers):
 
@@ -1204,6 +1208,7 @@ The table (rows for the options the selector offers):
 | TIME SYNC | settle time | spring frequency | even settling; with FLAT RIDE |
 | HYBRID | halfway between time and force | frequency and corner mass | neither extreme feels right |
 | EQUAL FORCE | damping force | frequency and corner mass | one end feels harsher |
+| LEAST ROCK | nothing: it finds the least rock | frequency, wheelbase, speed and bump | the nose dips back after bumps |
 
 **STANDARD** in COMPARE:
 
@@ -1240,6 +1245,24 @@ Typical use:
 Don't use when:
 
 > one end still feels harsher than the other (EQUAL FORCE), or the springs are near equal (it lands close to STANDARD).
+
+**LEAST ROCK** in COMPARE:
+
+Pick this if:
+
+> the nose dips back down after a bump and you don't want to add damping.
+
+Feels like:
+
+> the car lifts its nose over a bump and comes level with less of a dip after it. It moves the other axle only as far as it pays, so a car that hardly rocks stays near even. The damping on the reference axle never changes. Damping Bias moves the other axle off that split, up to 2× at ±50.
+
+Typical use:
+
+> cars with near-equal springs or a softer rear, which rock most; soft cars on bumpy roads.
+
+Don't use when:
+
+> you want something exactly even between the ends (TIME SYNC or EQUAL FORCE), or the car is firmly damped already: there is little rock left to take out.
 
 **HYBRID** in COMPARE:
 
@@ -3438,7 +3461,7 @@ FRONT:
 > A new way to set dampers, still being tried out. Same tune, same share codes: switching changes only what you see here.
 
 **The pill's key** (the ⓘ beside TYPICAL)
-> Dashed boxes: this build's usual rebound (white) and bump (teal). Purple: where the car rocks after a bump. The curve marks 10%. Grey hatching: an axle's rebound passes 100%.
+> Dashed boxes: this build's usual rebound (white) and bump (teal). Purple: where the car rocks after a bump. The curve marks 10%. Thin cyan outline: under 1%. Grey hatching: an axle's rebound passes 100%.
 
 Without ride heights the Test landing card's line, Enter ride heights in CHASSIS, is a button that goes there; it is plain text while the layout
 hides that box.
@@ -3461,11 +3484,12 @@ balance means, then any bias as an offset; {unit} is clicks, or N/m/s in BeamNG)
 | TIME | Both ends settle together. |
 | HYBRID | Halfway between TIME and FORCE. |
 | FORCE | Both ends push equally hard. |
+| ROCK (rebound only) | The split that rocks least at this damping, without leaning far to one end. |
 | SAME AS REBOUND | Bump is split like rebound. |
 | EQUAL CATCH | Both ends catch the same drop. |
 
 **The pill's COMPARE KEEPS ▸, COMPARE BALANCE ▸ and WHAT MOVING R DOES ▸** (or B; under that note, for the same dot, one open at a time) are the standard controls' COMPARE ▸ and
-EACH END ▸ text below, not a second copy: `pillWords` puts it in the pill's names (EVEN ζ for STANDARD, TIME for TIME SYNC, FORCE for EQUAL FORCE,
+EACH END ▸ text below, not a second copy: `pillWords` puts it in the pill's names (EVEN ζ for STANDARD, TIME for TIME SYNC, FORCE for EQUAL FORCE, ROCK for LEAST ROCK,
 CLICKS or N/M/S for MANUAL, DAMPING for CHARACTER and INDEPENDENT) and drops what it says about sliders the pill doesn't have. The third gives a dot
 both its directions, or up and down alone where bump is tied to rebound or to EQUAL CATCH. MODE NOTES off hides these, the note and the ◆ in the dropdowns.
 
@@ -3479,7 +3503,7 @@ Without ride heights:
 When a change to the car (weight, springs, a loaded chassis) has moved the printed dampers since a damper setting was last changed, a line under
 the note shows both: The car change moved Rebound 5.0 / 6.0 → 5.4 / 6.3. Changing any damper setting, an undo or a reload clears it.
 
-Under the pad, **R balance** (or **B balance**, the dot last touched) names a strip of buttons, one per line: ζ, TIME, FORCE, and HYBRID while it is held.
+Under the pad, **R balance** (or **B balance**, the dot last touched) names a strip of buttons, one per line: ζ, TIME, FORCE, and HYBRID, or ROCK for rebound, while it is held.
 The names on the pill itself are only names.
 
 The status line under it shows the worst live damper flag; with none, what the last change made on the pill did, for 6 s (`pillReport`, such as
@@ -3505,7 +3529,7 @@ bias alone; they are a description, not a grade.
 
 **DAMPING BALANCE MODE:**
 
-> How the anchor ζ becomes a front/rear split. STANDARD: bias as a plain ratio. TIME SYNC: equal settle time. EQUAL FORCE: equal damping force. HYBRID: halfway between those two.{tail}
+> How the anchor ζ becomes a front/rear split. STANDARD: a plain ratio. TIME SYNC: equal settle time. EQUAL FORCE: equal force. HYBRID: between those two. LEAST ROCK: least rocking after a bump.{tail}
 
 `{tail}` depends on BUMP BALANCE. On SAME:
 
@@ -3515,7 +3539,7 @@ On any other choice (the heading then reads DAMPING BALANCE MODE · REBOUND):
 
 > BUMP BALANCE is set below, so this splits rebound only.
 
-**Damping Bias** — TIME SYNC, HYBRID, EQUAL FORCE, then STANDARD. `{anchor}` is "the
+**Damping Bias** — TIME SYNC, HYBRID, EQUAL FORCE, LEAST ROCK, then STANDARD. `{anchor}` is "the
 Settle Target" under SETTLE TIME and "Rebound ζ" under CHARACTER:
 
 > TIME SYNC: skews settle time front/rear; centre = equal settle time (anchored to {anchor}). Left (FRONT) makes the front settle faster, right (REAR) the rear.
@@ -3523,6 +3547,8 @@ Settle Target" under SETTLE TIME and "Rebound ζ" under CHARACTER:
 > HYBRID: centre sits halfway between TIME SYNC and EQUAL FORCE (anchored to {anchor}). Left (FRONT) firms the front, right (REAR) the rear.
 
 > EQUAL FORCE: skews actual damping force front/rear; centre = equal force (anchored to {anchor}). Left (FRONT) shifts force to the front, right (REAR) to the rear.
+
+> LEAST ROCK: centre is the split that rocks the car least after a bump at this damping (anchored to {anchor}). Left (FRONT) firms the front, right (REAR) the rear.
 
 > Your Ride Reference axle holds the base ζ (anchored to {anchor}); the other scales up to 2× at ±50 (SHARED: √2 each way). Firmer front leans understeer, firmer rear oversteer.
 

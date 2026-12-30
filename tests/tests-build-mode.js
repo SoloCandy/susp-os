@@ -33,6 +33,7 @@ const M = new Function(
   slice('const C_TAG=', '\n') + '\n' +
   slice('const balTargetModeOf=', '\n') + '\n' +
   slice('const BUMP_BAL_MODE_DEC=', '\n') + '\n' +
+  slice('const DAMP_BAL_KEYS=', '\n') + '\n' +
   slice('const ownBumpBalMode=', '\n') + '\n' +
   slice('const GAME_LIMITS=', '// Nominal full-scale') + '\n' + // isPhysical, limitsOf: manualOf reads them
   slice('const manualOf=', '// The Hz a wheel rate') + '\n' +

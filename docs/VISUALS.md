@@ -300,12 +300,15 @@ rows. App's `damperTable` draws both places. It belongs to `visuals.q.ride.damp`
   rebound, follows rebound across the map; otherwise it stays put. The speed is BUMP's own: Target Speed under FLAT RIDE, else 70 mph.
   `pillRockField` uses a shorter scan than `rockBackOf`, close enough for a shade; no figure is printed from it. A map, not a target
   ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
+- **The cool zone**, a 1 px cyan outline with a barely tinted inside: where the car rocks back under 1% of the bump. It is scanned on a grid
+  five times closer than the shading, so its edge is within about 0.1 points. No label; the ⓘ explains it. ROCK's switch hides it with the purple.
+- **ROCK's line**, cyan, only while rebound is held to LEAST ROCK, as HYBRID's is: the split it holds at each height. R snaps to it then.
 
 **B carries the landing's figure**: `catches 39%`, the biggest drop bump catches at both ends as a % of ride height, or under LANDING the
 drop it is set to, `drop 75%` (`pillTag` on `landingViewOf`). An amber line of the least bump for the drop used to say this. It sat off the
 pill on a soft car, and moved outside LANDING without any damper moving. The tag is to B's right, or its left when B is right of the middle or R is in the way. With no room on either side it sits below or above B, kept on the pad.
 
-TIME, FORCE and HYBRID are drawn on a dark edge, so they still read where they cross the purple.
+TIME, FORCE, HYBRID and ROCK are drawn on a dark edge, so they still read where they cross the purple.
 
 **Under the pad, a side view of the car**, front on the left so its wheels sit under FRONT and REAR. Letting go of R plays BUMP's step and
 letting go of B the test landing (the step without ride heights). An arrow key, a typed figure or a balance pick plays the same clip a moment after.

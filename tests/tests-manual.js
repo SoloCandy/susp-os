@@ -86,7 +86,7 @@ const randFe = ({ rnd, pick, int }, gm) => ({
   rearHzMode: pick(['multiplier', 'flatRide', 'independent', 'mech', 'shared']), rearHzMult: int(70, 170) / 100,
   arbMode: pick(['auto', 'man', 'share']), arbBalMode: pick(['weight', 'mech', 'coSolve', 'neutral', 'chassis']),
   dampCharMode: pick(['zeta', 'settle']), reboundZeta: int(20, 140), settleTarget: int(20, 120) / 100,
-  dampBalMode: pick(['standard', 'sync', 'hybrid', 'neutral']), dampingBias: int(-50, 50),
+  dampBalMode: pick(['standard', 'sync', 'hybrid', 'neutral', 'least']), dampingBias: int(-50, 50),
   dampingMode: pick(BUMP_MODES), bumpRatio: int(20, 100), bumpZeta: int(10, 100), landingPct: int(20, 220),
   bumpBalMode: pick(BUMP_BALS), bumpDampingBias: int(-50, 50),
 });
@@ -561,6 +561,27 @@ t('into MANUAL bump: nothing moves', () => {
     const next = switched('bump.man', ch, fe); assert(isMan(next, 'bump'), `tune ${i}: not MANUAL`);
     eq(keyOf(ch, next), keyOf(ch, fe), `tune ${i} ${gm}`);
   }
+});
+t('LEAST ROCK: a switch that keeps the springs keeps the dampers, though it leaves FLAT RIDE\'s speed', () => {
+  // LEAST ROCK is solved at Target Speed under FLAT RIDE and at 70 mph otherwise.
+  const r = seeded(36), kept = {}, flat = { least: 0, standard: 0 };
+  for (let i = 0; i < 900; i++) {
+    const gm = GAMES[i % 3], ch = randCh(r, gm), fe = { ...randFe(r, gm), rearHzMode: 'flatRide', rideStiffMode: 'hz', arbBalMode: 'weight', dampBalMode: 'least', targetSpeed: r.pick([60, 90, 120, 160]), dampingBias: r.pick([-30, -15, 0, 15, 30]) };
+    for (const to of ['hz.multiplier', 'hz.independent', 'ride.man']) {
+      if (to === 'hz.independent' && fe.rideRef === 'shared') continue; // not offered there
+      const was = printed(ch, fe), next = switched(to, ch, fe), now = printed(ch, next), std = { ...fe, dampBalMode: 'standard' };
+      if (String(printed(ch, switched(to, ch, std))) !== String(printed(ch, std))) continue; // the springs can't be held, whatever the balance
+      eq(now, was, `tune ${i} ${gm} ${to} ${fe.rideRef} bias ${fe.dampingBias}`);
+      assert(Math.abs(next.dampingBias) <= 50, `tune ${i}: bias ${next.dampingBias}`); flat[next.dampBalMode]++; kept[to] = (kept[to] ?? 0) + 1;
+    }
+  }
+  console.log(`       kept ${JSON.stringify(kept)}, on ${JSON.stringify(flat)}`);
+  // At the slider's end neither LEAST ROCK nor STANDARD may reach the split: it lands on the slider, on one of them.
+  for (let i = 0; i < 150; i++) {
+    const gm = GAMES[i % 3], ch = randCh(r, gm), fe = { ...randFe(r, gm), rearHzMode: 'flatRide', rideStiffMode: 'hz', arbBalMode: 'weight', dampBalMode: 'least', targetSpeed: 120, dampingBias: r.pick([-50, 50]) }, p = switched('hz.multiplier', ch, fe);
+    assert(Math.abs(p.dampingBias) <= 50 && ['least', 'standard'].includes(p.dampBalMode), `tune ${i}: ${p.dampBalMode} ${p.dampingBias}`);
+  }
+  assert(Object.keys(kept).length === 3 && Math.min(...Object.values(kept)) > 200, JSON.stringify(kept)); assert(flat.standard < 0.2 * flat.least, JSON.stringify(flat));
 });
 t('into MANUAL springs from CO-SOLVE lands on MECH', () => {
   const r = seeded(33);
