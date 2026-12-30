@@ -594,7 +594,7 @@ INT and PRO. The maths is in [ALIGNMENT.md](ALIGNMENT.md).
 | Mark | Meaning |
 |---|---|
 | solid line | static camber + roll × gain: front gain `camberGain`, rear `camberGain × rearGainMult` (`camberGainOf`) |
-| dashed horizontal | the dynamic camber target (`computeAlignment`'s `target`: the Camber Target, or the build's default where none is set, plus `fwdReduction` on a FWD front) |
+| dashed horizontal | the dynamic camber target (`computeAlignment`'s `target`: the Camber Target, or the applied base's default where none is set, plus `fwdReduction` on a FWD front) |
 | ring at 0° roll | TERRAIN only (`rest`): the camber at rest TERRAIN aims for, the static camber; the dot then shows what it gives up mid-corner |
 | dot | the camber at `autoAlign.roll`; on its dashed line when AUTO reaches its target with no camber offset |
 | `F` / `R` | direct labels at the lines' right ends, nudged apart when close |

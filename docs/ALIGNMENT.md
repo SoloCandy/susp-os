@@ -333,7 +333,7 @@ what TERRAIN gives up there. `why` lists TERRAIN's own terms (`REST`, `REST ×sh
    every row of `BUILD_TYPICAL` (`tests-typical.js` fails on a missing one).
 2. Add a `toeFByBuild` entry.
 3. Add a `toeRBase` case (all three layouts).
-4. Add a `casterBase` case.
+4. Add a `CASTER_BY_BUILD` entry (`casterBase`).
 5. Update the tables in this file to match.
 
 ## Intent and MANUAL (INT+)

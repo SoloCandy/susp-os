@@ -8,6 +8,7 @@
 // 1. Maths — the baseline's figures, and each build's unchanged.
 // 2. The field — codec id 137, and every way a record from before it arrives (stored tune, share code,
 //    garage build, COPY CODE, DNA): each keeps its own build's alignment.
+// 5. The words: the card hint's opening, and LOAD CODE's ALIGNMENT row.
 // 4. The suggestion: what a build would print, whether it is applied, and what a tap writes.
 // 3. A build pick and a factory preset — neither moves the alignment.
 
@@ -24,7 +25,7 @@ const slice = (a, b) => {
 // Each name is a getter, so a name the app doesn't define yet fails the test that reads it, not the file.
 const NAMES = ['DEF_CH', 'DEF_FE', 'DEF_DR', 'computeAlignment', 'alignOut', 'alignBaseLabelOf', 'CODEC_FIELDS', 'ALIGN_BASE_DEC',
   'encodeTune', 'decodeTune', 'sanitizeTune', 'mergeTune', 'partDiffers', 'repairDr', 'buildDrOnLoad', 'recordCode', 'buildAsCode', 'dnaAsBuild', 'DNA_ARCHETYPES',
-  'ALIGN_DR_KEYS', 'alignFieldsOf', 'PRESET_SAVES', 'presetExitOf', 'camberTargetOf', 'restTargetOf', 'alignSuggestionOf', 'alignBaseState', 'alignBasePatch', 'alignOffsetsText', 'alignInGame'];
+  'ALIGN_DR_KEYS', 'alignFieldsOf', 'PRESET_SAVES', 'presetExitOf', 'camberTargetOf', 'restTargetOf', 'alignSuggestionOf', 'alignBaseState', 'alignBasePatch', 'alignOffsetsText', 'alignInGame', 'alignLeadOf', 'alignCodeText'];
 const store = {};
 const M = new Function('localStorage',
   slice('// ── colour meanings ──', 'const arbRowMeta=') + '\n' +
@@ -218,6 +219,21 @@ t('the offsets read as the design has them', () => {
   eq(M.alignOffsetsText(z, z, 'horizon'), '', 'none');
   const toe = M.alignInGame('toeF', -0.1, 'horizon') - M.alignInGame('toeF', 0, 'horizon');
   eq(M.alignOffsetsText(z, V(-2, -1.5, -0.1, 0, 5.2), 'horizon'), `toe F ${toe > 0 ? '+' : '−'}0.1°`, "toe in the game's sign");
+});
+
+console.log('\n5. The words');
+t("the card's hint names the base applied, its surface g and its own toe pattern", () => {
+  const lead = (alignBase, layout = 'RWD', mode = 'auto', buildType = 'offroad') => M.alignLeadOf(mode, drOf({ buildType, alignBase }), layout, { roll: 2, target: { camberR: -1 } });
+  ok(lead('baseline').startsWith('Baseline alignment. Camber targets -1.0° dynamic at 2.00° roll.'), lead('baseline'));
+  ok(!/toe|TRACK|0\.6 g/.test(lead('baseline') + lead('baseline', 'FWD')), 'a build\'s toe or surface on the baseline');
+  ok(lead('drift').startsWith('DRIFT alignment.') && /toe-out/.test(lead('drift')), lead('drift'));
+  ok(/0\.6 g/.test(lead('offroad')) && /toe-in/.test(lead('drift', 'FWD')), 'surface or FWD toe');
+  ok(lead('drift', 'RWD', 'manual').startsWith('Manual values.'), 'MANUAL'); ok(/Rest Camber/.test(lead('drift', 'RWD', 'terrain')), 'TERRAIN');
+});
+t("LOAD CODE's row: the base, TERRAIN when set, then the offsets in the reader's signs", () => {
+  eq(M.alignCodeText(drOf({ alignBase: 'drift' }), 'horizon'), 'DRIFT · no offsets', 'plain');
+  eq(M.alignCodeText(drOf({ alignOfsToeF: -0.1 }), 'horizon'), `BASELINE · toe F ${M.alignInGame('toeF', -0.1, 'horizon') > 0 ? '+' : '-'}0.1°`, 'offset');
+  eq(M.alignCodeText(drOf({ alignBase: 'offroad', alignAuto: 'terrain' }), 'beamng'), 'OFFROAD · TERRAIN · no offsets', 'terrain');
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

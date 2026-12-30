@@ -96,11 +96,11 @@ DRAG:
 
 COMPARE ▸ opens, under WHAT THIS DECIDES:
 
-> What the car is for: an input to AUTO, like Layout. The build sets the starting points AUTO works from for alignment, the differential's locks and the brake balance, and in PRO the Balance Guide's RANGE band; each output card names the build where it acts. It reaches springs and bars only through RANGE: with Balance Target RANGE and a mode that solves to it, the build's band is the target. Otherwise springs, dampers and bars come from your settings, or from the ★ preset for the build, under FACTORY in the garage. In INT and PRO a ◆ on a mode selector marks the option that suits the build, with why in COMPARE; it never switches the mode.
+> What the car is for: an input to AUTO, like Layout. The build sets the starting points AUTO works from for the differential's locks and the brake balance, and in PRO the Balance Guide's RANGE band. It also suggests an alignment, which the button on the ALIGNMENT card applies; each output card names the build where it acts. It reaches springs and bars only through RANGE: with Balance Target RANGE and a mode that solves to it, the build's band is the target. Otherwise springs, dampers and bars come from your settings, or from the ★ preset for the build, under FACTORY in the garage. In INT and PRO a ◆ on a mode selector marks the option that suits the build, with why in COMPARE; it never switches the mode.
 
 Under PICK THIS FIRST:
 
-> Pick the build first. It puts camber, toe, caster, diff and brakes near where the car wants them, and keeps them there when you change the car. The ALIGNMENT sliders, EXIT, ENTRY and Brake Bias are for the last few clicks. If you find yourself pushing one of them to its end, the build is probably wrong for how you drive the car.
+> Pick the build first. It puts the diff and brakes near where the car wants them, and keeps them there when you change the car; its alignment is one tap on the ALIGNMENT card. The ALIGNMENT sliders, EXIT, ENTRY and Brake Bias are for the last few clicks. If you find yourself pushing one of them to its end, the build is probably wrong for how you drive the car.
 
 The table (rows for the options the selector offers):
 
@@ -116,7 +116,7 @@ The table (rows for the options the selector offers):
 
 Under the table:
 
-> Camber is the base before roll is added; locks are before EXIT and ENTRY move them.
+> Camber is what the build suggests, before roll is added, once applied from the ALIGNMENT card; locks are before EXIT and ENTRY move them.
 
 **STREET** in COMPARE:
 
@@ -1547,7 +1547,7 @@ Don't use when:
 
 AUTO (default):
 
-> The usual choice: an alignment recommended for your build, then the sliders below shift it by feel.
+> The usual choice: one baseline worked out for your car, or your build's suggestion, then the sliders shift it by feel.
 
 TERRAIN:
 
@@ -1563,11 +1563,11 @@ COMPARE ▸ opens, under WHAT THIS DECIDES:
 
 Under PICK THIS FIRST:
 
-> AUTO and TERRAIN keep the alignment matched to the car: change the build, the springs or the weight and it follows. AUTO aims for cornering grip, so more body roll gets more camber; TERRAIN aims for straight-line traction and stability, so it does not. The sliders under either move it by feel. MANUAL holds exact values and follows nothing, so it is for copying, not tuning.
+> AUTO and TERRAIN keep the alignment matched to the car: change the springs or the weight and it follows. A new build changes only what the card suggests. AUTO aims for cornering grip, so more body roll gets more camber; TERRAIN aims for straight-line traction and stability, so it does not. The sliders under either move it by feel. MANUAL holds exact values and follows nothing, so it is for copying, not tuning.
 
 The table (rows for the options the selector offers):
 
-| Mode | You set | When the build or springs change | Best when |
+| Mode | You set | When the springs or weight change | Best when |
 |---|---|---|---|
 | AUTO | feel offsets from a recommendation | it follows | every tune |
 | TERRAIN | a Rest Camber, then feel offsets | it follows (camber by Rest Camber) | fast rough ground: desert, gravel |
@@ -1581,7 +1581,7 @@ Pick this if:
 
 Feels like:
 
-> the build sets the start: most camber for RACE and DRIFT, least for DRAG and OFFROAD, toe and caster by layout and springs. More body roll gets more camber. The sliders move it: more camber for mid-corner bite, front toe-out for a sharper turn-in, rear toe-in for a calmer rear.
+> the baseline aims the tyres at −1.0° mid-corner with straight toe; a build's suggestion moves that: most camber for RACE and DRIFT, least for DRAG and OFFROAD. More body roll gets more camber. The sliders move it: more camber for mid-corner bite, front toe-out for a sharper turn-in, rear toe-in for a calmer rear.
 
 Typical use:
 
@@ -1617,7 +1617,7 @@ Pick this if:
 
 Feels like:
 
-> exactly what you type, and nothing follows: change the springs or the build and the camber stays put. A share code carries the nearest AUTO (or TERRAIN) setting instead, so the values can shift a little when someone loads it.
+> exactly what you type, and nothing follows: change the springs or the weight and the camber stays put. A share code carries the nearest AUTO (or TERRAIN) setting instead, so the values can shift a little when someone loads it.
 
 Typical use:
 
@@ -1625,7 +1625,7 @@ Typical use:
 
 Don't use when:
 
-> the springs or the build are still changing, or you want to share the alignment exactly (codes carry AUTO or TERRAIN).
+> the springs are still changing, or you want to share the alignment exactly (codes carry AUTO or TERRAIN).
 
 ### BRAKES → Brakes
 
@@ -2914,12 +2914,12 @@ the centre's own label; each hint names the build.
 
 **Build** (also Build Type in BUILD, INT/PRO):
 
-> The car's intended use, an input to AUTO like Layout. It shifts the alignment, differential and brake recommendations, and the RANGE balance band; each card names it where it acts. In INT and PRO, a ◆ marks the modes that suit it.
+> The car's intended use, an input to AUTO like Layout. It shifts the differential and brake recommendations and the RANGE balance band, and suggests an alignment (the button on its card). In INT and PRO, a ◆ marks the modes that suit it.
 
 Under it, beside **USE ALL**, which loads the build's preset (its title says so: *Load the
 {preset} factory preset: every FEEL slider to its ★ mark, and its diff. One ↩ undoes it.*):
 
-> The ★ marks below are the {preset} preset. Picking a build moves the results' alignment, diff locks{AWD:, centre split} and brake balance, not these sliders.
+> The ★ marks below are the {preset} preset. Picking a build moves the results' diff locks{AWD:, centre split} and brake balance, not these sliders. Its alignment is the button on the ALIGNMENT card.
 
 It once ended "Picking a build moves nothing by itself.", true only of the FEEL sliders: a pick
 moves every card Build Type is an AUTO input to.
@@ -3582,7 +3582,7 @@ Under MANUAL rebound:
 
 **ALIGNMENT MODE:**
 
-> AUTO: tyres flat mid-corner, from build, layout, weight bias, ride Hz and roll. TERRAIN: flat at rest for rough ground: little camber, slight toe-in, high caster. The sliders below move either. MANUAL: type exact values. Switching carries the numbers across.
+> AUTO: tyres flat mid-corner, from layout, weight bias, ride Hz and roll. TERRAIN: flat at rest for rough ground: little camber, slight toe-in, high caster. The sliders below move either. MANUAL: type exact values. Switching carries the numbers across.
 
 **Rest Camber** (TERRAIN, in the Camber Target's place; `HINT_REST_CAMBER`), with the TERRAIN ⓘ term:
 
@@ -3701,7 +3701,7 @@ Under the LANDING chart, and on the pill's Test landing card, the landing in wor
 
 **ALIGNMENT → CAMBER vs ROLL** (Forza modes):
 
-> The outside tyre's camber as the body rolls, from the static camber up by each axle's roll gain. Dashed = your build's dynamic target; dot = this tune's roll (RALLY ×0.7, OFFROAD ×0.6: a loose surface's grip). A dot on its dashed line is AUTO on target.
+> The outside tyre's camber as the body rolls, from the static camber up by each axle's roll gain. Dashed = the camber target; dot = this tune's roll (×0.7 or ×0.6 with RALLY's or OFFROAD's alignment applied). A dot on its dashed line is AUTO on target.
 
 **ALIGNMENT → RANGES:**
 
@@ -3719,19 +3719,27 @@ BeamNG's ALIGNMENT cards share), `{rest}` being the Rest Camber (`restTargetOf`)
 
 > Recommended for fast rough ground. Camber set at rest, {rest}° (Rest Camber, no roll term); slight toe-in both ends; high caster. dyn = camber at {roll}° roll, what a corner leaves.
 
-Otherwise the first sentence depends on the alignment mode (MANUAL, then any
-other), the rest on layout (FWD, then RWD and AWD). `{camber}` is the build type's
-camber target and `{roll}` the tune's roll angle:
+Otherwise (`alignLeadOf`) the first sentence depends on the alignment mode: MANUAL, then any other, where `{base}` is
+`Baseline` or the build whose alignment is applied. The rest depends on layout, FWD then RWD and AWD. `{camber}` is the Camber
+Target and `{roll}` the alignment's roll (`alignRollOf`):
 
 > Manual values.
 
-> Recommended starting point.
+> {base} alignment.
 
-> Camber targets {camber} dynamic. FWD front camber reduced for traction. Leans to toe-in for stability. dyn = camber at the car's roll{surface}.
+> {lead} Camber targets {camber}° dynamic
 
-> Camber targets {camber} dynamic at {roll}° roll{surface}. Front leans toe-out on TRACK/DRIFT; rear toe-in except on DRAG. dyn = camber at that roll.
+> {aim}. FWD front camber reduced for traction.{toe} dyn = camber at the car's roll{surface}.
 
-`{roll}` is the alignment's roll (`alignRollOf`). `{surface}`, in both layouts' sentences, is nothing, except on RALLY and OFFROAD (`ALIGN_SURFACE_G`, 0.7 and 0.6):
+> {aim} at {roll}° roll{surface}.{toe} dyn = camber at that roll.
+
+`{toe}` is nothing on the baseline, whose toe is 0, and with a build applied:
+
+> Leans to toe-in for stability.
+
+> Front leans toe-out on TRACK/DRIFT; rear toe-in except on DRAG.
+
+`{surface}`, in both layouts' sentences, is nothing, except with RALLY's or OFFROAD's alignment applied (`ALIGN_SURFACE_G`, 0.7 and 0.6):
 
 > ({g} g, a loose surface's)
 

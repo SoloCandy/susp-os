@@ -198,7 +198,9 @@ t('every page id the list names is a real part of the page', () => {
 t('the Beginner spots are controls Beginner draws', () => {
   const beg = slice("head('1 · YOUR CAR')", '{/* Section jump bar');
   const labels = { 'chassis.layout': 'label="Layout"', 'chassis.weight': 'label="Weight"', 'chassis.frontBias': 'label="Front Weight Bias"', 'build.type': 'guide="build.type"' };
-  return M.FLAG_BEG_SPOTS.filter(id => !beg.includes(labels[id] ?? `guide="${id}"`)).join(', ');
+  // The build suggestion's button is the one on the results, where alignView draws it for every tier.
+  if (!/const action=<Hide id="align\.base"/.test(SRC)) return 'no align.base on the ALIGNMENT card';
+  return M.FLAG_BEG_SPOTS.filter(id => id !== 'align.base' && !beg.includes(labels[id] ?? `guide="${id}"`)).join(', ');
 });
 
 console.log('\n── the rules ──');
@@ -253,6 +255,19 @@ t('damp.over, damp.under and damp.crossed say what the DAMPERS rows say', () => 
   const f = M.flagsOf(x).find(q => q.id === 'damp.crossed');
   return (f.axle === 'both' && /[Ff]ront/.test(textOf(f.detail)) && /[Rr]ear/.test(textOf(f.detail))) || textOf(f.detail);
 });
+t('caster held at the limit: back to the baseline only where that clears it, else softer front springs', () => {
+  const ask = (dr, hz, tier = 'pro') => { const f = get({ tier, ch: { frontBias: 60 }, fe: { rideStiffness: hz }, dr }, 'align.limit'); return f && [f.fix[0], f.control].join(' | '); };
+  const T = { buildType: 'track', alignBase: 'track' }, B = { buildType: 'track', alignBase: 'baseline' }, out = [];
+  const back = 'Return to the baseline. | align.base', soft = c => `Soften the front springs: less front Hz asks for less caster. | ${c}`;
+  for (const [what, got, want] of [
+    ['TRACK at 4.5 Hz', ask(T, 4.5), back], ['TRACK at 4.5 Hz, Beginner', ask(T, 4.5, 'beginner'), back],
+    ['TRACK at 5.5 Hz', ask(T, 5.5), soft('ride.stiffness')], ['the baseline at 5.5 Hz', ask(B, 5.5), soft('ride.stiffness')],
+    ['the baseline at 5.5 Hz, Beginner', ask(B, 5.5, 'beginner'), soft('beg.stiffness')],
+    ['the baseline at 4.5 Hz', ask(B, 4.5), undefined], ['TRACK under TERRAIN', ask({ ...T, alignAuto: 'terrain' }, 5.5), soft('ride.stiffness')],
+  ]) if (got !== want) out.push(`${what}: ${got}`);
+  return out.join('; ');
+});
+t("the build suggestion's button is a place a flag can go, on the results in every tier", () => TIERS.map(tier => M.flagSpotWhere('align.base', tier)?.place).join() === 'output,output,output' || 'elsewhere');
 t('align.limit and align.reach never come together', () => GRID.find(c => { const l = ids(c); return l.includes('align.limit') && l.includes('align.reach'); }) ? 'both raised' : undefined);
 t('model.fit and grip.lift stay PRO, the only tier with their figures', () => bad((x, c) => /^(model|cal)\.|^grip\./.test(x.id) && c.tier !== 'pro' ? 'below PRO' : null));
 t('grip.lift is balanceEnvelope\'s LIFT, and model.fit leaves it out', () => {
