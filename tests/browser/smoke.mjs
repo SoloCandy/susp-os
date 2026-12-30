@@ -270,6 +270,8 @@ const cases = [
     fe: { schemaV: 99, rideStiffness: 1, reboundZeta: 60, dampingMode: 'landing', landingPct: 220 }, name: 'pro · horizon · desktop · damper pill: RATIO stops at rebound' },
   { tier: 'pro', game: 'horizon', viewport: NARROW, seen: true, pill: 'stiff', seed: PILL_ON, ch: { rideHeightF: 0.13, rideHeightR: 0.12 },
     fe: { rideStiffness: 6 }, name: 'pro · horizon · 375 px · damper pill: a catch far past the scale' },
+  { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, pill: 'stops', seed: PILL_ON, ch: { rideHeightF: 0.13, rideHeightR: 0.12 }, fe: { schemaV: 99, rideStiffness: 1 }, name: 'pro · horizon · desktop · damper pill: STOPS on a soft car, and heights cleared mid-clip' },
+  { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, pill: 'nostops', seed: PILL_ON, ch: { rideHeightF: 0.13, rideHeightR: 0.12 }, fe: { schemaV: 99, rideStiffness: 2.5 }, name: 'pro · horizon · desktop · damper pill: no STOPS on a stiff car' },
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, pill: 'layersoff', seed: { suspos_damp_pill_v1: { on: true, rock: false } },
     ch: { rideHeightF: 0.13, rideHeightR: 0.12 }, name: 'pro · horizon · desktop · damper pill with its layers off' },
   ...[DESKTOP, NARROW].map(viewport => ({ tier: 'pro', game: 'horizon', viewport, seen: true, pill: 'noheights', seed: PILL_ON, name: `pro · horizon · ${viewport === DESKTOP ? 'desktop' : '375 px'} · damper pill without ride heights` })),
@@ -1516,7 +1518,7 @@ async function pillProblems(page, how, tier, game, viewport) {
     if (!/(kerbs|\w)/.test(await says() ?? '')) problems.push('the status line is empty');
     const wide = await page.evaluate(() => { const b = document.querySelector('#zone-damping').getBoundingClientRect(); return [...document.querySelectorAll('#zone-damping [data-pill-around] *')].some(e => e.getBoundingClientRect().right > b.right + 1); });
     if (wide) problems.push('something is wider than the section');
-  } else if (!['use', 'strip', 'marks', 'edge', 'landing', 'ratiostop', 'stiff', 'layersoff', 'car', 'carstill', 'moved'].includes(how)) {
+  } else if (!['use', 'strip', 'marks', 'edge', 'landing', 'ratiostop', 'stiff', 'stops', 'nostops', 'layersoff', 'car', 'carstill', 'moved'].includes(how)) {
     problems.push(`no checks for pill: '${how}'`);
   } else {
     if (viewport.width <= 768) { await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'INPUTS')?.click()); await wait(400); await openDampers(); }
@@ -1585,6 +1587,11 @@ async function pillProblems(page, how, tier, game, viewport) {
         if ((await pose()) !== s) problems.push('▶ moves the car with reduced motion');
         await page.click('[data-pill-play="bump"]'); await wait(100);
         if (!atRest(await pose())) problems.push('▶ again did not put the car back');
+        // The still follows the tune.
+        await page.click('[data-pill-play="bump"]'); await wait(100); const s1 = await pose();
+        await page.focus(R); for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowUp'); await wait(700);
+        if ((await pose()) === s1 || atRest(await pose())) problems.push('the still did not follow a rebound edit');
+        await page.click('[data-pill-play="bump"]'); await wait(100);
         // A chassis edit while the still is up keeps it up, so the next ▶ is the one that puts the car back.
         await page.click('[data-pill-play="bump"]'); await wait(100);
         const q = 'input.num[aria-label="Wheelbase"]'; await page.evaluate(() => document.querySelector('#zone-chassis .stog:not(.stog-open)')?.click()); await wait(300);
@@ -1602,10 +1609,14 @@ async function pillProblems(page, how, tier, game, viewport) {
       const d0 = await deep();
       await drag(R, 0, -30); await page.evaluate(() => document.querySelector('[data-pill-car]').scrollIntoView({ block: 'center' }));
       const seenPoses = new Set(); let most = 0; const t0 = Date.now();
-      while (Date.now() - t0 < 5000) { const p = await pose(); const d = await deep(); most = Math.max(most, d[0] - d0[0] - d[2], d[1] - d0[1] - d[3]); if (atRest(p) && seenPoses.size > 1) break; seenPoses.add(p); await wait(30); }
+      while (Date.now() - t0 < 8000) { const p = await pose(); const d = await deep(); most = Math.max(most, d[0] - d0[0] - d[2], d[1] - d0[1] - d[3]); if (atRest(p) && seenPoses.size > 1) break; seenPoses.add(p); await wait(30); }
       if (seenPoses.size < 5) problems.push('letting go of R played nothing');
-      if (!atRest(await pose())) problems.push('the clip is still running after 5 s');
+      if (!atRest(await pose())) problems.push('the clip is still running after 8 s');
       if (most > 0.1) problems.push(`a wheel went ${most.toFixed(1)} px past its arch`);
+      // An arrow key plays too, a moment after the last press: B's the landing.
+      await page.focus(B); await page.keyboard.press('ArrowUp'); await wait(250); if (!atRest(await pose())) problems.push('a key played before the run of presses ended');
+      let moved = false; for (const t1 = Date.now(); Date.now() - t1 < 2500 && !moved;) { moved = !atRest(await pose()); await wait(30); }
+      if (!moved) problems.push('ArrowUp on B played nothing'); await undo();
       for (const clip of ['bump', 'drop']) { await page.click(`[data-pill-play="${clip}"]`); await wait(700); if (atRest(await pose())) problems.push(`▶ on ${clip} played nothing`); }
       // It stands lower at the front alone when the front is lowered.
       if (viewport.width > 768) {
@@ -1691,6 +1702,21 @@ async function pillProblems(page, how, tier, game, viewport) {
       if (!((await pct()) > p0) || !(o1.bumpF > o0.bumpF) || o1.rebF !== o0.rebF) problems.push(`B up under LANDING: ${p0} → ${await pct()}%, ${JSON.stringify(o0)} → ${JSON.stringify(o1)}`);
       if ((await tagB()) !== `drop ${Math.round(await pct())}%`) problems.push(`the tag reads "${await tagB()}" at ${await pct()}%`);
       await tagFits('after the drag'); await match('after the drag'); await clean('after the drag'); await fits('after the drag');
+      return problems;
+    }
+    if (how === 'stops' || how === 'nostops') {
+      const tags = () => page.evaluate(() => [...document.querySelectorAll('[data-pill-stops]')].filter(e => e.style.display !== 'none').map(e => e.dataset.pillStops).join(''));
+      const shown = new Set(); await page.click('[data-pill-play="drop"]');
+      for (const t0 = Date.now(); Date.now() - t0 < 2500;) { shown.add(await tags()); await wait(30); }
+      if (shown.has('FR') !== (how === 'stops') || (how === 'nostops' && [...shown].some(Boolean))) problems.push(`the tags shown: ${JSON.stringify([...shown])}`);
+      if (how === 'stops') {
+        await page.click('[data-pill-play="drop"]'); await wait(1200);
+        const q = 'input.num[aria-label="Ride Height F"]'; await page.evaluate(() => document.querySelector('#zone-chassis .stog:not(.stog-open)')?.click()); await page.evaluate(q => document.querySelector(q)?.scrollIntoView(), q);
+        await page.click('[data-pill-play="drop"]'); await page.fill(q, ''); await page.press(q, 'Enter'); await wait(500);
+        const body = () => page.evaluate(() => document.querySelector('[data-pill-body]').getAttribute('transform')), a = await body(); await wait(300);
+        if ((await body()) !== a || /NaN/.test(a) || await tags()) problems.push(`clearing Ride Height F mid-clip leaves the car at ${a}, tags "${await tags()}"`);
+        if (!/Enter ride heights/.test(await page.evaluate(() => document.querySelector('[data-pill-card="landing"]').innerText))) problems.push('the card does not ask for the heights back');
+      }
       return problems;
     }
     if (how === 'ratiostop') {

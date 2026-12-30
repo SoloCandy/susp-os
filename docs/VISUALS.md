@@ -308,21 +308,23 @@ pill on a soft car, and moved outside LANDING without any damper moving. The tag
 
 TIME, FORCE and HYBRID are drawn on a dark edge, so they still read where they cross the purple.
 
-**Under the pad, a side view of the car**, front on the left so its wheels sit under FRONT and REAR. Letting go of a dot plays BUMP's step.
+**Under the pad, a side view of the car**, front on the left so its wheels sit under FRONT and REAR. Letting go of R plays BUMP's step and
+letting go of B the test landing (the step without ride heights). An arrow key, a typed figure or a balance pick plays the same clip a moment after.
 The motion is the app's own (`computeOscillation`, `landingTraceOf`), slowed down but
 not exaggerated. Every tune of a car takes the same bump (`PILL_CAR.step`, or its smaller gap), so two can be compared by eye, and the
 body leans by its true share of it: rocked back furthest, that is ROCK's figure.
 
 The car stands as entered (`pillCarOf`). The wheels can't move from under their columns, so the wheelbase sets the scale instead: a longer
 car's tyres and movements are smaller. Tyres and rims are to size, and the gap over each tyre is that end's travel to the bump stops
-(`landingTravel`), so rake shows and a wheel meets its arch as it bottoms. A drop falls and squashes on that scale; a tall fall starts only as
-high as fits. A very tall or short car is drawn smaller all round, bar its wheelbase. Without ride heights both gaps are a plain default. The
+(`landingTravel`), so rake shows and a wheel meets its arch as it bottoms. The landing falls and squashes on that scale; a tall fall starts only as
+high as fits. An end that reaches its stops jolts, and a `STOPS` tag stays over that wheel until the clip ends. A very tall or short car is drawn smaller all round, bar its wheelbase. Without ride heights both gaps are a plain default. The
 body is one sketch for every car. What isn't the model's: the road's step is drawn as a short
-slope, which the wheels finish climbing as the traces start, and the last part of a clip eases back to rest. The model has no tyre, no
+slope, which the wheels finish climbing as the traces start, the jolt at the stops is only a sign of them, and the last part of a clip eases back to rest. A clip lasts until its furthest lean or squash has shown,
+so a soft car's is longer, and plays faster. The model has no tyre, no
 mass at the wheel, and treats each axle on its own ([PHYSICS.md](PHYSICS.md)). With reduced
-motion nothing plays by itself, and ▶ shows the clip's telling moment (furthest rocked back, or deepest squash), then the car at rest again.
+motion nothing plays by itself, and ▶ shows the clip's telling moment (furthest rocked back, or deepest squash) for the tune as it is now, then the car at rest again.
 
-**ROCK** prints DYNAMICS BUMP's rock-back and draws the car's lean over the first 0.7 s, nose up above the line, 10% nose down dashed.
+**ROCK** prints DYNAMICS BUMP's rock-back and draws the car's lean over DYNAMICS' window (`dynWindowOf`), nose up above the line, 10% nose down dashed.
 **Test landing 100%** has a bar per end, the drop it catches as a % of ride height, against a white line at 100: short of the line, that end
 bottoms out on the test landing. The scale steps, 200, 400 or 600% (`pillBarFull`), so bars can be compared between tunes, and the grey behind
 is the build's usual landings. Then the verdict in words, and under LANDING whether its own drop is caught (`landingSays`). ROCK has its layer's switch, and both have a

@@ -3470,7 +3470,11 @@ CLICKS or N/M/S for MANUAL, DAMPING for CHARACTER and INDEPENDENT) and drops wha
 both its directions, or up and down alone where bump is tied to rebound or to EQUAL CATCH. MODE NOTES off hides these, the note and the ◆ in the dropdowns.
 
 **The pill's car** (the ⓘ on the side view under the pill)
-> Let go of a dot and the car takes a bump. Slow motion, not exaggerated. It stands at your ride heights, wheelbase and tyre sizes: the gap over each tyre is the travel before the bump stops. The body is a sketch.
+> Let go of B and the car takes the test landing; let go of R and it takes a bump. Slow motion, not exaggerated. It stands at your ride heights, wheelbase and tyre sizes: the gap over each tyre is the travel before the bump stops. The body is a sketch.
+
+Without ride heights:
+
+> Let go of a dot and the car takes a bump. Slow motion, not exaggerated. Its height is a placeholder until you enter ride heights in CHASSIS. The body is a sketch.
 
 When a change to the car (weight, springs, a loaded chassis) has moved the printed dampers since a damper setting was last changed, a line under
 the note shows both: The car change moved Rebound 5.0 / 6.0 → 5.4 / 6.3. Changing any damper setting, an undo or a reload clears it.
