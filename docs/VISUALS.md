@@ -294,21 +294,22 @@ Catch rows (plus Bump Settle and Bump Force under an own BUMP BALANCE) are drawn
 rows. App's `damperTable` draws both places. It belongs to `visuals.q.ride.damp`: hiding the tracks hides it, and FLAGS' SHOW RESULT for
 `dampers.table` opens this group.
 
-**The pill's own two layers** are drawn on the pad in DAMPERS:
+**The pill's own layer** is drawn on the pad in DAMPERS:
 
 - **Rock**, purple: how far the car would rock back after BUMP's step (`rockBackOf`, the figure DYNAMICS prints) with rebound at each spot
   and bump as it is set now. Nothing under 4% of the bump, full strength near 15%, and a lilac line at 10%. Bump on RATIO, or split like
   rebound, follows rebound across the map; otherwise it stays put. The speed is BUMP's own: Target Speed under FLAT RIDE, else 70 mph.
   `pillRockField` uses a shorter scan than `rockBackOf`, close enough for a shade; no figure is printed from it. A map, not a target
   ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
-- **Landing**, amber: the softest bump that keeps both ends off the bump stops for LANDING's drop, hatched where it is short
-  ([SLIDERS.md](SLIDERS.md)). Needs ride heights. While the line is off the pill its chip carries an arrow towards it (▾ below, ▴ above):
-  on a default street car the opening drop asks for less bump than the pill's foot.
+
+**B carries the landing's figure**: `catches 39%`, the biggest drop bump catches at both ends as a % of ride height, or under LANDING the
+drop it is set to, `drop 75%` (`pillTag` on `landingViewOf`). An amber line of the least bump for the drop used to say this. It sat off the
+pill on a soft car, and moved outside LANDING without any damper moving. The tag is to B's right, or its left when B is right of the middle or R is in the way.
 
 TIME, FORCE and HYBRID are drawn on a dark edge, so they still read where they cross the purple.
 
-**Under the pad, a side view of the car**, front on the left so its wheels sit under FRONT and REAR. Letting go of a dot plays BUMP's step;
-letting go of the landing line plays the drop. The motion is the app's own (`computeOscillation`, `landingTraceOf`), slowed down but
+**Under the pad, a side view of the car**, front on the left so its wheels sit under FRONT and REAR. Letting go of a dot plays BUMP's step.
+The motion is the app's own (`computeOscillation`, `landingTraceOf`), slowed down but
 not exaggerated. Every tune of a car takes the same bump (`PILL_CAR.step`, or its smaller gap), so two can be compared by eye, and the
 body leans by its true share of it: rocked back furthest, that is ROCK's figure.
 
@@ -322,8 +323,10 @@ mass at the wheel, and treats each axle on its own ([PHYSICS.md](PHYSICS.md)). W
 motion nothing plays by itself, and ▶ shows the clip's telling moment (furthest rocked back, or deepest squash), then the car at rest again.
 
 **ROCK** prints DYNAMICS BUMP's rock-back and draws the car's lean over the first 0.7 s, nose up above the line, 10% nose down dashed.
-**DROP** prints the landing line's drop and each axle's share of its travel, the tick being the bump stops. Each has the switch for its layer
-and a ▶. Neither grades: a bar, a wheel or DROP's text is amber only where `damp.landing` is Missed.
+**Test landing 100%** has a bar per end, the drop it catches as a % of ride height, against a white line at 100: short of the line, that end
+bottoms out on the test landing. The scale steps, 200, 400 or 600% (`pillBarFull`), so bars can be compared between tunes, and the grey behind
+is the build's usual landings. Then the verdict in words, and under LANDING whether its own drop is caught (`landingSays`). ROCK has its layer's switch, and both have a
+▶. Neither grades: a bar, a wheel or a figure is amber only where `damp.landing` is Missed.
 
 REBOUND ζ's zones are `ZETA_ZONES`, the same table the Rebound ζ slider draws its zones from, 40, 70 and 100:
 

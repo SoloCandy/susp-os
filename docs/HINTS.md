@@ -3438,9 +3438,9 @@ FRONT:
 > A new way to set dampers, still being tried out. Same tune, same share codes: switching changes only what you see here.
 
 **The pill's key** (the ⓘ beside TYPICAL)
-> Dashed boxes: this build's usual rebound (white) and bump (teal). Purple: where the car rocks after a bump. The curve marks 10%. Grey hatching: an axle's rebound passes 100%. Amber line: the least bump to catch the drop at both ends. Below it, one is short.
+> Dashed boxes: this build's usual rebound (white) and bump (teal). Purple: where the car rocks after a bump. The curve marks 10%. Grey hatching: an axle's rebound passes 100%.
 
-Without ride heights the DROP card's line, Enter ride heights in CHASSIS, is a button that goes there; it is plain text while the layout
+Without ride heights the Test landing card's line, Enter ride heights in CHASSIS, is a button that goes there; it is plain text while the layout
 hides that box.
 
 **The pill's WHAT STAYS PUT note** (one line under its dropdowns, for the stroke last touched: what its first dropdown keeps, then what its
@@ -3470,7 +3470,7 @@ CLICKS or N/M/S for MANUAL, DAMPING for CHARACTER and INDEPENDENT) and drops wha
 both its directions, or up and down alone where bump is tied to rebound or to EQUAL CATCH. MODE NOTES off hides these, the note and the ◆ in the dropdowns.
 
 **The pill's car** (the ⓘ on the side view under the pill)
-> Let go of a dot and the car takes a bump; let go of the amber line and it takes the drop. Slow motion, not exaggerated. It stands at your ride heights, wheelbase and tyre sizes: the gap over each tyre is the travel before the bump stops. The body is a sketch.
+> Let go of a dot and the car takes a bump. Slow motion, not exaggerated. It stands at your ride heights, wheelbase and tyre sizes: the gap over each tyre is the travel before the bump stops. The body is a sketch.
 
 When a change to the car (weight, springs, a loaded chassis) has moved the printed dampers since a damper setting was last changed, a line under
 the note shows both: The car change moved Rebound 5.0 / 6.0 → 5.4 / 6.3. Changing any damper setting, an undo or a reload clears it.

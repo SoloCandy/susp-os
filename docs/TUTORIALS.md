@@ -421,7 +421,7 @@ Welcome card and live in the glossary.
 | 5 | Compare & Each End | `arb` | `arb.balMode` / `.bias` | | Every selector's purpose line and COMPARE ▸; mode first, bias second; EACH END ▸ under the balance sliders. Absent note under Stiffness Mode MAN, which hides both. |
 | 6 | Ride Ref & Rear Hz | `feel` | `ride.ref` / `.hzMode` / `.targetSpeed` / `.hzMult` / `.hzMan` | | RIDE REF.; RIDE BALANCE MULTIPLIER / FLAT RIDE / INDEPENDENT / SHARED. Absent note under MANUAL springs and CO-SOLVE, which hide RIDE BALANCE. |
 | 7 | Dampers | `damping` | `dampers.reboundZeta` / `.bumpRatio` / `.bias` / `.rebManF` / `.rebManR` / `.bumpManF` / `.bumpManR` | | Rebound ζ, Bump Ratio, Damping Bias and DAMP in the ENTRY lane. Under MANUAL it lights the typed boxes; absent note when none of the first three shows. With the damper pill on: `pill.pad` / `.reads`, and its own text. |
-| 8 | Audit with LANDING | `damping` | `dampers.bumpMode` / `.landing` / `.table` | | The Catch row reads the drop your bump already absorbs; LANDING (which opens on that drop) works back from a target drop to the ζ it needs. ⚠ MAX or far above your bump points at the springs; returning to BUMP RATIO keeps the bump in force, so reset Drop first. Absent note until LANDING is picked (it needs both ride heights). No `bng`: nothing in it is Forza-only. With the damper pill on: `pill.pad` / `.drop` / `.keeps`, and the landing line in place of the Drop slider. |
+| 8 | Audit with LANDING | `damping` | `dampers.bumpMode` / `.landing` / `.table` | | The Catch row reads the drop your bump already absorbs; LANDING (which opens on that drop) works back from a target drop to the ζ it needs. ⚠ MAX or far above your bump points at the springs; returning to BUMP RATIO keeps the bump in force, so reset Drop first. Absent note until LANDING is picked (it needs both ride heights). No `bng`: nothing in it is Forza-only. With the damper pill on: `pill.pad` / `.keeps`, B in place of the Drop slider, and no absent note. |
 | 9 | Brakes | `brakes` | `brakes.stock` / `.bias` | | Brake Bias: a STABLE ↔ LOOSE shift from the recommendation; STOCK for a car without race brakes. |
 | 10 | Alignment | `alignment` | `align.mode` / `.ofsCamberF` / `.ofsCamberR` / `.ofsToeF` / `.ofsToeR` / `.ofsCaster` | | AUTO's five intent sliders and MANUAL; switching carries the numbers across. Absent note under MANUAL. `bng`: BeamNG's % sliders against its live readout. |
 | 11 | Differential | `drivetrain` | `drive.diffType` / `.exit` / `.entry` | | Horizon's diff types (Sport is accel-only) and the ◆ on the build's, then EXIT (GRIP ↔ LOOSE) and ENTRY (STABLE ↔ LOOSE); right = more rotation; DIFF in the lanes follows. One step for every game: the type sentence names Horizon, so Motorsport and BeamNG need no skip. |
@@ -656,11 +656,7 @@ Absent note (shown while its controls are not on screen):
 
 With the damper pill on:
 
-> The amber line is the softest bump that catches a drop at both ends. Drag its chip to the biggest landing this car meets: with B above the line both ends have enough bump, under it one is short. LANDING, in Bump's first dropdown, keeps the RIDE REF. axle at the least bump that catches it. A line far above your bump is a spring problem.
-
-Its absent note (no landing line on the pill):
-
-> The line needs ride heights: enter Ride Height F and R in CHASSIS, and leave the DROP card switched on.
+> B shows the biggest landing your bump catches, as a % of ride height. To work back, pick LANDING in Bump's first dropdown: it opens on what the RIDE REF. axle catches. Drag B to the biggest landing this car meets. A drop far above what your bump caught is a spring problem.
 
 #### 9. Brakes
 
