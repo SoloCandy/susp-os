@@ -12181,18 +12181,19 @@ const pillStill=()=>!!window.matchMedia?.('(prefers-reduced-motion: reduce)').ma
 // One clock for the test landing, so ▶ anywhere plays the pill's car and the LANDING chart together. Listeners get the seconds
 // since touchdown each frame, negative while it falls, and null once when it ends or is stopped. With reduced motion play()
 // shows the `still` moment instead and holds it; hold() moves that to the tune's new one, and play() again puts it back.
+// Whatever comes onto the page meanwhile is told the held moment, so it stands as the rest does.
 const makeLandingClock=({raf=f=>requestAnimationFrame(f),caf=id=>cancelAnimationFrame(id),now=()=>performance.now(),still=pillStill}={})=>{
   const subs=new Set();
-  let id=0,on=false,held=false;
+  let id=0,on=false,held=false,at0=null;
   const tell=t=>[...subs].forEach(f=>subs.has(f)&&f(t));
   const stop=()=>{if(!on)return;caf(id);on=held=false;tell(null);};
   return{
     stop,held:()=>held,running:()=>on&&!held,
-    on:f=>{subs.add(f);return()=>{subs.delete(f);};},
-    hold:t=>{if(held)tell(t);},
+    on:f=>{subs.add(f);if(held)f(at0);return()=>{subs.delete(f);};},
+    hold:t=>{if(held)tell(at0=t);},
     play:({fall,dur,rate,still:at})=>{
       const was=held;stop();
-      if(still()){if(!was){on=held=true;tell(at);}return;}
+      if(still()){if(!was){on=held=true;tell(at0=at);}return;}
       on=true;
       const t0=now(),step=ms=>{
         const t=Math.max(0,(ms-t0)/1000*rate);
@@ -12403,13 +12404,15 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
     dots[k]={at,b,z,x:X(b),y:Y(z),turn:out?Math.atan2(-(at.z-z)/40*h/2,(at.b-b)/PILL_B*w/2)*180/Math.PI:null};
   }
   // ── landing ── the test landing (landingViewOf). Its figure rides beside B: to the right, or to the left when B is right
-  // of the middle or R is in the way, and below or above B when R is and there is no room. Never moved over during a drag.
+  // of the middle or R is in the way, and below or above B, kept on the pad, when neither side has room. Never moved over
+  // during a drag.
   const land=landingViewOf(tune,physics,ch,fe.gameMode),tagText=pillTag(land),tagW=(tagText?.length??0)*7.3+12,tagAt=useRef([1,0]);
-  const tagX=([s])=>dots.bump.x+s*(19+tagW/2);
+  const tagX=([s,dy])=>{const x=dots.bump.x+s*(19+tagW/2);return dy?clamp(x,tagW/2-4,w+4-tagW/2):x;};
   if(tagText&&!drag){
     const near=Math.abs(dots.reb.y-dots.bump.y)<28,busy=s=>near&&(dots.reb.x-dots.bump.x)*s>=0,fits=s=>s>0?dots.bump.x+19+tagW<=w+4:dots.bump.x-19-tagW>=-4;
     const s=dots.bump.x>w/2+1?-1:1;
-    tagAt.current=!busy(s)?[s,0]:!busy(-s)&&fits(-s)?[-s,0]:[s,dots.reb.y<=dots.bump.y?26:-26];
+    const under=near?dots.reb.y<=dots.bump.y:dots.bump.y<h/2;
+    tagAt.current=!busy(s)&&fits(s)?[s,0]:!busy(-s)&&fits(-s)?[-s,0]:[s,under?26:-26];
   }
   const tag=tagText&&{x:tagX(tagAt.current),y:dots.bump.y+tagAt.current[1]};
   // ── the car ── plays what a change was about once the tune it left has been solved: B the landing (a bump without ride
@@ -12420,7 +12423,8 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
   const bumpClip=still=>{landingClock.stop();setPlay(p=>({clip:still&&p.still&&p.clip?null:'bump',n:p.n+1,still}));};
   const rollFor=k=>{if(pillStill())return;if(k==='bump'&&landRef.current)playLanding(landRef.current);else bumpClip(false);};
   const soon=(k,ms)=>{clearTimeout(waiting.current);waiting.current=setTimeout(()=>rollFor(k),ms);};
-  useEffect(()=>()=>clearTimeout(waiting.current),[]);
+  // Taken off the page in the middle of a drag, there is no release to clear the dotted line.
+  useEffect(()=>()=>{clearTimeout(waiting.current);if(dragRef.current?.ghost)onGhost(null);},[]);
   const press=clip=>{clearTimeout(waiting.current);if(clip==='drop')playLanding(land);else bumpClip(pillStill());};
   const halt=()=>{clearTimeout(waiting.current);if(!landingClock.held())landingClock.stop();setPlay(p=>p.clip&&!p.still?{clip:null,n:p.n+1,still:false}:p);};
   // A landing takes the car over, whoever plays it: a bump's still doesn't come back after.

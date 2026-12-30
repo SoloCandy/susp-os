@@ -1225,7 +1225,10 @@ console.log('\nmirror vs app (reads index.html)');
     reduce = true; a.length = 0; clock.play(clip);
     assertEq('landing clock: with reduced motion, one still moment', `${JSON.stringify(a)} ${next} ${clock.held()}`, '[0.1] null true');
     clock.hold(0.3); assertEq('landing clock: which can follow the tune', a.at(-1), 0.3);
+    const late = [], offLate = clock.on(t => late.push(t));
+    assertEq('landing clock: a chart opened while it is held shows the same moment', JSON.stringify(late), '[0.3]'); offLate();
     clock.play(clip); assertEq('landing clock: and a second press puts it back', `${a.at(-1)} ${clock.held()}`, 'null false');
+    const idle = []; clock.on(t => idle.push(t)); assertEq('landing clock: opened at rest, it hears nothing', idle.length, 0);
   }
 
   // VISUALS answer lines: each question group's header states its answer, read from the figure the

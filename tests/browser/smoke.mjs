@@ -270,6 +270,8 @@ const cases = [
     fe: { schemaV: 99, rideStiffness: 1, reboundZeta: 60, dampingMode: 'landing', landingPct: 220 }, name: 'pro · horizon · desktop · damper pill: RATIO stops at rebound' },
   { tier: 'pro', game: 'horizon', viewport: NARROW, seen: true, pill: 'stiff', seed: PILL_ON, ch: { rideHeightF: 0.13, rideHeightR: 0.12 },
     fe: { rideStiffness: 6 }, name: 'pro · horizon · 375 px · damper pill: a catch far past the scale' },
+  { tier: 'pro', game: 'beamng', viewport: NARROW, seen: true, pill: 'stiff', seed: PILL_ON, ch: { rideHeightF: 0.9, rideHeightR: 0.9 },
+    fe: { rideStiffness: 6 }, name: 'pro · beamng · 375 px · damper pill: a catch five figures long' },
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, pill: 'stops', seed: PILL_ON, ch: { rideHeightF: 0.13, rideHeightR: 0.12 }, fe: { schemaV: 99, rideStiffness: 1 }, name: 'pro · horizon · desktop · damper pill: STOPS on a soft car, and heights cleared mid-clip' },
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, pill: 'chart', seed: PILL_ON, ch: { rideHeightF: 0.13, rideHeightR: 0.12 }, fe: { schemaV: 99, rideStiffness: 1 }, name: 'pro · horizon · desktop · LANDING chart: plays with the car, and keeps the line before' },
   ...[DESKTOP, NARROW].map(viewport => ({ tier: 'pro', game: 'horizon', viewport, seen: true, pill: 'chartalone', seed: {}, ch: { rideHeightF: 0.13, rideHeightR: 0.12 }, fe: { schemaV: 99, rideStiffness: 1 },
@@ -1762,6 +1764,20 @@ async function pillProblems(page, how, tier, game, viewport) {
       await page.focus(B); for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowDown'); await wait(200);
       if ((await ghosts()) !== 2) problems.push(`three keys on B leave ${await ghosts()} dotted lines`);
       await undo(); if (await ghosts()) problems.push('an undo leaves the dotted line');
+      // The pill switched off in the middle of a drag.
+      const flip = () => page.evaluate(() => document.querySelector('[data-pill-toggle]').click());
+      await show(); const at = await rect(B); await page.mouse.move(at.x, at.y); await page.mouse.down(); await page.mouse.move(at.x, at.y - 20, { steps: 4 }); await wait(150);
+      if (!(await ghosts())) problems.push('no dotted line in the middle of a drag');
+      await flip(); await wait(300); await page.mouse.up(); if (await ghosts()) problems.push('switching the pill off in the middle of a drag leaves the dotted line');
+      await flip(); await wait(400);
+      // With reduced motion the moment ▶ holds is still there when the chart is folded and opened again.
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.click('[data-landing-play]'); await wait(150); const stood = await state();
+      const fold = () => page.evaluate(() => [...document.querySelectorAll('#zone-visuals .collapsible-hdr')].find(h => /WILL IT BOTTOM/.test(h.textContent)).click());
+      await fold(); await wait(300); await fold(); await wait(300); const again = await state();
+      if (!same(again, stood)) problems.push(`the chart reopened at ${JSON.stringify(again)}, held at ${JSON.stringify(stood)}`);
+      await page.click('[data-landing-play]'); await wait(150); if (same(await state(), stood)) problems.push('▶ again does not put the car and the chart back');
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
       // Tapping slower than the clip's half-second wait, but still one run: the line it started from stays through the last clip.
       await wait(1200); const start = await line();
       await page.focus(B); await page.keyboard.press('ArrowUp'); await wait(750); await page.keyboard.press('ArrowUp'); await wait(250);
@@ -1806,6 +1822,9 @@ async function pillProblems(page, how, tier, game, viewport) {
       if (!(+(await tagB())?.match(/\d+/)?.[0] > 600)) problems.push(`the car is not stiff enough to test anything: ${await tagB()}`);
       const g = await rect('[data-pill-tag-b]'), s = await rect('[data-damp-pill]');
       if (g.l < s.l - 1 || g.r > s.r + 1) problems.push(`B's tag leaves the section: ${JSON.stringify([g, s])}`);
+      // Off the figures and headings beside the pad, and off both dots.
+      const p = await rect('[data-pill-pad]'); if (g.l < p.l - 6 || g.r > p.r + 6) problems.push(`B's tag "${await tagB()}" runs past the pad: ${JSON.stringify([g, p])}`);
+      for (const q of [B, R]) { const d = await rect(q); if (d.x + 13 > g.l && d.x - 13 < g.r && d.y + 13 > g.t && d.y - 13 < g.b) problems.push(`B's tag covers ${q}`); }
       const over = await page.evaluate(() => [...document.querySelectorAll('[data-pill-card="landing"] *')].filter(e => e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0).map(e => e.outerHTML.slice(0, 90)));
       if (over.length) problems.push(`the card overflows: ${over[0]}`);
       await fits('with a very stiff car'); await clean('with a very stiff car');

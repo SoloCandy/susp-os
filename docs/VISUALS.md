@@ -303,7 +303,7 @@ rows. App's `damperTable` draws both places. It belongs to `visuals.q.ride.damp`
 
 **B carries the landing's figure**: `catches 39%`, the biggest drop bump catches at both ends as a % of ride height, or under LANDING the
 drop it is set to, `drop 75%` (`pillTag` on `landingViewOf`). An amber line of the least bump for the drop used to say this. It sat off the
-pill on a soft car, and moved outside LANDING without any damper moving. The tag is to B's right, or its left when B is right of the middle or R is in the way.
+pill on a soft car, and moved outside LANDING without any damper moving. The tag is to B's right, or its left when B is right of the middle or R is in the way. With no room on either side it sits below or above B, kept on the pad.
 
 TIME, FORCE and HYBRID are drawn on a dark edge, so they still read where they cross the purple.
 
@@ -552,7 +552,8 @@ the overshoot. LANDING shows bump's own job: both ends take one hit from below, 
 - **Axes:** both hold still, so two tunes compare by eye. Time is −0.06 to 0.6 s from the hit. Height runs from 1.25 times the larger travel
   down to 0.62 of that below ride height, one scale for both plots, so a taller end's stops sit higher.
 - **▶** plays the pill's car and this chart together, on `landingClock`: the wheel at the left and the marker on each line move with it. The clip runs
-  on past the chart's 0.6 s, when the marker goes. With reduced motion it shows the moment the end nearest its stops is deepest, and again puts it back.
+  on past the chart's 0.6 s, when the marker goes. With reduced motion it shows the moment the end nearest its stops is deepest, and again puts it back. A chart opened while the
+  moment is held shows it too.
 - **The dotted line** is the landing before the last change to bump in the pill (App's `landGhost`). It goes when the clip after it ends, after 6 s if none
   plays, and at once on a change to the car, its springs, RIDE REF. or the BUMP MODE, or an undo.
 
