@@ -357,6 +357,9 @@ t('B says what bump catches, or the drop under LANDING', () => {
 t('the scale of the card only steps', () => {
   const full = (...p) => M.pillBarFull({ ends: p.map(pct => ({ pct })) });
   eq(full(39, 64), 200); eq(full(200, 20), 200); eq(full(30, 201), 400); eq(full(450, 40), 600); eq(full(3000, 80), 600);
+  // The build's usual landing is shaded on it, so it has to fit too: a soft RACE car showed none.
+  const with_ = (hi, ...p) => M.pillBarFull({ ends: p.map(pct => ({ pct })) }, hi);
+  eq(with_(370, 124, 152), 400); eq(with_(225, 124, 152), 400); eq(with_(100, 39, 64), 200); eq(with_(370, 450, 40), 600);
 });
 
 t('a stored drop layer is ignored', () => eq(JSON.stringify(M.repairPillUI({ on: true, rock: false, drop: false })), '{"on":true,"rock":false}'));

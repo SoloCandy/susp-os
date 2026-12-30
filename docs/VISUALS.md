@@ -325,7 +325,7 @@ motion nothing plays by itself, and ▶ shows the clip's telling moment (furthes
 
 **ROCK** prints DYNAMICS BUMP's rock-back and draws the car's lean over DYNAMICS' window (`dynWindowOf`), nose up above the line, 10% nose down dashed.
 **Test landing 100%** has a bar per end, the drop it catches as a % of ride height, against a white line at 100: short of the line, that end
-bottoms out on the test landing. The scale steps, 200, 400 or 600% (`pillBarFull`), so bars can be compared between tunes, and the grey behind
+bottoms out on the test landing. The scale steps, 200, 400 or 600% (`pillBarFull`), to fit both catches and the build's typical range, so bars can be compared between tunes, and the grey behind
 is the build's usual landings. Then the verdict in words, and under LANDING whether its own drop is caught (`landingSays`). ROCK has its layer's switch, and both have a
 ▶. Neither grades: a bar, a wheel or a figure is amber only where `damp.landing` is Missed.
 
@@ -554,7 +554,7 @@ the overshoot. LANDING shows bump's own job: both ends take one hit from below, 
 - **▶** plays the pill's car and this chart together, on `landingClock`: the wheel at the left and the marker on each line move with it. The clip runs
   on past the chart's 0.6 s, when the marker goes. With reduced motion it shows the moment the end nearest its stops is deepest, and again puts it back.
 - **The dotted line** is the landing before the last change to bump in the pill (App's `landGhost`). It goes when the clip after it ends, after 6 s if none
-  plays, and at once on a change to the car or the BUMP MODE, or an undo.
+  plays, and at once on a change to the car, its springs, RIDE REF. or the BUMP MODE, or an undo.
 
 | Mark | Meaning |
 |---|---|

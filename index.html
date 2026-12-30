@@ -5817,7 +5817,8 @@ const pillReport=(was,now,name=null)=>{
 // drop it is set to. null without ride heights.
 const pillTag=view=>!view?null:view.asked?`drop ${Math.round(view.asked.pct)}%`:`catches ${view.least}%`;
 // The landing card's full scale, % of ride height. It only steps, so a bar's length can be compared between tunes.
-const pillBarFull=({ends})=>[200,400].find(full=>ends.every(e=>e.pct<=full))??600;
+// hi: the top of the build's usual landing, which is shaded on it.
+const pillBarFull=({ends},hi=0)=>[200,400].find(full=>hi<=full&&ends.every(e=>e.pct<=full))??600;
 // Bump as it is set now, for a rebound pair the tune doesn't have: a function of that pair. Only a bump that is a
 // ratio of rebound, or split like it, follows it.
 const pillBumpRule=ctx=>{
@@ -12415,7 +12416,7 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
   // heights), R a bump. A drag plays on release; a pick, a typed figure or a run of arrow keys a moment after. With
   // reduced motion only ▶ does anything: it shows the clip's telling moment, and again puts the car back.
   const[play,setPlay]=useState({clip:null,n:0,still:false});
-  const waiting=useRef(0),landRef=useRef(land);landRef.current=land;
+  const waiting=useRef(0),runLand=useRef(null),landRef=useRef(land);landRef.current=land;
   const bumpClip=still=>{landingClock.stop();setPlay(p=>({clip:still&&p.still&&p.clip?null:'bump',n:p.n+1,still}));};
   const rollFor=k=>{if(pillStill())return;if(k==='bump'&&landRef.current)playLanding(landRef.current);else bumpClip(false);};
   const soon=(k,ms)=>{clearTimeout(waiting.current);waiting.current=setTimeout(()=>rollFor(k),ms);};
@@ -12430,7 +12431,8 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
   const write=(patch,played,ms=250,run=false)=>{
     if(!Object.keys(patch).some(k=>patch[k]!==fe[k]))return;
     halt();
-    if(played==='bump'&&land&&!run)onGhost({view:land,held:false});
+    // Again on every press: a press after its clip has started stops that clip, which takes the line with it.
+    if(played==='bump'&&land){if(!run||!runLand.current)runLand.current=land;onGhost({view:runLand.current,held:false});}
     setFe(p=>({...p,...patch}));soon(played,ms);
   };
   const down=k=>e=>{
@@ -12477,7 +12479,7 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
     if(d[0]&&tied[k])return;
     // Presses under a second apart on one dot are one change.
     const now=performance.now(),run=said&&lastKey.current.k===k&&now-lastKey.current.at<1000;
-    lastKey.current={k,at:now};
+    lastKey.current={k,at:now};if(!run)runLand.current=null;
     tell(run?said.was:printed);
     write(pillNudge(k,d[0],d[1],ctx),k,500,run);
   };
@@ -12613,7 +12615,7 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
   const leanF=computeOscillation(tune.fHz,tune.zetaF,tune.bumpZetaF,LEAN[0],LEAN[1]),leanR=computeOscillation(tune.rHz,tune.zetaR,tune.bumpZetaR,LEAN[0],LEAN[1],delay);
   const lean=leanF.map((p,i)=>`${i?'L':'M'}${(i/LEAN[1]*184).toFixed(1)} ${clamp(LEAN[2]-(leanR[i].x-p.x)*60,1,45).toFixed(1)}`).join('');
   const landMiss=F.byId['damp.landing'],amber=ax=>landMiss?.level==='missed'&&(landMiss.axle===ax||landMiss.axle==='both');
-  const says=land&&landingSays(land),barFull=land&&pillBarFull(land),usual=band('landingPct'),pc=v=>`${Math.min(100,v/barFull*100)}%`;
+  const says=land&&landingSays(land),usual=band('landingPct'),barFull=land&&pillBarFull(land,usual?.hi),pc=v=>`${Math.min(100,v/barFull*100)}%`;
   const playBtn=(clip,label,off=false)=><button type="button" data-pill-play={clip} disabled={off} onClick={()=>press(clip)} aria-label={label}
     style={{width:44,flex:'none',justifyContent:'center',padding:0,borderLeft:'1px solid #1e293b',color:'#e2e8f0',fontSize:14}}>▶</button>;
   const cap={fontSize:slim?11:12,lineHeight:'16px',whiteSpace:'nowrap'};
@@ -18529,7 +18531,7 @@ function App(){
     return()=>clearTimeout(id);
   },[landGhost]);
   // A landing being played, or the one before, is of the car as it was. The moment held for reduced motion follows the tune.
-  const landCar=JSON.stringify([ch,fe.gameMode]);
+  const landCar=JSON.stringify([ch,fe.gameMode,tune.fHz,tune.rHz,physics.rideRef]); // no change to bump moves the Hz
   useLayoutEffect(()=>{setLandGhost(null);if(!landingClock.held()||!landView)landingClock.stop();},[landCar]); // eslint-disable-line
   useLayoutEffect(()=>{setLandGhost(null);},[fe.dampingMode]);
   useLayoutEffect(()=>{if(landView&&landingClock.held())landingClock.hold(landingClipOf(landView).still);},[tune]); // eslint-disable-line

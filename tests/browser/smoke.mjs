@@ -1762,6 +1762,16 @@ async function pillProblems(page, how, tier, game, viewport) {
       await page.focus(B); for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowDown'); await wait(200);
       if ((await ghosts()) !== 2) problems.push(`three keys on B leave ${await ghosts()} dotted lines`);
       await undo(); if (await ghosts()) problems.push('an undo leaves the dotted line');
+      // Tapping slower than the clip's half-second wait, but still one run: the line it started from stays through the last clip.
+      await wait(1200); const start = await line();
+      await page.focus(B); await page.keyboard.press('ArrowUp'); await wait(750); await page.keyboard.press('ArrowUp'); await wait(250);
+      const kept = await page.evaluate(() => [...document.querySelectorAll('[data-landing-ghost]')].map(e => e.getAttribute('points') ?? e.querySelector('polyline')?.getAttribute('points')));
+      if (kept.length !== 2 || kept[0] !== start) problems.push(`two slow taps on B leave ${kept.length} dotted lines${kept.length ? ', not the one they started from' : ''}`);
+      // Springs are a change to the car.
+      await page.evaluate(() => document.querySelector('#zone-feel .stog:not(.stog-open)')?.click()); await wait(200);
+      await drag(B, 0, -30); await wait(200); if (!(await ghosts())) problems.push('no dotted line before the springs change');
+      const hz = 'input.num[aria-label="Ride Stiffness"]'; await page.fill(hz, '2.5'); await page.press(hz, 'Enter'); await wait(300);
+      if (await ghosts()) problems.push('a springs change leaves the dotted line');
       await drag(B, 0, -30); await wait(300);
       const q = 'input.num[aria-label="Ride Height F"]'; await page.evaluate(() => document.querySelector('#zone-chassis .stog:not(.stog-open)')?.click()); await wait(200);
       if (!(await ghosts())) problems.push('no dotted line to clear: the case tests nothing');
