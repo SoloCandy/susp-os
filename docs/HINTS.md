@@ -3593,10 +3593,9 @@ Under MANUAL rebound:
 > Camber the tyre aims for mid-corner, at the tune's roll. AUTO sets static camber to reach it; the balance bar and VISUALS grade camber against it. Mark: the applied default. Bracket: your build. A FWD front aims 0.3° less.
 
 **Build pick note** (under Build Type, INT/PRO BUILD and Beginner's WHAT IT'S FOR, while the build is
-still the one picked): what the pick moved, as `camber target {old}° → {new}°` (the target the tier
-aims at; Beginner's is always the build's default) and, on AWD in AUTO, `centre split {old} → {new}% rear`:
+still the one picked): shown on AWD in AUTO, when the pick moved the centre split:
 
-> Build → {BUILD}: {what moved}. ↩ undoes it.
+> Build → {BUILD}: centre split {old} → {new}% rear. ↩ undoes it.
 
 **Intent sliders** (AUTO, `ALIGN_INTENT_ROWS`), each with the Alignment Intent ⓘ term:
 

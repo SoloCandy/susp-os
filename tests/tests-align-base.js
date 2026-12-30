@@ -173,7 +173,7 @@ console.log('\n4. The suggestion and its tap');
 const vals = (base, auto = 'corner') => M.alignSuggestionOf(ch0, tune0, base, auto, 'horizon');
 const st = (dr, tier = 'pro', held = []) => M.alignBaseState(dr, dr.buildType, tier, vals(dr.buildType, dr.alignAuto), held);
 // A tap as App commits it: HOLD puts the held fields back after the patch.
-const tap = (dr, tier = 'pro', held = []) => { const q = M.alignBasePatch(dr, dr.buildType, st(dr, tier, held), b => vals(b, dr.alignAuto)); for (const k of held) q[k] = dr[k]; return q; };
+const tap = (dr, tier = 'pro', held = []) => { const q = M.alignBasePatch(dr, dr.buildType, st(dr, tier, held), b => vals(b, dr.alignAuto), tier); for (const k of held) q[k] = dr[k]; return q; };
 t('the suggestion is what the build prints, held to the game', () => {
   for (const b of ['baseline', ...BUILDS]) for (const auto of ['corner', 'terrain']) {
     const o = M.alignOut(autoOf(drOf({ alignBase: b, alignAuto: auto }), 'pro'), drOf({ alignBase: b, alignAuto: auto }), 'pro', 'horizon');
@@ -204,6 +204,10 @@ t('a held control does not trap the button, in AUTO or MANUAL', () => {
 t('Beginner ignores stored adjustments: one tap always changes what it prints', () => {
   const a = drOf({ buildType: 'drift', alignBase: 'drift', alignOfsToeF: 0.2, alignManual: true });
   eq(st(a, 'beginner'), 'applied', 'state'); eq(tap(a, 'beginner').alignBase, 'baseline', 'tap');
+});
+t('a Beginner tap changes only whose alignment is applied: what INT or PRO set is kept', () => {
+  const a = drOf({ buildType: 'drift', alignManual: true, alignManCamberF: -3.3, alignManCaster: 6.6, alignOfsToeF: 0.2, alignCamberTarget: -1.8, alignAuto: 'terrain', alignRestTarget: -0.7 });
+  eq(JSON.stringify(tap(a, 'beginner')), JSON.stringify({ ...a, alignBase: 'drift' }), 'tap');
 });
 t('under MANUAL a tap writes the suggestion and stays in MANUAL; TERRAIN is kept', () => {
   const a = tap(drOf({ buildType: 'drift', alignManual: true })), v = vals('drift');

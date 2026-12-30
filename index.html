@@ -3970,9 +3970,12 @@ const alignBaseState=(dr,build,tier,suggested,held=[])=>{
   return moved?'adjusted':'applied';
 };
 // One tap: a clean suggestion goes back to the baseline; anything else goes to the build's, clean. The
-// mode stays (AUTO, TERRAIN or MANUAL); MANUAL takes the values, from valuesOf(base).
-const alignBasePatch=(dr,build,state,valuesOf)=>{
-  const base=state==='applied'?'baseline':build,v=dr.alignManual?valuesOf(base):null;
+// mode stays (AUTO, TERRAIN or MANUAL); MANUAL takes the values, from valuesOf(base). In Beginner only
+// the base changes: what INT or PRO set by hand isn't shown or used there, so it is kept, not cleared.
+const alignBasePatch=(dr,build,state,valuesOf,tier)=>{
+  const base=state==='applied'?'baseline':build;
+  if(tier==='beginner')return{...dr,alignBase:base};
+  const v=dr.alignManual?valuesOf(base):null;
   return{...dr,alignBase:base,alignCamberTarget:null,alignRestTarget:null,
     ...Object.fromEntries(ALIGN_KEYS.map(k=>[alignOfsKey(k),0])),
     ...(v?Object.fromEntries(ALIGN_KEYS.map(k=>[alignManKey(k),v[k]])):{})};
@@ -5302,7 +5305,7 @@ const switchSeed=(to,ctx)=>{
 // 2. the pair is one of the finders' own (SAME ↔ OPPOSITE, WEIGHT → NEUTRAL · CANCEL, STANDARD →
 //    TIME SYNC / EQUAL FORCE, REC → GRIP, NATURAL / RANGE → another anchored target);
 // 3. the mode is in this tier. MECH, CO-SOLVE, CHASSIS and MANUAL are never suggested, nor is a
-//    Build Type, which moves alignment, diff and brakes too.
+//    Build Type, which moves the diff and brakes too.
 // min / near are ±20 / ±10 on the ±50 bias sliders and scaled for the narrower ones (Brake Bias's
 // ±10 shift, the balance target's offsets), where ±20 could never be reached.
 const SUGGEST_LIM={arb:{min:20,near:10},damp:{min:20,near:10},brake:{min:4,near:2},target:{min:0.02,near:0.01}};
@@ -7661,11 +7664,11 @@ const DEF_DR={buildType:'street',diffType:'sport',
               alignManual:false,
               alignManCamberF:-2.3,alignManCamberR:-1.8,alignManToeF:-0.1,alignManToeR:0.1,alignManCaster:5.5,
               alignOfsCamberF:0,alignOfsCamberR:0,alignOfsToeF:0,alignOfsToeR:0,alignOfsCaster:0,
-              // The dynamic camber target (degrees), INT/PRO; null = the build's default
+              // The dynamic camber target (degrees), INT/PRO; null = the applied base's default
               // (CAMBER_TARGET_BY_BUILD, camberTargetOf). In AUTO and MANUAL alike: MANUAL is graded on it.
               alignCamberTarget:null,
               // Which AUTO (CORNER, today's; or TERRAIN, flat at rest) and TERRAIN's Rest Camber, null =
-              // the build's default (restTargetDefOf). Codec ids 129/130; docs/ALIGNMENT.md "TERRAIN".
+              // the applied base's default (restTargetDefOf). Codec ids 129/130; docs/ALIGNMENT.md "TERRAIN".
               alignAuto:'corner',alignRestTarget:null,
               // Whose alignment is applied: 'baseline', or the build whose suggestion was taken. Not the
               // Build Type: picking one only moves the suggestion (docs/ALIGNMENT.md "The baseline"). Codec
@@ -13589,13 +13592,19 @@ const flagsOf=({ch,fe,dr,tier,physics,tune,target,arbAdvice,lim,metric,autoAlign
     const ask=k=>autoAlign[alignRecKey(k)]+align.ofs[k];
     const nudged=held.filter(k=>align.ofs[k]),rows=nudged.map(k=>ALIGN_INTENT_ROWS.find(r=>r.k===k));
     const cam=held.some(k=>k.startsWith('camber')),terrain=autoAlign.auto==='terrain';
-    // Caster at the limit under a build's alignment: the baseline is the way out only if it clears the range itself.
-    const sum=t=>t.reduce((a,[,v])=>a+v,0),wc=autoAlign.why.caster,baseCaster=sum(wc)-wc[0][1]+CASTER_BY_BUILD.baseline;
-    const back=!cam&&!terrain&&dr.alignBase!=='baseline'&&alignGame('caster',baseCaster,gm)===alignRound(baseCaster);
+    // Caster at the limit under a build's alignment: the way out is a base whose own caster clears the range, and
+    // the words say what the ALIGNMENT card's button does from here. It names the current Build Type: one tap
+    // applies that build's, or goes back to the baseline when it is already the one applied, unadjusted.
+    const sum=t=>t.reduce((a,[,v])=>a+v,0),wc=autoAlign.why.caster,build=dr.buildType,btn=`[${buildLabelOf(build)}] on the ALIGNMENT card`;
+    const clears=base=>{const c=sum(wc)-wc[0][1]+(CASTER_BY_BUILD[base]??CASTER_BY_BUILD.track);return alignGame('caster',c,gm)===alignRound(c);};
+    const back=cam||terrain||dr.alignBase==='baseline'?null
+      :dr.alignBase!==build&&clears(build)?`Apply ${buildLabelOf(build)}'s alignment: tap ${btn}.`
+      :!clears('baseline')?null
+      :alignBaseState(dr,build,tier,{})==='applied'?'Return to the baseline.':`Return to the baseline: tap ${btn} twice.`;
     add('align.limit','missed','Alignment held at the game\'s range',{axle:alignAxle(held),
       detail:[`The game's range holds ${held.map(k=>`${ALIGN_LABEL[k]} at ${deg(k,align[alignRecKey(k)])} (asked ${deg(k,ask(k))})`).join(', ')}.`],
       fix:[rows.length?`Move the ${rows.map(r=>r.label).join(', ')} slider${rows.length>1?'s':''} back toward the centre.`
-        :!cam?back?'Return to the baseline.':'Soften the front springs: less front Hz asks for less caster.'
+        :!cam?back??'Soften the front springs: less front Hz asks for less caster.'
         :beg?'Raise Stiffness: less roll needs less camber.'
         :terrain?'Move Rest Camber back toward 0.':'Less roll needs less camber: stiffen the springs or bars, or move Camber Target toward 0.',{term:cam?'camber':'align-intent'}],
       control:pick(rows[0]?.hid,cam?(terrain?'align.restTarget':'align.camberTarget'):back?'align.base':man.spring?'ride.manF':'ride.stiffness','beg.stiffness'),
@@ -15632,7 +15641,7 @@ const CODEC_FIELDS=[
   {id:94,group:'dr',key:'alignOfsToeR'},
   {id:95,group:'dr',key:'alignOfsCaster'},
   // 127: the dynamic camber target (degrees). Absent (its default is null, so an unset target is never
-  // written) means the build's default, read from id 19: a code from before 127 prints as it did, and
+  // written) means the applied base's default (id 137, else id 19): a code from before 127 prints as it did, and
   // an older app ignores it and prints the build's camber, as with 91–95.
   {id:127,group:'dr',key:'alignCamberTarget'},
   // AUTO's AWD split as a nudge from REC (autoCenterOf). `always`: written even at its default 0,
@@ -16455,8 +16464,8 @@ const TUTORIALS={
      glossary:['hz','zeta','roll-stiffness']},
     {title:'Chassis & Build',
      focus:['chassis','build'],spot:['chassis.layout','chassis.weight','chassis.frontBias','chassis.tyres','chassis.cgSource','build.type'],
-     body:'CHASSIS holds Layout, Weight and Front Weight Bias (from the car selection screen, not the tuning menu), tyre sizes and CG Height Source (RIDE HEIGHT or MANUAL). BUILD\'s Build Type (STREET / TRACK / RACE / DRIFT / RALLY / OFFROAD / DRAG) sets the car\'s intended use: it steers the diff\'s automatic locks, the recommended diff type, brake balance and alignment.',
-     bng:'CHASSIS holds Layout, Weight and Front Weight Bias for this configuration, tyre sizes and CG Height Source (RIDE HEIGHT or MANUAL). BUILD\'s Build Type (STREET / TRACK / RACE / DRIFT / RALLY / OFFROAD / DRAG) sets the car\'s intended use: it steers the diff\'s automatic locks, brake balance and alignment.',
+     body:'CHASSIS holds Layout, Weight and Front Weight Bias (from the car selection screen, not the tuning menu), tyre sizes and CG Height Source (RIDE HEIGHT or MANUAL). BUILD\'s Build Type (STREET / TRACK / RACE / DRIFT / RALLY / OFFROAD / DRAG) sets the car\'s intended use: it steers the diff\'s automatic locks, the recommended diff type and brake balance. Its alignment is a button on the ALIGNMENT card.',
+     bng:'CHASSIS holds Layout, Weight and Front Weight Bias for this configuration, tyre sizes and CG Height Source (RIDE HEIGHT or MANUAL). BUILD\'s Build Type (STREET / TRACK / RACE / DRIFT / RALLY / OFFROAD / DRAG) sets the car\'s intended use: it steers the diff\'s automatic locks and brake balance. Its alignment is a button on the ALIGNMENT card.',
      glossary:['cg-source','build-type']},
     {title:'ARB Stiffness & Balance Mode',
      focus:['arb'],spot:['arb.mode','arb.auto','arb.basic','arb.roll','arb.share','arb.wheel','arb.manF','arb.manR','arb.balMode','arb.neutralMethod'],
@@ -16824,7 +16833,7 @@ const GLOSSARY=[
     {id:'toe',term:'Toe',tier:'beginner',def:"Toe is the angle the wheels point relative to straight ahead, seen from above. Every toe number in SUSP.OS is the game's own: in Forza positive is toe-out and negative toe-in (checked on the car); in BeamNG positive is toe-in. The IN or OUT tag beside each toe on the ALIGNMENT card says which, in either game. Toe-in adds stability; toe-out sharpens turn-in at some cost to straight-line stability.\n\nThe baseline starts from 0° at both ends. A build's suggestion starts from a build and layout table that leans to front toe-out on RWD and AWD TRACK and DRIFT builds, slight front toe-in on OFFROAD and on FWD STREET and TRACK, and rear toe-in on every build except DRAG. Front toe then moves toward toe-in with stiffer front springs; rear toe-in grows with rear weight share and shrinks when the rear springs are stiffer than the front. Toe rounds to 0.1°, the precision the game accepts. Front toe also feeds the RESPONSE bar, where toe-out reads reactive.\n\nThe recommendation is held only to the game's own range (Forza's ±5.0°; BeamNG has none), so a car the formulas push far enough can be told to run rear toe-out.\n\n[INT] Turn-in moves front toe and Rear stability moves rear toe, each up to 0.3° off the AUTO value; MANUAL takes toe directly. Both reach the game's full −5.0° to +5.0°.",see:['camber','caster','align-mode','align-intent','response']},
     {id:'caster',term:'Caster',tier:'beginner',def:"Caster is the steering axis's fore-aft tilt. More caster adds self-centring and camber gain while steering (the outside tyre gains negative camber as you turn in), at the cost of heavier steering.\n\nThe recommendation starts from 5.2° on the baseline, or the build's base once its suggestion is applied (TRACK, RACE and RALLY 5.8°, STREET 5.2°, DRIFT 4.8°, OFFROAD 4.5°, DRAG 4.0°), rises with stiffer front springs and more front weight bias, drops 0.5° on FWD, and is held only to the game's range (Forza's 1.0–7.0°; BeamNG has none). The Forza output's steer tag is the camber caster adds to the outside wheel at 10° of steering (caster × sin 10°, geometry only). Lower caster reads reactive on the RESPONSE bar.\n\n[INT] Steering feel moves caster up to 1.5° off the AUTO value, and MANUAL takes it directly, both within Forza's 1.0–7.0° (BeamNG has no limit of its own, so neither has the app there).",see:['camber','toe','align-mode','align-intent','response']},
     {id:'align-mode',term:'Alignment Mode',tier:'beginner',def:"Alignment Mode decides where the ALIGNMENT card's camber, toe and caster come from. By default (AUTO) the app recommends them from one baseline, the same for every car, and the car's layout, front weight bias, front and rear ride Hz and body roll: general chassis-setup starting points, not values calibrated against the game, so fine-tune by feel.\n\nYour Build Type's own alignment is a suggestion: its values show in brackets, and the button in the card's header applies them. Click it again for the baseline. FWD gets reduced front camber for traction. Applied, TRACK and DRIFT add front toe-out for turn-in on RWD and AWD, and every build but DRAG rear toe-in for stability.\n\n[INT] The ALIGNMENT section offers AUTO, TERRAIN or MANUAL. Under AUTO, five sliders move the values off the recommendation by feel (see Alignment Intent). MANUAL takes exact values, such as an alignment already in the game. TERRAIN is a second AUTO for fast rough ground, with the same sliders (see TERRAIN Alignment). Switching carries the numbers across: MANUAL starts from what AUTO or TERRAIN shows, and leaving MANUAL takes the slider settings that land closest to the MANUAL values. A share code carries the sliders and which AUTO, never MANUAL, so a MANUAL alignment travels as its closest AUTO setting. Garage saves keep MANUAL as it is. In Beginner the card shows plain AUTO; the settings are kept for when you come back.",see:['camber','toe','caster','align-intent','align-terrain']},
-    {id:'align-terrain',term:'TERRAIN Alignment',tier:'intermediate',def:"The second AUTO alignment, for fast rough ground: desert trucks, prerunners, gravel rally. AUTO aims the outside tyre flat mid-corner, so the more the body rolls the more camber it sets; on a soft, heavy truck that runs camber to the game's limit. TERRAIN aims the tyres flat at rest instead, for traction and a straight line over bumps.\n\nCamber comes from the Rest Camber slider (OFFROAD −0.3°, RALLY −0.8° by default), with no roll term; the rear takes half (OFFROAD none, as a trophy truck's solid rear axle). Toe is a little toe-in at both ends to hold a line, and caster is high, about 6.5–7°, to track straight. The five sliders below move it as they move AUTO. The balance bar and VISUALS still grade camber mid-corner against the Camber Target, so they show what TERRAIN gives up in a corner. The numbers are estimates from builders' and rally practice.",see:['align-mode','camber','caster','align-intent']},
+    {id:'align-terrain',term:'TERRAIN Alignment',tier:'intermediate',def:"The second AUTO alignment, for fast rough ground: desert trucks, prerunners, gravel rally. AUTO aims the outside tyre flat mid-corner, so the more the body rolls the more camber it sets; on a soft, heavy truck that runs camber to the game's limit. TERRAIN aims the tyres flat at rest instead, for traction and a straight line over bumps.\n\nCamber comes from the Rest Camber slider (−0.5° by default; OFFROAD −0.3°, RALLY −0.8° with that build applied), with no roll term; the rear takes half (OFFROAD none, as a trophy truck's solid rear axle). Toe is a little toe-in at both ends to hold a line, and caster is high, about 6.5–7°, to track straight. The five sliders below move it as they move AUTO. The balance bar and VISUALS still grade camber mid-corner against the Camber Target, so they show what TERRAIN gives up in a corner. The numbers are estimates from builders' and rally practice.",see:['align-mode','camber','caster','align-intent']},
     {id:'align-intent',term:'Alignment Intent',tier:'intermediate',def:"The five ALIGNMENT sliders under AUTO (and TERRAIN, the second AUTO). Each moves one value off the AUTO recommendation, so the alignment keeps following the chassis and springs while holding your preference on top. Camber F (LESS ↔ MORE negative camber) and Camber R (MORE ↔ LESS), up to 2.0° each way, Turn-in (front toe, STABLE toward toe-in ↔ SHARP toward toe-out, up to 0.3°), Rear stability (rear toe, PLANTED toe-in ↔ FREE, up to 0.3°) and Steering feel (caster, LIGHT ↔ WEIGHTED, up to 1.5°). Every one puts the looser end on the right, as every balance slider does: more front camber is more front grip, more rear camber more rear grip, so the two camber sliders run opposite ways.\n\nThe box beside each slider shows the resulting value, the number to type into the game, and typing a value there sets the slider to match. The tick marks AUTO. A slider's box can carry its value past the slider's own ends, to the game's own limit (Forza's menu; BeamNG has none); LIMIT on the card marks a value held at either. Share codes and garage saves carry these settings.",see:['align-mode','camber','toe','caster']},
   ]},
   {group:'Roll & Anti-Roll Bars',terms:[
@@ -18707,7 +18716,7 @@ function App(){
   const alignHeld=useMemo(()=>heldFields(heldHere,uiMode).dr,[heldHere,uiMode]);
   const alignState=alignBaseState(dr,dr.buildType,uiMode,alignSuggested,alignHeld);
   const tapAlignBase=()=>commit(alignState==='applied'?'baseline alignment':`apply ${buildLabelOf(dr.buildType)} alignment`,
-    ()=>setDr(p=>alignBasePatch(p,p.buildType,alignState,alignValuesOf)));
+    ()=>setDr(p=>alignBasePatch(p,p.buildType,alignState,alignValuesOf,uiMode)));
   // AUTO · TERRAIN · MANUAL (alignModePatch): MANUAL starts from what the active AUTO + intent prints,
   // and leaving it takes the offsets that land closest to the MANUAL values against the AUTO picked
   // (alignOfsFrom), so no switch moves a number the slider ranges can hold. Between the two AUTOs the
@@ -23319,7 +23328,7 @@ function App(){
                       // carry (e.g. useRideHeightCG, local-only per docs/CODEC.md) survive.
                       if(sel.ch) setCh(prev=>({...DEF_CH,...prev,...merged.ch}));
                       if(feTicked)     setFe(merged.fe);
-                      if(sel.dr) setDr(merged.dr);
+                      if(sel.dr||sel.align) setDr(merged.dr);
                     });
                     setPending(null);setImportCode('');
                     close();
@@ -23482,7 +23491,7 @@ function App(){
                         // The entry is exactly what APPLY would have given you: your tune with
                         // the ticked parts taken from the code. Garage LOADS stay whole-tune.
                         if(!merged)return;
-                        if(!garageImport(merged,{ch:!!sel.ch,fe:feTicked,dr:!!sel.dr},pending.tier)){setNotSaved('load');return;}
+                        if(!garageImport(merged,{ch:!!sel.ch,fe:feTicked,dr:!!(sel.dr||sel.align)},pending.tier)){setNotSaved('load');return;}
                         setPending(null);setImportCode('');
                         close();
                       }}>TO GARAGE</button>

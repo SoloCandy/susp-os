@@ -201,10 +201,10 @@ value needs no bump (see "Extending an enum").
 | 123 | fe | rideBottomG | raw number — BOTTOM G's target, bottom-out g from rest (`1 + rh/sag`); replaces retired 64, see Version |
 | 124 | fe | landingPct | raw number — BUMP MODE → LANDING's drop height, % of the RIDE REF. axle's ride height, caught within the travel left at rest; a target that re-solves bump ζ, see note. Whole percent from the slider, up to 5 decimals when seeded by switching into LANDING. Replaces retired 84, see Version |
 | 125 | fe | arbAutoOffset | raw number — ARB Stiffness AUTO's offset, % of the natural-roll target (−75…+50, step 1 from the slider). Up to 6 decimals when seeded by a mode switch or converted from an old AUTO code (v1–v3, see Version) |
-| 127 | dr | alignCamberTarget | raw number — ALIGNMENT's dynamic camber target, any value (the slider spans −3.5…0.0°), step 0.1; absent = the build's default (id 19), see note |
+| 127 | dr | alignCamberTarget | raw number — ALIGNMENT's dynamic camber target, any value (the slider spans −3.5…0.0°), step 0.1; absent = the applied base's default (id 137, else 19), see note |
 | 128 | dr | diffCenterOfs | raw number — AUTO's AWD centre split as points rear of the recommended split (`recommendedCenterOf`), −45…45; always written; absent = a code from before it, whose id 28 is converted on the reader's chassis (see the `always` rule above). A DRIVETRAIN loaded alone onto another car keeps the sender's distance from REC |
 | 129 | dr | alignAuto | enum (`ALIGN_AUTO_ENC/DEC`: `corner` 0, `terrain` 1) — which AUTO alignment: CORNER (flat mid-corner) or TERRAIN (flat at rest, docs/ALIGNMENT.md); absent = `corner`; an unknown index reads `corner` (`sanitizeTune`) |
-| 130 | dr | alignRestTarget | raw number — TERRAIN's Rest Camber, any value, step 0.1; absent = the build's default (`TERRAIN_REST_BY_BUILD`, id 19) |
+| 130 | dr | alignRestTarget | raw number — TERRAIN's Rest Camber, any value, step 0.1; absent = the applied base's default (`TERRAIN_REST_BY_BUILD`; id 137, else 19) |
 | 126 | fe | arbWheelMan | raw number — ARB Stiffness 1-WHEEL %'s one-wheel coupling r, in % (0…50, step 0.5 from the slider): the cap rsAb ≤ 2r·rsSp on each axle. Up to 6 decimals when seeded by a mode switch. Absent from older codes, so it repairs to 10 |
 | 131 | fe | rideManF | raw number — MANUAL front spring, lb/in at the wheel in every game; absent/null = never typed |
 | 132 | fe | rideManR | raw number — MANUAL rear spring, as 131 |
@@ -256,10 +256,10 @@ ALIGNMENT part, and applying it puts the reader in AUTO (`mergeTune`). An app ol
 ids skips them and shows plain AUTO.
 
 Id 127 is the dynamic camber target AUTO aims at and the balance bar grades against. Its default
-is null, meaning the build's own (`CAMBER_TARGET_BY_BUILD`, read from id 19), so a tune that never
+is null, meaning the applied base's own (`CAMBER_TARGET_BY_BUILD`; id 137, else 19), so a tune that never
 set it writes no 127 and every code from before it prints as it did: no version bump. A set target
 is an absolute angle and travels in the ALIGNMENT part. An app older than 127 skips it and prints the
-build's camber, as with 91–95. Beginner aims at the build's default whatever 127 says.
+build's camber, as with 91–95. Beginner aims at the applied base's default whatever 127 says.
 
 Id 137 says whose alignment the offsets and AUTO start from: the baseline, or the build whose
 suggestion was applied ([ALIGNMENT.md](ALIGNMENT.md)). It is written even at its default, like 128: a code

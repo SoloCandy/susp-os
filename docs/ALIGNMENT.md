@@ -106,7 +106,8 @@ distance from the baseline (`alignOffsetsText`). One tap is one undo step (`alig
 
 The mode stays. Under MANUAL the tap writes the five values, so the numbers move as they do in AUTO. A control a
 layout HOLDs keeps its value and is not counted, or the button would never leave `adjusted`; with
-`align.base` itself held the button is disabled. Beginner prints pure AUTO, so what INT or PRO stored doesn't count there.
+`align.base` itself held the button is disabled. Beginner prints pure AUTO, so what INT or PRO stored doesn't count there,
+and a tap there changes only `dr.alignBase`: the stored values are kept for INT and PRO.
 
 `steer` is `casterSteerCamber(caster)`: `−caster × sin(CASTER_REF_STEER)`, the negative camber
 the outside front wheel gains from caster when steered. It's small-angle geometry with KPI left out,
@@ -202,8 +203,8 @@ against it: before, a tune could read off a target nothing let you change.
   before the field existed; the codec writes no id 127 for it ([CODEC.md](CODEC.md)).
 - **Front.** A FWD front aims `fwdReduction` (0.3°) less than the target; the box holds the
   target (the rear's), and on FWD the readout adds the front's (`F −1.2°`).
-- **In `why`.** The first camber term is named for the build (`RACE −2.00`) while the target sits on
-  the build's default, and `TARGET` once it is moved.
+- **In `why`.** The first camber term is named for the applied base (`RACE −2.00`) while the target sits on
+  its default, and `TARGET` once it is moved.
 - **Offsets.** Camber F / R still move the static camber off AUTO, a deliberate deviation from the
   target, so they read off target where the target slider does not.
 - **Build pick.** Leaves the target alone, set or not.

@@ -288,6 +288,8 @@ const cases = [
     seed: { ...PILL_ON, suspos_layouts_v1: { layouts: [{ id: 'l1', name: 'MINE', hidden: ['dampers.bumpZeta'] }], assign: { pro: { horizon: 'l1' } } } },
     name: "pro · horizon · desktop · damper pill: a flag in its status line, and GO TO CONTROL" },
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, alignBase: 'sliders', name: 'pro · horizon · desktop · ALIGNMENT sliders: marked at the applied base, bracketed for the build' },
+  { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, alignBase: 'code', dr: { buildType: 'track', alignBase: 'baseline', alignManual: false },
+    name: 'pro · horizon · desktop · ALIGNMENT alone from a code: APPLY and TO GARAGE take it' },
   // The ALIGNMENT card's build suggestion: a build pick moves no printed value, and one tap applies the
   // bracketed ones. On a phone, the longest header there is stays inside the card.
   ...TIERS.flatMap(tier => ['horizon', 'beamng'].map(game => ({ tier, game, viewport: DESKTOP, seen: true, alignBase: 'tap',
@@ -295,6 +297,8 @@ const cases = [
   ...['horizon', 'beamng'].map(game => ({ tier: 'pro', game, viewport: NARROW, seen: true, alignBase: 'fits',
     dr: { buildType: 'offroad', alignBase: 'offroad', alignAuto: 'terrain', alignOfsToeF: 0.2, alignManual: false }, name: `pro · ${game} · 375 px · ALIGNMENT card: the header and its button fit` })),
 ];
+// DRIFT with its alignment applied and Toe F −0.2, on the default car.
+const ALIGN_CODE = 'NHx+MWp3ejE4d3wxOToyfDI4Ojc5fDc3OjJ8OTM6LTAuMnwxMjg6MHwxMzc6NA==';
 const T0 = 1700000000000;
 const GARAGE_SEED = {
   v2: { suspos_garage_v2: [
@@ -2075,6 +2079,25 @@ async function alignBaseCase(page, how, { wait }) {
     eq((await read()).state, 'applied', 'a tap on the adjusted suggestion'); if (was.state !== 'adjusted') problems.push(`starts ${was.state}`);
     return problems;
   }
+  if (how === 'code') {
+    // Every tick off but ALIGNMENT, then the button.
+    const only = async button => {
+      await wait(400);
+      const left = await page.evaluate(() => { const on = () => [...document.querySelectorAll('label')].filter(l => l.querySelector('[type=checkbox]')?.checked && !l.querySelector('[type=checkbox]').disabled && !/^ALIGNMENT/.test(l.textContent.trim()) && /^(CHASSIS|BUILD|DRIVETRAIN|RIDE|DAMP|ARB|SPRINGS)/.test(l.textContent.trim()));
+        for (const l of on()) l.querySelector('[type=checkbox]').click(); return new Promise(r => setTimeout(() => r([on().map(l => l.textContent.slice(0, 20)), [...document.querySelectorAll('label')].filter(l => /^ALIGNMENT/.test(l.textContent.trim())).map(l => l.querySelector('[type=checkbox]')?.checked)]), 150)); });
+      eq(left, [[], [true]], 'the ticks');
+      if (!(await page.evaluate(t => { const b = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === t && !b.disabled); b?.click(); return !!b; }, button))) problems.push(`no ${button}`);
+      await wait(500);
+    };
+    const pick = d => [d?.buildType, d?.alignBase, d?.alignOfsToeF];
+    await only('TO GARAGE');
+    const made = await page.evaluate(() => JSON.parse(localStorage.getItem('suspos_garage_v3') ?? '[]').filter(r => r.kind === 'build').map(r => r.dr));
+    eq(made.map(pick), [['track', 'drift', -0.2]], 'the build TO GARAGE made');
+    await page.goto(`${PAGE}#t=${encodeURIComponent(ALIGN_CODE)}`); await page.reload(); await page.waitForSelector('#zone-output', { state: 'attached', timeout: 15000 });
+    await only('APPLY SELECTED');
+    eq(pick(await page.evaluate(() => JSON.parse(localStorage.getItem('suspos_dr_v8')))), ['track', 'drift', -0.2], 'the tune after APPLY');
+    return problems;
+  }
   const first = await read();
   eq([first.n, first.state], [1, 'off'], 'a new tune');
   const picked = await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'DRIFT' && !b.closest('#zone-output')); b?.click(); return !!b; });
@@ -2143,7 +2166,7 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
 
   const problems = [];
   try {
-    await page.goto(loadCode ? `${PAGE}#t=${encodeURIComponent(OWNER)}` : dnaCode ? `${PAGE}#t=${encodeURIComponent(dnaCode)}` : PAGE);
+    await page.goto(alignBase === 'code' ? `${PAGE}#t=${encodeURIComponent(ALIGN_CODE)}` : loadCode ? `${PAGE}#t=${encodeURIComponent(OWNER)}` : dnaCode ? `${PAGE}#t=${encodeURIComponent(dnaCode)}` : PAGE);
     await page.waitForSelector('#zone-output', { state: 'attached', timeout: 15000 })
       .catch(async () => {
         // The page's own load-failure screen names the cause (e.g. a Babel syntax error).

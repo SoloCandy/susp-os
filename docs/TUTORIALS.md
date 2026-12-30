@@ -604,11 +604,11 @@ In BeamNG (`bng`):
 
 #### 2. Chassis & Build
 
-> CHASSIS holds Layout, Weight and Front Weight Bias (from the car selection screen, not the tuning menu), tyre sizes and CG Height Source (RIDE HEIGHT or MANUAL). BUILD's Build Type (STREET / TRACK / RACE / DRIFT / RALLY / OFFROAD / DRAG) sets the car's intended use: it steers the diff's automatic locks, the recommended diff type, brake balance and alignment.
+> CHASSIS holds Layout, Weight and Front Weight Bias (from the car selection screen, not the tuning menu), tyre sizes and CG Height Source (RIDE HEIGHT or MANUAL). BUILD's Build Type (STREET / TRACK / RACE / DRIFT / RALLY / OFFROAD / DRAG) sets the car's intended use: it steers the diff's automatic locks, the recommended diff type and brake balance. Its alignment is a button on the ALIGNMENT card.
 
 In BeamNG (`bng`):
 
-> CHASSIS holds Layout, Weight and Front Weight Bias for this configuration, tyre sizes and CG Height Source (RIDE HEIGHT or MANUAL). BUILD's Build Type (STREET / TRACK / RACE / DRIFT / RALLY / OFFROAD / DRAG) sets the car's intended use: it steers the diff's automatic locks, brake balance and alignment.
+> CHASSIS holds Layout, Weight and Front Weight Bias for this configuration, tyre sizes and CG Height Source (RIDE HEIGHT or MANUAL). BUILD's Build Type (STREET / TRACK / RACE / DRIFT / RALLY / OFFROAD / DRAG) sets the car's intended use: it steers the diff's automatic locks and brake balance. Its alignment is a button on the ALIGNMENT card.
 
 #### 3. ARB Stiffness & Balance Mode
 

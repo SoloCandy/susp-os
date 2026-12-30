@@ -55,6 +55,7 @@ const M = new Function('localStorage',
   slice('const GAME_MODE_ENC=', 'const CODEC_FIELDS=') + '\n' +
   slice('const PRESET_SAVES=', '// Vehicle DNA factory archetypes') + '\n' +
   slice('const fieldEnd=', '// "= FRONT"') + '\n' +
+  slice('const BUILD_LABEL=', '\n') + '\n' + slice('const buildLabelOf=', '\n') + '\n' +
   slice('const fmtSigned=', 'const BiasSeg=') + '\n' +
   slice('const fmtPct=', '\n') + '\n' + FLAGS_SRC +
   `\nreturn{${NAMES.join(',')}};`)({ getItem: () => null });
@@ -264,6 +265,16 @@ t('caster held at the limit: back to the baseline only where that clears it, els
     ['TRACK at 5.5 Hz', ask(T, 5.5), soft('ride.stiffness')], ['the baseline at 5.5 Hz', ask(B, 5.5), soft('ride.stiffness')],
     ['the baseline at 5.5 Hz, Beginner', ask(B, 5.5, 'beginner'), soft('beg.stiffness')],
     ['the baseline at 4.5 Hz', ask(B, 4.5), undefined], ['TRACK under TERRAIN', ask({ ...T, alignAuto: 'terrain' }, 5.5), soft('ride.stiffness')],
+  ]) if (got !== want) out.push(`${what}: ${got}`);
+  return out.join('; ');
+});
+t("the caster advice says what the button it links to does, when another build's alignment is applied", () => {
+  const ask = (alignBase, buildType, hz, more = {}) => { const f = get({ ch: { frontBias: 62 }, fe: { rideStiffness: hz }, dr: { alignBase, buildType, ...more } }, 'align.limit'); return f && [f.fix[0], f.control].join(' | '); };
+  const out = [];
+  for (const [what, got, want] of [
+    ['RACE applied, RALLY picked', ask('race', 'rally', 4.5), 'Return to the baseline: tap [RALLY] on the ALIGNMENT card twice. | align.base'],
+    ['RACE applied, DRIFT picked', ask('race', 'drift', 4.5), "Apply DRIFT's alignment: tap [DRIFT] on the ALIGNMENT card. | align.base"],
+    ['RACE applied and its target moved', ask('race', 'race', 4.5, { alignCamberTarget: -1.2 }), 'Return to the baseline: tap [RACE] on the ALIGNMENT card twice. | align.base'],
   ]) if (got !== want) out.push(`${what}: ${got}`);
   return out.join('; ');
 });
