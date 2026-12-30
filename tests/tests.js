@@ -1122,7 +1122,7 @@ console.log('\nmirror vs app (reads index.html)');
     'balancedZetas,forceZetas,impliedZeta,DAMP_BAL_MODE_DEC,migrateDampBalMode,' +
     'peakCompressionFactor,landingTravel,bottomGOf,hzOfBottomG,sagLinesOf,landingCatchDrop,landingBumpZeta,landingPeakOf,landingStrokeOf,landingWindowOf,landingTraceOf,computeOscillation,traceSettle,traceCross,DYN_WINDOWS,DYN_WINDOW_MAX,dynWindowOf,BUMP_MPH,bumpMphOf,bumpDelayOf,rockBackOf,cycleResidual,landingRef,clampLandingPct,landingSeedPct,bumpAnchorOf,seedKeep,switchSeed,holdSeed,printSeeded,printedTuneKey,springUnit,holdHzMult,hzStopDir,settleRefHz,LANDING_PCT_MIN,LANDING_PCT_MAX,LANDING_ZETA_MIN,LANDING_ZETA_MAX,' +
     'BUMP_STOP_ZONE,DAMP_ZETA_FLOOR,DNA_AXES,SETTLE_TARGET_MAX,PHYS_SNAP,floorDampPair,splitDampZetas,catchZetas,catchFloorOf,casterSteerCamber,CASTER_REF_STEER,' +
-    'recommendedCenterOf,autoCenterOf,centerOfsFor,drCenterOfsOn,exitSplitOf,phaseRsOf,phaseTermsAt,EXIT_G,massText,landingDropOf,landingAxesOf,landingTicksOf,mixHex,splitFR,hasRideHeights,travelModesOf,RH_LEGACY_F,RH_LEGACY_R,ownBumpBalMode,cgEstMmOf,damperMetrics};'
+    'recommendedCenterOf,autoCenterOf,centerOfsFor,drCenterOfsOn,exitSplitOf,phaseRsOf,phaseTermsAt,EXIT_G,massText,landingDropOf,landingAxesOf,landingStopsOf,landingViewOf,landingTicksOf,mixHex,splitFR,hasRideHeights,travelModesOf,RH_LEGACY_F,RH_LEGACY_R,ownBumpBalMode,cgEstMmOf,damperMetrics};'
   )();
 
   // Structural equality with a relative numeric tolerance. Objects are compared over the
@@ -1279,7 +1279,7 @@ console.log('\nmirror vs app (reads index.html)');
     assertEq('landingRef needs ride heights', A.landingRef('front', 2, 2, chN), null);
     const rN = A.solveTune(chN, A.resolveFeEffective(chN, fe0), 'horizon');
     assertEq('Catch row needs ride heights', A.damperMetrics(rN.tune, chN).catch, null);
-    assertEq('LANDING drop needs ride heights', A.landingDropOf(rN.physics, rN.tune, chN, 'ratio'), null);
+    assertEq('LANDING drop needs ride heights', A.landingDropOf(rN.physics, chN), null);
     assertEq('LANDING axes need ride heights', A.landingAxesOf(rN.tune, rN.physics, chN, 0.1), null);
   }
   assertEq('mixHex: halfway black to white is #808080 (round half up)', A.mixHex('#000000', '#ffffff', 0.5), '#808080');
@@ -1306,37 +1306,80 @@ console.log('\nmirror vs app (reads index.html)');
     assertEq('every factory preset loads with rebound ζ 40–100% (no UNDERDAMPED / OVERDAMPED flag)', bad.slice(0, 6).join('; '), '');
   }
 
-  // The LANDING chart and WILL IT BOTTOM OUT?'s answer read one drop and one set of axles, so the
-  // two cannot quote different peaks. Outside LANDING the drop is what the bump catches on the RIDE
-  // REF. axle (landingSeedPct); inside it, LANDING's own physics.landingDrop.
+  // Every landing view plays one test landing, a drop as high as the RIDE REF. axle's ride height, in every
+  // BUMP MODE, and reads it from landingViewOf: under 100% bottoms out, 100% or more never does.
   {
-    const ch = { ...A.DEF_CH, rideHeightF: 0.13, rideHeightR: 0.12 }, fe = A.DEF_FE;
-    for (const m of ['horizon', 'motorsport', 'beamng']) {
-      const { physics, tune } = A.solveTune(ch, A.resolveFeEffective(ch, fe), m);
-      // The printed bump on the printed Hz: the requested anchor on the pre-snap Hz put the
-      // reference axle's own peak a click's rounding past the line (101% on BeamNG's default car).
-      const want = A.landingSeedPct(physics.rideRef, tune.fHz, tune.rHz, ch, tune.bumpZetaF ?? physics.bumpZeta) / 100
-        * A.landingRef(physics.rideRef, 0, 0, ch).rh;
-      const drop = A.landingDropOf(physics, tune, ch, 'ratio');
-      assert(`landing axes: ${m} drop outside LANDING is the caught drop (m)`, drop, want, 1e-12);
-      assert(`landing axes: ${m} drop inside LANDING is physics.landingDrop (m)`,
-        A.landingDropOf({ ...physics, landingDrop: 0.123 }, tune, ch, 'landing'), 0.123, 1e-12);
-      const axes = A.landingAxesOf(tune, physics, ch, drop);
-      assertEq(`landing axes: ${m} is [F, R]`, axes.map(a => a.k).join(), 'F,R');
-      assert(`landing axes: ${m} front peak = landingPeakOf`, axes[0].peak,
-        A.landingPeakOf(drop, tune.bumpZetaF ?? physics.bumpZeta ?? 39, tune.fHz, ch.rideHeightF ?? 0.13), 1e-12);
-      assert(`landing axes: ${m} rear peak = landingPeakOf`, axes[1].peak,
-        A.landingPeakOf(drop, tune.bumpZetaR ?? physics.bumpZeta ?? 39, tune.rHz, ch.rideHeightR ?? 0.12), 1e-12);
-      // Outside LANDING the drop is the one the reference axle's own bump catches, so that axle sits on
-      // the line in every game mode and WILL IT BOTTOM OUT? never flags it for click rounding alone.
-      assert(`landing axes: ${m} the FRONT reference axle peaks on the line`, axes[0].peak, 1, 1e-4);
+    const bad = [];
+    let ran = 0, overs = 0, credited = 0, missed = 0;
+    const axs = ['F', 'R'];
+    for (const game of ['horizon', 'motorsport', 'beamng'])
+      for (const rideRef of ['front', 'rear', 'shared'])
+        for (const [rhF, rhR] of [[0.14, 0.15], [0.10, 0.18]])
+          for (const rideStiffness of [0.5, 1, 1.75, 3, 5])
+            for (const mode of [{ bumpRatio: 2 }, { bumpRatio: 29 }, { bumpRatio: 60 }, { bumpRatio: 100 }, { dampingMode: 'independent', bumpZeta: 115 },
+              { dampingMode: 'landing', landingPct: 75 }, { dampingMode: 'landing', landingPct: 99.6 }, { dampingMode: 'landing', landingPct: 100 }, { dampingMode: 'landing', landingPct: 220 }]) {
+              const ch = { ...A.DEF_CH, rideHeightF: rhF, rideHeightR: rhR }, fe = { ...A.DEF_FE, gameMode: game, rideRef, rideStiffness, ...mode };
+              const { physics, tune } = A.solveTune(ch, A.resolveFeEffective(ch, fe), game), at = `${game} ${rideRef} ${rideStiffness} Hz ${JSON.stringify(mode)}`;
+              const v = A.landingViewOf(tune, physics, ch, game), no = m => bad.push(`${at}: ${m}`);
+              ran++;
+              if (Math.abs(v.drop - A.landingRef(rideRef, 0, 0, ch).rh) > 1e-12) no(`drop ${v.drop}`);
+              if (v.ends.map(e => e.k).join() !== 'F,R') no('ends');
+              if (v.least !== Math.min(...v.ends.map(e => e.pct))) no('least');
+              v.ends.forEach((e, i) => {
+                const raw = A.landingCatchDrop(tune['bumpZeta' + axs[i]], tune[i ? 'rHz' : 'fHz'], i ? rhR : rhF) / v.drop * 100;
+                if (e.over) overs++; else if (raw < 99.5) credited++;
+                if (e.over !== e.pct < 100) no(`${e.k} over ${e.over} prints ${e.pct}`);
+                if (e.mps > 0 !== e.over) no(`${e.k} speed ${e.mps}`);
+                if (e.over ? e.peak <= 1 : e.peak > 1) no(`${e.k} peak ${e.peak}`);
+                if (Math.abs(e.peakM - Math.min(1, e.peak) * e.travel) > 1e-12) no('peakM');
+                if (e.missed) { missed++; if (mode.dampingMode !== 'landing') no('missed outside LANDING'); }
+                else if (mode.dampingMode === 'landing' && !e.over && e.pct < Math.round(mode.landingPct)) no(`${e.k} caught its drop but prints ${e.pct}`);
+                // Only a rounding's worth is ever credited: half a damper step.
+                if (Math.abs(e.pct - raw) > 1 && e.pct - raw > raw * (game === 'horizon' ? 0.08 : 0.08) + 1) no(`${e.k} prints ${e.pct} for ${raw}`);
+              });
+              const m = v.ends.filter(e => e.missed).map(e => e.k);
+              const want = mode.dampingMode === 'landing' ? { pct: mode.landingPct, missed: m.length > 1 ? 'both' : m[0] ?? null } : null;
+              if (JSON.stringify(v.asked) !== JSON.stringify(want)) no(`asked ${JSON.stringify(v.asked)}`);
+            }
+    assertEq(`landing view: under 100% bottoms out, 100% or more never does (${ran} tunes)`, bad.slice(0, 4).join('; '), '');
+    assertEq(`landing view: the cases bite (${overs} over, ${credited} credited, ${missed} missed)`, overs > 100 && credited > 0 && missed > 20, true);
+    const chN = { ...A.DEF_CH, rideHeightF: null, rideHeightR: null }, rN = A.solveTune(chN, A.resolveFeEffective(chN, A.DEF_FE), 'horizon');
+    assertEq('landing view: null without ride heights', A.landingViewOf(rN.tune, rN.physics, chN, 'horizon'), null);
+    assertEq('landing stops: none without ride heights or a drop', JSON.stringify([A.landingStopsOf(rN.tune, chN, 'horizon', 0.1),
+      A.landingStopsOf(rN.tune, { ...chN, rideHeightF: 0.1, rideHeightR: 0.1 }, 'horizon', null)]), JSON.stringify([{ F: false, R: false }, { F: false, R: false }]));
+
+    // More bump on the same landing: reaches the stops later and slower, then clears them by more and more.
+    const order = [];
+    const ch = { ...A.DEF_CH, rideHeightF: 0.14, rideHeightR: 0.15 }, end = (hz, z) => {
+      const t = { fHz: hz, rHz: hz * 1.2, zetaF: 70, zetaR: 70, bumpZetaF: z, bumpZetaR: z, bumpF: z * 1e6, bumpR: z * 1e6 }; // a step too fine to credit
+      const e = A.landingViewOf(t, { rideRef: 'front', reboundZeta: 70, bumpZeta: z, dampingMode: 'ratio' }, ch, 'horizon').ends[0];
+      return { ...e, tr: A.landingTraceOf(e.hz, e.reb, e.bmp, e.peak, 1) };
+    };
+    for (const hz of [0.6, 1, 1.75]) {
+      let was = null;
+      for (let z = 1; z <= 115; z++) {
+        const e = end(hz, z);
+        if (was) {
+          if (!was.over && (e.over || e.peakM > was.peakM + 1e-9)) order.push(`${hz} Hz ${z}: the gap shrank`);
+          if (was.over && e.over && !(e.tr.tPeak > was.tr.tPeak && e.mps < was.mps)) order.push(`${hz} Hz ${z}: sooner or harder`);
+        }
+        was = e;
+      }
     }
-    for (const m of ['horizon', 'beamng']) {
-      const chR = { ...ch, rideHeightR: 0.2 }; // enough rear travel that the 10% drop floor doesn't bind
-      const { physics, tune } = A.solveTune(chR, A.resolveFeEffective(chR, { ...fe, rideRef: 'rear' }), m);
-      const axes = A.landingAxesOf(tune, physics, chR, A.landingDropOf(physics, tune, chR, 'ratio'));
-      assert(`landing axes: ${m} the REAR reference axle peaks on the line`, axes[1].peak, 1, 1e-4);
-    }
+    assertEq('landing view: more bump is later, softer, then a bigger gap', order.slice(0, 3).join('; '), '');
+    const a = end(1, 29.5), b = end(1.75, 21);
+    assert('landing view: 1.0 Hz at 29.5% reaches the stops at 93 ms', a.tr.tPeak, 0.093, 0.001);
+    assert('landing view: and at 2.13 mph', a.mps * 2.23694, 2.13, 0.02);
+    assert('landing view: 1.75 Hz at 21% clears by 0.4 in', (b.travel - b.peakM) / 0.0254, 0.4, 0.06);
+    // The trace of an end past its stops: up the same curve to 1, then back as if let go there.
+    const c = A.landingTraceOf(1, 70, 29.5, a.peak, 1), up = c.pts.filter(p => p.t <= c.tPeak), s = A.landingStrokeOf(1, 29.5), v0 = a.peak / s.shape(s.tPeak);
+    assertEq('landing trace: never past the stops', c.pts.every(p => p.x <= 1), true);
+    assert('landing trace: the climb ends on them', up[up.length - 1].x, 1, 1e-12);
+    assert('landing trace: along the free curve', v0 * s.shape(c.tPeak), 1, 1e-9);
+    assert('landing trace: contact speed is its slope there', c.hit.v, v0 * (s.shape(c.tPeak + 1e-6) - s.shape(c.tPeak - 1e-6)) / 2e-6, 1e-3);
+    assertEq('landing trace: no contact short of the stops', A.landingTraceOf(1, 70, 60, 0.9, 1).hit, null);
+    const back = A.computeOscillation(1, 70, 29.5, 1 - c.tPeak, 300 - (up.length - 1));
+    assert('landing trace: then let go from the stops', c.pts[c.pts.length - 1].x, back[back.length - 1].x, 1e-9);
   }
 
   // ── mech balance model (the lift fix is exactly what drifted last time; the high
@@ -1903,17 +1946,17 @@ console.log('\nmirror vs app (reads index.html)');
             const dur = A.landingWindowOf(tPeak, hz);
             const tr = A.landingTraceOf(hz, 70, bz, pk, dur);
             const mx = Math.max(...tr.pts.map(p => p.x));
-            worstMax = Math.max(worstMax, Math.abs(mx / pk - 1));
+            worstMax = Math.max(worstMax, Math.abs(mx / Math.min(1, pk) - 1));
             // First stroke is bump: rises from 0 to the peak.
             const up = tr.pts.filter(p => p.t <= tr.tPeak);
             if (up[0].x !== 0 || up.some((p, i) => i && p.x < up[i - 1].x)) rises = false;
             // After the peak it is the RIDE trace (computeOscillation from rest), scaled by the peak.
             const after = tr.pts.filter(p => p.t > tr.tPeak);
             const ride = A.computeOscillation(hz, 70, bz, dur - tr.tPeak, 300 - (tr.pts.length - after.length - 1));
-            after.forEach((p, i) => { worstTail = Math.max(worstTail, Math.abs(p.x - pk * ride[i + 1].x)); });
+            after.forEach((p, i) => { worstTail = Math.max(worstTail, Math.abs(p.x - Math.min(1, pk) * ride[i + 1].x)); });
           }
       assert('landing view: peak = V·factor/ωn over travel (worst relative error)', worstPk, 0, 1e-9);
-      assert('landing view: the drawn trace tops out at that peak (within 0.5%)', worstMax, 0, 0.005);
+      assert('landing view: the drawn trace tops out at that peak, or the stops (within 0.5%)', worstMax, 0, 0.005);
       // The chart plots in metres: landingAxesOf carries each axle's travel, and peak × travel is
       // the compression it draws, the same V·factor/ωn the solve uses.
       {

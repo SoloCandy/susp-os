@@ -200,8 +200,8 @@ bump settle and bump force, roll ζ, catch — one source, so any other readout 
 equalises quotes the table's figures) with `damperTargets` (which of those keys Damping Balance Mode and
 an own BUMP BALANCE equalise — the table's highlighted rows), `peakCompressionFactor`/`landingTravel`/
 `landingCatchDrop`/`landingBumpZeta`/`landingRef`/`clampLandingPct`/`landingSeedPct` (BUMP MODE → LANDING: the drop-height
-solve and the per-axle Catch figure; `landingSeedPct` is the drop a bump catches, shared by the LANDING
-button's seed and, on the printed bump ζ and Hz (`landingDropOf`), the LANDING chart outside LANDING; `bumpAnchorOf` / `seedKeep` are the anchor
+solve and the per-axle Catch figure; `landingSeedPct` is the drop a bump catches, the LANDING
+button's seed; `bumpAnchorOf` / `seedKeep` are the anchor
 the solve split and the 0.001 rounding every BUMP MODE button seeds with (`bumpModeSeed`; `bumpBaseOf` is the rebound anchor BUMP RATIO is a % of, on the solved rear Hz under MANUAL rebound); `BUMP_STOP_ZONE` is the travel kept clear, shared with the SAG
 chart's shading — see PHYSICS.md "LANDING bump mode"), `bottomGOf`/`hzOfBottomG` (the g that bottoms an axle from rest, and its inverse: BOTTOM G's, the SAG chart, the garage chips and SOLVED SPLIT all read these), `sagLinesOf` (the SAG vs LOAD chart's per-axle lines), `bottomRiskOf`/`visBottomAnswer` (WILL IT BOTTOM OUT?'s grades and answer), `legacyLandingPct`/`migrateFeTargets` (convert a pre-v3 BOTTOM G's or LANDING target to the static model, so the tune it printed stays put; `decodeTune`, `repairFe`, `migrateEntry` and `buildFeOnLoad` call them, `storedCh` gives `repairFe` the chassis), `cornerMasses`,
 `rollCenterHeight`, `axleRollStiffness` (one axle's spring roll stiffness from
@@ -298,7 +298,9 @@ the rear starts, passed to `computeOscillation` as `delay`, and the largest nose
 `landingPeakOf` / `landingStrokeOf` / `landingWindowOf` / `landingTraceOf` (the LANDING chart
 under WILL IT BOTTOM OUT?: an axle's peak as a fraction of its travel to the bump stops, from
 `landingCatchDrop`; the closed-form bump stroke to that peak; the shared window; and the trace,
-that stroke followed by `computeOscillation` scaled by the peak),
+that stroke followed by `computeOscillation` scaled by the peak), `landingContactOf` (when and how fast an axle reaches its
+stops), `landingDropOf` (the 100% test landing), `landingStopsOf` (the one judge of a landing) and `landingViewOf` (the test landing for both
+ends, read by everything that shows it),
 `resolveCoSolveSpringShare`
 (CO-SOLVE's Auto Spring Share search) and `coSolveRearOf` (the rear Hz CO-SOLVE
 solves for a front Hz, unclamped, from that search — `computeTune` clamps it into

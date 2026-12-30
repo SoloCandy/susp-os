@@ -1821,7 +1821,7 @@ const landingPeakOf=(drop,zPct,hz,rh)=>{
 // and has its own closed form (landingStrokeOf), because it starts with speed, not from rest. At the
 // peak the axle is displaced with zero velocity, which is exactly computeOscillation's own start,
 // so the rest is that trace (the RIDE view's) scaled by `peak`. Same three damping cases as
-// peakCompressionFactor. Returns {pts:[{t,x}], tPeak}.
+// peakCompressionFactor. Returns {pts:[{t,x}], tPeak, hit}.
 // Seconds from touchdown to that peak, and the displacement per unit entry speed on the way up.
 const landingStrokeOf=(hz,bumpZ)=>{
   const wn=2*Math.PI*hz,z=Math.max(0,bumpZ/100);
@@ -1847,9 +1847,21 @@ const landingTicksOf=(loM,hiM,unitM)=>{
   }
   return out;
 };
-const landingTraceOf=(hz,rebZ,bumpZ,peak,durSec,nPts=300)=>{
-  const{tPeak,shape}=landingStrokeOf(hz,bumpZ);
-  const v0=peak/shape(tPeak); // entry speed that tops out at `peak`
+// Past 1 the climb ends at the stops: tPeak is the moment it reaches them and `hit` its speed there, {v} in travels
+// a second (null when it never does). The stops are taken to absorb that speed, so it comes back as if let go there:
+// a drawing's assumption, not something measured in game.
+const landingContactOf=(hz,bumpZ,peak)=>{
+  if(!(peak>1))return null;
+  const{tPeak,shape}=landingStrokeOf(hz,bumpZ),v0=peak/shape(tPeak);
+  let lo=0,hi=tPeak; // the climb only rises up to tPeak
+  for(let i=0;i<60;i++){const m=(lo+hi)/2;if(v0*shape(m)<1)lo=m;else hi=m;}
+  const e=1e-6;
+  return{t:hi,v:v0*(shape(hi+e)-shape(hi-e))/(2*e)};
+};
+const landingTraceOf=(hz,rebZ,bumpZ,full,durSec,nPts=300)=>{
+  const stroke=landingStrokeOf(hz,bumpZ),shape=stroke.shape,hit=landingContactOf(hz,bumpZ,full);
+  const v0=full/shape(stroke.tPeak); // entry speed that tops out at `full`
+  const tPeak=hit?hit.t:stroke.tPeak,peak=hit?1:full;
   const rest=Math.max(0,durSec-tPeak);
   const k=Math.max(8,Math.round(nPts*tPeak/Math.max(durSec,tPeak)));
   const pts=[];
@@ -1857,7 +1869,7 @@ const landingTraceOf=(hz,rebZ,bumpZ,peak,durSec,nPts=300)=>{
   pts.push({t:tPeak,x:peak});
   if(rest>0)for(const p of computeOscillation(hz,rebZ,bumpZ,rest,Math.max(1,nPts-k)).slice(1))
     pts.push({t:tPeak+p.t,x:peak*p.x});
-  return{pts,tPeak};
+  return{pts,tPeak,hit:hit&&{v:hit.v}};
 };
 // The ride-reference axle's Hz and ride height for the LANDING anchor — same choice SETTLE
 // TIME makes for its back-solve (SHARED takes the average of both). null without ride heights:
@@ -1879,8 +1891,7 @@ const LANDING_PCT_MIN=10, LANDING_PCT_MAX=600, LANDING_PCT_DEF=75;
 // where one percent is 7% of the height, a click of bump. Displays round with Math.round.
 const clampLandingPct=p=>Math.max(LANDING_PCT_MIN,Math.min(LANDING_PCT_MAX,p));
 // The drop, as a % of the RIDE REF. axle's ride height, that bump anchor `bumpZ` catches: what
-// entering BUMP MODE → LANDING seeds (the LANDING chart measures the same catch on the printed
-// bump and Hz, landingDropOf). fHz/rHz must be the Hz computeTune's LANDING re-solve reads — the pre-snap front
+// entering BUMP MODE → LANDING seeds. fHz/rHz must be the Hz computeTune's LANDING re-solve reads — the pre-snap front
 // (physics.frontHz) and the post-CO-SOLVE rear target (tune.rHzTarget) — so seeding and then
 // solving lands on the same ζ, and the same clicks. Kept to 0.00001% (five decimals): at 0.001% the
 // ζ the solve got back came out 39.199 for 39.2, which the next BUMP MODE seed carried on, so a
@@ -1891,28 +1902,43 @@ const landingSeedPct=(rideRef,fHz,rHz,ch,bumpZ)=>{
   const z=Math.max(LANDING_ZETA_MIN,Math.min(LANDING_ZETA_MAX,bumpZ));
   return clampLandingPct(r.rh>0?Math.round(landingCatchDrop(z,r.hz,r.rh)/r.rh*1e7)/1e5:0);
 };
-// The LANDING chart's drop (m), shared with WILL IT BOTTOM OUT?'s answer. Inside BUMP MODE →
-// LANDING, its own drop. Outside it, the drop the bump catches on the RIDE REF. axle: the stored
-// landingPct is stale there — 75% on a fresh tune — and read as the same clicks measuring
-// differently in each BUMP MODE. So the chart depends only on the dampers. It is measured on the
-// printed bump ζ and Hz the peaks are drawn from, not the requested anchor and pre-snap Hz
-// entering LANDING seeds from (bumpAnchorOf): those put the reference axle's own peak a click's
-// rounding past the line (101% on BeamNG's default car), which the answer line then flagged. So
-// the drop here can differ from LANDING's seed by that rounding. SHARED takes the axles' mean bump,
-// as landingRef takes their mean Hz and ride height. docs/VISUALS.md.
-const landingDropOf=(physics,tune,ch,dampingMode)=>{
-  if(!hasRideHeights(ch))return null;
-  if(dampingMode==='landing')return physics.landingDrop;
-  const bF=tune.bumpZetaF??physics.bumpZeta,bR=tune.bumpZetaR??physics.bumpZeta;
-  const bz=physics.rideRef==='rear'?bR:physics.rideRef==='shared'?(bF+bR)/2:bF;
-  return landingSeedPct(physics.rideRef,tune.fHz,tune.rHz,ch,bz)/100*landingRef(physics.rideRef,0,0,ch).rh;
-};
+// The one landing every view plays, in every BUMP MODE: a drop as high as the RIDE REF. axle's ride height (SHARED: the
+// average), in metres. Fixed, so more bump always reads as reaching the stops later and softer, then a gap; playing
+// LANDING's own drop hid that, since a firmer bump came with a bigger landing. docs/VISUALS.md.
+const TEST_LANDING_PCT=100;
+const landingDropOf=(physics,ch)=>!hasRideHeights(ch)?null:TEST_LANDING_PCT/100*landingRef(physics.rideRef,0,0,ch).rh;
 // Each axle landing `drop`: the DAMPERS table's own inputs, so peak² = drop / its Catch row. peak is
 // never null with ride heights set (travel is from rest). The whole result is null without them.
 const landingAxesOf=(tune,physics,ch,drop)=>!hasRideHeights(ch)||drop==null?null:
   [['F',tune.fHz,tune.zetaF??physics.reboundZeta??70,tune.bumpZetaF??physics.bumpZeta??39,ch.rideHeightF],
    ['R',tune.rHz,tune.zetaR??physics.reboundZeta??70,tune.bumpZetaR??physics.bumpZeta??39,ch.rideHeightR]]
     .map(([k,hz,reb,bmp,rh])=>({k,hz,reb,bmp,rh,travel:landingTravel(hz,rh),peak:landingPeakOf(drop,bmp,hz,rh)}));
+// Which axles land a drop (m) into the bump stops: past 100% of travel by more than a step's rounding (landingCaughtOf).
+// The one judge of a landing, for the test landing in every BUMP MODE and LANDING's own drop. False without ride heights.
+const landingStopsOf=(tune,ch,gameMode,drop)=>{
+  const got=drop>0?landingCaughtOf(tune,ch,gameMode):null;
+  return{F:!!got&&landingPast(got.f,drop),R:!!got&&landingPast(got.r,drop)};
+};
+// The test landing, worked out once for everything that shows it: the pill, its car, the LANDING chart, the header, the
+// Catch row and the flags. Per end, on landingAxesOf: over, it bottoms out; missed, LANDING's own drop is past its stops;
+// pct, what it catches as % of the RIDE REF. base; peak, held to 1 unless over; peakM, how far up it gets (m); mps, how
+// fast it reaches its stops. least: the lower pct. asked: LANDING's drop and who misses it. An end within a step's rounding
+// of a landing catches it, and prints it: so under 100% always bottoms out, and 100% or more never does.
+const landingViewOf=(tune,physics,ch,gameMode)=>{
+  const drop=landingDropOf(physics,ch);
+  if(!(drop>0))return null;
+  const own=physics.dampingMode==='landing'?physics.landingDrop:null;
+  const over=landingStopsOf(tune,ch,gameMode,drop),miss=landingStopsOf(tune,ch,gameMode,own);
+  const ends=landingAxesOf(tune,physics,ch,drop).map(a=>{
+    const o=over[a.k],peak=o?a.peak:Math.min(1,a.peak);
+    const raw=Math.round(landingCatchDrop(a.bmp,a.hz,a.rh)/drop*TEST_LANDING_PCT),least=own!=null&&!miss[a.k]?Math.round(own/drop*TEST_LANDING_PCT):0;
+    return{...a,peak,peakM:Math.min(1,peak)*a.travel,over:o,missed:miss[a.k],
+      pct:o?Math.min(TEST_LANDING_PCT-1,Math.max(raw,least)):Math.max(raw,least,TEST_LANDING_PCT),
+      mps:o?landingContactOf(a.hz,a.bmp,peak).v*a.travel:0};
+  });
+  return{drop,ends,least:Math.min(...ends.map(e=>e.pct)),
+    asked:own==null?null:{pct:physics.landingPct,missed:miss.F&&miss.R?'both':miss.F?'F':miss.R?'R':null}};
+};
 // The rebound anchor BUMP RATIO is a % of: physics.baseZeta, except under MANUAL rebound, whose ζ that
 // reads on the rear Hz before CO-SOLVE solves it.
 const bumpBaseOf=(physics,tune)=>physics.rebMan?refZeta(physics.rideRef,tune.zetaF,tune.zetaR):physics.baseZeta;
@@ -12992,14 +13018,6 @@ const dampNoteOf={
   reb:z=>z>100?'OVERDAMPED':z<40?'UNDERDAMPED':null,
   bump:(bz,z,landing,short)=>short?'SHORT':bz>z+0.5?'CROSSED':bz>100&&!landing?'OVERDAMPED':null,
 };
-// Which axles land into the bump stops: past 100% of travel by more than a step's rounding (landingCaughtOf).
-// One judge for susp.bumpStops, the LANDING chart and WILL IT BOTTOM OUT?'s answer, so they can't disagree.
-// Only under LANDING: outside it the drop is the one the reference axle can just catch, so the softer
-// axle passes 100% by design.
-const landingStopsOf=(tune,physics,ch,gameMode)=>{
-  const got=physics.dampingMode==='landing'?landingCaughtOf(tune,ch,gameMode):null;
-  return{F:!!got&&landingPast(got.f,physics.landingDrop),R:!!got&&landingPast(got.r,physics.landingDrop)};
-};
 // Beginner's own weight and bias box: tighter than CAR_USUAL, since it is there to catch a misread stat screen.
 const BEG_WEIGHT_USUAL=[1600,6500];
 // Which axles the Hz band clamped (physics.rearHzClamped, set whichever axle it was): the one opposite the
@@ -13391,7 +13409,7 @@ const flagsOf=({ch,fe,dr,tier,physics,tune,target,arbAdvice,lim,metric,autoAlign
   // ── bump stops, wheel lift and what the model was fitted on ──
   // LANDING only (landingStopsOf). An axle damp.landing names is left to that flag.
   if(landing&&!beg){
-    const stops=landingStopsOf(tune,physics,ch,gm),hit=(landingAxesOf(tune,physics,ch,drop)??[]).filter(a=>stops[a.k]&&!shortAxs.some(([ax])=>ax===a.k));
+    const stops=landingStopsOf(tune,ch,gm,drop),hit=(landingAxesOf(tune,physics,ch,drop)??[]).filter(a=>stops[a.k]&&!shortAxs.some(([ax])=>ax===a.k));
     if(hit.length)add('susp.bumpStops','risk','Landing into the bump stops',{axle:axleOf(hit.map(a=>a.k)),
       detail:[`The ${Math.round(physics.landingPct)}% landing takes ${hit.map(a=>`the ${side(a.k)} to ${Math.round(a.peak*100)}% of its travel`).join(' and ')}, into the bump stops.`],
       fix:['Lower the LANDING Drop, or add travel: stiffer springs or more ride height.',{term:'landing'}],
@@ -19669,8 +19687,8 @@ function App(){
                   // ride heights like BUMP MODE's LANDING and the Catch row. docs/VISUALS.md.
                   // The drop and the axles come from landingDropOf / landingAxesOf. dropPct is only the caption's figure.
                   const inLanding=dampingMode==='landing';
-                  const drop=landingDropOf(physics,tune,ch,dampingMode);
-                  const dropPct=inLanding?physics.landingPct:drop/landingRef(physics.rideRef,0,0,ch).rh*100;
+                  const drop=landingDropOf(physics,ch);
+                  const dropPct=drop/landingRef(physics.rideRef,0,0,ch).rh*100;
                   const ax=landingAxesOf(tune,physics,ch,drop).map(a=>({...a,col:a.k==='F'?'#38bdf8':'#fb923c'}));
                   // Travel is from rest, so with ride heights set every axle has some: both are drawn.
                   const live=ax;
@@ -19682,7 +19700,7 @@ function App(){
                   live.forEach(a=>{const tr=landingTraceOf(a.hz,a.reb,a.bmp,a.peak,durSec);
                     a.tr={tPeak:tr.tPeak,pts:tr.pts.map(p=>({t:p.t,x:p.x*a.travel}))};a.peakM=a.peak*a.travel;});
                   // Judged as the flags do (landingStopsOf); amber only on an axle a Missed damp.landing names.
-                  const stops=landingStopsOf(tune,physics,ch,fe.gameMode),over=a=>stops[a.k];
+                  const stops=landingStopsOf(tune,ch,fe.gameMode,drop),over=a=>stops[a.k];
                   const landFlag=flagCtx.byId['damp.landing'],missedAx=landFlag?.level==='missed'?landFlag.axle:null,missed=a=>missedAx==='both'||missedAx===a.k;
                   const maxT=live.length?Math.max(...live.map(a=>a.travel)):0.05;
                   const lo=Math.min(-0.25*maxT,...live.flatMap(a=>a.tr.pts.map(p=>p.x-0.05*maxT)));
@@ -20091,7 +20109,7 @@ function App(){
       const settleR=traceSettle(tune.rHz,tune.zetaR??physics.reboundZeta??70,tune.bumpZetaR??physics.bumpZeta??39);
       const bottom=(()=>{
         if(!sagAvail)return visBottomAnswer({rh:false});
-        const stops=landingStopsOf(tune,physics,ch,fe.gameMode);
+        const stops=landingStopsOf(tune,ch,fe.gameMode,physics.dampingMode==='landing'?physics.landingDrop:null);
         return visBottomAnswer({rh:true,gF:bottomGOf(tune.fHz,ch.rideHeightF),gR:bottomGOf(tune.rHz,ch.rideHeightR),
           stops:stops.F||stops.R});
       })();
