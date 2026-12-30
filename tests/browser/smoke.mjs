@@ -2093,7 +2093,7 @@ async function alignBaseCase(page, how, { wait }) {
     await only('TO GARAGE');
     const made = await page.evaluate(() => JSON.parse(localStorage.getItem('suspos_garage_v3') ?? '[]').filter(r => r.kind === 'build').map(r => r.dr));
     eq(made.map(pick), [['track', 'drift', -0.2]], 'the build TO GARAGE made');
-    await page.goto(`${PAGE}#t=${encodeURIComponent(ALIGN_CODE)}`); await page.reload(); await page.waitForSelector('#zone-output', { state: 'attached', timeout: 15000 });
+    await page.goto(`${PAGE}?again#t=${encodeURIComponent(ALIGN_CODE)}`); await page.waitForSelector('#zone-output', { state: 'attached', timeout: 15000 });
     await only('APPLY SELECTED');
     eq(pick(await page.evaluate(() => JSON.parse(localStorage.getItem('suspos_dr_v8')))), ['track', 'drift', -0.2], 'the tune after APPLY');
     return problems;
