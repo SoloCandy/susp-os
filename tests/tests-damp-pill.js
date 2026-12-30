@@ -215,6 +215,15 @@ t('a figure typed on a locked stroke prints, and the balance holds', () => {
   }
 });
 
+t('a figure typed past critical damping prints wherever its line reaches it', () => {
+  // TIME bends back there: more damping on the Ride Ref. axle means less on the other.
+  for (const [rideRef, ax] of [['front', 'R'], ['rear', 'F']]) for (const reboundZeta of [110, 150]) for (const up of [0.1, 1, -0.5]) {
+    const c = solve(CH, { rideRef, dampBalMode: 'sync', reboundZeta }), id = 'reb' + ax, v = +(c.tune[id] + up).toFixed(1);
+    const got = after(c, M.pillType('reb', ax, v, c, true));
+    near(got.tune[id], v, 0.001, `${rideRef} ${reboundZeta}% ${id}`); eq(got.fe.dampingBias, 0, 'bias');
+  }
+});
+
 t('a stroke with no line to hold takes no lock', () => {
   const at = fe => solve(CH, { dampBalMode: 'sync', dampingBias: 6, bumpDampingBias: 5, ...fe });
   const none = [['reb', at(rebFields('man', 'horizon'))], ['bump', at(bumpFields('man', 'horizon'))], ['bump', at({ bumpBalMode: 'same' })],

@@ -5954,16 +5954,19 @@ const pillHold=(stroke,mode,ctx,at=null)=>{
   if(bump?ph.bumpMan:ph.rebMan)return pillSet(stroke,{b:pillCentreOf(mode,ctx,z),z},ctx,mode);
   return{...(bump?{bumpBalMode:mode,bumpDampingBias:0}:{dampBalMode:mode,dampingBias:0}),...pillSet(stroke,{b:0,z},ctx,mode,{bias:0})};
 };
-// The anchor nearest `from` where f gives `want`, walking out 5% at a time towards it, else the nearest it gets. Not
-// bisectFor over the whole range: past critical damping TIME and HYBRID bend back, so both its ends can miss.
+// The anchor nearest `from` where f gives `want`, walking out 5% at a time both ways, else the nearest it gets. Both ways, and
+// not bisectFor over the whole range, because past critical damping TIME and HYBRID bend back: there more damping can mean less
+// on the typed axle, and both ends of the range can miss.
 const pillNearest=(f,want,from,lo,hi)=>{
-  let a=Math.max(lo,Math.min(hi,from)),best=a;
-  const way=f(a)<want?1.05:1/1.05;
-  while(a>lo&&way<1||a<hi&&way>1){
-    const n=Math.max(lo,Math.min(hi,a*way)),x=bisectFor(f,want,Math.min(a,n),Math.max(a,n),40);
+  const start=Math.max(lo,Math.min(hi,from)),at=[start,start],miss=x=>Math.abs(f(x)-want);
+  let best=start,least=miss(start);
+  while(at[0]>lo||at[1]<hi)for(const i of[0,1]){
+    const a=at[i],n=i?Math.min(hi,a*1.05):Math.max(lo,a/1.05);
+    if(n===a)continue;
+    const x=bisectFor(f,want,Math.min(a,n),Math.max(a,n),40);
     if(x!=null)return x;
-    if(Math.abs(f(n)-want)<Math.abs(f(best)-want))best=n;
-    a=n;
+    if(miss(n)<least){best=n;least=miss(n);}
+    at[i]=n;
   }
   return best;
 };
