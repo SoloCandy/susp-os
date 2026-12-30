@@ -3543,9 +3543,9 @@ usual Bump ζ (`bumpFloorNote`; OFFROAD on most cars):
 
 > Forza's softest bump, 1 click, is about {z}% ζ on this car, firmer than {build}'s usual {lo}–{hi}%. 1 click is as close as the game allows.
 
-**Drop** (LANDING) — `{axle}` is front, rear or average by RIDE REF.; `{len}` is that % as a length in the CHASSIS unit:
+**Drop** (LANDING) — `{axle}` is front, rear or average by RIDE REF.; the drop's height, in the CHASSIS length unit, starts the slider's readout:
 
-> Drop height the {axle} axle should absorb before the bump stops (the top {zone}% of travel), as a % of its ride height (now {len}). Bump ζ solves to the softest that catches it, so it depends only on BOTTOM G's and this %. FLOOR means even 1% catches it.
+> Drop height the {axle} axle should absorb before the bump stops (the top {zone}% of travel), as a % of its ride height. Bump ζ solves to the softest that catches it, so it depends only on BOTTOM G's and this %. FLOOR means even 1% catches it.
 
 **Bump ζ:**
 
@@ -3643,7 +3643,7 @@ their ⓘ says.
 
 > The slower axle's settle time after one bump, from DYNAMICS. BUMP > REB = an axle's bump ζ is above its rebound.
 
-> The worse of the load that bottoms each axle from rest (MED below 2 g, HIGH below 1.5 g) and a landing into the bump stops.
+> The load that bottoms each axle from rest (MED below 2 g, HIGH below 1.5 g), and the biggest drop both ends catch, as % of ride height.
 
 > The outside tyre's camber at this tune's roll (RALLY ×0.7, OFFROAD ×0.6: a loose surface's grip) against the camber target: ON TARGET within 0.25°. Amber = an alignment value at its limit.
 

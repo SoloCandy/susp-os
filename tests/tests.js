@@ -1209,7 +1209,7 @@ console.log('\nmirror vs app (reads index.html)');
       slice('// ── colour meanings ──', 'const KG_TO_LB=') + '\n' +
       slice('// ── VISUALS: answer lines ──', '// ── VISUALS: ride · roll · damping tracks ──') + '\n' +
       slice('const PHASE_NEUTRAL=', 'const PhaseHeadline=') +
-      '\nreturn{visLeanAnswer,visGripAnswer,visRideAnswer,bottomRiskOf,visBottomAnswer,visTyreAnswer};'
+      '\nreturn{visLeanAnswer,visGripAnswer,visRideAnswer,bottomRiskOf,visBottomAnswer,visTyreAnswer,landingSays};'
     )();
     const ans = (name, a, text, warn) => {
       assertEq(`answer: ${name} text`, a.text, text);
@@ -1226,11 +1226,21 @@ console.log('\nmirror vs app (reads index.html)');
     ans('ride slower axle', V.visRideAnswer(0.62, 0.714, 1.5, false), 'SETTLES 0.71 S', false);
     ans('ride past window, crossed', V.visRideAnswer(null, 0.5, 4, true), 'SETTLES >4.00 S · BUMP > REB', false);
     ans('bottom without ride height', V.visBottomAnswer({ rh: false }), 'NEEDS RIDE HEIGHT', false);
-    ans('bottom bottoms', V.visBottomAnswer({ rh: true, gF: 2.6, gR: 0.98, stops: true }), 'R BOTTOMS', false);
-    ans('bottom landing into stops', V.visBottomAnswer({ rh: true, gF: 2.6, gR: 2.6, stops: true }), 'LANDING INTO STOPS', false);
-    ans('bottom med, tie names front', V.visBottomAnswer({ rh: true, gF: 1.7, gR: 1.7 }), 'F MED RISK', false);
-    ans('bottom high, lower g names its axle', V.visBottomAnswer({ rh: true, gF: 2.2, gR: 1.3 }), 'R HIGH RISK', false);
-    ans('bottom low', V.visBottomAnswer({ rh: true, gF: 2.6, gR: 3.1, stops: false }), 'LOW RISK', false);
+    const v = (least, asked = null) => ({ least, asked });
+    ans('bottom bottoms, ahead of a missed drop', V.visBottomAnswer({ rh: true, gF: 2.6, gR: 0.98, view: v(39, { pct: 220, missed: 'F' }) }), 'R BOTTOMS · CATCHES 39%', false);
+    ans('bottom missed drop, one end', V.visBottomAnswer({ rh: true, gF: 2.6, gR: 2.6, view: v(194, { pct: 220.4, missed: 'F' }) }), 'F MISSES 220% DROP', false);
+    ans('bottom missed drop, both ends', V.visBottomAnswer({ rh: true, gF: 2.6, gR: 2.6, view: v(150, { pct: 220, missed: 'both' }) }), 'MISSES 220% DROP', false);
+    ans('bottom caught drop', V.visBottomAnswer({ rh: true, gF: 2.6, gR: 2.6, view: v(75, { pct: 75, missed: null }) }), 'LOW RISK · CATCHES 75%', false);
+    ans('bottom med, tie names front', V.visBottomAnswer({ rh: true, gF: 1.7, gR: 1.7, view: v(39) }), 'F MED RISK · CATCHES 39%', false);
+    ans('bottom high, lower g names its axle', V.visBottomAnswer({ rh: true, gF: 2.2, gR: 1.3, view: v(120) }), 'R HIGH RISK · CATCHES 120%', false);
+    ans('bottom low', V.visBottomAnswer({ rh: true, gF: 2.6, gR: 3.1, view: v(82) }), 'LOW RISK · CATCHES 82%', false);
+    const says = (F, R, asked = null) => { const s = V.landingSays({ ends: [{ k: 'F', over: F }, { k: 'R', over: R }], asked }); return `${s.verdict} / ${s.drop}`; };
+    assertEq('landing says: both', says(true, true), 'Both ends bottom out / null');
+    assertEq('landing says: front', says(true, false), 'Front bottoms out / null');
+    assertEq('landing says: rear', says(false, true), 'Rear bottoms out / null');
+    assertEq('landing says: neither, drop caught', says(false, false, { pct: 75.3, missed: null }), 'Both ends catch it / Your 75% drop: caught');
+    for (const [m, w] of [['F', 'the front misses it'], ['R', 'the rear misses it'], ['both', 'neither end catches it']])
+      assertEq(`landing says: drop missed by ${m}`, says(false, false, { pct: 220, missed: m }), `Both ends catch it / Your 220% drop: ${w}`);
     ans('tyre rear off', V.visTyreAnswer(-2.1, -1.5, -2.0, -1.8, false), 'R 0.3° OFF', false);
     ans('tyre on target at a limit', V.visTyreAnswer(-2.0, -1.6, -2.0, -1.8, true), 'ON TARGET', true);
     assertEq('answer: bottomRiskOf(1.0) is BOTTOMED', V.bottomRiskOf(1.0)[0], 'BOTTOMED');

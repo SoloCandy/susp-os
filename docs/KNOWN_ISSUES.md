@@ -660,9 +660,7 @@ Entering BUMP MODE → LANDING seeds Drop with the drop the current bump already
 doesn't move (`landingSeedPct`, kept to five decimals so the clicks come back exactly). Drop's floor is
 10% of the RIDE REF. axle's ride height, though. A soft bump on short travel (the default car's
 rear at a REAR ride reference catches under 10%) seeds the floor, and LANDING solves a firmer bump
-for it. The LANDING chart under WILL IT BOTTOM OUT? measures the same catch outside LANDING, so it
-shows that axle past the line before the switch rather than disagreeing after it, and the group's
-answer reads `LANDING INTO STOPS` (the default car at a REAR ride reference does). Lowering the floor would let LANDING express
+for it. The pill and the LANDING chart show what the bump catches before the switch, so the change can be seen. Lowering the floor would let LANDING express
 drops too small to mean a landing; it stays.
 
 ## Limitation — an old LANDING code converts on its own chassis, even when only its DAMPERS load

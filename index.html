@@ -10709,16 +10709,22 @@ const visRideAnswer=(fSettle,rSettle,durSec,crossed)=>{
 // SAG vs LOAD's risk: an axle's bottom-out load (bottomGOf), and its band. BOTTOMED is at or below
 // 1 g, which a set ride height never reaches from rest; the cut-offs are the owner's to retune.
 const bottomRiskOf=g=>g<=1?['BOTTOMED',C_ERR]:g<1.5?['HIGH',C_WARN]:g<2.0?['MED',C_CAUTION]:['LOW',C_GOOD];
-// Will it bottom out: the lower bottom-out g, front on a tie, and whether an axle lands into its bump
-// stops (stops, from landingStopsOf, which the flag and the LANDING chart read too).
-const visBottomAnswer=({rh,gF,gR,stops=false})=>{
+// Will it bottom out: SAG's risk (the lower bottom-out g, front on a tie) and what the weaker end catches on the test
+// landing, since the group answers for both. A LANDING drop an end misses, which a flag names too, takes their place.
+// view: landingViewOf's.
+const visBottomAnswer=({rh,gF,gR,view=null})=>{
   if(!rh)return{text:'NEEDS RIDE HEIGHT',warn:false};
-  const ax=gR<gF?'R':'F',worst=Math.min(gF,gR);
-  if(worst<=1)return{text:`${ax} BOTTOMS`,warn:false};
-  if(stops)return{text:'LANDING INTO STOPS',warn:false};
+  const ax=gR<gF?'R':'F',worst=Math.min(gF,gR),miss=view?.asked?.missed,catches=view?` · CATCHES ${view.least}%`:'';
+  if(worst<=1)return{text:`${ax} BOTTOMS${catches}`,warn:false};
+  if(miss)return{text:`${miss==='both'?'':miss+' '}MISSES ${Math.round(view.asked.pct)}% DROP`,warn:false};
   const[band]=bottomRiskOf(worst);
-  return band==='LOW'?{text:'LOW RISK',warn:false}:{text:`${ax} ${band} RISK`,warn:false};
+  return{text:(band==='LOW'?'LOW RISK':`${ax} ${band} RISK`)+catches,warn:false};
 };
+// The test landing in words, for the pill's card, its car and the LANDING chart: which ends bottom out, and under LANDING
+// whether the drop asked for is caught (it is judged, not played).
+const landingSays=({ends:[F,R],asked})=>({
+  verdict:F.over&&R.over?'Both ends bottom out':F.over?'Front bottoms out':R.over?'Rear bottoms out':'Both ends catch it',
+  drop:asked&&`Your ${Math.round(asked.pct)}% drop: ${{F:'the front misses it',R:'the rear misses it',both:'neither end catches it'}[asked.missed]??'caught'}`});
 // Is the tyre flat on the road: dynamic camber at the alignment's roll (alignRollOf) against its target, 0.25° either way.
 // TERRAIN aims at rest, not at the target, so there the answer only reports the front's camber at roll.
 const visTyreAnswer=(dynF,dynR,tgtF,tgtR,atLimit,terrain=false)=>{
@@ -12998,6 +13004,7 @@ const flagSpotOk=(id,tier,gm)=>{
   // An id that names nothing passes, so tests-flags.js sees the typo instead of a missing link.
   return !it?!FLAG_BEG_SPOTS.includes(id):hideItemTiers(it).includes(tier)&&(!it.games||it.games.includes(gm));
 };
+const speedText=(mps,kmh)=>kmh?`${(mps*3.6).toFixed(1)} km/h`:`${(mps/MPH_TO_MS).toFixed(1)} mph`;
 const lenText=(m,cm)=>cm?`${(m*100).toFixed(1)} cm`:`${(m/0.0254).toFixed(1)} in`;
 // Which stop a printed bar sits on. arbLim is null in physical modes: no ceiling, and the floor is no bar.
 const arbStopOf=(v,arbLim)=>arbLim==null?(v<=0?'FLOOR':null)
@@ -13231,18 +13238,18 @@ const flagsOf=({ch,fe,dr,tier,physics,tune,target,arbAdvice,lim,metric,autoAlign
   const drop=physics.landingDrop,rhRef=landingRef(physics.rideRef,0,0,ch)?.rh??0;
   const caught=landingCaughtOf(tune,ch,gm),shortAxs=landing&&caught?AXS.filter(([,s])=>landingShort(caught[s],drop)):[];
   if(shortAxs.length){
-    const pctRef=c=>rhRef>0?`${Math.round(c/rhRef*100)}%`:'—';
+    const pctRef=c=>rhRef>0?`${Math.round(c/rhRef*100)}%`:'—',view=landingViewOf(tune,physics,ch,gm);
     const why=shortAxs.map(([ax,s])=>{
-      const F=ax==='F',name=cap(side(ax)),hz=F?tune.fHz:tune.rHz,rh=F?ch.rideHeightF:ch.rideHeightR,bz=dm.bmp[s],c=dm.catch[s];
+      const F=ax==='F',name=cap(side(ax)),hz=F?tune.fHz:tune.rHz,rh=F?ch.rideHeightF:ch.rideHeightR,bz=dm.bmp[s],got=`${view.ends[F?0:1].pct}%`;
       // EQUAL CATCH caps each axle at the click ceiling on its own (computeTune), short of the drop.
       if(ownBump==='catch'&&lim.damping!=null&&(F?tune.bumpF:tune.bumpR)>=lim.damping)
-        return{stuck:true,text:`${name}: bump is at the ${lim.damping}-click ceiling and catches about ${pctRef(c)} (${len(c)}).`};
+        return{stuck:true,text:`${name}: bump is at the ${lim.damping}-click ceiling and catches about ${got}.`};
       // Pinned at the ceiling, as printed: a coarse step can round 115% a few points down.
       const mx=landingCatchDrop(LANDING_ZETA_MAX,hz,rh),v=F?tune.bumpF:tune.bumpR;
       if(landingShort(mx,drop)&&bz*(1+(phys?PHYS_SNAP.damp:0.1)/v)>=LANDING_ZETA_MAX-0.5){
-        return{stuck:true,text:`${name}: bump ζ is pinned at ${LANDING_ZETA_MAX}% and still bottoms; the most it can catch is about ${pctRef(mx)} (${len(mx)}).`};
+        return{stuck:true,text:`${name}: bump ζ is pinned at ${LANDING_ZETA_MAX}% and still bottoms; the most it can catch is about ${pctRef(mx)}.`};
       }
-      return{stuck:false,text:`${name}: bump ζ ${Math.round(bz)}% catches about ${pctRef(c)} (${len(c)}).`};
+      return{stuck:false,text:`${name}: bump ζ ${Math.round(bz)}% catches about ${got}.`};
     });
     const stuck=why.some(a=>a.stuck),split=why.some(a=>!a.stuck);
     const refName=physics.rideRef==='rear'?'rear':physics.rideRef==='shared'?'average':'front';
@@ -13252,7 +13259,7 @@ const flagsOf=({ch,fe,dr,tier,physics,tune,target,arbAdvice,lim,metric,autoAlign
     const at=landingRef(physics.rideRef,tune.fHz,tune.rHz,ch);
     const missed=ownBump==='catch'?stuck:tune.dampClamp?.bmp==='ceil'||landingShort(landingCatchDrop(LANDING_ZETA_MAX,at.hz,at.rh),drop);
     add('damp.landing',missed?'missed':'risk','Short of the landing drop',{axle:axleOf(shortAxs.map(([ax])=>ax)),
-      detail:[`Short of the ${Math.round(physics.landingPct)}% (${len(drop)}) landing. ${why.map(a=>a.text).join(' ')}`],
+      detail:[`Short of the ${Math.round(physics.landingPct)}% landing. ${why.map(a=>a.text).join(' ')}`],
       fix:[beg?'Raise Stiffness: stiffer springs buy the travel back, not more damping.':[stuck&&'Stiffer springs or more ride height buy the travel back, not more damping.',
         split&&(ownBump==='catch'?'Bump Bias sets that axle to catch a smaller drop; centre it for an equal catch.'
           :`Bump is solved for the drop on the ${refName} ride height, then split by ${ownBump?'BUMP BALANCE':man.reb?'the typed rebound\'s own ratio':'Damping Balance Mode'}; BUMP BALANCE → EQUAL CATCH solves each axle for it.`)]
@@ -13410,8 +13417,8 @@ const flagsOf=({ch,fe,dr,tier,physics,tune,target,arbAdvice,lim,metric,autoAlign
   // LANDING only (landingStopsOf). An axle damp.landing names is left to that flag.
   if(landing&&!beg){
     const stops=landingStopsOf(tune,ch,gm,drop),hit=(landingAxesOf(tune,physics,ch,drop)??[]).filter(a=>stops[a.k]&&!shortAxs.some(([ax])=>ax===a.k));
-    if(hit.length)add('susp.bumpStops','risk','Landing into the bump stops',{axle:axleOf(hit.map(a=>a.k)),
-      detail:[`The ${Math.round(physics.landingPct)}% landing takes ${hit.map(a=>`the ${side(a.k)} to ${Math.round(a.peak*100)}% of its travel`).join(' and ')}, into the bump stops.`],
+    if(hit.length)add('susp.bumpStops','risk','Landing drop reaches the bump stops',{axle:axleOf(hit.map(a=>a.k)),
+      detail:[`On the ${Math.round(physics.landingPct)}% drop the ${hit.map((a,i)=>`${side(a.k)} ${i?'':'hits its bump stops '}at ${speedText((landingContactOf(a.hz,a.bmp,a.peak)?.v??0)*a.travel,metric.speed)}`).join(' and the ')}.`],
       fix:['Lower the LANDING Drop, or add travel: stiffer springs or more ride height.',{term:'landing'}],
       control:pick('dampers.landing'),sources:['visuals.q.bottom.landing',...strokeOut('bmp',hit.map(a=>a.k))],
       fp:hit.flatMap(a=>[a.k,Math.round(a.peak*100)])});
@@ -16457,7 +16464,7 @@ const TUTORIALS={
      glossary:['dynamics-chart']},
     {title:'Will It Bottom Out?',
      focus:['visuals'],visQ:'visBottom',spot:['visuals.q.bottom'],
-     body:'Whether the suspension runs out of travel: under load and cornering (SAG vs LOAD), and landing a drop (LANDING). The answer gives the worse axle\'s risk, LOW RISK up to BOTTOMS, or LANDING INTO STOPS. Both charts need ride heights: until Ride Height F and R are entered in CHASSIS, the group says so.',
+     body:'Whether the suspension runs out of travel: under load and cornering (SAG vs LOAD), and landing a drop (LANDING). The answer gives the worse axle\'s risk under load, LOW RISK up to BOTTOMS, and the drop both ends catch, as a % of ride height; under 100% the test landing bottoms out. Both charts need ride heights: until Ride Height F and R are entered in CHASSIS, the group says so.',
      glossary:['vis-bottom','ride-height']},
     {title:'SAG vs LOAD',
      focus:['visuals'],visQ:'visBottom',spot:['visuals.q.bottom.sag'],need:['rh'],
@@ -16697,7 +16704,7 @@ const GLOSSARY=[
     {id:'vis-lean',term:'Which Way Will It Lean?',tier:'intermediate',def:"The first VISUALS question. Its header answers in the Handling Balance bar's own words, from the bar's MID figure, so the two never disagree: NEUTRAL, or PUSH (understeer) or LOOSE (oversteer) with the figure, STRONG past the strong band. In INT the figure is points: NEUTRAL inside ±3, STRONG from 10.\n\nBelow it sit the parts that set it: ROLL SPLIT, the front/rear share of roll stiffness, and the ARB track, the bars on the game's scale.\n\n[PRO] The figure is MID's grip margin in %: NEUTRAL inside ±1%, STRONG from 5%.",see:['ride-roll-damping','balance-bar','roll-stiffness']},
     {id:'vis-grip',term:'Where Is the Grip Going?',tier:'pro',def:"A PRO VISUALS question: which axle runs out of grip first in the phase you pick (MID, ENTRY or EXIT), and how much grip the other has spare, read from GRIP USE. FRONT FIRST means understeer at the limit, REAR FIRST oversteer; EVEN when the axle with grip to spare has under 2% of it.\n\nLOAD TRANSFER, above GRIP USE, shows the wheel loads behind it at 1 g cornering.",see:['grip-use','load-transfer','phase-verdict']},
     {id:'vis-ride',term:'How Does It Ride and Settle?',tier:'intermediate',def:"The VISUALS question about ride and damping. Its header gives the slower axle's settle time after one bump, measured off the DYNAMICS RIDE trace (SETTLES 0.71 S, or >4.00 S when it runs past the chart). It adds BUMP > REB when an axle's bump ζ is above its rebound.\n\nRIDE Hz puts front and rear on one SOFT to RACE scale (0.5–6.0 Hz), R/F × in the header; the header and an axle turn amber when that axle was held at the Hz limit. REBOUND ζ and BUMP ζ share one 1–200% scale. REBOUND ζ is zoned BOUNCY below 40, SOFT to 70, FIRM to 100, OVERDAMPED beyond. BUMP ζ uses bump's own bands (COMFORT, ROAD, SPORT, FIRM, named beside each value) and rings each axle's rebound, so bump below rebound reads across; its header gives bump as a % of rebound, and a dot past its ring means bump exceeds rebound.\n\nThe hollow rings on RIDE Hz answer the balance question, WHICH WAY WILL IT LEAN?: grey marks where the derived axle (the one Ride Reference does not fix) would sit for springs alone to carry natural balance, green the same for the Balance Target once one is set. DYNAMICS, below, draws the settling itself.",see:['dynamics-chart','hz','zeta','settle-time']},
-    {id:'vis-bottom',term:'Will It Bottom Out?',tier:'intermediate',def:"The VISUALS question about travel. Its header takes the worse of two checks. SAG vs LOAD rates the load that bottoms each axle from rest: LOW from 2.0 g, MED below 2.0 g, HIGH below 1.5 g, BOTTOMS at 1 g or less. LANDING drops the car and reads LANDING INTO STOPS when, under BUMP MODE LANDING, an axle's peak passes the bump stops. It names the worse axle, front on a tie.\n\nBoth charts need the ride heights, so until both are entered in CHASSIS the group reads NEEDS RIDE HEIGHT and says where to enter them.",see:['sag-vs-load','landing','bottoming','ride-height']},
+    {id:'vis-bottom',term:'Will It Bottom Out?',tier:'intermediate',def:"The VISUALS question about travel. Its header gives two checks. SAG vs LOAD rates the load that bottoms each axle from rest: LOW from 2.0 g, MED below 2.0 g, HIGH below 1.5 g, BOTTOMS at 1 g or less. It names the worse axle, front on a tie. LANDING drops the car by its own ride height: CATCHES is the biggest drop both ends absorb, as a % of that, and under 100% an end bottoms out. Under BUMP MODE LANDING, a drop that an end can't catch shows instead, as F MISSES 220% DROP.\n\nBoth charts need the ride heights, so until both are entered in CHASSIS the group reads NEEDS RIDE HEIGHT and says where to enter them.",see:['sag-vs-load','landing','bottoming','ride-height']},
     {id:'vis-tyre',term:'Is the Tyre Flat on the Road?',tier:'intermediate',def:"The VISUALS question about camber, in Forza modes. Its header compares the outside tyre's dynamic camber, the static camber plus each axle's gain at this tune's body roll (×0.7 on RALLY, ×0.6 on OFFROAD: a loose surface's grip), with the camber target (ALIGNMENT's Camber Target, or the build's default): ON TARGET within 0.25° on both axles, otherwise the axle furthest off (F 0.6° OFF). It turns amber when an alignment value sits at its limit.\n\nCAMBER vs ROLL draws that camber against roll; RANGES puts each alignment value on its range beside AUTO's.",see:['camber','align-mode','build-type']},
     {id:'dynamics-chart',term:'DYNAMICS Chart',tier:'intermediate',def:"A chart in VISUALS' HOW DOES IT RIDE AND SETTLE? of each axle's damped step response: the trace starts displaced, as after one bump or corner, and settles to ride height (front blue, rear orange). The shaded strip is ±10% of that initial displacement. The dashed line is settle time, the last moment the trace leaves the strip, measured on the same curve, so it reflects the bump/rebound split, not just rebound ζ. The ring is the first ride-height crossing, a rise-speed marker. Both read out below, with CYCLE 2 under them in RIDE: how much of the bump each axle has left after one full cycle (see Cycle Residual).\n\nTwo correct results look wrong: past roughly 60% ζ the dashed line can land before the ring, because the trace enters the strip on the way down and stays; and it falls in steps as rebound ζ rises, each step one overshoot peak dropping inside the strip. The quickest settle is not at critical damping.\n\nThe DAMPERS rows quote a quick estimate from rebound ζ and Hz alone, blind to bump damping: long below about 79% ζ, short above (about 40% at 100%). SETTLE TIME mode back-solves against it, so the two differ on purpose. ROLL switches to roll response: the ARB adds stiffness without damping, so roll ζ = ζ × √(spring share) and roll Hz = Hz ÷ √(spring share); a comparison that ignores roll centres and chassis coupling.\n\nBUMP drives both axles up one step in the road. The rear starts late by wheelbase ÷ speed: Target Speed under FLAT RIDE, otherwise 70 mph. The white line is rear minus front, so up is nose up, on the axles' own scale; the dashed one is the same car with the rear at the front's Hz. ROCK-BACK is the largest nose-down swing after that first nose-up lean, as a % of the bump, over a fixed time. FLAT RIDE keeps it low by letting the rear catch the front up, which matters most on a bouncy car. From about 95% rebound ζ, FLAT RIDE has little left to remove and equal Hz can read lower. Damping moves the figure as much as Hz does, so it is not a target. The model leaves out the kick a sharp edge sends through the dampers, the tyre, and the body tying the two axles together.\n\nLANDING, its own chart under WILL IT BOTTOM OUT?, drops the car a set height, so each axle's first stroke is bump: inside BUMP MODE → LANDING, its Drop; outside it, the drop your bump already catches on the RIDE REF. axle, which is what LANDING would open on, so the chart reads the same in every BUMP MODE. Height is compression from rest in your length unit, one scale for both axles, and each axle has its own dashed bump-stop line at its travel (ride height less the top 12%): a ring past its line means that axle's bump lets the drop into the stops at this Hz and ride height. The peak is the LANDING solve's own figure, not an estimate. Inside BUMP MODE → LANDING the ride-reference axle peaks on the line by design. It needs both ride heights entered in CHASSIS.",see:['settle-time','zeta','rebound-mode','bump','flat-ride','landing','cycle-residual']},
     {id:'cycle-residual',term:'Cycle Residual',tier:'intermediate',def:"Cycle residual is how much of a bump is still there after one full cycle, as a % of where it started. The DYNAMICS chart prints it per axle under its RIDE trace as CYCLE 2, the height the trace starts its second cycle at.\n\nEach half-cycle runs from one peak to the next on a single stroke and keeps a fixed share of its height: e^(−πζ/√(1−ζ²)), with ζ as a fraction. The trace starts displaced, so the first half is rebound and the second bump, and the residual is the two shares multiplied. 70% rebound keeps 4.6% and 39% bump keeps 26%, so the default leaves 1.2%. Hz sets how long a cycle takes, not how much it keeps.\n\nBecause the shares multiply, rebound plus bump does not set the decay. At the same total of 100, a 50/50 split leaves 2.7% after one cycle, 70/30 leaves 1.7% and 80/20 0.8%: moving damping to the firmer stroke cuts its share by more than the softer stroke's grows, so an uneven split settles faster than an even one with the same sum. That is also why the damper table's bump/rebound mean is only a rough overall figure.\n\nNO RETURN means a stroke is at or past critical damping (100%): it creeps back without turning round, so there is no second cycle to measure. The figure is exact for the model, and it is the height of the drawn trace's first return peak. The model is linear and leaves out the tyre, the bump stops and the other axle.",see:['dynamics-chart','bump-zeta','rebound','damper-table']},
@@ -18403,7 +18410,7 @@ function App(){
            maxDrop:landingCatchDrop(LANDING_ZETA_MAX,r.hz,r.rh),travel:landingTravel(r.hz,r.rh),
            maxPct:r.rh>0?Math.floor(landingCatchDrop(LANDING_ZETA_MAX,r.hz,r.rh)/r.rh*100):0};
   })():null;
-  const fmtLen=m=>lenText(m,mLen);
+  const fmtLen=m=>lenText(m,mLen),fmtSpeed=v=>speedText(v,mSpeed);
   // Display space: the mech balance at which the grip model reads neutral (GRIP TARGET), at this
   // tune's roll stiffness. Not 1 − the natural grip reading — that mirrors a grip reading into a mech
   // balance; see gripNeutralOf.
@@ -18561,7 +18568,7 @@ function App(){
     const r=typicalOf(key,dr.buildType,ch.layout);
     if(!r)return null;
     const f=v=>(map?map(v):neg?-v:v)+at,a=f(r[0]),b=f(r[1]);
-    return{lo:Math.min(a,b),hi:Math.max(a,b),label:`TYPICAL · ${buildLabelOf(dr.buildType)}`};
+    return{lo:Math.min(a,b),hi:Math.max(a,b),label:`TYPICAL${key==='landingPct'?' LANDING':''} · ${buildLabelOf(dr.buildType)}`};
   };
   // Rebound ζ → the Settle Target that back-solves to it, on the axle and Hz SETTLE TIME uses.
   const settleBandOf=z=>Math.max(0.10,settleTimeFromZeta(z,settleRefHz(physics.rideRef,physics.frontHz,physics.rearHz)));
@@ -18860,8 +18867,7 @@ function App(){
     // Catch as % of the ride-reference axle's ride height: the base the Drop target and the table use.
     // 0 without ride heights, which hides the catch figure (there is none: dm.catch is null).
     const rhRef=landingRef(physics.rideRef,0,0,ch)?.rh??0;
-    const pctRef=c=>rhRef>0?`${Math.round(c/rhRef*100)}%`:'—';
-    const caught=landing?landingCaughtOf(tune,ch,fe.gameMode):null,short=s=>!!caught&&landingShort(caught[s],drop),mark=n=>n&&`⚠ ${n}`;
+    const view=landingViewOf(tune,physics,ch,fe.gameMode),caught=landing?landingCaughtOf(tune,ch,fe.gameMode):null,short=s=>!!caught&&landingShort(caught[s],drop),mark=n=>n&&`⚠ ${n}`;
     const fP=Math.round(dm.force*100),bfP=Math.round(dm.bforce*100);
     // Figures (OUT_FIGS) by what sets them. The reference axle (Ride Ref; none under SHARED, which
     // anchors the average) takes Rebound ζ or the Settle Target as set, and Bump ζ or Bump Ratio for
@@ -18876,7 +18882,7 @@ function App(){
     const rebMode=manOn.reb?null:balMode,bumpMode=manOn.bump?null:ownBump??rebMode,bumpBias=ownBump?physics.bumpDampingBias??0:physics.dampingBias??0;
     const evened=(m,bias,want,s)=>m===want&&!bias&&follower(s);
     const axle=s=>{
-      const F=s==='f',z=dm.reb[s],bz=dm.bmp[s],c=dm.catch?.[s],ref=s===refAx;
+      const F=s==='f',z=dm.reb[s],bz=dm.bmp[s],ref=s===refAx;
       return{
         reb:{note:mark(dampNoteOf.reb(z)),meta:[
           {k:'dmp.settle',kind:(settleSet&&ref)||evened(rebMode,physics.dampingBias,'sync',s)?'set':'solved',text:`${dm.settle[s].toFixed(2)}s settle`},
@@ -18886,7 +18892,7 @@ function App(){
           {k:'dmp.bsettle',kind:evened(bumpMode,bumpBias,'sync',s)?'set':'solved',text:`${dm.bsettle[s].toFixed(2)}s settle`},
           {k:'dmp.bforce',kind:evened(bumpMode,bumpBias,'neutral',s)?'set':'info',text:`${F?bfP:100-bfP}% force`},
           z>0&&{k:'dmp.bratio',kind:mode==='ratio'&&(ref||(!ownBump&&(manOn.reb||balMode==='standard')))?'set':'solved',text:`${Math.round(bz/z*100)}% of reb`},
-          rhRef>0&&{k:'dmp.catch',kind:landing?(ref||ownBump==='catch'?'set':'solved'):'info',text:`catch ${pctRef(c)}`},
+          rhRef>0&&{k:'dmp.catch',kind:landing?(ref||ownBump==='catch'?'set':'solved'):'info',text:`catch ${view.ends[F?0:1].pct}%`},
           {k:'dmp.bzeta',kind:mode==='independent'&&ref?'set':'solved',text:`${bz.toFixed(0)}% ζ`}]},
       };
     };
@@ -19154,7 +19160,7 @@ function App(){
   })();
   // Every warning about this tune, once per render (flagsOf): the FLAGS panel lists them, and FlagMark
   // puts each on the figures it is about.
-  const flags=flagsOf({ch,fe,dr,tier:uiMode,physics,tune,target:feEffective.arbBalTarget,arbAdvice,lim,metric:{mass:mMass,len:mLen},
+  const flags=flagsOf({ch,fe,dr,tier:uiMode,physics,tune,target:feEffective.arbBalTarget,arbAdvice,lim,metric:{mass:mMass,len:mLen,speed:mSpeed},
     autoAlign,align,alignReach,brakeBias,brakeCentre,brakeGrip,brakeEntry,entrySolve,exitSplit});
   // The FIT? badge's soft bounds, which are no flag (flagsOf's model.fit). LIFT is grip.lift's.
   const fitSoft=uiMode==='pro'?balanceEnvelope(ch,tune,fe.gameMode).filter(e=>!e.hard&&e.tag!=='LIFT'):[];
@@ -20058,20 +20064,19 @@ function App(){
         // plain reading (it needs real ride heights, as LANDING does).
         // Shown as % of the ride-reference axle's ride height — the same base the target uses.
         const refName=physics.rideRef==='rear'?'rear':physics.rideRef==='shared'?'average':'front';
-        const rhRef=landingRef(physics.rideRef,0,0,ch).rh,pc=c=>rhRef>0?`${Math.round(c/rhRef*100)}%`:'—';
-        const{f:cF,r:cR}=dm.catch;
-        const base=`Drop height each axle absorbs before reaching the bump-stop zone (the top ${Math.round(BUMP_STOP_ZONE*100)}% of ride height) at its final bump ζ, as % of the ${refName} ride height (F ${fmtLen(cF)} · R ${fmtLen(cR)}`;
+        const{f:cF,r:cR}=dm.catch,[pF,pR]=landingViewOf(tune,physics,ch,fe.gameMode).ends.map(e=>`${e.pct}%`);
+        const base=`Drop height each axle absorbs before reaching the bump-stop zone (the top ${Math.round(BUMP_STOP_ZONE*100)}% of ride height) at its final bump ζ, as % of the ${refName} ride height`;
         if(landingSol){
           const drop=physics.landingDrop,V=Math.sqrt(2*LANDING_G*drop);
           // Peak bump force per corner at the target drop, model units (not game clicks).
           const pk=(z,hz,mass)=>2*mass*2*Math.PI*hz*(z/100)*V/1000;
           const got=landingCaughtOf(tune,ch,fe.gameMode);
-          rows.push({k:'catch',l:'Catch',f:pc(cF),r:pc(cR),
+          rows.push({k:'catch',l:'Catch',f:pF,r:pR,
             mis:landingShort(got.f,drop)||landingShort(got.r,drop),dir:cF<cR?'F':'R',
-            t:`${base}; target ${Math.round(physics.landingPct)}% = ${fmtLen(drop)}). Arrow = axle that falls short. Peak bump force per corner at the target: F ≈${pk(bumpZetaF,tune.fHz,mF).toFixed(1)} kN · R ≈${pk(bumpZetaR,tune.rHz,mR).toFixed(1)} kN.`});
+            t:`${base}; target ${Math.round(physics.landingPct)}%. Arrow = axle that falls short. Peak bump force per corner at the target: F ≈${pk(bumpZetaF,tune.fHz,mF).toFixed(1)} kN · R ≈${pk(bumpZetaR,tune.rHz,mR).toFixed(1)} kN.`});
         }else{
-          rows.push({k:'catch',l:'Catch',f:pc(cF),r:pc(cR),mis:false,
-            t:`${base}). A reading, not a target: BUMP MODE → LANDING solves bump ζ for a drop instead.`});
+          rows.push({k:'catch',l:'Catch',f:pF,r:pR,mis:false,
+            t:`${base}. A reading, not a target: BUMP MODE → LANDING solves bump ζ for a drop instead.`});
         }
       }
       // The row(s) each mode equalises: rebound under Damping Balance Mode, bump under an own BUMP BALANCE.
@@ -20109,9 +20114,8 @@ function App(){
       const settleR=traceSettle(tune.rHz,tune.zetaR??physics.reboundZeta??70,tune.bumpZetaR??physics.bumpZeta??39);
       const bottom=(()=>{
         if(!sagAvail)return visBottomAnswer({rh:false});
-        const stops=landingStopsOf(tune,ch,fe.gameMode,physics.dampingMode==='landing'?physics.landingDrop:null);
-        return visBottomAnswer({rh:true,gF:bottomGOf(tune.fHz,ch.rideHeightF),gR:bottomGOf(tune.rHz,ch.rideHeightR),
-          stops:stops.F||stops.R});
+        const landing=landingViewOf(tune,physics,ch,fe.gameMode);
+        return visBottomAnswer({rh:true,gF:bottomGOf(tune.fHz,ch.rideHeightF),gR:bottomGOf(tune.rHz,ch.rideHeightR),view:landing});
       })();
       const tyre=(()=>{
         if(physMode)return null;
@@ -20182,7 +20186,7 @@ function App(){
               {/* WILL IT BOTTOM OUT?: SAG vs LOAD and LANDING, both needing the ride heights. Without
                   them the group stays, saying where to turn them on, rather than vanishing. */}
               <Hide id="visuals.q.bottom"><div>
-              <VisQHeader title="WILL IT BOTTOM OUT?" answer={visAns.bottom} hint="The worse of the load that bottoms each axle from rest (MED below 2 g, HIGH below 1.5 g) and a landing into the bump stops." hintTerm="vis-bottom" open={open.visBottom}
+              <VisQHeader title="WILL IT BOTTOM OUT?" answer={visAns.bottom} hint="The load that bottoms each axle from rest (MED below 2 g, HIGH below 1.5 g), and the biggest drop both ends catch, as % of ride height." hintTerm="vis-bottom" open={open.visBottom}
                 onToggle={visTog('visBottom')} pin={visPin('visBottom')}/>
               {open.visBottom&&(sagAvail?<>
               <VisPart id="visuals.q.bottom.sag">{visSagBody()}</VisPart>
@@ -22235,15 +22239,17 @@ function App(){
                   const split=Math.abs(bF-bR)>0.5;
                   const cross=(bF>(tune.zetaF??physics.zetaF)+0.5||bR>(tune.zetaR??physics.zetaR)+0.5)?' ⚠ CROSSED':'';
                   const zTxt=split?`ζ F ${Math.round(bF)}% | ${Math.round(bR)}% R`:`ζ ${Math.round(bF)}%`;
-                  const readout=!landingSol?zTxt
+                  const solved=!landingSol?zTxt
                     :!landingSol.reachable?`⚠ MAX ${landingSol.maxPct}%`
                     :landingSol.zeta<=LANDING_ZETA_MIN+0.01?`${zTxt} · FLOOR${cross}`
                     :`${zTxt}${cross}`;
+                  // The one drop that also prints its height, to picture the jump while choosing it.
+                  const readout=`${fmtLen(physics.landingDrop)} · ${solved}`;
                   return <Hide id="dampers.landing"><FeelSlider label="Drop" value={physics.landingPct}
                     onChange={v=>setFe(p=>({...p,landingPct:clampLandingPct(v)}))}
                     min={LANDING_PCT_MIN} max={LANDING_PCT_MAX} step={1}
                     leftLabel={`${LANDING_PCT_MIN}%`} rightLabel={`${LANDING_PCT_MAX}%`} typical={typicalBand('landingPct')}
-                    hint={`Drop height the ${ref} axle should absorb before the bump stops (the top ${Math.round(BUMP_STOP_ZONE*100)}% of travel), as a % of its ride height (now ${fmtLen(physics.landingDrop)}). Bump ζ solves to the softest that catches it, so it depends only on BOTTOM G's and this %. FLOOR means even 1% catches it.`}
+                    hint={`Drop height the ${ref} axle should absorb before the bump stops (the top ${Math.round(BUMP_STOP_ZONE*100)}% of travel), as a % of its ride height. Bump ζ solves to the softest that catches it, so it depends only on BOTTOM G's and this %. FLOOR means even 1% catches it.`}
                     box={{unit:'%'}} readout={readout} hintTerm="landing"/></Hide>;
                 })()
               : dampingMode==='ratio'

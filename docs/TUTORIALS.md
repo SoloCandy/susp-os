@@ -900,7 +900,7 @@ In BeamNG (`bng`):
 
 #### 11. Will It Bottom Out?
 
-> Whether the suspension runs out of travel: under load and cornering (SAG vs LOAD), and landing a drop (LANDING). The answer gives the worse axle's risk, LOW RISK up to BOTTOMS, or LANDING INTO STOPS. Both charts need ride heights: until Ride Height F and R are entered in CHASSIS, the group says so.
+> Whether the suspension runs out of travel: under load and cornering (SAG vs LOAD), and landing a drop (LANDING). The answer gives the worse axle's risk under load, LOW RISK up to BOTTOMS, and the drop both ends catch, as a % of ride height; under 100% the test landing bottoms out. Both charts need ride heights: until Ride Height F and R are entered in CHASSIS, the group says so.
 
 #### 12. SAG vs LOAD
 

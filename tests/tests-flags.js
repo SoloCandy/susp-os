@@ -47,7 +47,7 @@ const NAMES = ['DEF_CH', 'DEF_FE', 'DEF_DR', 'resolveFeEffective', 'solveTune', 
   'BRAKE_BIAS_MIN', 'BRAKE_BIAS_MAX', 'HZ_MIN', 'HZ_MAX', 'KG_TO_LB', 'natBalRefOf', 'PRESET_SAVES', 'presetExitOf',
   'HIDE_BY_ID', 'HIDE_ITEMS', 'hideItemTiers', 'FLAG_BEG_SPOTS', 'flagsOf', 'arbAdviceOf',
   'SECTION_VIS', 'flagSecOf', 'flagGroupsOf', 'flagButtonOf', 'flagsBySpot', 'flagSpotWhere', 'outCardOf', 'flagResultOf',
-  'BEG_LOCK', 'hzClampedOf', 'flagGone', 'flagRowsMissed', 'flagMissedAt', 'landingStopsOf', 'landingViewOf'];
+  'BEG_LOCK', 'hzClampedOf', 'flagGone', 'flagRowsMissed', 'flagMissedAt', 'landingStopsOf', 'landingViewOf', 'speedText'];
 const M = new Function('localStorage',
   slice('// ── colour meanings ──', 'const arbRowMeta=') + '\n' +
   slice('const GUIDE_STAGGER_WARN=', '// The Balance Guide\'s MOVE line') + '\n' +
@@ -61,7 +61,7 @@ const M = new Function('localStorage',
 
 const GAMES = ['horizon', 'motorsport', 'beamng'], TIERS = ['beginner', 'intermediate', 'pro'], LAYOUTS = ['FWD', 'RWD', 'AWD'];
 const LEVELS = ['missed', 'risk', 'check'];
-const IMPERIAL = { mass: false, len: false }, METRIC = { mass: true, len: true };
+const IMPERIAL = { mass: false, len: false, speed: false }, METRIC = { mass: true, len: true, speed: true };
 
 // flagsOf's input, as App builds it: the solve, alignment, the brake bias and the two PRO solvers.
 const ctxOf = ({ tier = 'pro', ch: c = {}, fe: f = {}, dr: d = {}, metric = IMPERIAL }) => {
@@ -541,7 +541,7 @@ t('landing never reports the bump stops for a rounding', () => {
   const l = ORDINARY.flatMap(c => LAND.map(x => withFe(c, x))).filter(c => { const l = ids(c); return l.includes('susp.bumpStops') && !l.includes('damp.landing'); });
   return l.length ? `${l.length}: ${JSON.stringify(l[0].fe)}` : '';
 });
-t('WILL IT BOTTOM OUT? reads LANDING INTO STOPS exactly when a flag names the landing', () => {
+t('WILL IT BOTTOM OUT? names a missed drop exactly when a flag names the landing', () => {
   const out = []; let rounding = 0, into = 0;
   for (const c of ORDINARY) for (const l of LAND) for (const landingPct of [c.fe.landingPct, 90, 140]) {
     const x = ctxOf(withFe(c, { ...l, landingPct })), got = M.landingStopsOf(x.tune, x.ch, x.fe.gameMode, x.physics.landingDrop);
@@ -565,7 +565,20 @@ t('nothing is judged without ride heights', () => {
   const x = ctxOf({ fe: { dampingMode: 'landing' } });
   return M.landingViewOf(x.tune, x.physics, x.ch, x.fe.gameMode) === null || 'a view';
 });
-t('the VISUALS answer and the LANDING chart both ask landingStopsOf', () => (/visBottomAnswer\(\{rh:true,[^}]*stops:stops\.F\|\|stops\.R/.test(SRC) && /over=a=>stops\[a\.k\]/.test(SRC)) || 'not wired');
+t('a landing flag never gives a drop as a length, or a share of travel', () => {
+  let n = 0;
+  for (const c of ORDINARY) for (const l of LAND) for (const landingPct of [90, 140]) for (const metric of [IMPERIAL, METRIC])
+    for (const f of M.flagsOf({ ...ctxOf(withFe(c, { ...l, landingPct })), metric })) if (/^damp.landing$|^susp.bumpStops$/.test(f.id)) {
+      n++; const s = textOf(f.detail); if (/\d (in|cm)\b|% of its travel/.test(s)) return s;
+    }
+  return n > 100 || `only ${n}`;
+});
+t('the bump-stop flag says how fast each end hits on LANDING\'s drop, in the speed unit', () => {
+  const x = bumpCtx(), s = m => textOf(M.flagsOf({ ...x, metric: m }).find(q => q.id === 'susp.bumpStops').detail);
+  return (/^On the 75% drop the front hits its bump stops at \d+\.\d mph\.$/.test(s(IMPERIAL)) && /at \d+\.\d km\/h\.$/.test(s(METRIC))) || s(IMPERIAL) + s(METRIC);
+});
+t('speeds: one decimal, mph or km/h', () => [M.speedText(0.9388, false), M.speedText(0.9388, true)].join() === '2.1 mph,3.4 km/h' || M.speedText(0.9388, true));
+t('the VISUALS answer reads landingViewOf', () => /visBottomAnswer\(\{rh:true,[^}]*view:landing\}/.test(SRC) || 'not wired');
 t('the stagger line gives percentage points, not a share of GRIP BIAS', () => {
   const s = SRC.match(/data-stagger-note[^>]*>\s*([^\n]+)/)?.[1] ?? '';
   return (/shifts this by \{[^}]*\} percentage points/.test(s) && !/% of this/.test(s)) || s;

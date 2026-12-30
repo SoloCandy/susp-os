@@ -2185,7 +2185,7 @@ the drop. The DAMPERS table's **Catch** row (shown under every BUMP MODE
 whenever both ride heights are entered, since it needs real ones; under
 BUMP RATIO and INDEPENDENT it is a reading with no target) shows `landingCatchDrop` for each axle's *final* bump ζ (after the split
 and the click snap) on that axle's own Hz and ride height, as a % of the
-reference ride height the target uses (lengths in the tooltip), and under LANDING
+reference ride height the target uses (`landingViewOf`'s figure, so it agrees with the chart), and under LANDING
 turns amber when an axle falls short (`damp.landing`). The output panel uses the same test: catch under 99% of the drop, with half a damper step
 allowed for rounding (`landingCaughtOf`), since the solve aims at the bump that only just catches it. That axle's Bump row reads `⚠ SHORT`, and the landing warning names each short axle with its cause: bump ζ pinned at 115%, or a split that gave it less than the drop needs (only the reference axle is solved for it, unless EQUAL CATCH, where Bump Bias can ask an axle to catch less). The flag is Missed when the
 drop LANDING solves for is out of reach (either axle under EQUAL CATCH, else the ride reference), and a
