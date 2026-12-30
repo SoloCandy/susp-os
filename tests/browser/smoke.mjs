@@ -267,7 +267,11 @@ const cases = [
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, pill: 'moved', seed: PILL_ON, ch: { rideHeightF: 0.13, rideHeightR: 0.12 }, fe: { schemaV: 99 }, name: 'pro · horizon · desktop · damper pill: what a car change moved' },
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, pill: 'layersoff', seed: { suspos_damp_pill_v1: { on: true, rock: false, drop: false } },
     ch: { rideHeightF: 0.13, rideHeightR: 0.12 }, name: 'pro · horizon · desktop · damper pill with its layers off' },
-  { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, pill: 'noheights', seed: PILL_ON, name: 'pro · horizon · desktop · damper pill without ride heights' },
+  ...[DESKTOP, NARROW].map(viewport => ({ tier: 'pro', game: 'horizon', viewport, seen: true, pill: 'noheights', seed: PILL_ON, name: `pro · horizon · ${viewport === DESKTOP ? 'desktop' : '375 px'} · damper pill without ride heights` })),
+  { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, pill: 'heightshidden', seed: { ...PILL_ON, suspos_layouts_v1: {
+    layouts: [{ id: 'l1', name: 'MINE', hidden: ['chassis.rideHeightF'] }], assign: { pro: { horizon: 'l1' } } } }, name: 'pro · horizon · desktop · damper pill with Ride Height F hidden by the layout' },
+  ...[DESKTOP, NARROW].map(viewport => ({ tier: 'intermediate', game: 'horizon', viewport, seen: true, pill: 'marks', seed: PILL_ON, ch: { rideHeightF: 0.13, rideHeightR: 0.12 },
+    name: `intermediate · horizon · ${viewport === DESKTOP ? 'desktop' : '375 px'} · damper pill: the key, the lines' edge, and a landing line off the pill` })),
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, pill: 'flag', fe: { dampingMode: 'independent', bumpZeta: 80, reboundZeta: 50 },
     seed: { ...PILL_ON, suspos_layouts_v1: { layouts: [{ id: 'l1', name: 'MINE', hidden: ['dampers.bumpZeta'] }], assign: { pro: { horizon: 'l1' } } } },
     name: "pro · horizon · desktop · damper pill: a flag in its status line, and GO TO CONTROL" },
@@ -1444,7 +1448,7 @@ async function pillProblems(page, how, tier, game, viewport) {
     // CLICKS has no balance to compare.
     await page.selectOption('[data-pill-keep="bump"]', 'man'); await wait(400);
     if (await tog('COMPARE BALANCE')) problems.push('CLICKS still compares balances');
-  } else if (how === 'around' || how === 'noheights' || how === 'flag') {
+  } else if (how === 'around' || how === 'noheights' || how === 'heightshidden' || how === 'flag') {
     if (viewport.width <= 768) { await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'INPUTS')?.click()); await wait(400); await openDampers(); }
     const state = () => page.evaluate(() => JSON.parse(localStorage.getItem('suspos_fe_v8') || '{}'));
     const rows = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#zone-output [data-flag-spot^="out."]')].map(e => [e.dataset.flagSpot, e.children[2]?.textContent ?? ''])));
@@ -1455,11 +1459,25 @@ async function pillProblems(page, how, tier, game, viewport) {
     const off = (q, v) => page.evaluate(([q, v]) => document.querySelector(`${q} option[value="${v}"]`)?.disabled ?? null, [q, v]);
     const says = () => page.evaluate(() => document.querySelector('[data-pill-status]')?.innerText ?? null);
     if (!(await has(KEEP.reb))) return [...problems, 'no what-stays-put panel'];
+    const goes = () => page.evaluate(() => { const b = [...document.querySelectorAll('[data-pill-card="drop"] button')].find(b => /Enter ride heights/.test(b.textContent)); return b ? { h: b.offsetHeight } : null; });
+    if (how === 'heightshidden') {
+      if (await goes()) problems.push('DROP offers to go to a control the layout hides');
+      if (!/Enter ride heights in CHASSIS/.test(await page.evaluate(() => document.querySelector('[data-pill-card="drop"]').innerText))) problems.push('DROP does not ask for ride heights');
+      return problems;
+    }
     if (how === 'noheights') {
       if (await off(KEEP.bump, 'landing') !== true || await off(BAL.bump, 'catch') !== true) problems.push('LANDING or EQUAL CATCH is offered without ride heights');
       if (await off(KEEP.bump, 'independent') !== false) problems.push('bump DAMPING is greyed');
       if (!/Enter ride heights in CHASSIS/.test(await page.evaluate(() => document.querySelector('[data-pill-card="drop"]').innerText))) problems.push('DROP does not ask for ride heights');
       if (!(await page.isDisabled('[data-pill-play="drop"]')) || await page.isDisabled('[data-pill-play="bump"]')) problems.push('▶: DROP should be off and ROCK on without ride heights');
+      if (!(await page.isDisabled('[data-pill-layer="drop"]'))) problems.push('the DROP switch is on without ride heights');
+      const g = await goes();
+      if (!g || (viewport.width <= 768 && g.h < 43.5)) problems.push(`DROP's way to the ride heights: ${JSON.stringify(g)}`);
+      else {
+        await page.evaluate(() => [...document.querySelectorAll('[data-pill-card="drop"] button')].find(b => /Enter ride heights/.test(b.textContent)).click()); await wait(900);
+        const at = await page.evaluate(() => { const r = document.querySelector('[data-flag-spot~="chassis.rideHeightF"]')?.getBoundingClientRect(); return r && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight; });
+        if (!at) problems.push('DROP\'s button did not bring Ride Height F on screen');
+      }
       return problems;
     }
     if (how === 'flag') {
@@ -1505,7 +1523,7 @@ async function pillProblems(page, how, tier, game, viewport) {
     if (!/(kerbs|\w)/.test(await says() ?? '')) problems.push('the status line is empty');
     const wide = await page.evaluate(() => { const b = document.querySelector('#zone-damping').getBoundingClientRect(); return [...document.querySelectorAll('#zone-damping [data-pill-around] *')].some(e => e.getBoundingClientRect().right > b.right + 1); });
     if (wide) problems.push('something is wider than the section');
-  } else if (!['use', 'strip', 'edge', 'landing', 'layersoff', 'car', 'carstill', 'moved'].includes(how)) {
+  } else if (!['use', 'strip', 'marks', 'edge', 'landing', 'layersoff', 'car', 'carstill', 'moved'].includes(how)) {
     problems.push(`no checks for pill: '${how}'`);
   } else {
     if (viewport.width <= 768) { await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'INPUTS')?.click()); await wait(400); await openDampers(); }
@@ -1682,6 +1700,23 @@ async function pillProblems(page, how, tier, game, viewport) {
       if (!(o1.bumpF > o0.bumpF) || o1.rebF !== o0.rebF) problems.push(`the drop up under LANDING prints ${JSON.stringify(o1)}, was ${JSON.stringify(o0)}`);
       if (g0 > 3 || g1 > 3) problems.push(`B is ${g0.toFixed(1)} then ${g1.toFixed(1)} px off its line`);
       await match('after the drop'); await clean('after the drop'); await fits('after the drop');
+      return problems;
+    }
+    if (how === 'marks') {
+      const DROP = '[data-pill-drop]', chip = () => page.evaluate(q => document.querySelector(q)?.textContent ?? null, DROP);
+      const onPad = () => page.evaluate(() => { const p = document.querySelector('[data-pill-pad]').getBoundingClientRect(), l = document.querySelector('[data-pill-land]').getBoundingClientRect(); return l.top < p.bottom; });
+      if (await onPad()) problems.push('the landing line is on the pill: the case tests nothing');
+      if (!/ ▾$/.test(await chip())) problems.push(`with its line below the pill the chip reads "${await chip()}"`);
+      if (/▾/.test(await page.getAttribute(DROP, 'aria-valuetext'))) problems.push('the chip speaks its arrow');
+      await fits('with the arrow');
+      await drag(DROP, 0, -90); if (!(await onPad()) || /[▾▴]/.test(await chip())) problems.push(`with its line on the pill the chip reads "${await chip()}"`);
+      // Every line but ζ on its dark edge, drawn under it.
+      const edges = await page.evaluate(() => [...document.querySelectorAll('[data-pill-path]')].map(l => { const e = l.previousElementSibling; return [l.dataset.pillPath, !!e && e.dataset.pillEdge === l.dataset.pillPath && e.getAttribute('d') === l.getAttribute('d')]; }));
+      if (edges.some(([m, e]) => e !== (m !== 'standard'))) problems.push(`the lines' edges: ${JSON.stringify(edges)}`);
+      // The key, beside TYPICAL.
+      const i = await has('[data-pill-around] .hint-i'); if (i) await page.click('[data-pill-around] .hint-i'); await wait(300);
+      const tip = await page.evaluate(() => document.querySelector('[role="tooltip"]')?.innerText ?? '');
+      if (!i || !/The curve marks 10%/.test(tip) || !/^Dashed boxes/.test(tip.trim())) problems.push(`the key reads "${tip}"`);
       return problems;
     }
     if (how === 'strip') {

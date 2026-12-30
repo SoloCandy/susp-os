@@ -5819,6 +5819,8 @@ const pillLandingOf=(ctx,mid=pillMidOf(ctx))=>{
   }
   return{pts,bend,drop};
 };
+// The chip's words: with an arrow while its line, at height `at`, is off the pill.
+const pillChipText=(text,at)=>at<PILL_Z[0]?`${text} ▾`:at>PILL_Z[1]?`${text} ▴`:text;
 // The line dragged to pass through `dot`: the drop that pair catches at both ends. way: + up, − down. Past the
 // line's end (115% can't catch the drop, or 1% already does) a push further must not turn the drop back.
 const pillDropPatch=(dot,ctx,way=0)=>{
@@ -12214,7 +12216,7 @@ const PillCar=({ctx,play,amber,label})=>{
       </g>
     </svg>);
 };
-const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,build,onLoad,layers,onLayer,fmtLen,moved})=>{
+const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,build,onLoad,layers,onLayer,fmtLen,moved,onHeights=null})=>{
   const ctx={ch,fe,physics,tune},ref=physics.rideRef,phys=isPhysical(fe.gameMode);
   const rootRef=useRef(null),padRef=useRef(null),dragRef=useRef(null);
   const[W,setW]=useState(0);
@@ -12282,9 +12284,10 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
   const land=layers.drop?pillLandingOf(ctx,view):null,chipSide=useRef(-1);
   const landAt=b=>land.pts.reduce((m,q)=>Math.abs(q.b-b)<Math.abs(m.b-b)?q:m).z;
   const chipOn=s=>{const b=view+s*PILL_CHIP,at=landAt(b),z=clamp(at,...PILL_CHIP_Z);return{at,b,z,x:X(b),y:Y(z)};};
+  const chipText=c=>pillChipText(fmtLen(land.drop),c.at),chipW=c=>chipText(c)===fmtLen(land.drop)?34:41; // half its width: the arrow adds 14 px
   let chip=null;
   if(land){
-    const hit=c=>['reb','bump'].some(k=>Math.abs(dots[k].x-c.x)<50&&Math.abs(dots[k].y-c.y)<28);
+    const hit=c=>['reb','bump'].some(k=>Math.abs(dots[k].x-c.x)<chipW(c)+16&&Math.abs(dots[k].y-c.y)<28);
     if(!drag)chipSide.current=hit(chipOn(-1))&&!hit(chipOn(1))?1:-1;
     chip=chipOn(chipSide.current);
   }
@@ -12380,7 +12383,7 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
     let y=0;spots.current={};
     for(const l of[...lines].sort((a,b)=>a.y-b.y)){
       y=Math.max(l.y,y);
-      for(const[d,rx,ry]of[[dots.reb,18,30],[dots.bump,18,30],...(chip?[[chip,34,23]]:[])].sort((a,b)=>a[0].y-b[0].y))
+      for(const[d,rx,ry]of[[dots.reb,18,30],[dots.bump,18,30],...(chip?[[chip,chipW(chip),23]]:[])].sort((a,b)=>a[0].y-b[0].y))
         if(Math.abs(d.x-l.x)<l.wide/2+rx&&Math.abs(d.y-y)<ry)y=d.y+ry;
       spots.current[l.mode]=y;y+=24;
     }
@@ -12388,7 +12391,7 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
   // The contour's label: the first place along it, from the top, clear of the labels, the dots, the chip and the edge.
   const rockTag=useRef(null);
   if(!drag){
-    const busy=[...lines.map(l=>[l.x,spots.current[l.mode],l.wide/2]),[dots.reb.x,dots.reb.y,20],[dots.bump.x,dots.bump.y,20],...(chip?[[chip.x,chip.y,34]]:[])];
+    const busy=[...lines.map(l=>[l.x,spots.current[l.mode],l.wide/2]),[dots.reb.x,dots.reb.y,20],[dots.bump.x,dots.bump.y,20],...(chip?[[chip.x,chip.y,chipW(chip)]]:[])];
     rockTag.current=null;
     for(const q of(rock?rock.limit.flat():[]).sort((a,b)=>b.z-a.z)){
       const[x,y]=rockXY(q),half=pillWide(q.z)/PILL_B*w/2;
@@ -12481,7 +12484,7 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
     const ends=[['Front',caught.f],['Rear',caught.r]].map(([n,c])=>({n,by:c-physics.landingDrop,short:landingShort(c,physics.landingDrop)})).sort((a,b)=>a.by-b.by),worst=ends[0];
     dropSays=worst.short?`${worst.n} is ${fmtLen(-worst.by)} short`:`${worst.n} has ${fmtLen(Math.max(0,worst.by))} to spare`;
   }
-  const card=(k,name,hue,value,clip,graph,says,col)=>(
+  const card=(k,name,hue,value,clip,graph,says,col,go=null)=>(
     <div className="pill-card" data-pill-card={k}>
       <div style={{display:'flex',borderBottom:'1px solid #1e293b'}}>
         <button type="button" data-pill-layer={k} aria-pressed={layers[k]} disabled={value==null} onClick={()=>onLayer(k)} aria-label={`Show ${name.toLowerCase()} on the pill`} style={{flex:1,minWidth:0,color:hue}}>
@@ -12490,7 +12493,8 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
         <button type="button" data-pill-play={clip} disabled={value==null} onClick={()=>press(clip)} aria-label={clip==='bump'?'Play a bump':'Play the drop'} style={{width:44,flex:'none',justifyContent:'center',padding:0,borderLeft:'1px solid #1e293b',color:'#e2e8f0',fontSize:14}}>▶</button>
       </div>
       <div aria-hidden="true" style={{height:46,margin:'6px 10px 0'}}>{graph}</div>
-      <p style={{margin:0,padding:'2px 10px 8px',fontSize:11,lineHeight:'16px',color:col}}>{says}</p>
+      {go?<button type="button" onClick={go} style={{width:'100%',fontSize:11,fontWeight:400,lineHeight:'16px',color:'#60a5fa'}}>{says}</button>
+        :<p style={{margin:0,padding:'2px 10px 8px',fontSize:11,lineHeight:'16px',color:col}}>{says}</p>}
     </div>);
   const cap={fontSize:slim?11:12,lineHeight:'16px',whiteSpace:'nowrap'};
   const side=ax=>({position:'absolute',[ax==='F'?'left':'right']:0,width:col-2,textAlign:ax==='F'?'left':'right'});
@@ -12498,7 +12502,8 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
     <div data-damp-pill="" ref={rootRef} role="group" aria-label="Damper pill" style={{marginBottom:10,minHeight:1}}>
       {W>0&&<>
       <div data-pill-around="" style={{display:'flex',alignItems:'center',gap:8,marginBottom:8}}>
-        <span style={{flex:1,fontSize:11,letterSpacing:.5,color:'#94a3b8'}}>TYPICAL · {buildLabelOf(build)}</span>
+        <span style={{flex:1,display:'flex',alignItems:'center',gap:4,fontSize:11,letterSpacing:.5,color:'#94a3b8'}}>TYPICAL · {buildLabelOf(build)}
+          <Hint text="Dashed boxes: this build's usual rebound (white) and bump (teal). Purple: where the car rocks after a bump. The curve marks 10%. Grey hatching: an axle's rebound passes 100%. Amber line: the least bump to catch the drop at both ends. Below it, one is short."/></span>
         <button type="button" className="pill-load" data-pill-load="" onClick={onLoad} title={`Load the ${buildLabelOf(build)} preset's dampers, and nothing else`}
           aria-label={`Load the ${buildLabelOf(build)} preset's dampers`}>★ LOAD</button>
       </div>
@@ -12527,7 +12532,10 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
             {land&&<path data-pill-land="" d={landD} fill="none" stroke="#fbbf24" strokeWidth="2.5"/>}
             {typical.map(z=><rect key={z.k} data-pill-typical={z.k} x={z.x} y={z.y} width={Math.max(0,z.w)} height={Math.max(0,z.h)} rx="10"
               fill={z.k==='reb'?'rgba(226,232,240,.10)':'rgba(45,212,191,.12)'} stroke={z.k==='reb'?'#94a3b8':'#2dd4bf'} strokeDasharray="3 2"/>)}
-            {lines.map(l=><path key={l.mode} data-pill-path={l.mode} d={l.d} fill="none" stroke={l.hue} strokeWidth={l.on?2:1} opacity={l.on?1:.6}/>)}
+            {/* All but ζ on a dark edge: faint blue and pink all but vanish on the rock shading's purple. */}
+            {lines.map(l=><React.Fragment key={l.mode}>
+              {l.mode!=='standard'&&<path data-pill-edge={l.mode} d={l.d} fill="none" stroke="#0f172a" strokeWidth={(l.on?2:1)+3}/>}
+              <path data-pill-path={l.mode} d={l.d} fill="none" stroke={l.hue} strokeWidth={l.on?2:1} opacity={l.on?1:.6}/></React.Fragment>)}
             {settleZ!=null&&<path d={`M0 ${Y(settleZ)}H${w}`} stroke="#cbd5e1" strokeWidth="2"/>}
             {noGo.map((d,i)=><path key={i} d={d} fill="url(#pill-nogo)"/>)}
           </g>
@@ -12544,7 +12552,7 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
         {chip&&<button type="button" role="slider" className="pill-chip" data-pill-drop="" data-spot="pill.drop" aria-label="Drop to catch" aria-orientation="vertical"
           aria-valuemin={LANDING_PCT_MIN} aria-valuemax={LANDING_PCT_MAX} aria-valuenow={Math.round(physics.landingPct)} aria-valuetext={fmtLen(land.drop)}
           title="The drop the amber line catches. Drag up or down." onKeyDown={key('drop')} style={{left:chip.x,top:chip.y}}
-          onPointerDown={down('drop')} onPointerMove={move} onPointerUp={drop} onPointerCancel={drop} onLostPointerCapture={drop}><span>{fmtLen(land.drop)}</span></button>}
+          onPointerDown={down('drop')} onPointerMove={move} onPointerUp={drop} onPointerCancel={drop} onLostPointerCapture={drop}><span>{chipText(chip)}</span></button>}
         {lines.map(l=><span key={l.mode} aria-hidden="true" className="pill-tag" data-pill-tag={l.mode}
           style={{left:l.x,top:(spots.current[l.mode]??l.y)-10,color:l.hue,borderColor:l.mine?l.hue:'#334155',fontWeight:l.on?700:500}}>{l.text}</span>)}
         {['bump','reb'].map(k=>{
@@ -12602,7 +12610,7 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
               <div key={a.k} style={{display:'flex',alignItems:'center',gap:8,fontSize:11,lineHeight:'16px',color:'#94a3b8'}}><span style={{width:34}}>{a.k==='F'?'Front':'Rear'}</span>
                 <div style={{position:'relative',flex:1,height:8,background:'#1e293b'}}>
                   <div data-pill-used={a.k} style={{width:`${Math.min(100,a.peak*80)}%`,height:8,background:amber(a.k)?C_WARN:'#2dd4bf'}}/><i style={{position:'absolute',left:'80%',top:-3,width:2,height:14,background:'#e2e8f0'}}/>
-                </div></div>)}</div>,dropSays,amber('F')||amber('R')?C_WARN:'#cbd5e1')}
+                </div></div>)}</div>,dropSays,amber('F')||amber('R')?C_WARN:'#cbd5e1',heights?null:onHeights)}
         </div>
         <div style={{margin:'12px 0 6px',fontSize:11,fontWeight:700,letterSpacing:.5,color:'#e2e8f0'}}>WHAT STAYS PUT WHEN THE CAR CHANGES</div>
         <div data-spot="pill.keeps" style={{display:'grid',gridTemplateColumns:'auto minmax(0,1fr) minmax(0,1fr)',gap:'6px 8px',alignItems:'center'}}>
@@ -18638,6 +18646,7 @@ function App(){
   // The damper pill reaches every DAMPERS control, so with it on only the section can be hidden.
   const controlHiders=id=>flagHiders(spotHome(id),fe.gameMode).filter(k=>!(pillOn&&HIDE_BY_ID[k]?.sec==='dampers'));
   const flagControlHidden=id=>controlHiders(id).some(layoutCtx.isHidden);
+  const noRideHeightId=ch.rideHeightF>0&&!(ch.rideHeightR>0)?'chassis.rideHeightR':'chassis.rideHeightF'; // the pill's DROP card asks for it
   const showFlagControl=id=>{setManyHidden(controlHiders(id),false);goToSpot(id);};
   const resultHidden=k=>layoutCtx.isHidden(k)||(k==='visuals'&&!visAllowed);
   const flagResult=f=>flagResultOf(f,fe.gameMode,k=>spotHome(k)===k?resultHidden(k):flagHiders(spotHome(k),fe.gameMode).some(resultHidden));
@@ -22090,7 +22099,7 @@ function App(){
                 onClick={()=>setPillUI(u=>({...u,on:!u.on}))}><span aria-hidden="true" className="pill-tog-sw"/>EXPERIMENTAL: PILL</button>
               <Hint text="A new way to set dampers, still being tried out. Same tune, same share codes: switching changes only what you see here."/>
             </div>}
-            {pillOn&&<DamperPill {...{ch,fe,physics,tune,setFe,setFeRaw,seedSwitch,bumpSwitch,fmtLen}} moved={dampMoved} layers={pillUI} onLayer={k=>setPillUI(u=>({...u,[k]:!u[k]}))} band={typicalBand} build={dr.buildType}
+            {pillOn&&<DamperPill {...{ch,fe,physics,tune,setFe,setFeRaw,seedSwitch,bumpSwitch,fmtLen}} onHeights={flagControlHidden(noRideHeightId)?null:()=>goToSpot(noRideHeightId)} moved={dampMoved} layers={pillUI} onLayer={k=>setPillUI(u=>({...u,[k]:!u[k]}))} band={typicalBand} build={dr.buildType}
               onLoad={()=>commit(`load ${buildLabelOf(dr.buildType)} dampers`,()=>setFe(p=>({...p,...pillPresetPatch(dr.buildType)})))}/>}
             {/* The standard controls. With the pill on they stay built, undrawn, only while one is pinned: a pinned
                 control is drawn in MY CONTROLS by its home section (Hide). */}

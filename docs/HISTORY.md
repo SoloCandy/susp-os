@@ -29,6 +29,10 @@ frame, and a soft car snapped level when a drop ended. `tests-damp-pill.js` hold
 It first left out what the standard controls explain, and a guide swapped it for them. It now has their COMPARE, EACH END and ◆, in its own names,
 follows the layout's MODE NOTES, and stays on in a guide, whose damper steps have a wording for it.
 
+A look at it on a phone showed that a tap's effect was out of sight: taking a line slides the pill under the dot, so the dot looks as if it hasn't moved, and the
+ROCK card is a screen further down. The status line now says what each change did. The lines' names took a tap over 24 px, and are a strip of
+44 px buttons under the pad instead. Its guides open one at a time: with two open, the second's table was three screens below its button.
+
 ## Added — a BUMP view on the DYNAMICS chart (December 2026)
 
 RIDE starts both axles at the same moment, so it can't show what FLAT RIDE is for: the rear wheel reaches a bump

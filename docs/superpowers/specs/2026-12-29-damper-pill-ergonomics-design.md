@@ -75,11 +75,9 @@ undo step. One undo reverses a whole drag. Experimental, off by default, INT and
 
 ### 3. Key
 
-An ⓘ beside `TYPICAL · STREET`, in the usual hint: *(wording my call)*
+An ⓘ beside `TYPICAL · STREET`, in the usual hint, which the repo keeps to 260 characters: *(wording my call)*
 
-> Dashed boxes: where this build usually sits, white for rebound and teal for bump. Purple: where the car rocks after a bump, stronger
-> where it rocks more. The curve marks 10%. Grey hatching: an axle's rebound passes 100%. Amber line: the least bump that
-> catches the drop at both ends. Under it, one end is short.
+> Dashed boxes: this build's usual rebound (white) and bump (teal). Purple: where the car rocks after a bump. The curve marks 10%. Grey hatching: an axle's rebound passes 100%. Amber line: the least bump to catch the drop at both ends. Below it, one is short.
 
 ### 4. Landing chip and DROP
 

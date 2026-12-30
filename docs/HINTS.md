@@ -3437,6 +3437,12 @@ FRONT:
 **EXPERIMENTAL: PILL** (the toggle above every other control, `suspos_damp_pill_v1`)
 > A new way to set dampers, still being tried out. Same tune, same share codes: switching changes only what you see here.
 
+**The pill's key** (the ⓘ beside TYPICAL)
+> Dashed boxes: this build's usual rebound (white) and bump (teal). Purple: where the car rocks after a bump. The curve marks 10%. Grey hatching: an axle's rebound passes 100%. Amber line: the least bump to catch the drop at both ends. Below it, one is short.
+
+Without ride heights the DROP card's line, Enter ride heights in CHASSIS, is a button that goes there; it is plain text while the layout
+hides that box.
+
 **The pill's WHAT STAYS PUT note** (one line under its dropdowns, for the stroke last touched: what its first dropdown keeps, then what its
 balance means, then any bias as an offset; {unit} is clicks, or N/m/s in BeamNG). Written out here as the app joins them, so not as quotes:
 
