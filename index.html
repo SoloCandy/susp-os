@@ -320,8 +320,9 @@ div:has(>.pill-sel:disabled){opacity:.45}
 .pill-status{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;min-height:44px;margin:4px 0 0;padding:6px 10px;border:1px solid #1e293b;border-radius:2px;background:#0a0f1a;
   color:#cbd5e1;font-family:inherit;font-size:12px;line-height:17px;text-align:left}
 button.pill-status{cursor:pointer}
-.pill-in{box-sizing:border-box;pointer-events:auto;padding:0;border:none;border-radius:0;background:none;font-family:inherit}
-.pill-in:focus{outline:none;background:#1e293b}
+.pill-in{box-sizing:border-box;pointer-events:auto;padding:0 2px;border:1px solid #334155;border-radius:2px;background:#0a0f1a;font-family:inherit}
+.pill-in:hover{border-color:#e2e8f0}
+.pill-in:focus{outline:none;border-color:#818cf8;background:#1e293b}
 .pill-line:focus-visible,.pill-card button:focus-visible,.pill-dot:focus-visible,.pill-sel:focus-visible,.pill-load:focus-visible,button.pill-status:focus-visible{outline:2px solid #818cf8;outline-offset:1px}
 .tog.opt-kept{border-style:dashed}
 .tog.opt-off{opacity:.35;text-decoration:line-through}
@@ -12853,7 +12854,7 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
     const raw=solveDampRaw(r.ax==='F'?tune.fHz:tune.rHz,r.ax==='F'?m.front:m.rear,clamp(z,1,200),phys?1:DAMPING_CALIBRATION),s=phys?PHYS_SNAP.damp:0.1;
     typed(r.k,pillType(r.k,r.ax,man[r.k]?+(Math.round(raw/s)*s).toFixed(6):raw,ctx,locked[r.k]));
   };
-  const bw=col-(slim?9:8),fig=t=>Math.min(26,Math.floor((bw-1)/(Math.max(3,t.length)*0.605)));
+  const bw=col-(slim?9:8),fig=t=>Math.min(26,Math.floor((bw-7)/(Math.max(3,t.length)*0.605)));
   const zText=z=>z>=100?z.toFixed(0):String(+z.toFixed(1));
   const spoken=k=>{
     const{b,z}=dots[k].at,n=Math.round(Math.abs(b));
@@ -12977,12 +12978,12 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
           <div key={r.id} data-pill-read={r.id} data-spot="pill.reads" data-flag-spot={S.man+r.ax} style={{...side(r.ax),width:bw,top:r.t,height:72,zIndex:3,pointerEvents:'none'}}>
             <div style={{...cap,fontWeight:700,color:S.hue}}>{S.name.toUpperCase()}</div>
             {/* Only as wide as its figure: a dot waiting at the pill's edge reaches over this column, and stays grabbable. */}
-            <div style={{display:'flex',justifyContent:end,height:34,boxSizing:'border-box',borderBottom:'1px solid #334155'}}>
+            <div style={{display:'flex',justifyContent:end,height:34,boxSizing:'border-box',paddingBottom:3}}>
               <PillBox text={text} onCommit={x=>typeV(r,x)} label={`${where}, ${phys?'N/m/s':'clicks'}`} className="pill-in"
-                style={{width:`${Math.max(3,text.length)+.1}ch`,maxWidth:'100%',color:r.missed?C_WARN:S.hue,fontSize:fig(text),fontWeight:700,textAlign:r.ax==='F'?'left':'right'}}/>
+                style={{width:`calc(${Math.max(3,text.length)+.1}ch + 6px)`,maxWidth:'100%',color:r.missed?C_WARN:S.hue,fontSize:fig(text),fontWeight:700,textAlign:r.ax==='F'?'left':'right'}}/>
             </div>
-            <div style={{display:'flex',alignItems:'center',justifyContent:end,height:22,color:'#94a3b8',fontSize:slim?11:12}}>
-              <PillBox text={zt} onCommit={z=>typeZ(r,z)} label={`${where}, % ζ`} className="pill-in pill-z" style={{width:`${zt.length+.3}ch`,height:22,color:'#cbd5e1'}}/>
+            <div style={{display:'flex',alignItems:'center',justifyContent:end,height:22,gap:slim?1:2,color:'#94a3b8',fontSize:slim?11:12}}>
+              <PillBox text={zt} onCommit={z=>typeZ(r,z)} label={`${where}, % ζ`} className="pill-in pill-z" style={{width:slim?`calc(${zt.length+.1}ch + 2px)`:`calc(${zt.length+.3}ch + 6px)`,padding:slim?0:undefined,textAlign:'center',height:22,color:'#cbd5e1'}}/>
               <span>{slim?'%':'% ζ'}</span>
             </div>
           </div>);
