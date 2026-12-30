@@ -5782,6 +5782,27 @@ const pillSays=ctx=>{
   const turn=b<-12?'Steadier turning in.':b<-3?'A touch steadier turning in.':b>12?'Rotates more turning in.':b>3?'Rotates a touch more turning in.':'Even front to rear.';
   return`${body}, ${kerbs}. ${turn}`;
 };
+// The tune as the pill prints it: the four dampers, and ROCK (rockBackOf, % of the bump).
+const pillPrinted=({ch,fe,physics,tune})=>{
+  const axle=(ax,o=manOutAx('reb',ch,fe.gameMode,null,ax,tune['reb'+ax]),u=manOutAx('bump',ch,fe.gameMode,null,ax,tune['bump'+ax]))=>
+    ({['reb'+ax]:o.value.toFixed(o.decimals),['bump'+ax]:u.value.toFixed(u.decimals)});
+  const back=rockBackOf({hz:tune.fHz,reb:tune.zetaF,bmp:tune.bumpZetaF},{hz:tune.rHz,reb:tune.zetaR,bmp:tune.bumpZetaR},
+    bumpDelayOf(ch.wheelbase,bumpMphOf(physics,fe.targetSpeed)));
+  return{...axle('F'),...axle('R'),rock:back<.05?'<0.1':back.toFixed(1)};
+};
+// What a change did, from two of those: only what prints differently, and null when nothing does. name: the line it was
+// put on. Facts, not a grade. ROCK is left out past PILL_REPORT_MAX, about two lines of the status line at 375 px.
+const PILL_REPORT_MAX=76;
+const pillReport=(was,now,name=null)=>{
+  const parts=[['reb','rebound'],['bump','bump']].flatMap(([k,word])=>{
+    const f=k+'F',r=k+'R',dF=was[f]!==now[f],dR=was[r]!==now[r];
+    return dF&&dR?[`${word} ${was[f]} / ${was[r]} → ${now[f]} / ${now[r]}`]:dF?[`front ${word} ${was[f]} → ${now[f]}`]:dR?[`rear ${word} ${was[r]} → ${now[r]}`]:[];
+  });
+  const say=list=>{const s=list.join(' · ');return name?`${name}: ${s}`:s[0].toUpperCase()+s.slice(1);};
+  const all=was.rock===now.rock?parts:[...parts,`ROCK ${was.rock} → ${now.rock}%`];
+  if(!all.length)return null;
+  return parts.length&&say(all).length>PILL_REPORT_MAX?say(parts):say(all);
+};
 // The landing line: at each balance `b` across a pill centred on `mid`, the softest bump whose pair catches the
 // drop at both ends. bend: where both need it at once, the split EQUAL CATCH solves for (a point of its own when
 // it is on the pill). null without ride heights.

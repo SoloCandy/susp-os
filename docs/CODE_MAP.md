@@ -327,7 +327,7 @@ pair each stroke asks for before clicks, by the branches of `computeTune`'s two 
 turn a pair into a dot and back, `pillCentreOf` is where a balance sits, `pillMidOf` the middle of the pill,
 `pillPatch` the `fe` patch that puts a dot somewhere, `pillNudge` an arrow key's (at least one step on MANUAL, where a soft damper's press would round back to nothing), `pillHold` the one that holds a line, `pillSnapOf` the line a
 dropped dot takes, `pillType` the patch for one axle typed, `pillLandingOf` the landing line and `pillDropPatch` the drop that puts it at a height, `pillRockField` the rock shading's grid and 10% contour, with bump from `pillBumpRule`, `pillCarOf` how the car stands (scale, tyres, gaps, lift) and `pillCarClip` its two clips as poses over time (`PILL_CAR` the box they fit), `pillX` / `pillY` / `pillWide` the one mapping everything
-on the pill is drawn with; `pillWords`, beside `SLIDER_GUIDE`, puts the mode guide's text in the pill's names; a change to either split must be made in `pillAskOf` too, which `tests-damp-pill.js` checks),
+on the pill is drawn with; `pillPrinted` the tune as it prints and `pillReport` the line saying what a change did to it, `pillWords`, beside `SLIDER_GUIDE`, puts the mode guide's text in the pill's names; a change to either split must be made in `pillAskOf` too, which `tests-damp-pill.js` checks),
 the **Balance Guide readouts** after those (under `── Balance Guide readouts ──`, outside the
 BeamNG helper's sliced regions: `fmtGuideSigned`, `fromPlatformOf`, `fromGripNeutralOf`, `rangeStatusOf`,
 `barsAtLimitOf`, `GUIDE_REQUEST_MISS`, `staggerTermOf` with `GUIDE_STAGGER_WARN`

@@ -28,7 +28,7 @@ const M = new Function(
   slice('const BUILD_PRESET_MAP=', "// WHY FOR <BUILD>'s last sentence: what the build's factory") +
   '\nreturn{DEF_CH,DEF_FE,PRESET_SAVES,solveTune,resolveFeEffective,splitDampZetas,solveDampRaw,impliedZeta,cornerMasses,' +
   'damperMetrics,manualOf,isPhysical,refZeta,DAMPING_CALIBRATION,PHYS_SNAP,LANDING_PCT_MIN,LANDING_PCT_MAX,' +
-  'PILL_B,PILL_Z,PILL_SNAP,pillDotOf,pillPairOf,pillAskOf,pillCentreOf,pillMidOf,pillPatch,pillNudge,pillHold,pillSnapOf,pillType,pillX,pillY,pillWide,PILL_UI_DEF,repairPillUI,pillPresetPatch,pillSays,pillLandingOf,pillDropPatch,landingCatchDrop,LANDING_ZETA_MAX,LANDING_ZETA_MIN,PILL_CAR,pillCarOf,pillCarClip,pillRockField,pillBumpRule,rockBackOf,bumpDelayOf,bumpMphOf,BUILD_PRESET_MAP,sectionDefaults};'
+  'PILL_B,PILL_Z,PILL_SNAP,pillDotOf,pillPairOf,pillAskOf,pillCentreOf,pillMidOf,pillPatch,pillNudge,pillHold,pillSnapOf,pillType,pillX,pillY,pillWide,PILL_UI_DEF,repairPillUI,pillPresetPatch,pillSays,pillPrinted,pillReport,PILL_REPORT_MAX,manOutAx,pillLandingOf,pillDropPatch,landingCatchDrop,LANDING_ZETA_MAX,LANDING_ZETA_MIN,PILL_CAR,pillCarOf,pillCarClip,pillRockField,pillBumpRule,rockBackOf,bumpDelayOf,bumpMphOf,BUILD_PRESET_MAP,sectionDefaults};'
 )();
 
 let pass = 0, fail = 0;
@@ -37,6 +37,7 @@ const t = (name, fn) => {
   catch (e) { fail++; console.log(`  ✗  ${name}\n       ${e.message}`); }
 };
 const ok = (cond, msg) => { if (!cond) throw new Error(msg); };
+const eq = (got, want, msg = '') => { if (got !== want) throw new Error(`${msg}\n       got      ${got}\n       expected ${want}`); };
 const near = (got, want, tol, what) => {
   if (!(Math.abs(got - want) <= tol)) throw new Error(`${what}: got ${got}, expected ${want} (+/-${tol})`);
 };
@@ -542,6 +543,41 @@ t('any car fits its box', () => {
 });
 
 t('no ride heights, no drop to play', () => ok(M.pillCarClip('drop', solve({}, {})) === null && M.pillCarClip('bump', solve({}, {})) !== null, 'clip'));
+
+console.log('\nWhat a change did');
+
+const P = { rebF: '5.8', rebR: '6.4', bumpF: '3.3', bumpR: '3.6', rock: '0.3' };
+t('report: one damper, with the line picked and ROCK', () => {
+  eq(M.pillReport(P, { ...P, rebR: '5.4', rock: '5.8' }, 'TIME'), 'TIME: rear rebound 6.4 → 5.4 · ROCK 0.3 → 5.8%');
+});
+t('report: rear rebound and rear bump, no line', () => {
+  eq(M.pillReport(P, { ...P, rebR: '5.4', bumpR: '3.0' }), 'Rear rebound 6.4 → 5.4 · rear bump 3.6 → 3.0');
+});
+t('report: both ends of a stroke give the pair', () => {
+  eq(M.pillReport(P, { ...P, rebF: '6.0', rebR: '6.6' }), 'Rebound 5.8 / 6.4 → 6.0 / 6.6');
+});
+t('report: nothing printed changed is null, whatever was picked', () => {
+  eq(M.pillReport(P, { ...P }, 'TIME'), null);
+});
+t('report: ROCK alone is worth saying', () => {
+  eq(M.pillReport(P, { ...P, rock: '0.4' }), 'ROCK 0.3 → 0.4%');
+});
+t('report: ROCK goes first when it would pass two lines', () => {
+  const w = { rebF: '4200', rebR: '5100', bumpF: '2100', bumpR: '2600', rock: '0.3' };
+  const s = M.pillReport(w, { rebF: '4300', rebR: '4400', bumpF: '2200', bumpR: '2300', rock: '5.8' }, 'TIME');
+  eq(s, 'TIME: rebound 4200 / 5100 → 4300 / 4400 · bump 2100 / 2600 → 2200 / 2300');
+  ok(s.length <= M.PILL_REPORT_MAX, `${s.length} characters`);
+});
+t('pillPrinted: the dampers as the output prints them, and ROCK', () => {
+  for (const gameMode of ['horizon', 'motorsport', 'beamng']) {
+    const c = solve(CH, { gameMode }), p = M.pillPrinted(c);
+    for (const [k, v] of Object.entries(p)) ok(v && !/NaN|undefined/.test(v), `${gameMode} ${k}: ${v}`);
+    for (const k of ['reb', 'bump']) for (const ax of ['F', 'R']) {
+      const o = M.manOutAx(k, c.ch, gameMode, null, ax, c.tune[k + ax]);
+      eq(p[k + ax], o.value.toFixed(o.decimals), `${gameMode} ${k}${ax}`);
+    }
+  }
+});
 
 console.log('\nWhere a dot cannot go');
 
