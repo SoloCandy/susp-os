@@ -202,7 +202,7 @@ check('no band is hidden by game: typicalBand reads only the build and layout', 
 
 check('the ALIGNMENT offsets: each band inside its slider, turned round where the row is flipped', () => {
   const bad = [];
-  if (!/typical=\{typicalBand\(alignOfsKey\(k\),\{neg:!!flip\}\)\}/.test(SRC)) bad.push('the offset sliders no longer pass neg with flip');
+  if (!/typical=\{typicalBand\(alignOfsKey\(k\),\{neg:!!flip,at:flip\?-sug:sug\}\)\}/.test(SRC)) bad.push('the offset sliders no longer turn the band and the suggestion round with flip');
   for (const a of ALIGN) for (const [b, r] of bandsOf(T.BUILD_TYPICAL[a.key]))
     if (r[0] < -a.range || r[1] > a.range || !(r[0] <= 0 && r[1] >= 0)) bad.push(`${a.key}.${b} ${r}: outside ±${a.range}, or clear of AUTO`);
   return bad.length === 0 || bad.join('; ');

@@ -207,6 +207,10 @@ against it: before, a tune could read off a target nothing let you change.
 - **Offsets.** Camber F / R still move the static camber off AUTO, a deliberate deviation from the
   target, so they read off target where the target slider does not.
 - **Build pick.** Leaves the target alone, set or not.
+- **Marks.** The ref mark is the applied base's default (`BASELINE`, `DRIFT`). The bracket is the build's usual range,
+  labelled with its distance from the baseline (`DRIFT −1.5°`, just `STREET` where it is none). Rest Camber's are the same.
+  Turn-in, Rear stability and Steering feel centre the build's bracket on the offset that would print its suggestion,
+  so it sits on AUTO once that is applied. Camber F and R keep theirs on AUTO: the target's bracket shows the build's camber.
 - **Beginner** has no ALIGNMENT section and always aims at the applied base's default; a hand-set target
   is kept, not applied, like the offsets.
 

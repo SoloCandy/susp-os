@@ -3843,9 +3843,9 @@ const ALIGN_OFS_RANGE={camberF:2.0,camberR:2.0,toeF:0.3,toeR:0.3,caster:1.5};
 // rows (+ = toe-in, so toe-out is right) and Camber F (more negative front camber is more front
 // grip, so MORE is right). Camber R is not flipped: more rear camber is the understeer side.
 // TERRAIN's Rest Camber slider (INT/PRO), in the Camber Target's place.
-const HINT_REST_CAMBER='Camber at rest. TERRAIN sets static camber to it with no roll term, so a soft truck is not pinned at the limit; the rear takes half (OFFROAD 0, a solid axle). The bar and VISUALS still grade mid-corner camber. A build pick carries your nudge.';
+const HINT_REST_CAMBER='Camber at rest. TERRAIN sets static camber to it with no roll term, so a soft truck is not pinned at the limit; the rear takes half (OFFROAD 0, a solid axle). The bar and VISUALS still grade mid-corner camber. Mark: the applied default. Bracket: your build.';
 // ALIGNMENT's Camber Target slider (INT/PRO).
-const HINT_CAMBER_TARGET='Camber the tyre aims for mid-corner, at the tune\'s roll. AUTO sets static camber to reach it; the balance bar and VISUALS grade camber against it. The mark is the build\'s default; a build pick carries your nudge. A FWD front aims 0.3° less.';
+const HINT_CAMBER_TARGET='Camber the tyre aims for mid-corner, at the tune\'s roll. AUTO sets static camber to reach it; the balance bar and VISUALS grade camber against it. Mark: the applied default. Bracket: your build. A FWD front aims 0.3° less.';
 const ALIGN_INTENT_ROWS=[
   {k:'camberF',hid:'align.ofsCamberF',label:'Camber F',left:'LESS',right:'MORE',flip:true,
    hint:'Front camber off the AUTO value. Right adds negative camber (more mid-corner grip on the outside tyre, so more turn), left takes it away.'},
@@ -18675,6 +18675,8 @@ function App(){
   // goes back to the baseline (one undo step). See alignBaseState.
   const alignValuesOf=base=>alignSuggestionOf(ch,tune,base,alignAutoIn,fe.gameMode);
   const alignSuggested=useMemo(()=>alignValuesOf(dr.buildType),[ch,tune,dr.buildType,alignAutoIn,fe.gameMode]);
+  // The same as computeAlignment gives it, terms and all: the intent sliders' brackets sit on it.
+  const alignSugAuto=useMemo(()=>computeAlignment(ch,tune,ch.layout,dr.buildType,null,alignAutoIn,null),[ch,tune,dr.buildType,alignAutoIn]);
   const alignHeld=useMemo(()=>heldFields(heldHere,uiMode).dr,[heldHere,uiMode]);
   const alignState=alignBaseState(dr,dr.buildType,uiMode,alignSuggested,alignHeld);
   const tapAlignBase=()=>commit(alignState==='applied'?'baseline alignment':`apply ${buildLabelOf(dr.buildType)} alignment`,
@@ -18790,11 +18792,16 @@ function App(){
   // map: a monotonic function from the row's units to the slider's (Beginner's Damping, which
   // runs in its own −50..+50 over rebound ζ: begDampV; INDEPENDENT's Hz, from the ratio: hzManOf;
   // Settle Target's seconds, from rebound ζ: settleBandOf; Bottom-Out's g, from Hz: hzToBottomG).
-  const typicalBand=(key,{neg=false,map=null,at=0}={})=>{
+  const typicalBand=(key,{neg=false,map=null,at=0,label=null}={})=>{
     const r=typicalOf(key,dr.buildType,ch.layout);
     if(!r)return null;
     const f=v=>(map?map(v):neg?-v:v)+at,a=f(r[0]),b=f(r[1]);
-    return{lo:Math.min(a,b),hi:Math.max(a,b),label:`TYPICAL${key==='landingPct'?' LANDING':''} · ${buildLabelOf(dr.buildType)}`};
+    return{lo:Math.min(a,b),hi:Math.max(a,b),label:label??`TYPICAL${key==='landingPct'?' LANDING':''} · ${buildLabelOf(dr.buildType)}`};
+  };
+  // ALIGNMENT's target sliders name the build's bracket by its distance from the baseline: DRIFT −1.5°.
+  const alignBandLabel=defOf=>{
+    const d=alignRound(defOf(dr.buildType)-defOf('baseline'));
+    return buildLabelOf(dr.buildType)+(d?` ${alignFmt(d).replace('-','−')}°`:'');
   };
   // Rebound ζ → the Settle Target that back-solves to it, on the axle and Hz SETTLE TIME uses.
   const settleBandOf=z=>Math.max(0.10,settleTimeFromZeta(z,settleRefHz(physics.rideRef,physics.frontHz,physics.rearHz)));
@@ -21635,32 +21642,32 @@ function App(){
             {(()=>{
               // The dynamic camber target, in AUTO and MANUAL alike: AUTO aims its static camber at it,
               // and the balance bar and VISUALS grade either mode's camber against it. Drawn negated,
-              // like Camber F, so MORE camber is on the right. The build's default is the ref mark.
+              // like Camber F, so MORE camber is on the right. The ref mark is the applied base's default, the bracket the build's.
               // The box is the target (the rear's); on FWD the readout adds the front's, 0.3° less.
               const fwd=ch.layout==='FWD';
               // TERRAIN aims at rest, not mid-corner: its Rest Camber takes the Camber Target's place
               // (the target still grades the camber, at its stored or default value). Same drawing.
               if(alignMode==='terrain'){
-                const rt=restTargetOf(dr),rdef=restTargetDefOf(dr.buildType);
+                const rt=restTargetOf(dr),rdef=restTargetDefOf(dr.alignBase);
                 const setR=v=>setDr(p=>({...p,alignRestTarget:camberTargetClamp(v)}));
                 return(<Hide id="align.restTarget"><div style={{marginBottom:8}}>
                   <FeelSlider label="Rest Camber" value={-(rt)} onChange={v=>setR(-v)} min={-0.5} max={3} step={0.1}
                     leftLabel="LESS" rightLabel="MORE"
                     readout={fwd?`F ${(rt+0.3).toFixed(1)}°`:null}
-                    refs={[{value:-rdef,label:buildLabelOf(dr.buildType)}]}
-                    typical={typicalBand('restCamber',{neg:true})}
+                    refs={[{value:-rdef,label:alignBaseLabelOf(dr.alignBase)}]}
+                    typical={typicalBand('restCamber',{neg:true,label:alignBandLabel(restTargetDefOf)})}
                     box={{value:rt,unit:'°',dp:1,min:-Infinity,max:Infinity,onCommit:setR}}
                     hint={HINT_REST_CAMBER} hintTerm="align-terrain"/>
                 </div></Hide>);
               }
-              const t=camberTargetOf(dr),def=camberTargetDefOf(dr.buildType);
+              const t=camberTargetOf(dr),def=camberTargetDefOf(dr.alignBase);
               const setT=v=>setDr(p=>({...p,alignCamberTarget:camberTargetClamp(v)}));
               return(<Hide id="align.camberTarget"><div style={{marginBottom:8}}>
                 <FeelSlider label="Camber Target" value={-(t)} onChange={v=>setT(-v)} min={0} max={3.5} step={0.1}
                   leftLabel="LESS" rightLabel="MORE"
                   readout={fwd?`F ${(t+0.3).toFixed(1)}°`:null}
-                  refs={[{value:-def,label:buildLabelOf(dr.buildType)}]}
-                  typical={typicalBand('camberTarget',{neg:true})}
+                  refs={[{value:-def,label:alignBaseLabelOf(dr.alignBase)}]}
+                  typical={typicalBand('camberTarget',{neg:true,label:alignBandLabel(camberTargetDefOf)})}
                   box={{value:t,unit:'°',dp:1,min:-Infinity,max:Infinity,onCommit:setT}}
                   hint={HINT_CAMBER_TARGET} hintTerm="camber"/>
               </div></Hide>);
@@ -21675,6 +21682,9 @@ function App(){
               // The slider spans ±r; the box takes any value the game does (alignSpan), so the offset may pass r.
               const setOfs=v=>setDr(p=>({...p,[alignOfsKey(k)]:alignRound(v)}));
               const[lo,hi]=alignSpan(k,fe.gameMode);
+              // The bracket sits where the offset would print the build's suggestion: 0 once it is applied. The camber
+              // rows' stays on AUTO, since Camber Target's bracket already shows the build's camber.
+              const sug=k.startsWith('camber')?0:alignSugAuto.why[k].reduce((a,[,v])=>a+v,0)-autoAlign.why[k].reduce((a,[,v])=>a+v,0);
               return(<Hide key={k} id={hid}><div style={{marginBottom:8}}>
                 {/* flip (Camber F and the toe rows): drawn mirrored, so the looser end is on the right
                     as on every balance slider. Only the drawing flips; the stored offset, the box
@@ -21682,7 +21692,7 @@ function App(){
                 <FeelSlider label={label} value={flip?-ofs:ofs} onChange={v=>setOfs(flip?-v:v)} min={-r} max={r} step={0.1}
                   leftLabel={left} rightLabel={right}
                   readout={alignRound(ofs)===0?'AUTO':alignFmt(g(ofs))}
-                  refs={[{value:0,label:'AUTO'}]} typical={typicalBand(alignOfsKey(k),{neg:!!flip})}
+                  refs={[{value:0,label:'AUTO'}]} typical={typicalBand(alignOfsKey(k),{neg:!!flip,at:flip?-sug:sug})}
                   box={{value:g(align[alignRecKey(k)]),unit:'°',dp:1,min:lo,max:hi,
                     onCommit:v=>setOfs(g(v)-base)}}
                   hint={hint} hintTerm="align-intent"/>

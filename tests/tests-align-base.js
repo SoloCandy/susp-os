@@ -143,8 +143,8 @@ const autoOf = (dr, tier) => { const beg = tier === 'beginner';
   return M.computeAlignment(ch0, tune0, 'RWD', dr.alignBase, beg ? null : dr.alignCamberTarget, beg ? 'corner' : dr.alignAuto, dr.alignRestTarget); };
 const printAlign = (dr, tier) => { const a = autoOf(dr, tier), o = M.alignOut(a, dr, tier, 'horizon'); return [...five(o), a.roll, a.target, M.camberTargetOf(dr), M.restTargetOf(dr)]; };
 t('App, the ALIGNMENT modes and DECODE all solve from alignBase', () => {
-  // alignSuggestionOf's `base` is the one it is asked about.
-  const calls = [...src.matchAll(/computeAlignment\(ch,tune,(?:ch\.)?layout,([\w.]+)/g)].map(m => m[1]).filter(b => b !== 'base');
+  // alignSuggestionOf's `base` is the one it is asked about; dr.buildType's is the suggestion the sliders bracket.
+  const calls = [...src.matchAll(/computeAlignment\(ch,tune,(?:ch\.)?layout,([\w.]+)/g)].map(m => m[1]).filter(b => !['base', 'dr.buildType'].includes(b));
   eq([...new Set(calls)].sort().join(), 'dr.alignBase,p.alignBase', 'bases');
 });
 t('a build pick writes buildType and nothing else', () => {

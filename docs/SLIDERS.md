@@ -156,7 +156,9 @@ picked build type usually sits (`BUILD_TYPICAL`, through App's `typicalBand` to 
 CHECK A TUNE's Front Bias) and the MANUAL diff locks (by diff type and layout). It is a third kind of marker, quieter than the zones and separate from them: a
 zone grades the value, the bracket says where this build tends to be. It brightens a little while
 the value is inside. **Guidance only:** nothing clamps to it, nothing stores it, no share code
-carries it, and the solve never reads it.
+carries it, and the solve never reads it. ALIGNMENT's Camber Target and Rest Camber name the build's distance from the
+baseline instead (`DRIFT −1.5°`), and its toe and caster offsets centre the bracket on the build's suggestion
+([ALIGNMENT.md](ALIGNMENT.md), "Camber Target").
 
 - **Clickable.** While the value is outside, the bracket is a button ("Move inside TYPICAL"): a
   click moves the value to the nearer edge, rounded inward to the slider's step, through the

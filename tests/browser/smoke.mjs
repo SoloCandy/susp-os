@@ -287,6 +287,7 @@ const cases = [
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, pill: 'flag', fe: { dampingMode: 'independent', bumpZeta: 80, reboundZeta: 50 },
     seed: { ...PILL_ON, suspos_layouts_v1: { layouts: [{ id: 'l1', name: 'MINE', hidden: ['dampers.bumpZeta'] }], assign: { pro: { horizon: 'l1' } } } },
     name: "pro · horizon · desktop · damper pill: a flag in its status line, and GO TO CONTROL" },
+  { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, alignBase: 'sliders', name: 'pro · horizon · desktop · ALIGNMENT sliders: marked at the applied base, bracketed for the build' },
   // The ALIGNMENT card's build suggestion: a build pick moves no printed value, and one tap applies the
   // bracketed ones. On a phone, the longest header there is stays inside the card.
   ...TIERS.flatMap(tier => ['horizon', 'beamng'].map(game => ({ tier, game, viewport: DESKTOP, seen: true, alignBase: 'tap',
@@ -2079,6 +2080,24 @@ async function alignBaseCase(page, how, { wait }) {
   const picked = await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'DRIFT' && !b.closest('#zone-output')); b?.click(); return !!b; });
   if (!picked) return ['no DRIFT in Build Type'];
   await wait(250);
+  if (how === 'sliders') {
+    await page.evaluate(() => { const z = document.querySelector('#zone-alignment'); if (!z.querySelector('input[type=range]')) z.querySelector('.sec-hdr, [aria-expanded], button')?.click(); }); await wait(300);
+    // A slider's mark, its value now and its bracket, by its name.
+    const at = l => page.evaluate(l => { const i = document.querySelector(`#zone-alignment input[type=range][aria-label="${l}"]`), w = i?.parentElement.parentElement; if (!i) return null;
+      return { v: +i.value, mark: [...w.querySelectorAll('.sli-ref')].map(b => b.textContent).join(), band: w.querySelector('[data-typical]')?.textContent, on: w.querySelector('[data-typical]')?.dataset.typical }; }, l);
+    const off = await at('Camber Target'), caster = await at('Steering feel');
+    eq([off?.v, off?.mark, off?.band], [1, 'BASELINE', 'DRIFT −1.5°'], 'Camber Target on the baseline');
+    await tap();
+    const now = await at('Camber Target'), c2 = await at('Steering feel');
+    eq([now?.v, now?.mark, now?.on], [2.5, 'DRIFT', off?.on], 'Camber Target with DRIFT applied');
+    const mid = o => o.on.split('..').reduce((a, x) => a + +x / 2, 0);
+    if (Math.abs(mid(c2) - mid(caster) - 0.4) > 0.01) problems.push(`Steering feel's bracket: ${caster.on} on the baseline, ${c2.on} applied (DRIFT asks for 0.4° less caster)`);
+    // Twice: the first asks. Its text changes in between.
+    for (let i = 0; i < 2; i++) { if (!(await page.evaluate(() => { const b = [...document.querySelectorAll('#zone-alignment button')].find(b => /reset|sure/i.test(b.title + b.getAttribute('aria-label') + b.textContent)); b?.click(); return !!b; }))) problems.push('no RESET on ALIGNMENT'); await wait(100); }
+    await wait(200);
+    eq((await at('Camber Target'))?.mark, 'BASELINE', "after ALIGNMENT's RESET");
+    return problems;
+  }
   const drift = await read();
   eq(drift.vals, first.vals, 'the printed alignment after a build pick'); eq(drift.text, '[DRIFT]', 'the button');
   if (!drift.brackets.includes('camberF')) problems.push(`no bracket on Camber Front: ${drift.brackets}`);

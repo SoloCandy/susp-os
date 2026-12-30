@@ -3586,11 +3586,11 @@ Under MANUAL rebound:
 
 **Rest Camber** (TERRAIN, in the Camber Target's place; `HINT_REST_CAMBER`), with the TERRAIN ⓘ term:
 
-> Camber at rest. TERRAIN sets static camber to it with no roll term, so a soft truck is not pinned at the limit; the rear takes half (OFFROAD 0, a solid axle). The bar and VISUALS still grade mid-corner camber. A build pick carries your nudge.
+> Camber at rest. TERRAIN sets static camber to it with no roll term, so a soft truck is not pinned at the limit; the rear takes half (OFFROAD 0, a solid axle). The bar and VISUALS still grade mid-corner camber. Mark: the applied default. Bracket: your build.
 
 **Camber Target** (AUTO and MANUAL, `HINT_CAMBER_TARGET`), with the Camber ⓘ term:
 
-> Camber the tyre aims for mid-corner, at the tune's roll. AUTO sets static camber to reach it; the balance bar and VISUALS grade camber against it. The mark is the build's default; a build pick carries your nudge. A FWD front aims 0.3° less.
+> Camber the tyre aims for mid-corner, at the tune's roll. AUTO sets static camber to reach it; the balance bar and VISUALS grade camber against it. Mark: the applied default. Bracket: your build. A FWD front aims 0.3° less.
 
 **Build pick note** (under Build Type, INT/PRO BUILD and Beginner's WHAT IT'S FOR, while the build is
 still the one picked): what the pick moved, as `camber target {old}° → {new}°` (the target the tier
