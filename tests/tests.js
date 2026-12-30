@@ -1122,7 +1122,7 @@ console.log('\nmirror vs app (reads index.html)');
     'balancedZetas,forceZetas,impliedZeta,DAMP_BAL_MODE_DEC,migrateDampBalMode,' +
     'peakCompressionFactor,landingTravel,bottomGOf,hzOfBottomG,sagLinesOf,landingCatchDrop,landingBumpZeta,landingPeakOf,landingStrokeOf,landingWindowOf,landingTraceOf,computeOscillation,traceSettle,traceCross,DYN_WINDOWS,DYN_WINDOW_MAX,dynWindowOf,BUMP_MPH,bumpMphOf,bumpDelayOf,rockBackOf,cycleResidual,landingRef,clampLandingPct,landingSeedPct,bumpAnchorOf,seedKeep,switchSeed,holdSeed,printSeeded,printedTuneKey,springUnit,holdHzMult,hzStopDir,settleRefHz,LANDING_PCT_MIN,LANDING_PCT_MAX,LANDING_ZETA_MIN,LANDING_ZETA_MAX,' +
     'BUMP_STOP_ZONE,DAMP_ZETA_FLOOR,DNA_AXES,SETTLE_TARGET_MAX,PHYS_SNAP,floorDampPair,splitDampZetas,catchZetas,catchFloorOf,casterSteerCamber,CASTER_REF_STEER,' +
-    'recommendedCenterOf,autoCenterOf,centerOfsFor,drCenterOfsOn,exitSplitOf,phaseRsOf,phaseTermsAt,EXIT_G,massText,landingDropOf,landingAxesOf,landingStopsOf,landingViewOf,landingTicksOf,mixHex,splitFR,hasRideHeights,travelModesOf,RH_LEGACY_F,RH_LEGACY_R,ownBumpBalMode,cgEstMmOf,damperMetrics};'
+    'recommendedCenterOf,autoCenterOf,centerOfsFor,drCenterOfsOn,exitSplitOf,phaseRsOf,phaseTermsAt,EXIT_G,massText,landingDropOf,landingAxesOf,landingStopsOf,landingViewOf,mixHex,splitFR,hasRideHeights,travelModesOf,RH_LEGACY_F,RH_LEGACY_R,ownBumpBalMode,cgEstMmOf,damperMetrics};'
   )();
 
   // Structural equality with a relative numeric tolerance. Objects are compared over the
@@ -1202,6 +1202,32 @@ console.log('\nmirror vs app (reads index.html)');
     else { console.log('  ✓  no lb text divides by KG_TO_LB'); passed++; }
   }
 
+  // The landing's clock: one time for everything that plays it.
+  {
+    const make = new Function(slice('const makeLandingClock=', 'const landingClock=') + '\nreturn makeLandingClock;')();
+    let now = 0, next = null, reduce = false;
+    const clock = make({ raf: f => { next = f; return 1; }, caf: () => { next = null; }, now: () => now, still: () => reduce });
+    const run = ms => { now += ms; const f = next; next = null; f?.(now); };
+    const a = [], b = [], clip = { fall: 0.2, dur: 1, rate: 0.5, still: 0.1 };
+    clock.on(t => a.push(t)); const off = clock.on(t => b.push(t));
+    clock.play(clip); run(200); run(400);
+    assertEq('landing clock: seconds since touchdown, at the clip’s rate', a.map(t => +t.toFixed(6)).join(), '-0.2,-0.1,0.1');
+    assertEq('landing clock: both listeners get the same time', JSON.stringify(a), JSON.stringify(b));
+    off(); run(200);
+    assertEq('landing clock: one listener gone, the other goes on', `${a.length} ${b.length}`, '4 3');
+    clock.stop(); clock.stop();
+    assertEq('landing clock: stopping says so once', a.filter(t => t === null).length, 1);
+    assertEq('landing clock: and nothing runs on', next, null);
+    a.length = 0; clock.play(clip); run(2100);
+    assertEq('landing clock: a clip that ends says so once', `${a.at(-1)} ${a.filter(t => t === null).length} ${next}`, 'null 1 null');
+    a.length = 0; clock.play(clip); clock.play(clip);
+    assertEq('landing clock: played again, it starts again', JSON.stringify(a), '[-0.2,null,-0.2]'); clock.stop();
+    reduce = true; a.length = 0; clock.play(clip);
+    assertEq('landing clock: with reduced motion, one still moment', `${JSON.stringify(a)} ${next} ${clock.held()}`, '[0.1] null true');
+    clock.hold(0.3); assertEq('landing clock: which can follow the tune', a.at(-1), 0.3);
+    clock.play(clip); assertEq('landing clock: and a second press puts it back', `${a.at(-1)} ${clock.held()}`, 'null false');
+  }
+
   // VISUALS answer lines: each question group's header states its answer, read from the figure the
   // chart or bar beside it already shows (docs/VISUALS.md). Wording and thresholds are the design's.
   {
@@ -1209,7 +1235,7 @@ console.log('\nmirror vs app (reads index.html)');
       slice('// ── colour meanings ──', 'const KG_TO_LB=') + '\n' +
       slice('// ── VISUALS: answer lines ──', '// ── VISUALS: ride · roll · damping tracks ──') + '\n' +
       slice('const PHASE_NEUTRAL=', 'const PhaseHeadline=') +
-      '\nreturn{visLeanAnswer,visGripAnswer,visRideAnswer,bottomRiskOf,visBottomAnswer,visTyreAnswer,landingSays};'
+      '\nreturn{visLeanAnswer,visGripAnswer,visRideAnswer,bottomRiskOf,visBottomAnswer,visTyreAnswer,landingSays,landingEndSays};'
     )();
     const ans = (name, a, text, warn) => {
       assertEq(`answer: ${name} text`, a.text, text);
@@ -1234,6 +1260,13 @@ console.log('\nmirror vs app (reads index.html)');
     ans('bottom med, tie names front', V.visBottomAnswer({ rh: true, gF: 1.7, gR: 1.7, view: v(39) }), 'F MED RISK · CATCHES 39%', false);
     ans('bottom high, lower g names its axle', V.visBottomAnswer({ rh: true, gF: 2.2, gR: 1.3, view: v(120) }), 'R HIGH RISK · CATCHES 120%', false);
     ans('bottom low', V.visBottomAnswer({ rh: true, gF: 2.6, gR: 3.1, view: v(82) }), 'LOW RISK · CATCHES 82%', false);
+    const inch = m => `${(m / 0.0254).toFixed(1)} in`, cm = m => `${(m * 100).toFixed(1)} cm`, mph = v => `${(v * 2.23694).toFixed(1)} mph`, kmh = v => `${(v * 3.6).toFixed(1)} km/h`;
+    const over = { over: true, mps: 0.94, travel: 0.12, peakM: 0.12 }, clear = { over: false, mps: 0, travel: 0.12, peakM: 0.1 };
+    assertEq('landing end: over', V.landingEndSays(over, inch, mph), 'hits its stops at 2.1 mph');
+    assertEq('landing end: over, km/h', V.landingEndSays(over, cm, kmh), 'hits its stops at 3.4 km/h');
+    assertEq('landing end: a gap', V.landingEndSays({ ...clear, peakM: 0.12 - 0.9 * 0.0254 }, inch, mph), '0.9 in to spare');
+    assertEq('landing end: a gap, cm', V.landingEndSays(clear, cm, kmh), '2.0 cm to spare');
+    assertEq('landing end: hardly a gap', V.landingEndSays({ ...clear, peakM: 0.12 - 0.04 * 0.0254 }, inch, mph), 'just reaches its stops');
     const says = (F, R, asked = null) => { const s = V.landingSays({ ends: [{ k: 'F', over: F }, { k: 'R', over: R }], asked }); return `${s.verdict} / ${s.drop}`; };
     assertEq('landing says: both', says(true, true), 'Both ends bottom out / null');
     assertEq('landing says: front', says(true, false), 'Front bottoms out / null');
@@ -1978,19 +2011,6 @@ console.log('\nmirror vs app (reads index.html)');
         assert('landing chart: peak × travel = V·factor/ωn (m)', axs[0].peak * axs[0].travel,
           V * A.peakCompressionFactor(40) / (2 * Math.PI * 2.5), 1e-9);
       }
-      // Height ticks: whole display-unit steps, rest excluded, at most four above rest.
-      {
-        const tk = A.landingTicksOf(-0.02, 0.09, 0.01);
-        assertEq('landing ticks: 9 cm span steps by 2.5 cm', JSON.stringify(tk.map(v => +(v / 0.01).toFixed(6))), JSON.stringify([2.5, 5, 7.5]));
-        const tin = A.landingTicksOf(-0.01, 0.06, 0.0254);
-        assertEq('landing ticks: inches, 1 in steps over a 2.4 in span', JSON.stringify(tin.map(v => +(v / 0.0254).toFixed(6))), JSON.stringify([1, 2]));
-        let ok = true;
-        for (const hi of [0.003, 0.02, 0.07, 0.15, 0.4, 1.2]) for (const u of [0.01, 0.0254]) {
-          const k = A.landingTicksOf(-0.25 * hi, hi, u);
-          if (!k.length || k.filter(v => v > 0).length > 4 || k.some(v => v === 0 || v < -0.25 * hi - 1e-12 || v > hi + 1e-12)) ok = false;
-        }
-        assertEq('landing ticks: 1–4 above rest, inside the range, never 0', ok, true);
-      }
       assertEq('landing view: first stroke rises from ride height to the peak (bump)', rises, true);
       assert('landing view: after the peak it is the RIDE trace scaled by the peak', worstTail, 0, 1e-12);
       // Inside LANDING the solved bump peaks exactly on the bump-stop line.
@@ -2152,7 +2172,7 @@ console.log('\nmirror vs app (reads index.html)');
       // The label sits on the RIDE trace, so it must be fed what the trace is: the same per-axle
       // fReb/fBmp/rReb/rBmp the chart draws and measures (including ROLL's scaling, which is 1 in
       // RIDE), and hidden in ROLL. JSX is not executable here, so this is checked as source text.
-      const dyn = slice("const roll=dynView==='roll',bump=dynView==='bump';", 'const visLandingBody=');
+      const dyn = slice("const roll=dynView==='roll',bump=dynView==='bump';", 'const visSagBody=');
       const calls = [...dyn.matchAll(/cycleResidual\(([^)]*)\)/g)].map(m => m[1].replace(/\s/g, ''));
       assertEq('cycle residual: DYNAMICS calls it with fReb,fBmp and rReb,rBmp only', JSON.stringify(calls), JSON.stringify(['fReb,fBmp', 'rReb,rBmp']));
       for (const f of ['computeOscillation', 'traceSettle'])

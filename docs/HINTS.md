@@ -3683,21 +3683,17 @@ BUMP:
 
 > Both axles after a step up in the road; the rear starts when its wheel gets there. White = the car's lean, dashed = the same car with equal Hz. ROCK-BACK = the largest nose-down swing, as % of the bump.
 
-LANDING, now its own chart under WILL IT BOTTOM OUT? (`{zone}` is `BUMP_STOP_ZONE` as a %, `{unit}` the CHASSIS length unit, cm or in):
+LANDING, under WILL IT BOTTOM OUT?:
 
-> A landing per axle, from BUMP MODE → LANDING's drop, or outside LANDING the drop your bump catches: the first stroke is bump. Height = compression from rest in {unit}. Dashed lines = each axle's bump stops: ride height less the top {zone}%; ring = peak.
+> Each end takes the same hit from below: a drop as high as the ride height. More bump reaches the bump stops later and slower, then leaves a gap. LANDING's own drop is judged in words underneath.
 
 WILL IT BOTTOM OUT? with ride heights not set shows one line in place of both its charts:
 
 > CHECKING TRAVEL NEEDS RIDE HEIGHTS: ENTER RIDE HEIGHT F AND R IN CHASSIS.
 
-Under the LANDING chart's readouts, one of two lines (inside BUMP MODE → LANDING, and outside it):
-
-> The ride-reference axle peaks on the line by design: bump ζ is the softest that catches this drop.
-
-> The drop is the one your bump catches on the {ref}: what BUMP MODE → LANDING would open on.
-
-`{ref}` is `front axle`, `rear axle` or `average of both axles`, after RIDE REF.
+Under the LANDING chart, and on the pill's Test landing card, the landing in words (`landingSays`): `Both ends bottom out`, `Front bottoms out`,
+`Rear bottoms out` or `Both ends catch it`. Under BUMP MODE → LANDING a second line judges its own drop: `Your 220% drop: the front misses it`
+(or `the rear misses it`, `neither end catches it`, `caught`). Each plot's readout is `landingEndSays`: `hits its stops at 2.1 mph`, `just reaches its stops` or `0.9 in to spare`.
 
 **SAG vs LOAD** (with both ride heights entered):
 

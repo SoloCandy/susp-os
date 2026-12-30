@@ -904,7 +904,7 @@ In BeamNG (`bng`):
 
 #### 13. LANDING
 
-> The car lands from a drop: each trace is an axle's compression after touchdown, in distance from rest, against its own BUMP STOPS line. The ring is the peak. The drop is the one your bump damping catches on the Ride Reference axle (SHARED: their average), so that axle sits on or near the line. Watch the other: more bump damping or ride height on it keeps it under.
+> Each end takes the same hit from below: a drop as high as the RIDE REF. axle's ride height (SHARED: their average), whatever the Bump Mode. The line is the wheel pushed up towards its bump stops. More bump reaches them later and slower, then leaves a gap. "Catches" is the biggest drop that end absorbs: under 100% it bottoms out. LANDING's own drop is judged in words underneath.
 
 #### 14. Is the Tyre Flat?
 

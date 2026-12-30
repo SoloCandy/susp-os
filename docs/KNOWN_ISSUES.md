@@ -827,10 +827,9 @@ rather than solve for it.
 
 ## Open — bump's catch against drop size has no curve
 
-VISUALS grades bump's value (the BUMP ζ track) and, in the LANDING chart, shows one landing:
-LANDING's drop (outside BUMP MODE → LANDING, the drop the bump catches) against the bump-stop line,
-each axle's peak as a % of its travel. What it doesn't show is how that peak moves with the size of
-the drop, and the drop can't be changed from the chart. One idea is left:
+VISUALS grades bump's value (the BUMP ζ track) and, in the LANDING chart, shows one landing, the 100% test
+landing, against the bump stops, with the biggest drop each axle catches. What it doesn't show is how that moves
+with the size of the drop, and the drop can't be changed from the chart. One idea is left:
 
 - **A catch curve**: peak compression (% of usable travel) against drop %, per axle at the
   current bump ζ, with faint curves at ζ 1% and 115%. Damping spans only about 2.9× in peak
