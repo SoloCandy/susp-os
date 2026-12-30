@@ -1,13 +1,35 @@
 # SUSP.OS — Alignment Target Reference
 
-`computeAlignment(ch, tune, layout, buildType, camberTarget)` derives
-recommended camber, toe, and caster from build type (and the camber target), drivetrain layout,
+`computeAlignment(ch, tune, layout, alignBase, camberTarget)` derives
+recommended camber, toe, and caster from the applied base (and the camber target), drivetrain layout,
 front weight bias, front/rear spring Hz, and roll angle. Unlike the rest of
 the physics engine (see [FORMULAS.md](FORMULAS.md)), none of its constants
 are calibrated against Forza telemetry — they're reasonable static-alignment
 starting points from general chassis-setup convention, not measured. This
 file exists so they're documented *somewhere* rather than only as inline
 magic numbers.
+
+## The baseline, and a build's suggestion
+
+Every car starts from one stated reference: dynamic camber **−1.0°** at 1 g, toe **0.0** at both ends,
+caster **5.2°**, and TERRAIN's Rest Camber **−0.5°**. The car's own terms (roll, weight, spring Hz, stiff
+rear, FWD) go on top of it. `dr.alignBase` says whose alignment is applied:
+
+- `'baseline'`, the default. A build's figures are then a suggestion beside the printed ones.
+- a build key, once its suggestion is taken. The same formulas read that build's rows of the tables below,
+  RALLY's and OFFROAD's reduced roll included.
+
+**Picking a Build Type writes nothing here.** It changes which build is suggested, and `buildPickOf` writes
+`buildType` alone. One thing can still move: under BALANCE's RANGE target the build's band moves the
+bars, so the car's roll moves, and camber with it, by about 0.1°. A factory preset keeps the live alignment
+whole (`alignFieldsOf`); it brings its own springs, so camber follows those.
+
+**Records from before the field** printed their build's alignment, so a missing `alignBase` reads as the
+record's own `buildType` (`drAlignBaseOn`), never as the baseline. See [PERSISTENCE.md](PERSISTENCE.md) and
+[CODEC.md](CODEC.md) id 137.
+
+Where this file says "build" below, it means the applied base. The baseline's figures are choices, and the
+builds' are estimates ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
 
 ## Game ranges and rounding
 
@@ -66,9 +88,26 @@ Each row prints the value to enter, and its meta tags (`alignView`):
 | Camber F / R | `dyn` (camber at the alignment's roll, `autoAlign.roll`: a solved figure under AUTO, which aims at it, info under MANUAL); `AUTO x°` when intent or MANUAL moved the value off AUTO |
 | Toe F / R | `IN` / `OUT` from the sign (nothing at 0.0); then `AUTO x°` as above |
 | Caster | `steer x° @ 10°`; `AUTO x°` as above |
+| any | `[x°]`, first: what the Build Type would print here (`aln.build`), while it isn't applied and differs from the printed value. Toe carries its direction, `[+0.1° OUT]` |
 | any | `LIMIT` note when `alignOut`'s `limit[key]` is set: AUTO (+ offset) held at the game's span (`alignSpan`; never in BeamNG) |
 
-The header reads `AUTO · {BUILD}`, plus `· ADJUSTED` while any offset is non-zero, or `MANUAL`.
+The header names the alignment applied: `AUTO · BASELINE`, `TERRAIN · DRIFT`, plus `· ADJUSTED` while an offset is
+non-zero or the mode's target is off its default, or `MANUAL`.
+
+**`[DRIFT]`, the build's suggestion.** The button at the header's end (`align.base`; BeamNG has it on the
+FRONT card) carries the Build Type, and is lit while that build's alignment is applied. Its title lists the
+distance from the baseline (`alignOffsetsText`). One tap is one undo step (`alignBasePatch`):
+
+| State (`alignBaseState`) | A tap |
+|---|---|
+| `off`: the baseline, or another build's alignment, is applied | applies the build's, clean: both targets back to their defaults, the five offsets to zero |
+| `adjusted`: the build's is applied, then moved by hand | the same, so it clears the adjustments |
+| `applied` | goes back to the baseline |
+
+The mode stays. Under MANUAL the tap writes the five values, so the numbers move as they do in AUTO. A control a
+layout HOLDs keeps its value and is not counted, or the button would never leave `adjusted`; with
+`align.base` itself held the button is disabled. Beginner prints pure AUTO, so what INT or PRO stored doesn't count there,
+and a tap there changes only `dr.alignBase`: the stored values are kept for INT and PRO.
 
 `steer` is `casterSteerCamber(caster)`: `−caster × sin(CASTER_REF_STEER)`, the negative camber
 the outside front wheel gains from caster when steered. It's small-angle geometry with KPI left out,
@@ -129,6 +168,7 @@ set the dynamic target as well.
 
 | Build | default target (`CAMBER_TARGET_BY_BUILD`) |
 |---|---|
+| **Baseline** | **−1.0** |
 | Drift | −2.5 |
 | Drag | −0.2 |
 | Street | −1.0 |
@@ -154,24 +194,25 @@ alignment term (`alignBalanceOf`) and VISUALS' "IS THE TYRE FLAT ON THE ROAD?" g
 against it: before, a tune could read off a target nothing let you change.
 
 - **Home.** `dr.alignCamberTarget`, degrees in 0.1° steps (`camberTargetClamp` rounds, nothing
-  more). The slider spans −3.5…0.0 (`CAMBER_TARGET_MIN/MAX`); its box, a build pick's carried nudge
+  more). The slider spans −3.5…0.0 (`CAMBER_TARGET_MIN/MAX`); its box
   and a share code may pass that: the target is a goal, not a game setting. The slider is the first row of the ALIGNMENT section, under AUTO and MANUAL
   alike: under MANUAL it is still what the typed camber is graded against. Under TERRAIN the Rest
   Camber takes its row; the target (stored or default) still grades the camber.
-- **Default.** `null`, which means the build's default (`camberTargetOf(dr)`, `camberTargetDefOf`).
+- **Default.** `null`, which means the applied base's default (`camberTargetOf(dr)`, `camberTargetDefOf`).
   A tune, garage entry or share code that never set it holds no number, so it prints as it did
   before the field existed; the codec writes no id 127 for it ([CODEC.md](CODEC.md)).
 - **Front.** A FWD front aims `fwdReduction` (0.3°) less than the target; the box holds the
   target (the rear's), and on FWD the readout adds the front's (`F −1.2°`).
-- **In `why`.** The first camber term is named for the build (`RACE −2.00`) while the target sits on
-  the build's default, and `TARGET` once it is moved.
+- **In `why`.** The first camber term is named for the applied base (`RACE −2.00`) while the target sits on
+  its default, and `TARGET` once it is moved.
 - **Offsets.** Camber F / R still move the static camber off AUTO, a deliberate deviation from the
   target, so they read off target where the target slider does not.
-- **Build pick.** `setBuildType` (and a factory preset load) carries a set target's nudge:
-  new = the new build's default + (current − the old build's default), clamped
-  (`camberTargetCarry`). An unset target stays unset and follows the build. The pick writes nothing
-  else the build steers, and it is one ↩ step; a note under Build Type names what moved.
-- **Beginner** has no ALIGNMENT section and always aims at the build's default; a hand-set target
+- **Build pick.** Leaves the target alone, set or not.
+- **Marks.** The ref mark is the applied base's default (`BASELINE`, `DRIFT`). The bracket is the build's usual range,
+  labelled with its distance from the baseline (`DRIFT −1.5°`, just `STREET` where it is none). Rest Camber's are the same.
+  Turn-in, Rear stability and Steering feel centre the build's bracket on the offset that would print its suggestion,
+  so it sits on AUTO once that is applied. Camber F and R keep theirs on AUTO: the target's bracket shows the build's camber.
+- **Beginner** has no ALIGNMENT section and always aims at the applied base's default; a hand-set target
   is kept, not applied, like the offsets.
 
 ## Toe front (`recToeF`)
@@ -186,6 +227,7 @@ TRACK RWD/AWD's −0.05 prints −0.1 and STREET FWD's +0.05 prints +0.1.
 
 | Build | toeFByBuild (FWD / other layouts) |
 |---|---|
+| **Baseline** | **0.0 / 0.0** |
 | Street | 0.05 / 0.0 |
 | Track | 0.05 / −0.05 |
 | Race | 0.05 / −0.05 |
@@ -215,6 +257,7 @@ matching `toeFByBuild`'s style):
 
 | Build | RWD | AWD | FWD |
 |---|---|---|---|
+| **Baseline** | **0.0** | **0.0** | **0.0** |
 | Drift | 0.05 | 0.05 | 0.05 |
 | Drag | 0.0 | 0.0 | 0.0 |
 | Offroad | 0.15 | 0.15 | 0.10 |
@@ -235,6 +278,7 @@ recCaster = round(casterBase + (fHz-1.8)×0.4 + (frontBias-50)×0.04 + (layout==
 
 | Build | casterBase |
 |---|---|
+| **Baseline** | **5.2** |
 | Drift | 4.8 |
 | Drag | 4.0 |
 | Offroad | 4.5 |
@@ -267,6 +311,7 @@ recCaster  = round(TERRAIN_CASTER + (fHz − 1.8) × 0.2 + (frontBias − 50) ×
 
 | Build | `TERRAIN_REST_BY_BUILD` (front) | rear share |
 |---|---|---|
+| **Baseline** | **−0.5** | **0.5** |
 | Offroad | −0.3 | 0 (a solid-axle rear: 0°) |
 | Rally | −0.8 | 0.5 |
 | Street / Track / Race / Drift / Drag | −0.5 / −0.8 / −1.0 / −1.5 / 0.0 | 0.5 |
@@ -289,7 +334,7 @@ what TERRAIN gives up there. `why` lists TERRAIN's own terms (`REST`, `REST ×sh
    every row of `BUILD_TYPICAL` (`tests-typical.js` fails on a missing one).
 2. Add a `toeFByBuild` entry.
 3. Add a `toeRBase` case (all three layouts).
-4. Add a `casterBase` case.
+4. Add a `CASTER_BY_BUILD` entry (`casterBase`).
 5. Update the tables in this file to match.
 
 ## Intent and MANUAL (INT+)
@@ -358,8 +403,9 @@ store the whole `dr`, so MANUAL comes back exactly on this device, with the tran
 beside it for the entry's COPY CODE.
 
 **Loads that carry no alignment keep the live one.** A factory preset, and a garage build saved
-before alignment moved into `dr`, write `{...DEF_DR, ...alignFieldsOf(live), ...payload}`, so the
-alignment isn't reset to AUTO. A share code's DRIVETRAIN part never touches it either; only its
+before alignment moved into `dr`, keep every alignment field of the live tune
+(`alignFieldsOf`, over the payload's: a preset's own `DEF_DR` spread would reset them; `buildDrOnLoad` for a garage build).
+A garage build with any alignment field brings its whole alignment instead. A share code's DRIVETRAIN part never touches it either; only its
 ALIGNMENT part does. The SHARE panel's DRIVETRAIN box says it carries the alignment.
 
 **BEG** reads pure AUTO (`alignOut` with tier `beginner`). The stored mode, offsets and MANUAL

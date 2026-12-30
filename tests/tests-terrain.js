@@ -23,7 +23,7 @@ const slice = (a, b) => {
 const NAMES = ['DEF_CH', 'DEF_FE', 'DEF_DR', 'resolveFeEffective', 'solveTune', 'computeAlignment', 'alignOut',
   'alignOfsFrom', 'ALIGN_KEYS', 'alignRound', 'encodeTune', 'decodeTune', 'sanitizeTune', 'SHARE_PARTS',
   'TERRAIN_REST_BY_BUILD', 'TERRAIN_REAR_SHARE', 'TERRAIN_TOE_F', 'TERRAIN_TOE_R', 'TERRAIN_CASTER',
-  'restTargetDefOf', 'restTargetOf', 'restTargetCarry', 'BUILD_TYPICAL', 'ALIGN_AUTO_ENC', 'ALIGN_AUTO_DEC',
+  'restTargetDefOf', 'restTargetOf', 'BUILD_TYPICAL', 'ALIGN_AUTO_ENC', 'ALIGN_AUTO_DEC',
   'alignModePatch', 'codecSum'];
 const M = new Function('localStorage',
   slice('// ── colour meanings ──', 'const arbRowMeta=') + '\n' +
@@ -111,14 +111,14 @@ t('a rest target past Forza\'s span is held there with LIMIT; BeamNG prints it',
   eq(fz.recCamberF, -5, 'Forza'); ok(fz.limit.camberF, 'Forza LIMIT');
   eq(bn.recCamberF, -8, 'BeamNG'); ok(!bn.limit.camberF, 'BeamNG LIMIT');
 });
-t('restTargetDefOf and restTargetOf follow the build', () => {
+t('restTargetDefOf and restTargetOf follow the applied base', () => {
   eq(M.restTargetDefOf('offroad'), -0.3, 'offroad'); eq(M.restTargetDefOf('rally'), -0.8, 'rally');
-  eq(M.restTargetOf({ buildType: 'rally', alignRestTarget: null }), -0.8, 'unset');
-  eq(M.restTargetOf({ buildType: 'rally', alignRestTarget: -1.1 }), -1.1, 'set');
+  eq(M.restTargetOf({ alignBase: 'rally', alignRestTarget: null }), -0.8, 'unset');
+  eq(M.restTargetOf({ alignBase: 'rally', alignRestTarget: -1.1 }), -1.1, 'set');
 });
 
 console.log('\n2. Storage, share codes and build pick');
-const drOf = o => ({ ...M.DEF_DR, ...o });
+const drOf = o => ({ ...M.DEF_DR, alignBase: o.buildType ?? 'baseline', ...o });
 const codeOf = dr => M.encodeTune({ ...M.DEF_CH }, { ...M.DEF_FE }, drOf(dr), 'pro');
 const pairsOf = code => Buffer.from(code, 'base64').toString('binary').split('|').slice(1);
 t('DEF_DR defaults: corner and no rest target', () => {
@@ -155,14 +155,10 @@ t('the ALIGNMENT section lists both, so its reset and undo see them', () => {
   const f = alignmentSectionFields();
   ok(f.includes('alignAuto') && f.includes('alignRestTarget'), f.join(','));
 });
-t('a build pick carries a set Rest Camber\'s nudge; an unset one follows the build', () => {
-  eq(M.restTargetCarry(-0.6, 'offroad', 'rally'), -1.1, 'set');
-  eq(M.restTargetCarry(null, 'offroad', 'rally'), null, 'unset');
-});
 
 console.log('\n3. Switching modes: alignModePatch');
 const ch3 = chOf('AWD', { weight: 5000, cgHeight: 0.8, trackF: 1.7, trackR: 1.7 }), tune3 = tuneOf(9, 1.1, 1.1);
-const autoOf = (dr) => a => M.computeAlignment(ch3, tune3, 'AWD', dr.buildType, null, a, dr.alignRestTarget);
+const autoOf = (dr) => a => M.computeAlignment(ch3, tune3, 'AWD', dr.alignBase, null, a, dr.alignRestTarget);
 const MAN = { alignManual: true, alignManCamberF: -1.0, alignManCamberR: -0.2, alignManToeF: 0.1, alignManToeR: 0.1, alignManCaster: 6.6 };
 t('MANUAL → TERRAIN, while alignAuto is still corner, lands on the MANUAL values', () => {
   const p = drOf({ buildType: 'offroad', alignAuto: 'corner', ...MAN });

@@ -64,6 +64,7 @@ const M = new Function(
   slice('const manualOf=', '// The Hz a wheel rate') + '\n' +
   slice('const hasBalTargetSolve=', '// rideStiffness now stores') + '\n' +
   slice('const DIFF_TYPE_DEC=', '// Community-estimated scale factors') + '\n' + // diffTypesOf, diffTypeOf
+  slice('const alignBaseLabelOf=', '\n') + '\n' +
   slice('const mergeDefaults=', '// Storage-full tracking') + '\n' +
   slice('const DEF_CH=', '// ── Section visibility') + '\n' +
   slice('// ── Section visibility', '// Every preset authors damping') + '\n' +
@@ -570,6 +571,8 @@ t('holdWarnings names a held, kept control whose mode the commit changed', () =>
   eq(holdWarnings(['dampers.bias'], 'pro', kept, new Map()), [], 'mode unchanged');
   eq(holdWarnings(['align.ofsToeF'], 'pro', new Set(['dr.alignOfsToeF']), new Map([['dr.alignManual', [false, true]]]))[0],
      { id: 'align.ofsToeF', dep: 'align.mode', from: 'AUTO', to: 'MANUAL' }, 'an on/off mode in words');
+  eq(holdWarnings(['align.ofsToeF'], 'pro', new Set(['dr.alignOfsToeF']), new Map([['dr.alignBase', ['baseline', 'drift']]]))[0],
+     { id: 'align.ofsToeF', dep: 'align.base', from: 'BASELINE', to: 'DRIFT' }, 'the base the offset is measured from');
   // ALIGNMENT's mode is two fields: alignManual, and alignAuto (CORNER or TERRAIN) under it.
   eq(holdWarnings(['align.ofsToeF'], 'pro', new Set(['dr.alignOfsToeF']), new Map([['dr.alignAuto', ['terrain', 'corner']]]))[0],
      { id: 'align.ofsToeF', dep: 'align.mode', from: 'TERRAIN', to: 'AUTO' }, 'TERRAIN → AUTO, the second field');

@@ -488,8 +488,8 @@ t('ALIGNMENT travels as offsets and puts the reader in AUTO; MANUAL values never
   });
   t('alignFieldsOf: exactly the alignment fields, only those present', () => {
     const f = M.alignFieldsOf({ ...M.DEF_DR, alignManual: true, alignOfsToeF: 0.2 });
-    // 12: alignManual, alignAuto (TERRAIN or CORNER), five MANUAL values, five offsets
-    assert(f.alignManual === true && f.alignAuto === 'corner' && f.alignOfsToeF === 0.2 && !('buildType' in f) && Object.keys(f).length === 12, JSON.stringify(f));
+    // 15: alignManual, alignAuto (TERRAIN or CORNER), alignBase, the two targets, five MANUAL values, five offsets
+    assert(f.alignManual === true && f.alignAuto === 'corner' && f.alignOfsToeF === 0.2 && !('buildType' in f) && Object.keys(f).length === 15, JSON.stringify(f));
     assert(Object.keys(M.alignFieldsOf({ buildType: 'track' })).length === 0, 'invented fields');
   });
 }
@@ -1294,6 +1294,7 @@ section('saved modes checked on load (repairFe, repairCh, repairDr, repairUiMode
   });
   t('a bad saved mode falls back to its default, and the rest of the record is kept', () => {
     for (const g of ['ch', 'fe', 'dr']) for (const k of Object.keys(M.PERSISTED_MODES[g])) for (const bad of ['', 'nope', null, 3]) {
+      if (k === 'alignBase' && bad === null) continue;   // null is a record from before it: its own build (tests-align-base.js)
       const raw = { ...current[g], [k]: bad, mark: 'kept' };
       const r = load(g, raw);
       assert(r[k] === DEF[g][k], `${g}.${k}: ${JSON.stringify(bad)} became ${JSON.stringify(r[k])}`);
@@ -1344,12 +1345,19 @@ section('codes with MANUAL springs and dampers off');
     "BOTTOM G's, SETTLE TIME and LANDING": [tune(RH, { rideStiffMode: 'bottomG', rideBottomG: 3.1, dampCharMode: 'settle', settleTarget: 0.6,
       dampingMode: 'landing', landingPct: 120, bumpBalMode: 'catch', bumpDampingBias: -8, arbBalMode: 'coSolve', rearHzMode: 'mech' }), 'NHx+MW4xNGNzY3wxMToyfDI4OjY0fDMwOjN8NDE6Mnw1MDowLjZ8NTE6MXwxMjQ6MTIwfDYzOjF8MTIzOjMuMXw2NTowLjEzfDY2OjAuMTJ8Nzc6Mnw4Njo1fDg3Oi04fDEyODow'],
   };
+  // Recorded before id 137 (alignBase), which every code now writes: without that pair, checksum redone, a
+  // code must still be the recorded one, so adding the id moved nothing else.
+  const less137 = code => {
+    const [v, , ...ps] = atob(code).split('|'), rest = ps.filter(p => !p.startsWith('137:'));
+    assert(rest.length === ps.length - 1, 'a code should carry id 137 once');
+    return btoa([v, '~' + M.codecSum(rest.join('|')), ...rest].join('|'));
+  };
   for (const [name, [x, want, carries]] of Object.entries(FIXED)) t(`${name}: the same code, byte for byte`, () => {
-    const got = codeOf(x, carries);
+    const got = less137(codeOf(x, carries));
     assert(got === want, `got ${got} (${atob(got)}), want ${want} (${atob(want)})`);
   });
   t('600 random tunes: the same codes', () => {
-    const codes = require('./fixtures/manual-golden.json').map(r => codeOf(tune(r.ch, r.fe)));
+    const codes = require('./fixtures/manual-golden.json').map(r => less137(codeOf(tune(r.ch, r.fe))));
     const sum = require('crypto').createHash('sha256').update(codes.join('\n')).digest('hex');
     assert(codes.length === 600 && sum === '64d749f6a54ca8646891a3994ccd0dbc4ef548a47eb71b8b1743c53953805697', `${codes.length} codes, sha256 ${sum}`);
   });

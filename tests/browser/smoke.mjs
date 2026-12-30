@@ -287,7 +287,18 @@ const cases = [
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, pill: 'flag', fe: { dampingMode: 'independent', bumpZeta: 80, reboundZeta: 50 },
     seed: { ...PILL_ON, suspos_layouts_v1: { layouts: [{ id: 'l1', name: 'MINE', hidden: ['dampers.bumpZeta'] }], assign: { pro: { horizon: 'l1' } } } },
     name: "pro · horizon · desktop · damper pill: a flag in its status line, and GO TO CONTROL" },
+  { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, alignBase: 'sliders', name: 'pro · horizon · desktop · ALIGNMENT sliders: marked at the applied base, bracketed for the build' },
+  { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, alignBase: 'code', dr: { buildType: 'track', alignBase: 'baseline', alignManual: false },
+    name: 'pro · horizon · desktop · ALIGNMENT alone from a code: APPLY and TO GARAGE take it' },
+  // The ALIGNMENT card's build suggestion: a build pick moves no printed value, and one tap applies the
+  // bracketed ones. On a phone, the longest header there is stays inside the card.
+  ...TIERS.flatMap(tier => ['horizon', 'beamng'].map(game => ({ tier, game, viewport: DESKTOP, seen: true, alignBase: 'tap',
+    name: `${tier} · ${game} · desktop · ALIGNMENT card: a build's suggestion, applied and taken back` }))),
+  ...['horizon', 'beamng'].map(game => ({ tier: 'pro', game, viewport: NARROW, seen: true, alignBase: 'fits',
+    dr: { buildType: 'offroad', alignBase: 'offroad', alignAuto: 'terrain', alignOfsToeF: 0.2, alignManual: false }, name: `pro · ${game} · 375 px · ALIGNMENT card: the header and its button fit` })),
 ];
+// DRIFT with its alignment applied and Toe F −0.2, on the default car.
+const ALIGN_CODE = 'NHx+MWp3ejE4d3wxOToyfDI4Ojc5fDc3OjJ8OTM6LTAuMnwxMjg6MHwxMzc6NA==';
 const T0 = 1700000000000;
 const GARAGE_SEED = {
   v2: { suspos_garage_v2: [
@@ -2035,7 +2046,96 @@ async function fullProblems(page) {
   return problems;
 }
 
-async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null, diffOut = null, seen = false, flags = false, loadCode = false, garage = null, factory = false, dnaCode = null, seed = null, reset = false, full = false, badModes = false, decode = false, manual = false, dialog = null, bump: bumpWant = null, pill = null }) {
+async function alignBaseCase(page, how, { wait }) {
+  const problems = [];
+  const read = () => page.evaluate(() => {
+    const row = k => document.querySelector(`#zone-output [data-flag-spot="out.${k}"]`), b = document.querySelectorAll('#zone-output [data-align-base]');
+    const ks = ['camberF', 'camberR', 'toeF', 'toeR', 'caster'];
+    return { n: b.length, state: b[0]?.dataset.alignBase, pressed: b[0]?.getAttribute('aria-pressed'), text: b[0]?.textContent,
+      vals: ks.map(k => row(k)?.children[2]?.textContent.trim()),
+      // The value each row's bracket offers; the printed one where there is no bracket.
+      offers: ks.map(k => parseFloat(row(k)?.children[1]?.textContent.match(/\[([^\]]*)\]/)?.[1] ?? row(k)?.children[2]?.textContent)),
+      brackets: ks.filter(k => /\[/.test(row(k)?.children[1]?.textContent ?? '')) };
+  });
+  const tap = async () => { await page.evaluate(() => document.querySelector('#zone-output [data-align-base]').click()); await wait(200); };
+  const eq = (got, want, what) => { if (JSON.stringify(got) !== JSON.stringify(want)) problems.push(`${what}: ${JSON.stringify(got)}, not ${JSON.stringify(want)}`); };
+  const nums = v => v.map(parseFloat);
+  if (how === 'fits') {
+    await page.evaluate(() => document.querySelector('#zone-output [data-align-base]').scrollIntoView({ block: 'center' })); await wait(200);
+    problems.push(...await page.evaluate(() => {
+      const bad = [], b = document.querySelector('#zone-output [data-align-base]'), card = b.closest('.card'), r = b.getBoundingClientRect(), c = card.getBoundingClientRect();
+      if (!r.width) return ['the button is not on screen'];
+      if (r.left < c.left || r.right > c.right || r.top < c.top) bad.push('the button leaves the card');
+      if (!/TERRAIN · OFFROAD · ADJUSTED/.test(card.textContent)) bad.push(`the header reads ${card.querySelector('.ch').textContent}`);
+      if (document.documentElement.scrollWidth > innerWidth) bad.push(`the page is ${document.documentElement.scrollWidth}px wide`);
+      for (const e of card.querySelectorAll('.ch, [data-flag-spot^="out."]')) if (e.scrollWidth > e.clientWidth + 1) bad.push(`${e.textContent.slice(0, 40)} overflows`);
+      const parts = [...card.querySelector('.ch').children].map(e => e.getBoundingClientRect());
+      if (parts.some((p, i) => i && p.left < parts[i - 1].right - 0.5)) bad.push('parts of the header overlap');
+      const x = r.left + r.width / 2;
+      for (const y of [r.top + 2, r.bottom + 9]) if (!b.contains(document.elementFromPoint(x, y))) bad.push(`no tap at ${Math.round(y - r.top)}px down the button`);
+      return bad;
+    }));
+    const was = await read(); await tap();
+    eq((await read()).state, 'applied', 'a tap on the adjusted suggestion'); if (was.state !== 'adjusted') problems.push(`starts ${was.state}`);
+    return problems;
+  }
+  if (how === 'code') {
+    // Every tick off but ALIGNMENT, then the button.
+    const only = async button => {
+      await wait(400);
+      const left = await page.evaluate(() => { const on = () => [...document.querySelectorAll('label')].filter(l => l.querySelector('[type=checkbox]')?.checked && !l.querySelector('[type=checkbox]').disabled && !/^ALIGNMENT/.test(l.textContent.trim()) && /^(CHASSIS|BUILD|DRIVETRAIN|RIDE|DAMP|ARB|SPRINGS)/.test(l.textContent.trim()));
+        for (const l of on()) l.querySelector('[type=checkbox]').click(); return new Promise(r => setTimeout(() => r([on().map(l => l.textContent.slice(0, 20)), [...document.querySelectorAll('label')].filter(l => /^ALIGNMENT/.test(l.textContent.trim())).map(l => l.querySelector('[type=checkbox]')?.checked)]), 150)); });
+      eq(left, [[], [true]], 'the ticks');
+      if (!(await page.evaluate(t => { const b = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === t && !b.disabled); b?.click(); return !!b; }, button))) problems.push(`no ${button}`);
+      await wait(500);
+    };
+    const pick = d => [d?.buildType, d?.alignBase, d?.alignOfsToeF];
+    await only('TO GARAGE');
+    const made = await page.evaluate(() => JSON.parse(localStorage.getItem('suspos_garage_v3') ?? '[]').filter(r => r.kind === 'build').map(r => r.dr));
+    eq(made.map(pick), [['track', 'drift', -0.2]], 'the build TO GARAGE made');
+    await page.goto(`${PAGE}?again#t=${encodeURIComponent(ALIGN_CODE)}`); await page.waitForSelector('#zone-output', { state: 'attached', timeout: 15000 });
+    await only('APPLY SELECTED');
+    eq(pick(await page.evaluate(() => JSON.parse(localStorage.getItem('suspos_dr_v8')))), ['track', 'drift', -0.2], 'the tune after APPLY');
+    return problems;
+  }
+  const first = await read();
+  eq([first.n, first.state], [1, 'off'], 'a new tune');
+  const picked = await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'DRIFT' && !b.closest('#zone-output')); b?.click(); return !!b; });
+  if (!picked) return ['no DRIFT in Build Type'];
+  await wait(250);
+  if (how === 'sliders') {
+    await page.evaluate(() => { const z = document.querySelector('#zone-alignment'); if (!z.querySelector('input[type=range]')) z.querySelector('.sec-hdr, [aria-expanded], button')?.click(); }); await wait(300);
+    // A slider's mark, its value now and its bracket, by its name.
+    const at = l => page.evaluate(l => { const i = document.querySelector(`#zone-alignment input[type=range][aria-label="${l}"]`), w = i?.parentElement.parentElement; if (!i) return null;
+      return { v: +i.value, mark: [...w.querySelectorAll('.sli-ref')].map(b => b.textContent).join(), band: w.querySelector('[data-typical]')?.textContent, on: w.querySelector('[data-typical]')?.dataset.typical }; }, l);
+    const off = await at('Camber Target'), caster = await at('Steering feel');
+    eq([off?.v, off?.mark, off?.band], [1, 'BASELINE', 'DRIFT −1.5°'], 'Camber Target on the baseline');
+    await tap();
+    const now = await at('Camber Target'), c2 = await at('Steering feel');
+    eq([now?.v, now?.mark, now?.on], [2.5, 'DRIFT', off?.on], 'Camber Target with DRIFT applied');
+    const mid = o => o.on.split('..').reduce((a, x) => a + +x / 2, 0);
+    if (Math.abs(mid(c2) - mid(caster) - 0.4) > 0.01) problems.push(`Steering feel's bracket: ${caster.on} on the baseline, ${c2.on} applied (DRIFT asks for 0.4° less caster)`);
+    // Twice: the first asks. Its text changes in between.
+    for (let i = 0; i < 2; i++) { if (!(await page.evaluate(() => { const b = [...document.querySelectorAll('#zone-alignment button')].find(b => /reset|sure/i.test(b.title + b.getAttribute('aria-label') + b.textContent)); b?.click(); return !!b; }))) problems.push('no RESET on ALIGNMENT'); await wait(100); }
+    await wait(200);
+    eq((await at('Camber Target'))?.mark, 'BASELINE', "after ALIGNMENT's RESET");
+    return problems;
+  }
+  const drift = await read();
+  eq(drift.vals, first.vals, 'the printed alignment after a build pick'); eq(drift.text, '[DRIFT]', 'the button');
+  if (!drift.brackets.includes('camberF')) problems.push(`no bracket on Camber Front: ${drift.brackets}`);
+  await tap();
+  const on = await read();
+  eq(nums(on.vals), drift.offers, 'the values after a tap, against the brackets'); eq([on.state, on.pressed, on.brackets], ['applied', 'true', []], 'applied');
+  await tap();
+  eq((await read()).vals, first.vals, 'after a second tap');
+  const undo = async () => { await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.title.startsWith('Undo') && b.offsetParent)?.click()); await wait(200); };
+  await undo(); eq(await read(), on, '↩ of the second tap');
+  await undo(); eq(await read(), drift, '↩ of the first');
+  return problems;
+}
+
+async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null, diffOut = null, seen = false, flags = false, loadCode = false, garage = null, factory = false, dnaCode = null, seed = null, reset = false, full = false, badModes = false, decode = false, manual = false, dialog = null, bump: bumpWant = null, pill = null, alignBase = null }) {
   const page = await browser.newPage({ viewport });
   const errors = [];
   page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
@@ -2066,7 +2166,7 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
 
   const problems = [];
   try {
-    await page.goto(loadCode ? `${PAGE}#t=${encodeURIComponent(OWNER)}` : dnaCode ? `${PAGE}#t=${encodeURIComponent(dnaCode)}` : PAGE);
+    await page.goto(alignBase === 'code' ? `${PAGE}#t=${encodeURIComponent(ALIGN_CODE)}` : loadCode ? `${PAGE}#t=${encodeURIComponent(OWNER)}` : dnaCode ? `${PAGE}#t=${encodeURIComponent(dnaCode)}` : PAGE);
     await page.waitForSelector('#zone-output', { state: 'attached', timeout: 15000 })
       .catch(async () => {
         // The page's own load-failure screen names the cause (e.g. a Babel syntax error).
@@ -2354,6 +2454,8 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
         } else if (shown) problems.push('no DYNAMICS card');
       }
     }
+
+    if (alignBase) problems.push(...await alignBaseCase(page, alignBase, { wait: ms => page.waitForTimeout(ms) }));
 
     // A bracket the value sits outside is a button; clicking it moves the value inside, after which
     // it is drawing again and a click does nothing.

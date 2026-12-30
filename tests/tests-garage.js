@@ -164,7 +164,7 @@ t('TIER last, and no DNA chip even on an old build stamped from one (DNA is reti
   });
   t('the V9 save migration marks its builds legacy (diffCenterOfs null), so LOAD BUILD converts their split', () => {
     const i = src.indexOf("savedAt:'imported'"), line = src.slice(src.lastIndexOf('\n', i), i);
-    assert(/dr:\{\.\.\.DEF_DR,diffCenterOfs:null,\.\.\.s\.dr\}/.test(line), `V9 migration writes: ${line.trim()}`);
+    assert(/dr:\{\.\.\.DEF_DR,diffCenterOfs:null,alignBase:null,\.\.\.s\.dr\}/.test(line), `V9 migration writes: ${line.trim()}`);
   });
   t('a restored entry with a chassis converts its split on arrival (normalizeEntry), not only after reload', () => {
     const awd = { ...G.DEF_CH, layout: 'AWD', frontBias: 60 };
@@ -175,7 +175,7 @@ t('TIER last, and no DNA chip even on an old build stamped from one (DNA is reti
   t('garage COPY CODE marks a pre-update entry legacy (diffCenterOfs null), so its code carries its own split', () => {
     // The garage's COPY CODE is recordCode (── GARAGE folders ──).
     const i = src.indexOf('const recordCode='), body = src.slice(i, src.indexOf('\n};', i));
-    assert(i >= 0 && /\{\.\.\.DEF_DR,diffCenterOfs:null,\.\.\.b\.dr\}/.test(body), `COPY CODE encodes: ${body.slice(0, 300)}`);
+    assert(i >= 0 && /\{\.\.\.DEF_DR,diffCenterOfs:null,alignBase:null,\.\.\.b\.dr\}/.test(body), `COPY CODE encodes: ${body.slice(0, 300)}`);
   });
   t('a build-only entry is left for load time', () => {
     const b = G.migrateEntry({ id: 2, name: 'y', dr: { buildType: 'track', diffCenter: 72 } });

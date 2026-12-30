@@ -11,10 +11,9 @@
 //    (tests/fixtures/build-golden.json, build-golden-cases.js), and every fixture share code, made
 //    on that ref, still decodes to what it printed there.
 // 2. Camber target, old tunes — no fixture code carries id 127, an untouched tune writes none, and
-//    a target left unset prints exactly the build's default.
-// 3. Camber target, build pick — an unset target follows every build (7 × 7 pairs) to today's camber;
-//    a set one carries its nudge, clamped; Beginner ignores a hand-set target; the pick writes only
-//    buildType, the target and the AUTO centre split (App's buildPickOf).
+//    a target left unset prints exactly the applied build's default.
+// 3. Camber target, Beginner — it ignores a hand-set target. (A build pick leaves alignment alone:
+//    tests-align-base.js.)
 // 4. Camber target, codec — id 127 round-trips, a missing 127 reads as the build's default (id 19),
 //    and sanitizeTune rounds a target to 0.1°, past the slider's −3.5…0 if typed there.
 
@@ -59,12 +58,13 @@ t('every fixture share code decodes to what it printed on the recording ref', ()
 });
 
 const C = M.camber;
-const BUILDS = Object.keys(C.CAMBER_TARGET_BY_BUILD);
+const BUILDS = Object.keys(C.CAMBER_TARGET_BY_BUILD).filter(b => b !== 'baseline');
 const LAYOUTS = ['FWD', 'RWD', 'AWD'];
 const TIERS = ['beginner', 'intermediate', 'pro'];
 const chOf = layout => ({ ...M.DEF_CH, layout });
 const feOf = () => ({ ...M.DEF_FE });
-const drOf = o => ({ ...M.DEF_DR, ...o });
+// A tune with its build's alignment applied, as every record from before id 137 reads.
+const drOf = o => ({ ...M.DEF_DR, alignBase: o.buildType ?? 'baseline', ...o });
 const same = (a, b) => JSON.stringify(rowOf(a, crypto)) === JSON.stringify(rowOf(b, crypto))
   && JSON.stringify(a.target) === JSON.stringify(b.target);
 const idsOf = code => Buffer.from(code, 'base64').toString('binary').split('|').slice(1)
@@ -98,39 +98,7 @@ t('the camber term is named for the build on its default, TARGET once moved', ()
   ok(M.computeAlignment(chOf('RWD'), tune, 'RWD', 'race', -2.4).why.camberR[0][0] === 'TARGET', '-2.4 on RACE not named TARGET');
 });
 
-console.log('\n3. Camber target: a build pick');
-t('an unset target follows every pick (7 × 7) to the new build\'s print', () => {
-  const bad = [];
-  for (const a of BUILDS) for (const b of BUILDS) {
-    const v = C.camberTargetCarry(null, a, b);
-    if (v !== null) { bad.push(`${a}→${b} wrote ${v}`); continue; }
-    for (const l of LAYOUTS) {
-      const got = printOf(M, chOf(l), feOf(), drOf({ buildType: b, alignCamberTarget: v }), 'pro');
-      const want = printOf(M, chOf(l), feOf(), drOf({ buildType: b }), 'pro');
-      if (!same(got, want)) bad.push(`${a}→${b} ${l}`);
-    }
-  }
-  ok(!bad.length, bad.slice(0, 5).join('; '));
-});
-t('a target on its build\'s default lands on the new build\'s default (7 × 7)', () => {
-  const bad = [];
-  for (const a of BUILDS) for (const b of BUILDS) {
-    const v = C.camberTargetCarry(C.camberTargetDefOf(a), a, b);
-    if (v !== C.camberTargetDefOf(b)) bad.push(`${a}→${b}: ${v}`);
-  }
-  ok(!bad.length, bad.join('; '));
-});
-t('a nudged target carries its nudge, past the slider\'s −3.5…0 if it lands there', () => {
-  const bad = [];
-  for (const a of BUILDS) for (const b of BUILDS) for (const n of [-0.4, 0.3, -1.5, 1.0]) {
-    const from = C.camberTargetClamp(C.camberTargetDefOf(a) + n);
-    const want = Math.round((C.camberTargetDefOf(b) + (from - C.camberTargetDefOf(a))) * 10) / 10;
-    const v = C.camberTargetCarry(from, a, b);
-    if (Math.abs(v - want) > 1e-9) bad.push(`${a}→${b} ${n}: ${v} vs ${want}`);
-  }
-  ok(!bad.length, bad.slice(0, 5).join('; '));
-  ok(C.camberTargetCarry(-1.8, 'track', 'race') === -2.3, 'TRACK −1.8 → RACE should be −2.3');
-});
+console.log('\n3. Camber target: Beginner');
 t('Beginner prints the build\'s default whatever target is stored', () => {
   for (const b of BUILDS) for (const l of LAYOUTS) {
     const set = printOf(M, chOf(l), feOf(), drOf({ buildType: b, alignCamberTarget: -3.2 }), 'beginner');
@@ -139,14 +107,6 @@ t('Beginner prints the build\'s default whatever target is stored', () => {
   }
   const pro = printOf(M, chOf('RWD'), feOf(), drOf({ buildType: 'track', alignCamberTarget: -3.2 }), 'pro');
   ok(pro.target[1] === -3.2, `PRO should aim at −3.2, aims at ${pro.target[1]}`);
-});
-t('App\'s build pick writes only buildType, the camber target and the Rest Camber (the AUTO split follows REC on its own)', () => {
-  const i = src.indexOf('const buildPickOf=(p,b)=>{'), j = src.indexOf('\n  };', i);
-  ok(i > 0 && j > i, 'cannot find buildPickOf in index.html');
-  const body = src.slice(i, j);
-  const keys = new Set([...body.matchAll(/(?:\{|,)\s*(?:\.\.\.\w+,)?\s*(\w+):/g)].map(m => m[1]));
-  const extra = [...keys].filter(k => !['buildType', 'alignCamberTarget', 'alignRestTarget'].includes(k));  // TERRAIN's Rest Camber carries too
-  ok(!extra.length, `buildPickOf writes ${extra.join(', ')}`);
 });
 
 console.log('\n4. Camber target: the codec');

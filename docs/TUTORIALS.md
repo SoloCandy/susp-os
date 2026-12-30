@@ -526,7 +526,7 @@ reworded, added, removed or moved step fails the run until this section is updat
 
 #### 3. Layout & Build Type
 
-> Layout (FWD / RWD / AWD) is which wheels get power. Build type (Street / Track / Race / Drift / Rally / Offroad / Drag) is the car's intended use, and shifts the alignment, brake balance and diff toward it.
+> Layout (FWD / RWD / AWD) is which wheels get power. Build type (Street / Track / Race / Drift / Rally / Offroad / Drag) is the car's intended use: it shifts the brake balance and diff toward it, and suggests an alignment.
 
 #### 4. Weight & Front Bias
 
@@ -582,7 +582,7 @@ TRY IT task (ticks when the check passes):
 
 #### 13. Reading the Results
 
-> The results panel holds the values to type into the game's tuning menu. The suspension cards follow your stiffness, balance and damping settings; ALIGNMENT, BRAKES and DIFFERENTIAL your layout and build type. Small figures beside a value, such as Hz and ζ (the damping ratio), show what it works out to. Amber means near the game's limit: soften your inputs slightly.
+> The results panel holds the values to type into the game's tuning menu. The suspension cards follow your stiffness, balance and damping settings; ALIGNMENT your chassis; BRAKES and DIFFERENTIAL your layout and build type. Small figures beside a value, such as Hz and ζ (the damping ratio), show what it works out to. Amber means near the game's limit: soften your inputs slightly.
 
 In BeamNG (`bng`):
 
@@ -604,11 +604,11 @@ In BeamNG (`bng`):
 
 #### 2. Chassis & Build
 
-> CHASSIS holds Layout, Weight and Front Weight Bias (from the car selection screen, not the tuning menu), tyre sizes and CG Height Source (RIDE HEIGHT or MANUAL). BUILD's Build Type (STREET / TRACK / RACE / DRIFT / RALLY / OFFROAD / DRAG) sets the car's intended use: it steers the diff's automatic locks, the recommended diff type, brake balance and alignment.
+> CHASSIS holds Layout, Weight and Front Weight Bias (from the car selection screen, not the tuning menu), tyre sizes and CG Height Source (RIDE HEIGHT or MANUAL). BUILD's Build Type (STREET / TRACK / RACE / DRIFT / RALLY / OFFROAD / DRAG) sets the car's intended use: it steers the diff's automatic locks, the recommended diff type and brake balance. Its alignment is a button on the ALIGNMENT card.
 
 In BeamNG (`bng`):
 
-> CHASSIS holds Layout, Weight and Front Weight Bias for this configuration, tyre sizes and CG Height Source (RIDE HEIGHT or MANUAL). BUILD's Build Type (STREET / TRACK / RACE / DRIFT / RALLY / OFFROAD / DRAG) sets the car's intended use: it steers the diff's automatic locks, brake balance and alignment.
+> CHASSIS holds Layout, Weight and Front Weight Bias for this configuration, tyre sizes and CG Height Source (RIDE HEIGHT or MANUAL). BUILD's Build Type (STREET / TRACK / RACE / DRIFT / RALLY / OFFROAD / DRAG) sets the car's intended use: it steers the diff's automatic locks and brake balance. Its alignment is a button on the ALIGNMENT card.
 
 #### 3. ARB Stiffness & Balance Mode
 
@@ -664,11 +664,11 @@ With the damper pill on:
 
 #### 10. Alignment
 
-> ALIGNMENT starts from AUTO, recommended from your build and chassis for grip mid-corner; TERRAIN is a second AUTO for fast rough ground. Each slider moves one value off either by feel: Camber F and R, Turn-in (front toe), Rear stability (rear toe) and Steering feel (caster). The box shows the number to type into the game. MANUAL takes exact values; switching carries the numbers across.
+> ALIGNMENT starts from AUTO, one baseline worked out from your chassis for grip mid-corner; the button on its card applies your build's suggestion. TERRAIN is a second AUTO for fast rough ground. Each slider moves one value off either by feel: Camber F and R, Turn-in (front toe), Rear stability (rear toe) and Steering feel (caster). The box shows the number to type into the game. MANUAL takes exact values; switching carries the numbers across.
 
 In BeamNG (`bng`):
 
-> ALIGNMENT starts from AUTO, recommended for grip mid-corner; TERRAIN is a second AUTO for fast rough ground. Each slider moves one value off either by feel: Camber F and R, Turn-in (front toe), Rear stability (rear toe) and Steering feel (caster). The box shows the angle to aim for: BeamNG's sliders are %, so dial each against its live alignment readout. MANUAL takes exact values.
+> ALIGNMENT starts from AUTO, one baseline worked out for grip mid-corner; the button on its card applies your build's suggestion. TERRAIN is a second AUTO for fast rough ground. Each slider moves one value off either by feel: Camber F and R, Turn-in (front toe), Rear stability (rear toe) and Steering feel (caster). The box shows the angle to aim for: BeamNG's sliders are %, so dial each against its live alignment readout. MANUAL takes exact values.
 
 Absent note (shown while its controls are not on screen):
 
