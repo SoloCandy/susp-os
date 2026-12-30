@@ -59,7 +59,7 @@ t('every fixture share code decodes to what it printed on the recording ref', ()
 });
 
 const C = M.camber;
-const BUILDS = Object.keys(C.CAMBER_TARGET_BY_BUILD);
+const BUILDS = Object.keys(C.CAMBER_TARGET_BY_BUILD).filter(b => b !== 'baseline');
 const LAYOUTS = ['FWD', 'RWD', 'AWD'];
 const TIERS = ['beginner', 'intermediate', 'pro'];
 const chOf = layout => ({ ...M.DEF_CH, layout });

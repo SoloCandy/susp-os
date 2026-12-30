@@ -3940,22 +3940,25 @@ const camberGainOf=(ch,layout)=>({
   rearGainMult:layout==='FWD'?0.50:layout==='AWD'?0.70:0.75,
 });
 // The dynamic camber target: what AUTO's static camber aims for at the tune's roll, and what the
-// balance bar and VISUALS grade the camber against. Each build has a default; dr.alignCamberTarget
-// (INT/PRO, codec id 127) sets it, and null means the build's default, so a tune or code from before
+// balance bar and VISUALS grade the camber against. Each base has a default: `baseline`, where every car
+// starts, and each build's, its suggestion (docs/ALIGNMENT.md "The baseline"). dr.alignCamberTarget
+// (INT/PRO, codec id 127) sets it, and null means the base's default, so a tune or code from before
 // the field prints as it did. RACE is TRACK on slicks, which run more camber (an estimate,
 // docs/KNOWN_ISSUES.md). Drift wants more than Track for sustained high-slip-angle grip; Drag wants
 // near-zero for a flat straight-line contact patch.
-const CAMBER_TARGET_BY_BUILD={street:-1.0,track:-1.5,race:-2.0,drift:-2.5,rally:-0.8,offroad:-0.3,drag:-0.2};
+const CAMBER_TARGET_BY_BUILD={baseline:-1.0,street:-1.0,track:-1.5,race:-2.0,drift:-2.5,rally:-0.8,offroad:-0.3,drag:-0.2};
 // The lateral g a build corners at, against the 1 g tune.rollDeg is solved at (rollMomentOf). Gravel
 // and dirt give roughly 0.6–0.8 g, so a RALLY or OFFROAD car never rolls as far as rollDeg says, and
 // compensating the full figure left soft builds with two to eight times their own camber target.
 // Estimates, not calibrated (docs/KNOWN_ISSUES.md). Every other build corners at the model's 1 g.
 const ALIGN_SURFACE_G={rally:0.7,offroad:0.6};
 // The body roll the alignment aims its camber at, and grades it at: the tune's roll scaled to the build's g.
-const alignRollOf=(rollDeg,build)=>rollDeg*(ALIGN_SURFACE_G[build??'street']??1);
+const alignRollOf=(rollDeg,base)=>rollDeg*(ALIGN_SURFACE_G[base]??1);
+// What an alignment starts from, as the card and the hints name it: BASELINE, or the build applied.
+const alignBaseLabelOf=base=>String(base??'baseline').toUpperCase();
 // The slider's ends. A typed or carried target may pass them: it is a goal, not a game setting.
 const CAMBER_TARGET_MIN=-3.5,CAMBER_TARGET_MAX=0;
-const camberTargetDefOf=build=>CAMBER_TARGET_BY_BUILD[build??'street']??CAMBER_TARGET_BY_BUILD.track;
+const camberTargetDefOf=base=>CAMBER_TARGET_BY_BUILD[base??'baseline']??CAMBER_TARGET_BY_BUILD.track;
 // To the game's 0.1° step. It used to hold the target to the slider's ends as well.
 const camberTargetClamp=v=>Math.round(v*10)/10;
 // The stored target, or the build's default where none is set (null, or anything not a number).
@@ -3973,11 +3976,11 @@ const camberTargetCarry=(v,from,to)=>typeof v==='number'&&isFinite(v)
 // so a soft truck's 10–18° of roll can't drag it to the game's limit; toe is a little toe-in on both
 // axles for straight-line stability, and caster is high for tracking through rough ground. Every
 // figure is an estimate from builder and rally practice (docs/KNOWN_ISSUES.md).
-const TERRAIN_REST_BY_BUILD={street:-0.5,track:-0.8,race:-1.0,drift:-1.5,rally:-0.8,offroad:-0.3,drag:0.0};
+const TERRAIN_REST_BY_BUILD={baseline:-0.5,street:-0.5,track:-0.8,race:-1.0,drift:-1.5,rally:-0.8,offroad:-0.3,drag:0.0};
 // The rear's rest camber as a share of the front's: OFFROAD 0, a trophy truck's solid rear axle.
 const TERRAIN_REAR_SHARE={offroad:0};
 const TERRAIN_TOE_F=0.1,TERRAIN_TOE_R=0.1,TERRAIN_CASTER=6.5;
-const restTargetDefOf=build=>TERRAIN_REST_BY_BUILD[build??'street']??TERRAIN_REST_BY_BUILD.track;
+const restTargetDefOf=base=>TERRAIN_REST_BY_BUILD[base??'baseline']??TERRAIN_REST_BY_BUILD.track;
 // The stored Rest Camber, or the build's default where none is set; rounded like the Camber Target.
 const restTargetOf=dr=>{
   const v=dr?.alignRestTarget;
@@ -4001,11 +4004,12 @@ const terrainWhyOf=(ch,tune,layout,build,restTarget)=>{
 // auto: 'corner' (today's AUTO: flat mid-corner) or 'terrain'. TERRAIN returns the same shape; its
 // `target` and `roll` are still CORNER's, so the dyn tag, the balance and VISUALS grade the camber
 // at the corner and show what TERRAIN gives up there.
-const computeAlignment=(ch,tune,layout,buildType,camberTarget=null,auto='corner',restTarget=null)=>{
+// alignBase: 'baseline', or the build whose suggestion is applied.
+const computeAlignment=(ch,tune,layout,alignBase,camberTarget=null,auto='corner',restTarget=null)=>{
   const{fHz,rHz,rollDeg}=tune;
-  const build=buildType??'street';
+  const build=alignBase??'baseline';
   const isDrift=build==='drift';
-  const isStreet=build==='street';
+  const isStreet=build==='street'||build==='baseline';
   const isOffroad=build==='offroad';
   const isDrag=build==='drag';
 
@@ -4019,7 +4023,7 @@ const computeAlignment=(ch,tune,layout,buildType,camberTarget=null,auto='corner'
   // TRACK's. The term is named for the build while the target sits on its default, else TARGET.
   const camberDef=camberTargetDefOf(build);
   const optimalCamber=typeof camberTarget==='number'&&isFinite(camberTarget)?camberTargetClamp(camberTarget):camberDef;
-  const BUILD=build.toUpperCase();
+  const BUILD=alignBaseLabelOf(build);
   const TARGET=Math.abs(optimalCamber-camberDef)<1e-9?BUILD:'TARGET';
   // Each value as the terms that build it, [label, degrees]: summed for the value, and listed
   // by the ALIGNMENT card's hint so a tuner can see which input moves it.
@@ -4027,6 +4031,7 @@ const computeAlignment=(ch,tune,layout,buildType,camberTarget=null,auto='corner'
              camberR:[[TARGET,optimalCamber],[rollLbl,-roll*camberGain*rearGainMult]]};
 
   const toeFByBuild={
+    baseline:0.0,
     street:  layout==='FWD'?0.05:0.0,
     track:   layout==='FWD'?0.05:-0.05,
     race:    layout==='FWD'?0.05:-0.05,
@@ -4038,6 +4043,7 @@ const computeAlignment=(ch,tune,layout,buildType,camberTarget=null,auto='corner'
   why.toeF=[[BUILD,toeFByBuild],['weight',(ch.frontBias-50)*-0.003],['front Hz',(fHz-1.8)*0.010]];
 
   const toeRByBuild={
+    baseline:{RWD:0.0, AWD:0.0, FWD:0.0},
     street:  {RWD:0.15,AWD:0.08,FWD:0.05},
     track:   {RWD:0.10,AWD:0.08,FWD:0.05},
     race:    {RWD:0.10,AWD:0.08,FWD:0.05},
@@ -4049,7 +4055,7 @@ const computeAlignment=(ch,tune,layout,buildType,camberTarget=null,auto='corner'
   const toeRBase=toeRByBuild[layout]??toeRByBuild.RWD;
   why.toeR=[[BUILD,toeRBase],['weight',((1-ch.frontBias/100)-0.5)*0.20],['stiff rear',Math.max(0,rHz-fHz)*-0.03]];
 
-  const casterBase=isDrift?4.8:isDrag?4.0:isOffroad?4.5:isStreet?5.2:5.8; // TRACK, RACE and RALLY 5.8
+  const casterBase=isDrift?4.8:isDrag?4.0:isOffroad?4.5:isStreet?5.2:5.8; // TRACK, RACE and RALLY 5.8; the baseline STREET's 5.2
   why.caster=[[BUILD,casterBase],['front Hz',(fHz-1.8)*0.4],['weight',(ch.frontBias-50)*0.04]].concat(layout==='FWD'?[['FWD',-0.5]]:[]);
 
   const terrain=auto==='terrain';

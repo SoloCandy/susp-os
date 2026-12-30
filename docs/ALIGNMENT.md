@@ -129,6 +129,7 @@ set the dynamic target as well.
 
 | Build | default target (`CAMBER_TARGET_BY_BUILD`) |
 |---|---|
+| **Baseline** | **−1.0** |
 | Drift | −2.5 |
 | Drag | −0.2 |
 | Street | −1.0 |
@@ -186,6 +187,7 @@ TRACK RWD/AWD's −0.05 prints −0.1 and STREET FWD's +0.05 prints +0.1.
 
 | Build | toeFByBuild (FWD / other layouts) |
 |---|---|
+| **Baseline** | **0.0 / 0.0** |
 | Street | 0.05 / 0.0 |
 | Track | 0.05 / −0.05 |
 | Race | 0.05 / −0.05 |
@@ -215,6 +217,7 @@ matching `toeFByBuild`'s style):
 
 | Build | RWD | AWD | FWD |
 |---|---|---|---|
+| **Baseline** | **0.0** | **0.0** | **0.0** |
 | Drift | 0.05 | 0.05 | 0.05 |
 | Drag | 0.0 | 0.0 | 0.0 |
 | Offroad | 0.15 | 0.15 | 0.10 |
@@ -235,6 +238,7 @@ recCaster = round(casterBase + (fHz-1.8)×0.4 + (frontBias-50)×0.04 + (layout==
 
 | Build | casterBase |
 |---|---|
+| **Baseline** | **5.2** |
 | Drift | 4.8 |
 | Drag | 4.0 |
 | Offroad | 4.5 |
@@ -267,6 +271,7 @@ recCaster  = round(TERRAIN_CASTER + (fHz − 1.8) × 0.2 + (frontBias − 50) ×
 
 | Build | `TERRAIN_REST_BY_BUILD` (front) | rear share |
 |---|---|---|
+| **Baseline** | **−0.5** | **0.5** |
 | Offroad | −0.3 | 0 (a solid-axle rear: 0°) |
 | Rally | −0.8 | 0.5 |
 | Street / Track / Race / Drift / Drag | −0.5 / −0.8 / −1.0 / −1.5 / 0.0 | 0.5 |
