@@ -272,7 +272,7 @@ const ctx = (gameMode, tier, over = {}, chOver = {}, drOver = {}, phaseIn = null
   const { tune } = M.solveTune(ch, M.resolveFeEffective(ch, fe, dr.buildType, phaseIn), gameMode, dr.buildType, phaseIn);
   return { ch, fe, dr, tune, gameMode, tier, phaseIn };
 };
-const alignOf = c => M.alignOut(M.computeAlignment(c.ch, c.tune, c.ch.layout, c.dr.buildType, c.dr.alignCamberTarget, c.dr.alignAuto,
+const alignOf = c => M.alignOut(M.computeAlignment(c.ch, c.tune, c.ch.layout, c.dr.alignBase, c.dr.alignCamberTarget, c.dr.alignAuto,
   c.dr.alignRestTarget), c.dr, c.tier, c.gameMode);
 // The rows for the groups in `some` typed over the tune on screen.
 const rowsOf = (c, some, { held = null, su = LBIN, align = null } = {}) => {

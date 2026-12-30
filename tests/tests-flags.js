@@ -75,7 +75,7 @@ const ctxOf = ({ tier = 'pro', ch: c = {}, fe: f = {}, dr: d = {}, metric = IMPE
   const driveF = M.driveFrontOf({ layout: ch.layout, center: M.awdCenterOf(ch, dr, gm) });
   const ph = phaseOn ? (brakeEntry ? { brk: dr.brakeEntryTarget ?? 0, driveF } : { brakeBias: set, driveF }) : null;
   const feR = M.resolveFeEffective(ch, fe, dr.buildType, ph), s = M.solveTune(ch, feR, gm, dr.buildType, ph), tune = s.tune;
-  const autoAlign = M.computeAlignment(ch, tune, ch.layout, dr.buildType, beg ? null : dr.alignCamberTarget, beg ? 'corner' : dr.alignAuto, dr.alignRestTarget);
+  const autoAlign = M.computeAlignment(ch, tune, ch.layout, dr.alignBase, beg ? null : dr.alignCamberTarget, beg ? 'corner' : dr.alignAuto, dr.alignRestTarget);
   const exitOn = dr.diffSplitMode === 'exit' && tier === 'pro' && ch.layout === 'AWD' && !dr.diffManual && M.diffTypeOf(dr, gm) !== 'sport'
     && !(phaseOn && M.hasBalTargetSolve(fe));
   const entrySolve = brakeEntry ? M.entryBrakeBiasFor(ch, tune, dr.brakeEntryTarget ?? 0) : null;

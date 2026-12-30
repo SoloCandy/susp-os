@@ -11,6 +11,22 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — AUTO's alignment starts from one baseline (December 2026)
+
+AUTO's camber, toe and caster came from the Build Type's tables, most of them estimates, and the card printed them as the answer. TYPICAL's
+bracket on Camber Target was centred on the same table, so it always agreed with itself, and nothing showed which part was the car and
+which the build's opinion. Every car now starts from one baseline (dyn −1.0°, toe 0.0, caster 5.2°), and the build's figures are a
+suggestion taken with one tap (`dr.alignBase`). A build pick no longer moves the alignment, so `camberTargetCarry` and `restTargetCarry`, which
+shifted a set target to the new build, are gone.
+
+A tune saved before this reads its own build as applied, so nothing saved moved. The trap is a spread over `DEF_DR`: it fills
+the missing field with `'baseline'` and quietly turns an old DRIFT tune into a baseline one. Every such spread of a stored record sets
+`alignBase: null` first, as `diffCenterOfs` already needed.
+
+Two loads broke their own rule and are fixed with it. A factory preset was meant to keep the live alignment, but `PRESET_SAVES` spreads
+`DEF_DR`, and its default alignment fields landed last, so a preset reset TERRAIN, MANUAL and the offsets. An old garage build with offsets
+but no `alignAuto` took the live tune's TERRAIN.
+
 ## Changed — every landing picture plays one test landing (December 2026)
 
 A landing was worked out in four places and they disagreed. The pill's DROP card and its amber line used LANDING's stored drop even

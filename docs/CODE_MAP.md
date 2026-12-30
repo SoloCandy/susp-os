@@ -148,15 +148,15 @@ computeDiff(ch, fe, dr)                → differential locks (independent)
 computeAlignment(ch, tune, layout, …)  → camber/toe/caster (auto 'corner', or 'terrain' with the
                                          Rest Camber: terrainWhyOf, no roll term), from the tune and the camber
                                          target (camberTargetOf: dr.alignCamberTarget, null =
-                                         CAMBER_TARGET_BY_BUILD's; camberTargetCarry moves a set
-                                         one with a build pick)
+                                         CAMBER_TARGET_BY_BUILD's for dr.alignBase, the baseline
+                                         or the build applied)
                                          (each through alignRound, 0.1°, no band: alignOut
                                          holds it to the game's span, alignSpan). Also returns
                                          why (the terms each value sums, for the card hint) and
                                          roll (alignRollOf: the roll it aims at, RALLY/OFFROAD
                                          scaled by ALIGN_SURFACE_G; every dyn figure reads it)
                                          and auto. TERRAIN's Rest Camber: restTargetOf /
-                                         restTargetDefOf (TERRAIN_REST_BY_BUILD), restTargetCarry
+                                         restTargetDefOf (TERRAIN_REST_BY_BUILD)
 alignModePatch(p, mode, autoOf, tier, gm) → the dr patch for the AUTO · TERRAIN · MANUAL control
                                          (App's setAlignMode): offsets kept between AUTOs, MANUAL
                                          translated against the AUTO picked

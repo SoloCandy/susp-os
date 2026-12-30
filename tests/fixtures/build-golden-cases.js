@@ -55,7 +55,7 @@ const load = src => {
     slice('const GAME_MODE_ENC=', 'const CODEC_FIELDS=') + '\n' +
     slice('const CODEC_FIELDS=', 'const useTwoTap=') +
     `\nreturn{${NAMES.join(',')},brakeRecOf:typeof brakeRecOf==='function'?brakeRecOf:null,` +
-    `camber:typeof camberTargetOf==='function'?{camberTargetOf,camberTargetCarry,camberTargetDefOf,camberTargetClamp,CAMBER_TARGET_BY_BUILD}:null};`)({ getItem: () => null });
+    `camber:typeof camberTargetOf==='function'?{camberTargetOf,camberTargetDefOf,camberTargetClamp,CAMBER_TARGET_BY_BUILD}:null};`)({ getItem: () => null });
 };
 
 const KEYS = ['camberF', 'camberR', 'toeF', 'toeR', 'caster'];
@@ -69,8 +69,9 @@ const printOf = (M, ch, fe, dr, tier) => {
   const solved = M.solveTune(ch, feR, fe.gameMode, dr.buildType, null);
   const tune = solved.tune, feEff = solved.target == null ? feR : { ...feR, arbBalTarget: solved.target };
   const su = fe.gameMode === 'beamng' ? null : M.springUnit('lbin');
-  // As App passes it: Beginner aims at the build's default whatever the stored target says.
-  const auto = M.computeAlignment(ch, tune, ch.layout, dr.buildType, tier === 'beginner' ? null : dr.alignCamberTarget);
+  // The base applied (codec id 137); a ref from before it solved from the build.
+  // As App passes it: Beginner aims at the base's default whatever the stored target says.
+  const auto = M.computeAlignment(ch, tune, ch.layout, 'alignBase' in M.DEF_DR ? dr.alignBase : dr.buildType, tier === 'beginner' ? null : dr.alignCamberTarget);
   const al = M.alignOut(auto, dr, tier, fe.gameMode);   // as App passes it; an older ref ignores the game
   const { camberGain, rearGainMult } = M.camberGainOf(ch, ch.layout);
   const bal = tier === 'beginner' ? { toeF: 0, toeR: 0, camber: 0 } : M.alignBalanceOf(al, auto.target, auto.roll ?? tune.rollDeg, camberGain, rearGainMult);  // App passes autoAlign.roll; older refs have none
@@ -89,7 +90,7 @@ const printOf = (M, ch, fe, dr, tier) => {
   };
 };
 const solveCase = (M, c) => {
-  const ch = { ...M.DEF_CH, ...c.ch }, fe = { ...M.DEF_FE, ...c.fe }, dr = { ...M.DEF_DR, ...c.dr };
+  const ch = { ...M.DEF_CH, ...c.ch }, fe = { ...M.DEF_FE, ...c.fe }, dr = { ...M.DEF_DR, alignBase: c.dr.buildType, ...c.dr };   // the build's suggestion applied: what every row recorded
   const p = printOf(M, ch, fe, dr, c.tier);
   return { p, code: M.encodeTune(ch, fe, M.alignDrOut(p.auto, dr), c.tier) };
 };

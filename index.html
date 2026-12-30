@@ -3962,20 +3962,16 @@ const ALIGN_SURFACE_G={rally:0.7,offroad:0.6};
 const alignRollOf=(rollDeg,base)=>rollDeg*(ALIGN_SURFACE_G[base]??1);
 // What an alignment starts from, as the card and the hints name it: BASELINE, or the build applied.
 const alignBaseLabelOf=base=>String(base??'baseline').toUpperCase();
-// The slider's ends. A typed or carried target may pass them: it is a goal, not a game setting.
+// The slider's ends. A typed target may pass them: it is a goal, not a game setting.
 const CAMBER_TARGET_MIN=-3.5,CAMBER_TARGET_MAX=0;
 const camberTargetDefOf=base=>CAMBER_TARGET_BY_BUILD[base??'baseline']??CAMBER_TARGET_BY_BUILD.track;
 // To the game's 0.1° step. It used to hold the target to the slider's ends as well.
 const camberTargetClamp=v=>Math.round(v*10)/10;
-// The stored target, or the build's default where none is set (null, or anything not a number).
+// The stored target, or the applied base's default where none is set (null, or anything not a number).
 const camberTargetOf=dr=>{
   const v=dr?.alignCamberTarget;
-  return typeof v==='number'&&isFinite(v)?camberTargetClamp(v):camberTargetDefOf(dr?.buildType);
+  return typeof v==='number'&&isFinite(v)?camberTargetClamp(v):camberTargetDefOf(dr?.alignBase);
 };
-// A build pick carries a set target's nudge: however far it sat from the old build's default, it lands
-// that far from the new one's. An unset target stays unset and follows the build.
-const camberTargetCarry=(v,from,to)=>typeof v==='number'&&isFinite(v)
-  ?camberTargetClamp(camberTargetDefOf(to)+(v-camberTargetDefOf(from))):v;
 // ── TERRAIN: the second AUTO alignment (dr.alignAuto 'terrain', docs/ALIGNMENT.md "TERRAIN") ──
 // For high-speed rough ground (trophy trucks, prerunners, gravel rally): the tyres flat at REST, not
 // mid-corner. Camber comes straight from the Rest Camber target (dr.alignRestTarget) with no roll term,
@@ -3987,14 +3983,11 @@ const TERRAIN_REST_BY_BUILD={baseline:-0.5,street:-0.5,track:-0.8,race:-1.0,drif
 const TERRAIN_REAR_SHARE={offroad:0};
 const TERRAIN_TOE_F=0.1,TERRAIN_TOE_R=0.1,TERRAIN_CASTER=6.5;
 const restTargetDefOf=base=>TERRAIN_REST_BY_BUILD[base??'baseline']??TERRAIN_REST_BY_BUILD.track;
-// The stored Rest Camber, or the build's default where none is set; rounded like the Camber Target.
+// The stored Rest Camber, or the applied base's default where none is set; rounded like the Camber Target.
 const restTargetOf=dr=>{
   const v=dr?.alignRestTarget;
-  return typeof v==='number'&&isFinite(v)?camberTargetClamp(v):restTargetDefOf(dr?.buildType);
+  return typeof v==='number'&&isFinite(v)?camberTargetClamp(v):restTargetDefOf(dr?.alignBase);
 };
-// A build pick carries a set Rest Camber's nudge, as camberTargetCarry does the Camber Target's.
-const restTargetCarry=(v,from,to)=>typeof v==='number'&&isFinite(v)
-  ?camberTargetClamp(restTargetDefOf(to)+(v-restTargetDefOf(from))):v;
 // TERRAIN's five values as the terms that build them, [label, degrees], like CORNER's `why`.
 const terrainWhyOf=(ch,tune,layout,build,restTarget)=>{
   const set=typeof restTarget==='number'&&isFinite(restTarget);
@@ -5586,7 +5579,7 @@ const decodeResult=(ctx,vals,typed,held,over=null)=>{
   const own={...imp.fe,...heldFeValues(ctx.fe,imp.fe,held?.fe??[])},fe=beg?begLockFe(ch,own,build):own;
   const{tune}=solveTune(ch,resolveFeEffective(ch,fe,build,phaseIn),gameMode,build,phaseIn);
   const align=beg||isPhysical(gameMode)?null
-    :alignOut(computeAlignment(ch,tune,ch.layout,build,dr.alignCamberTarget,dr.alignAuto,dr.alignRestTarget),dr,tier,gameMode);
+    :alignOut(computeAlignment(ch,tune,ch.layout,dr.alignBase,dr.alignCamberTarget,dr.alignAuto,dr.alignRestTarget),dr,tier,gameMode);
   return{fe,dr,vals:decodeCurrent({...ctx,tune},{f:1,label:'lb/in',dp:9},align)};
 };
 // The typed vs result table, a row per output: {id, typed, got, mark, reasons, moved, note}. typed, got and moved
@@ -18614,13 +18607,13 @@ function App(){
     bottomGPrevRef.current=r.prev;
     if(r.patch)setFeRaw(p=>({...p,...r.patch}));
   },[ch.rideHeightF,ch.rideHeightR,uiMode,fe.rideStiffMode,fe.rideBottomG,fe.rideStiffness,physics.rideRef,tune.fHz,tune.rHz]); // eslint-disable-line
-  // Beginner aims at the build's default camber target: like the alignment offsets, a hand-set target
+  // Beginner aims at the applied base's default camber target: like the alignment offsets, a hand-set target
   // is kept there, not applied.
   const camberTargetIn=uiMode==='beginner'?null:dr.alignCamberTarget;
   // Which AUTO: BEG has no ALIGNMENT section and reads CORNER, keeping a stored TERRAIN for INT+.
   const alignAutoIn=uiMode==='beginner'?'corner':dr.alignAuto;
-  const autoAlign=useMemo(()=>computeAlignment(ch,tune,ch.layout,dr.buildType,camberTargetIn,alignAutoIn,dr.alignRestTarget),
-    [ch,tune,ch.layout,dr.buildType,camberTargetIn,alignAutoIn,dr.alignRestTarget]);
+  const autoAlign=useMemo(()=>computeAlignment(ch,tune,ch.layout,dr.alignBase,camberTargetIn,alignAutoIn,dr.alignRestTarget),
+    [ch,tune,ch.layout,dr.alignBase,camberTargetIn,alignAutoIn,dr.alignRestTarget]);
   // AUTO plus the intent offsets, or MANUAL (INT+); pure AUTO at BEG. See alignOut.
   const align=useMemo(()=>alignOut(autoAlign,dr,uiMode,fe.gameMode),[autoAlign,dr,uiMode,fe.gameMode]);
   // The ALIGNMENT control's three states: 'auto' (CORNER), 'terrain' or 'manual'.
@@ -18630,7 +18623,7 @@ function App(){
   // (alignOfsFrom), so no switch moves a number the slider ranges can hold. Between the two AUTOs the
   // intent offsets stay, nudging whichever is active.
   const setAlignMode=mode=>setDr(p=>alignModePatch(p,mode,
-    a=>computeAlignment(ch,tune,ch.layout,p.buildType,camberTargetIn,a,p.alignRestTarget),uiMode,fe.gameMode));
+    a=>computeAlignment(ch,tune,ch.layout,p.alignBase,camberTargetIn,a,p.alignRestTarget),uiMode,fe.gameMode));
   // MANUAL values AUTO + intent cannot reach (alignBeyondReach): shown in ALIGNMENT and SHARE.
   const alignReach=useMemo(()=>uiMode==='beginner'?[]:alignBeyondReach(autoAlign,dr,fe.gameMode),[autoAlign,dr,uiMode,fe.gameMode]);
   // POWER SPLIT's SOLVE EXIT (PRO, AWD AUTO, not on SPORT): the centre split solved from the tune
@@ -19480,38 +19473,23 @@ function App(){
     ?splitRecLabel(diff.center-recommendedCenter):null;
   // Where the recommended split puts EXIT against MID: SOLVE EXIT's REC point.
   const recExitDrive=exitSplit?phaseTermsAt(ch,phaseRsOf(ch,tune),null,1-recommendedCenter/100,EXIT_G).drive:null;
-  // A set camber target carries its nudge to the new build (camberTargetCarry), in AUTO and MANUAL
-  // alignment alike; an unset one follows the build. The AUTO centre split needs nothing: it is
-  // stored as a nudge from REC (diffCenterOfs), so it lands the same distance from the new build's.
-  // Nothing else the build steers is written: the offsets, MANUAL values, diff intents and locks,
-  // diff type, brakes, fe and ch stay as they are.
-  const buildPickOf=(p,b)=>{
-    if(b===p.buildType)return{...p,buildType:b};
-    return{...p,buildType:b,alignCamberTarget:camberTargetCarry(p.alignCamberTarget,p.buildType,b),
-      alignRestTarget:restTargetCarry(p.alignRestTarget,p.buildType,b)};
-  };
-  // What a pick moved, for the note under Build Type: the camber target the tier aims at (Beginner's
-  // is always the build's default) and, on AWD in AUTO, the centre split. Session state.
+  // A build pick writes the build alone. Alignment starts from dr.alignBase, so a pick moves only the
+  // suggestion on its card; the AUTO centre split is stored as a nudge from REC (diffCenterOfs), so it
+  // lands the same distance from the new build's. Everything else the build steers follows it.
+  const buildPickOf=(p,b)=>({...p,buildType:b});
+  // What a pick moved, for the note under Build Type: on AWD in AUTO, the centre split. Session state.
   const[buildPickNote,setBuildPickNote]=useState(null);
   const setBuildType=b=>{
     if(b===dr.buildType)return;
-    const q=buildPickOf(dr,b);
-    const tOf=d=>uiMode==='beginner'?camberTargetDefOf(d.buildType):camberTargetOf(d);
-    const t0=tOf(dr),t1=tOf(q);
-    const s0=autoCenterOf(ch,dr),s1=autoCenterOf(ch,q);
-    const split=ch.layout==='AWD'&&!dr.diffManual&&s0!==s1?[s0,s1]:null;
-    setBuildPickNote(Math.abs(t0-t1)>1e-9||split?{build:b,camber:Math.abs(t0-t1)>1e-9?[t0,t1]:null,split}:null);
+    const s0=autoCenterOf(ch,dr),s1=autoCenterOf(ch,buildPickOf(dr,b));
+    setBuildPickNote(ch.layout==='AWD'&&!dr.diffManual&&s0!==s1?{build:b,split:[s0,s1]}:null);
     setDr(p=>buildPickOf(p,b));
   };
   // Shown while the build is still the one picked: an undo, or any other build change, hides it.
-  const buildPickMoved=buildPickNote&&[
-    buildPickNote.camber&&`camber target ${buildPickNote.camber[0].toFixed(1)}° → ${buildPickNote.camber[1].toFixed(1)}°`,
-    buildPickNote.split&&`centre split ${buildPickNote.split[0]} → ${buildPickNote.split[1]}% rear`,
-  ].filter(Boolean).join(', ');
   const buildPickNoteEl=buildPickNote&&buildPickNote.build===dr.buildType&&(
     <div data-build-note style={{display:'flex',gap:6,alignItems:'baseline',fontSize:10,color:T_MUTED,lineHeight:1.5,
         padding:'5px 8px',border:'1px solid #1e293b',borderRadius:2,margin:'2px 0 8px'}}>
-      <span style={{flex:1}}>Build → {buildLabelOf(buildPickNote.build)}: {buildPickMoved}. ↩ undoes it.</span>
+      <span style={{flex:1}}>Build → {buildLabelOf(buildPickNote.build)}: centre split {buildPickNote.split[0]} → {buildPickNote.split[1]}% rear. ↩ undoes it.</span>
       <button type="button" aria-label="Dismiss" onClick={()=>setBuildPickNote(null)}
         style={{background:'none',border:'none',color:T_FAINT,cursor:'pointer',padding:0,fontSize:11}}>✕</button>
     </div>);
@@ -19533,11 +19511,9 @@ function App(){
     const presetDr={...s.dr,diffBiasExit:ch.layout==='FWD'?-exitV||0:exitV};
     commit(`load ${s.name??'preset'}`,()=>{
       setFe(adjustedFe);
-      // A preset carries no alignment: keep the live one (AUTO or TERRAIN included). A set camber target
-      // and Rest Camber carry their nudge to the preset's build, as a Build Type pick does.
-      setDr(p=>({...DEF_DR,...alignFieldsOf(p),...presetDr,
-        alignCamberTarget:camberTargetCarry(p.alignCamberTarget,p.buildType,presetDr.buildType),
-        alignRestTarget:restTargetCarry(p.alignRestTarget,p.buildType,presetDr.buildType)}));
+      // A preset carries no alignment: keep the live one, all of it. After presetDr, whose spread of
+      // DEF_DR has default alignment fields that would reset it (docs/HISTORY.md).
+      setDr(p=>({...DEF_DR,...presetDr,...alignFieldsOf(p)}));
     });
   };
   // ── GARAGE actions ────────────────────────────────────────────────────────

@@ -8,6 +8,7 @@
 // 1. Maths — the baseline's figures, and each build's unchanged.
 // 2. The field — codec id 137, and every way a record from before it arrives (stored tune, share code,
 //    garage build, COPY CODE, DNA): each keeps its own build's alignment.
+// 3. A build pick and a factory preset — neither moves the alignment.
 
 const fs = require('fs');
 const path = require('path');
@@ -22,7 +23,7 @@ const slice = (a, b) => {
 // Each name is a getter, so a name the app doesn't define yet fails the test that reads it, not the file.
 const NAMES = ['DEF_CH', 'DEF_FE', 'DEF_DR', 'computeAlignment', 'alignOut', 'alignBaseLabelOf', 'CODEC_FIELDS', 'ALIGN_BASE_DEC',
   'encodeTune', 'decodeTune', 'sanitizeTune', 'mergeTune', 'partDiffers', 'repairDr', 'buildDrOnLoad', 'recordCode', 'buildAsCode', 'dnaAsBuild', 'DNA_ARCHETYPES',
-  'ALIGN_DR_KEYS'];
+  'ALIGN_DR_KEYS', 'alignFieldsOf', 'PRESET_SAVES', 'presetExitOf', 'camberTargetOf', 'restTargetOf'];
 const store = {};
 const M = new Function('localStorage',
   slice('// ── colour meanings ──', 'const arbRowMeta=') + '\n' +
@@ -33,6 +34,8 @@ const M = new Function('localStorage',
   slice('const DNA_ARCHETYPES=', 'const Hint=') + '\n' +
   slice('// ── Section visibility', '// Every preset authors damping') + '\n' +
   slice('// ── GARAGE entry model', '// Auto-tags: DERIVED') + '\n' +
+  slice('const PRESET_SAVES=(()=>{', '// LEGACY — the six') + '\n' +
+  slice('const presetExitOf=', '\n};') + '\n};\n' +
   slice('const CODEC_FIELDS=', 'const useTwoTap=') +
   `\nreturn{${NAMES.map(n => `get ${n}(){return ${n};}`).join(',')}};`)({ getItem: k => store[k] ?? null });
 
@@ -130,6 +133,37 @@ t('COPY CODE and buildAsCode of an old build, and a DNA build, keep the build\'s
   eq(M.buildAsCode(old).tune.dr.alignBase, 'drift', 'buildAsCode');
   eq(M.dnaAsBuild(M.DNA_ARCHETYPES[0]).dr.alignBase, 'street', 'DNA');
   ok(/dr:\{\.\.\.DEF_DR,diffCenterOfs:null,alignBase:null,\.\.\.s\.dr\}/.test(src), 'the V9 import takes the default baseline');
+});
+
+console.log('\n3. A build pick and a preset leave the alignment alone');
+const BUILDS = ['street', 'track', 'race', 'drift', 'rally', 'offroad', 'drag'], TIERS = ['beginner', 'intermediate', 'pro'];
+// The printed alignment as App computes it: Beginner ignores a set target and TERRAIN.
+const autoOf = (dr, tier) => { const beg = tier === 'beginner';
+  return M.computeAlignment(ch0, tune0, 'RWD', dr.alignBase, beg ? null : dr.alignCamberTarget, beg ? 'corner' : dr.alignAuto, dr.alignRestTarget); };
+const printAlign = (dr, tier) => { const a = autoOf(dr, tier), o = M.alignOut(a, dr, tier, 'horizon'); return [...five(o), a.roll, a.target, M.camberTargetOf(dr), M.restTargetOf(dr)]; };
+t('App, the ALIGNMENT modes and DECODE all solve from alignBase', () => {
+  const calls = [...src.matchAll(/computeAlignment\(ch,tune,(?:ch\.)?layout,([\w.]+)/g)].map(m => m[1]);
+  eq([...new Set(calls)].sort().join(), 'dr.alignBase,p.alignBase', 'bases');
+});
+t('a build pick writes buildType and nothing else', () => {
+  const p = drOf({ buildType: 'track', alignBase: 'drift', alignCamberTarget: -1.8, alignRestTarget: -0.6 });
+  const pick = new Function(slice('const buildPickOf=', '\n  // What a pick moved') + '\nreturn buildPickOf;')();
+  eq(JSON.stringify(pick(p, 'race')), JSON.stringify({ ...p, buildType: 'race' }), 'pick');
+});
+t('for the same tune, no build moves a printed alignment number, in any tier or mode', () => {
+  for (const tier of TIERS) for (const o of [{}, { alignAuto: 'terrain' }, { alignManual: true }, { alignOfsToeF: 0.2, alignCamberTarget: -1.8 }])
+    eq(new Set(BUILDS.map(b => JSON.stringify(printAlign(drOf({ ...o, buildType: b }), tier)))).size, 1, `${tier} ${JSON.stringify(o)}`);
+});
+t('a factory preset keeps every live alignment field', () => {
+  const body = slice('const loadPreset=', '// ── GARAGE actions'), m = body.match(/const exitV=[^\n]*\n\s*const presetDr=[^\n]*/), u = body.match(/setDr\((p=>\(\{[\s\S]*?\}\))\);/);
+  ok(m && u, 'loadPreset has moved');
+  const load = new Function('M', 's', 'ch', `const{DEF_DR,alignFieldsOf,presetExitOf}=M;${m[0]}\nreturn ${u[1]};`);
+  const live = drOf({ alignBase: 'drift', alignAuto: 'terrain', alignOfsToeF: 0.2, alignCamberTarget: -1.8, alignRestTarget: -0.6, alignManCaster: 6.6 });
+  for (const s of Object.values(M.PRESET_SAVES)) {
+    const d = load(M, s, M.DEF_CH)(live);
+    for (const k of M.ALIGN_DR_KEYS) eq(d[k], live[k], `${s.name} ${k}`);
+    eq(d.buildType, s.dr.buildType, `${s.name} build`);
+  }
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);
