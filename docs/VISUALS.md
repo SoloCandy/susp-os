@@ -429,7 +429,7 @@ it overshoots, and how ride Hz and damping interact.
 | dashed vertical line | settle time: the **last** time the trace leaves the ±10% band |
 | small ring on the centre line | the first neutral (ride-height) crossing: a rise-speed marker, not a settle marker. None when it falls after the window; the readout still gives it |
 
-Readouts per axle: `settle Xs` (or `>4.00s` when the trace is still outside the band
+Readouts per axle: `F settle Xs` (or `F settle >4.00s` when the trace is still outside the band
 then, with the dashed line pinned to the window's edge), and `F neutral ≈Xs` (or
 `F no neutral cross` for a trace that never crosses, or not within 4 s, as just under critical).
 

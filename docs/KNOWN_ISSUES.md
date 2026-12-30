@@ -654,6 +654,18 @@ like BOTTOM G's, and shares its assumptions:
   so it shows the shortfall. EQUAL CATCH caps each axle at the ceiling on its own instead, so only
   the capped axle is short and the car no longer lands level.
 
+## Limitation — coming back off the bump stops is a drawing
+
+The model says when an end reaches its stops and how fast. It has nothing for what happens then: a stop's own spring, its rebound, the tyre. The LANDING chart and
+the pill's car take the stops to absorb the speed that is left and let the axle go from there (`landingTraceOf`), and the car's jolt is only a sign of the hit. Read the
+line up to the burst; past it, only the direction means anything.
+
+## Decided — bottoming out on the test landing raises no flag outside LANDING
+
+The test landing is a yardstick, the same for every car, not a landing you said you wanted. Most road and track tunes are under 100% on purpose, so a flag for it
+would be up nearly always and say nothing. Under RATIO and INDEPENDENT the app doesn't know which drop you care about. To have one checked, pick BUMP MODE → LANDING: its
+Drop is what you asked for, and `damp.landing` and `susp.bumpStops` judge that.
+
 ## Limitation — entering LANDING firms a bump that catches less than 10% of ride height
 
 Entering BUMP MODE → LANDING seeds Drop with the drop the current bump already catches, so the tune
