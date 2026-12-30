@@ -251,6 +251,8 @@ const cases = [
     layouts: [{ id: 'l1', name: 'MINE', hidden: [], modeNotes: false }], assign: { pro: { horizon: 'l1' } } } }, name: 'pro · horizon · desktop · damper pill with MODE NOTES off' },
   ...[DESKTOP, NARROW].map(viewport => ({ tier: 'pro', game: 'horizon', viewport, seen: true, pill: 'use', seed: PILL_ON,
     name: `pro · horizon · ${viewport === DESKTOP ? 'desktop' : '375 px'} · damper pill` })),
+  ...[DESKTOP, NARROW].map(viewport => ({ tier: 'intermediate', game: 'horizon', viewport, seen: true, pill: 'strip', seed: PILL_ON,
+    name: `intermediate · horizon · ${viewport === DESKTOP ? 'desktop' : '375 px'} · damper pill: the balance strip, and what a change did` })),
   ...[DESKTOP, NARROW].map(viewport => ({ tier: 'pro', game: 'beamng', viewport, seen: true, pill: 'edge', seed: PILL_ON, fe: { reboundZeta: 130, dampingBias: 45 },
     name: `pro · beamng · ${viewport === DESKTOP ? 'desktop' : '375 px'} · damper pill, dots past its edge` })),
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, pill: 'edge', seed: PILL_ON, fe: { reboundZeta: 130, dampingBias: 45 },
@@ -1462,6 +1464,8 @@ async function pillProblems(page, how, tier, game, viewport) {
     }
     if (how === 'flag') {
       if (!/Bump above rebound/.test(await says() ?? '')) problems.push(`the status line reads "${await says()}"`);
+      await page.click('[data-pill-strip] [data-pill-line="sync"]'); await wait(400);
+      if (await has('[data-pill-report]') || !/Bump above rebound/.test(await says() ?? '')) problems.push(`a report covers a live flag: "${await says()}"`);
       await page.click('button[data-pill-status]'); await wait(500);
       if (await page.evaluate(() => getComputedStyle(document.getElementById('zone-flags')).visibility) === 'hidden') problems.push('the status line did not open FLAGS');
       const go = await page.evaluate(() => { const b = [...document.querySelectorAll('#zone-flags button')].find(b => /^(GO TO CONTROL|SHOW IN LAYOUT)$/.test(b.textContent.trim())); b?.click(); return b?.textContent.trim(); });
@@ -1501,7 +1505,7 @@ async function pillProblems(page, how, tier, game, viewport) {
     if (!/(kerbs|\w)/.test(await says() ?? '')) problems.push('the status line is empty');
     const wide = await page.evaluate(() => { const b = document.querySelector('#zone-damping').getBoundingClientRect(); return [...document.querySelectorAll('#zone-damping [data-pill-around] *')].some(e => e.getBoundingClientRect().right > b.right + 1); });
     if (wide) problems.push('something is wider than the section');
-  } else if (!['use', 'edge', 'landing', 'layersoff', 'car', 'carstill', 'moved'].includes(how)) {
+  } else if (!['use', 'strip', 'edge', 'landing', 'layersoff', 'car', 'carstill', 'moved'].includes(how)) {
     problems.push(`no checks for pill: '${how}'`);
   } else {
     if (viewport.width <= 768) { await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'INPUTS')?.click()); await wait(400); await openDampers(); }
@@ -1527,6 +1531,9 @@ async function pillProblems(page, how, tier, game, viewport) {
     };
     const undo = async () => { await page.evaluate(() => document.querySelector('.undo-btn[aria-label="Undo"]').click()); await wait(450); };
     if (!(await rect(R)) || !(await rect(B))) return [...problems, 'no dots'];
+    // The status line, in CSS px whatever the page's zoom.
+    const status = () => page.evaluate(() => { const e = document.querySelector('[data-pill-status]'), r = e.querySelector('[data-pill-report]');
+      return { text: e.innerText.replace(/\s+/g, ' ').trim(), report: r?.innerText ?? null, flag: e.tagName === 'BUTTON', h: e.offsetHeight, cut: [e, ...e.children].some(x => x.scrollWidth > x.clientWidth + 1 && x.clientWidth > 0) }; });
     await show();
     const pad0 = await rect(PAD), px = pad0.w / 60; // px per unit of bias
     const inside = async when => { const p = await rect(PAD); for (const q of [R, B]) { const d = await rect(q); if (d.x < p.l - 1 || d.x > p.r + 1 || d.y < p.t || d.y > p.b) problems.push(`${when}: ${q} is off the pill`); } };
@@ -1541,6 +1548,12 @@ async function pillProblems(page, how, tier, game, viewport) {
     if (how === 'edge') {
       const f = await feOf();
       if (f.reboundZeta !== 130 || f.dampingBias !== 45) problems.push(`showing the pill changed fe: ${JSON.stringify(f)}`);
+      // All four figures at their longest: the report keeps to two lines.
+      if (game === 'beamng') {
+        await drag(R, 0, 60); await drag(R, -30, 0);
+        const st = await status(); if (!st.report && !st.flag) problems.push('no report after a drag');
+        if (st.h > 50 || st.cut) problems.push(`the status line is ${st.h} px tall${st.cut ? ', and cut off' : ''}: ${st.text}`);
+      }
       return problems;
     }
     if (how === 'layersoff') {
@@ -1670,6 +1683,57 @@ async function pillProblems(page, how, tier, game, viewport) {
       if (g0 > 3 || g1 > 3) problems.push(`B is ${g0.toFixed(1)} then ${g1.toFixed(1)} px off its line`);
       await match('after the drop'); await clean('after the drop'); await fits('after the drop');
       return problems;
+    }
+    if (how === 'strip') {
+      const STRIP = '[data-pill-strip]', on = m => `${STRIP} [data-pill-line="${m}"]`, fe0 = await feOf(), out0 = await printed(), words = (await status()).text;
+      const strip = () => page.evaluate(q => { const e = document.querySelector(q), pad = document.querySelector('[data-pill-pad]'); return e && { label: e.getAttribute('aria-label'), top: e.getBoundingClientRect().top - pad.getBoundingClientRect().bottom,
+        text: e.innerText.replace(/\s+/g, ' ').trim(), h: [...e.querySelectorAll('button')].map(b => b.offsetHeight), pressed: [...e.querySelectorAll('[aria-pressed="true"]')].map(b => b.dataset.pillLine).join(), onPad: pad.querySelectorAll('.pill-line, [data-pill-line]').length }; }, STRIP);
+      let s = await strip();
+      if (!s) return [...problems, 'no balance strip'];
+      if (s.label !== 'R balance' || !s.text.startsWith('R balance') || s.pressed !== 'standard') problems.push(`the strip starts as ${JSON.stringify(s)}`);
+      if (s.top < 0 || s.onPad || s.h.length !== 3 || s.h.some(h => h < 43.5)) problems.push(`the strip's buttons: ${JSON.stringify(s)}`);
+      // The names on the pill are only names.
+      await show(); const tag = await rect('[data-pill-tag="sync"]');
+      if (!tag) problems.push('no TIME on the pill'); else { await page.mouse.click(tag.x, tag.y); await wait(300); if (!same(await feOf(), fe0)) problems.push('a press on TIME\'s name wrote something'); }
+      // TIME, and one undo.
+      await page.click(on('sync')); await wait(400); let f = await feOf(), st = await status(); s = await strip();
+      if (f.dampBalMode !== 'sync' || s.pressed !== 'sync') problems.push(`TIME: ${JSON.stringify(f)}, pressed ${s.pressed}`);
+      if (!/^TIME: rear rebound 6\.\d → 5\.\d · rear bump .* · ROCK 0\.\d → 5\.\d%$/.test(st.report ?? '')) problems.push(`TIME reports "${st.report}"`);
+      if (st.h > 50 || st.cut) problems.push(`the report is ${st.h} px tall${st.cut ? ' and cut off' : ''}`);
+      await undo(); st = await status();
+      if (!same(await feOf(), fe0) || st.report) problems.push(`one ↩ after TIME left ${JSON.stringify(await feOf())}, "${st.report}"`);
+      // The line already held.
+      await page.click(on('standard')); await wait(300);
+      if ((await status()).report) problems.push(`holding the held line reports "${(await status()).report}"`);
+      // B on SAME: nothing pressed; FORCE is bump's own.
+      await page.focus(B); await wait(200); s = await strip();
+      if (s.label !== 'B balance' || s.pressed) problems.push(`B's strip: ${JSON.stringify(s)}`);
+      await page.click(on('neutral')); await wait(400); f = await feOf();
+      if (f.bumpBalMode !== 'neutral' || f.dampBalMode !== fe0.dampBalMode) problems.push(`B on FORCE: ${JSON.stringify(f)}`);
+      await undo();
+      // A drag: after release, not before; gone when the next begins.
+      const during = await drag(R, 0, -40, async () => (await status()).report); st = await status();
+      if (during) problems.push(`a report during a drag: "${during}"`);
+      if (!/^Rebound 5\.8 \/ 6\.4 → /.test(st.report ?? '')) problems.push(`a drag reports "${st.report}"`);
+      const p = await rect(R); await page.mouse.move(p.x, p.y); await page.mouse.down(); await wait(150);
+      if ((await status()).report) problems.push('the report stays into the next drag');
+      await page.mouse.up(); await undo();
+      // Quick arrow presses are one change, from before the first.
+      await page.focus(R); for (let i = 0; i < 3; i++) { await page.keyboard.press('Shift+ArrowUp'); await wait(120); } await wait(200); st = await status();
+      const now = await printed(); if (!(st.report ?? '').startsWith(`Rebound ${out0.rebF.toFixed(1)} / ${out0.rebR.toFixed(1)} → ${now.rebF.toFixed(1)} / ${now.rebR.toFixed(1)}`)) problems.push(`three presses report "${st.report}"`);
+      // Any other write takes it away: LOAD here.
+      await page.click('[data-pill-load]'); await wait(400);
+      if ((await status()).report) problems.push(`LOAD left "${(await status()).report}"`);
+      while (!same(await feOf(), fe0) && !(await page.isDisabled('.undo-btn[aria-label="Undo"]'))) await undo();
+      // It goes by itself.
+      await page.click(on('sync')); await wait(5000); if (!(await status()).report) problems.push('the report went before 5 s');
+      await wait(1600); if ((await status()).report) problems.push('the report is still there after 6.6 s');
+      await undo(); if ((await status()).text !== words) problems.push(`the plain words became "${(await status()).text}"`);
+      // HYBRID joins while it is held; everything still fits.
+      await page.selectOption('[data-pill-bal="reb"]', 'hybrid'); await wait(500); s = await strip();
+      if (s.pressed !== 'hybrid' || s.h.length !== 4) problems.push(`HYBRID's strip: ${JSON.stringify(s)}`);
+      if (!/^HYBRID: /.test((await status()).report ?? '')) problems.push(`the Balance dropdown reports "${(await status()).report}"`);
+      await fits('with HYBRID'); return problems;
     }
     const names = await page.evaluate(() => [...document.querySelectorAll('[data-pill-line]')].map(e => e.dataset.pillLine).sort().join());
     if (names !== 'neutral,standard,sync') problems.push(`lines: ${names}`);

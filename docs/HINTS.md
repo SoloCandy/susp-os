@@ -3469,7 +3469,12 @@ both its directions, or up and down alone where bump is tied to rebound or to EQ
 When a change to the car (weight, springs, a loaded chassis) has moved the printed dampers since a damper setting was last changed, a line under
 the note shows both: The car change moved Rebound 5.0 / 6.0 → 5.4 / 6.3. Changing any damper setting, an undo or a reload clears it.
 
-The status line above it shows the worst live damper flag, or `pillSays`' plain words when there is none. The words come from ζ and the
+Under the pad, **R balance** (or **B balance**, the dot last touched) names a strip of buttons, one per line: ζ, TIME, FORCE, and HYBRID while it is held.
+The names on the pill itself are only names.
+
+The status line under it shows the worst live damper flag; with none, what the last change made on the pill did, for 6 s (`pillReport`, such as
+TIME: rear rebound 6.4 → 5.4 · rear bump 3.6 → 3.0 · ROCK 0.3 → 5.8%); otherwise `pillSays`' plain words. The report gives facts, never a
+verdict, and goes early when the next drag starts or the tune changes some other way. The words come from ζ and the
 bias alone; they are a description, not a grade.
 
 **REBOUND MODE** (INT/PRO) — MANUAL, SETTLE TIME, then CHARACTER:

@@ -355,7 +355,7 @@ each move writes the field its mode's slider writes, inside that slider's range,
   from it, so elsewhere it moves no damper. It is the softest bump that keeps **both** ends off the bump stops; the hatching below it is
   short. LANDING solves the Ride Reference axle, so B sits below the line where the other axle needs more. No ride heights, no line.
 - Bump under Bump Balance SAME or EQUAL CATCH moves up and down only: rebound's split, or the drops, set its other axis.
-- Taking a line (its label, or letting go of a dot near it) sets that stroke's balance mode **and puts its bias to 0**. The standard
+- Taking a line (its button in the strip under the pill, or letting go of a dot near it) sets that stroke's balance mode **and puts its bias to 0**. The standard
   mode buttons keep the bias. On MANUAL there is no balance to hold, so the pair is typed onto the line and the mode stays.
 - A drag steps 0.1 (settle time 0.001 s). A typed figure steps finer, so the axle not typed keeps its print. An axis a drag barely
   moves (under 0.5) keeps its stored value.
