@@ -212,8 +212,9 @@ value needs no bump (see "Extending an enum").
 | 134 | fe | rebManR | raw number — MANUAL rear rebound, as 133 |
 | 135 | fe | bumpManF | raw number — MANUAL front bump, as 133 |
 | 136 | fe | bumpManR | raw number — MANUAL rear bump, as 133 |
+| 137 | dr | alignBase | enum (`ALIGN_BASE_ENC/DEC`: `baseline` 0, `street` 1, `track` 2, `race` 3, `drift` 4, `rally` 5, `offroad` 6, `drag` 7) — whose alignment is applied; always written; absent = a code from before it, which takes its own build (id 19), see note; an unknown index reads `baseline` |
 
-**Next available id: 137.**
+**Next available id: 138.**
 
 Ids 116–121 are MEASURE NAT BAL's optional **SPRING SPLITS**: up to two readings at bars 1/1
 with the springs split front/rear, each stored as its front Hz, rear Hz and the mech balance
@@ -259,6 +260,12 @@ is null, meaning the build's own (`CAMBER_TARGET_BY_BUILD`, read from id 19), so
 set it writes no 127 and every code from before it prints as it did: no version bump. A set target
 is an absolute angle and travels in the ALIGNMENT part. An app older than 127 skips it and prints the
 build's camber, as with 91–95. Beginner aims at the build's default whatever 127 says.
+
+Id 137 says whose alignment the offsets and AUTO start from: the baseline, or the build whose
+suggestion was applied ([ALIGNMENT.md](ALIGNMENT.md)). It is written even at its default, like 128: a code
+without it is from before the field and printed its build's alignment, so `decodeTune` reads the base from
+id 19. That happens before the parts are picked, so taking ALIGNMENT without DRIVETRAIN still lands on the
+sender's. An app older than 137 skips it and prints the build's alignment.
 
 Id 124 is a target, like `rideBottomG` (123): a code carries the drop the sender wanted
 caught, and bump ζ re-solves against the reader's Hz and ride heights. Because the drop is a
@@ -462,7 +469,7 @@ choice, decided after the code is read.
 | `damp` (DAMPERS) | `fe` | dampingMode, dampCharMode, dampBalMode, dampingBias, bumpBalMode, bumpDampingBias, reboundZeta, bumpRatio, bumpZeta, landingPct, settleTarget, settleBias, settleMode, rebManF, rebManR, bumpManF, bumpManR |
 | `arb` (ARB) | `fe` | arbBias, arbMode, arbTargetRollMan, arbShareMan, arbBasicMan, arbAutoOffset, arbWheelMan, arbBalMode, arbBalTarget, arbBalTargetMode, arbBalDelta, arbBalAbs, phaseExitG, arbManF, arbManR, arbSplitOpposite, arbNeutralEqual, springShare, springShareAuto |
 | `dr` (DRIVETRAIN) | `dr` | buildType, diffType, diffManual, diffSplitMode, diffExitTarget, diffBiasEntry, diffBiasExit, diffFrontExitBias, diffAccel, diffDecel, diffFrontAccel, diffFrontDecel, diffRearAccel, diffRearDecel, diffCenter, diffCenterOfs, brakeStock, brakeBiasShift, brakeCentre, brakeDecel, brakeEntryTarget |
-| `align` (ALIGNMENT) | `dr` | alignOfsCamberF, alignOfsCamberR, alignOfsToeF, alignOfsToeR, alignOfsCaster, alignCamberTarget, alignAuto, alignRestTarget — applying it also sets the reader's `alignManual` to false |
+| `align` (ALIGNMENT) | `dr` | alignOfsCamberF, alignOfsCamberR, alignOfsToeF, alignOfsToeR, alignOfsCaster, alignCamberTarget, alignAuto, alignRestTarget, alignBase — applying it also sets the reader's `alignManual` to false |
 | `tier` (TIER) | `meta` | tier — **`applies:false`**: listed so the reader sees what the code records, never merged |
 | `carries` (CARRIES) | `meta` | carries — **`applies:false`**: decides which of the parts above can be ticked at all (`partCarried` / `carriedSel`), never merged or shown as a row |
 
@@ -712,6 +719,7 @@ undocumented.
 | `LAYOUT_DEC` | 0 `FWD` · 1 `RWD` · 2 `AWD` |
 | `BUILD_DEC` | 0 `street` · 1 `track` · 2 `drift` · 3 `rally` · 4 `offroad` · 5 `drag` · 6 `race` |
 | `ALIGN_AUTO_DEC` | 0 `corner` · 1 `terrain` |
+| `ALIGN_BASE_DEC` | 0 `baseline` · 1 `street` · 2 `track` · 3 `race` · 4 `drift` · 5 `rally` · 6 `offroad` · 7 `drag` |
 | `TIER_DEC` | 0 `beginner` · 1 `intermediate` · 2 `pro` (UI labels: BEG / INT / PRO) |
 | `BUMP_BAL_MODE_DEC` | 0 `same` · 1 `standard` · 2 `sync` · 3 `neutral` · 4 `hybrid` · 5 `catch` (UI: SAME, STANDARD, TIME SYNC, HYBRID, EQUAL FORCE, EQUAL CATCH — the last offered only under BUMP MODE LANDING, and read as `same` under any other) |
 | `BRAKE_CENTRE_DEC` | 0 `rec` · 1 `grip` · 2 `entry` (UI labels: REC / GRIP / ENTRY) |

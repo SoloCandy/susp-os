@@ -6,6 +6,8 @@
 // paths out of the app rather than mirroring them. docs/ALIGNMENT.md has the model.
 //
 // 1. Maths — the baseline's figures, and each build's unchanged.
+// 2. The field — codec id 137, and every way a record from before it arrives (stored tune, share code,
+//    garage build, COPY CODE, DNA): each keeps its own build's alignment.
 
 const fs = require('fs');
 const path = require('path');
@@ -18,13 +20,21 @@ const slice = (a, b) => {
   return src.slice(i, j);
 };
 // Each name is a getter, so a name the app doesn't define yet fails the test that reads it, not the file.
-const NAMES = ['DEF_CH', 'DEF_FE', 'DEF_DR', 'computeAlignment', 'alignOut', 'alignBaseLabelOf'];
+const NAMES = ['DEF_CH', 'DEF_FE', 'DEF_DR', 'computeAlignment', 'alignOut', 'alignBaseLabelOf', 'CODEC_FIELDS', 'ALIGN_BASE_DEC',
+  'encodeTune', 'decodeTune', 'sanitizeTune', 'mergeTune', 'partDiffers', 'repairDr', 'buildDrOnLoad', 'recordCode', 'buildAsCode', 'dnaAsBuild', 'DNA_ARCHETYPES',
+  'ALIGN_DR_KEYS'];
+const store = {};
 const M = new Function('localStorage',
   slice('// ── colour meanings ──', 'const arbRowMeta=') + '\n' +
   slice('const DEF_CH=', 'const BRAKE_BIAS_SCALE=') + '\n' +
   slice('const GAME_MODE_ENC=', 'const CODEC_FIELDS=') + '\n' +
+  slice('const fmtSigned=', '\n') + '\n' +
+  slice('// ── Share mode matching ──', 'const mergeDefaults=') + '\n' +
+  slice('const DNA_ARCHETYPES=', 'const Hint=') + '\n' +
+  slice('// ── Section visibility', '// Every preset authors damping') + '\n' +
+  slice('// ── GARAGE entry model', '// Auto-tags: DERIVED') + '\n' +
   slice('const CODEC_FIELDS=', 'const useTwoTap=') +
-  `\nreturn{${NAMES.map(n => `get ${n}(){return ${n};}`).join(',')}};`)({ getItem: () => null });
+  `\nreturn{${NAMES.map(n => `get ${n}(){return ${n};}`).join(',')}};`)({ getItem: k => store[k] ?? null });
 
 let pass = 0, fail = 0;
 const t = (name, fn) => {
@@ -66,6 +76,60 @@ t('TERRAIN on the baseline rests at −0.5, the rear at half', () => {
 });
 t('a base is named in capitals, and a missing one is the baseline', () => {
   eq(['baseline', 'drift', undefined].map(M.alignBaseLabelOf).join(), 'BASELINE,DRIFT,BASELINE', 'labels');
+});
+
+console.log('\n2. The field: id 137, and records from before it');
+const drOf = o => ({ ...M.DEF_DR, ...o });
+const codeOf = dr => M.encodeTune(M.DEF_CH, M.DEF_FE, drOf(dr), 'pro');
+const pairs = code => atob(code).split('|').filter(p => !p.startsWith('~'));
+const stripId = (code, id) => btoa(pairs(code).filter(p => !p.startsWith(`${id}:`)).join('|'));
+const setId = (code, id, v) => btoa(pairs(code).map(p => p.startsWith(`${id}:`) ? `${id}:${v}` : p).join('|'));
+const liveTune = dr => ({ ch: { ...M.DEF_CH }, fe: { ...M.DEF_FE }, dr: drOf(dr) });
+// The stored tune as usePersist hands it to repairDr: over the defaults, the raw record in the store.
+const storedDr = raw => {
+  if (raw) store.suspos_dr_v8 = JSON.stringify(raw); else delete store.suspos_dr_v8;
+  try { return M.repairDr({ ...M.DEF_DR, ...raw }); } finally { delete store.suspos_dr_v8; }
+};
+t('id 137 is alignBase, always written, with the permanent table', () => {
+  const f = M.CODEC_FIELDS.find(x => x.id === 137);
+  ok(f && f.group === 'dr' && f.key === 'alignBase' && f.always, JSON.stringify(f));
+  eq(JSON.stringify(M.ALIGN_BASE_DEC), JSON.stringify(['baseline', 'street', 'track', 'race', 'drift', 'rally', 'offroad', 'drag']), 'table');
+  M.ALIGN_BASE_DEC.forEach((b, i) => eq(f.enc[b], i, b));
+});
+t('a baseline DRIFT tune round-trips as baseline, and an applied one as DRIFT', () => {
+  for (const b of ['baseline', 'drift']) eq(M.sanitizeTune(M.decodeTune(codeOf({ buildType: 'drift', alignBase: b }))).dr.alignBase, b, b);
+});
+t('a code without 137 takes its own build, and ALIGNMENT taken alone keeps the sender\'s', () => {
+  const raw = M.decodeTune(stripId(codeOf({ buildType: 'drift' }), 137)), inc = M.sanitizeTune(raw);
+  eq(raw.dr.alignBase, 'drift', 'decoded'); eq(inc.dr.alignBase, 'drift', 'sanitized');
+  const out = M.mergeTune(liveTune({ buildType: 'track' }), inc, { align: true });
+  eq(out.dr.alignBase, 'drift', 'merged'); eq(out.dr.buildType, 'track', 'build untouched');
+  eq(M.mergeTune(liveTune({ buildType: 'track' }), inc, { dr: true }).dr.alignBase, 'baseline', 'DRIVETRAIN alone leaves the alignment');
+});
+t('an unknown 137 index and a corrupt stored value read as baseline', () => {
+  eq(M.sanitizeTune(M.decodeTune(setId(codeOf({ buildType: 'drift' }), 137, 99))).dr.alignBase, 'baseline', 'index');
+  eq(storedDr({ buildType: 'drift', alignBase: 'nope' }).alignBase, 'baseline', 'stored');
+});
+t('a stored tune from before the field takes its build; a new visitor gets the baseline', () => {
+  eq(storedDr({ buildType: 'rally' }).alignBase, 'rally', 'old'); eq(storedDr({ buildType: 'rally', alignBase: null }).alignBase, 'rally', 'null');
+  eq(storedDr({ diffAccel: 40 }).alignBase, 'street', 'no build'); eq(storedDr({ buildType: 'nope' }).alignBase, 'street', 'bad build');
+  eq(storedDr({ buildType: 'rally', alignBase: 'baseline' }).alignBase, 'baseline', 'current'); eq(storedDr(null).alignBase, 'baseline', 'new');
+});
+t('LOAD BUILD: an old build brings its own alignment, whole; one with none keeps the live one', () => {
+  const live = drOf({ alignAuto: 'terrain', alignCamberTarget: -3, alignBase: 'race' });
+  const a = M.buildDrOnLoad(live, { buildType: 'drift', alignManual: false, alignOfsToeF: 0.2 }, ch0);
+  eq([a.alignBase, a.alignAuto, a.alignCamberTarget, a.alignOfsToeF].join(), 'drift,corner,,0.2', 'own');
+  const b = M.buildDrOnLoad(live, { buildType: 'drift' }, ch0);
+  eq([b.alignBase, b.alignAuto, b.alignCamberTarget, b.buildType].join(), 'race,terrain,-3,drift', 'live kept');
+  eq(M.buildDrOnLoad(live, drOf({ buildType: 'drift' }), ch0).alignBase, 'baseline', 'a current build keeps its base');
+  ok(/if\(e\.dr\)setDr\(p=>buildDrOnLoad\(p,e\.dr,ch\)\);/.test(src), 'garageLoadBuild does not use it');
+});
+t('COPY CODE and buildAsCode of an old build, and a DNA build, keep the build\'s alignment', () => {
+  const old = { kind: 'build', fe: {}, dr: { buildType: 'drift' } };
+  eq(M.decodeTune(M.recordCode(old, [old], M.DEF_CH, M.DEF_DR)).dr.alignBase, 'drift', 'COPY CODE');
+  eq(M.buildAsCode(old).tune.dr.alignBase, 'drift', 'buildAsCode');
+  eq(M.dnaAsBuild(M.DNA_ARCHETYPES[0]).dr.alignBase, 'street', 'DNA');
+  ok(/dr:\{\.\.\.DEF_DR,diffCenterOfs:null,alignBase:null,\.\.\.s\.dr\}/.test(src), 'the V9 import takes the default baseline');
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

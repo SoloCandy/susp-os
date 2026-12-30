@@ -440,7 +440,7 @@ t('an archetype becomes a build made on the default car', () => {
   for (const a of M.DNA_ARCHETYPES) {
     const b = M.dnaAsBuild(a), ref = M.applyDNA(M.DEF_CH, M.DEF_FE, M.DEF_DR, a);
     same(b.madeOn, M.DEF_CH, a.name + ' madeOn');
-    same(b.fe, ref.fe, a.name + ' fe'); same(b.dr, ref.dr, a.name + ' dr');
+    same(b.fe, ref.fe, a.name + ' fe'); same(b.dr, { ...ref.dr, alignBase: 'street' }, a.name + ' dr');   // a DNA has no alignment: its Build Type's, as before id 137
     assert(M.buildLoadMode({ ...b, kind: 'build' }, { ...M.DEF_CH, weight: 4000 }) === 'match', a.name + ' on another car');
     assert(M.buildLoadMode({ ...b, kind: 'build' }, { ...M.DEF_CH }, M.DEF_FE.gameMode) === 'direct', a.name + ' on the default car');
     assert(M.buildLoadMode({ ...b, kind: 'build' }, { ...M.DEF_CH }, 'beamng') === 'match', a.name + ' on the default car in BeamNG');

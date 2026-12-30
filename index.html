@@ -3905,8 +3905,14 @@ const alignBeyondReach=(auto,dr,gm)=>{
 // Every alignment field of dr, as a patch: what a load that carries no alignment (a factory preset,
 // a garage build saved before alignment moved into dr) keeps from the live tune.
 // alignAuto rides along: a preset or a loaded entry keeps the live alignment, which AUTO included.
-const ALIGN_DR_KEYS=['alignManual','alignAuto',...ALIGN_KEYS.map(alignManKey),...ALIGN_KEYS.map(alignOfsKey)];
+// alignBase and the two targets as well, so what stays is the whole alignment.
+const ALIGN_DR_KEYS=['alignManual','alignAuto','alignBase','alignCamberTarget','alignRestTarget',...ALIGN_KEYS.map(alignManKey),...ALIGN_KEYS.map(alignOfsKey)];
 const alignFieldsOf=dr=>Object.fromEntries(ALIGN_DR_KEYS.filter(k=>k in (dr??{})).map(k=>[k,dr[k]]));
+// dr with its alignBase. A record from before the field printed its own build's alignment, so that is
+// its base: absent (or null, what a spread over DEF_DR puts in for it) means the record's buildType,
+// never the baseline, which would move a saved tune. dr itself when it has one.
+const drAlignBaseOn=dr=>!dr||dr.alignBase!=null?dr
+  :{...dr,alignBase:dr.buildType!=='baseline'&&dr.buildType in CAMBER_TARGET_BY_BUILD?dr.buildType:'street'};
 // A value as the alignment readouts print it: one decimal, signed, never "-0.0".
 const alignFmt=v=>{const r=alignRound(v);return`${r>0?'+':''}${r.toFixed(1)}`;};
 const ALIGN_LABEL={camberF:'camber F',camberR:'camber R',toeF:'toe F',toeR:'toe R',caster:'caster'};
@@ -4106,6 +4112,13 @@ const AWD_CENTER_MIN=45, AWD_CENTER_MAX=90;
 // a value typed before switching to SPORT, with no control left on screen, no longer moves the
 // balance and PHASE. A placeholder, not a measurement (docs/KNOWN_ISSUES.md).
 const SPORT_AWD_CENTER=65;
+// dr as LOAD BUILD leaves it on the live tune. A build with an alignment of its own brings all of it (a
+// field it was saved before is at its default, not the live tune's); one from before alignment moved
+// into dr carries none, so the live alignment stays. Its AWD split converts on this car.
+const buildDrOnLoad=(live,dr,ch)=>{
+  const own=ALIGN_DR_KEYS.some(k=>k in dr);
+  return{...DEF_DR,...(own?{}:alignFieldsOf(live)),...drCenterOfsOn(own?drAlignBaseOn(dr):dr,ch)};
+};
 // AUTO's split follows the car: dr.diffCenterOfs is points rear of the recommended split
 // (recommendedCenterOf, from weight bias, CG height, wheelbase and build), so a chassis edit or a
 // Build Type pick moves the split with REC and keeps the nudge. null (or absent) marks a record
@@ -7229,7 +7242,7 @@ const buildLoadMode=(build,liveCh,liveGame)=>obj(build?.madeOn)
 // A build as LOAD CODE's `pending` holds a decoded code: every part carried, the build's tier.
 // Through sanitizeTune, as stageCode does for a pasted code: a build split from an old v2 car entry
 // can still carry fields it converts (settleMode/settleBias, for one).
-const buildAsCode=build=>({tune:sanitizeTune({ch:{...DEF_CH,...build.madeOn},fe:{...DEF_FE,...build.fe},dr:{...DEF_DR,...build.dr}}),
+const buildAsCode=build=>({tune:sanitizeTune({ch:{...DEF_CH,...build.madeOn},fe:{...DEF_FE,...build.fe},dr:{...DEF_DR,alignBase:null,...build.dr}}),
   carries:CARRY_ALL,tier:tierOf(build.tier)});
 
 // COPY CODE of a garage record. A build sends the chassis it was made on, with the chassis bit, so
@@ -7239,10 +7252,11 @@ const buildAsCode=build=>({tune:sanitizeTune({ch:{...DEF_CH,...build.madeOn},fe:
 // chassis, or the chassis alone: after UPDATE CAR or a MOVE its newest build may be made on another
 // (or carry no chassis), and pairing it with the car's would have the receiver match it wrongly. Defaults filled in, as LOAD does: a record saved before a field existed would otherwise
 // encode it as "id:undefined". diffCenterOfs null under the build's dr: a build from before it keeps
-// its own split in id 28 (no 128), not DEF_DR's REC.
+// its own split in id 28 (no 128), not DEF_DR's REC. alignBase null the same way: no 137, so the
+// reader takes the build's own alignment.
 const recordCode=(rec,records,liveCh,liveDr)=>{
   const enc=(ch,b,carries)=>encodeTune({...DEF_CH,...ch},{...DEF_FE,...entryCodeFe(b,{...DEF_CH,...ch},liveDr)},
-    {...DEF_DR,diffCenterOfs:null,...b.dr},b.tier??rec.tier,carries);
+    {...DEF_DR,diffCenterOfs:null,alignBase:null,...b.dr},b.tier??rec.tier,carries);
   if(rec.kind==='build')return obj(rec.madeOn)?enc(rec.madeOn,{...rec,ch:rec.madeOn},CARRY_ALL)
     :enc(liveCh,rec,CARRY_BIT.fe|CARRY_BIT.dr);
   const carCh={...DEF_CH,...rec.ch};
@@ -7264,7 +7278,8 @@ const recordCode=(rec,records,liveCh,liveDr)=>{
 // DNAs, backups and pasted DNA- codes.
 const dnaAsBuild=dna=>{
   const r=applyDNA(DEF_CH,DEF_FE,DEF_DR,dna);
-  return{fe:r.fe,dr:r.dr,madeOn:{...DEF_CH}};
+  // alignBase: a DNA says nothing about alignment, and its build has always printed its Build Type's.
+  return{fe:r.fe,dr:{...r.dr,alignBase:DEF_DR.buildType},madeOn:{...DEF_CH}};
 };
 // A saved DNA record as a build under BUILDS: its name, notes, tags and dates kept, tier PRO (the
 // only tier DNA had, and its modes are PRO's).
@@ -7591,6 +7606,10 @@ const DEF_DR={buildType:'street',diffType:'sport',
               // Which AUTO (CORNER, today's; or TERRAIN, flat at rest) and TERRAIN's Rest Camber, null =
               // the build's default (restTargetDefOf). Codec ids 129/130; docs/ALIGNMENT.md "TERRAIN".
               alignAuto:'corner',alignRestTarget:null,
+              // Whose alignment is applied: 'baseline', or the build whose suggestion was taken. Not the
+              // Build Type: picking one only moves the suggestion (docs/ALIGNMENT.md "The baseline"). Codec
+              // id 137. A record without it is from before the field (drAlignBaseOn).
+              alignBase:'baseline',
               // Set once the MANUAL toe has been read in the corrected sign (migrateToeSign).
               alignToeV2:true};
 const BRAKE_CENTRE_DEC=['rec','grip','entry'];
@@ -7621,6 +7640,14 @@ const migrateCenterOfs=dr=>{
     const raw=JSON.parse(localStorage.getItem('suspos_dr_v8')??'null');
     if(!raw||'diffCenterOfs' in raw)return dr;
     return drCenterOfsOn({...dr,diffCenterOfs:null},storedCh());
+  }catch(e){return dr;}
+};
+// A stored dr from before alignBase printed its build's alignment: apply that build, so the update moves
+// nothing. The raw record decides, as above; nothing stored is a new visitor, who starts on the baseline.
+const migrateAlignBase=dr=>{
+  try{
+    const raw=JSON.parse(localStorage.getItem('suspos_dr_v8')??'null');
+    return!raw||raw.alignBase!=null?dr:drAlignBaseOn({...dr,alignBase:null});
   }catch(e){return dr;}
 };
 const migrateLegacyAl=dr=>{
@@ -7786,7 +7813,7 @@ const SECTION_VIS=[
   {key:'chassis',   label:'CHASSIS',        tiers:['intermediate','pro'], fields:['ch',null]},
   {key:'build',     label:'BUILD',          tiers:['intermediate','pro'], fields:['dr',['buildType']]},
   {key:'balance',   label:'BALANCE',        tiers:['pro'],                fields:['fe',['arbBalTarget','arbBalTargetMode','arbBalDelta','arbBalAbs','phaseExitG']]},
-  {key:'alignment', label:'ALIGNMENT',      tiers:['intermediate','pro'], fields:['dr',['alignManual','alignManCamberF','alignManCamberR','alignManToeF','alignManToeR','alignManCaster','alignOfsCamberF','alignOfsCamberR','alignOfsToeF','alignOfsToeR','alignOfsCaster','alignCamberTarget','alignAuto','alignRestTarget']]},
+  {key:'alignment', label:'ALIGNMENT',      tiers:['intermediate','pro'], fields:['dr',['alignManual','alignManCamberF','alignManCamberR','alignManToeF','alignManToeR','alignManCaster','alignOfsCamberF','alignOfsCamberR','alignOfsToeF','alignOfsToeR','alignOfsCaster','alignCamberTarget','alignAuto','alignRestTarget','alignBase']]},
   {key:'arb',       label:'ANTI-ROLL BARS', tiers:['intermediate','pro'], fields:['fe',['arbBias','arbMode','arbBalMode','springShare','arbTargetRollMan','arbShareMan','arbBasicMan','arbAutoOffset','arbWheelMan','arbSplitOpposite','arbNeutralEqual']]},
   {key:'ride',      label:'RIDE',           tiers:['intermediate','pro'], fields:['fe',['rideStiffness','targetSpeed','rearHzMode','rearHzMan','rearHzMult','rideRef','rideStiffMode','rideBottomG','rideManF','rideManR']]},
   {key:'dampers',   label:'DAMPERS',        tiers:['intermediate','pro'], fields:['fe',['dampingMode','dampingBias','reboundZeta','bumpRatio','bumpZeta','landingPct','dampCharMode','dampBalMode','bumpBalMode','bumpDampingBias','settleTarget','rebManF','rebManR','bumpManF','bumpManR']]},
@@ -15326,6 +15353,8 @@ const BUILD_ENC={'street':0,'track':1,'drift':2,'rally':3,'offroad':4,'drag':5,'
 const BUILD_DEC=['street','track','drift','rally','offroad','drag','race'];
 const ALIGN_AUTO_ENC={corner:0,terrain:1};
 const ALIGN_AUTO_DEC=['corner','terrain'];   // codec id 129 indices — permanent
+const ALIGN_BASE_DEC=['baseline','street','track','race','drift','rally','offroad','drag'];   // codec id 137 indices — permanent
+const ALIGN_BASE_ENC={baseline:0,street:1,track:2,race:3,drift:4,rally:5,offroad:6,drag:7};
 
 // ── Share codec ──────────────────────────────────────────────────────────
 // Single source of truth: each live field is one entry below (stable id,
@@ -15539,6 +15568,9 @@ const CODEC_FIELDS=[
   {id:128,group:'dr',key:'diffCenterOfs',always:true},
   {id:129,group:'dr',key:'alignAuto',enc:ALIGN_AUTO_ENC,dec:ALIGN_AUTO_DEC},
   {id:130,group:'dr',key:'alignRestTarget'},
+  // Whose alignment is applied. `always`, like 128: an absent 137 means a code from before the field,
+  // which printed its build's alignment, so decodeTune reads it from id 19.
+  {id:137,group:'dr',key:'alignBase',enc:ALIGN_BASE_ENC,dec:ALIGN_BASE_DEC,always:true},
   // 96/97: POWER SPLIT's SOLVE EXIT (PRO, AWD), mode and its EXIT-vs-MID target in grip %.
   {id:96,group:'dr',key:'diffSplitMode',enc:{set:0,exit:1},dec:['set','exit']},
   {id:97,group:'dr',key:'diffExitTarget'},
@@ -15664,6 +15696,8 @@ const decodeTune=(code)=>{
     if(f.tyre)tyreParts[f.tyre][f.part]=val;
     else dest(f)[f.key]=val;
   }
+  // Here, before the parts are picked, so ALIGNMENT taken without DRIVETRAIN is still the sender's.
+  dr.alignBase??=dr.buildType;
   ch.tyreF=`${tyreParts.F.width}/${tyreParts.F.aspectRatio}R${tyreParts.F.rimDiameter}`;
   ch.tyreR=`${tyreParts.R.width}/${tyreParts.R.aspectRatio}R${tyreParts.R.rimDiameter}`;
   // Ride height: a v1 code's absent 65/66 were the old default, kept only where its own modes read
@@ -15754,7 +15788,7 @@ const SHARE_PARTS=[
   // Its own part, though in dr: tuners trade an alignment on its own, and it shares no field or
   // migration with the diff or brakes. Applying it also puts the reader in AUTO (mergeTune).
   {id:'align',group:'dr',label:'ALIGNMENT',sub:'Camber · toe · caster, as offsets from AUTO',
-   keys:['alignOfsCamberF','alignOfsCamberR','alignOfsToeF','alignOfsToeR','alignOfsCaster','alignCamberTarget','alignAuto','alignRestTarget']},
+   keys:['alignOfsCamberF','alignOfsCamberR','alignOfsToeF','alignOfsToeR','alignOfsCaster','alignCamberTarget','alignAuto','alignRestTarget','alignBase']},
   {id:'tier',group:'meta',label:'TIER',sub:'Recorded, never applied',applies:false,keys:['tier']},
   // Not a choice for the reader either: it decides which of the parts above can be ticked at
   // all (carriedSel), so it is never merged and never shown as a row of its own.
@@ -15834,7 +15868,7 @@ const PERSISTED_MODES={
       arbBalTargetMode:['natural','grip','range','abs','phase','manual'],
       rearHzMode:REAR_HZ_MODE_DEC,rideRef:RIDE_REF_DEC,rideStiffMode:['hz','bottomG','man']},
   dr:{buildType:BUILD_DEC,diffType:DIFF_TYPE_DEC,diffSplitMode:['set','exit'],
-      brakeCentre:BRAKE_CENTRE_DEC,alignAuto:ALIGN_AUTO_DEC},
+      brakeCentre:BRAKE_CENTRE_DEC,alignAuto:ALIGN_AUTO_DEC,alignBase:ALIGN_BASE_DEC},
 };
 // The record with its bad modes at their defaults, or the same object when there are none (usePersist
 // writes back only a changed one). Runs after the migrations, which read some modes as stored.
@@ -15865,7 +15899,7 @@ const repairCh=(ch,raw,fe)=>{
   const out=!raw||typeof raw!=='object'||raw.schemaV>=RH_SCHEMA?ch:{...ch,...migrateStoredCh(raw,fe??storedFe())};
   return repairModes(out,PERSISTED_MODES.ch,DEF_CH);
 };
-const repairDr=dr=>repairModes(migrateCenterOfs(migrateToeSign(migrateLegacyAl(dr))),PERSISTED_MODES.dr,DEF_DR);
+const repairDr=dr=>repairModes(migrateAlignBase(migrateCenterOfs(migrateToeSign(migrateLegacyAl(dr)))),PERSISTED_MODES.dr,DEF_DR);
 
 const sanitizeTune=({ch,fe,dr})=>{
   const n=(v,def)=>(typeof v==='number'&&isFinite(v))?v:def;
@@ -16055,6 +16089,9 @@ const sanitizeTune=({ch,fe,dr})=>{
       // One of ALIGN_AUTO_DEC, else CORNER (an unknown index from a newer code included).
       alignAuto: ALIGN_AUTO_DEC.includes(dr?.alignAuto)?dr.alignAuto:'corner',
       alignRestTarget: n(dr?.alignRestTarget,null)==null?null:camberTargetClamp(dr.alignRestTarget),
+      // Absent is a record from before the field (drAlignBaseOn); an unknown one reads as the baseline.
+      alignBase: dr?.alignBase==null?(BUILD_DEC.includes(dr?.buildType)?dr.buildType:DEF_DR.buildType)
+        :ALIGN_BASE_DEC.includes(dr.alignBase)?dr.alignBase:'baseline',
     },
   };
 };
@@ -17618,8 +17655,9 @@ function App(){
         const dup=myBuilds.some(b=>b.name===s.name&&JSON.stringify(b.fe)===JSON.stringify(s.fe)&&JSON.stringify(b.dr)===JSON.stringify(s.dr));
         if(dup)continue;
         // diffCenterOfs null: a V9 save predates it, so its AWD split is its absolute diffCenter.
-        // DEF_DR's 0 would put it on REC; null leaves LOAD BUILD to convert it on the live car.
-        migrated.push({id:Date.now()+i,name:s.name,fe:{...DEF_FE,...s.fe},dr:{...DEF_DR,diffCenterOfs:null,...s.dr},savedAt:'imported'});
+        // DEF_DR's 0 would put it on REC; null leaves LOAD BUILD to convert it on the live car. The same
+        // for alignBase: it printed its build's alignment.
+        migrated.push({id:Date.now()+i,name:s.name,fe:{...DEF_FE,...s.fe},dr:{...DEF_DR,diffCenterOfs:null,alignBase:null,...s.dr},savedAt:'imported'});
       }
       if(migrated.length)setMyBuilds(b=>[...migrated,...b]);
       localStorage.setItem('suspos_builds_migrated_v1','1');
@@ -19571,9 +19609,8 @@ function App(){
       const{settleMode:_sm,settleBias:_sb,...rest}=merged;
       setFe(repairManual({...rest,...dampBal})); // a MANUAL mode missing a value goes back to its default
     }
-    // An entry saved before alignment moved into dr carries none: keep the live alignment.
-    // A build-only entry saved before diffCenterOfs keeps its split, as a nudge on this car.
-    if(e.dr)setDr(p=>({...DEF_DR,...alignFieldsOf(p),...drCenterOfsOn(e.dr,ch)}));
+    // An entry saved before alignment moved into dr, alignBase or diffCenterOfs: buildDrOnLoad.
+    if(e.dr)setDr(p=>buildDrOnLoad(p,e.dr,ch));
   });};
   // LOAD BUILD: straight onto the live tune when the build was made on this chassis (or carries
   // none), as before; made on another, it is staged in SHARE → LOAD CODE as a code from the garage,
