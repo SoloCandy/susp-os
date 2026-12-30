@@ -5186,6 +5186,20 @@ const manualExact=(ch,fe,build,carried=false,solved=null)=>{
 // +0 turns −0 into 0 and leaves a NaN to be seen.
 const manualEquivalents=(ch,fe,build)=>Object.fromEntries(Object.entries(manualExact(ch,fe,build,true))
   .map(([k,v])=>[k,typeof v==='number'?Math.round(v*1000)/1000+0:v]));
+// A switch's `patch`, with Damping Bias taking up what LEAST ROCK's split moves when the switch changes what it reads
+// (`reads`, over the solve's physics) but not the car. Past the slider's end, STANDARD can still hold that split.
+const holdLeast=(ctx,patch,reads)=>{
+  const{ch,fe,su,physics:ph,tune}=ctx,print=printSeeded(ctx,p=>p),now=printedTuneKey(ch,tune,fe.gameMode??DEF_FE.gameMode,su);
+  const rHz=tune.rHzTarget??tune.rHz,at=q=>leastRockB(ph.rideRef,ph.frontHz,rHz,ph.baseZeta,leastOf(q,ch,ph.frontHz,rHz,ph.baseZeta));
+  const flat=(fe.dampingBias??0)-at(ph),from=flat+at({...ph,...reads});
+  for(const[dampBalMode,b]of[['least',from],['standard',flat]]){
+    const mk=c=>({...patch,dampBalMode,dampingBias:c}),dampingBias=nudgeSeed(b,c=>print(mk(c))===now,0.02,20,-50,50);
+    if(dampingBias!=null)return mk(dampingBias);
+  }
+  // Out of both's reach (a bias already near its end), or a rounding tie: whichever comes nearer.
+  const end=b=>Math.round(Math.max(-50,Math.min(50,b))*100)/100+0,past=b=>Math.max(0,Math.abs(b)-50),std=past(flat)<past(from);
+  return{...patch,dampBalMode:std?'standard':'least',dampingBias:end(std?flat:from)};
+};
 // A switch into MANUAL: the group's own values, as solved. Springs are rounded to the UNITS decimals where
 // that prints the same tune, and exact otherwise (BeamNG's are already on its grid). CO-SOLVE can't run on
 // typed springs, and reading it as WEIGHT moved the bars more often than MECH, which keeps its target, so
@@ -5197,15 +5211,8 @@ const manualInSeed=(group,ctx)=>{
   if(group==='bump'){
     const bump={dampingMode:'man',bumpManF:tune.bumpF,bumpManR:tune.bumpR};
     if(ph.rebMan||ph.dampBalMode!=='least'||print(bump)===now)return bump;
-    // LEAST ROCK reads bump, and the clicks are its rounding: Damping Bias takes up what the split moves. Past the slider's
-    // end, STANDARD can still hold that split.
-    const rHz=tune.rHzTarget??tune.rHz,at=q=>leastRockB(ph.rideRef,ph.frontHz,rHz,ph.baseZeta,leastOf(q,ch,ph.frontHz,rHz,ph.baseZeta));
-    const flat=(fe.dampingBias??0)-at(ph),from=flat+at({...ph,bumpMan:[tune.bumpF,tune.bumpR]});
-    for(const[dampBalMode,b]of[['least',from],['standard',flat]]){
-      const mk=c=>({...bump,dampBalMode,dampingBias:c}),dampingBias=nudgeSeed(b,c=>print(mk(c))===now,0.02,20,-50,50);
-      if(dampingBias!=null)return mk(dampingBias);
-    }
-    return bump;
+    // LEAST ROCK reads bump, and the clicks are its rounding.
+    return holdLeast(ctx,bump,{bumpMan:[tune.bumpF,tune.bumpR]});
   }
   if(group==='ride'){
     const mk=(rideManF,rideManR)=>({rideStiffMode:'man',rideManF,rideManR,...(ph.arbBalMode==='coSolve'?{arbBalMode:'mech'}:{})});
@@ -5276,6 +5283,13 @@ const manualOutSeed=(group,mode,ctx)=>{
 };
 const MAN_GROUP={ride:'spring',damp:'reb',bump:'bump'};
 const switchSeed=(to,ctx)=>{
+  const patch=modeSeed(to,ctx),{ch,fe,buildType,phaseIn,physics:ph}=ctx;
+  if(ph.dampBalMode!=='least'||ph.rebMan||!/^(hz|ride)\./.test(to))return patch;
+  // Leaving FLAT RIDE leaves its Target Speed, which LEAST ROCK is solved at.
+  const nfe={...fe,...patch},{rockDelay}=solveTune(ch,resolveFeEffective(ch,nfe,buildType,phaseIn),nfe.gameMode??DEF_FE.gameMode,buildType,phaseIn).physics;
+  return rockDelay===ph.rockDelay?patch:holdLeast(ctx,patch,{rockDelay});
+};
+const modeSeed=(to,ctx)=>{
   const{ch,fe,physics:ph,tune}=ctx,[group,mode]=to.split('.');
   if(MAN_GROUP[group]&&mode==='man')return manualInSeed(group,ctx);
   if(MAN_GROUP[group]&&manualOf(fe)[MAN_GROUP[group]])return manualOutSeed(group,mode,ctx);

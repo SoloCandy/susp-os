@@ -2073,6 +2073,10 @@ multiplier), the seed is the fewest decimals that print what the exact value
 prints, so rounding adds nothing to the move. Clicking the mode already selected
 seeds nothing.
 
+Leaving FLAT RIDE (for MULTIPLIER, INDEPENDENT or MANUAL springs) also leaves its Target Speed, which LEAST ROCK is
+solved at. Damping Bias is set to hold the split there (or STANDARD, when that would take it past ±50; `holdLeast`). With
+Damping Bias already near ±50, neither may reach the split; the switch then lands as near as it can and a damper moves.
+
 **Into MANUAL** (`'ride.man'`, `'damp.man'`, `'bump.man'`; `manualInSeed`) writes the group's solved
 values, so that group prints what was on screen:
 
