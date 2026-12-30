@@ -3491,7 +3491,7 @@ balance means, then any bias as an offset; {unit} is clicks, or N/m/s in BeamNG)
 **The pill's COMPARE KEEPS ▸, COMPARE BALANCE ▸ and WHAT MOVING R DOES ▸** (or B; under that note, for the same dot, one open at a time) are the standard controls' COMPARE ▸ and
 EACH END ▸ text below, not a second copy: `pillWords` puts it in the pill's names (EVEN ζ for STANDARD, TIME for TIME SYNC, FORCE for EQUAL FORCE, ROCK for LEAST ROCK,
 CLICKS or N/M/S for MANUAL, DAMPING for CHARACTER and INDEPENDENT) and drops what it says about sliders the pill doesn't have. The third gives a dot
-both its directions, or up and down alone where bump is tied to rebound or to EQUAL CATCH. MODE NOTES off hides these, the note and the ◆ in the dropdowns.
+both its directions, or up and down alone where it is locked, or bump is tied to rebound or to EQUAL CATCH. MODE NOTES off hides these, the note and the ◆ in the dropdowns.
 
 **The pill's car** (the ⓘ on the side view under the pill)
 > Let go of B and the car takes the test landing; let go of R and it takes a bump. Slow motion, not exaggerated. It stands at your ride heights, wheelbase and tyre sizes: the gap over each tyre is the travel before the bump stops. The body is a sketch.
@@ -3504,7 +3504,10 @@ When a change to the car (weight, springs, a loaded chassis) has moved the print
 the note shows both: The car change moved Rebound 5.0 / 6.0 → 5.4 / 6.3. Changing any damper setting, an undo or a reload clears it.
 
 Under the pad, **R balance** (or **B balance**, the dot last touched) names a strip of buttons, one per line: ζ, TIME, FORCE, and HYBRID, or ROCK for rebound, while it is held.
-The names on the pill itself are only names.
+The names on the pill itself are only names. With all five showing, the label is just R or B.
+
+The padlock at the end of the strip locks that dot to its balance. Its hover text, for R: "Lock R to its balance: it then only moves up and down"; locked, "R only moves
+up and down. Press to unlock"; greyed, "R has no balance of its own to lock to".
 
 The status line under it shows the worst live damper flag; with none, what the last change made on the pill did, for 6 s (`pillReport`, such as
 TIME: rear rebound 6.4 → 5.4 · rear bump 3.6 → 3.0 · ROCK 0.3 → 5.8%); otherwise `pillSays`' plain words. The report gives facts, never a

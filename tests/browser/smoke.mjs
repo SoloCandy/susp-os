@@ -254,6 +254,8 @@ const cases = [
     name: `pro · horizon · ${viewport === DESKTOP ? 'desktop' : '375 px'} · damper pill` })),
   ...[DESKTOP, NARROW].map(viewport => ({ tier: 'intermediate', game: 'horizon', viewport, seen: true, pill: 'strip', seed: PILL_ON,
     name: `intermediate · horizon · ${viewport === DESKTOP ? 'desktop' : '375 px'} · damper pill: the balance strip, and what a change did` })),
+  ...[DESKTOP, NARROW].map(viewport => ({ tier: 'intermediate', game: 'horizon', viewport, seen: true, pill: 'lock', seed: PILL_ON, dr: { buildType: 'rally' },
+    name: `intermediate · horizon · ${viewport === DESKTOP ? 'desktop' : '375 px'} · damper pill: a dot locked to its balance` })),
   ...[DESKTOP, NARROW].map(viewport => ({ tier: 'pro', game: 'beamng', viewport, seen: true, pill: 'edge', seed: PILL_ON, fe: { reboundZeta: 130, dampingBias: 45 },
     name: `pro · beamng · ${viewport === DESKTOP ? 'desktop' : '375 px'} · damper pill, dots past its edge` })),
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, pill: 'edge', seed: PILL_ON, fe: { reboundZeta: 130, dampingBias: 45 },
@@ -1560,7 +1562,7 @@ async function pillProblems(page, how, tier, game, viewport) {
     // Folding the group mid-clip.
     await page.evaluate(() => [...document.querySelectorAll('#zone-visuals .collapsible-hdr')].find(h => /WILL IT BOTTOM/.test(h.textContent)).click()); await wait(700);
     if (await has('[data-landing-chart]')) problems.push('the group did not fold');
-  } else if (!['use', 'strip', 'marks', 'edge', 'landing', 'ratiostop', 'stiff', 'stops', 'nostops', 'chart', 'layersoff', 'car', 'carstill', 'moved'].includes(how)) {
+  } else if (!['use', 'strip', 'lock', 'marks', 'edge', 'landing', 'ratiostop', 'stiff', 'stops', 'nostops', 'chart', 'layersoff', 'car', 'carstill', 'moved'].includes(how)) {
     problems.push(`no checks for pill: '${how}'`);
   } else {
     if (viewport.width <= 768) { await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'INPUTS')?.click()); await wait(400); await openDampers(); }
@@ -1856,6 +1858,50 @@ async function pillProblems(page, how, tier, game, viewport) {
       if (!i || !/The curve marks 10%/.test(tip) || !/^Dashed boxes/.test(tip.trim())) problems.push(`the key reads "${tip}"`);
       return problems;
     }
+    if (how === 'lock') {
+      const LOCK = '[data-pill-lock]', on = m => `[data-pill-strip] [data-pill-line="${m}"]`;
+      await page.click(on('sync')); await wait(400); await drag(R, -10 * px, 0); const fe0 = await feOf();
+      if (fe0.dampBalMode !== 'sync' || !(fe0.dampingBias > 3)) problems.push(`no offset to start from: ${JSON.stringify(fe0)}`);
+      const isOn = () => page.evaluate(q => document.querySelector(q)?.getAttribute('aria-pressed') === 'true', LOCK);
+      const held = async (when, mode = 'sync') => { const f = await feOf(); if (f.dampBalMode !== mode || f.dampingBias !== 0) problems.push(`${when}: ${f.dampBalMode}, bias ${f.dampingBias}`); if (!(await isOn())) problems.push(`${when}: the lock is off`); return f; };
+      const box = await page.evaluate(q => { const b = document.querySelector(q); return b && [b.offsetWidth, b.offsetHeight]; }, LOCK);
+      if (!box || box.some(v => v < 43.5)) return [...problems, `the lock button is ${box}`];
+      if (await isOn()) problems.push('locked on a fresh page');
+      // On: the dot goes to its line, and one undo puts it back and lets go.
+      await page.click(LOCK); await wait(400); await held('locking');
+      await fits('with the lock');
+      await undo(); if (!same(await feOf(), fe0) || await isOn()) problems.push(`one ↩ after locking left ${JSON.stringify(await feOf())}, lock ${await isOn()}`);
+      await page.click(LOCK); await wait(400); const f0 = await held('locking again');
+      // Sideways does nothing; up and across moves up only; nor do ◂ ▸.
+      await drag(R, 15 * px, 0); if (!same(await feOf(), f0)) problems.push('a sideways drag moved a locked dot');
+      await drag(R, 15 * px, -40); const f1 = await held('a drag up and across'); if (!(f1.reboundZeta > f0.reboundZeta)) problems.push('a locked dot does not move up');
+      await page.focus(R); await page.keyboard.press('ArrowRight'); await wait(200); if (!same(await feOf(), f1)) problems.push('▸ moved a locked dot');
+      await page.keyboard.press('ArrowUp'); await wait(200); await held('▴');
+      // A typed figure moves both ends.
+      const p0 = await printed(); await page.fill('[data-pill-read="rebR"] input', String(+(p0.rebR + 1).toFixed(1))); await page.keyboard.press('Enter'); await wait(400);
+      const p1 = await printed(); await held('a typed figure'); if (Math.abs(p1.rebR - p0.rebR - 1) > 0.051 || !(p1.rebF > p0.rebF)) problems.push(`typed rear: ${JSON.stringify(p0)} -> ${JSON.stringify(p1)}`);
+      // Another line keeps the lock; a reload does too.
+      await page.click(on('neutral')); await wait(400); await held('FORCE', 'neutral');
+      // (The harness stores its own tune again on a reload: ζ, no bias.)
+      await page.reload(); await page.waitForSelector('#zone-output', { state: 'attached', timeout: 15000 }); await wait(700); if (viewport === NARROW) await page.getByRole('button', { name: 'INPUTS', exact: true }).click();
+      await openDampers(); await wait(400); await held('a reload', 'standard');
+      // Every line at once, with the lock, still fits its button.
+      await page.selectOption('[data-pill-bal="bump"]', 'hybrid'); await page.selectOption('[data-pill-bal="reb"]', 'least'); await wait(400);
+      const tight = await page.evaluate(() => [...document.querySelectorAll('[data-pill-strip] button')].filter(b => b.scrollWidth > b.clientWidth).map(b => b.textContent));
+      if (tight.length) problems.push(`the strip cuts ${tight}`);
+      await fits('with every line'); await undo(); await undo(); await held('two ↩ after ROCK', 'standard');
+      // B is its own: greyed on SAME, free once it has a line. R stays locked.
+      await page.focus(B); await wait(200); if (!(await page.isDisabled(LOCK))) problems.push('B on SAME can be locked');
+      await page.click(on('standard')); await wait(400); if (await page.isDisabled(LOCK) || await isOn()) problems.push('B on ζ: the lock is greyed or on');
+      await page.focus(R); await wait(200); await held('back on R', 'standard');
+      // LOAD brings a bias: it stays, and the lock lets go. So does CLICKS.
+      await page.click('[data-pill-load]'); await wait(500); const l = await feOf();
+      if (l.dampingBias ? await isOn() : !(await isOn())) problems.push(`LOAD: bias ${l.dampingBias}, lock ${await isOn()}`);
+      if (!l.dampingBias) problems.push('LOAD brings no bias: the case tests nothing');
+      await page.focus(R); if (!(await isOn())) await page.click(LOCK); await wait(400);
+      await page.selectOption('[data-pill-keep="reb"]', 'man'); await wait(400); if (!(await page.isDisabled(LOCK)) || await isOn()) problems.push('CLICKS can be locked');
+      return problems;
+    }
     if (how === 'strip') {
       const STRIP = '[data-pill-strip]', on = m => `${STRIP} [data-pill-line="${m}"]`, fe0 = await feOf(), out0 = await printed(), words = (await status()).text;
       const strip = () => page.evaluate(q => { const e = document.querySelector(q), pad = document.querySelector('[data-pill-pad]'); return e && { label: e.getAttribute('aria-label'), top: e.getBoundingClientRect().top - pad.getBoundingClientRect().bottom,
@@ -1863,7 +1909,7 @@ async function pillProblems(page, how, tier, game, viewport) {
       let s = await strip();
       if (!s) return [...problems, 'no balance strip'];
       if (s.label !== 'R balance' || !s.text.startsWith('R balance') || s.pressed !== 'standard') problems.push(`the strip starts as ${JSON.stringify(s)}`);
-      if (s.top < 0 || s.onPad || s.h.length !== 3 || s.h.some(h => h < 43.5)) problems.push(`the strip's buttons: ${JSON.stringify(s)}`);
+      if (s.top < 0 || s.onPad || s.h.length !== 4 || s.h.some(h => h < 43.5)) problems.push(`the strip's buttons: ${JSON.stringify(s)}`);
       // The names on the pill are only names.
       await show(); const tag = await rect('[data-pill-tag="sync"]');
       if (!tag) problems.push('no TIME on the pill'); else { await page.mouse.click(tag.x, tag.y); await wait(300); if (!same(await feOf(), fe0)) problems.push('a press on TIME\'s name wrote something'); }
@@ -1903,7 +1949,7 @@ async function pillProblems(page, how, tier, game, viewport) {
       await undo(); if ((await status()).text !== words) problems.push(`the plain words became "${(await status()).text}"`);
       // HYBRID joins while it is held; everything still fits.
       await page.selectOption('[data-pill-bal="reb"]', 'hybrid'); await wait(500); s = await strip();
-      if (s.pressed !== 'hybrid' || s.h.length !== 4) problems.push(`HYBRID's strip: ${JSON.stringify(s)}`);
+      if (s.pressed !== 'hybrid' || s.h.length !== 5) problems.push(`HYBRID's strip: ${JSON.stringify(s)}`);
       if (!/^HYBRID: /.test((await status()).report ?? '')) problems.push(`the Balance dropdown reports "${(await status()).report}"`);
       await fits('with HYBRID'); return problems;
     }

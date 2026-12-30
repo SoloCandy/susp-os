@@ -28,7 +28,7 @@ const M = new Function(
   slice('const BUILD_PRESET_MAP=', "// WHY FOR <BUILD>'s last sentence: what the build's factory") +
   '\nreturn{DEF_CH,DEF_FE,PRESET_SAVES,solveTune,resolveFeEffective,splitDampZetas,solveDampRaw,impliedZeta,cornerMasses,' +
   'damperMetrics,manualOf,isPhysical,refZeta,DAMPING_CALIBRATION,PHYS_SNAP,LANDING_PCT_MIN,LANDING_PCT_MAX,' +
-  'PILL_B,PILL_Z,PILL_SNAP,pillDotOf,pillPairOf,pillAskOf,pillCentreOf,pillMidOf,pillPatch,pillNudge,pillHold,pillSnapOf,pillType,pillX,pillY,pillWide,PILL_UI_DEF,repairPillUI,pillPresetPatch,pillSays,pillPrinted,pillReport,PILL_REPORT_MAX,leastRockB,leastOf,rockScan,LEAST_ROCK,PILL_ROCK,DAMP_BAL_MODE_DEC,DAMP_BAL_MODE_ENC,pillTag,pillBarFull,manOutAx,landingViewOf,landingStrokeOf,landingContactOf,landingWindowOf,LANDING_G,landingCatchDrop,LANDING_ZETA_MAX,LANDING_ZETA_MIN,PILL_CAR,pillCarOf,pillCarClip,pillRockField,pillBumpRule,rockBackOf,bumpDelayOf,bumpMphOf,BUILD_PRESET_MAP,sectionDefaults};'
+  'PILL_B,PILL_Z,PILL_SNAP,pillDotOf,pillPairOf,pillAskOf,pillCentreOf,pillMidOf,pillPatch,pillNudge,pillLockable,pillOffLine,pillHold,pillSnapOf,pillType,pillX,pillY,pillWide,PILL_UI_DEF,repairPillUI,pillPresetPatch,pillSays,pillPrinted,pillReport,PILL_REPORT_MAX,leastRockB,leastOf,rockScan,LEAST_ROCK,PILL_ROCK,DAMP_BAL_MODE_DEC,DAMP_BAL_MODE_ENC,pillTag,pillBarFull,manOutAx,landingViewOf,landingStrokeOf,landingContactOf,landingWindowOf,LANDING_G,landingCatchDrop,LANDING_ZETA_MAX,LANDING_ZETA_MIN,PILL_CAR,pillCarOf,pillCarClip,pillRockField,pillBumpRule,rockBackOf,bumpDelayOf,bumpMphOf,BUILD_PRESET_MAP,sectionDefaults};'
 )();
 
 let pass = 0, fail = 0;
@@ -177,6 +177,68 @@ t('snap reach', () => {
   ok(M.pillSnapOf({ b: 1.0, z: 50 }, c, 50) === 'standard', 'in');
   ok(M.pillSnapOf({ b: 1.2, z: 50 }, c, 50) === null, 'out');
   ok(M.pillSnapOf({ b: M.pillCentreOf('sync', c, 50) + 0.4, z: 50 }, c, 50) === 'sync', 'TIME');
+});
+
+console.log('\nLocked to the line');
+
+// Every stroke, mode, Ride Ref. and way of setting it that has a line to hold, with a bias under what prints left on it.
+const locked = () => ['horizon', 'beamng'].flatMap(gameMode => REFS.flatMap(rideRef => MODES.flatMap(mode => [
+  ...['zeta', 'settle'].map(rm => ['reb', { ...rebFields(rm, gameMode), dampBalMode: mode, dampingBias: 0.03 }]),
+  ...(mode === 'least' ? [] : ['ratio', 'independent', 'landing'].map(bm => ['bump', { reboundZeta: 62, ...bumpFields(bm, gameMode), bumpBalMode: mode, bumpDampingBias: 0.03 }])),
+].map(([stroke, fe]) => ({ stroke, mode, c: solve(CH, { gameMode, rideRef, ...fe }), name: `${gameMode} ${rideRef} ${stroke} ${mode} ${fe.dampingMode ?? fe.dampCharMode}` })))));
+const BAL = { reb: ['dampBalMode', 'dampingBias'], bump: ['bumpBalMode', 'bumpDampingBias'] };
+const onLine = (got, { stroke, mode, name }) => {
+  const [m, b] = BAL[stroke];
+  eq(got.fe[m], mode, `${name} mode`); eq(got.fe[b], 0, `${name} bias`);
+};
+
+t('a locked drag changes the height and nothing else', () => {
+  for (const x of locked()) for (const dz of [-14, 9]) {
+    const d = dotOf(x.c, x.stroke), z = d.z + dz, got = after(x.c, M.pillPatch(x.stroke, { b: d.b + 11, z }, x.c, false, true));
+    onLine(got, x);
+    if (z > 11) near(dotOf(got, x.stroke).z, z, 0.15, `${x.name} height`);
+  }
+});
+
+t('a locked key press moves up and down only', () => {
+  for (const x of locked()) {
+    const z = dotOf(x.c, x.stroke).z, got = after(x.c, M.pillNudge(x.stroke, 0, 3, x.c, true));
+    onLine(got, x); near(dotOf(got, x.stroke).z, z + 3, 0.15, x.name);
+  }
+});
+
+t('a figure typed on a locked stroke prints, and the balance holds', () => {
+  for (const x of locked()) for (const ax of ['F', 'R']) {
+    const id = x.stroke + ax, step = M.isPhysical(x.c.fe.gameMode) ? M.PHYS_SNAP.damp : 0.1;
+    const v = +(x.c.tune[id] + 2 * step).toFixed(6), got = after(x.c, M.pillType(x.stroke, ax, v, x.c, true));
+    onLine(got, x); near(got.tune[id], v, step * 0.01, `${x.name} ${id}`);
+  }
+});
+
+t('a figure typed past critical damping prints wherever its line reaches it', () => {
+  // TIME bends back there: more damping on the Ride Ref. axle means less on the other.
+  for (const [rideRef, ax] of [['front', 'R'], ['rear', 'F']]) for (const reboundZeta of [110, 150]) for (const up of [0.1, 1, -0.5]) {
+    const c = solve(CH, { rideRef, dampBalMode: 'sync', reboundZeta }), id = 'reb' + ax, v = +(c.tune[id] + up).toFixed(1);
+    const got = after(c, M.pillType('reb', ax, v, c, true));
+    near(got.tune[id], v, 0.001, `${rideRef} ${reboundZeta}% ${id}`); eq(got.fe.dampingBias, 0, 'bias');
+  }
+});
+
+t('a stroke with no line to hold takes no lock', () => {
+  const at = fe => solve(CH, { dampBalMode: 'sync', dampingBias: 6, bumpDampingBias: 5, ...fe });
+  const none = [['reb', at(rebFields('man', 'horizon'))], ['bump', at(bumpFields('man', 'horizon'))], ['bump', at({ bumpBalMode: 'same' })],
+    ['bump', at({ ...bumpFields('landing', 'horizon'), bumpBalMode: 'catch' })]];
+  for (const [k, c] of none) {
+    ok(!M.pillLockable(k, c.physics), `${k} lockable`);
+    const dot = { b: 4, z: 40 };
+    eq(JSON.stringify(M.pillPatch(k, dot, c, false, true)), JSON.stringify(M.pillPatch(k, dot, c)), k);
+  }
+  ok(M.pillLockable('reb', at({}).physics) && M.pillLockable('bump', at({ bumpBalMode: 'standard' }).physics), 'the rest are');
+});
+
+t('a bias that prints is off the line', () => {
+  ok(!M.pillOffLine('reb', { dampingBias: 0, bumpDampingBias: 8 }) && !M.pillOffLine('reb', { dampingBias: 0.04 }) && !M.pillOffLine('bump', {}), 'on it');
+  ok(M.pillOffLine('reb', { dampingBias: -3.7 }) && M.pillOffLine('bump', { bumpDampingBias: 0.1 }), 'off it');
 });
 
 console.log('\nDragging');
@@ -332,11 +394,13 @@ t('the plain words follow the dots', () => {
 });
 
 t('off by default, and a bad value takes its default', () => {
-  ok(JSON.stringify(M.PILL_UI_DEF) === '{"on":false,"rock":true}', JSON.stringify(M.PILL_UI_DEF));
+  ok(JSON.stringify(M.PILL_UI_DEF) === '{"on":false,"rock":true,"lockReb":false,"lockBump":false}', JSON.stringify(M.PILL_UI_DEF));
   const same = (v, want) => ok(JSON.stringify(M.repairPillUI(v)) === JSON.stringify(want), `${JSON.stringify(v)} -> ${JSON.stringify(M.repairPillUI(v))}`);
-  same({ on: 'yes' }, { on: false, rock: true });
-  same({ on: true, rock: false, extra: 3 }, { on: true, rock: false });
-  same(null, { on: false, rock: true });
+  const off = { lockReb: false, lockBump: false };
+  same({ on: 'yes', lockReb: 1 }, { on: false, rock: true, ...off });
+  same({ on: true, rock: false, extra: 3 }, { on: true, rock: false, ...off });
+  same({ on: true, lockBump: true }, { on: true, rock: true, lockReb: false, lockBump: true });
+  same(null, { on: false, rock: true, ...off });
 });
 
 console.log('\nThe landing on B');
@@ -362,7 +426,7 @@ t('the scale of the card only steps', () => {
   eq(with_(370, 124, 152), 400); eq(with_(225, 124, 152), 400); eq(with_(100, 39, 64), 200); eq(with_(370, 450, 40), 600);
 });
 
-t('a stored drop layer is ignored', () => eq(JSON.stringify(M.repairPillUI({ on: true, rock: false, drop: false })), '{"on":true,"rock":false}'));
+t('a stored drop layer is ignored', () => eq(JSON.stringify(M.repairPillUI({ on: true, rock: false, drop: false })), '{"on":true,"rock":false,"lockReb":false,"lockBump":false}'));
 
 t('dragging B under LANDING moves only the drop, and up is a bigger one', () => {
   for (const rideRef of REFS) {
