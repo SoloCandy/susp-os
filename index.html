@@ -298,7 +298,9 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none}
 .pill-tag{transform:translateX(-50%);height:20px;box-sizing:border-box;padding:0 5px;border:1px solid #334155;border-radius:2px;background:#020617;font-size:12px;line-height:18px;white-space:nowrap;pointer-events:none}
 .pill-strip{display:flex;align-items:center;gap:4px;margin:4px 0}
 .pill-line{flex:1;min-width:0;height:44px;padding:0 2px;border:1px solid #334155;border-radius:2px;background:#0a0f1a;font-family:inherit;font-size:12px;white-space:nowrap;cursor:pointer}
-.pill-line:hover{background:#1e293b}
+.pill-line:hover:not(:disabled){background:#1e293b}
+.pill-lock{flex:0 0 44px}
+.pill-lock:disabled{cursor:default;opacity:.45}
 .pill-dot{width:44px;height:44px;margin:-22px 0 0 -22px;padding:0;border:none;border-radius:50%;background:none;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
 .pill-dot:active{cursor:grabbing}
 .pill-dot span{display:block;width:28px;height:28px;margin:0 auto;box-sizing:border-box;border:3px solid;border-radius:50%;font-size:14px;font-weight:700;line-height:22px;text-align:center}
@@ -5918,14 +5920,22 @@ const pillSet=(stroke,dot,ctx,mode,{bias=null,exact=false}={})=>{
   else out.bumpZeta=pillKeep(anchor,fe.bumpZeta,st,DAMP_ZETA_FLOOR,LANDING_ZETA_MAX);
   return out;
 };
-// A dragged dot. Bump on SAME or EQUAL CATCH ignores dot.b: its split is rebound's, or the drops'.
-const pillPatch=(stroke,dot,ctx,exact=false)=>pillSet(stroke,dot,ctx,stroke==='bump'?ctx.physics.bumpBalMode:ctx.physics.dampBalMode,{exact});
+// The lock holds a stroke to its line at bias 0. pillLockable: has it a line to hold? Not on MANUAL, nor bump on SAME or
+// EQUAL CATCH. pillOffLine: has it a bias that prints (the note's own threshold)? One the lock didn't write releases it.
+const pillLockable=(stroke,ph)=>stroke==='bump'?!ph.bumpMan&&!!ph.bumpBalMode&&ph.bumpBalMode!=='catch':!ph.rebMan;
+const pillOffLine=(stroke,fe)=>Math.abs(fe[stroke==='bump'?'bumpDampingBias':'dampingBias']??0)>=0.05;
+// A dragged dot. Bump on SAME or EQUAL CATCH ignores dot.b: its split is rebound's, or the drops'. So does a locked dot.
+const pillPatch=(stroke,dot,ctx,exact=false,locked=false)=>{
+  const bump=stroke==='bump',mode=bump?ctx.physics.bumpBalMode:ctx.physics.dampBalMode;
+  return locked&&pillLockable(stroke,ctx.physics)?{[bump?'bumpDampingBias':'dampingBias']:0,...pillSet(stroke,{b:0,z:dot.z},ctx,mode,{bias:0,exact})}
+    :pillSet(stroke,dot,ctx,mode,{exact});
+};
 // An arrow key on a dot: db across, dz up, on the solve it has. On MANUAL a soft damper's press can round back to
 // the value typed, so there it moves at least one step: across, the axle a drag moves (the other one when that is
 // at its limit); up and down, both.
-const pillNudge=(stroke,db,dz,ctx)=>{
+const pillNudge=(stroke,db,dz,ctx,locked=false)=>{
   const{fe,physics:ph}=ctx,ref=ph.rideRef,{b,z}=pillDotOf(ref,pillAskOf(ctx)[stroke]);
-  const patch=pillPatch(stroke,{b:b+db,z:Math.max(DAMP_ZETA_FLOOR,z+dz)},ctx);
+  const patch=pillPatch(stroke,{b:b+db,z:Math.max(DAMP_ZETA_FLOOR,z+dz)},ctx,false,locked);
   if(!(stroke==='bump'?ph.bumpMan:ph.rebMan))return patch;
   const[kF,kR]=Object.keys(patch),F=holdManDamp(fe[kF],fe.gameMode),R=holdManDamp(fe[kR],fe.gameMode),s=isPhysical(fe.gameMode)?PHYS_SNAP.damp:0.1;
   if(db?(patch[kR]/patch[kF]-R/F)*db>1e-9:(patch[kF]+patch[kR]-F-R)*dz>1e-9)return patch;
@@ -5944,13 +5954,31 @@ const pillHold=(stroke,mode,ctx,at=null)=>{
   if(bump?ph.bumpMan:ph.rebMan)return pillSet(stroke,{b:pillCentreOf(mode,ctx,z),z},ctx,mode);
   return{...(bump?{bumpBalMode:mode,bumpDampingBias:0}:{dampBalMode:mode,dampingBias:0}),...pillSet(stroke,{b:0,z},ctx,mode,{bias:0})};
 };
+// The anchor nearest `from` where f gives `want`, walking out 5% at a time towards it, else the nearest it gets. Not
+// bisectFor over the whole range: past critical damping TIME and HYBRID bend back, so both its ends can miss.
+const pillNearest=(f,want,from,lo,hi)=>{
+  let a=Math.max(lo,Math.min(hi,from)),best=a;
+  const way=f(a)<want?1.05:1/1.05;
+  while(a>lo&&way<1||a<hi&&way>1){
+    const n=Math.max(lo,Math.min(hi,a*way)),x=bisectFor(f,want,Math.min(a,n),Math.max(a,n),40);
+    if(x!=null)return x;
+    if(Math.abs(f(n)-want)<Math.abs(f(best)-want))best=n;
+    a=n;
+  }
+  return best;
+};
 // One axle's damper typed as v (clicks, or N/m/s at the wheel): the patch that prints it. The other axle
-// keeps what it prints, except bump on SAME or EQUAL CATCH, where the pair moves together.
-const pillType=(stroke,ax,v,ctx)=>{
+// keeps what it prints, except bump on SAME or EQUAL CATCH and a locked stroke, where the pair moves together.
+const pillType=(stroke,ax,v,ctx,locked=false)=>{
   const{ch,fe,physics:ph,tune}=ctx,ref=ph.rideRef,bump=stroke==='bump',m=cornerMasses(ch);
   const set=holdManDamp(v,fe.gameMode);
   if(bump?ph.bumpMan:ph.rebMan)return{[(bump?'bumpMan':'rebMan')+ax]:set};
   const mine='z'+ax,want=impliedZeta(set,ax==='F'?tune.fHz:tune.rHz,ax==='F'?m.front:m.rear,isPhysical(fe.gameMode)?1:DAMPING_CALIBRATION);
+  if(locked&&pillLockable(stroke,ph)){
+    const at=z=>pillSplit(ctx,bump?ph.bumpBalMode:ph.dampBalMode,z,0);
+    const z=pillNearest(z=>at(z)[mine],want,pillDotOf(ref,pillAskOf(ctx)[stroke]).z,DAMP_ZETA_FLOOR,bump?LANDING_ZETA_MAX:DAMP_ZETA_CEIL);
+    return pillPatch(stroke,pillDotOf(ref,at(z)),ctx,true,true);
+  }
   if(bump&&(!ph.bumpBalMode||ph.bumpBalMode==='catch')){
     // The one number the pair hangs on, solved for this axle: the drop, or bump's anchor.
     const pairAt=ph.bumpBalMode?x=>pillCatchAsk(ctx,x/100*landingRef(ref,0,0,ch).rh,ph.bumpDampingBias):x=>pillBumpSplit(ctx,null,x,0);
@@ -6173,8 +6201,8 @@ const pillWide=z=>{
   const up=Math.abs(pillY(z,340)-170)-50;
   return up<=0?PILL_B:PILL_B*Math.sqrt(Math.max(0,1-(up/120)**2));
 };
-// suspos_damp_pill_v1: the toggle, and the rock layer's switch. A key that isn't a boolean takes its default.
-const PILL_UI_DEF={on:false,rock:true};
+// suspos_damp_pill_v1: the toggle, the rock layer's switch, and each dot's lock. A key that isn't a boolean takes its default.
+const PILL_UI_DEF={on:false,rock:true,lockReb:false,lockBump:false};
 const repairPillUI=v=>Object.fromEntries(Object.entries(PILL_UI_DEF).map(([k,d])=>[k,typeof v?.[k]==='boolean'?v[k]:d]));
 // The DAMPERS table's rows that go to VISUALS with the pill on: the ζ tracks above them print the other two.
 const PILL_TABLE_ROWS=['settle','force','bsettle','bforce','roll','catch'];
@@ -12582,7 +12610,7 @@ const PillCar=({ctx,play,amber,label})=>{
         <text x={x} y="33" textAnchor="middle" fontSize="12" fontWeight="700" fill="#020617">STOPS</text></g>;})}
     </svg>);
 };
-const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,build,onLoad,layers,onLayer,moved,onGhost,onHeights=null})=>{
+const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,build,onLoad,layers,onLayer,onLock,moved,onGhost,onHeights=null})=>{
   const ctx={ch,fe,physics,tune},ref=physics.rideRef,phys=isPhysical(fe.gameMode);
   const rootRef=useRef(null),padRef=useRef(null),dragRef=useRef(null);
   const[W,setW]=useState(0);
@@ -12639,6 +12667,14 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
   const ask=pillAskOf(ctx),own=physics.bumpBalMode;
   const man={reb:!!physics.rebMan,bump:!!physics.bumpMan},tied={reb:false,bump:!man.bump&&(!own||own==='catch')};
   const held={reb:man.reb?null:physics.dampBalMode,bump:man.bump||tied.bump?null:own};
+  // ── the lock ── holds a dot to its line. A bias it didn't write (a load, undo, the standard slider) releases it, as does
+  // losing the line: it never edits a tune by itself, and until the release lands `locked` is already false.
+  const canLock={reb:pillLockable('reb',physics),bump:pillLockable('bump',physics)},holds=k=>canLock[k]&&!pillOffLine(k,fe);
+  const locked={reb:layers.lockReb&&holds('reb'),bump:layers.lockBump&&holds('bump')};
+  useEffect(()=>{
+    if(layers.lockReb&&!locked.reb)onLock('reb',false);
+    if(layers.lockBump&&!locked.bump)onLock('bump',false);
+  },[layers.lockReb,layers.lockBump,locked.reb,locked.bump]); // eslint-disable-line
   const dots={};
   for(const k of['reb','bump']){
     const at=pillDotOf(ref,ask[k]),z=clamp(at.z,...PILL_WAIT),room=pillWide(z),b=view+clamp(at.b-view,-room,room);
@@ -12695,13 +12731,13 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
     const g=dragRef.current;
     if(!g||e.pointerId!==g.id)return;
     const db=(e.clientX-g.x)/g.px/(w/2)*PILL_B,dz=-(e.clientY-g.y)/g.px/(h/2)*40;
-    g.side=!tied[g.k]&&Math.abs(db)>=PILL_STIR;
+    g.side=!tied[g.k]&&!locked[g.k]&&Math.abs(db)>=PILL_STIR;
     const up=Math.abs(dz)>=PILL_STIR;
     if(!g.side&&!up&&!g.to)return;
     const z=up?clamp(g.z+dz,...PILL_WAIT):g.at.z,room=pillWide(clamp(z,...PILL_WAIT));
     g.to={b:g.side?g.view+clamp(g.b+db-g.view,-room,room):g.at.b,z};
     if(g.k==='bump'&&land&&!g.ghost){g.ghost=true;onGhost({view:landingViewOf(g.ctx.tune,g.ctx.physics,g.ctx.ch,g.ctx.fe.gameMode),held:true});}
-    const patch=pillPatch(g.k,g.to,g.ctx);
+    const patch=pillPatch(g.k,g.to,g.ctx,false,locked[g.k]);
     setFe(p=>({...p,...patch}));
   };
   const drop=e=>{
@@ -12722,14 +12758,16 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
     const n=e.shiftKey?5:1,d={ArrowRight:[n,0],ArrowLeft:[-n,0],ArrowUp:[0,n],ArrowDown:[0,-n]}[e.key];
     if(!d)return;
     e.preventDefault();
-    if(d[0]&&tied[k])return;
+    if(d[0]&&(tied[k]||locked[k]))return;
     // Presses under a second apart on one dot are one change.
     const now=performance.now(),run=said&&lastKey.current.k===k&&now-lastKey.current.at<1000;
     lastKey.current={k,at:now};if(!run)runLand.current=null;
     tell(run?said.was:printed);
-    write(pillNudge(k,d[0],d[1],ctx),k,500,run);
+    write(pillNudge(k,d[0],d[1],ctx,locked[k]),k,500,run);
   };
   const pick=(k,mode)=>{write(pillHold(k,mode,ctx),k);tell(printed,PILL_LINES[mode]?.name??PILL_BALS[k].find(o=>o[0]===mode)[1]);};
+  // Locking puts the dot on its line first, so the lock never holds a bias.
+  const lock=k=>{if(!locked[k])pick(k,held[k]);onLock(k,!locked[k]);};
   // ── rock ── worked out again only when something it hangs on changes: the Hz, the delay, the middle, or what bump does
   // at three rebounds, which is all its rule can say. Moving R changes none of them. It is drawn for the middle being
   // slid to, not the one passing by.
@@ -12807,17 +12845,17 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
     return pair;
   });
   const typed=(k,patch)=>{write(patch,k);tell(printed);};
-  const typeV=(r,x)=>typed(r.k,pillType(r.k,r.ax,manDampAt(ch,fe.gameMode,r.k==='reb'?'Reb':'Bump',r.ax,x),ctx));
+  const typeV=(r,x)=>typed(r.k,pillType(r.k,r.ax,manDampAt(ch,fe.gameMode,r.k==='reb'?'Reb':'Bump',r.ax,x),ctx,locked[r.k]));
   const typeZ=(r,z)=>{
     const raw=solveDampRaw(r.ax==='F'?tune.fHz:tune.rHz,r.ax==='F'?m.front:m.rear,clamp(z,1,200),phys?1:DAMPING_CALIBRATION),s=phys?PHYS_SNAP.damp:0.1;
-    typed(r.k,pillType(r.k,r.ax,man[r.k]?+(Math.round(raw/s)*s).toFixed(6):raw,ctx));
+    typed(r.k,pillType(r.k,r.ax,man[r.k]?+(Math.round(raw/s)*s).toFixed(6):raw,ctx,locked[r.k]));
   };
   const bw=col-(slim?9:8),fig=t=>Math.min(26,Math.floor((bw-1)/(Math.max(3,t.length)*0.605)));
   const zText=z=>z>=100?z.toFixed(0):String(+z.toFixed(1));
   const spoken=k=>{
     const{b,z}=dots[k].at,n=Math.round(Math.abs(b));
     const line=held[k]&&held[k]!=='standard'?`, held to ${PILL_LINES[held[k]].say}`:k==='bump'&&!man.bump&&!own?', split as rebound':'',lands=k==='bump'&&tagText?`, ${tagText}`:'';
-    return`${PILL_STROKES[k].name} ${Math.round(z)}%, ${n?`${b>0?'rear':'front'} ${n} firmer`:'even front to rear'}${line}${lands}`;
+    return`${PILL_STROKES[k].name} ${Math.round(z)}%, ${n?`${b>0?'rear':'front'} ${n} firmer`:'even front to rear'}${line}${locked[k]?', locked':''}${lands}`;
   };
   // ── around it ── FLAGS is the one list of warnings: its worst live one about the dampers, or plain words.
   const live=[...new Set(Object.values(F.byId))].filter(f=>(f.id.startsWith('damp.')||f.id==='susp.bumpStops')&&!F.gone(f))
@@ -12950,10 +12988,20 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
       </div>
       <div data-pill-around="">
         <div data-pill-strip="" className="pill-strip" role="group" aria-label={`${PILL_STROKES[active].dot} balance`}>
-          <span aria-hidden="true" style={{flex:'none',paddingRight:4,fontSize:12,color:PILL_STROKES[active].hue}}>{PILL_STROKES[active].dot} balance</span>
+          <span aria-hidden="true" style={{flex:'none',paddingRight:4,fontSize:12,color:PILL_STROKES[active].hue}}>{PILL_STROKES[active].dot}{lines.length<5&&' balance'}</span>
           {lines.filter(l=>l.mode!=='least'||active==='reb').map(l=><button key={l.mode} type="button" className="pill-line" data-pill-line={l.mode} aria-pressed={l.mine} onClick={()=>pick(active,l.mode)}
             aria-label={`Hold ${PILL_STROKES[active].name.toLowerCase()} to ${l.say}`} title={`${PILL_STROKES[active].name}: ${l.say}`}
             style={{color:l.hue,borderColor:l.mine?l.hue:'#334155',background:l.mine?'#1e293b':undefined,fontWeight:l.mine?700:500}}>{l.name}</button>)}
+          {(()=>{
+            const on=locked[active],S=PILL_STROKES[active],c=canLock[active]?on?'#e2e8f0':'#94a3b8':'#64748b';
+            return<button type="button" className="pill-line pill-lock" data-pill-lock="" aria-pressed={on} disabled={!canLock[active]} onClick={()=>lock(active)}
+              aria-label={`Lock ${S.name.toLowerCase()} to its balance`}
+              title={!canLock[active]?`${S.dot} has no balance of its own to lock to`:on?`${S.dot} only moves up and down. Press to unlock`:`Lock ${S.dot} to its balance: it then only moves up and down`}
+              style={{borderColor:on?'#e2e8f0':'#334155',background:on?'#1e293b':undefined}}>
+              <svg aria-hidden="true" width="16" height="18" viewBox="0 0 16 18" style={{display:'block',margin:'0 auto'}}>
+                <path d={on?'M4 8V5a4 4 0 0 1 8 0V8':'M4 8V5a4 4 0 0 1 7.6-1.7'} fill="none" stroke={c} strokeWidth="2"/><rect x="2" y="8" width="12" height="9" rx="1.5" fill={on?c:'none'} stroke={c} strokeWidth="1.5"/></svg>
+            </button>;
+          })()}
         </div>
         {live.length?<button type="button" data-pill-status="" className="pill-status" onClick={()=>F.open(live.map(f=>f.id))} title="Open in FLAGS">
             <FlagBadge level={live[0].level}/><span style={{flex:1,color:live[0].level==='missed'?C_WARN:'#cbd5e1'}}>{live[0].title}</span>
@@ -13017,7 +13065,7 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
           <div data-pill-guides="" className="pill-guides" onClickCapture={e=>{const el=e.target.closest('.guide-tog');pressed.current=el&&{el,top:el.getBoundingClientRect().top};}}>
             {compare('keep','COMPARE KEEPS',PILL_STROKES[active].keepSpot,PILL_KEEPS[active],keeps[active])}
             {!man[active]&&compare('bal','COMPARE BALANCE',PILL_STROKES[active].balSpot,PILL_BALS[active],bals[active])}
-            <PillEachEnd {...guideOf('each')} stroke={active} across={!tied[active]} words={words}/>
+            <PillEachEnd {...guideOf('each')} stroke={active} across={!tied[active]&&!locked[active]} words={words}/>
           </div>
         </>}
         {moved.length>0&&<p data-pill-moved="" role="status" style={{margin:'6px 0 0',fontSize:11,lineHeight:'16px',color:'#e2e8f0'}}>The car change moved {moved.map((m,i)=>
@@ -22441,7 +22489,7 @@ function App(){
                 onClick={()=>setPillUI(u=>({...u,on:!u.on}))}><span aria-hidden="true" className="pill-tog-sw"/>EXPERIMENTAL: PILL</button>
               <Hint text="A new way to set dampers, still being tried out. Same tune, same share codes: switching changes only what you see here."/>
             </div>}
-            {pillOn&&<DamperPill {...{ch,fe,physics,tune,setFe,setFeRaw,seedSwitch,bumpSwitch}} onGhost={setLandGhost} onHeights={flagControlHidden(noRideHeightId)?null:()=>goToSpot(noRideHeightId)} moved={dampMoved} layers={pillUI} onLayer={k=>setPillUI(u=>({...u,[k]:!u[k]}))} band={typicalBand} build={dr.buildType}
+            {pillOn&&<DamperPill {...{ch,fe,physics,tune,setFe,setFeRaw,seedSwitch,bumpSwitch}} onGhost={setLandGhost} onHeights={flagControlHidden(noRideHeightId)?null:()=>goToSpot(noRideHeightId)} moved={dampMoved} layers={pillUI} onLayer={k=>setPillUI(u=>({...u,[k]:!u[k]}))} onLock={(k,on)=>setPillUI(u=>({...u,[k==='reb'?'lockReb':'lockBump']:on}))} band={typicalBand} build={dr.buildType}
               onLoad={()=>commit(`load ${buildLabelOf(dr.buildType)} dampers`,()=>setFe(p=>({...p,...pillPresetPatch(dr.buildType)})))}/>}
             {/* The standard controls. With the pill on they stay built, undrawn, only while one is pinned: a pinned
                 control is drawn in MY CONTROLS by its home section (Hide). */}

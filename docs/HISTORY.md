@@ -78,6 +78,9 @@ A look at it on a phone showed that a tap's effect was out of sight: taking a li
 ROCK card is a screen further down. The status line now says what each change did. The lines' names took a tap over 24 px, and are a strip of
 44 px buttons under the pad instead. Its guides open one at a time: with two open, the second's table was three screens below its button.
 
+Any sideways drift in a drag slid a dot off its line, so each dot can be locked to it. Typing a figure on a locked dot searches outward from its
+own height (`pillNearest`), not over the whole range as `bisectFor` would: past critical damping TIME and HYBRID bend back, and both ends of the range can miss.
+
 ## Added — a BUMP view on the DYNAMICS chart (December 2026)
 
 RIDE starts both axles at the same moment, so it can't show what FLAT RIDE is for: the rear wheel reaches a bump
