@@ -334,7 +334,7 @@ const impliedZeta = (v, hz, mass, calib = DAMPING_CALIBRATION) => {
   return cc > 0 && calib > 0 ? v * 100 / (cc * calib) : 0;
 };
 const DEF_FE_DAMPING_BIAS = 0; // mirrors DEF_FE.dampingBias
-const DAMP_BAL_MODE_DEC = ['standard', 'sync', 'neutral', 'hybrid'];
+const DAMP_BAL_MODE_DEC = ['standard', 'sync', 'neutral', 'hybrid', 'least'];
 const migrateDampBalMode = fe => {
   const clBias = v => Math.max(-50, Math.min(50, (typeof v === 'number' && isFinite(v)) ? v : DEF_FE_DAMPING_BIAS));
   if (fe?.settleMode != null) {

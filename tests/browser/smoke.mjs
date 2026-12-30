@@ -2520,7 +2520,7 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
           if (cmp.pick || Object.values(await folds()).some(v => v !== 'false')) problems.push(`COMPARE opens with a mode's text showing: ${JSON.stringify(await folds())}`);
           for (const k of ['standard', 'neutral']) await page.evaluate(([q, k]) => document.querySelector(`${q} [data-guide-opt="${k}"] .guide-fold`)?.click(), [CMP, k]);
           await page.waitForTimeout(100);
-          const want = JSON.stringify({ standard: 'true', sync: 'false', hybrid: 'false', neutral: 'true' });
+          const want = JSON.stringify({ standard: 'true', sync: 'false', hybrid: 'false', neutral: 'true', least: 'false' });
           if (JSON.stringify(await folds()) !== want) problems.push(`two modes pressed: ${JSON.stringify(await folds())}`);
           await flip(); await page.waitForTimeout(100);
           await page.evaluate(() => document.querySelector('[data-build-nudge="dampers.balMode"] button').click());

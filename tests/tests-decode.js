@@ -240,7 +240,7 @@ t('the previous tune\'s modes don\'t reach the import', () => {
     rideStiffness: u(0.5, 6), rideStiffMode: pick(['hz', 'bottomG']), rideBottomG: u(1.2, 5), rideRef: pick(['front', 'rear', 'shared']),
     rearHzMode: pick(['flatRide', 'independent', 'multiplier', 'mech', 'shared']), rearHzMan: u(0.5, 6), rearHzMult: u(0.5, 3), targetSpeed: u(30, 200),
     dampCharMode: pick(['zeta', 'settle']), settleTarget: u(0.1, 4), reboundZeta: u(1, 200),
-    dampBalMode: pick(['standard', 'sync', 'neutral', 'hybrid']), dampingBias: u(-50, 50),
+    dampBalMode: pick(['standard', 'sync', 'neutral', 'hybrid', 'least']), dampingBias: u(-50, 50),
     dampingMode: pick(['ratio', 'independent', 'landing']), bumpRatio: u(1, 100), bumpZeta: u(1, 115), landingPct: u(10, 600),
     bumpBalMode: pick(['same', 'standard', 'sync', 'neutral', 'hybrid', 'catch']), bumpDampingBias: u(-50, 50),
     arbMode: pick(['auto', 'roll', 'share', 'basic', 'wheel', 'man']), arbTargetRollMan: u(0.3, 5), arbShareMan: u(0, 80), arbBasicMan: u(0, 100),
@@ -308,7 +308,7 @@ const eachAlone = (gm, tier, seed) => {
       rearHzMult: u(0.7, 1.7), rearHzMan: u(1, 4), ...(rh.rideHeightF && rand() < 0.3 ? { rideStiffMode: 'bottomG', rideBottomG: M.bottomGOf(hz, 125) } : {}),
       arbMode: pick(['auto', 'auto', 'share', 'roll', 'man']), arbBalMode: pick(['weight', 'mech', 'coSolve', 'neutral', 'chassis']), arbBias: pick([0, u(-20, 20)]),
       arbBalTargetMode: pick(['natural', 'range', 'phase']), arbManF: phys ? u(1e4, 6e4) : u(1, 40), arbManR: phys ? u(1e4, 6e4) : u(1, 40),
-      dampCharMode: pick(['zeta', 'settle']), reboundZeta: u(20, 140), settleTarget: u(0.2, 1.2), dampBalMode: pick(['standard', 'sync', 'hybrid', 'neutral']),
+      dampCharMode: pick(['zeta', 'settle']), reboundZeta: u(20, 140), settleTarget: u(0.2, 1.2), dampBalMode: pick(['standard', 'sync', 'hybrid', 'neutral', 'least']),
       dampingBias: u(-50, 50), dampingMode: pick(['ratio', 'independent', 'landing']), bumpRatio: u(20, 100), bumpZeta: u(10, 100),
       bumpBalMode: pick(['same', 'standard', 'sync', 'catch']), bumpDampingBias: u(-50, 50),
     };

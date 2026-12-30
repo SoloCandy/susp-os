@@ -27,6 +27,13 @@ Two loads broke their own rule and are fixed with it. A factory preset was meant
 `DEF_DR`, and its default alignment fields landed last, so a preset reset TERRAIN, MANUAL and the offsets. An old garage build with offsets
 but no `alignAuto` took the live tune's TERRAIN.
 
+## Added — LEAST ROCK, and why it isn't the least (December 2026)
+
+A fifth Damping Balance Mode that holds the front/rear split a car rocks back least on. The first version took the bare minimum. On near-equal
+springs two splits rock almost equally little, so a 0.05 Hz change of rear spring moved the rear damper by almost half. It is held near
+even with a small pull instead ([PHYSICS.md](PHYSICS.md#least-rock-the-split-that-rocks-least)). Don't widen `LEAST_ROCK` without
+the leap test in `tests-damp-pill.js`.
+
 ## Changed — every landing picture plays one test landing (December 2026)
 
 A landing was worked out in four places and they disagreed. The pill's DROP card and its amber line used LANDING's stored drop even
