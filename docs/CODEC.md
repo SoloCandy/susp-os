@@ -626,6 +626,9 @@ through `sanitizeTune`'s `BUILD_DEC.includes(...)` as STREET: the springs, dampe
 code are unchanged, but the alignment, diff, brake and Balance Guide band it recommends are
 STREET's, not RACE's.
 
+Id 62 (`dampBalMode`) gained `least:4`, appended, for LEAST ROCK. An older app reads a `62:4` code as STANDARD with
+the code's own Damping Bias, so the axle Ride Ref. doesn't set gets STANDARD's split, up to about 23% off.
+
 ### MANUAL springs and dampers, and older versions
 
 `man` was appended to ids 11, 51 and 63 with no version bump. An app from before it skips ids 131–136,
@@ -637,7 +640,7 @@ rounded to 0.001); a code with no MANUAL mode on is unchanged.
 | MANUAL group | Fields sent as the tune's equivalents |
 |---|---|
 | Springs | `rideStiffness`, `rearHzMult`, `rearHzMan`; `rearHzMode` as `multiplier` and `arbBalMode` `coSolve` as `weight`, since an older version would solve the springs again with them. INDEPENDENT is sent as it is, except on Ride Ref. SHARED, where it runs FLAT RIDE |
-| Rebound | `reboundZeta`, `dampingBias` under the stored Damping Balance Mode. On Ride Ref. SHARED, `dampBalMode` `sync` or `hybrid` is sent as `standard` with STANDARD's bias: neither can put both axles past critical damping there |
+| Rebound | `reboundZeta`, `dampingBias` under the stored Damping Balance Mode. On Ride Ref. SHARED, `dampBalMode` `sync` or `hybrid` is sent as `standard` with STANDARD's bias: neither can put both axles past critical damping there. `least` is sent as `standard` on any Ride Ref., as an older version reads it so |
 | Bump | `bumpRatio`, `bumpZeta`, and `bumpDampingBias` when Bump Balance has a mode of its own; `bumpBalMode` `sync` or `hybrid` on SHARED is sent as `standard` the same way, and `catch` on any Ride Ref.: BUMP RATIO runs EQUAL CATCH as SAME, which would lose the typed split. SAME itself is sent as it is, with no bias, so an older version splits the bump as it splits rebound |
 
 So a code from a MANUAL tune does not carry the sender's stored values of those fields. This version
@@ -708,7 +711,7 @@ undocumented.
 | `ARB_MODE_DEC` | 0 `auto` · 1 `roll` · 2 `share` · 3 `auto` · 4 `man` · 5 `basic` · 6 `wheel` (UI: 1-WHEEL %) |
 | `ARB_BAL_MODE_DEC` | 0 `weight` · 1 `mech` · 2 `coSolve` · 3 `man` · 4 `neutral` · 5 `chassis` · 6 `manual` |
 | `RIDE_REF_DEC` | 0 `front` · 1 `rear` · 2 `shared` |
-| `DAMP_BAL_MODE_DEC` | 0 `standard` · 1 `sync` · 2 `neutral` · 3 `hybrid` (UI: four peer buttons — STANDARD, TIME SYNC (`sync`), HYBRID, EQUAL FORCE (`neutral`)) |
+| `DAMP_BAL_MODE_DEC` | 0 `standard` · 1 `sync` · 2 `neutral` · 3 `hybrid` · 4 `least` (UI: five peer buttons — STANDARD, TIME SYNC (`sync`), HYBRID, EQUAL FORCE (`neutral`), LEAST ROCK (`least`)) |
 | `LAYOUT_DEC` | 0 `FWD` · 1 `RWD` · 2 `AWD` |
 | `BUILD_DEC` | 0 `street` · 1 `track` · 2 `drift` · 3 `rally` · 4 `offroad` · 5 `drag` · 6 `race` |
 | `ALIGN_AUTO_DEC` | 0 `corner` · 1 `terrain` |
@@ -785,7 +788,7 @@ reinterprets old codes under new rules. Two examples so far:
 - **ids 48/49 (`settleBias`/`settleMode`) → id 62 (`dampBalMode`)** — the
   boolean "Settle Sync" toggle (id 49) plus its own bias field (id 48) were
   replaced by a 3-way Damping Balance Mode (STANDARD/SYNC/NEUTRAL, id 62;
-  now four modes, STANDARD / TIME SYNC / HYBRID / EQUAL FORCE) that shares the existing `dampingBias` field (id 33) instead of a second
+  now five modes, STANDARD / TIME SYNC / HYBRID / EQUAL FORCE / LEAST ROCK) that shares the existing `dampingBias` field (id 33) instead of a second
   one. Both old ids stay in `CODEC_FIELDS` purely so old codes still decode
   the raw values — `sanitizeTune` immediately migrates them: a decoded
   `settleMode:true` becomes `dampBalMode:'sync'`, and its `settleBias` value

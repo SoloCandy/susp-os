@@ -28,7 +28,7 @@ const M = new Function(
   slice('const BUILD_PRESET_MAP=', "// WHY FOR <BUILD>'s last sentence: what the build's factory") +
   '\nreturn{DEF_CH,DEF_FE,PRESET_SAVES,solveTune,resolveFeEffective,splitDampZetas,solveDampRaw,impliedZeta,cornerMasses,' +
   'damperMetrics,manualOf,isPhysical,refZeta,DAMPING_CALIBRATION,PHYS_SNAP,LANDING_PCT_MIN,LANDING_PCT_MAX,' +
-  'PILL_B,PILL_Z,PILL_SNAP,pillDotOf,pillPairOf,pillAskOf,pillCentreOf,pillMidOf,pillPatch,pillNudge,pillHold,pillSnapOf,pillType,pillX,pillY,pillWide,PILL_UI_DEF,repairPillUI,pillPresetPatch,pillSays,pillPrinted,pillReport,PILL_REPORT_MAX,pillTag,pillBarFull,manOutAx,landingViewOf,landingStrokeOf,landingContactOf,landingWindowOf,LANDING_G,landingCatchDrop,LANDING_ZETA_MAX,LANDING_ZETA_MIN,PILL_CAR,pillCarOf,pillCarClip,pillRockField,pillBumpRule,rockBackOf,bumpDelayOf,bumpMphOf,BUILD_PRESET_MAP,sectionDefaults};'
+  'PILL_B,PILL_Z,PILL_SNAP,pillDotOf,pillPairOf,pillAskOf,pillCentreOf,pillMidOf,pillPatch,pillNudge,pillHold,pillSnapOf,pillType,pillX,pillY,pillWide,PILL_UI_DEF,repairPillUI,pillPresetPatch,pillSays,pillPrinted,pillReport,PILL_REPORT_MAX,leastRockB,leastOf,rockScan,LEAST_ROCK,PILL_ROCK,DAMP_BAL_MODE_DEC,DAMP_BAL_MODE_ENC,pillTag,pillBarFull,manOutAx,landingViewOf,landingStrokeOf,landingContactOf,landingWindowOf,LANDING_G,landingCatchDrop,LANDING_ZETA_MAX,LANDING_ZETA_MIN,PILL_CAR,pillCarOf,pillCarClip,pillRockField,pillBumpRule,rockBackOf,bumpDelayOf,bumpMphOf,BUILD_PRESET_MAP,sectionDefaults};'
 )();
 
 let pass = 0, fail = 0;
@@ -55,7 +55,7 @@ const dotOf = (c, stroke = 'reb') => M.pillDotOf(refOf(c), M.pillAskOf(c)[stroke
 const after = (c, patch) => solve(c.ch, { ...c.fe, ...patch });
 
 const REFS = ['front', 'rear', 'shared'];
-const MODES = ['standard', 'sync', 'hybrid', 'neutral'];
+const MODES = ['standard', 'sync', 'hybrid', 'neutral', 'least'];
 const MAN = { horizon: { reb: [6.2, 7.4], bump: [3.1, 3.9] }, motorsport: { reb: [6.2, 7.4], bump: [3.1, 3.9] }, beamng: { reb: [4200, 5100], bump: [2100, 2600] } };
 const rebFields = (mode, gm) => mode === 'man'
   ? { dampCharMode: 'man', rebManF: MAN[gm].reb[0], rebManR: MAN[gm].reb[1] }
@@ -420,6 +420,67 @@ t('the contour is where it reads 10%', () => {
   let n = 0;
   for (const c of ROCK) for (const run of M.pillRockField(c).limit) for (const p of run) { n++; near(rockAt(c, p), 10, 0.5, `${refOf(c)} ${c.tune.fHz.toFixed(2)} Hz at ${p.b.toFixed(1)}, ${p.z.toFixed(1)}`); }
   ok(n > 100, `only ${n} points`);
+});
+
+t('the cool zone\'s edge is where it reads 1%, between its points too', () => {
+  let n = 0, worst = 0;
+  for (const c of ROCK) for (const run of M.pillRockField(c).calm.line) run.forEach((p, i) => {
+    for (const q of [p, ...(i ? [{ b: (p.b + run[i - 1].b) / 2, z: (p.z + run[i - 1].z) / 2 }] : [])]) { n++; worst = Math.max(worst, Math.abs(rockAt(c, q) - 1)); }
+  });
+  ok(n > 500, `only ${n} points`); ok(worst < 0.11, `${worst.toFixed(3)} points out`); console.log(`       worst ${worst.toFixed(3)} points out`);
+});
+
+t('the cool zone is filled where it rocks under 1%, and nowhere else', () => {
+  const inside = (poly, { b, z }) => { let hit = false; poly.forEach((p, i) => { const q = poly[(i + 1) % poly.length]; if ((p.z > z) !== (q.z > z) && b < (q.b - p.b) * (z - p.z) / (q.z - p.z) + p.b) hit = !hit; }); return hit; };
+  let n = 0;
+  for (const c of ROCK) { const { area } = M.pillRockField(c).calm, mid = M.pillMidOf(c);
+    for (let i = 0; i < 60; i++) { const q = { b: mid + rnd(-29, 29), z: rnd(12, 89) }, v = rockAt(c, q); if (Math.abs(v - 1) < 0.1) continue; n++; ok(area.some(p => inside(p, q)) === v < 1, `${v.toFixed(2)}% at ${q.b.toFixed(1)}, ${q.z.toFixed(1)}`); } }
+  ok(n > 500, `only ${n}`);
+});
+
+console.log('\nLEAST ROCK');
+
+const LEAST_FE = { dampBalMode: 'least', rearHzMode: 'multiplier', reboundZeta: 62 };
+const SETUPS = [];
+for (const rideRef of REFS) for (const sp of [{ rearHzMult: 1 }, { rearHzMult: 0.9 }, { rearHzMult: 1.2 }, { rearHzMult: 1.45 }, { rearHzMode: 'flatRide', targetSpeed: 90 }, { arbBalMode: 'coSolve' }])
+  for (const bm of [{ dampingMode: 'ratio' }, { dampingMode: 'independent', bumpZeta: 31 }, { dampingMode: 'landing', landingPct: 95 }, { dampingMode: 'landing', landingPct: 95, bumpBalMode: 'catch' }, { dampingMode: 'independent', bumpZeta: 31, bumpBalMode: 'neutral' }, { dampingMode: 'man', bumpManF: 3.1, bumpManR: 3.9 }])
+    for (const reboundZeta of [40, 62, 92]) SETUPS.push(solve(CH, { ...LEAST_FE, rideRef, ...sp, ...bm, reboundZeta }));
+
+t('the split is the steadier least, on the bump the tune runs', () => {
+  for (const c of SETUPS) {
+    const held = dotOf(c), P = c.physics, delay = P.rockDelay, room = b => { const p = M.pillPairOf(refOf(c), { b, z: held.z }); return Math.max(p.zF, p.zR) <= 100 + 1e-9; };
+    // The bump each try runs, from the app: rebound typed at that split under STANDARD, everything else the same.
+    const rule = M.pillBumpRule(c), cost = b => { const p = M.pillPairOf(refOf(c), { b, z: held.z }); return M.rockScan(P.frontHz, c.tune.rHzTarget, p, rule(p), delay) + 0.006 * b * b; };
+    let best = Infinity; for (let b = -15; b <= 15; b += 0.25) if (room(b)) best = Math.min(best, cost(b));
+    ok(Math.abs(held.b) <= 15 + 1e-6 && room(held.b), `b ${held.b} is out of bounds`);
+    ok(cost(held.b) <= best + 0.01, `${refOf(c)} ${JSON.stringify(c.fe.dampingMode)} ${c.fe.bumpBalMode} ζ${c.fe.reboundZeta}: ${cost(held.b).toFixed(3)} at ${held.b.toFixed(2)}, a search finds ${best.toFixed(3)}`);
+  }
+});
+
+t('the rebound set never moves', () => { for (const c of SETUPS) near(dotOf(c).z, c.fe.reboundZeta, 1e-6, refOf(c)); });
+
+t('a small change of spring never throws the split across the pill', () => {
+  let worst = 0;
+  for (const rideRef of REFS) for (const reboundZeta of [45, 55, 65, 75, 88]) for (const rideStiffness of [1.2, 1.75, 2.5]) {
+    let was = null;
+    for (let r = 0.85; r <= 1.45; r += 0.01) { const b = dotOf(solve(CH, { ...LEAST_FE, rideRef, reboundZeta, rideStiffness, rearHzMult: r })).b; if (was !== null) worst = Math.max(worst, Math.abs(b - was)); was = b; }
+  }
+  ok(worst < 4, `${worst.toFixed(2)} in one step`); console.log(`       biggest step ${worst.toFixed(2)}`);
+});
+
+t('it rocks no more than an even split', () => {
+  const back = c => M.rockBackOf({ hz: c.tune.fHz, reb: M.pillAskOf(c).reb.zF, bmp: M.pillAskOf(c).bump.zF }, { hz: c.tune.rHz, reb: M.pillAskOf(c).reb.zR, bmp: M.pillAskOf(c).bump.zR }, c.physics.rockDelay);
+  for (const c of SETUPS) ok(back(c) <= back(after(c, { dampBalMode: 'standard' })) + 0.05, `${back(c).toFixed(2)}%`);
+});
+
+t('even at and past critical damping, and Damping Bias moves off it', () => {
+  for (const rideRef of REFS) for (const reboundZeta of [100, 130]) near(dotOf(solve(CH, { ...LEAST_FE, rideRef, reboundZeta })).b, 0, 1e-9, 'b');
+  const a = solve(CH, LEAST_FE); near(dotOf(after(a, { dampingBias: -10 })).b - dotOf(a).b, 10, 1e-6, 'bias');
+});
+
+t('least is index 4 for good, and never a BUMP BALANCE', () => {
+  eq(M.DAMP_BAL_MODE_DEC[4], 'least'); eq(M.DAMP_BAL_MODE_ENC.least, 4);
+  eq(solve(CH, { ...LEAST_FE, bumpBalMode: 'least' }).physics.bumpBalMode, null);
 });
 
 t('one field is quick enough to redraw on a change', () => {

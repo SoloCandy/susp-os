@@ -188,7 +188,7 @@ to `resolveFeEffective`/`solveTune` only while PHASE is the mode (`phaseInLive`)
 Supporting: `rsToHz`/`hzToRs`, `flatRideRearHz`, `flatRideSharedHz`,
 `solveSpring`, `solveDampRaw`, `settleZetas`/`forceZetas`/`balModeZetas`
 (Damping Balance Mode's front/rear split — `balModeZetas` is the by-mode
-dispatcher; `splitDampZetas` wraps it with STANDARD's 2^(bias/50) ratio and the clamp, `dampBiasShort` beside it flags a SYNC/HYBRID split held at critical damping short of its bias,
+dispatcher; `splitDampZetas` wraps it with STANDARD's 2^(bias/50) ratio and the clamp, `dampBiasShort` beside it flags a SYNC/HYBRID split held at critical damping short of its bias, `leastRockB` finds LEAST ROCK's place from the bump and delay `leastOf` gives it,
 `floorDampPair`, which lifts both axles together off the 1% floor (`DAMP_ZETA_FLOOR`, every ζ setting's, LANDING's included) so the split survives,
 and is called once per stroke: the rebound anchor, then the bump anchor unless RATIO
 bump on SAME just scales the rebound pair. `ownBumpBalMode` resolves BUMP BALANCE,
@@ -328,7 +328,7 @@ helper's sliced regions; every function takes the solve as `ctx = {ch, fe, physi
 pair each stroke asks for before clicks, by the branches of `computeTune`'s two splits, `pillDotOf` / `pillPairOf`
 turn a pair into a dot and back, `pillCentreOf` is where a balance sits, `pillMidOf` the middle of the pill,
 `pillPatch` the `fe` patch that puts a dot somewhere, `pillNudge` an arrow key's (at least one step on MANUAL, where a soft damper's press would round back to nothing), `pillHold` the one that holds a line, `pillSnapOf` the line a
-dropped dot takes, `pillType` the patch for one axle typed, `pillTag` B's landing figure and `pillBarFull` the landing card's scale, `pillRockField` the rock shading's grid and 10% contour, with bump from `pillBumpRule`, `pillCarOf` how the car stands (scale, tyres, gaps, lift) and `pillCarClip` its two clips as poses over time (`PILL_CAR` the box they fit), `pillX` / `pillY` / `pillWide` the one mapping everything
+dropped dot takes, `pillType` the patch for one axle typed, `pillTag` B's landing figure and `pillBarFull` the landing card's scale, `pillRockField` the rock shading's grid, 10% contour and 1% cool zone (`contourOf`, `underOf`), with bump from `pillBumpRule`, `pillCarOf` how the car stands (scale, tyres, gaps, lift) and `pillCarClip` its two clips as poses over time (`PILL_CAR` the box they fit), `pillX` / `pillY` / `pillWide` the one mapping everything
 on the pill is drawn with; `pillPrinted` the tune as it prints and `pillReport` the line saying what a change did to it, `pillWords`, beside `SLIDER_GUIDE`, puts the mode guide's text in the pill's names; a change to either split must be made in `pillAskOf` too, which `tests-damp-pill.js` checks),
 the **Balance Guide readouts** after those (under `── Balance Guide readouts ──`, outside the
 BeamNG helper's sliced regions: `fmtGuideSigned`, `fromPlatformOf`, `fromGripNeutralOf`, `rangeStatusOf`,

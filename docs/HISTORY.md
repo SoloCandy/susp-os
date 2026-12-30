@@ -11,6 +11,13 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Added — LEAST ROCK, and why it isn't the least (December 2026)
+
+A fifth Damping Balance Mode that holds the front/rear split a car rocks back least on. The first version took the bare minimum. On near-equal
+springs two splits rock almost equally little, so a 0.05 Hz change of rear spring moved the rear damper by almost half. It is held near
+even with a small pull instead ([PHYSICS.md](PHYSICS.md#least-rock-the-split-that-rocks-least)). Don't widen `LEAST_ROCK` without
+the leap test in `tests-damp-pill.js`.
+
 ## Changed — every landing picture plays one test landing (December 2026)
 
 A landing was worked out in four places and they disagreed. The pill's DROP card and its amber line used LANDING's stored drop even

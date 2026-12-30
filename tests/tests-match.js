@@ -618,6 +618,8 @@ t('a code with no MANUAL in it is matched as it was before MANUAL', () => {
   const want = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'match-golden.json'), 'utf8')), got = allPicksOf();
   assert(JSON.stringify(Object.keys(got)) === JSON.stringify(Object.keys(want)), 'cases ' + Object.keys(got));
   for (const n of Object.keys(want)) for (const id of new Set([...Object.keys(want[n]), ...Object.keys(got[n])])) {
+    // LEAST ROCK is newer than the fixture: its own option is left out, and must be all that differs.
+    if (got[n][id]) got[n][id].options = got[n][id].options.filter(o => !/^least /.test(o));
     const g = JSON.stringify(got[n][id]), w = JSON.stringify(want[n][id]);
     assert(g === w, `${n}: ${id}\n       got  ${g}\n       want ${w}`);
   }

@@ -807,6 +807,8 @@ Damping Balance Mode then does the exact same split from that one number:
 - **HYBRID** (stored as `hybrid`; a peer of the other three, not a sub-mode of TIME SYNC) — `balModeZetas` averages the `settleZetas` and
   `forceZetas` results per axle. Both hold the anchor axle at `refZeta`, so
   the mean does too.
+- **LEAST ROCK** (stored as `least`) — STANDARD's split about the place `leastRockB` finds; see
+  [LEAST ROCK](#least-rock-the-split-that-rocks-least).
 - **STANDARD** doesn't call either — it biases `baseZeta` directly by the
   ratio `m = 2^(dampingBias/50)`, independent of Hz or mass entirely, under either REBOUND MODE.
   The ride-reference axle (`rideRef`) holds `baseZeta` exactly regardless of
@@ -817,7 +819,7 @@ Damping Balance Mode then does the exact same split from that one number:
   Damping Bias slider's sign rather than following Ride Reference at all.
 
 Under SETTLE TIME, only TIME SYNC guarantees *both* axles hit the target time —
-STANDARD, EQUAL FORCE and HYBRID still anchor the reference axle to it exactly, but the
+STANDARD, EQUAL FORCE, HYBRID and LEAST ROCK still anchor the reference axle to it exactly, but the
 other axle's real settle time is whatever that mode's split produces (`
 tune.settleF`/`settleR` report the honest achieved values either way, not
 a claim of equality).
@@ -837,11 +839,12 @@ and how it gets there depends on BUMP MODE:
   `refZeta` and the same `biasMult`. `balModeZetas(mode, …)` exists for
   exactly this: it picks `forceZetas` or `settleZetas` by mode, so the two
   anchors cannot drift apart. Under STANDARD the typed value is biased by
-  percentage the same way `baseZeta` is.
+  percentage the same way `baseZeta` is. Under LEAST ROCK it takes rebound's
+  front/rear split (`bumpLikeRebound`): the search is for rebound, not bump's own anchor.
 - **LANDING** is INDEPENDENT with a solved anchor instead of a typed one:
   `landingBumpZeta` turns the drop height into a bump ζ on the ride-reference
   axle (see [LANDING bump mode](#landing-bump-mode)), and from there it takes
-  exactly INDEPENDENT's path through all four balance modes.
+  exactly INDEPENDENT's path through every balance mode.
 
 Both splits clamp to 1–200%. Bump is deliberately **not** clamped to the
 axle's own rebound ζ: crossing above rebound is a warned-but-allowed state
@@ -983,7 +986,7 @@ faster axle; the wording is in the row's hover text. A row's values are amber on
 names it in its `rows` (`flagRowsMissed`): most modes leave most rows different by design. **Force** is each
 axle's share of `ζ × corner mass × Hz`. The row the Damping Balance Mode
 equalises is highlighted (STANDARD → Rebound ζ, TIME SYNC → Settle, EQUAL FORCE → Force, HYBRID →
-both).
+both). LEAST ROCK evens none of them, so it highlights none.
 
 Settle and Force read rebound ζ only. When BUMP BALANCE has its own mode, two more rows
 sit above Roll ζ: **Bump Settle** (`settleTimeFromZeta` on each axle's final bump ζ) and
@@ -1064,7 +1067,23 @@ rock-back either: at ×1.5 it goes from 1.9% at 70% rebound to 2.9% at 90%.
 - **Left out:** the kick a sharp edge sends through the dampers (a true step with no tyre exaggerates it), the
   tyre, and the body tying the two axles together.
 
-`computeTune` re-runs whichever of TIME SYNC, HYBRID or EQUAL FORCE is active a second time
+### LEAST ROCK: the split that rocks least
+
+`leastRockB` holds the ride-reference axle's rebound and searches the front/rear split for the least
+`rock-back + 0.006·b²`, where `b` is 50·log2(rear ζ ÷ front ζ), over ±15 (`LEAST_ROCK`: about 23% firmer or 19% softer than
+the other axle) and with neither axle past 100%. At or past a 100% anchor the split is even. Damping Bias then works from
+that place as it does from even under STANDARD.
+
+- **Not the bare minimum.** Two low spots trade places near 1.75 / 1.95 Hz: over the whole pill the best split leapt from +30 to
+  +3 for 0.02 points of rock. The cap and the `b²` pull hold a 1% change of Hz to under 4 (the worst found is 3.7, at 45% rebound on 2.5 Hz, SHARED), and give up about half the
+  rock the minimum saves over an even split (0.87 points against 1.63, on average over a sweep of Hz and rebound).
+- **Never more damping.** Over all rebounds the least rock is at the top, so the anchor stays the user's.
+- **Bump** is what the tune will run (`leastOf`): a share of rebound, a bump anchor split like it, or its own pair under a
+  BUMP BALANCE, EQUAL CATCH or MANUAL.
+- **Speed** is `bumpMphOf`'s, handed on as `physics.rockDelay`. `computeTune` solves it again on CO-SOLVE's rear Hz.
+- `rockScan` is a shorter scan than `rockBackOf`, within about 0.02 points where rock is under 3%.
+
+`computeTune` re-runs whichever of TIME SYNC, HYBRID, EQUAL FORCE or LEAST ROCK is active a second time
 after CO-SOLVE resolves `effectiveRHz`, so the settle-time or force split
 matches the *post*-CO-SOLVE rear Hz rather than the pre-solve value
 `feelToPhysics` saw. It runs under **either** REBOUND MODE, including
@@ -2060,7 +2079,8 @@ values, so that group prints what was on screen:
 - Springs are rounded to the UNITS spring unit's decimals if that prints the same tune, else kept exact.
   From ARB Balance CO-SOLVE, which can't run on typed springs, ARB Balance becomes MECH: it aims at the
   same target, and moves the bars less often than the WEIGHT a stored CO-SOLVE is read as.
-- Bump moves nothing.
+- Bump moves nothing. Under LEAST ROCK, which reads bump, Damping Bias is set to hold the split (or STANDARD, when that would
+  take it past ±50).
 - Rebound can move bump in another mode, since bump then follows the printed rebound, not the unrounded
   one. The switch tries the Bump Ratio, Bump ζ or Drop up to 4 either side in steps of 0.05 and takes the
   first that holds the tune; if none does the stored value stays and bump moves. TIME SYNC and HYBRID

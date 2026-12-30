@@ -86,7 +86,7 @@ const randFe = ({ rnd, pick, int }, gm) => ({
   rearHzMode: pick(['multiplier', 'flatRide', 'independent', 'mech', 'shared']), rearHzMult: int(70, 170) / 100,
   arbMode: pick(['auto', 'man', 'share']), arbBalMode: pick(['weight', 'mech', 'coSolve', 'neutral', 'chassis']),
   dampCharMode: pick(['zeta', 'settle']), reboundZeta: int(20, 140), settleTarget: int(20, 120) / 100,
-  dampBalMode: pick(['standard', 'sync', 'hybrid', 'neutral']), dampingBias: int(-50, 50),
+  dampBalMode: pick(['standard', 'sync', 'hybrid', 'neutral', 'least']), dampingBias: int(-50, 50),
   dampingMode: pick(BUMP_MODES), bumpRatio: int(20, 100), bumpZeta: int(10, 100), landingPct: int(20, 220),
   bumpBalMode: pick(BUMP_BALS), bumpDampingBias: int(-50, 50),
 });
