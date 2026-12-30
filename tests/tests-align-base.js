@@ -8,6 +8,7 @@
 // 1. Maths — the baseline's figures, and each build's unchanged.
 // 2. The field — codec id 137, and every way a record from before it arrives (stored tune, share code,
 //    garage build, COPY CODE, DNA): each keeps its own build's alignment.
+// 4. The suggestion: what a build would print, whether it is applied, and what a tap writes.
 // 3. A build pick and a factory preset — neither moves the alignment.
 
 const fs = require('fs');
@@ -23,7 +24,7 @@ const slice = (a, b) => {
 // Each name is a getter, so a name the app doesn't define yet fails the test that reads it, not the file.
 const NAMES = ['DEF_CH', 'DEF_FE', 'DEF_DR', 'computeAlignment', 'alignOut', 'alignBaseLabelOf', 'CODEC_FIELDS', 'ALIGN_BASE_DEC',
   'encodeTune', 'decodeTune', 'sanitizeTune', 'mergeTune', 'partDiffers', 'repairDr', 'buildDrOnLoad', 'recordCode', 'buildAsCode', 'dnaAsBuild', 'DNA_ARCHETYPES',
-  'ALIGN_DR_KEYS', 'alignFieldsOf', 'PRESET_SAVES', 'presetExitOf', 'camberTargetOf', 'restTargetOf'];
+  'ALIGN_DR_KEYS', 'alignFieldsOf', 'PRESET_SAVES', 'presetExitOf', 'camberTargetOf', 'restTargetOf', 'alignSuggestionOf', 'alignBaseState', 'alignBasePatch', 'alignOffsetsText', 'alignInGame'];
 const store = {};
 const M = new Function('localStorage',
   slice('// ── colour meanings ──', 'const arbRowMeta=') + '\n' +
@@ -142,7 +143,8 @@ const autoOf = (dr, tier) => { const beg = tier === 'beginner';
   return M.computeAlignment(ch0, tune0, 'RWD', dr.alignBase, beg ? null : dr.alignCamberTarget, beg ? 'corner' : dr.alignAuto, dr.alignRestTarget); };
 const printAlign = (dr, tier) => { const a = autoOf(dr, tier), o = M.alignOut(a, dr, tier, 'horizon'); return [...five(o), a.roll, a.target, M.camberTargetOf(dr), M.restTargetOf(dr)]; };
 t('App, the ALIGNMENT modes and DECODE all solve from alignBase', () => {
-  const calls = [...src.matchAll(/computeAlignment\(ch,tune,(?:ch\.)?layout,([\w.]+)/g)].map(m => m[1]);
+  // alignSuggestionOf's `base` is the one it is asked about.
+  const calls = [...src.matchAll(/computeAlignment\(ch,tune,(?:ch\.)?layout,([\w.]+)/g)].map(m => m[1]).filter(b => b !== 'base');
   eq([...new Set(calls)].sort().join(), 'dr.alignBase,p.alignBase', 'bases');
 });
 t('a build pick writes buildType and nothing else', () => {
@@ -164,6 +166,58 @@ t('a factory preset keeps every live alignment field', () => {
     for (const k of M.ALIGN_DR_KEYS) eq(d[k], live[k], `${s.name} ${k}`);
     eq(d.buildType, s.dr.buildType, `${s.name} build`);
   }
+});
+
+console.log('\n4. The suggestion and its tap');
+const vals = (base, auto = 'corner') => M.alignSuggestionOf(ch0, tune0, base, auto, 'horizon');
+const st = (dr, tier = 'pro', held = []) => M.alignBaseState(dr, dr.buildType, tier, vals(dr.buildType, dr.alignAuto), held);
+// A tap as App commits it: HOLD puts the held fields back after the patch.
+const tap = (dr, tier = 'pro', held = []) => { const q = M.alignBasePatch(dr, dr.buildType, st(dr, tier, held), b => vals(b, dr.alignAuto)); for (const k of held) q[k] = dr[k]; return q; };
+t('the suggestion is what the build prints, held to the game', () => {
+  for (const b of ['baseline', ...BUILDS]) for (const auto of ['corner', 'terrain']) {
+    const o = M.alignOut(autoOf(drOf({ alignBase: b, alignAuto: auto }), 'pro'), drOf({ alignBase: b, alignAuto: auto }), 'pro', 'horizon');
+    eq(JSON.stringify(Object.values(vals(b, auto))), JSON.stringify(five(o)), `${b} ${auto}`);
+  }
+});
+t('tap applies, tap again returns to the baseline', () => {
+  const d = drOf({ buildType: 'drift' }), a = tap(d);
+  eq(st(d), 'off', 'before'); eq(a.alignBase, 'drift', 'applied'); eq(st(a), 'applied', 'state');
+  eq(JSON.stringify(tap(a)), JSON.stringify(d), 'back');
+});
+t('an adjusted suggestion goes clean first, then to the baseline', () => {
+  const a = drOf({ buildType: 'drift', alignBase: 'drift', alignOfsToeF: 0.2, alignCamberTarget: -2 }), b = tap(a);
+  eq(st(a), 'adjusted', 'state'); eq([b.alignBase, b.alignOfsToeF, b.alignCamberTarget].join(), 'drift,0,', 'clean');
+  eq(tap(b).alignBase, 'baseline', 'then baseline');
+});
+t('a target typed at the default is not an adjustment; Rest Camber counts under TERRAIN only', () => {
+  const on = o => st(drOf({ buildType: 'drift', alignBase: 'drift', ...o }));
+  eq(on({ alignCamberTarget: M.camberTargetOf({ alignBase: 'drift' }) }), 'applied', 'default target');
+  eq(on({ alignRestTarget: -0.2 }), 'applied', 'CORNER'); eq(on({ alignRestTarget: -0.2, alignAuto: 'terrain' }), 'adjusted', 'TERRAIN');
+});
+t('a held control does not trap the button, in AUTO or MANUAL', () => {
+  const held = ['alignOfsCamberF'], a = tap(drOf({ buildType: 'drift', alignOfsCamberF: -0.3 }), 'pro', held);
+  eq(a.alignOfsCamberF, -0.3, 'kept'); eq(st(a, 'pro', held), 'applied', 'state'); eq(tap(a, 'pro', held).alignBase, 'baseline', 'second tap');
+  const h2 = ['alignManCaster'], m = tap(drOf({ buildType: 'drift', alignManual: true, alignManCaster: 6.3 }), 'pro', h2);
+  eq(st(m, 'pro', h2), 'applied', 'MANUAL'); eq(tap(m, 'pro', h2).alignBase, 'baseline', 'MANUAL second tap');
+});
+t('Beginner ignores stored adjustments: one tap always changes what it prints', () => {
+  const a = drOf({ buildType: 'drift', alignBase: 'drift', alignOfsToeF: 0.2, alignManual: true });
+  eq(st(a, 'beginner'), 'applied', 'state'); eq(tap(a, 'beginner').alignBase, 'baseline', 'tap');
+});
+t('under MANUAL a tap writes the suggestion and stays in MANUAL; TERRAIN is kept', () => {
+  const a = tap(drOf({ buildType: 'drift', alignManual: true })), v = vals('drift');
+  eq(JSON.stringify([a.alignManual, a.alignManCamberF, a.alignManCamberR, a.alignManToeF, a.alignManToeR, a.alignManCaster]),
+     JSON.stringify([true, v.camberF, v.camberR, v.toeF, v.toeR, v.caster]), 'values');
+  eq(st(a), 'applied', 'state'); eq(st({ ...a, alignManToeR: 0.4 }), 'adjusted', 'edited');
+  eq(tap(drOf({ buildType: 'drift', alignAuto: 'terrain' })).alignAuto, 'terrain', 'mode');
+});
+t('the offsets read as the design has them', () => {
+  const V = (camberF, camberR, toeF, toeR, caster) => ({ camberF, camberR, toeF, toeR, caster }), z = V(-2, -1.5, 0, 0, 5.2);
+  eq(M.alignOffsetsText(z, V(-3.5, -3, 0, 0, 4.8), 'horizon'), 'camber −1.5° · caster −0.4°', 'pair');
+  eq(M.alignOffsetsText(z, V(-1.3, -0.9, 0, 0, 5.2), 'horizon'), 'camber F +0.7° · camber R +0.6°', 'split');
+  eq(M.alignOffsetsText(z, z, 'horizon'), '', 'none');
+  const toe = M.alignInGame('toeF', -0.1, 'horizon') - M.alignInGame('toeF', 0, 'horizon');
+  eq(M.alignOffsetsText(z, V(-2, -1.5, -0.1, 0, 5.2), 'horizon'), `toe F ${toe > 0 ? '+' : '−'}0.1°`, "toe in the game's sign");
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

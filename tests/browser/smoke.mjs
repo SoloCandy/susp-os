@@ -287,6 +287,12 @@ const cases = [
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, pill: 'flag', fe: { dampingMode: 'independent', bumpZeta: 80, reboundZeta: 50 },
     seed: { ...PILL_ON, suspos_layouts_v1: { layouts: [{ id: 'l1', name: 'MINE', hidden: ['dampers.bumpZeta'] }], assign: { pro: { horizon: 'l1' } } } },
     name: "pro · horizon · desktop · damper pill: a flag in its status line, and GO TO CONTROL" },
+  // The ALIGNMENT card's build suggestion: a build pick moves no printed value, and one tap applies the
+  // bracketed ones. On a phone, the longest header there is stays inside the card.
+  ...TIERS.flatMap(tier => ['horizon', 'beamng'].map(game => ({ tier, game, viewport: DESKTOP, seen: true, alignBase: 'tap',
+    name: `${tier} · ${game} · desktop · ALIGNMENT card: a build's suggestion, applied and taken back` }))),
+  ...['horizon', 'beamng'].map(game => ({ tier: 'pro', game, viewport: NARROW, seen: true, alignBase: 'fits',
+    dr: { buildType: 'offroad', alignBase: 'offroad', alignAuto: 'terrain', alignOfsToeF: 0.2, alignManual: false }, name: `pro · ${game} · 375 px · ALIGNMENT card: the header and its button fit` })),
 ];
 const T0 = 1700000000000;
 const GARAGE_SEED = {
@@ -2035,7 +2041,59 @@ async function fullProblems(page) {
   return problems;
 }
 
-async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null, diffOut = null, seen = false, flags = false, loadCode = false, garage = null, factory = false, dnaCode = null, seed = null, reset = false, full = false, badModes = false, decode = false, manual = false, dialog = null, bump: bumpWant = null, pill = null }) {
+async function alignBaseCase(page, how, { wait }) {
+  const problems = [];
+  const read = () => page.evaluate(() => {
+    const row = k => document.querySelector(`#zone-output [data-flag-spot="out.${k}"]`), b = document.querySelectorAll('#zone-output [data-align-base]');
+    const ks = ['camberF', 'camberR', 'toeF', 'toeR', 'caster'];
+    return { n: b.length, state: b[0]?.dataset.alignBase, pressed: b[0]?.getAttribute('aria-pressed'), text: b[0]?.textContent,
+      vals: ks.map(k => row(k)?.children[2]?.textContent.trim()),
+      // The value each row's bracket offers; the printed one where there is no bracket.
+      offers: ks.map(k => parseFloat(row(k)?.children[1]?.textContent.match(/\[([^\]]*)\]/)?.[1] ?? row(k)?.children[2]?.textContent)),
+      brackets: ks.filter(k => /\[/.test(row(k)?.children[1]?.textContent ?? '')) };
+  });
+  const tap = async () => { await page.evaluate(() => document.querySelector('#zone-output [data-align-base]').click()); await wait(200); };
+  const eq = (got, want, what) => { if (JSON.stringify(got) !== JSON.stringify(want)) problems.push(`${what}: ${JSON.stringify(got)}, not ${JSON.stringify(want)}`); };
+  const nums = v => v.map(parseFloat);
+  if (how === 'fits') {
+    await page.evaluate(() => document.querySelector('#zone-output [data-align-base]').scrollIntoView({ block: 'center' })); await wait(200);
+    problems.push(...await page.evaluate(() => {
+      const bad = [], b = document.querySelector('#zone-output [data-align-base]'), card = b.closest('.card'), r = b.getBoundingClientRect(), c = card.getBoundingClientRect();
+      if (!r.width) return ['the button is not on screen'];
+      if (r.left < c.left || r.right > c.right || r.top < c.top) bad.push('the button leaves the card');
+      if (!/TERRAIN · OFFROAD · ADJUSTED/.test(card.textContent)) bad.push(`the header reads ${card.querySelector('.ch').textContent}`);
+      if (document.documentElement.scrollWidth > innerWidth) bad.push(`the page is ${document.documentElement.scrollWidth}px wide`);
+      for (const e of card.querySelectorAll('.ch, [data-flag-spot^="out."]')) if (e.scrollWidth > e.clientWidth + 1) bad.push(`${e.textContent.slice(0, 40)} overflows`);
+      const parts = [...card.querySelector('.ch').children].map(e => e.getBoundingClientRect());
+      if (parts.some((p, i) => i && p.left < parts[i - 1].right - 0.5)) bad.push('parts of the header overlap');
+      const x = r.left + r.width / 2;
+      for (const y of [r.top + 2, r.bottom + 9]) if (!b.contains(document.elementFromPoint(x, y))) bad.push(`no tap at ${Math.round(y - r.top)}px down the button`);
+      return bad;
+    }));
+    const was = await read(); await tap();
+    eq((await read()).state, 'applied', 'a tap on the adjusted suggestion'); if (was.state !== 'adjusted') problems.push(`starts ${was.state}`);
+    return problems;
+  }
+  const first = await read();
+  eq([first.n, first.state], [1, 'off'], 'a new tune');
+  const picked = await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'DRIFT' && !b.closest('#zone-output')); b?.click(); return !!b; });
+  if (!picked) return ['no DRIFT in Build Type'];
+  await wait(250);
+  const drift = await read();
+  eq(drift.vals, first.vals, 'the printed alignment after a build pick'); eq(drift.text, '[DRIFT]', 'the button');
+  if (!drift.brackets.includes('camberF')) problems.push(`no bracket on Camber Front: ${drift.brackets}`);
+  await tap();
+  const on = await read();
+  eq(nums(on.vals), drift.offers, 'the values after a tap, against the brackets'); eq([on.state, on.pressed, on.brackets], ['applied', 'true', []], 'applied');
+  await tap();
+  eq((await read()).vals, first.vals, 'after a second tap');
+  const undo = async () => { await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.title.startsWith('Undo') && b.offsetParent)?.click()); await wait(200); };
+  await undo(); eq(await read(), on, '↩ of the second tap');
+  await undo(); eq(await read(), drift, '↩ of the first');
+  return problems;
+}
+
+async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null, diffOut = null, seen = false, flags = false, loadCode = false, garage = null, factory = false, dnaCode = null, seed = null, reset = false, full = false, badModes = false, decode = false, manual = false, dialog = null, bump: bumpWant = null, pill = null, alignBase = null }) {
   const page = await browser.newPage({ viewport });
   const errors = [];
   page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
@@ -2354,6 +2412,8 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
         } else if (shown) problems.push('no DYNAMICS card');
       }
     }
+
+    if (alignBase) problems.push(...await alignBaseCase(page, alignBase, { wait: ms => page.waitForTimeout(ms) }));
 
     // A bracket the value sits outside is a button; clicking it moves the value inside, after which
     // it is drawing again and a click does nothing.

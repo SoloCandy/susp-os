@@ -3792,7 +3792,9 @@ where they move it (under 0.05 left out), e.g. on a RWD TRACK car with EXIT +10
 short `header`, on its alignment, diff, CENTRE SPLIT and BRAKES cards and, for ARB, SPRINGS and
 DAMPERS, on the suspension mode line above the suspension cards (INT+). By card:
 
-- ALIGNMENT: `AUTO for a {BUILD} build` (plus ` · adjusted` while an intent offset is set), or `MANUAL values`.
+- ALIGNMENT: the short header, on Forza's card too: `{AUTO | TERRAIN} · {BASELINE | BUILD}` (plus ` · ADJUSTED`), or `MANUAL`. After it, the
+  button `[{BUILD}]`, whose title is `{BUILD}'s suggestion: {offsets} from the baseline.` (or `: the same as the baseline here.`), then
+  `Click to apply.`, `Applied. Click for the baseline.`, `Applied, then adjusted. Click to clear the adjustments.` or `Held by your layout.`
 - ANTI-ROLL BARS: the stiffness (`AUTO stiffness`, `BASIC {n}% stiffness`, `ROLL target {deg}°`,
   `bars {n}% of roll stiffness`, `MANUAL bars`) · the balance (`split by WEIGHT` / `CHASSIS`,
   `, reversed` with Split Direction, `NEUTRAL: equal roll` / `NEUTRAL: cancels the chassis`,

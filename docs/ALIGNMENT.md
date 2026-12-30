@@ -88,9 +88,25 @@ Each row prints the value to enter, and its meta tags (`alignView`):
 | Camber F / R | `dyn` (camber at the alignment's roll, `autoAlign.roll`: a solved figure under AUTO, which aims at it, info under MANUAL); `AUTO x°` when intent or MANUAL moved the value off AUTO |
 | Toe F / R | `IN` / `OUT` from the sign (nothing at 0.0); then `AUTO x°` as above |
 | Caster | `steer x° @ 10°`; `AUTO x°` as above |
+| any | `[x°]`, first: what the Build Type would print here (`aln.build`), while it isn't applied and differs from the printed value. Toe carries its direction, `[+0.1° OUT]` |
 | any | `LIMIT` note when `alignOut`'s `limit[key]` is set: AUTO (+ offset) held at the game's span (`alignSpan`; never in BeamNG) |
 
-The header reads `AUTO · {BUILD}`, plus `· ADJUSTED` while any offset is non-zero, or `MANUAL`.
+The header names the alignment applied: `AUTO · BASELINE`, `TERRAIN · DRIFT`, plus `· ADJUSTED` while an offset is
+non-zero or the mode's target is off its default, or `MANUAL`.
+
+**`[DRIFT]`, the build's suggestion.** The button at the header's end (`align.base`; BeamNG has it on the
+FRONT card) carries the Build Type, and is lit while that build's alignment is applied. Its title lists the
+distance from the baseline (`alignOffsetsText`). One tap is one undo step (`alignBasePatch`):
+
+| State (`alignBaseState`) | A tap |
+|---|---|
+| `off`: the baseline, or another build's alignment, is applied | applies the build's, clean: both targets back to their defaults, the five offsets to zero |
+| `adjusted`: the build's is applied, then moved by hand | the same, so it clears the adjustments |
+| `applied` | goes back to the baseline |
+
+The mode stays. Under MANUAL the tap writes the five values, so the numbers move as they do in AUTO. A control a
+layout HOLDs keeps its value and is not counted, or the button would never leave `adjusted`; with
+`align.base` itself held the button is disabled. Beginner prints pure AUTO, so what INT or PRO stored doesn't count there.
 
 `steer` is `casterSteerCamber(caster)`: `−caster × sin(CASTER_REF_STEER)`, the negative camber
 the outside front wheel gains from caster when steered. It's small-angle geometry with KPI left out,

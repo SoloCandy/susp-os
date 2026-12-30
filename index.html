@@ -328,6 +328,15 @@ button.pill-status{cursor:pointer}
     display:flex;align-items:center;gap:6px;column-gap:6px}
 .ch span{font-size:10px;color:#9ca3af;letter-spacing:2px;text-transform:uppercase}
 .cb{padding:7px 8px}
+/* A control in a card's header (ALIGNMENT's build suggestion): as low as the header, with its hit area
+   grown past it, down over the first row's padding, on every screen. */
+.ch-act{position:relative;flex-shrink:0;padding:1px 6px;border:1px solid #334155;border-radius:2px;background:#0a0f1a;color:#cbd5e1;
+  font-family:var(--font-mono);font-size:10px;line-height:14px;letter-spacing:0;white-space:nowrap;cursor:pointer}
+.ch-act::after{content:'';position:absolute;inset:-8px -8px -12px}
+.ch-act:hover{border-color:#64748b}
+.ch-act[aria-pressed=true]{border-color:#e2e8f055;background:#1e293b;color:#e2e8f0}
+.ch-act:disabled{opacity:.5;cursor:not-allowed}
+.ch-act:focus-visible{outline:2px solid #818cf8;outline-offset:1px}
 .ro{padding:5px 8px;background:#0f172a;border:1px solid #1e293b;border-radius:2px}
 .rl{font-size:10px;color:#9ca3af;letter-spacing:1px;margin-bottom:1px;text-transform:uppercase}
 .rv{font-size:20px;font-weight:700;line-height:1}
@@ -3937,6 +3946,44 @@ const alignModePatch=(p,mode,autoOf,tier,gm)=>{
   const to=mode==='terrain'?'terrain':'corner';
   if(!manual)return cur===to?p:{...p,alignAuto:to};
   return{...p,alignManual:false,alignAuto:to,...alignOfsFrom(autoOf(to),alignManOf(p))};
+};
+// ── The baseline and the build's suggestion ── (docs/ALIGNMENT.md "The baseline")
+// What `base` ('baseline' or a build) prints on this car with nothing set by hand: {camberF…caster},
+// in the model's sign, held to the game's range. auto is 'corner' or 'terrain'.
+const alignSuggestionOf=(ch,tune,base,auto,gm)=>{
+  const a=computeAlignment(ch,tune,ch.layout,base,null,auto,null);
+  return Object.fromEntries(ALIGN_KEYS.map(k=>[k,alignGame(k,a[alignRecKey(k)],gm)]));
+};
+// Is the build's suggestion the one applied: 'off', 'applied', or 'adjusted' (applied, then moved by
+// hand). suggested is alignSuggestionOf for that build. held: dr field names HOLD keeps; a tap can't
+// clear those, so counting them would leave the button on 'adjusted' for good. Beginner prints pure
+// AUTO, so what INT or PRO stored isn't an adjustment there.
+const alignBaseState=(dr,build,tier,suggested,held=[])=>{
+  if(dr.alignBase!==build)return'off';
+  if(tier==='beginner')return'applied';
+  const free=k=>!held.includes(k);
+  const moved=dr.alignManual
+    ?ALIGN_KEYS.some(k=>free(alignManKey(k))&&alignRound(dr[alignManKey(k)]-suggested[k])!==0)
+    :ALIGN_KEYS.some(k=>free(alignOfsKey(k))&&alignRound(dr[alignOfsKey(k)]??0)!==0)
+      ||(dr.alignAuto==='terrain'?free('alignRestTarget')&&restTargetOf(dr)!==restTargetDefOf(build)
+        :free('alignCamberTarget')&&camberTargetOf(dr)!==camberTargetDefOf(build));
+  return moved?'adjusted':'applied';
+};
+// One tap: a clean suggestion goes back to the baseline; anything else goes to the build's, clean. The
+// mode stays (AUTO, TERRAIN or MANUAL); MANUAL takes the values, from valuesOf(base).
+const alignBasePatch=(dr,build,state,valuesOf)=>{
+  const base=state==='applied'?'baseline':build,v=dr.alignManual?valuesOf(base):null;
+  return{...dr,alignBase:base,alignCamberTarget:null,alignRestTarget:null,
+    ...Object.fromEntries(ALIGN_KEYS.map(k=>[alignOfsKey(k),0])),
+    ...(v?Object.fromEntries(ALIGN_KEYS.map(k=>[alignManKey(k),v[k]])):{})};
+};
+// The way from one set of values to another in words, in the game's signs: "camber −1.5° · caster
+// −0.4°". An axle pair that moves together is one entry; what doesn't move is left out.
+const alignOffsetsText=(from,to,gm)=>{
+  const d=k=>alignRound(alignInGame(k,to[k],gm)-alignInGame(k,from[k],gm));
+  const say=(name,v)=>v===0?[]:[`${name} ${alignFmt(v).replace('-','−')}°`];
+  const pair=(name,f,r)=>d(f)===d(r)?say(name,d(f)):[...say(`${name} F`,d(f)),...say(`${name} R`,d(r))];
+  return[...pair('camber','camberF','camberR'),...pair('toe','toeF','toeR'),...say('caster',d('caster'))].join(' · ');
 };
 // Camber the outer wheel gains per degree of body roll (front), and the rear's fraction of it.
 // computeAlignment subtracts roll × gain from its dynamic target; the ALIGNMENT output adds it back
@@ -7878,6 +7925,9 @@ const HIDE_ITEMS=[
   {id:'balance.gap',             sec:'balance', label:'Geometry Gap'},
   // ALIGNMENT (INT+). The sliders count under AUTO, the MANUAL fields and the mode under MANUAL.
   {id:'align.mode',              sec:'alignment', label:'Alignment Mode', fields:['dr',['alignManual','alignAuto']], live:st=>!!st.dr.alignManual||st.dr.alignAuto==='terrain'},
+  // The button on the ALIGNMENT card: which alignment is applied. Its section is ALIGNMENT's because an
+  // output part can't store a setting, and HOLD needs one that does.
+  {id:'align.base',              sec:'alignment', label:'Build suggestion (ALIGNMENT card)', fields:['dr',['alignBase']]},
   {id:'align.camberTarget',      sec:'alignment', label:'Camber Target', fields:['dr',['alignCamberTarget']], live:st=>!!st.dr.alignManual||st.dr.alignAuto!=='terrain'},
   {id:'align.restTarget',        sec:'alignment', label:'Rest Camber (TERRAIN)', fields:['dr',['alignRestTarget']], live:st=>!st.dr.alignManual&&st.dr.alignAuto==='terrain'},
   {id:'align.ofsCamberF',        sec:'alignment', label:'Camber F (AUTO offset)', fields:['dr',['alignOfsCamberF']], live:st=>!st.dr.alignManual},
@@ -9399,7 +9449,7 @@ const HOLD_DEPS={
   'balance.targetNat':['balance.targetMode'],'balance.targetAbs':['balance.targetMode'],
   'balance.offset':['balance.targetMode'],'balance.exitLoad':['balance.targetMode'],
   ...Object.fromEntries(['ofsCamberF','ofsCamberR','ofsToeF','ofsToeR','ofsCaster','camberF','camberR','toeF','toeR','caster','restTarget']
-    .map(k=>['align.'+k,['align.mode']])),
+    .map(k=>['align.'+k,k.startsWith('ofs')?['align.mode','align.base']:['align.mode']])),
   ...Object.fromEntries(['auto','basic','roll','share','wheel','manF','manR'].map(k=>['arb.'+k,['arb.mode']])),
   ...Object.fromEntries(['splitDir','neutralMethod','springShare','bias'].map(k=>['arb.'+k,['arb.balMode']])),
   'ride.stiffness':['ride.stiffMode','ride.ref'],
@@ -9419,7 +9469,7 @@ const HOLD_DEPS={
 // A mode control's stored value in words: its choice label where the stored value names the choice,
 // the three on/off switches by hand, else the value itself.
 // ALIGNMENT's mode is two fields: alignManual's boolean, else alignAuto's CORNER ('auto') or TERRAIN.
-const HOLD_MODE_OPT={'align.mode':v=>v===true?'manual':v==='terrain'?'terrain':'auto','chassis.cgSource':v=>v===false?'manual':'rideHeight',
+const HOLD_MODE_OPT={'align.base':v=>alignBaseLabelOf(v),'align.mode':v=>v===true?'manual':v==='terrain'?'terrain':'auto','chassis.cgSource':v=>v===false?'manual':'rideHeight',
   'drive.diffMode':v=>v?'manual':'auto'};
 const holdModeLabel=(dep,v)=>{
   if(v==null)return null;
@@ -9527,6 +9577,7 @@ const OUT_FIGS=[
   {k:'dmp.catch',  card:'dampers', label:'Landing catch',def:false,tiers:['intermediate','pro']},
   {k:'dmp.bal',    card:'dampers', label:'Balance effect',forza:true,tiers:['intermediate','pro']},
   {k:'aln.dyn',    card:'align',   label:'Dynamic camber',auto:{beginner:'never'}},
+  {k:'aln.build',  card:'align',   label:'Build suggestion, in brackets'},
   {k:'aln.auto',   card:'align',   label:'AUTO value, when moved off it'},
   {k:'aln.toe',    card:'align',   label:'Toe direction (IN / OUT)'},
   {k:'aln.steer',  card:'align',   label:'Caster steer camber',auto:{beginner:'never',intermediate:'never'}},
@@ -12940,7 +12991,8 @@ const HINT_BRAKES_OUT="Brake balance starting point. Higher front bias adds entr
 // fit: in a grid, size to the card's own content instead of stretching to the tallest card in its
 // row (BeamNG's one-row BRAKES beside a two-row diff, and REAR ALIGNMENT with no Caster, otherwise
 // drew an empty box).
-const Card=({hid=null,title,accent=false,hint=null,headerRight=null,children,hintTerm=null,hintAbove=false,fit=false})=>{
+// action: one small control at the header's right end, after its text (ALIGNMENT's suggestion).
+const Card=({hid=null,title,accent=false,hint=null,headerRight=null,action=null,children,hintTerm=null,hintAbove=false,fit=false})=>{
   const L=React.useContext(LayoutCtx);
   const off=hid!=null&&L.isHidden(hid);
   if(off&&!L.edit)return null;
@@ -12960,6 +13012,7 @@ const Card=({hid=null,title,accent=false,hint=null,headerRight=null,children,hin
                                      letterSpacing:0,textTransform:'none',fontFamily:'var(--font-mono)'}}>
           {headerRight}
         </span>}
+        {action}
         {editing&&<button type="button" className="hz-btn" aria-pressed={off}
           aria-label={off?'Hidden card: click to show':'Click to hide this whole card'}
           title={off?'Hidden card: click to show':'Click to hide this whole card'} onClick={e=>{e.stopPropagation();L.toggle(hid);}}/>}
@@ -12998,11 +13051,11 @@ const SuspensionCard=({hid=null,side,arbRow,springRow,dampRebRow,dampBumpRow,hin
 );
 // No caster (the rear: BeamNG has no rear caster slider) → fit, so the card ends after Toe
 // instead of stretching to the front card's height.
-const AlignCard=({hid=null,side,camber,toe,caster,hint,hintTerm=null,camberMeta=[],toeMeta=[],headerRight=null})=>(
-  <Card hid={hid} title={`${side} ALIGNMENT`} hint={hint} hintTerm={hintTerm} headerRight={headerRight} fit={caster==null}>
+const AlignCard=({hid=null,side,camber,toe,caster,hint,hintTerm=null,camberMeta=[],toeMeta=[],casterMeta=[],headerRight=null,action=null})=>(
+  <Card hid={hid} title={`${side} ALIGNMENT`} hint={hint} hintTerm={hintTerm} headerRight={headerRight} action={action} fit={caster==null}>
     <Pair k="align-camber"><RowGroup><OutRow hid={side==='FRONT'?'out.camberF':'out.camberR'} label="Camber" value={camber} unit="°" meta={camberMeta}/></RowGroup></Pair>
     <Pair k="align-toe"><RowGroup style={caster==null?{marginBottom:0}:{}}><OutRow hid={side==='FRONT'?'out.toeF':'out.toeR'} label="Toe" value={toe} unit="°" meta={toeMeta}/></RowGroup></Pair>
-    {caster!=null&&<RowGroup style={{marginBottom:0}}><OutRow hid="out.caster" label="Caster" value={caster} unit="°"/></RowGroup>}
+    {caster!=null&&<RowGroup style={{marginBottom:0}}><OutRow hid="out.caster" label="Caster" value={caster} unit="°" meta={casterMeta}/></RowGroup>}
   </Card>
 );
 // A Build Type's name as the output cards print it. An unknown or missing type reads STREET,
@@ -18618,6 +18671,14 @@ function App(){
   const align=useMemo(()=>alignOut(autoAlign,dr,uiMode,fe.gameMode),[autoAlign,dr,uiMode,fe.gameMode]);
   // The ALIGNMENT control's three states: 'auto' (CORNER), 'terrain' or 'manual'.
   const alignMode=align.manual?'manual':autoAlign.auto==='terrain'?'terrain':'auto';
+  // The Build Type's suggestion, whether it is the alignment applied, and the tap that applies it or
+  // goes back to the baseline (one undo step). See alignBaseState.
+  const alignValuesOf=base=>alignSuggestionOf(ch,tune,base,alignAutoIn,fe.gameMode);
+  const alignSuggested=useMemo(()=>alignValuesOf(dr.buildType),[ch,tune,dr.buildType,alignAutoIn,fe.gameMode]);
+  const alignHeld=useMemo(()=>heldFields(heldHere,uiMode).dr,[heldHere,uiMode]);
+  const alignState=alignBaseState(dr,dr.buildType,uiMode,alignSuggested,alignHeld);
+  const tapAlignBase=()=>commit(alignState==='applied'?'baseline alignment':`apply ${buildLabelOf(dr.buildType)} alignment`,
+    ()=>setDr(p=>alignBasePatch(p,p.buildType,alignState,alignValuesOf)));
   // AUTO · TERRAIN · MANUAL (alignModePatch): MANUAL starts from what the active AUTO + intent prints,
   // and leaving it takes the offsets that land closest to the MANUAL values against the AUTO picked
   // (alignOfsFrom), so no switch moves a number the slider ranges can hold. Between the two AUTOs the
@@ -19199,18 +19260,30 @@ function App(){
       ?`${prefix} Camber targets ${camberStr} dynamic. FWD front camber reduced for traction. Leans to toe-in for stability. dyn = camber at the car's roll${ALIGN_SURFACE_G[dr.buildType]?` (${ALIGN_SURFACE_G[dr.buildType]} g, a loose surface's)`:''}.`
       :`${prefix} Camber targets ${camberStr} dynamic at ${autoAlign.roll.toFixed(2)}° roll${ALIGN_SURFACE_G[dr.buildType]?` (${ALIGN_SURFACE_G[dr.buildType]} g, a loose surface's)`:''}. Front leans toe-out on TRACK/DRIFT; rear toe-in except on DRAG. dyn = camber at that roll.`;
   })();
-  // ALIGNMENT output for both layouts: the header names the mode, the build type and whether the
-  // intent sliders moved anything; camber rows carry the camber at the achieved roll (what AUTO aims
+  // ALIGNMENT output for both layouts: the header names the mode, the base applied and whether
+  // anything set by hand moved it; the button beside it is the Build Type's suggestion; camber rows carry the camber at the achieved roll (what AUTO aims
   // at, so solved there), and a row that intent or MANUAL moved carries the AUTO value.
   const alignView=(()=>{
     const manual=alignMode==='manual';
     const BUILD=buildLabelOf(dr.buildType);
-    const adjusted=!manual&&ALIGN_KEYS.some(k=>alignRound(align.ofs[k])!==0);
+    // ADJUSTED reads the printed intent: a held offset counts here, though a tap can't clear it.
+    const adjusted=!manual&&(ALIGN_KEYS.some(k=>alignRound(align.ofs[k])!==0)
+      ||uiMode!=='beginner'&&(alignMode==='terrain'?restTargetOf(dr)!==restTargetDefOf(dr.alignBase):camberTargetOf(dr)!==camberTargetDefOf(dr.alignBase)));
     const terrain=alignMode==='terrain',AUTO=terrain?'TERRAIN':'AUTO';
-    const header=manual?'MANUAL':[AUTO,BUILD,adjusted?'ADJUSTED':null].filter(Boolean).join(' · ');
-    const head=manual?'MANUAL values':`${AUTO} for a ${BUILD} build${adjusted?' · adjusted':''}`;
-    const{camberGain,rearGainMult}=camberGainOf(ch,ch.layout);
+    const header=manual?'MANUAL':[AUTO,alignBaseLabelOf(dr.alignBase),adjusted?'ADJUSTED':null].filter(Boolean).join(' · ');
     const r1=alignRound;
+    // The build's suggestion: its value in brackets beside each printed one it differs from, while it is
+    // not applied, and the button that applies it.
+    const sug=k=>alignState==='off'&&r1(alignSuggested[k]-align[alignRecKey(k)])!==0
+      ?[{k:'aln.build',kind:'info',text:`[${k.startsWith('toe')?alignFmt(alignInGame(k,alignSuggested[k],fe.gameMode)):alignSuggested[k].toFixed(1)}°${
+        k.startsWith('toe')&&alignSuggested[k]!==0?alignSuggested[k]>0?' IN':' OUT':''}]`}]:[];
+    const baseHeld=alignHeld.includes('alignBase'),offs=alignOffsetsText(alignValuesOf('baseline'),alignSuggested,fe.gameMode);
+    const action=<Hide id="align.base" inline style={{flexShrink:0}}><button type="button" className="ch-act" data-align-base={alignState}
+      aria-pressed={alignState!=='off'} aria-label={`${BUILD} alignment`} disabled={baseHeld} onClick={tapAlignBase}
+      title={`${BUILD}'s suggestion${offs?`: ${offs} from the baseline`:': the same as the baseline here'}. ${baseHeld?'Held by your layout.'
+        :alignState==='applied'?'Applied. Click for the baseline.':alignState==='adjusted'?'Applied, then adjusted. Click to clear the adjustments.':'Click to apply.'}`}
+      >[{BUILD}]</button></Hide>;
+    const{camberGain,rearGainMult}=camberGainOf(ch,ch.layout);
     // Where AUTO alone would put it, whenever intent or MANUAL moved the value. Under MANUAL the dyn
     // gap to AUTO's is the same number (same roll).
     const vsAuto=(v,auto,k='')=>r1(v-auto)!==0?[{k:'aln.auto',kind:'info',text:`${AUTO} ${r1(alignInGame(k,auto,fe.gameMode)).toFixed(1)}°`}]:[];
@@ -19220,12 +19293,12 @@ function App(){
     // Dynamic camber is what AUTO aims at: solved there, information under TERRAIN (aimed at rest) and MANUAL.
     const dyn=v=>({k:'aln.dyn',kind:manual||terrain?'info':'solved',text:`dyn ${r1(v).toFixed(1)}°`});
     const lim=k=>align.limit?.[k]?'LIMIT':null;
-    return{header,head,
-      camberF:[dyn(align.recCamberF+autoAlign.roll*camberGain),...vsAuto(align.recCamberF,autoAlign.recCamberF)],
-      camberR:[dyn(align.recCamberR+autoAlign.roll*camberGain*rearGainMult),...vsAuto(align.recCamberR,autoAlign.recCamberR)],
-      toeF:[...toeDir(align.recToeF),...vsAuto(align.recToeF,autoAlign.recToeF,'toeF')],
-      toeR:[...toeDir(align.recToeR),...vsAuto(align.recToeR,autoAlign.recToeR,'toeR')],
-      caster:[{k:'aln.steer',kind:'info',text:`steer ${r1(casterSteerCamber(align.recCaster)).toFixed(1)}° @ ${CASTER_REF_STEER}°`},...vsAuto(align.recCaster,autoAlign.recCaster)],
+    return{header,action,
+      camberF:[...sug('camberF'),dyn(align.recCamberF+autoAlign.roll*camberGain),...vsAuto(align.recCamberF,autoAlign.recCamberF)],
+      camberR:[...sug('camberR'),dyn(align.recCamberR+autoAlign.roll*camberGain*rearGainMult),...vsAuto(align.recCamberR,autoAlign.recCamberR)],
+      toeF:[...sug('toeF'),...toeDir(align.recToeF),...vsAuto(align.recToeF,autoAlign.recToeF,'toeF')],
+      toeR:[...sug('toeR'),...toeDir(align.recToeR),...vsAuto(align.recToeR,autoAlign.recToeR,'toeR')],
+      caster:[...sug('caster'),{k:'aln.steer',kind:'info',text:`steer ${r1(casterSteerCamber(align.recCaster)).toFixed(1)}° @ ${CASTER_REF_STEER}°`},...vsAuto(align.recCaster,autoAlign.recCaster)],
       note:{camberF:lim('camberF'),camberR:lim('camberR'),toeF:lim('toeF'),toeR:lim('toeR'),caster:lim('caster')},
       // The terms behind each AUTO value, for the card hint, with the intent offset as a last term.
       why:manual?null:[['Camber F','camberF'],['Camber R','camberR'],['Toe F','toeF'],['Toe R','toeR'],['Caster','caster']]
@@ -22759,7 +22832,7 @@ function App(){
           {(()=>{const outEl={
           'out.card.align':<>
           {/* 1 — ALIGNMENT */}
-          <Card hid="out.card.align" title="ALIGNMENT" headerRight={alignView.head}
+          <Card hid="out.card.align" title="ALIGNMENT" headerRight={alignView.header} action={alignView.action}
             hint={(()=>{
               return `${alignHintLead} steer = camber caster adds to the outside wheel at ${CASTER_REF_STEER}° of steering. LIMIT = held at the game's limit.${alignView.why?` Built from: ${alignView.why}`:''}`;
             })()} hintTerm="align-mode">
@@ -22933,7 +23006,7 @@ function App(){
             const beamngAlignHint=`${alignPrefix} Sliders are %, not degrees: match BeamNG's live readout.`;
 
             const frontAlign=<AlignCard hid="out.card.alignF" side="FRONT" camber={align.recCamberF} toe={alignInGame('toeF',align.recToeF,fe.gameMode)} caster={align.recCaster} hint={beamngAlignHint} hintTerm="beamng-output" headerRight={alignView.header}
-              camberMeta={alignView.camberF} toeMeta={alignView.toeF}/>;
+              action={alignView.action} camberMeta={alignView.camberF} toeMeta={alignView.toeF} casterMeta={alignView.caster}/>;
             const rearAlign=<AlignCard hid="out.card.alignR" side="REAR" camber={align.recCamberR} toe={alignInGame('toeR',align.recToeR,fe.gameMode)} caster={null} hint={beamngAlignHint} hintTerm="beamng-output" headerRight={alignView.header}
               camberMeta={alignView.camberR} toeMeta={alignView.toeR}/>;
 
