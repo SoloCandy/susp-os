@@ -1409,16 +1409,36 @@ async function pillProblems(page, how, tier, game, viewport) {
     const marks = []; for (const k of ['keep="reb"', 'bal="reb"', 'keep="bump"', 'bal="bump"']) marks.push(await opts(k));
     if (JSON.stringify(marks) !== '[[],["sync"],["landing"],["catch"]]') problems.push(`the ◆ marks are ${JSON.stringify(marks)}`);
     const wide = () => page.evaluate(() => { const b = document.querySelector('#zone-damping').getBoundingClientRect(); return [...document.querySelectorAll('[data-pill-guides] *')].filter(e => !e.closest('table') && e.getBoundingClientRect().right > b.right + 1).length; });
-    for (const n of ['COMPARE KEEPS', 'COMPARE BALANCE', 'EACH END']) if (!(await tog(n))) problems.push(`no ${n}`);
+    // One guide open at a time, under its own row. unfold: the modes' text, shut at first.
     const unfold = () => page.evaluate(() => { for (const b of document.querySelectorAll('[data-pill-guides] .guide-fold[aria-expanded="false"]')) b.click(); });
-    await wait(300); await unfold(); await wait(200);
-    let t = await text('[data-pill-guides]');
-    for (const w of ['WHAT THIS DECIDES', 'EVEN ζ', 'SETTLE TIME', 'WHY FOR RALLY', '▴ FIRM', '◂ FRONT', '· selected']) if (!t.includes(w)) problems.push(`COMPARE for rebound lacks "${w}"`);
-    if (/CHARACTER|TIME SYNC|EQUAL FORCE|MANUAL|slider/.test(t)) problems.push('the pill shows a standard control\'s name');
-    if (await wide()) problems.push('the guide text is wider than the section');
+    const guides = () => page.evaluate(() => { const box = document.querySelector('[data-pill-guides]').getBoundingClientRect(); return {
+      rows: [...document.querySelectorAll('[data-pill-guides] .guide-tog')].map(b => { const r = b.getBoundingClientRect(); return { name: b.textContent.replace(/ [▸▾]$/, ''), h: r.height, off: Math.abs(r.width - box.width) }; }),
+      gaps: [...document.querySelectorAll('[data-pill-guides] .guide-body')].map(e => Math.round(e.getBoundingClientRect().top - e.parentElement.querySelector('.guide-tog').getBoundingClientRect().bottom)) }; });
+    const g0 = await guides();
+    if (g0.rows.map(r => r.name).join() !== 'COMPARE KEEPS,COMPARE BALANCE,WHAT MOVING R DOES') problems.push(`the pill's guides are ${g0.rows.map(r => r.name)}`);
+    if (g0.rows.some(r => r.off > 2 || (viewport.width <= 768 && r.h < 43.5))) problems.push(`a guide's row is not full size: ${JSON.stringify(g0.rows)}`);
+    let t = '';
+    for (const [n, list] of [['COMPARE KEEPS', ['WHAT THIS DECIDES', 'SETTLE TIME', '· selected']], ['COMPARE BALANCE', ['EVEN ζ', 'WHY FOR RALLY', '· selected']], ['WHAT MOVING R DOES', ['▴ FIRM', '◂ FRONT']]]) {
+      if (!(await tog(n))) { problems.push(`no ${n}`); continue; }
+      await wait(200); await unfold(); await wait(200);
+      const g = await guides(); t = await text('[data-pill-guides]');
+      if (g.gaps.length !== 1 || g.gaps[0] < 0 || g.gaps[0] > 12) problems.push(`${n}: bodies open ${g.gaps.length}, ${g.gaps} px under their rows`);
+      for (const w of list) if (!t.includes(w)) problems.push(`${n} lacks "${w}"`);
+      if (/CHARACTER|TIME SYNC|EQUAL FORCE|MANUAL|EACH END|slider/.test(t)) problems.push(`${n} shows a standard control's name`);
+      if (await wide()) problems.push(`${n} is wider than the section`);
+    }
+    // Pressing a row under an open guide shuts that one: the pressed row stays where the finger is.
+    await tog('COMPARE KEEPS'); await wait(200); await unfold(); await wait(200);
+    const rowTop = n => page.evaluate(n => [...document.querySelectorAll('[data-pill-guides] .guide-tog')].find(b => b.textContent.startsWith(n)).getBoundingClientRect().top, n);
+    await page.evaluate(() => [...document.querySelectorAll('[data-pill-guides] .guide-tog')][1].scrollIntoView({ block: 'center' })); await wait(200);
+    const top0 = await rowTop('COMPARE BALANCE'); await tog('COMPARE BALANCE'); await wait(200); const top1 = await rowTop('COMPARE BALANCE');
+    if (Math.abs(top1 - top0) > 2) problems.push(`COMPARE BALANCE jumped ${Math.round(top1 - top0)} px when pressed`);
     // The other dot: bump on SAME has no sideways.
-    await page.focus('[data-pill-dot="bump"]'); await wait(300); t = await text('[data-pill-guides]');
-    if (!t.includes('EQUAL CATCH') || t.includes('◂ FRONT')) problems.push('B\'s guide is not its own');
+    await page.focus('[data-pill-dot="bump"]'); await wait(300); await unfold(); await wait(200); t = await text('[data-pill-guides]');
+    if (!t.includes('EQUAL CATCH')) problems.push('B\'s COMPARE BALANCE is not its own');
+    if (!(await tog('WHAT MOVING B DOES'))) problems.push('no WHAT MOVING B DOES');
+    await wait(200); t = await text('[data-pill-guides]');
+    if (!t.includes('▴') || t.includes('◂ FRONT')) problems.push('B\'s guide is not its own');
     // CLICKS has no balance to compare.
     await page.selectOption('[data-pill-keep="bump"]', 'man'); await wait(400);
     if (await tog('COMPARE BALANCE')) problems.push('CLICKS still compares balances');

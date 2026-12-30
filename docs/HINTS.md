@@ -3458,9 +3458,9 @@ balance means, then any bias as an offset; {unit} is clicks, or N/m/s in BeamNG)
 | SAME AS REBOUND | Bump is split like rebound. |
 | EQUAL CATCH | Both ends catch the same drop. |
 
-**The pill's COMPARE KEEPS ▸, COMPARE BALANCE ▸ and EACH END ▸** (under that note, for the same dot) are the standard controls' COMPARE ▸ and
+**The pill's COMPARE KEEPS ▸, COMPARE BALANCE ▸ and WHAT MOVING R DOES ▸** (or B; under that note, for the same dot, one open at a time) are the standard controls' COMPARE ▸ and
 EACH END ▸ text below, not a second copy: `pillWords` puts it in the pill's names (EVEN ζ for STANDARD, TIME for TIME SYNC, FORCE for EQUAL FORCE,
-CLICKS or N/M/S for MANUAL, DAMPING for CHARACTER and INDEPENDENT) and drops what it says about sliders the pill doesn't have. EACH END gives a dot
+CLICKS or N/M/S for MANUAL, DAMPING for CHARACTER and INDEPENDENT) and drops what it says about sliders the pill doesn't have. The third gives a dot
 both its directions, or up and down alone where bump is tied to rebound or to EQUAL CATCH. MODE NOTES off hides these, the note and the ◆ in the dropdowns.
 
 **The pill's car** (the ⓘ on the side view under the pill)

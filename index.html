@@ -207,9 +207,8 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none}
             font-family:inherit;font-size:11px;letter-spacing:1px;text-align:left;cursor:pointer}  /* one option's row in COMPARE, over its text */
 .guide-fold:hover{background:#0f172a}
 .guide-fold:focus-visible{outline:1px solid #818cf8;outline-offset:-1px}
-.pill-guides{display:flex;flex-wrap:wrap;gap:4px 6px;margin-top:4px}  /* the toggles in a row, what they open under it */
-.pill-guides>div{display:contents}
-.pill-guides .guide-body{order:1;flex:1 0 100%;min-width:0;max-width:100%;box-sizing:border-box}
+.pill-guides{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;margin-top:6px}  /* a row each, opening under itself */
+.pill-guides .guide-tog{width:100%;margin-top:0;justify-content:space-between}
 .guide-body{margin-top:6px;padding:4px 0 2px 10px;border-left:2px solid #334155;
             font-size:12px;line-height:1.55;color:#cbd5e1}
 .collapsible-hdr:hover{background:#0a0f1a}
@@ -357,7 +356,7 @@ button.pill-status{cursor:pointer}
   .sli::-moz-range-thumb{width:22px;height:22px}
   .jumpchip{min-height:32px;min-width:32px}
   .guide-tog{min-height:34px;padding:6px 12px}
-  .guide-fold{min-height:44px}
+  .guide-fold,.pill-guides .guide-tog{min-height:44px}
   .tyre-in{font-size:16px}  /* under 16px iOS zooms the page on focus */
   .hint-i::after,.copy-front::after,.sli-ref::after,.pill-tog::after{content:'';position:absolute}
   .pill-tog::after{inset:-11px -2px -11px -8px}
@@ -10568,11 +10567,11 @@ const SliderGuide=({guide=null})=>{
 };
 // The same for a dot on the damper pill, both ways it moves: up and down by the stroke's own slider's entry, sideways
 // by its bias slider's. across: false where the dot only goes up and down.
-const PillEachEnd=({stroke,across,words})=>{
-  const[open,setOpen]=useState(false),bump=stroke==='bump';
+const PillEachEnd=({stroke,across,words,open,setOpen})=>{
+  const bump=stroke==='bump';
   const parts=[[bump?'dampers.bumpRatio':'dampers.reboundZeta','▾','▴','UP AND DOWN'],...(across?[[bump?'dampers.bumpBias':'dampers.bias','◂','▸','SIDEWAYS']]:[])];
   return(<div>
-    <button type="button" className="guide-tog" aria-expanded={open} onClick={()=>setOpen(o=>!o)}>EACH END {open?'▾':'▸'}</button>
+    <button type="button" className="guide-tog" aria-expanded={open} onClick={()=>setOpen(o=>!o)}>WHAT MOVING {bump?'B':'R'} DOES {open?'▾':'▸'}</button>
     {open&&<div className="guide-body">{parts.map(([key,lo,hi,way])=>{
       const g=SLIDER_GUIDE[key];
       return<div key={key} data-slider-guide={key} style={{marginBottom:8}}>
@@ -12411,7 +12410,16 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
   const marked=(id,opts)=>{const m=markOf(id);return m?opts.map(([v,t,off])=>[v,v===guideBase(m.e.opt)?`${t} ◆`:t,off]):opts;};
   const keepOpts=k=>marked(PILL_STROKES[k].keepSpot,PILL_KEEPS[k].map(([v,t])=>[v,v==='man'?(phys?'N/M/S':t):v===keeps[k]?`${v==='settle'?'SETTLE':t} ${amount[v]()}`:t,v==='landing'?noRH:null]));
   const balOpts=k=>marked(PILL_STROKES[k].balSpot,PILL_BALS[k].map(([v,t])=>[v,v==='same'&&W<360?'SAME':t,v!=='catch'?null:noRH??(keeps.bump==='landing'?null:'Needs LANDING')]));
-  const compare=(name,id,list,picked)=><ModeCompare name={name} gKey={id} offered={list.map(o=>o[0])} picked={picked} bm={markOf(id)} words={words}/>;
+  // One guide open at a time. Opening one shuts any above it, so the row pressed is put back where it was: `pressed`
+  // is that row and its top, noted before the click lands.
+  const[guide,setGuide]=useState(null),pressed=useRef(null);
+  const guideOf=k=>({open:guide===k,setOpen:f=>setGuide(g=>f(g===k)?k:null)});
+  useLayoutEffect(()=>{
+    const p=pressed.current;pressed.current=null;
+    const sc=p?.el.closest('.sidebar-scroll');
+    if(sc)sc.scrollTop+=(p.el.getBoundingClientRect().top-p.top)/((sc.getBoundingClientRect().height/sc.offsetHeight)||1); // the page may be zoomed
+  },[guide]);
+  const compare=(k,name,id,list,picked)=><ModeCompare {...guideOf(k)} name={name} gKey={id} offered={list.map(o=>o[0])} picked={picked} bm={markOf(id)} words={words}/>;
   const keepTo=(k,v)=>k==='bump'&&v!=='man'?bumpSwitch(v):seedSwitch(`${k==='reb'?'damp':'bump'}.${v}`,keeps[k]===v);
   const shift=!man[active]&&!(active==='bump'&&!own)?-(active==='reb'?physics.dampingBias:physics.bumpDampingBias):0;
   const note=`${PILL_STROKES[active].dot}: ${pillKeepSays(active,keeps[active],unit)}${man[active]?'':' '+PILL_WHY[bals[active]]}`
@@ -12560,10 +12568,10 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
         </div>
         {notes&&<>
           <p data-pill-note="" style={{margin:'8px 0 0',fontSize:11,lineHeight:'16px',color:'#94a3b8'}}>{note}</p>
-          <div data-pill-guides="" className="pill-guides">
-            {compare('COMPARE KEEPS',PILL_STROKES[active].keepSpot,PILL_KEEPS[active],keeps[active])}
-            {!man[active]&&compare('COMPARE BALANCE',PILL_STROKES[active].balSpot,PILL_BALS[active],bals[active])}
-            <PillEachEnd stroke={active} across={!tied[active]} words={words}/>
+          <div data-pill-guides="" className="pill-guides" onClickCapture={e=>{const el=e.target.closest('.guide-tog');pressed.current=el&&{el,top:el.getBoundingClientRect().top};}}>
+            {compare('keep','COMPARE KEEPS',PILL_STROKES[active].keepSpot,PILL_KEEPS[active],keeps[active])}
+            {!man[active]&&compare('bal','COMPARE BALANCE',PILL_STROKES[active].balSpot,PILL_BALS[active],bals[active])}
+            <PillEachEnd {...guideOf('each')} stroke={active} across={!tied[active]} words={words}/>
           </div>
         </>}
         {moved.length>0&&<p data-pill-moved="" role="status" style={{margin:'6px 0 0',fontSize:11,lineHeight:'16px',color:'#e2e8f0'}}>The car change moved {moved.map((m,i)=>
