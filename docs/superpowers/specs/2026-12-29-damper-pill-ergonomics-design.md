@@ -1,6 +1,6 @@
 # The damper pill: easier to read and tap
 
-Date: 2026-12-29. Status: **design approved by the owner in conversation; nothing built.** Checked against `main` at 4a335b5.
+Date: 2026-12-29. Status: **design approved by the owner in conversation; built.** Checked against `main` at 4a335b5.
 Amends `2026-12-28-damper-pill-design.md`, which still holds wherever this doesn't say otherwise.
 
 ## Why

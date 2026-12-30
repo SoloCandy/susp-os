@@ -1710,9 +1710,14 @@ async function pillProblems(page, how, tier, game, viewport) {
       if (/▾/.test(await page.getAttribute(DROP, 'aria-valuetext'))) problems.push('the chip speaks its arrow');
       await fits('with the arrow');
       await drag(DROP, 0, -90); if (!(await onPad()) || /[▾▴]/.test(await chip())) problems.push(`with its line on the pill the chip reads "${await chip()}"`);
-      // Every line but ζ on its dark edge, drawn under it.
-      const edges = await page.evaluate(() => [...document.querySelectorAll('[data-pill-path]')].map(l => { const e = l.previousElementSibling; return [l.dataset.pillPath, !!e && e.dataset.pillEdge === l.dataset.pillPath && e.getAttribute('d') === l.getAttribute('d')]; }));
-      if (edges.some(([m, e]) => e !== (m !== 'standard'))) problems.push(`the lines' edges: ${JSON.stringify(edges)}`);
+      // Every line but ζ has a dark edge, all of them under every line, and the held line is on top: with equal ride
+      // frequencies TIME lies on ζ, and its edge must not cover it.
+      const order = () => page.evaluate(() => [...document.querySelectorAll('[data-pill-edge], [data-pill-path]')].map(e => [e.dataset.pillEdge ? 'edge' : 'line', e.dataset.pillEdge ?? e.dataset.pillPath, e.getAttribute('d')]));
+      const drawn = await order(), of = k => drawn.filter(e => e[0] === k), held = (await feOf()).dampBalMode ?? 'standard';
+      if (of('edge').map(e => e[1]).sort().join() !== of('line').map(e => e[1]).filter(m => m !== 'standard').sort().join()) problems.push(`edges for ${of('edge').map(e => e[1])}`);
+      if (of('edge').some(e => of('line').find(l => l[1] === e[1])?.[2] !== e[2])) problems.push('an edge is off its line');
+      if (drawn.findIndex(e => e[0] === 'line') < of('edge').length) problems.push(`an edge is drawn over a line: ${drawn.map(e => e[0] + ' ' + e[1])}`);
+      if (drawn.at(-1)[1] !== held) problems.push(`${held} is held, and ${drawn.at(-1)[1]} is drawn on top`);
       // The key, beside TYPICAL.
       const i = await has('[data-pill-around] .hint-i'); if (i) await page.click('[data-pill-around] .hint-i'); await wait(300);
       const tip = await page.evaluate(() => document.querySelector('[role="tooltip"]')?.innerText ?? '');

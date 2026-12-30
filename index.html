@@ -12220,7 +12220,7 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
   const ctx={ch,fe,physics,tune},ref=physics.rideRef,phys=isPhysical(fe.gameMode);
   const rootRef=useRef(null),padRef=useRef(null),dragRef=useRef(null);
   const[W,setW]=useState(0);
-  const[active,setActive]=useState('reb'); // the stroke a line's label holds: the last one touched
+  const[active,setActive]=useState('reb'); // the stroke the balance strip holds a line for: the last one touched
   const[drag,setDrag]=useState(false);
   useLayoutEffect(()=>{
     const el=rootRef.current;
@@ -12532,10 +12532,10 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
             {land&&<path data-pill-land="" d={landD} fill="none" stroke="#fbbf24" strokeWidth="2.5"/>}
             {typical.map(z=><rect key={z.k} data-pill-typical={z.k} x={z.x} y={z.y} width={Math.max(0,z.w)} height={Math.max(0,z.h)} rx="10"
               fill={z.k==='reb'?'rgba(226,232,240,.10)':'rgba(45,212,191,.12)'} stroke={z.k==='reb'?'#94a3b8':'#2dd4bf'} strokeDasharray="3 2"/>)}
-            {/* All but ζ on a dark edge: faint blue and pink all but vanish on the rock shading's purple. */}
-            {lines.map(l=><React.Fragment key={l.mode}>
-              {l.mode!=='standard'&&<path data-pill-edge={l.mode} d={l.d} fill="none" stroke="#0f172a" strokeWidth={(l.on?2:1)+3}/>}
-              <path data-pill-path={l.mode} d={l.d} fill="none" stroke={l.hue} strokeWidth={l.on?2:1} opacity={l.on?1:.6}/></React.Fragment>)}
+            {/* All but ζ on a dark edge: faint blue and pink all but vanish on the rock shading's purple. Every edge goes under
+                every line, and the held line on top: with equal ride frequencies TIME lies on ζ. */}
+            {lines.filter(l=>l.mode!=='standard').map(l=><path key={l.mode} data-pill-edge={l.mode} d={l.d} fill="none" stroke="#0f172a" strokeWidth={(l.on?2:1)+3}/>)}
+            {[...lines].sort((a,b)=>a.on-b.on||a.mine-b.mine).map(l=><path key={l.mode} data-pill-path={l.mode} d={l.d} fill="none" stroke={l.hue} strokeWidth={l.on?2:1} opacity={l.on?1:.6}/>)}
             {settleZ!=null&&<path d={`M0 ${Y(settleZ)}H${w}`} stroke="#cbd5e1" strokeWidth="2"/>}
             {noGo.map((d,i)=><path key={i} d={d} fill="url(#pill-nogo)"/>)}
           </g>
