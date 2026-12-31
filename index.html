@@ -12795,6 +12795,8 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
       d:pts.map((p,i)=>`${i?'L':'M'}${X(p.b).toFixed(2)} ${Y(p.z).toFixed(2)}`).join(''),
       wide,x:w/2+clamp(b/PILL_B*w/2,-Math.max(0,half-wide/2+6),Math.max(0,half-wide/2+6))};
   });
+  // The strip's buttons: every balance the stroke can hold, always, though HYBRID's and ROCK's lines are drawn (and snap) only while held.
+  const strip=['standard','sync','neutral','hybrid',...(active==='reb'?['least']:[])].map(mode=>({mode,...PILL_LINES[mode],mine:held[active]===mode}));
   // The labels step down past a dot, or B's tag, that would cover one, and past each other. Not during a drag: they hold still.
   const spots=useRef({});
   if(!drag){
@@ -12992,8 +12994,8 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
       </div>
       <div data-pill-around="">
         <div data-pill-strip="" className="pill-strip" role="group" aria-label={`${PILL_STROKES[active].dot} balance`}>
-          <span aria-hidden="true" style={{flex:'none',paddingRight:4,fontSize:12,color:PILL_STROKES[active].hue}}>{PILL_STROKES[active].dot}{lines.length<5&&' balance'}</span>
-          {lines.filter(l=>l.mode!=='least'||active==='reb').map(l=><button key={l.mode} type="button" className="pill-line" data-pill-line={l.mode} aria-pressed={l.mine} onClick={()=>pick(active,l.mode)}
+          <span aria-hidden="true" style={{flex:'none',paddingRight:4,fontSize:12,color:PILL_STROKES[active].hue}}>{PILL_STROKES[active].dot}{strip.length<5&&' balance'}</span>
+          {strip.map(l=><button key={l.mode} type="button" className="pill-line" data-pill-line={l.mode} aria-pressed={l.mine} onClick={()=>pick(active,l.mode)}
             aria-label={`Hold ${PILL_STROKES[active].name.toLowerCase()} to ${l.say}`} title={`${PILL_STROKES[active].name}: ${l.say}`}
             style={{color:l.hue,borderColor:l.mine?l.hue:'#334155',background:l.mine?'#1e293b':undefined,fontWeight:l.mine?700:500}}>{l.name}</button>)}
           {(()=>{

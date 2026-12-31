@@ -1908,8 +1908,8 @@ async function pillProblems(page, how, tier, game, viewport) {
         text: e.innerText.replace(/\s+/g, ' ').trim(), h: [...e.querySelectorAll('button')].map(b => b.offsetHeight), pressed: [...e.querySelectorAll('[aria-pressed="true"]')].map(b => b.dataset.pillLine).join(), onPad: pad.querySelectorAll('.pill-line, [data-pill-line]').length }; }, STRIP);
       let s = await strip();
       if (!s) return [...problems, 'no balance strip'];
-      if (s.label !== 'R balance' || !s.text.startsWith('R balance') || s.pressed !== 'standard') problems.push(`the strip starts as ${JSON.stringify(s)}`);
-      if (s.top < 0 || s.onPad || s.h.length !== 4 || s.h.some(h => h < 43.5)) problems.push(`the strip's buttons: ${JSON.stringify(s)}`);
+      if (s.label !== 'R balance' || !/^R ζ TIME FORCE HYBRID ROCK$/.test(s.text) || s.pressed !== 'standard') problems.push(`the strip starts as ${JSON.stringify(s)}`);
+      if (s.top < 0 || s.onPad || s.h.length !== 6 || s.h.some(h => h < 43.5)) problems.push(`the strip's buttons: ${JSON.stringify(s)}`);
       // The names on the pill are only names.
       await show(); const tag = await rect('[data-pill-tag="sync"]');
       if (!tag) problems.push('no TIME on the pill'); else { await page.mouse.click(tag.x, tag.y); await wait(300); if (!same(await feOf(), fe0)) problems.push('a press on TIME\'s name wrote something'); }
@@ -1925,7 +1925,7 @@ async function pillProblems(page, how, tier, game, viewport) {
       if ((await status()).report) problems.push(`holding the held line reports "${(await status()).report}"`);
       // B on SAME: nothing pressed; FORCE is bump's own.
       await page.focus(B); await wait(200); s = await strip();
-      if (s.label !== 'B balance' || s.pressed) problems.push(`B's strip: ${JSON.stringify(s)}`);
+      if (s.label !== 'B balance' || s.pressed || s.text !== 'B balance ζ TIME FORCE HYBRID') problems.push(`B's strip: ${JSON.stringify(s)}`);
       await page.click(on('neutral')); await wait(400); f = await feOf();
       if (f.bumpBalMode !== 'neutral' || f.dampBalMode !== fe0.dampBalMode) problems.push(`B on FORCE: ${JSON.stringify(f)}`);
       await undo();
@@ -1947,14 +1947,22 @@ async function pillProblems(page, how, tier, game, viewport) {
       await page.click(on('sync')); await wait(5000); if (!(await status()).report) problems.push('the report went before 5 s');
       await wait(1600); if ((await status()).report) problems.push('the report is still there after 6.6 s');
       await undo(); if ((await status()).text !== words) problems.push(`the plain words became "${(await status()).text}"`);
-      // HYBRID joins while it is held; everything still fits.
+      // ROCK is always there for R, held or not; one press takes it, on CLICKS too.
+      await page.focus(R); await wait(200); await page.click(on('least')); await wait(400); f = await feOf(); s = await strip();
+      if (f.dampBalMode !== 'least' || f.dampingBias !== 0 || s.pressed !== 'least' || s.h.length !== 6) problems.push(`ROCK: ${JSON.stringify(f)}, ${JSON.stringify(s)}`);
+      await page.click(on('sync')); await wait(400); s = await strip(); if (!/HYBRID ROCK/.test(s.text)) problems.push(`HYBRID or ROCK left the strip after TIME: "${s.text}"`);
+      await undo(); await undo();
+      await page.selectOption('[data-pill-keep="reb"]', 'man'); await wait(400); await page.click(on('sync')); await wait(400); const m0 = await printed(); await page.click(on('least')); await wait(400); const m1 = await printed();
+      if (m1.rebF === m0.rebF && m1.rebR === m0.rebR) problems.push('ROCK on CLICKS moved nothing');
+      await undo(); await undo(); await undo(); if (!same(await feOf(), fe0)) problems.push(`↩ after ROCK on CLICKS left ${JSON.stringify(await feOf())}`);
+      // HYBRID from the dropdown presses its button; everything still fits.
       await page.selectOption('[data-pill-bal="reb"]', 'hybrid'); await wait(500); s = await strip();
-      if (s.pressed !== 'hybrid' || s.h.length !== 5) problems.push(`HYBRID's strip: ${JSON.stringify(s)}`);
+      if (s.pressed !== 'hybrid' || s.h.length !== 6) problems.push(`HYBRID's strip: ${JSON.stringify(s)}`);
       if (!/^HYBRID: /.test((await status()).report ?? '')) problems.push(`the Balance dropdown reports "${(await status()).report}"`);
       await fits('with HYBRID'); return problems;
     }
     const names = await page.evaluate(() => [...document.querySelectorAll('[data-pill-line]')].map(e => e.dataset.pillLine).sort().join());
-    if (names !== 'neutral,standard,sync') problems.push(`lines: ${names}`);
+    if (names !== 'hybrid,least,neutral,standard,sync') problems.push(`lines: ${names}`);
     const fe0 = await feOf(), out0 = await printed();
     // Rock: shaded, with its contour, by rebound position and what bump does: moving R leaves it, a new bump doesn't.
     const rockImg = () => page.evaluate(() => document.querySelector('[data-pill-rock]')?.getAttribute('href') ?? null), rock0 = await rockImg();

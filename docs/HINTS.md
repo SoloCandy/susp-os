@@ -3503,8 +3503,9 @@ Without ride heights:
 When a change to the car (weight, springs, a loaded chassis) has moved the printed dampers since a damper setting was last changed, a line under
 the note shows both: The car change moved Rebound 5.0 / 6.0 → 5.4 / 6.3. Changing any damper setting, an undo or a reload clears it.
 
-Under the pad, **R balance** (or **B balance**, the dot last touched) names a strip of buttons, one per line: ζ, TIME, FORCE, and HYBRID, or ROCK for rebound, while it is held.
-The names on the pill itself are only names. With all five showing, the label is just R or B.
+Under the pad, **R balance** (or **B balance**, the dot last touched) names a strip of buttons, one per line: ζ, TIME, FORCE, HYBRID, and ROCK (rebound only).
+HYBRID's and ROCK's own lines are drawn on the pill only while a dot is held to them.
+The names on the pill itself are only names. With R's five, the label is just R.
 
 The padlock at the end of the strip locks that dot to its balance. Its hover text, for R: "Lock R to its balance: it then only moves up and down"; locked, "R only moves
 up and down. Press to unlock"; greyed, "R has no balance of its own to lock to".
