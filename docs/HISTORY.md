@@ -80,7 +80,8 @@ ROCK card is a screen further down. The status line now says what each change di
 
 Any sideways drift in a drag slid a dot off its line, so each dot's balance can be locked. The lock
 first pulled the dot onto its line and let go of any other bias; it now holds the offset the dot has, so a wanted offset can be kept too.
-Picking another balance keeps the offset as well, locked or not (it used to go to 0); pressing the balance a dot is on takes it off. Typing a figure on a locked dot searches outward from its
+Picking another balance keeps the offset as well, locked or not (it used to go to 0); pressing the balance a dot is on takes it off. On SHARED,
+TIME with an offset can't put the dot near the top, and asking for it there sent rebound to 200% and the dot down to 27%: it now takes the nearest height. Typing a figure on a locked dot searches outward from its
 own height (`pillNearest`), not over the whole range as `bisectFor` would: past critical damping TIME and HYBRID bend back, and both ends of the range can miss.
 
 HYBRID and ROCK were in the strip only while held, so picking another line took the button away. HYBRID is now always there, and ROCK always

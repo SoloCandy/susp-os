@@ -152,6 +152,18 @@ t('another balance keeps the offset and the height; the same one again takes the
   }
 });
 
+t('a height the offset can\'t reach gives the nearest, not the slider\'s end', () => {
+  // SHARED TIME and HYBRID bend back near critical damping, so with an offset the pair's mean stops short of the top.
+  for (const mode of ['sync', 'hybrid']) for (const bias of [-30, -20, 5, 20, 30]) for (const z of [85, 90, 95]) {
+    const c = solve(CH, { rideRef: 'shared', dampBalMode: 'standard', dampingBias: bias, reboundZeta: z }), name = `${mode} ${z}% bias ${bias}`;
+    const on = solve(CH, { rideRef: 'shared', dampBalMode: mode, dampingBias: bias, reboundZeta: 60 });
+    let top = 0; for (let a = 60; a <= 200; a += 0.5) top = Math.max(top, dotOf(after(on, { reboundZeta: a })).z);
+    for (const got of [after(c, M.pillHold('reb', mode, c, null, bias)), after(on, M.pillPatch('reb', { b: 0, z }, on, false, true))])
+      near(dotOf(got).z, Math.min(z, top), 2.5, name);
+    ok(dotOf(after(on, M.pillPatch('reb', { b: dotOf(on).b, z }, on))).z > 75, `${name}, unlocked`);
+  }
+});
+
 t('bump leaving SAME brings the offset it had, rebound\'s', () => {
   const carry = fe => M.pillCarry('bump', 'neutral', solve(CH, { bumpBalMode: 'same', bumpDampingBias: 20, dampingBias: 6, ...fe }).physics);
   eq(carry({}), 6); eq(carry(rebFields('man', 'horizon')), 0);

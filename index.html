@@ -5867,16 +5867,19 @@ const pillKeep=(v,was,step,lo,hi)=>{
 };
 // The anchor whose split puts the dot at height z. Every split is proportional to its anchor bar HYBRID
 // on SHARED (and past critical damping), so this is one pass nearly always.
+// The closest it came, not the last tried: on SHARED, TIME with an offset can't reach the top, and the search ran to `hi`.
 const pillAnchorFor=(ref,z,start,split,lo,hi)=>{
-  let a=Math.max(lo,Math.min(hi,start));
+  let a=Math.max(lo,Math.min(hi,start)),best=a,least=Infinity;
   for(let i=0;i<10;i++){
-    const got=pillDotOf(ref,split(a)).z;
-    if(!(got>0)||Math.abs(got-z)<1e-4)break;
+    const got=pillDotOf(ref,split(a)).z,miss=Math.abs(got-z);
+    if(!(got>0))break;
+    if(miss<least){best=a;least=miss;}
+    if(miss<1e-4)break;
     const n=Math.max(lo,Math.min(hi,a*z/got));
     if(n===a)break;
     a=n;
   }
-  return a;
+  return best;
 };
 // The fe patch that puts a stroke at `dot` under balance `mode` (bump: null = SAME, or 'catch'), keeping
 // whether it is set by ζ, time, ratio, drop or clicks. bias: a stored bias to use as it is, else solved
