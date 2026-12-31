@@ -3505,10 +3505,11 @@ the note shows both: The car change moved Rebound 5.0 / 6.0 → 5.4 / 6.3. Chang
 
 Under the pad, **R balance** (or **B balance**, the dot last touched) names a strip of buttons, one per line: ζ, TIME, FORCE, HYBRID, and ROCK (rebound only).
 HYBRID's and ROCK's own lines are drawn on the pill only while a dot is held to them.
+Another balance keeps the dot's offset; pressing the one it is on takes the offset off, and that button's hover text ends "Press again for no offset".
 The names on the pill itself are only names. With R's five, the label is just R.
 
-The padlock at the end of the strip locks that dot to its balance. Its hover text, for R: "Lock R to its balance: it then only moves up and down"; locked, "R only moves
-up and down. Press to unlock"; greyed, "R has no balance of its own to lock to".
+The padlock at the end of the strip locks that dot's balance, with any offset from its line. Its hover text, for R: "Lock R's balance where it is: it then only moves up and down"; locked, "R only moves
+up and down. Press to unlock"; greyed, "R has no balance of its own to lock".
 
 The status line under it shows the worst live damper flag; with none, what the last change made on the pill did, for 6 s (`pillReport`, such as
 TIME: rear rebound 6.4 → 5.4 · rear bump 3.6 → 3.0 · ROCK 0.3 → 5.8%); otherwise `pillSays`' plain words. The report gives facts, never a

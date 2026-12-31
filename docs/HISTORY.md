@@ -78,7 +78,9 @@ A look at it on a phone showed that a tap's effect was out of sight: taking a li
 ROCK card is a screen further down. The status line now says what each change did. The lines' names took a tap over 24 px, and are a strip of
 44 px buttons under the pad instead. Its guides open one at a time: with two open, the second's table was three screens below its button.
 
-Any sideways drift in a drag slid a dot off its line, so each dot can be locked to it. Typing a figure on a locked dot searches outward from its
+Any sideways drift in a drag slid a dot off its line, so each dot's balance can be locked. The lock
+first pulled the dot onto its line and let go of any other bias; it now holds the offset the dot has, so a wanted offset can be kept too.
+Picking another balance keeps the offset as well, locked or not (it used to go to 0); pressing the balance a dot is on takes it off. Typing a figure on a locked dot searches outward from its
 own height (`pillNearest`), not over the whole range as `bisectFor` would: past critical damping TIME and HYBRID bend back, and both ends of the range can miss.
 
 HYBRID and ROCK were in the strip only while held, so picking another line took the button away. HYBRID is now always there, and ROCK always
