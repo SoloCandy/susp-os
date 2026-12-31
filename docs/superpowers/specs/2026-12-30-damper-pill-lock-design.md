@@ -3,6 +3,11 @@
 Date: 2026-12-30. Status: **design approved by the owner in conversation.** Checked against `main` at e4d7bb5.
 Amends `2026-12-28-damper-pill-design.md` and `2026-12-29-damper-pill-ergonomics-design.md`, which hold wherever this doesn't say otherwise.
 
+**Changed 2026-12-31 (the owner: "have the lock act on the current offset, not from 0 offset"):** approach C replaces A. Locking writes
+nothing; it holds the bias the stroke has. A bias from a load, ★ LOAD, undo or the standard slider no longer releases it: that is the bias
+it then holds. Picking another balance keeps the offset, locked or not; pressing the
+held one again puts it at 0. Where the text below disagrees, this holds.
+
 ## Why
 
 The owner asked for "a way to lock the balance to the target". Any sideways drift in a drag slides a dot off the line it holds and adds

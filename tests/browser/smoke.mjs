@@ -1518,11 +1518,13 @@ async function pillProblems(page, how, tier, game, viewport) {
       for (const id of Object.keys(r0)) if (r[id] !== r0[id]) problems.push(`${k} keeps ${v}: ${id} went from ${r0[id]} to ${r[id]}`);
       if ((await page.isDisabled(BAL[k])) !== (v === 'man')) problems.push(`${k} keeps ${v}: its Balance is ${v === 'man' ? 'not ' : ''}greyed`);
     }
-    // Balance holds the line at bias 0, SAME writes only itself.
-    await pick(BAL.reb, 'sync'); let f = await state();
-    if (f.dampBalMode !== 'sync' || f.dampingBias !== 0) problems.push(`Balance TIME: ${f.dampBalMode}, bias ${f.dampingBias}`);
+    // Balance keeps the bias (bump on SAME has rebound's), SAME writes only itself.
+    let f = await state(); const b0 = f.dampingBias, own0 = f.bumpBalMode, u0 = own0 === 'same' ? b0 : f.bumpDampingBias;
+    if (!b0 || !u0) problems.push(`no bias to keep: ${b0}, ${u0}`);
+    await pick(BAL.reb, 'sync'); f = await state();
+    if (f.dampBalMode !== 'sync' || f.dampingBias !== b0) problems.push(`Balance TIME: ${f.dampBalMode}, bias ${f.dampingBias}`);
     await pick(BAL.bump, 'neutral'); f = await state();
-    if (f.bumpBalMode !== 'neutral' || f.bumpDampingBias !== 0) problems.push(`Bump FORCE: ${f.bumpBalMode}, bias ${f.bumpDampingBias}`);
+    if (f.bumpBalMode !== 'neutral' || f.bumpDampingBias !== u0) problems.push(`Bump FORCE from ${own0}: ${f.bumpBalMode}, bias ${f.bumpDampingBias}, was ${u0}`);
     if (await off(BAL.bump, 'catch') !== true) problems.push('EQUAL CATCH is offered outside LANDING');
     await pick(BAL.bump, 'same'); f = await state();
     if (f.bumpBalMode !== 'same') problems.push(`Bump SAME: ${f.bumpBalMode}`);
@@ -1863,15 +1865,16 @@ async function pillProblems(page, how, tier, game, viewport) {
       await page.click(on('sync')); await wait(400); await drag(R, -10 * px, 0); const fe0 = await feOf();
       if (fe0.dampBalMode !== 'sync' || !(fe0.dampingBias > 3)) problems.push(`no offset to start from: ${JSON.stringify(fe0)}`);
       const isOn = () => page.evaluate(q => document.querySelector(q)?.getAttribute('aria-pressed') === 'true', LOCK);
-      const held = async (when, mode = 'sync') => { const f = await feOf(); if (f.dampBalMode !== mode || f.dampingBias !== 0) problems.push(`${when}: ${f.dampBalMode}, bias ${f.dampingBias}`); if (!(await isOn())) problems.push(`${when}: the lock is off`); return f; };
+      const held = async (when, mode = 'sync', bias = fe0.dampingBias) => { const f = await feOf(); if (f.dampBalMode !== mode || f.dampingBias !== bias) problems.push(`${when}: ${f.dampBalMode}, bias ${f.dampingBias}`); if (!(await isOn())) problems.push(`${when}: the lock is off`); return f; };
       const box = await page.evaluate(q => { const b = document.querySelector(q); return b && [b.offsetWidth, b.offsetHeight]; }, LOCK);
       if (!box || box.some(v => v < 43.5)) return [...problems, `the lock button is ${box}`];
       if (await isOn()) problems.push('locked on a fresh page');
-      // On: the dot goes to its line, and one undo puts it back and lets go.
+      // On and off change nothing in the tune: the dot stays off its line where it was.
       await page.click(LOCK); await wait(400); await held('locking');
       await fits('with the lock');
-      await undo(); if (!same(await feOf(), fe0) || await isOn()) problems.push(`one ↩ after locking left ${JSON.stringify(await feOf())}, lock ${await isOn()}`);
+      await page.click(LOCK); await wait(400); if (!same(await feOf(), fe0) || await isOn()) problems.push(`unlocking left ${JSON.stringify(await feOf())}, lock ${await isOn()}`);
       await page.click(LOCK); await wait(400); const f0 = await held('locking again');
+      if (!same(f0, fe0)) problems.push(`locking changed the tune: ${JSON.stringify(f0)}`);
       // Sideways does nothing; up and across moves up only; nor do ◂ ▸.
       await drag(R, 15 * px, 0); if (!same(await feOf(), f0)) problems.push('a sideways drag moved a locked dot');
       await drag(R, 15 * px, -40); const f1 = await held('a drag up and across'); if (!(f1.reboundZeta > f0.reboundZeta)) problems.push('a locked dot does not move up');
@@ -1880,25 +1883,26 @@ async function pillProblems(page, how, tier, game, viewport) {
       // A typed figure moves both ends.
       const p0 = await printed(); await page.fill('[data-pill-read="rebR"] input', String(+(p0.rebR + 1).toFixed(1))); await page.keyboard.press('Enter'); await wait(400);
       const p1 = await printed(); await held('a typed figure'); if (Math.abs(p1.rebR - p0.rebR - 1) > 0.051 || !(p1.rebF > p0.rebF)) problems.push(`typed rear: ${JSON.stringify(p0)} -> ${JSON.stringify(p1)}`);
-      // Another line keeps the lock; a reload does too.
+      // Another line keeps the lock and the offset, and the same one again takes the offset off. A reload keeps the lock too.
       await page.click(on('neutral')); await wait(400); await held('FORCE', 'neutral');
+      await page.selectOption('[data-pill-bal="reb"]', 'hybrid'); await wait(400); await held('HYBRID from the dropdown', 'hybrid');
+      await page.click(on('hybrid')); await wait(400); await held('HYBRID again', 'hybrid', 0);
       // (The harness stores its own tune again on a reload: ζ, no bias.)
       await page.reload(); await page.waitForSelector('#zone-output', { state: 'attached', timeout: 15000 }); await wait(700); if (viewport === NARROW) await page.getByRole('button', { name: 'INPUTS', exact: true }).click();
-      await openDampers(); await wait(400); await held('a reload', 'standard');
+      await openDampers(); await wait(400); await held('a reload', 'standard', 0);
       // Every line at once, with the lock, still fits its button.
       await page.selectOption('[data-pill-bal="bump"]', 'hybrid'); await page.selectOption('[data-pill-bal="reb"]', 'least'); await wait(400);
       const tight = await page.evaluate(() => [...document.querySelectorAll('[data-pill-strip] button')].filter(b => b.scrollWidth > b.clientWidth).map(b => b.textContent));
       if (tight.length) problems.push(`the strip cuts ${tight}`);
-      await fits('with every line'); await undo(); await undo(); await held('two ↩ after ROCK', 'standard');
+      await fits('with every line'); await undo(); await undo(); await held('two ↩ after ROCK', 'standard', 0);
       // B is its own: greyed on SAME, free once it has a line. R stays locked.
       await page.focus(B); await wait(200); if (!(await page.isDisabled(LOCK))) problems.push('B on SAME can be locked');
       await page.click(on('standard')); await wait(400); if (await page.isDisabled(LOCK) || await isOn()) problems.push('B on ζ: the lock is greyed or on');
-      await page.focus(R); await wait(200); await held('back on R', 'standard');
-      // LOAD brings a bias: it stays, and the lock lets go. So does CLICKS.
+      await page.focus(R); await wait(200); await held('back on R', 'standard', 0);
+      // LOAD brings a bias: it stays, and is what the lock then holds. CLICKS lets go.
       await page.click('[data-pill-load]'); await wait(500); const l = await feOf();
-      if (l.dampingBias ? await isOn() : !(await isOn())) problems.push(`LOAD: bias ${l.dampingBias}, lock ${await isOn()}`);
       if (!l.dampingBias) problems.push('LOAD brings no bias: the case tests nothing');
-      await page.focus(R); if (!(await isOn())) await page.click(LOCK); await wait(400);
+      await page.focus(R); await wait(200); await held('LOAD', l.dampBalMode, l.dampingBias); await drag(R, 15 * px, -20); await held('a drag after LOAD', l.dampBalMode, l.dampingBias);
       await page.selectOption('[data-pill-keep="reb"]', 'man'); await wait(400); if (!(await page.isDisabled(LOCK)) || await isOn()) problems.push('CLICKS can be locked');
       return problems;
     }

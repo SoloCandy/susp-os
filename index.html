@@ -5867,16 +5867,19 @@ const pillKeep=(v,was,step,lo,hi)=>{
 };
 // The anchor whose split puts the dot at height z. Every split is proportional to its anchor bar HYBRID
 // on SHARED (and past critical damping), so this is one pass nearly always.
+// The closest it came, not the last tried: on SHARED, TIME with an offset can't reach the top, and the search ran to `hi`.
 const pillAnchorFor=(ref,z,start,split,lo,hi)=>{
-  let a=Math.max(lo,Math.min(hi,start));
+  let a=Math.max(lo,Math.min(hi,start)),best=a,least=Infinity;
   for(let i=0;i<10;i++){
-    const got=pillDotOf(ref,split(a)).z;
-    if(!(got>0)||Math.abs(got-z)<1e-4)break;
+    const got=pillDotOf(ref,split(a)).z,miss=Math.abs(got-z);
+    if(!(got>0))break;
+    if(miss<least){best=a;least=miss;}
+    if(miss<1e-4)break;
     const n=Math.max(lo,Math.min(hi,a*z/got));
     if(n===a)break;
     a=n;
   }
-  return a;
+  return best;
 };
 // The fe patch that puts a stroke at `dot` under balance `mode` (bump: null = SAME, or 'catch'), keeping
 // whether it is set by ζ, time, ratio, drop or clicks. bias: a stored bias to use as it is, else solved
@@ -5921,15 +5924,14 @@ const pillSet=(stroke,dot,ctx,mode,{bias=null,exact=false}={})=>{
   else out.bumpZeta=pillKeep(anchor,fe.bumpZeta,st,DAMP_ZETA_FLOOR,LANDING_ZETA_MAX);
   return out;
 };
-// The lock holds a stroke to its line at bias 0. pillLockable: has it a line to hold? Not on MANUAL, nor bump on SAME or
-// EQUAL CATCH. pillOffLine: has it a bias that prints (the note's own threshold)? One the lock didn't write releases it.
+// The lock holds a stroke at the bias it has, whatever wrote it. pillLockable: has it a balance of its own to hold? Not on
+// MANUAL, nor bump on SAME or EQUAL CATCH.
 const pillLockable=(stroke,ph)=>stroke==='bump'?!ph.bumpMan&&!!ph.bumpBalMode&&ph.bumpBalMode!=='catch':!ph.rebMan;
-const pillOffLine=(stroke,fe)=>Math.abs(fe[stroke==='bump'?'bumpDampingBias':'dampingBias']??0)>=0.05;
+const pillBiasOf=(stroke,ph)=>(stroke==='bump'?ph.bumpDampingBias:ph.dampingBias)??0;
 // A dragged dot. Bump on SAME or EQUAL CATCH ignores dot.b: its split is rebound's, or the drops'. So does a locked dot.
 const pillPatch=(stroke,dot,ctx,exact=false,locked=false)=>{
   const bump=stroke==='bump',mode=bump?ctx.physics.bumpBalMode:ctx.physics.dampBalMode;
-  return locked&&pillLockable(stroke,ctx.physics)?{[bump?'bumpDampingBias':'dampingBias']:0,...pillSet(stroke,{b:0,z:dot.z},ctx,mode,{bias:0,exact})}
-    :pillSet(stroke,dot,ctx,mode,{exact});
+  return pillSet(stroke,dot,ctx,mode,{bias:locked&&pillLockable(stroke,ctx.physics)?pillBiasOf(stroke,ctx.physics):null,exact});
 };
 // An arrow key on a dot: db across, dz up, on the solve it has. On MANUAL a soft damper's press can round back to
 // the value typed, so there it moves at least one step: across, the axle a drag moves (the other one when that is
@@ -5945,15 +5947,21 @@ const pillNudge=(stroke,db,dz,ctx,locked=false)=>{
   const front={[kF]:step(F,-db),[kR]:R},rear={[kF]:F,[kR]:step(R,db)};
   return ref==='rear'?(front[kF]!==F?front:rear):rear[kR]!==R?rear:front;
 };
-// Holding a line: that balance at bias 0, the dot's height kept. SAME writes only itself. A MANUAL stroke has
+// The bias a pick of `mode` holds: the one the stroke has, or 0 when it is on that balance already, so a second press puts
+// it on the line. Bump on SAME has rebound's.
+const pillCarry=(stroke,mode,ph)=>{
+  if(stroke==='bump'&&!ph.bumpBalMode)return ph.rebMan?0:pillBiasOf('reb',ph);
+  return(stroke==='bump'?ph.bumpBalMode:ph.dampBalMode)===mode?0:pillBiasOf(stroke,ph);
+};
+// Holding a line: that balance at `bias`, the dot's height kept. SAME writes only itself. A MANUAL stroke has
 // no balance to hold, so its pair is typed onto the line and it stays on MANUAL.
 // at: the height to hold it at, when the dot has moved since ctx was solved (a drop).
-const pillHold=(stroke,mode,ctx,at=null)=>{
+const pillHold=(stroke,mode,ctx,at=null,bias=0)=>{
   const bump=stroke==='bump',{physics:ph}=ctx,ref=ph.rideRef;
   if(bump&&mode==='same')return{bumpBalMode:'same'};
   const z=at??pillDotOf(ref,pillAskOf(ctx)[stroke]).z;
   if(bump?ph.bumpMan:ph.rebMan)return pillSet(stroke,{b:pillCentreOf(mode,ctx,z),z},ctx,mode);
-  return{...(bump?{bumpBalMode:mode,bumpDampingBias:0}:{dampBalMode:mode,dampingBias:0}),...pillSet(stroke,{b:0,z},ctx,mode,{bias:0})};
+  return{...(bump?{bumpBalMode:mode,bumpDampingBias:bias}:{dampBalMode:mode,dampingBias:bias}),...pillSet(stroke,{b:0,z},ctx,mode,{bias})};
 };
 // The anchor nearest `from` where f gives `want`, walking out 5% at a time both ways, else the nearest it gets. Both ways, and
 // not bisectFor over the whole range, because past critical damping TIME and HYBRID bend back: there more damping can mean less
@@ -5979,7 +5987,7 @@ const pillType=(stroke,ax,v,ctx,locked=false)=>{
   if(bump?ph.bumpMan:ph.rebMan)return{[(bump?'bumpMan':'rebMan')+ax]:set};
   const mine='z'+ax,want=impliedZeta(set,ax==='F'?tune.fHz:tune.rHz,ax==='F'?m.front:m.rear,isPhysical(fe.gameMode)?1:DAMPING_CALIBRATION);
   if(locked&&pillLockable(stroke,ph)){
-    const at=z=>pillSplit(ctx,bump?ph.bumpBalMode:ph.dampBalMode,z,0);
+    const at=z=>pillSplit(ctx,bump?ph.bumpBalMode:ph.dampBalMode,z,pillBiasOf(stroke,ph));
     const z=pillNearest(z=>at(z)[mine],want,pillDotOf(ref,pillAskOf(ctx)[stroke]).z,DAMP_ZETA_FLOOR,bump?LANDING_ZETA_MAX:DAMP_ZETA_CEIL);
     return pillPatch(stroke,pillDotOf(ref,at(z)),ctx,true,true);
   }
@@ -12671,10 +12679,11 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
   const ask=pillAskOf(ctx),own=physics.bumpBalMode;
   const man={reb:!!physics.rebMan,bump:!!physics.bumpMan},tied={reb:false,bump:!man.bump&&(!own||own==='catch')};
   const held={reb:man.reb?null:physics.dampBalMode,bump:man.bump||tied.bump?null:own};
-  // ── the lock ── holds a dot to its line. A bias it didn't write (a load, undo, the standard slider) releases it, as does
-  // losing the line: it never edits a tune by itself, and until the release lands `locked` is already false.
-  const canLock={reb:pillLockable('reb',physics),bump:pillLockable('bump',physics)},holds=k=>canLock[k]&&!pillOffLine(k,fe);
-  const locked={reb:layers.lockReb&&holds('reb'),bump:layers.lockBump&&holds('bump')};
+  // ── the lock ── holds a dot at the offset it has from its line. It never edits a tune by itself, so a bias from elsewhere
+  // (a load, undo, the standard slider) is the one it then holds. A stroke with no balance of its own releases it; until
+  // that lands `locked` is already false.
+  const canLock={reb:pillLockable('reb',physics),bump:pillLockable('bump',physics)};
+  const locked={reb:layers.lockReb&&canLock.reb,bump:layers.lockBump&&canLock.bump};
   useEffect(()=>{
     if(layers.lockReb&&!locked.reb)onLock('reb',false);
     if(layers.lockBump&&!locked.bump)onLock('bump',false);
@@ -12769,9 +12778,7 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
     tell(run?said.was:printed);
     write(pillNudge(k,d[0],d[1],ctx,locked[k]),k,500,run);
   };
-  const pick=(k,mode)=>{write(pillHold(k,mode,ctx),k);tell(printed,PILL_LINES[mode]?.name??PILL_BALS[k].find(o=>o[0]===mode)[1]);};
-  // Locking puts the dot on its line first, so the lock never holds a bias.
-  const lock=k=>{if(!locked[k])pick(k,held[k]);onLock(k,!locked[k]);};
+  const pick=(k,mode)=>{write(pillHold(k,mode,ctx,null,pillCarry(k,mode,physics)),k);tell(printed,PILL_LINES[mode]?.name??PILL_BALS[k].find(o=>o[0]===mode)[1]);};
   // ── rock ── worked out again only when something it hangs on changes: the Hz, the delay, the middle, or what bump does
   // at three rebounds, which is all its rule can say. Moving R changes none of them. It is drawn for the middle being
   // slid to, not the one passing by.
@@ -12996,13 +13003,13 @@ const DamperPill=({ch,fe,physics,tune,setFe,setFeRaw,band,seedSwitch,bumpSwitch,
         <div data-pill-strip="" className="pill-strip" role="group" aria-label={`${PILL_STROKES[active].dot} balance`}>
           <span aria-hidden="true" style={{flex:'none',paddingRight:4,fontSize:12,color:PILL_STROKES[active].hue}}>{PILL_STROKES[active].dot}{strip.length<5&&' balance'}</span>
           {strip.map(l=><button key={l.mode} type="button" className="pill-line" data-pill-line={l.mode} aria-pressed={l.mine} onClick={()=>pick(active,l.mode)}
-            aria-label={`Hold ${PILL_STROKES[active].name.toLowerCase()} to ${l.say}`} title={`${PILL_STROKES[active].name}: ${l.say}`}
+            aria-label={`Hold ${PILL_STROKES[active].name.toLowerCase()} to ${l.say}`} title={`${PILL_STROKES[active].name}: ${l.say}${l.mine?'. Press again for no offset':''}`}
             style={{color:l.hue,borderColor:l.mine?l.hue:'#334155',background:l.mine?'#1e293b':undefined,fontWeight:l.mine?700:500}}>{l.name}</button>)}
           {(()=>{
             const on=locked[active],S=PILL_STROKES[active],c=canLock[active]?on?'#e2e8f0':'#94a3b8':'#64748b';
-            return<button type="button" className="pill-line pill-lock" data-pill-lock="" aria-pressed={on} disabled={!canLock[active]} onClick={()=>lock(active)}
-              aria-label={`Lock ${S.name.toLowerCase()} to its balance`}
-              title={!canLock[active]?`${S.dot} has no balance of its own to lock to`:on?`${S.dot} only moves up and down. Press to unlock`:`Lock ${S.dot} to its balance: it then only moves up and down`}
+            return<button type="button" className="pill-line pill-lock" data-pill-lock="" aria-pressed={on} disabled={!canLock[active]} onClick={()=>onLock(active,!on)}
+              aria-label={`Lock ${S.name.toLowerCase()} balance`}
+              title={!canLock[active]?`${S.dot} has no balance of its own to lock`:on?`${S.dot} only moves up and down. Press to unlock`:`Lock ${S.dot}'s balance where it is: it then only moves up and down`}
               style={{borderColor:on?'#e2e8f0':'#334155',background:on?'#1e293b':undefined}}>
               <svg aria-hidden="true" width="16" height="18" viewBox="0 0 16 18" style={{display:'block',margin:'0 auto'}}>
                 <path d={on?'M4 8V5a4 4 0 0 1 8 0V8':'M4 8V5a4 4 0 0 1 7.6-1.7'} fill="none" stroke={c} strokeWidth="2"/><rect x="2" y="8" width="12" height="9" rx="1.5" fill={on?c:'none'} stroke={c} strokeWidth="1.5"/></svg>
