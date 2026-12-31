@@ -542,6 +542,15 @@ t('even at and past critical damping, and Damping Bias moves off it', () => {
   const a = solve(CH, LEAST_FE); near(dotOf(after(a, { dampingBias: -10 })).b - dotOf(a).b, 10, 1e-6, 'bias');
 });
 
+t('ROCK is one press away on MANUAL too: the typed pair goes onto its line', () => {
+  for (const rideRef of REFS) for (const bm of [{ dampingMode: 'ratio' }, { dampingMode: 'independent', bumpZeta: 31 }]) {
+    const c = solve(CH, { ...rebFields('man', 'horizon'), rideRef, ...bm }), p = M.pillHold('reb', 'least', c), d = dotOf(after(c, p));
+    ok(!('dampBalMode' in p) && !('dampingBias' in p), JSON.stringify(p));
+    // A click is 0.1, so a pair lands within a couple of points of the line.
+    near(d.b, M.pillCentreOf('least', c, dotOf(c).z), 2, `${rideRef} ${bm.dampingMode}`);
+  }
+});
+
 t('least is index 4 for good, and never a BUMP BALANCE', () => {
   eq(M.DAMP_BAL_MODE_DEC[4], 'least'); eq(M.DAMP_BAL_MODE_ENC.least, 4);
   eq(solve(CH, { ...LEAST_FE, bumpBalMode: 'least' }).physics.bumpBalMode, null);
