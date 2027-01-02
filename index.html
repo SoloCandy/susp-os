@@ -7023,15 +7023,23 @@ const useStorageFull=()=>{
 // This happens before any render, so nothing can race it. It does not rewrite localStorage — the
 // stored value stays bad until the next ordinary write to the key, which is harmless because the
 // repair is idempotent and runs on every load.
-const usePersist=(key,initial,repair)=>{
+// `shared`, when true, is for a key two open tabs may both write (the garage list). Each tab holds its own
+// copy and a write stores it whole, so without this the last tab to write drops what the other saved.
+// See `follow` below. Every other key stays last-write-wins across tabs.
+const usePersist=(key,initial,repair,shared=false)=>{
+  // lastRaw: the stored string this tab last read or wrote; anything else there is another tab's.
+  // unsaved: this tab's last write failed, so the screen holds edits that storage doesn't.
+  const lastRaw=useRef(null),unsaved=useRef(false);
+  const write=out=>{localStorage.setItem(key,out);lastRaw.current=out;};
   const[val,setVal]=useState(()=>{
     try{const s=localStorage.getItem(key);
+      lastRaw.current=s;
       const raw=s?JSON.parse(s):null,v=s?mergeDefaults(initial,raw):initial;
       if(!repair)return v;
       // A repair is written back, so the next load starts from the repaired record rather than
       // judging the stored one again (ride-height migration reads the stored fe, which may change).
       const r=repair(v,raw);
-      if(s&&r!==v){const out=JSON.stringify(r);if(out!==s)try{localStorage.setItem(key,out);}catch(e){}}
+      if(s&&r!==v){const out=JSON.stringify(r);if(out!==s)try{write(out);}catch(e){}}
       return r;}
     catch(e){return initial;} // private browsing or parse error — use defaults
   });
@@ -7043,12 +7051,39 @@ const usePersist=(key,initial,repair)=>{
   // and localStorage is still written before set() returns — the GARAGE migration reads it back
   // in the same mount pass.
   const latest=useRef(val);
+  // Takes what another tab stored, repaired as at load, and draws it. Nothing is written back, or two
+  // tabs would answer each other for ever. This tab's copy is kept when it holds edits that never
+  // reached storage, and when the stored value is missing or unreadable.
+  const follow=()=>{
+    if(!shared||unsaved.current)return;
+    try{
+      const s=localStorage.getItem(key);
+      if(s===null||s===lastRaw.current)return;
+      const raw=JSON.parse(s);
+      if(!raw||typeof raw!=='object'||Array.isArray(raw)!==Array.isArray(initial))return;
+      const v=mergeDefaults(initial,raw),next=repair?repair(v,raw):v;
+      latest.current=next;lastRaw.current=s;
+      setVal(next);
+    }catch(e){/* unreadable, or storage switched off */}
+  };
+  // The browser tells a tab only of other tabs' writes. It can be late, so a change follows first too.
+  useEffect(()=>{
+    if(!shared)return;
+    const on=e=>{if(e.key===key)follow();};
+    window.addEventListener('storage',on);
+    follow(); // a write since this tab's first read had no listener to hear it
+    return()=>window.removeEventListener('storage',on);
+  },[]); // eslint-disable-line
+  // A change is a function of the list, so it applies to what is stored now. A value replaces the list
+  // whatever another tab stored: the migrations mean exactly that.
+  const resolve=v=>{if(typeof v!=='function')return v;follow();return v(latest.current);};
   const set=v=>{
-    const next=typeof v==='function'?v(latest.current):v;
+    const next=resolve(v);
     latest.current=next;
     setVal(next);
     let err=null;
-    try{localStorage.setItem(key,JSON.stringify(next));}catch(e){err=e;}
+    try{write(JSON.stringify(next));}catch(e){err=e;}
+    unsaved.current=!!err;
     noteStorageWrite(key,err);
   };
   // The checked write, for a change that adds what can't be typed again (a garage save, a RESTORE):
@@ -7056,10 +7091,11 @@ const usePersist=(key,initial,repair)=>{
   // stored, and it returns false for the caller to say so. The banner is not raised: nothing on
   // screen is unsaved. Any other error (storage switched off) keeps the value for the session, as set does.
   const trySet=v=>{
-    const next=typeof v==='function'?v(latest.current):v;
+    const next=resolve(v);
     let err=null;
-    try{localStorage.setItem(key,JSON.stringify(next));}catch(e){err=e;}
+    try{write(JSON.stringify(next));}catch(e){err=e;}
     if(isQuotaError(err))return false;
+    unsaved.current=!!err;
     latest.current=next;
     setVal(next);
     noteStorageWrite(key,err);
@@ -7428,10 +7464,12 @@ const arrivingIn=(list,inc)=>{
   return fresh.map(r=>r.kind==='build'&&moved.has(r.carId)?{...r,carId:moved.get(r.carId)}:r);
 };
 const garageReduce=(records,a,now)=>{
+  // The car to file a build in, or null (BUILDS) when it is gone: another tab may have just deleted it.
+  const carIn=(list,id)=>list.some(r=>r.kind==='car'&&r.id===id)?id:null;
   const stamp=(id,fn)=>records.map(r=>r.id===id?{...fn(r),updatedAt:now}:r);
   const name=n=>(typeof n==='string'&&n.trim())?n.trim():'Untitled';
   const meta=(id,n,tier)=>({id,name:name(n),...(tierOf(tier)?{tier}:{}),tags:[],notes:'',createdAt:now,updatedAt:now});
-  const build=(list,carId)=>normalizeRecord({...meta(freshId(list,now),a.name,a.tier),kind:'build',carId:carId??null,
+  const build=(list,carId)=>normalizeRecord({...meta(freshId(list,now),a.name,a.tier),kind:'build',carId:carIn(list,carId),
     madeOn:{...a.ch},fe:{...a.fe},dr:{...a.dr}});
   switch(a.type){
     case'saveBuild':return{records:[build(records,a.carId),...records]};
@@ -7445,7 +7483,7 @@ const garageReduce=(records,a,now)=>{
       const{dna:_d,...rest}=r;
       return{...rest,madeOn:{...a.ch},fe:{...a.fe},dr:{...a.dr},...(tierOf(a.tier)?{tier:a.tier}:{})};
     })};
-    case'moveBuild':return{records:stamp(a.id,r=>({...r,carId:a.carId??null}))};
+    case'moveBuild':return{records:stamp(a.id,r=>({...r,carId:carIn(records,a.carId)}))};
     case'deleteCar':{
       // Its builds are kept, moved to BUILDS with the chassis they were made on: deleting a folder
       // never deletes what was in it.
@@ -17899,7 +17937,7 @@ function App(){
       return retireStoredDna(Array.isArray(list)?list.filter(obj):[]);
     }catch(e){return null;/* corrupt/unavailable storage — skip, never block load */}
   });
-  const[records,setRecords,tryRecords]=usePersist(GARAGE_V3_KEY,[],list=>Array.isArray(list)?list.map(normalizeRecord):list);
+  const[records,setRecords,tryRecords]=usePersist(GARAGE_V3_KEY,[],list=>Array.isArray(list)?list.map(normalizeRecord):list,true); // shared: two tabs may both save
   // The car you're on: set by LOAD CAR, SAVE CAR and DECODE's NEW CAR, cleared when that car is
   // deleted. SAVE BUILD files into it. Editing the live chassis never changes it.
   const[currentCarId,setCurrentCarId]=usePersist('suspos_car_v1',null);
@@ -18406,8 +18444,14 @@ function App(){
   const[restoreSel,setRestoreSel]=useState(allGroups);
   // Where a save was just refused for space ('save' | 'load' | 'restore'), until anything it depends on
   // changes: an entry deleted, another code or file, the panel closed.
-  const[notSaved,setNotSaved]=useState(null);
-  useEffect(()=>setNotSaved(null),[records,garagePanelOpen,showDataModal,dataMode,pending,importSel,restoreData,restoreSel]);
+  // A refused save can itself change `records`, by drawing what another tab stored (usePersist's follow),
+  // so only a refusal already on screen is cleared, never one from this same commit. An object per
+  // refusal, so two in a row on one button are told apart.
+  const[refusal,setRefusal]=useState(null);
+  const notSaved=refusal?.at??null,setNotSaved=at=>setRefusal(at?{at}:null);
+  const refusalSeen=useRef(null);
+  useEffect(()=>{if(refusal===refusalSeen.current)setRefusal(null);},[records,garagePanelOpen,showDataModal,dataMode,pending,importSel,restoreData,restoreSel]); // eslint-disable-line
+  useEffect(()=>{refusalSeen.current=refusal;}); // after the one above
   const[resetOpts,setResetOpts]=useState({tune:true,tutorials:false});
   // Decode a code into `pending` without touching the live tune. Returns true on success;
   // a bad code lands in importErr and clears whatever was staged.
@@ -23838,8 +23882,9 @@ function App(){
                           // whose `chosen` is the same rule as the counts above, so the summary can
                           // never describe a different restore than the one that runs. It also
                           // bumps clashing ids and refiles any build whose car went.
-                          const out=restoreInto(records,restoreData,restoreSel,currentCarId);
-                          if(!tryRecords(out.records)){setNotSaved('restore');return;}
+                          // A function of the list, so it replaces what is stored now, another tab's saves included.
+                          let out;
+                          if(!tryRecords(list=>(out=restoreInto(list,restoreData,restoreSel,currentCarId)).records)){setNotSaved('restore');return;}
                           if(out.currentCarId!==currentCarId)setCurrentCarId(out.currentCarId);
                           close();
                         }}/>

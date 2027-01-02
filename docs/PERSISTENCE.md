@@ -52,6 +52,15 @@ So no size estimate is needed. SAVE BUILD, SAVE CAR, and LOAD CODE's TO GARAGE
 banner below, since nothing on screen is unsaved. Everything else, garage edits (rename, notes, ↺,
 UPDATE CAR) included, uses the plain setter.
 
+**Two tabs on one key.** Each tab holds its own copy of a key and a write stores it whole, so the last tab to
+write wins. That dropped garage saves ([HISTORY.md](HISTORY.md)), so `suspos_garage_v3` passes `usePersist`'s
+fourth argument, `shared`. A function update then applies to what is stored now, repaired as at load, whenever
+that isn't the string this tab last read or wrote, and a `storage` event redraws the other tabs, which write
+nothing back. A tab keeps its own copy while its last write failed (the screen holds edits storage doesn't) and
+when the stored value is missing or unreadable. A value set still replaces the list: only the migrations use one, and
+a new garage change must be a function. Every other key is still last-write-wins
+([KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
+
 **A write refused for quota is reported, not swallowed.** The whole origin shares one
 allowance (about 5 MB in most browsers; a full garage build is about
 2,000 characters), and every `set` rewrites its key whole — the garage list included.

@@ -1139,13 +1139,17 @@ against `PERSISTED_MODES`) and the
 layouts pass `repairLayouts`, among others. See
 [PERSISTENCE.md](PERSISTENCE.md).
 
+Its fourth argument, `shared`, is for a key two open tabs may both write; only the garage passes it. `follow`,
+inside the hook, takes what another tab stored before each function update and on the `storage` event.
+
 `storageFull` is a module-level store beside `usePersist`, not React state: every
 `usePersist` instance writes to it (`noteStorageWrite`) and the App reads it through
 `useStorageFull`, which subscribes and re-renders on change. It drives the
 `data-storage-full` banner, the first child of the App's main column; `gen` counts
 refusals so ✕ (`storageDismissed`) hides the banner only until the next one. New garage entries and
 RESTORE go through `usePersist`'s checked write (`trySet`; `garageAdd` in App) instead, and a refusal
-shows `NotSaved` beside the button, held in App's `notSaved`.
+shows `NotSaved` beside the button, held in App's `notSaved` until something it depends on changes. The refusal's
+own commit doesn't count: it can redraw the garage with another tab's save.
 
 ---
 
@@ -1447,7 +1451,7 @@ garage's pure rules under `── GARAGE folders ──`: the v2 → v3 migratio
 ids unique, idempotent), backup parsing of every file age, each `garageReduce` action
 (including that only SAVE CAR and deleting the current car move `currentCarId`), the LOAD BUILD
 decision, COPY CODE and TO GARAGE, and BACKUP / RESTORE by group (never
-an orphaned build). The panel itself is covered by two smoke cases (`tests/browser/smoke.mjs`).
+an orphaned build). The panel itself is covered by smoke cases (`tests/browser/smoke.mjs`), one of them two tabs saving in turn.
 
 **`tests-garage.js` reads `index.html` the same way** and covers `autoTagsOf`: which
 chip each payload produces, and the BRAKES chips' tier gating (STOCK BRAKES replaces the
