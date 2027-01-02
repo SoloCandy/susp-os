@@ -43,11 +43,11 @@ button both read its result.
 **Interfaces:**
 - Produces: `usePersist(key, initial, repair, shared=false) → [val, set, trySet]`. With `shared` false, nothing changes.
 
-- [ ] **Step 1: Extend the harness.** `mkHost(stored, store = new Map(Object.entries(stored || {})))` so two hosts can share one store.
+- [x] **Step 1: Extend the harness.** `mkHost(stored, store = new Map(Object.entries(stored || {})))` so two hosts can share one store.
   Pass stubs for `useEffect` (runs its callback on first render only) and `window` (`addEventListener` / `removeEventListener`) into the
   `new Function`, and return `hear(key)`, which calls the captured `storage` listener with `{key}`.
 
-- [ ] **Step 2: Write the failing tests**, in a section `two tabs on one store (shared)`
+- [x] **Step 2: Write the failing tests**, in a section `two tabs on one store (shared)`
 
 ```js
 const tabs = stored => { const s = new Map(Object.entries(stored || {})); return [mkHost(null, s), mkHost(null, s)]; };
@@ -97,19 +97,19 @@ t('not shared: unchanged, the tab\'s own copy wins', () => {
 
   `writes()` is a per-host count of successful `setItem` calls.
 
-- [ ] **Step 3: Run** `node tests/tests-history.js`. Expected: the first three new tests fail; every older test passes. The
+- [x] **Step 3: Run** `node tests/tests-history.js`. Expected: the first three new tests fail; every older test passes. The
   other three already hold and must keep holding.
 
-- [ ] **Step 4: Implement.** Two refs: `lastRaw`, the string this tab last read or successfully wrote, and `unsaved`, true after any write that
+- [x] **Step 4: Implement.** Two refs: `lastRaw`, the string this tab last read or successfully wrote, and `unsaved`, true after any write that
   threw and kept its value, false after one that succeeded. A function update's base is `latest.current` unless all of these hold:
   `shared`; not `unsaved`; the stored string is non-null and differs from `lastRaw`; it parses to the same type as `initial` (array or
   object). Then the base is that value through `mergeDefaults` and `repair`, as at load. One effect, always called, adds the `storage`
   listener only when `shared`. For this key it re-reads storage by the same rule, sets state and `lastRaw`, and never writes. A `trySet`
   refused for quota changes neither ref. Say in the comment why a value set skips all this: the migrations replace the list on purpose.
 
-- [ ] **Step 5: Run** `node tests/tests-history.js`. Expected: `0 failed`.
+- [x] **Step 5: Run** `node tests/tests-history.js`. Expected: `0 failed`.
 
-- [ ] **Step 6: Commit** `GARAGE: usePersist can follow what other tabs store`
+- [x] **Step 6: Commit** `GARAGE: usePersist can follow what other tabs store`
 
 ### Task 2: the garage uses it
 
@@ -122,7 +122,7 @@ t('not shared: unchanged, the tab\'s own copy wins', () => {
 - Consumes: `usePersist`'s fourth argument.
 - Produces: `tryRecords(list => list)` as the only way RESTORE writes, which Task 4 reuses.
 
-- [ ] **Step 1: Write the failing unit tests**, in "garage actions"
+- [x] **Step 1: Write the failing unit tests**, in "garage actions"
 
 ```js
 t('a build for a car that is gone goes to BUILDS', () => {
@@ -140,26 +140,26 @@ t('editing an entry that is gone does not bring it back', () => {
 
   Move the `rec` helper above that section. The second test already passes; it pins the behaviour.
 
-- [ ] **Step 2: Add the smoke case** `pro · horizon · desktop · two tabs keep each other's garage saves`, seeded with `garage: 'v3'`. It needs two
+- [x] **Step 2: Add the smoke case** `pro · horizon · desktop · two tabs keep each other's garage saves`, seeded with `garage: 'v3'`. It needs two
   pages in one browser context; `browser.newPage()` makes a separate context each time, so open the second with `page.context().newPage()`.
   Checks: SAVE BUILD "from A" in the first and "from B" in the second, and storage holds both; the first page's garage shows "from B"
   without a reload; delete "from B" in the second, rename "from A" in the first, and "from B" stays gone; after a reload
   of both, each lists the same entries.
 
-- [ ] **Step 3: Run** `node tests/tests-garage-folders.js` and `SMOKE_ONLY='two tabs' node tests/browser/smoke.mjs`. Expected: the first new unit
+- [x] **Step 3: Run** `node tests/tests-garage-folders.js` and `SMOKE_ONLY='two tabs' node tests/browser/smoke.mjs`. Expected: the first new unit
   test and the smoke case fail.
 
-- [ ] **Step 4: Implement.** Pass `true` as the fourth argument for `GARAGE_V3_KEY`. In `garageReduce`, `saveBuild` and `moveBuild` use
+- [x] **Step 4: Implement.** Pass `true` as the fourth argument for `GARAGE_V3_KEY`. In `garageReduce`, `saveBuild` and `moveBuild` use
   `carId` only if the list holds a car with that id, else `null`. RESTORE calls `tryRecords(list => …)` and runs `restoreInto` on that `list`,
   taking `currentCarId` from the same result.
 
-- [ ] **Step 5: Run** both again. Expected: `0 failed`, and the smoke case passes.
+- [x] **Step 5: Run** both again. Expected: `0 failed`, and the smoke case passes.
 
-- [ ] **Step 6: Docs.** PERSISTENCE: the `shared` rule beside "The checked write". CODE_MAP: `usePersist`'s paragraph. KNOWN_ISSUES: the spec's
+- [x] **Step 6: Docs.** PERSISTENCE: the `shared` rule beside "The checked write". CODE_MAP: `usePersist`'s paragraph. KNOWN_ISSUES: the spec's
   "Known limit", and that the live tune and layouts are still last-write-wins across tabs. HISTORY: the bug and its cause. Run
   `node tests/tests-docs.js`.
 
-- [ ] **Step 7: Commit** `GARAGE: a save in one tab no longer drops another tab's`, then run the PR checks and open PR 1.
+- [x] **Step 7: Commit** `GARAGE: a save in one tab no longer drops another tab's`, then run the PR checks and open PR 1.
 
 ---
 

@@ -1148,7 +1148,8 @@ inside the hook, takes what another tab stored before each function update and o
 `data-storage-full` banner, the first child of the App's main column; `gen` counts
 refusals so ✕ (`storageDismissed`) hides the banner only until the next one. New garage entries and
 RESTORE go through `usePersist`'s checked write (`trySet`; `garageAdd` in App) instead, and a refusal
-shows `NotSaved` beside the button, held in App's `notSaved`.
+shows `NotSaved` beside the button, held in App's `notSaved` until something it depends on changes. The refusal's
+own commit doesn't count: it can redraw the garage with another tab's save.
 
 ---
 

@@ -7071,6 +7071,7 @@ const usePersist=(key,initial,repair,shared=false)=>{
     if(!shared)return;
     const on=e=>{if(e.key===key)follow();};
     window.addEventListener('storage',on);
+    follow(); // a write since this tab's first read had no listener to hear it
     return()=>window.removeEventListener('storage',on);
   },[]); // eslint-disable-line
   // A change is a function of the list, so it applies to what is stored now. A value replaces the list
@@ -18441,8 +18442,14 @@ function App(){
   const[restoreSel,setRestoreSel]=useState(allGroups);
   // Where a save was just refused for space ('save' | 'load' | 'restore'), until anything it depends on
   // changes: an entry deleted, another code or file, the panel closed.
-  const[notSaved,setNotSaved]=useState(null);
-  useEffect(()=>setNotSaved(null),[records,garagePanelOpen,showDataModal,dataMode,pending,importSel,restoreData,restoreSel]);
+  // A refused save can itself change `records`, by drawing what another tab stored (usePersist's follow),
+  // so only a refusal already on screen is cleared, never one from this same commit. An object per
+  // refusal, so two in a row on one button are told apart.
+  const[refusal,setRefusal]=useState(null);
+  const notSaved=refusal?.at??null,setNotSaved=at=>setRefusal(at?{at}:null);
+  const refusalSeen=useRef(null);
+  useEffect(()=>{if(refusal===refusalSeen.current)setRefusal(null);},[records,garagePanelOpen,showDataModal,dataMode,pending,importSel,restoreData,restoreSel]); // eslint-disable-line
+  useEffect(()=>{refusalSeen.current=refusal;}); // after the one above
   const[resetOpts,setResetOpts]=useState({tune:true,tutorials:false});
   // Decode a code into `pending` without touching the live tune. Returns true on success;
   // a bad code lands in importErr and clears whatever was staged.

@@ -2032,6 +2032,12 @@ async function pillProblems(page, how, tier, game, viewport) {
   }
   return problems;
 }
+// Fills the browser's storage to its last character, under the key 'fill'.
+const fillStorage = page => page.evaluate(() => {
+  let s = '';
+  for (let n = 1 << 23; n >= 1; n >>= 1) { try { localStorage.setItem('fill', s + 'x'.repeat(n)); s += 'x'.repeat(n); } catch (e) { /* no room for n more */ } }
+});
+
 // SAVE, TO GARAGE (a code's and DECODE's) and RESTORE on a full storage: the line shows, and the garage, the
 // typed name and the open dialog stay as they were. With room again, SAVE works.
 async function fullProblems(page) {
@@ -2046,10 +2052,7 @@ async function fullProblems(page) {
   const line = () => page.evaluate(() => [...document.querySelectorAll('[data-not-saved]')].map(e => e.innerText).join('|'));
   const WANT = 'Not saved: browser storage is full. Back up and delete some entries, then try again.';
   const shown = () => page.evaluate(() => document.querySelector('#zone-garage').innerText.match(/GARAGE\s+(\d+)/)?.[1]);
-  await page.evaluate(() => {
-    let s = '';
-    for (let n = 1 << 23; n >= 1; n >>= 1) { try { localStorage.setItem('fill', s + 'x'.repeat(n)); s += 'x'.repeat(n); } catch (e) { /* no room for n more */ } }
-  });
+  await fillStorage(page);
   const before = await stored();
   const check = async (what, extra) => {
     await wait(150);
@@ -2139,6 +2142,29 @@ async function tabsProblems(a) {
   await save(a, 'Again A');
   await want('a save after the other tab deleted one', 'Again A, From A, Heavy, Heavy grip');
   if (await shows(a, 'From B')) problems.push('the first tab still shows a deleted build');
+  // What another tab stored before its event arrives: a page hears nothing of its own writes, so this
+  // one, made behind the app's back, is such a list. Then a save with no room, and a RESTORE.
+  const quietly = name => a.evaluate(n => {
+    const all = JSON.parse(localStorage.getItem('suspos_garage_v3')), id = Math.max(...all.map(r => r.id)) + 1;
+    localStorage.setItem('suspos_garage_v3', JSON.stringify([{ ...all.find(r => r.kind === 'car'), id, name: n }, ...all]));
+  }, name);
+  await quietly('Quiet car');
+  await fillStorage(a);
+  await save(a, 'No room');
+  if (!(await a.$('[data-not-saved]'))) problems.push('a save refused for space says nothing when the other tab had saved');
+  if (!(await shows(a, 'Quiet car'))) problems.push('a refused save does not show what the other tab saved');
+  await a.evaluate(() => localStorage.removeItem('fill'));
+  await quietly('Second car');
+  const click = re => a.evaluate(r => [...document.querySelectorAll('button')].filter(x => new RegExp(r).test(x.textContent.trim()) && x.offsetParent && !x.disabled).pop()?.click(), re);
+  await click('^SHARE$'); await a.waitForTimeout(200);
+  await click('^RESTORE$'); await a.waitForTimeout(150);
+  const [chooser] = await Promise.all([a.waitForEvent('filechooser'), click('^CHOOSE FILE$')]);
+  await chooser.setFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ version: 3,
+    records: [{ id: 5, kind: 'build', name: 'From file', carId: null, fe: {}, dr: {}, notes: '', tags: [], createdAt: 5, updatedAt: 5 }] })) });
+  await a.waitForTimeout(300);
+  await click('^(RESTORE|SURE\\?)$'); await a.waitForTimeout(100); await click('^(RESTORE|SURE\\?)$'); await a.waitForTimeout(300);
+  const after = await stored();
+  for (const n of ['From file', 'Quiet car', 'Second car']) if (!after.includes(n)) problems.push(`RESTORE dropped ${n}: the garage holds ${after}`);
   await a.reload(); await b.reload();
   for (const [page, which] of [[a, 'first'], [b, 'second']]) {
     await page.waitForSelector('#zone-output', { state: 'attached', timeout: 15000 });

@@ -1,6 +1,6 @@
 # Garage: two tabs, and MERGE on restore
 
-Date: 2027-01-01. Status: design approved by the owner, not built. Checked against `main` at fe47182.
+Date: 2027-01-01. Status: design approved by the owner; PR 1 (two tabs) built, PR 2 (MERGE) not started. Checked against `main` at fe47182.
 Two PRs, in this order: the two-tab fix, then MERGE.
 
 ## Why

@@ -335,6 +335,19 @@ t('a missing or unreadable stored value leaves this tab\'s list', () => {
     assert(list(h.stored('g')) === '["y","x"]', `${raw}: ${list(h.stored('g'))}`);
   }
 });
+t('a tab whose refused edit was later stored follows the other tab again', () => {
+  const [a, b] = tabs({ g: '["x"]' }); const A = R(a), B = R(b);
+  a.limit(3); A[1](l => ['edit', ...l]); a.limit(Infinity);
+  assert(A[2](l => ['saved', ...l]) === true, 'refused with room');
+  B[2](l => ['b', ...l]); a.hear('g');
+  assert(list(R(a)[0]) === '["b","saved","edit","x"]', list(R(a)[0]));
+});
+t('a write that lands while this tab is mounting is drawn', () => {
+  const s = new Map([['g', '[]']]), h = mkHost(null, s);
+  const late = l => { s.set('g', '["late"]'); return l; };  // after the first read, before the effects
+  h.render('g', [], late, true);
+  assert(list(h.render('g', [], late, true)[0]) === '["late"]', 'the list on screen is the old one');
+});
 t('not shared: unchanged, the tab\'s own copy wins', () => {
   const [a, b] = tabs(); const A = a.render('g', []), B = b.render('g', []);
   A[1](l => ['a', ...l]); B[1](l => ['b', ...l]);

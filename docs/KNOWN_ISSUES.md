@@ -185,8 +185,8 @@ want, since each tab is a tune of its own and only a reload picks one. A layout 
 edit in another.
 
 One gap is left in the garage. A tab whose last garage write was refused for space keeps its own list, so the
-edits on screen aren't dropped, and its next write that fits stores that list over anything another tab saved since. The
-storage-full banner is up until then.
+edits on screen aren't dropped, and its next write that fits stores that list over anything another tab saved since. That
+tab shows the storage-full banner, unless it was dismissed.
 
 ## Limitation — a tab still on the previous version keeps saving to the old garage
 
