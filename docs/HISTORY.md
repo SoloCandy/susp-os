@@ -2313,14 +2313,14 @@ Found reviewing the branch before it merged:
 
 ## Changed — VISUALS gets an ALIGNMENT group
 
-The alignment revamp's Phase 4 ([IDEAS.md](IDEAS.md)), in the Forza modes. CAMBER vs ROLL plots
+The alignment revamp's Phase 4 ([ALIGNMENT.md](ALIGNMENT.md#design-decisions)), in the Forza modes. CAMBER vs ROLL plots
 each axle's outside-tyre camber against body roll, with the build's dynamic target dashed and a dot
 at the tune's roll. RANGES puts each value on its range beside AUTO's recommended band and AUTO's own
 value. `computeAlignment` now also returns `target`, the dynamic camber target the chart draws.
 
 ## Changed — Tune Check DECODE imports an alignment
 
-The alignment revamp's Phase 3 ([IDEAS.md](IDEAS.md)). DECODE's step 1 takes an optional
+The alignment revamp's Phase 3 ([ALIGNMENT.md](ALIGNMENT.md#design-decisions)). DECODE's step 1 takes an optional
 alignment (INT+, Forza modes), and IMPORT TUNE writes it into ALIGNMENT's MANUAL. It has its own
 gate, like step 1's suspension: each half imports only if it was typed, so decoding an alignment
 alone no longer means importing the stock spring seeds with it. The CheckerModal's `setFe` prop
@@ -2329,7 +2329,7 @@ back the whole import. IMPORT AS DNA still needs the suspension and leaves align
 
 ## Changed — ALIGNMENT intent sliders replace the MECH/GRIP nudge; alignment travels
 
-The alignment revamp's Phase 2 ([IDEAS.md](IDEAS.md)). Four things changed together:
+The alignment revamp's Phase 2 ([ALIGNMENT.md](ALIGNMENT.md#design-decisions)). Four things changed together:
 
 - **The nudge is retired.** PRO's Nudge OFF / MECH / GRIP and Nudge Strength tilted camber and toe
   toward the Mech Balance Target's gap, or against the chassis's grip tendency. It was abstract,
@@ -7493,6 +7493,43 @@ The amber "reads soft" caveat under the ARB rows and on the suspension cards now
 shows only while both ratios are 1.0, and names the input rather than telling the
 user to scale by hand. The default stays 1.0: the app still ships the unscaled
 number rather than inventing a multiplier from one sampled vehicle.
+
+The research behind it, moved here from KNOWN_ISSUES. On the default chassis the output was about 10,300 / 9,800 N/m front and
+rear; a stock vehicle's own defaults were 40,000 / 60,000. Three causes were considered:
+
+**Cause 1: `ARB_RS_SCALE` doesn't transfer from Forza — ELIMINATED**
+
+Verified in `index.html`: under `physUnits`, `clk` is `rs => Math.max(0, rs)`. The
+constant is not in the path at all. Every reachable physical-mode budget is
+physics-derived — ROLL inverts roll moment / target angle, AUTO and SHARE take a
+fraction of the *spring* roll stiffness (`rsSp * share/(1-share)`). The only
+`ARB_RS_SCALE` budget path is BASIC, which is hidden in physical modes. The Forza
+click constant cannot be causing this.
+
+**Cause 2: The rate is specified at the bar, not at the wheel — CONFIRMED, this is the cause**
+
+- BeamNG's docs define `torsionbars` `spring` as **N·m/rad** (torsional) and name
+  sway bars as their use case — but the vehicle's tuning slider reads **N/m**, a
+  *linear* rate, so that vehicle drives a linear beam rather than a torsionbar.
+- The BeamNG forum states the relationship directly: *"the stiffness you get would
+  equal the beamSpring you put in multiplied by length of the arm to the power of
+  2"* — so the N/m figure is at the bar's own lever and reaches roll stiffness via
+  **arm²**.
+- The same thread warns *"the motion ratio… definitely means that you shouldn't use
+  real life values"* — the identical caveat that motivated the spring/damper Motion
+  Ratio input already in the app.
+
+`arbOut`'s `k = 2·rs/track²` assumes the bar's lever arm **is the full track**, i.e.
+that the bar acts at the wheels. Any real anti-roll bar attaches inboard on the
+control arm, so its arm is shorter and the N/m needed is larger by `(track/arm)²`.
+The observed 4–6× implies an arm ratio of ~2.0–2.4×; on a 1.55 m track that puts the
+effective arm at roughly 0.63–0.78 m, entirely ordinary drop-link geometry.
+
+**Cause 3: The test vehicle just runs stiff bars — WEAKENED**
+
+The gap is systematic across *both* axles rather than one-off, and its magnitude
+matches ordinary geometry rather than an outlier setup. Not excluded on a single
+vehicle, but no longer the leading explanation.
 
 ## Changed — glossary trimmed of duplicated detail
 

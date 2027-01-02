@@ -1,5 +1,7 @@
 # LEAST ROCK Implementation Plan
 
+**Status: done**, merged in SoloCandy/susp-os#126. The checkboxes below were never ticked.
+
 > **For agentic workers:** use superpowers:executing-plans, task by task.
 
 **Goal:** a fifth Damping Balance Mode, `least`, that holds the steadier least-rock split, and a precise 1% cool zone on the pill.

@@ -1047,103 +1047,19 @@ absolute value. The ride heights themselves do travel (ids 65/66, absent = not
 set since codec v2), because BOTTOM G's, LANDING and EQUAL CATCH read them
 directly; see [CODEC.md](CODEC.md).
 
-## Resolved — BeamNG anti-roll output reads soft; ARB Motion Ratio input added
+## Open — BeamNG's anti-roll rate rests on an arm ratio the app can't know
 
-The BEAMNG mode converts the solver's roll stiffness to BeamNG's linear
-Anti-Roll Spring Rate by inverting `rs = k·track²/2`, the same relationship the
-spring side uses. On the default chassis that yields ≈10,300 / 9,800 N/m front and
-rear. A stock vehicle's own defaults, read off the tuning menu, were **40,000 /
-60,000 N/m** — roughly 4–6× stiffer.
+BeamNG's Anti-Roll Spring Rate is a linear rate at the bar's own lever, so it depends on where the drop link attaches. PRO's
+**ARB Motion Ratio F / R** corrects for it (`k = 2·rs/(track²·mr²)`, [PHYSICS.md](PHYSICS.md#physical-unit-output-beamng-game-mode)).
+At its default of 1.0 the printed rate read 4–6× soft against one stock vehicle, so an axle at 1.0 also prints a `≈` figure at
+`ARB_MR_TYPICAL`. Two things are still unknown:
 
-This entry originally listed three candidate causes with none established. The
-research settled it — **one eliminated, one confirmed as the cause, one weakened**
-— and the specified fix has since landed as the **ARB Motion Ratio F / R** chassis
-input. The research below is kept because it is the whole argument for why the
-input exists and why no constant was invented; the two genuine unknowns it names
-are still unknown, and are now the user's to supply rather than the app's to guess.
+- **The exact coefficient:** `K = k·arm²` or `2·k·arm²`. The two differ by 2×, and the only source is an informal forum post.
+- **The arm length for any given vehicle.** BeamNG does not expose it, and it differs per vehicle and per axle.
 
-### 1. `ARB_RS_SCALE` doesn't transfer from Forza — ELIMINATED
-
-Verified in `index.html`: under `physUnits`, `clk` is `rs => Math.max(0, rs)`. The
-constant is not in the path at all. Every reachable physical-mode budget is
-physics-derived — ROLL inverts roll moment / target angle, AUTO and SHARE take a
-fraction of the *spring* roll stiffness (`rsSp * share/(1-share)`). The only
-`ARB_RS_SCALE` budget path is BASIC, which is hidden in physical modes. The Forza
-click constant cannot be causing this.
-
-### 2. The rate is specified at the bar, not at the wheel — CONFIRMED, this is the cause
-
-- BeamNG's docs define `torsionbars` `spring` as **N·m/rad** (torsional) and name
-  sway bars as their use case — but the vehicle's tuning slider reads **N/m**, a
-  *linear* rate, so that vehicle drives a linear beam rather than a torsionbar.
-- The BeamNG forum states the relationship directly: *"the stiffness you get would
-  equal the beamSpring you put in multiplied by length of the arm to the power of
-  2"* — so the N/m figure is at the bar's own lever and reaches roll stiffness via
-  **arm²**.
-- The same thread warns *"the motion ratio… definitely means that you shouldn't use
-  real life values"* — the identical caveat that motivated the spring/damper Motion
-  Ratio input already in the app.
-
-`arbOut`'s `k = 2·rs/track²` assumes the bar's lever arm **is the full track**, i.e.
-that the bar acts at the wheels. Any real anti-roll bar attaches inboard on the
-control arm, so its arm is shorter and the N/m needed is larger by `(track/arm)²`.
-The observed 4–6× implies an arm ratio of ~2.0–2.4×; on a 1.55 m track that puts the
-effective arm at roughly 0.63–0.78 m, entirely ordinary drop-link geometry.
-
-### 3. The test vehicle just runs stiff bars — WEAKENED
-
-The gap is systematic across *both* axles rather than one-off, and its magnitude
-matches ordinary geometry rather than an outlier setup. Not excluded on a single
-vehicle, but no longer the leading explanation.
-
-### Still genuinely unknown
-
-- **The exact coefficient** — whether the relationship is `K = k·arm²` or
-  `2·k·arm²`. The two conventions differ by 2× and the forum post is informal prose,
-  not a spec. Not something to guess at.
-- **The arm length for any given vehicle** — BeamNG does not expose it, and it
-  differs per vehicle and per axle, exactly like the spring motion ratio.
-
-### The fix, as implemented
-
-`ch.arbMotionRatioF`/`arbMotionRatioR` (PRO CHASSIS, physical modes only, range
-0.20–1.50, default **1.0** so an untouched tune's output is unchanged and no
-constant is invented), applied through the existing `mrDiv()` helper as:
-
-```
-k = 2·rs / (track² · mr²)
-```
-
-Both constraints the specification set were met:
-
-- Applied at **every** N/m ↔ roll-stiffness site — `arbOut` (the ARB rows and the
-  VISUALS ARB track), MAN-mode entry, and the TUNE CHECK import. Display and entry were checked
-  to invert each other exactly across track widths, ratios and rates, because an
-  asymmetry between them caused a real bug during the spring motion-ratio work.
-- A **separate** field from `motionRatioF`/`motionRatioR`, on codec ids 68/69.
-
-Like the spring motion ratio it is display-only: nothing in `computeTune` reads it,
-so Hz, roll stiffness, mech balance and the handling-balance figures do not move
-when it is set. At 0.45 on the default chassis the front bar prints 49,000 N/m
-instead of 10,000 — a 4.9× correction, inside the 4–6× the sampled vehicle showed.
-
-While an axle's ratio is 1.0 its Anti-Roll row also prints a `≈` figure, the rate at
-`ARB_MR_TYPICAL` (0.45), so BEG and INT, which cannot set the ratio, see a usable number.
-That is a display figure and not a new default: changing `DEF_CH` would have moved every
-share code that omits ids 68/69 (omitted because they sat at 1.0) while leaving every saved
-tune, which stores 1.0 explicitly, unchanged.
-
-**No fudge factor has been applied** — inventing a multiplier to close the gap is
-exactly what the physical-unit approach exists to avoid, and one sampled vehicle is
-not a calibration. The default stays at 1.0 for that reason: the app still ships the
-unscaled number and lets a user who knows their geometry supply the arm ratio. A
-second and third vehicle would confirm the arm-ratio range and settle the
-coefficient question (`K = k·arm²` vs `2·k·arm²`), which the input does not decide.
-
-**The in-app caveat is per axle and written once.** One amber note under both
-suspension cards states the lever-arm assumption and explains the `≈` figure, naming the
-axle when only one still reads soft; in PRO it names the ARB Motion Ratio field to set. It
-is absent when no axle reads soft: a ratio moved off 1.0, or a bar at 0 N/m.
+The default stays at 1.0 and no multiplier has been invented to close the gap: one sampled vehicle is not a calibration. Changing
+`DEF_CH` would also move every share code that omits ids 68/69 because they sat at 1.0. A second and third vehicle would confirm the range and settle the coefficient. How the cause was found is in
+[HISTORY.md](HISTORY.md#arb-motion-ratio-f--r).
 
 ---
 

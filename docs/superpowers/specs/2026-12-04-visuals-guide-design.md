@@ -1,6 +1,6 @@
 # VISUALS guide — design
 
-Status: draft for approval. Builds on the VISUALS regroup (PR #55, branch `visuals-regroup`);
+Status: built, merged in SoloCandy/susp-os#56. Builds on the VISUALS regroup (PR #55, branch `visuals-regroup`);
 this work branches from it (`visuals-guide`).
 
 ## Intent

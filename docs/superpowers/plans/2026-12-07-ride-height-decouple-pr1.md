@@ -1,5 +1,7 @@
 # Ride Height Decoupled, with a Not-Set State (PR 1) Implementation Plan
 
+**Status: done**, merged in SoloCandy/susp-os#61. The checkboxes below were never ticked.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Ride Height F/R becomes its own input, valid under any CG Height Source, with a `null` "not set" state that greys out everything needing it, and no printed tune changes for existing builds or codes.

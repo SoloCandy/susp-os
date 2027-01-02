@@ -1,6 +1,6 @@
 # DYNAMICS chart: exact curves, a taller card, and a BUMP view
 
-Date: 2026-12-27. Status: **design approved; nothing built.** Checked against `main` at f5944aa.
+Date: 2026-12-27. Status: built, merged in SoloCandy/susp-os#118, SoloCandy/susp-os#119. Checked against `main` at f5944aa.
 
 ## Why
 

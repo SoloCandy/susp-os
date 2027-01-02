@@ -420,3 +420,24 @@ migrates to AUTO. See [HISTORY.md](HISTORY.md).
 **Migration.** Alignment used to live in its own key, `suspos_al_v2`. `migrateLegacyAl` runs
 as `suspos_dr_v8`'s repair: a stored `dr` without `alignManual` predates the move and takes MANUAL
 and its angles from the old key. See [PERSISTENCE.md](PERSISTENCE.md).
+
+## Design decisions
+
+From the alignment revamp that began in November 2026, which put the section in tuner vocabulary. The first four phases (output, controls, DECODE,
+VISUALS) shipped and are described above and in [VISUALS.md](VISUALS.md#alignment); the fifth grew into the
+[symptom fixer](IDEAS.md#symptom-fixer-int), still an idea.
+
+| Decision | Choice | Why |
+|---|---|---|
+| Nudge MECH / GRIP | **Retired**. A saved `mech`/`grip` migrates to AUTO | Abstract (it follows a balance gap), often invisible (rounds back to the AUTO value), and the balance model never sees it |
+| BEG | AUTO, plus the clearer output | Beginners read values; they don't tune alignment |
+| INT | AUTO + intent sliders, **and MANUAL** | Tune Check's DECODE takes an existing in-game alignment and imports it into MANUAL, and DECODE is open below PRO |
+| PRO | Everything in INT, plus the symptom fixer | The camber sliders came down to INT: MANUAL camber has to translate into something AUTO holds |
+| Balance model | **Shipped, following dampers:** INT sizes alignment in points like DAMP (small, uncalibrated); PRO shows its direction only (`alignBalanceOf`, see [FORMULAS.md](FORMULAS.md)). The Handling Balance headline reads ENTRY · MID · EXIT in words from INT up; INT stays on its own point model, since PRO's % model rests on PRO-only inputs (track widths, measured natural balance) | None of the alignment constants are calibrated |
+| VISUALS | Camber-vs-roll chart, and range strips | Picked from a longer list; the tyre front view and the top-down toe diagram are not planned |
+| Reference steer angle | 10° (`CASTER_REF_STEER`) | Owner's call |
+| Intent reach | Offsets may carry a value to the game's span (`alignSpan`); AUTO itself has no narrower band since December 2026 | Owner's call: the sliders exist to override the recommendation |
+| What travels | Intent only. MANUAL translates to its closest AUTO setting on the way out, and on switching to AUTO; AUTO → MANUAL starts from what AUTO + intent shows | Owner's rule, so a received alignment keeps following the reader's car |
+
+Still open: the intent sliders' ranges are first guesses, to be tuned with use. Left out of the VISUALS group: a second dot at the
+ENTRY / EXIT roll.

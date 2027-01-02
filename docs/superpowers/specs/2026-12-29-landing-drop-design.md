@@ -1,6 +1,6 @@
 # The landing drop: bump, read as a landing
 
-Date: 2026-12-29. Status: **approved by the owner.** Checked against `main` at ca8a8cd.
+Date: 2026-12-29. Status: built, merged in SoloCandy/susp-os#125. Checked against `main` at ca8a8cd.
 Amends `2026-12-28-damper-pill-design.md` (its amber drop line and chip go) and the LANDING section of `docs/VISUALS.md`.
 Clickable mockup: `2026-12-29-landing-drop-mockup.html`, beside this file.
 

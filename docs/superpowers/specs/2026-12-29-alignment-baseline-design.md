@@ -1,7 +1,7 @@
 # Alignment from one baseline, builds as bracketed suggestions
 
-Date: 2026-12-29. Status: **approved by the owner, 2026-12-29.** Checked against `main` at a17149c.
-No app code yet. Line numbers move; names are given instead.
+Date: 2026-12-29. Status: built, merged in SoloCandy/susp-os#127. Checked against `main` at a17149c.
+Line numbers move; names are given instead.
 
 ## Why
 

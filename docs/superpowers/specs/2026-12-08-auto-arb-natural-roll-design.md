@@ -1,6 +1,6 @@
 # ARB Stiffness AUTO, anchored to the chassis's natural roll — design
 
-Date: 2026-12-08. Status: draft, awaiting owner approval. Default offset decided: 0 %.
+Date: 2026-12-08. Status: built, merged in SoloCandy/susp-os#65. Default offset decided: 0 %.
 
 ## Intent
 

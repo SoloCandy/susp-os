@@ -1,5 +1,7 @@
 # Plan — ARB Stiffness Mode **1-WHEEL %** (one-wheel coupling cap)
 
+**Status: done**, merged in SoloCandy/susp-os#66.
+
 ## Context
 
 ARB sizing is two-stage: a Stiffness Mode (`fe.arbMode`: `auto`/`basic`/`roll`/`share`/`man`)

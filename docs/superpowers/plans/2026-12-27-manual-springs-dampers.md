@@ -1,5 +1,7 @@
 # MANUAL springs and dampers Implementation Plan
 
+**Status: done**, merged in SoloCandy/susp-os#115. The checkboxes below were never ticked.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Stiffness, Rebound Mode and Bump Mode each gain MANUAL, which holds the numbers typed into the

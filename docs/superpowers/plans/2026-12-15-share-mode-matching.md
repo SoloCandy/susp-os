@@ -1,5 +1,7 @@
 # Share Mode Matching Implementation Plan
 
+**Status: done**, merged in SoloCandy/susp-os#94. The checkboxes below were never ticked.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** SHARE always sends the chassis, and LOAD CODE lets the reader take SPRINGS, ARB and

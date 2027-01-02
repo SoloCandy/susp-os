@@ -1,6 +1,6 @@
 # Ride height: its own input, a "not set" state, and a static-ride-height travel model
 
-Date: 2026-12-07. Status: approved 2026-12-07. Reviewed once by a builder read; the
+Date: 2026-12-07. Status: built, merged in SoloCandy/susp-os#61, SoloCandy/susp-os#62. Approved 2026-12-07. Reviewed once by a builder read; the
 decisions that came back are folded in (marked *owner's decision* or *my call*).
 
 ## Why

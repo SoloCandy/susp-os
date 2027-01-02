@@ -1,5 +1,7 @@
 # Landing Drop Implementation Plan
 
+**Status: done**, merged in SoloCandy/susp-os#125. The checkboxes below were never ticked.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** every landing visual plays one fixed 100% test landing and says the same thing about it, and the 15 review findings are fixed.

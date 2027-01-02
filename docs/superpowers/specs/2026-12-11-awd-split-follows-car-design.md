@@ -1,6 +1,6 @@
 # AWD centre split follows the car — design
 
-Date: 2026-12-11. Status: approved 2026-12-11. Plan: `docs/superpowers/plans/2026-12-11-awd-split-follows-car.md`.
+Date: 2026-12-11. Status: built, merged in SoloCandy/susp-os#86. Approved 2026-12-11. Plan: `docs/superpowers/plans/2026-12-11-awd-split-follows-car.md`.
 
 A record without the field (stored tune, garage entry, old code) reads `diffCenterOfs` as null,
 and AUTO then applies its clamped absolute `diffCenter` as before: a path that misses a conversion

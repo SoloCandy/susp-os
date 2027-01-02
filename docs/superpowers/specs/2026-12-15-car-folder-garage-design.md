@@ -1,10 +1,10 @@
 # Car-folder garage, builds that travel, DECODE into the garage — design
 
-Date: 2026-12-15. Status: **approved by the owner on 2026-12-15** (the design as proposed in
+Date: 2026-12-15. Status: built, merged in SoloCandy/susp-os#95. Approved by the owner on 2026-12-15 (the design as proposed in
 conversation; the calls marked *(builder's call)* were filled in afterwards and are listed at the end
 for the owner to check). Step 3 of the share / garage revamp; steps 1–2 shipped as
-[2026-12-13-share-mode-matching-design.md](2026-12-13-share-mode-matching-design.md). Next: an
-implementation plan (superpowers:writing-plans) from this document.
+[2026-12-13-share-mode-matching-design.md](2026-12-13-share-mode-matching-design.md). Plan:
+`docs/superpowers/plans/2026-12-15-car-folder-garage.md`.
 
 ## Why
 

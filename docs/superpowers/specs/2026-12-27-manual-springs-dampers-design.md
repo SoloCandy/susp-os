@@ -1,6 +1,6 @@
 # MANUAL springs and dampers: design
 
-Date: 2026-12-27. Status: **approved by the owner; build plan in `docs/superpowers/plans/2026-12-27-manual-springs-dampers.md`.** Checked against `main` at 6866b95.
+Date: 2026-12-27. Status: built, merged in SoloCandy/susp-os#115. Plan: `docs/superpowers/plans/2026-12-27-manual-springs-dampers.md`. Checked against `main` at 6866b95.
 
 ## Summary
 

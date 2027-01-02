@@ -1,5 +1,7 @@
 # VISUALS regroup (rebuild step 1) Implementation Plan
 
+**Status: done**, merged in SoloCandy/susp-os#55. The checkboxes below were never ticked.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Reorganise the VISUALS column into question groups with answer lines, moving today's charts in unchanged, and migrate users' saved hide ids and pins.

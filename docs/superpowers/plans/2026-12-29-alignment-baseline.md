@@ -1,5 +1,7 @@
 # Alignment Baseline Implementation Plan
 
+**Status: done**, merged in SoloCandy/susp-os#127. The checkboxes below were never ticked.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** every car's AUTO alignment starts from one baseline (dyn −1.0°), and the Build Type becomes a bracketed suggestion applied with one tap.

@@ -1,8 +1,8 @@
 # Share codes carry the chassis; LOAD CODE matches modes to your car — design
 
-Date: 2026-12-13, revised 2026-12-15. Status: **approved by the owner on 2026-12-15.** Steps 1 and 2
-of the share / garage revamp (order below). No plan or code yet: the next step is an implementation
-plan (superpowers:writing-plans) from this document.
+Date: 2026-12-13, revised 2026-12-15. Status: built, merged in SoloCandy/susp-os#94. Approved by the owner on 2026-12-15. Steps 1 and 2
+of the share / garage revamp (order below). Plan:
+`docs/superpowers/plans/2026-12-15-share-mode-matching.md`.
 
 ## Why
 

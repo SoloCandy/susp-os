@@ -615,7 +615,7 @@ and types in a physical mode is converted at the field boundary only, so the
 game-mode selector's conversion (`crossArbUnits`) and `computeTune` both stay in
 one unit.
 
-**The ARB conversion uses the wrong lever arm — known, unfixed.** BeamNG's linear
+**The ARB conversion assumes the bar acts at the wheels, until ARB Motion Ratio is set.** BeamNG's linear
 anti-roll rate is specified at the *bar's own lever*, not at the wheel, and reaches
 roll stiffness through that lever squared: the BeamNG forum gives it as *"the
 stiffness you get would equal the beamSpring you put in multiplied by length of the
@@ -629,8 +629,8 @@ Anti-Roll row also prints a `≈` figure, the same rate at `ARB_MR_TYPICAL = 0.4
 the default chassis), so BEG and INT, which have no ratio field, still see a usable number.
 It is display only and not a default: nothing solves on it, and saves and share codes are
 untouched. Two things remain unknown and are not guessed at: the exact coefficient
-(`k·arm²` vs `2·k·arm²`) and any given vehicle's arm length. See
-[KNOWN_ISSUES.md](KNOWN_ISSUES.md) for the full derivation and the eliminated hypotheses.
+(`k·arm²` vs `2·k·arm²`) and any given vehicle's arm length ([KNOWN_ISSUES.md](KNOWN_ISSUES.md#open--beamngs-anti-roll-rate-rests-on-an-arm-ratio-the-app-cant-know)). The full derivation
+and the eliminated hypotheses are in [HISTORY.md](HISTORY.md#arb-motion-ratio-f--r).
 
 **Snapping to BeamNG's slider increments.** Confirmed in-game (not guessed):
 Spring Rate snaps to the nearest 500 N/m, Anti-Roll Spring Rate to the nearest

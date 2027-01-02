@@ -2379,7 +2379,7 @@ const brakeRecOf=(ch,build,tier)=>{
 //
 // Independent of MECH_BAL_GAIN: 0.5 is where front and rear capacity are EQUAL, and the gain only
 // scales the difference between them. That is what lets the Handling Balance bar use it before
-// the gain is calibrated (docs/IDEAS.md item 2 / KNOWN_ISSUES).
+// the gain is calibrated (docs/KNOWN_ISSUES.md).
 const gripNeutralSplitOf=ch=>{
   let lo=1e-4,hi=1-1e-4;
   let fLo=balanceFromRsBal(ch,lo)-0.5,fHi=balanceFromRsBal(ch,hi)-0.5;
@@ -15655,7 +15655,9 @@ const ALIGN_BASE_ENC={baseline:0,street:1,track:2,race:3,drift:4,rally:5,offroad
 // 3: BOTTOM G's and LANDING targets in the static travel model, ids 123/124. A v1/v2 code's ids
 // 64/84 (retired: CODEC_LEGACY_FE) hold old-model values, and an absent 84 its old 75%;
 // decodeTune converts them (migrateFeTargets). An older app rejects v3 as outdated, rather than
-// read LANDING at 75% and drop the BOTTOM G's target. decodeTune accepts 1, 2 and 3. CODEC.md.
+// read LANDING at 75% and drop the BOTTOM G's target.
+// 4: ARB Stiffness AUTO aims at the chassis's natural roll. A v1-v3 AUTO code was sized on the old
+// 7 %/° curve; decodeTune converts it so it prints the same. decodeTune accepts 1 to 4. CODEC.md.
 const CODEC_VERSION=4;
 // ── complexity tier, as saved metadata ──
 // uiMode lives in its own localStorage key, not in ch/fe/dr — it's a property of the
