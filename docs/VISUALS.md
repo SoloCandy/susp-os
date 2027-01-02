@@ -127,6 +127,23 @@ banner in `index.html`, and used everywhere rather than retyped:
 | `CAT_RAMP` | greys `#72829a` → `#e2e8f0` | an ordered scale with no good/bad meaning: soft → stiff, low → high. Its first step is `T_FAINT`'s value, since the ramp colours text tags (SOFT, BOUNCY, OFF) too |
 | `T_MUTED` / `T_FAINT` | `#7c8aa0` / `#72829a` | secondary text (hints, units, sub-headers) / the dimmest text allowed (separators, sub-labels, unlit options, toolbar buttons) |
 
+The Handling Balance bar's contributors have a table of their own, `LANE`, read by the bar and its
+legend. Each has a colour, and a pattern or an arrow shape so that none rests on colour alone:
+
+| Contributor | Colour | Segment pattern | Arrow (PRO) |
+|---|---|---|---|
+| SPR | blue `#60a5fa` | plain | |
+| ARB | dark indigo `#4f46e5` | light diagonals | |
+| BRK | green `#34d399` | plain | |
+| DIFF | yellow `#facc15` | dark diagonals | ▶ |
+| DAMP | violet `#a855f7` | horizontal lines | ▷ |
+| ALIGN | pink `#f9a8d4` | upright lines | » |
+| DRIVE / CENTRE | dark green `#4d7c0f` | cross-hatch | |
+
+SPR and BRK are both plain because they never share a lane. ARB and DAMP stay fairly close in
+red-blindness, and ALIGN and DIFF in blue-blindness, so there the pattern tells them apart.
+`tests-balance.js` simulates the colours and checks the patterns differ.
+
 Every text grey clears 4.5:1 (WCAG AA) on the panels text sits on, `#020617`, `#0a0f1a` and
 `#0f172a`: `T_MUTED` is 5.8:1 / 5.5:1 / 5.1:1, `T_FAINT` 5.2:1 / 4.9:1 / 4.6:1. Neither does on a
 `#1e293b` fill (4.2:1 and 3.7:1), so text on one uses `#94a3b8` (5.7:1). Text is made quieter by
