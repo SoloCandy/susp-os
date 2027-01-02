@@ -1,6 +1,6 @@
 # Garage: two tabs, and MERGE on restore
 
-Date: 2027-01-01. Status: design approved by the owner; PR 1 (two tabs) built, PR 2 (MERGE) not started. Checked against `main` at fe47182.
+Date: 2027-01-01. Status: design approved by the owner; both PRs built. Checked against `main` at fe47182.
 Two PRs, in this order: the two-tab fix, then MERGE.
 
 ## Why
@@ -67,10 +67,11 @@ A line whose count is 0 is left out. MERGE is greyed out when it would change no
 ### Rules
 
 1. **Match.** Same kind and same `createdAt`. Not `id`: ids move when they clash, and two devices that each migrated an old garage can
-   hold different builds under one id. A car with no match also matches one of yours with the same name and an identical chassis.
+   hold different builds under one id. A car with no match also matches one of yours with the same name and an identical chassis, one each, and
+   never one the file already holds by `createdAt`.
 2. **Compare the tune or chassis.** Every stored field counts, including ones share codes leave out (MANUAL alignment). Both sides have
-   been through `normalizeRecord`. A missing field reads as its default, except the three whose absence means something:
-   `schemaV`, `diffCenterOfs` and `alignBase` read as `null`. `id`, `updatedAt`, tier and folder don't count.
+   been through `normalizeRecord`. A missing field reads as its default, except those whose absence means something:
+   `schemaV`, `diffCenterOfs`, `alignBase` and `alignManual` read as `null`, and a missing part isn't one at its defaults. `id`, `updatedAt`, tier and folder don't count.
 3. **Same tune or chassis:** one entry. It takes the newer name, both sets of tags, and the notes of whichever side has some. `from backup`
    is never added this way.
 4. **Different tune or chassis, or both sides have notes and they differ:** yours stays exactly as it is, and the incoming entry is

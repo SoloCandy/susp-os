@@ -4616,7 +4616,19 @@ tabs — SHARE, LOAD, BACKUP, RESTORE:
 
 > Downloads your garage entries as a JSON file. The unsaved current tune is not included.
 
-> Loads garage entries from a backup file. Ticked groups replace yours for good, so RESTORE takes two taps. The current tune is not touched.
+> Loads garage entries from a backup file. MERGE adds what you don't have and removes nothing. REPLACE swaps the ticked groups for the file's, for good, so it takes two taps. The current tune is not touched.
+
+With a file chosen, RESTORE opens on MERGE. Each group's row gives its counts (`2 new · 1 differs · 9 already here`), and the box
+under them says what MERGE will do, leaving out any line that doesn't apply:
+
+- `Your garage goes from 31 to 38 entries. Nothing is removed.`
+- `1 differs from yours: both kept, the incoming one tagged "from backup".`
+- `2 of yours take the name edited last, or added tags, notes or a folder.`
+- `3 entries in the file can't be read and are skipped.`
+- `Entries you deleted here come back if the backup has them.`
+
+When there is nothing to do, MERGE is greyed out and the box reads `Everything in this backup is already here.`,
+`Nothing ticked. MERGE would change nothing.` or, for a file with no readable entry, `This backup has nothing to merge.`
 
 ## LOAD CODE matching
 

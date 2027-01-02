@@ -111,7 +111,7 @@ The source runs top to bottom in this order:
    car-folder garage (`── GARAGE folders ──`: `GARAGE_V3_KEY`, `normalizeRecord`,
    `migrateGarageV2`, `uniqueIds`, `parseBackup`, `freshId`, `arrivingIn`, `garageReduce`,
    `carEdited`, `buildLoadMode`, `buildAsCode`, `recordCode`, `importAsRecords`,
-   `GARAGE_GROUPS`, `garageGroupOf`, `backupOf`, `restoreInto`), all
+   `GARAGE_GROUPS`, `garageGroupOf`, `backupOf`, `restoreInto`, `samePayload`, `mergeInto`), all
    pure; then `autoTagsOf`. App holds the records and `currentCarId` and changes them only
    through `garageDo` → `garageReduce`.
 5. **Shared components** — see the table below.
@@ -444,7 +444,7 @@ DNAs (`dnaRecordAsBuild`, `convertSavedDna`, `dnaRetireStep`) and pasted `DNA-` 
 | `TutorialPanel` | the guided tours. The body (`data-tut-body`) is `white-space: pre-line`, so a `\n` in a step's `body` is a line break. In BeamNG a step's `bng`, where it has one, replaces `body` (the `game` prop). A step's optional `glossary` ids render a TERMS row of links (`data-tut-terms`) under the body that open the glossary at that entry; this replaced the old per-step `terms:` field and the INT guide's two "Key Terms" steps |
 | `OverwriteBtn` | *(no current call site — `useTwoTap`, the hook behind it, is what the garage reuses)* |
 | `MenuButton`, `MenuItem`, `MenuHead` | The desktop header's menus (the game · level chip, ⋯, ?). `MenuButton` is a `tbtn` that opens a `role="menu"` panel under it: a click toggles, Escape (focus back to the button) or a press outside closes, an item's `onClick` gets `close` through the render-prop. Opened from the keyboard it focuses the first item and the arrow keys walk them. `force` holds it open and ignores outside presses — a guide step spotlighting an item. `MenuItem` is one row (label, optional note and tag, `tone` for RESET's red); `MenuHead` a group caption |
-| `ConfirmBtn` | A labelled full-width two-tap button (`RESTORE` → `SURE?`), the same idea as `OverwriteBtn`'s glyph. It exists as a component because `useTwoTap` is a hook and its caller — the RESTORE panel — is an IIFE inside `App`'s render |
+| `ConfirmBtn` | A labelled full-width two-tap button (`RESTORE` → `SURE?`), the same idea as `OverwriteBtn`'s glyph. It exists as a component because `useTwoTap` is a hook and its caller — the RESTORE panel's REPLACE; MERGE takes one tap — is an IIFE inside `App`'s render |
 | `ErrorBoundary` | wraps the app |
 
 The GARAGE drawer itself is inline JSX in `App` (it needs a dozen handlers off
@@ -1450,8 +1450,9 @@ test carries **no** exemption for the lifted region, and must not be given one a
 garage's pure rules under `── GARAGE folders ──`: the v2 → v3 migration (every entry survives,
 ids unique, idempotent), backup parsing of every file age, each `garageReduce` action
 (including that only SAVE CAR and deleting the current car move `currentCarId`), the LOAD BUILD
-decision, COPY CODE and TO GARAGE, and BACKUP / RESTORE by group (never
-an orphaned build). The panel itself is covered by smoke cases (`tests/browser/smoke.mjs`), one of them two tabs saving in turn.
+decision, COPY CODE and TO GARAGE, BACKUP / RESTORE by group (never
+an orphaned build), and MERGE (`mergeInto`: each rule, merging twice, a round trip between two devices, clashing ids). The panel itself is
+covered by smoke cases (`tests/browser/smoke.mjs`), among them two tabs saving in turn and RESTORE's MERGE and REPLACE.
 
 **`tests-garage.js` reads `index.html` the same way** and covers `autoTagsOf`: which
 chip each payload produces, and the BRAKES chips' tier gating (STOCK BRAKES replaces the

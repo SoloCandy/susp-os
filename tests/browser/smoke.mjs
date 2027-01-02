@@ -162,6 +162,9 @@ const cases = [
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, garage: 'v3', full: true,
     name: 'pro · horizon · desktop · a full browser storage refuses garage saves' },
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, garage: 'v3', tabs: true, name: 'pro · horizon · desktop · two tabs keep each other\'s garage saves' },
+  // RESTORE: MERGE, the one it opens on, adds and removes nothing; REPLACE is the two-tap swap.
+  ...[DESKTOP, NARROW].map(viewport => ({ tier: 'pro', game: 'horizon', viewport, seen: true, garage: 'merge', merge: true,
+    name: `pro · horizon · ${viewport === NARROW ? '375 px' : 'desktop'} · RESTORE merges, and REPLACE still replaces` })),
   // A DECODE import, applied in LOAD CODE, with springs and dampers typed, on a tune left on BOTTOM G's (and at PRO on a PHASE
   // target, whose inputs the table's solve must share): the output prints the table's YOU GET, a reload
   // changes nothing, and one ↩ takes it all back. Seeded once, so the reload reads what the page wrote.
@@ -311,6 +314,11 @@ const GARAGE_SEED = {
     { id: T0, kind: 'car', name: 'Heavy', ch: { weight: 4400, frontBias: 58 }, tags: [], notes: '', createdAt: T0, updatedAt: T0 },
     { id: T0 + 1, kind: 'build', name: 'Heavy grip', carId: T0, madeOn: { weight: 4400, frontBias: 58 },
       fe: { rideStiffness: 2.6 }, dr: { buildType: 'track' }, tier: 'pro', tags: [], notes: '', createdAt: T0, updatedAt: T0 }] },
+  merge: { suspos_car_v1: T0, suspos_garage_v3: [
+    { id: T0, kind: 'car', name: 'Heavy', ch: { weight: 4400, frontBias: 58 }, tags: [], notes: '', createdAt: T0, updatedAt: T0 },
+    { id: T0 + 1, kind: 'build', name: 'Heavy grip', carId: T0, madeOn: { weight: 4400, frontBias: 58 },
+      fe: { rideStiffness: 2.6 }, dr: { buildType: 'track' }, tier: 'pro', tags: [], notes: '', createdAt: T0, updatedAt: T0 },
+    { id: T0 + 2, kind: 'build', name: 'Generic', carId: null, fe: { rideStiffness: 2 }, dr: {}, tags: [], notes: '', createdAt: T0 + 2, updatedAt: T0 + 2 }] },
   dnaState: { suspos_dna_v1: { draft: { v: 2, name: 'OLD', axes: {} }, applied: { name: 'OLD', axes: {}, achieved: {} } },
     suspos_layouts_v1: { layouts: [{ id: 'old', name: 'OLD', hidden: ['tbDna', 'visuals.dna'], held: [], order: [] }],
       assign: { pro: 'old' } } },
@@ -1219,8 +1227,7 @@ async function manualProblems(page, how, tier, game, viewport) {
     await chooser.setFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ version: 3,
       records: [{ id: 5, kind: 'build', name: 'Typed', carId: null, fe, dr: {}, notes: '', tags: [], createdAt: 5, updatedAt: 5 }] })) });
     await wait(300);
-    const go = () => page.evaluate(() => { const b = [...document.querySelectorAll('button')].filter(b => /^(RESTORE|SURE\?)$/.test(b.textContent.trim())).pop(); b?.click(); });
-    await go(); await wait(100); await go(); await wait(400);
+    await page.evaluate(() => document.querySelector('[data-merge]')?.click()); await wait(400);
     await page.keyboard.press('Escape'); await wait(200);
     const load = await page.evaluate(() => { const b = [...document.querySelectorAll('#zone-garage button, [data-build-move] button, button')].find(b => b.textContent.trim() === 'LOAD BUILD' && b.closest('[data-factory-build]') == null); b?.click(); return !!b; });
     if (!load) problems.push('no LOAD BUILD on the restored build');
@@ -2086,8 +2093,13 @@ async function fullProblems(page) {
     records: [{ id: 5, kind: 'build', name: 'From file', carId: null, fe: {}, dr: {}, notes: 'n'.repeat(500), tags: [], createdAt: 5, updatedAt: 5 }] })) });
   await wait(300);
   const go = () => page.evaluate(() => { const b = [...document.querySelectorAll('button')].filter(b => /^(RESTORE|SURE\?)$/.test(b.textContent.trim())).pop(); b?.click(); });
+  const kept = async () => (await page.$('text=This backup holds')) ? [] : ['the backup went'];
+  await page.evaluate(() => document.querySelector('[data-merge]')?.click());
+  await check('MERGE', kept);
+  await click('^REPLACE$'); await wait(100);
+  if (await line()) problems.push('the line stayed after picking REPLACE');
   await go(); await wait(100); await go();
-  await check('RESTORE', async () => (await page.$('text=This backup holds')) ? [] : ['the backup went']);
+  await check('REPLACE', kept);
   await click('^CANCEL$');
   await wait(150);
   await click('^⋯'); await wait(150);
@@ -2162,6 +2174,7 @@ async function tabsProblems(a) {
   await chooser.setFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ version: 3,
     records: [{ id: 5, kind: 'build', name: 'From file', carId: null, fe: {}, dr: {}, notes: '', tags: [], createdAt: 5, updatedAt: 5 }] })) });
   await a.waitForTimeout(300);
+  await click('^REPLACE$'); await a.waitForTimeout(100);
   await click('^(RESTORE|SURE\\?)$'); await a.waitForTimeout(100); await click('^(RESTORE|SURE\\?)$'); await a.waitForTimeout(300);
   const after = await stored();
   for (const n of ['From file', 'Quiet car', 'Second car']) if (!after.includes(n)) problems.push(`RESTORE dropped ${n}: the garage holds ${after}`);
@@ -2172,6 +2185,66 @@ async function tabsProblems(a) {
     if (!(await shows(page, 'Again A')) || await shows(page, 'From B')) problems.push(`after a reload the ${which} tab lists something else`);
   }
   await b.close();
+  return problems;
+}
+
+// RESTORE on a file that holds the garage's car, its build with another tune, a new build and an entry of
+// no known kind. MERGE first, then the same file again, then REPLACE.
+async function mergeProblems(page, viewport) {
+  const problems = [];
+  const wait = ms => page.waitForTimeout(ms);
+  const get = k => page.evaluate(k => localStorage.getItem(k), k);
+  const garage = async () => JSON.parse(await get('suspos_garage_v3'));
+  const click = re => page.evaluate(r => { const b = [...document.querySelectorAll('button')].filter(b => new RegExp(r).test(b.textContent.trim()) && b.offsetParent && !b.disabled).pop(); b?.click(); return !!b; }, re);
+  const dialog = () => page.evaluate(() => document.querySelector('[aria-labelledby="share-title"]')?.innerText.replace(/\s+/g, ' ') ?? null);
+  const want = async (...texts) => { const d = await dialog(); for (const x of texts) if (!d?.includes(x)) problems.push(`no "${x}" in the panel: ${d?.slice(150, 900)}`); };
+  const seed = GARAGE_SEED.merge.suspos_garage_v3;
+  const file = { version: 3, records: [seed[0], { ...seed[1], fe: { rideStiffness: 3 } },
+    { ...seed[2], id: T0 + 9, name: 'From the phone', createdAt: T0 + 9, updatedAt: T0 + 9 }, { id: T0 + 10, kind: 'zz' }] };
+  const open = async () => {
+    if (viewport === NARROW) { await page.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim().startsWith('⋯')).click()); await wait(200); await page.evaluate(() => document.querySelector('[data-spot="tb.share"]').click()); }
+    else await click('^SHARE$');
+    await wait(200);
+    await click('^RESTORE$'); await wait(150);
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), click('^CHOOSE FILE$')]);
+    await chooser.setFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+    await wait(300);
+    const wide = await page.evaluate(() => { const d = document.querySelector('[aria-labelledby="share-title"]'), r = d.getBoundingClientRect();
+      return r.right > innerWidth || [...d.querySelectorAll('*')].some(e => e.getBoundingClientRect().right > r.right + 0.5 || e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline'); });
+    if (wide) problems.push('something in the dialog is wider than it');
+  };
+  const pressed = () => page.evaluate(() => [...document.querySelectorAll('[aria-label="How to restore"] button')].filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.textContent).join());
+  const before = await Promise.all(['suspos_car_v1', 'suspos_ch_v8', 'suspos_fe_v8', 'suspos_dr_v8'].map(get));
+
+  await open();
+  if ((await pressed()) !== 'MERGE') problems.push(`opens on ${await pressed()}, not MERGE`);
+  await want('Your garage goes from 3 to 5 entries. Nothing is removed.', '1 differs from yours', "1 entry in the file can't be read and is skipped.", '1 differs · 1 already here', '1 new');
+  await page.evaluate(() => document.querySelector('[data-merge]').click()); await wait(300);
+  if (await dialog()) problems.push('the dialog stayed open after MERGE');
+  let g = await garage();
+  if (g.length !== 5 || g.filter(r => r.tags.includes('from backup')).length !== 1) problems.push(`after MERGE: ${JSON.stringify(g.map(r => [r.name, r.tags]))}`);
+  if (JSON.stringify(await Promise.all(['suspos_car_v1', 'suspos_ch_v8', 'suspos_fe_v8', 'suspos_dr_v8'].map(get))) !== JSON.stringify(before)) problems.push('MERGE changed the tune or the current car');
+
+  await open();
+  await want('Everything in this backup is already here.');
+  if (!(await page.evaluate(() => document.querySelector('[data-merge]').disabled))) problems.push('a second MERGE of the same file is offered');
+  await click('^REPLACE$'); await wait(100);
+  await want('Ticked groups replace yours; unticked groups are kept.');
+  await click('^RESTORE$'); await wait(100);
+  if ((await garage()).length !== 5) problems.push('REPLACE took one tap');
+  await click('^SURE\\?$'); await wait(300);
+  g = await garage();
+  if (g.length !== 3 || g.some(r => r.name === 'Generic')) problems.push(`after REPLACE: ${JSON.stringify(g.map(r => r.name))}`);
+
+  // The tag finds the kept copy: merge your own build back in and search for it.
+  file.records = seed;
+  await open();
+  await page.evaluate(() => document.querySelector('[data-merge]').click()); await wait(300);
+  if (viewport === NARROW) await click('GARAGE'); else await page.evaluate(() => document.querySelector('[title="Open your garage"]').click());
+  await wait(300);
+  await page.fill('input[placeholder^="Search name"]', 'from backup'); await wait(300);
+  const list = await page.evaluate(() => document.querySelector('#zone-garage')?.innerText ?? document.body.innerText);
+  if (!list.includes('Heavy grip') || list.includes('From the phone')) problems.push(`searching "from backup" lists ${list.slice(0, 400)}`);
   return problems;
 }
 
@@ -2264,7 +2337,7 @@ async function alignBaseCase(page, how, { wait }) {
   return problems;
 }
 
-async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null, diffOut = null, seen = false, flags = false, loadCode = false, garage = null, tabs = false, factory = false, dnaCode = null, seed = null, reset = false, full = false, badModes = false, decode = false, manual = false, dialog = null, bump: bumpWant = null, pill = null, alignBase = null }) {
+async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null, diffOut = null, seen = false, flags = false, loadCode = false, garage = null, tabs = false, merge = false, factory = false, dnaCode = null, seed = null, reset = false, full = false, badModes = false, decode = false, manual = false, dialog = null, bump: bumpWant = null, pill = null, alignBase = null }) {
   // A page of its own context by default; two tabs need a context that takes a second page.
   const page = tabs ? await (await browser.newContext({ viewport })).newPage() : await browser.newPage({ viewport });
   const errors = [];
@@ -2337,7 +2410,7 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
       if (await page.$('button >> text=/^APPLY SELECTED$/')) problems.push('LOAD CODE still open after APPLY');
     }
 
-    if (garage && !full && !tabs) {
+    if (garage && !full && !tabs && !merge) {
       const count = q => page.evaluate(q => document.querySelectorAll(q).length, q);
       await page.evaluate(() => document.querySelector('[title="Open your garage"]').click());
       await page.waitForTimeout(300);
@@ -2478,6 +2551,7 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
 
     if (full) problems.push(...await fullProblems(page));
     if (tabs) problems.push(...await tabsProblems(page));
+    if (merge) problems.push(...await mergeProblems(page, viewport));
     if (manual) problems.push(...await manualProblems(page, manual, tier, game, viewport));
     if (dialog) problems.push(...await dialogProblems(page, dialog, viewport));
     if (pill) problems.push(...await pillProblems(page, pill, tier, game, viewport));

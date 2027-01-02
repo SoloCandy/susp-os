@@ -178,7 +178,7 @@ t('editing an entry that is gone does not bring it back', () => {
   `counts` go by `groupOfIn(incoming)`, as BACKUP's do, so a build filed in a car counts under `cars`.
   `updated` is how many of your entries took a name, tag, notes or folder. Pure: neither input is changed.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```js
 section('MERGE');
@@ -266,9 +266,9 @@ t('a merge of a big garage stays fast', () => {
 });
 ```
 
-- [ ] **Step 2: Run** `node tests/tests-garage-folders.js`. Expected: the MERGE section fails, the rest passes.
+- [x] **Step 2: Run** `node tests/tests-garage-folders.js`. Expected: the MERGE section fails, the rest passes.
 
-- [ ] **Step 3: Implement `mergeInto`**, in this order, which the tests alone don't settle:
+- [x] **Step 3: Implement `mergeInto`**, in this order, which the tests alone don't settle:
   1. Index your records by kind and `createdAt`. Candidates always come from **your** list as it was, never from entries this merge added.
   2. Take the ticked cars first, then the ticked builds (`groupOfIn(incoming)`).
   3. Among an entry's candidates with the same payload and no notes conflict, prefer one whose notes are equal, else take the first.
@@ -281,9 +281,9 @@ t('a merge of a big garage stays fast', () => {
   Payload comparison is a deep equality over the union of keys, numbers within 1e-9, each side filled from its `DEF_*` with the spec's
   three fields defaulting to `null`. Comment why `partDiffers` isn't used: it compares share-code parts, which leave out MANUAL alignment.
 
-- [ ] **Step 4: Run** it again. Expected: `0 failed`.
+- [x] **Step 4: Run** it again. Expected: `0 failed`.
 
-- [ ] **Step 5: Commit** `GARAGE: mergeInto, a backup added without removing anything`
+- [x] **Step 5: Commit** `GARAGE: mergeInto, a backup added without removing anything`
 
 ### Task 4: MERGE in the RESTORE panel
 
@@ -295,7 +295,7 @@ t('a merge of a big garage stays fast', () => {
 **Interfaces:**
 - Consumes: `mergeInto`, `MERGE_TAG`, `tryRecords(list => list)`.
 
-- [ ] **Step 1: Write the smoke cases**, desktop and `NARROW`: `RESTORE merges, and REPLACE still replaces`. Seed a car, a build in it and a generic
+- [x] **Step 1: Write the smoke cases**, desktop and `NARROW`: `RESTORE merges, and REPLACE still replaces`. Seed a car, a build in it and a generic
   build. Choose a file holding the same car, that build with another `rideStiffness`, a new generic build and one `{kind:'zz'}`. Checks:
   - MERGE is selected (`aria-pressed="true"`), and the panel reads `Your garage goes from 3 to 5 entries. Nothing is removed.`,
     `1 differs from yours` and `1 entry in the file can't be read and is skipped.`
@@ -308,9 +308,9 @@ t('a merge of a big garage stays fast', () => {
 
   In `fullProblems`, run the restore check twice: MERGE with one tap, and REPLACE with two. Both must show the not-saved line and change nothing.
 
-- [ ] **Step 2: Run** `SMOKE_ONLY='RESTORE merges' node tests/browser/smoke.mjs` and `SMOKE_ONLY='full browser storage' …`. Expected: both fail.
+- [x] **Step 2: Run** `SMOKE_ONLY='RESTORE merges' node tests/browser/smoke.mjs` and `SMOKE_ONLY='full browser storage' …`. Expected: both fail.
 
-- [ ] **Step 3: Implement.** State `restoreHow`, `'merge'` or `'replace'`, back to `'merge'` whenever a file is chosen or the panel opens. Two `.tog`
+- [x] **Step 3: Implement.** State `restoreHow`, `'merge'` or `'replace'`, back to `'merge'` whenever a file is chosen or the panel opens. Two `.tog`
   buttons with `aria-pressed` under the "This backup holds…" line. Under REPLACE, today's rows, summary and `ConfirmBtn` are untouched.
   Under MERGE the rows and lines are the spec's, all from one `mergeInto(records, restoreData, restoreSel)`; lines with a count of 0 are left
   out and singulars read correctly. The button runs `mergeInto` again inside `tryRecords(list => …)`, shows `NotSaved` on refusal, and never
@@ -318,10 +318,10 @@ t('a merge of a big garage stays fast', () => {
 
   > Loads garage entries from a backup file. MERGE adds what you don't have and removes nothing. REPLACE swaps the ticked groups for the file's, for good, so it takes two taps. The current tune is not touched.
 
-- [ ] **Step 4: Run** both again. Expected: pass. Then look at the panel in a browser at desktop and phone width.
+- [x] **Step 4: Run** both again. Expected: pass. Then look at the panel in a browser at desktop and phone width.
 
-- [ ] **Step 5: Docs.** PERSISTENCE "Backup file format": both choices and the merge rules, and why `createdAt` and not `id`. HINTS: the new hint and
+- [x] **Step 5: Docs.** PERSISTENCE "Backup file format": both choices and the merge rules, and why `createdAt` and not `id`. HINTS: the new hint and
   lines. CODE_MAP: `mergeInto` beside `restoreInto`, `ConfirmBtn`'s note, and what the suites cover. Glossary: MERGE, REPLACE, the tag, and
   that deleted entries come back. `grep -rn "Ticked groups" docs index.html` for leftovers. Run `node tests/tests-docs.js`.
 
-- [ ] **Step 6: Commit** `RESTORE: MERGE keeps both devices' saves`, run the PR checks, mark the spec and this plan built, and open PR 2.
+- [x] **Step 6: Commit** `RESTORE: MERGE keeps both devices' saves`, run the PR checks, mark the spec and this plan built, and open PR 2.
