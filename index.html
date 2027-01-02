@@ -7652,6 +7652,68 @@ const restoreInto=(records,incoming,sel,currentCarId)=>{
     currentCarId:cars.has(currentCarId)?currentCarId:null};
 };
 
+// MERGE: what the ticked groups of a backup hold that yours doesn't, added. Nothing of yours is removed
+// and no id of yours moves, so the current car stands. Rules and why: docs/PERSISTENCE.md "MERGE".
+const MERGE_TAG='from backup';
+// Equal in value: a key only one side has counts, and a number back from JSON or a unit switch may
+// be off in its last bits.
+const sameValue=(a,b)=>{
+  a??=null;b??=null;
+  if(typeof a==='number'&&typeof b==='number')return a===b||Math.abs(a-b)<=1e-9;
+  if(a===null||b===null||typeof a!=='object'||typeof b!=='object')return a===b;
+  return Array.isArray(a)===Array.isArray(b)
+    &&[...new Set([...Object.keys(a),...Object.keys(b)])].every(k=>sameValue(a[k],b[k]));
+};
+// Whether two records of one kind hold the same chassis or tune. Not partDiffers: it compares what share
+// codes carry, which leaves out MANUAL alignment. A missing field is its default, as it is on load, except
+// where a load reads its absence as something else, and a missing part is not one at its defaults.
+const samePayload=(a,b)=>{
+  const part=(k,def)=>obj(a[k])===obj(b[k])&&(!obj(a[k])||sameValue({...def,...a[k]},{...def,...b[k]}));
+  const ch={...DEF_CH,schemaV:null};
+  return a.kind==='car'?part('ch',ch):part('madeOn',ch)&&part('fe',{...DEF_FE,schemaV:null})
+    &&part('dr',{...DEF_DR,diffCenterOfs:null,alignBase:null,alignManual:null});
+};
+// (your records, parseBackup's, ticks) → the merged records, what became of each file entry per group
+// (groupOfIn of the file, as BACKUP counts), and how many of yours took something from it.
+const mergeInto=(records,incoming,sel)=>{
+  const group=groupOfIn(incoming),key=r=>`${r.kind} ${r.createdAt}`;
+  const counts=Object.fromEntries(GARAGE_GROUPS.map(g=>[g.key,{added:0,differs:0,same:0}]));
+  const mine=records.slice(),byDate=new Map(),carsByName=new Map();
+  const index=(map,k,i)=>{const l=map.get(k);if(l)l.push(i);else map.set(k,[i]);};
+  records.forEach((r,i)=>{index(byDate,key(r),i);if(r.kind==='car')index(carsByName,r.name,i);});
+  // What each ticked entry of the file became: a place in `mine`, or one in `added`. Only your own
+  // records are matched, never one added here.
+  const added=[],matched=[];
+  const take=r=>{
+    const dated=byDate.get(key(r))??[];
+    const among=dated.length||r.kind!=='car'?dated:(carsByName.get(r.name)??[]).filter(i=>samePayload(records[i],r));
+    // Notes as they stand now: an earlier entry of the file may have given yours some.
+    const fits=among.filter(i=>samePayload(records[i],r)&&(!mine[i].notes||!r.notes||mine[i].notes===r.notes));
+    const i=fits.find(i=>mine[i].notes===r.notes)??fits[0],n=counts[group(r)];
+    if(i===undefined){
+      n[among.length?'differs':'added']++;
+      added.push(among.length&&!r.tags.includes(MERGE_TAG)?{...r,tags:[...r.tags,MERGE_TAG]}:r);
+      return;
+    }
+    n.same++;
+    matched.push([r,i]);
+    const m=mine[i];
+    mine[i]={...m,name:r.updatedAt>m.updatedAt?r.name:m.name,notes:m.notes||r.notes,
+      tags:[...new Set([...m.tags,...r.tags.filter(x=>x!==MERGE_TAG)])],updatedAt:Math.max(m.updatedAt,r.updatedAt)};
+  };
+  const ticked=incoming.filter(r=>sel[group(r)]);
+  for(const kind of['car','build'])ticked.filter(r=>r.kind===kind).forEach(take);
+  const fresh=uniqueIds([...records,...added]).slice(records.length);
+  // Where each car of the file ended up. An incoming carId means nothing here except through this.
+  const carAt=new Map([...added.map((r,j)=>[r,fresh[j].id]),...matched.map(([r,i])=>[r,records[i].id])]
+    .filter(([r])=>r.kind==='car').map(([r,id])=>[r.id,id]));
+  const folder=r=>carAt.get(r.carId)??null;
+  for(const[r,i]of matched)if(r.kind==='build'&&mine[i].carId===null&&folder(r)!==null)mine[i]={...mine[i],carId:folder(r)};
+  const took=(m,r)=>m.name!==r.name||m.notes!==r.notes||m.tags.length!==r.tags.length||m.carId!==r.carId;
+  return{records:[...fresh.map(r=>r.kind==='build'?{...r,carId:folder(r)}:r),...mine],counts,
+    updated:mine.filter((m,i)=>took(m,records[i])).length};
+};
+
 // Auto-tags: DERIVED at render, never stored. Storing them would leave old entries
 // showing stale labels the moment a threshold is retuned. Each tag is only produced when
 // the entry actually carries the payload it reads from, so a chassis-only entry gets no

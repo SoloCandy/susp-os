@@ -28,7 +28,7 @@ const slice = (a, b) => {
 };
 const FOLDER_NAMES = ['normalizeRecord', 'migrateGarageV2', 'uniqueIds', 'parseBackup', 'GARAGE_V3_KEY',
   'garageReduce', 'carEdited', 'buildLoadMode', 'buildAsCode', 'recordCode', 'importAsRecords',
-  'backupOf', 'restoreInto', 'garageGroupOf', 'dropGarageV2',
+  'backupOf', 'restoreInto', 'mergeInto', 'MERGE_TAG', 'garageGroupOf', 'dropGarageV2',
   'dnaAsBuild', 'dnaRecordAsBuild', 'convertSavedDna', 'GARAGE_GROUPS', 'dnaRetireStep',
   'factoryBuilds', 'FACTORY_BUILD_DESC', 'dnaCodeAsPending'];
 
@@ -444,6 +444,112 @@ t('BACKUP and RESTORE ticks are always the group keys', () => {
   const writes = [...src.matchAll(/(?:setExportSel|setRestoreSel)\(\{[^}]*\}|const\[(?:exportSel|restoreSel),\w+\]=useState\([^)]*\)/g)].map(m => m[0]);
   const bad = writes.filter(w => !/GARAGE_GROUPS|allGroups/.test(w));
   assert(bad.length === 0, 'literal tick sets: ' + bad.join(' | '));
+});
+
+section('MERGE');
+const ALL2 = { cars: true, builds: true };
+const file = list => M.parseBackup(JSON.parse(JSON.stringify(M.backupOf(list.map(M.normalizeRecord), ALL2))));
+const merge = (mine, inc, sel = ALL2) => M.mergeInto(mine.map(M.normalizeRecord), file(inc), sel);
+const named = (r, n) => r.records.find(x => x.name === n);
+const hz = v => ({ fe: { ...M.DEF_FE, rideStiffness: v } });
+
+t('a phone\'s and a PC\'s builds end up in the one car', () => {
+  const r = merge([rec(1, 'car'), rec(5, 'build', { carId: 1 })], [rec(1, 'car'), rec(2, 'build', { carId: 1 })]);
+  same(r.records.map(x => x.id).sort(), [1, 2, 5], 'ids');
+  assert(named(r, 'r2').carId === 1 && named(r, 'r5').carId === 1, 'a build left its car');
+  same(r.counts, { cars: { added: 1, differs: 0, same: 1 }, builds: { added: 0, differs: 0, same: 0 } }, 'a filed build counts under CARS');
+});
+t('a different tune keeps both, tags the incoming one and leaves yours alone', () => {
+  const mine = [rec(1, 'build', hz(2))], r = merge(mine, [rec(1, 'build', { ...hz(3), updatedAt: 9 })]);
+  same(r.records.find(x => x.id === 1), M.normalizeRecord(mine[0]), 'yours');
+  const other = r.records.find(x => x.id !== 1);
+  assert(other.fe.rideStiffness === 3, 'the incoming tune went'); same(other.tags, ['from backup'], 'tag');
+});
+t('the same file twice adds nothing', () => {
+  const inc = [rec(1, 'car', { ch: { ...liveCh(), weight: 3333 } }), rec(2, 'build', { carId: 1, ...hz(3) }), rec(3, 'build', { notes: 'b' })];
+  const one = merge([rec(1, 'car'), rec(2, 'build', { carId: 1, ...hz(2) }), rec(3, 'build', { notes: 'a' })], inc);
+  const two = merge(one.records, inc);
+  same(two.records, one.records, 'records'); assert(two.updated === 0, 'updated ' + two.updated);
+});
+t('PC to phone to PC settles at the two versions', () => {
+  const pc = [rec(1, 'build', { ...hz(3), updatedAt: 9 })], phone = [rec(1, 'build', hz(2))];
+  const p1 = merge(phone, pc).records, c1 = merge(pc, p1).records;
+  assert(c1.length === 2 && merge(p1, c1).records.length === 2, 'copies grew');
+  assert(!c1.find(x => x.fe.rideStiffness === 3).tags.includes('from backup'), 'the tag spread to the original');
+});
+t('same tune: newer name, both tags, the notes there are', () => {
+  const r = merge([rec(1, 'build', { name: 'old', tags: ['a'] })], [rec(1, 'build', { name: 'new', tags: ['b', 'from backup'], notes: 'n', updatedAt: 9 })]);
+  assert(r.records.length === 1 && r.updated === 1, 'not one entry');
+  same([r.records[0].name, r.records[0].tags, r.records[0].notes], ['new', ['a', 'b'], 'n'], 'fields');
+});
+t('conflicting notes keep both', () => assert(merge([rec(1, 'build', { notes: 'a' })], [rec(1, 'build', { notes: 'b' })]).records.length === 2, 'notes lost'));
+t('fields share codes leave out still count', () => {
+  const dr = o => ({ dr: { ...M.DEF_DR, ...o } });
+  assert(merge([rec(1, 'build', dr({}))], [rec(1, 'build', dr({ alignManual: true, alignManCamberF: -2.7 }))]).counts.builds.differs === 1, 'MANUAL alignment ignored');
+});
+t('an absent field is its default, except where absence means something', () => {
+  const { alignBase, ...noBase } = M.DEF_DR, { bumpRatio, ...noBump } = M.DEF_FE;
+  assert(merge([rec(1, 'build', { fe: { ...M.DEF_FE } })], [rec(1, 'build', { fe: noBump })]).counts.builds.same === 1, 'a default read as a change');
+  assert(merge([rec(1, 'build', { dr: { ...M.DEF_DR } })], [rec(1, 'build', { dr: noBase })]).counts.builds.differs === 1, 'an old alignment read as baseline');
+  const old = { madeOn: undefined, fe: { rideBottomG: 2 } }, now = { madeOn: undefined, fe: { rideBottomG: 2, schemaV: 3 } };
+  assert(merge([rec(1, 'build', old)], [rec(1, 'build', now)]).counts.builds.differs === 1, 'an unconverted target read as the converted one');
+});
+t('a matched car\'s builds go to your car, whatever holds the incoming id', () => {
+  const r = merge([rec(5, 'car', { name: 'other', createdAt: 99 }), rec(8, 'car', { createdAt: 50 })], [rec(5, 'car', { createdAt: 50 }), rec(6, 'build', { carId: 5 })]);
+  assert(named(r, 'r6').carId === 8, 'filed in ' + named(r, 'r6').carId);
+});
+t('a changed chassis: new builds go with the added car, yours stay', () => {
+  const r = merge([rec(1, 'car'), rec(2, 'build', { carId: 1 })], [rec(1, 'car', { ch: { ...liveCh(), weight: 3333 } }), rec(2, 'build', { carId: 1 }), rec(3, 'build', { carId: 1 })]);
+  const copy = r.records.find(x => x.kind === 'car' && x.id !== 1);
+  assert(copy.tags.includes('from backup') && named(r, 'r3').carId === copy.id && named(r, 'r2').carId === 1, 'folders');
+});
+t('a car you deleted comes back with its build in it', () => {
+  const r = merge([rec(2, 'build')], [rec(1, 'car'), rec(2, 'build', { carId: 1 })]);
+  assert(r.records.length === 2 && named(r, 'r2').carId === 1 && r.updated === 1, 'not refiled');
+});
+t('same name and chassis saved on two devices is one folder', () => {
+  const r = merge([rec(1, 'car', { name: 'M' })], [rec(2, 'car', { name: 'M' }), rec(3, 'build', { carId: 2 })]);
+  assert(r.records.length === 2 && named(r, 'r3').carId === 1, 'two folders');
+});
+t('old backups whose migrated ids clash lose nothing', () => {
+  const e = (id, name, weight) => ({ id, name, ch: { ...liveCh(), weight }, fe: { ...M.DEF_FE }, dr: { ...M.DEF_DR }, createdAt: id, updatedAt: id });
+  const r = M.mergeInto(M.migrateGarageV2([e(1, 'X', 3000), e(5, 'Y', 3100)]), M.parseBackup({ version: 2, entries: [e(2, 'Z', 3200), e(5, 'Y', 3100)] }), ALL2);
+  assert(r.records.length === 6 && new Set(r.records.map(x => x.id)).size === 6, 'lost or clashing');
+  const z = r.records.filter(x => x.name === 'Z');
+  assert(z.find(x => x.kind === 'build').carId === z.find(x => x.kind === 'car').id, 'Z\'s build is in another car');
+});
+t('ticks, unreadable entries, and a build whose car is not in the file', () => {
+  const inc = [...file([rec(1, 'car'), rec(2, 'build', { carId: 1 })]), M.normalizeRecord(rec(3, 'build', { carId: 77 })), M.normalizeRecord({ id: 9, kind: 'zz' })];
+  const r = M.mergeInto([], inc, { cars: false, builds: true });
+  same(r.records.map(x => [x.id, x.carId]), [[3, null]], 'records');
+});
+t('notes one file entry gave yours are not dropped for the next one\'s', () => {
+  // Two entries of the file match the same one of yours, which had no notes: the first fills them in.
+  const inc = [rec(1, 'build', { notes: 'x' }), rec(2, 'build', { createdAt: 1, notes: 'y' })];
+  const r = merge([rec(1, 'build')], inc);
+  same(r.records.map(x => x.notes).sort(), ['x', 'y'], 'notes');
+  same(merge(r.records, inc).records, r.records, 'a second merge');
+});
+t('a part a build was saved without is not a part at its defaults', () => {
+  // LOAD BUILD leaves the live tune alone where the build has none: no fe, no chassis, no alignment.
+  const full = { fe: { ...M.DEF_FE }, dr: { ...M.DEF_DR }, madeOn: { ...M.DEF_CH } };
+  for (const k of ['fe', 'dr', 'madeOn'])
+    assert(merge([rec(1, 'build', full)], [rec(1, 'build', { ...full, [k]: undefined })]).counts.builds.differs === 1, k);
+  const old = Object.fromEntries(Object.entries(M.DEF_DR).filter(([k]) => k !== 'alignBase'));
+  const older = Object.fromEntries(Object.entries(old).filter(([k]) => !k.startsWith('align')));
+  assert(merge([rec(1, 'build', { dr: old })], [rec(1, 'build', { dr: older })]).counts.builds.differs === 1, 'no alignment read as AUTO');
+});
+t('neither list is changed', () => {
+  const mine = [rec(1, 'build')].map(M.normalizeRecord), inc = file([rec(1, 'build', { name: 'new', tags: ['b'], notes: 'n', updatedAt: 9 })]);
+  const before = JSON.stringify([mine, inc]);
+  M.mergeInto(mine, inc, ALL2);
+  assert(JSON.stringify([mine, inc]) === before, 'an input changed');
+});
+t('a merge of a big garage stays fast', () => {
+  const many = (from, n) => [...Array(n)].map((_, i) => rec(from + i, 'build'));
+  const a = many(1e6, 600).map(M.normalizeRecord), b = file(many(1e6 + 300, 600)), t0 = Date.now();
+  assert(M.mergeInto(a, b, ALL2).records.length === 900, 'count');
+  assert(Date.now() - t0 < 200, `took ${Date.now() - t0} ms`);
 });
 
 section('DNA becomes a build');
