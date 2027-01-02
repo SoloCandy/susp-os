@@ -1,5 +1,7 @@
 # Retire Vehicle DNA Implementation Plan
 
+**Status: done**, merged in SoloCandy/susp-os#96. The checkboxes below were never ticked.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Remove Vehicle DNA from SUSP.OS, turning its four archetypes into factory builds and every

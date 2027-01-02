@@ -1,6 +1,6 @@
 # The damper pill: an experimental input for DAMPERS
 
-Date: 2026-12-28. Status: **owner's answers of 2026-12-28 folded in; nothing built.** Checked against `main` at ee7b1d6.
+Date: 2026-12-28. Status: built, merged in SoloCandy/susp-os#120, SoloCandy/susp-os#121, SoloCandy/susp-os#122, SoloCandy/susp-os#123. Still experimental, off by default. Later specs amend it. Checked against `main` at ee7b1d6.
 Plan: `docs/superpowers/plans/2026-12-28-damper-pill.md`.
 
 ![The approved look, frame 9](2026-12-28-damper-pill-mockup.png)

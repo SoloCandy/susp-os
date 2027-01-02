@@ -849,7 +849,7 @@ HIDDEN adds every holdable hidden id, PERSIST's old effect in one step. A layout
 HOLD, or built by `legacyLayouts`, with PERSIST on gets its hidden ids that can be held, less its
 pins (`repairHeld`); the `persist` flag is then dropped.
 
-The hold is applied in the recording setters (`setCh` / `setFe` / `setDr` / `setAl` →
+The hold is applied in the recording setters (`setCh` / `setFe` / `setDr` →
 `holdWrite`). While `inCommitRef` is set, a write keeps each held key at its pre-commit value
 (`snapRef.current`, through `heldFeValues` so MANUAL dampers follow a change of game) and records it in `keptRef` (each kept key → the value the load wanted), and
 every other key the commit changed in `changedRef` (→ [before, after]). `commit` then sets
@@ -898,7 +898,7 @@ SUSP.OS │ INPUTS VISUALS │ ··· │ HORIZON · PRO ▾ │ ↩ ↪ SHARE �
   could only ever be on, and below it it repeated VISUALS' toggle. BEG, with no VISUALS, shows
   INPUTS alone.
 - **Game · level chip** (`MenuButton`): GAME and LEVEL as `OptionSeg` rows (`switchGameMode`;
-  `requestMode`, keeping the 🔒 gating and `lockTitle`), then UNITS…, which opens the units
+  `tryAccessMode`, which keeps the 🔒 gating and calls `switchTier`, with `lockTitle`), then UNITS…, which opens the units
   modal and shows the current units under it.
 - **Actions**, `zone-toolbar`: ↩ ↪ (`tb.undo`), SHARE (`tb.share`, `openShare`) and ⋯, which holds
   CHECK (`tbCheck`), then in INT / PRO a SECTIONS group (LAYOUT…, COLLAPSE,
@@ -1067,9 +1067,9 @@ one of those (and marks the snapshot they leave, so the way back works). `makeHi
 predicate (the WeakMap's `has`) stops `close`, `undo` and `redo` from dropping such a step as a
 no-op: a LOAD CAR between two cars with one chassis leaves the snapshot unchanged.
 
-**Two kinds of setter, and which one to use matters.** `setCh`/`setFe`/`setDr`/
-`setAl` record: every user-facing call site uses them, including `pCh`/`pFe`/…
-and props passed to components. `setChRaw`/`setFeRaw`/`setDrRaw`/`setAlRaw` bypass
+**Two kinds of setter, and which one to use matters.** `setCh`/`setFe`/`setDr`
+record: every user-facing call site uses them, including `pCh`/`pFe`/…
+and props passed to components. `setChRaw`/`setFeRaw`/`setDrRaw` bypass
 history and are for effects that *derive* state — the mount migrations, RIDE HEIGHT
 → CG, BEG/INT geometry scaling and mode fallbacks, BOTTOM G, the ARB ceiling reclamp — and
 for the restore itself. The ARB unit conversion across a click/physical game-mode change is
@@ -1539,6 +1539,19 @@ says, and extreme values stay finite. Share codes, game changes, switches into a
 printed clicks in every mode, Ride Ref. and game, and seeded random drags solved again to see the dot land where it was dropped.
 How the pill looks and drags is `smoke.mjs`'s.
 
+**`tests-bias.js` reads `index.html` the same way** and holds the bias sliders to one rule: Damping Bias sets the same
+front/rear ratio in every balance mode and flags an axle it pushes past critical damping; an ARB Bias step moves Mech Balance
+by `ARB_BIAS_GAIN` in every game or raises its flag, never backwards, including from a bar already on a stop; bias 0 and the
+factory presets print what they did.
+
+**`tests-terrain.js` reads `index.html` the same way** and covers the TERRAIN alignment: `computeAlignment`'s TERRAIN branch,
+CORNER unchanged beside it, ids 129/130 in storage and share codes, and `alignModePatch` between CORNER, TERRAIN and MANUAL.
+
+**`tests-align-base.js` reads `index.html` the same way** and covers the alignment baseline (`dr.alignBase`, id 137): the
+baseline's figures and each build's, every way a record from before the field arrives keeping its own build's alignment, a build
+pick and a factory preset leaving the alignment alone, and what a tap on the build's suggestion writes. Neither alignment suite
+can say whether the figures are right on a real car.
+
 **`tests-dna.js` reads `index.html` the same way**, for the same reason: the DNA
 compiler drives the real solver, so only the real solver can test it. Where it can, it
 checks DNA against the app's own flags (`shareClamped`, `mechBalClamped`,
@@ -1605,3 +1618,6 @@ non-trivial edit:
    `computeTune`, `hasBalTargetSolve`, `hasArbBiasSolve`, `manualExact`, `crossDampUnits`, `heldFeValues` or `repairManual`.
 23. `node tests/tests-damp-pill.js` after touching anything under `── Damper pill (experimental) ──`, `splitDampZetas`,
    `catchZetas`, or either copy of the damper split (`feelToPhysics`, `computeTune`), which `pillAskOf` follows.
+24. `node tests/tests-bias.js` after touching a bias slider, `ARB_BIAS_GAIN`, `splitDampZetas`, or the ARB split in `computeTune`.
+25. `node tests/tests-terrain.js` and `node tests/tests-align-base.js` after touching `computeAlignment`, `alignModePatch`,
+   `alignBasePatch`, an alignment field or its codec id, or how a build pick, preset or garage load treats the alignment.

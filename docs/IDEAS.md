@@ -8,60 +8,6 @@ rejected, move it to [KNOWN_ISSUES.md](KNOWN_ISSUES.md) with the reasoning.
 
 ---
 
-## Alignment revamp (Forza)
-
-Replace the ALIGNMENT section's AUTO / MANUAL + Nudge with controls in tuner vocabulary,
-make the output explain itself, and add an ALIGNMENT group to VISUALS. Forza only for now.
-The game's input span is already in code as `ALIGN_GAME` (camber and toe −5..+5°, caster
-1–7°, 0.1° steps); the recommendation bands (`ALIGN_REC`) were retired in December 2026, so AUTO answers only to it. See [ALIGNMENT.md](ALIGNMENT.md).
-
-### Decisions already made
-
-| Decision | Choice | Why |
-|---|---|---|
-| Nudge MECH / GRIP | **Retired** (Phase 2). A saved `mech`/`grip` migrates to AUTO | Abstract (it follows a balance gap), often invisible (rounds back to the AUTO value), and the balance model never sees it |
-| BEG | AUTO, plus the clearer output | Beginners read values; they don't tune alignment |
-| INT | AUTO + intent sliders, **and MANUAL** | Tune Check's DECODE will take an existing in-game alignment and import it into MANUAL, and DECODE is open below PRO |
-| PRO | Everything in INT, plus the symptom fixer | The camber sliders came down to INT: MANUAL camber has to translate into something AUTO holds |
-| Balance model | **Shipped, following dampers:** INT sizes alignment in points like DAMP (small, uncalibrated); PRO shows its direction only (`alignBalanceOf`, see [FORMULAS.md](FORMULAS.md)). The Handling Balance headline reads ENTRY · MID · EXIT in words from INT up; INT stays on its own point model, since PRO's % model rests on PRO-only inputs (track widths, measured natural balance) | None of the alignment constants are calibrated. Leading idea, undecided: direction-only arrows on the Handling Balance lanes, the way diff lock and damping show now, with no magnitude |
-| VISUALS | Camber-vs-roll chart, and range strips | Picked from a longer list; the tyre front view and the top-down toe diagram are not planned |
-| Reference steer angle | 10° (`CASTER_REF_STEER`) | Owner's call |
-| Intent reach | Offsets may carry a value to the game's span (`alignSpan`); AUTO itself has no narrower band since December 2026 | Owner's call: the sliders exist to override the recommendation |
-| What travels | Intent only. MANUAL translates to its closest AUTO setting on the way out, and on switching to AUTO; AUTO → MANUAL starts from what AUTO + intent shows | Owner's rule, so a received alignment keeps following the reader's car |
-
-### Phase 1 — output (shipped)
-
-IN/OUT on toe, LIMIT, caster's steer camber, `AUTO x°` under MANUAL, and the term breakdown in the
-card hint. Now described in [ALIGNMENT.md](ALIGNMENT.md) ("The ALIGNMENT output card").
-
-### Phase 2 — controls (shipped)
-
-Five intent sliders under AUTO (Camber F / R ±2.0°, Turn-in and Rear stability ±0.3°, Steering
-feel ±1.5°), MANUAL in INT, AUTO ↔ MANUAL translation, alignment state moved into `dr`, codec ids
-91–95 and the ALIGNMENT share part. Now described in [ALIGNMENT.md](ALIGNMENT.md) ("Intent and
-MANUAL") and [CODEC.md](CODEC.md). The slider ranges are first guesses, to be tuned with use.
-
-### Phase 3 — Tune Check DECODE: alignment (shipped)
-
-DECODE's step 1 takes an optional alignment, and applying it in LOAD CODE writes it into MANUAL. Now described
-in [ALIGNMENT.md](ALIGNMENT.md) ("Intent and MANUAL").
-
-### Phase 4 — VISUALS: ALIGNMENT group (shipped)
-
-CAMBER vs ROLL and RANGES. Now described in [VISUALS.md](VISUALS.md#alignment). Not done from the
-first sketch: a second dot at the ENTRY / EXIT roll.
-
-### Phase 5 — the symptom fixer
-
-Grew past alignment: it is now its own idea, [Symptom fixer](#symptom-fixer-int), covering every
-control. The alignment proposals sketched here are its v2 alignment rows.
-
-### Open questions
-
-- The intent slider ranges, once they have been used.
-
----
-
 ## Symptom fixer (INT+)
 
 A toolbar panel where the tuner says what feels wrong, in problem terms ("it pushes on entry"),
@@ -100,7 +46,7 @@ Each proposal carries one of three labels, and the modelled levers rank first:
 |---|---|---|
 | **MODELLED** | the effect is computed before applying: the balance bar's NET (INT) or the phase margin (PRO) moves by the figure shown | springs and bars (ARB Bias, the rear Hz ratio, or the Mech Balance Target, depending on mode); brake bias (ENTRY, sized in PRO); AWD power split (EXIT, sized in PRO) |
 | **DIRECTION** | the model knows which way, not how far, as with the balance bar's arrows | diff ENTRY / EXIT (decel and accel lock), Damping Bias |
-| **BY FEEL** | not in the model; general setup practice | alignment intent (toe, camber, caster) until the balance-model question in [Alignment revamp](#alignment-revamp-forza) is settled |
+| **BY FEEL** | not in the model; general setup practice | alignment intent (toe, camber, caster) until the balance-model question in [Alignment revamp](ALIGNMENT.md#design-decisions) is settled |
 
 The preview runs the pure solve (`solveTune`, then `phaseMargins` in PRO) on the patched `fe` / `dr`
 for each candidate, the way the app already does for the live tune, so the figure is the app's own
@@ -199,7 +145,7 @@ Each lever works only on the gap the ones before it left:
    Balance slider uses, so ride quality isn't spent on balance.
 3. **Alignment** — the ALIGNMENT intent offsets (camber and toe), set automatically from the
    remaining gap. The MECH/GRIP nudge this step first named is retired; alignment also has no
-   balance-model effect yet (see "Alignment revamp" above), which this step would need first.
+   balance-model effect yet (see [ALIGNMENT.md](ALIGNMENT.md#design-decisions)), which this step would need first.
 4. **Diff entry/exit** — last and light; it shapes corner phases, not
    steady-state balance.
 

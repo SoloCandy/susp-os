@@ -1,5 +1,7 @@
 # Static-ride-height travel model (PR 2) Implementation Plan
 
+**Status: done**, merged in SoloCandy/susp-os#62. The checkboxes below were never ticked.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Read ride height as the travel left at rest — bottom-out `g = 1 + rh/sag₁g`, LANDING travel `rh·(1 − BUMP_STOP_ZONE)` — and convert every stored BOTTOM G's and LANDING target so no existing tune prints differently.

@@ -1,5 +1,7 @@
 # VISUALS Guide Implementation Plan
 
+**Status: done**, merged in SoloCandy/susp-os#56. The checkboxes below were never ticked.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A sixth guide, VISUALS GUIDE, opened by a ? GUIDE button in the VISUALS header, with a card per question group and per chart; the tier guides' VISUALS explanation shrinks to a pointer to it.

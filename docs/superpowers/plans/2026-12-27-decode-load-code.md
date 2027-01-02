@@ -1,5 +1,7 @@
 # DECODE LOAD CODE step Implementation Plan
 
+**Status: done**, merged in SoloCandy/susp-os#117. The checkboxes below were never ticked.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** DECODE's one button opens the typed tune in LOAD CODE, where you keep it as typed or pick the

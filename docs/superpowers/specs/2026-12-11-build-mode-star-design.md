@@ -1,8 +1,8 @@
 # Build-mode marks (◆) on INT/PRO mode selectors — design
 
-Date: 2026-12-11. Status: **implemented** (PR on `claude/quirky-dijkstra-3msvlu`); **approved by the owner on 2026-12-12**, with one addition: the
+Date: 2026-12-11. Status: **implemented** (SoloCandy/susp-os#85); **approved by the owner on 2026-12-12**, with one addition: the
 DIFFERENTIAL card's two RECOMMENDED boxes (diff type, AWD centre split) are removed from the
-output (see "Removing the RECOMMENDED boxes"). No plan or code yet. Decided
+output (see "Removing the RECOMMENDED boxes"). Decided
 with the owner before writing: presets stay on Beginner's modes (option (a)), and the mark is ◆,
 not ★, so ★ keeps its one meaning (the build's factory preset). The file name keeps the brief's
 "star".

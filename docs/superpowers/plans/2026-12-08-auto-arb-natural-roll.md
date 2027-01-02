@@ -1,5 +1,7 @@
 # AUTO ARB anchored to natural roll — Implementation Plan
 
+**Status: done**, merged in SoloCandy/susp-os#65. The checkboxes below were never ticked.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Replace ARB Stiffness AUTO's 7 %/° curve with a roll target anchored to the chassis's natural roll, offset by a new slider, converting old codes and saved tunes so they print the same.

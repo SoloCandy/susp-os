@@ -1,5 +1,7 @@
 # Damper Pill Implementation Plan
 
+**Status: done**, merged in SoloCandy/susp-os#120, SoloCandy/susp-os#121, SoloCandy/susp-os#122, SoloCandy/susp-os#123. The checkboxes below were never ticked.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** an experimental pill at the top of DAMPERS that sets rebound and bump with two dots, off by default.

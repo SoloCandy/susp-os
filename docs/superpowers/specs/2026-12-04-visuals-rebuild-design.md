@@ -1,6 +1,7 @@
 # VISUALS rebuild — design
 
-Status: draft for approval. Research behind it:
+Status: step 1 (the regroup) built, merged in SoloCandy/susp-os#55. "Later steps" is a list for later PRs, not
+a record of what shipped; `docs/VISUALS.md` has the charts that exist. Research behind it:
 [2026-12-04-visuals-value-sources.md](../research/2026-12-04-visuals-value-sources.md).
 
 ## Intent

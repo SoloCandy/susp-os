@@ -1,6 +1,6 @@
 # The damper pill: lock a dot to its balance
 
-Date: 2026-12-30. Status: **design approved by the owner in conversation.** Checked against `main` at e4d7bb5.
+Date: 2026-12-30. Status: built, merged in SoloCandy/susp-os#128, SoloCandy/susp-os#130. Checked against `main` at e4d7bb5.
 Amends `2026-12-28-damper-pill-design.md` and `2026-12-29-damper-pill-ergonomics-design.md`, which hold wherever this doesn't say otherwise.
 
 **Changed 2026-12-31 (the owner: "have the lock act on the current offset, not from 0 offset"):** approach C replaces A. Locking writes

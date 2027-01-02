@@ -1,7 +1,6 @@
 # Flags panel and flag rules: design
 
-Date: 2026-12-23. Status: **phase 1 (inventory) done and reviewed; nothing built.** Written and inventoried against `main` at 90422e1.
-Put this file in `docs/superpowers/specs/`.
+Date: 2026-12-23. Status: built, merged in SoloCandy/susp-os#102, SoloCandy/susp-os#103, SoloCandy/susp-os#104, SoloCandy/susp-os#105. Written and inventoried against `main` at 90422e1.
 
 ## Summary
 

@@ -1,5 +1,7 @@
 # TERRAIN Alignment Implementation Plan
 
+**Status: done**, merged in SoloCandy/susp-os#90. The checkboxes below were never ticked.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add TERRAIN, a second AUTO alignment beside AUTO and MANUAL that prints camber from a Rest Camber target (no roll term), slight toe-in and high caster, for high-speed rough ground.

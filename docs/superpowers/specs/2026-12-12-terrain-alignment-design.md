@@ -1,7 +1,7 @@
 # TERRAIN: a second AUTO alignment for high-speed rough ground
 
-Status: design, agreed with the owner 2026-12-12. Builds on SoloCandy/susp-os#89 (AUTO alignment
-unbanded; RALLY/OFFROAD camber at a loose surface's roll), which must merge first.
+Status: built, merged in SoloCandy/susp-os#90. Agreed with the owner 2026-12-12. Builds on SoloCandy/susp-os#89 (AUTO alignment
+unbanded; RALLY/OFFROAD camber at a loose surface's roll), which merged first.
 
 ## Intent
 

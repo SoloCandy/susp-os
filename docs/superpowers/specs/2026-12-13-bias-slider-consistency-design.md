@@ -1,6 +1,6 @@
 # Bias sliders: one rule, same effect in every mode
 
-Date: 2026-12-13. Status: design, awaiting owner approval.
+Date: 2026-12-13. Status: built, merged in SoloCandy/susp-os#93.
 
 ## Why
 
