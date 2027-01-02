@@ -175,9 +175,11 @@ t(`past is capped at HISTORY_CAP (${M.HISTORY_CAP}), dropping the oldest`, () =>
 // as React would; set() only queues the new value until the next render.
 section('usePersist');
 
-const mkHost = stored => {
-  const slots = [], store = new Map(Object.entries(stored || {}));
-  let at = 0;
+// Two hosts given one `store` are two tabs on one origin; hear(key) is the browser telling a tab that
+// another one wrote that key.
+const mkHost = (stored, store = new Map(Object.entries(stored || {}))) => {
+  const slots = [], listeners = [];
+  let at = 0, writes = 0;
   const useState = init => {
     const k = at++;
     if (!(k in slots)) slots[k] = { v: typeof init === 'function' ? init() : init };
@@ -185,17 +187,20 @@ const mkHost = stored => {
     return [s.v, nv => { s.v = typeof nv === 'function' ? nv(s.v) : nv; }];
   };
   const useRef = init => { const k = at++; if (!(k in slots)) slots[k] = { current: init }; return slots[k]; };
+  const useEffect = fn => { const k = at++; if (!(k in slots)) { slots[k] = true; fn(); } };  // mount only
+  const window = { addEventListener: (type, fn) => { if (type === 'storage') listeners.push(fn); }, removeEventListener: () => {} };
   // room: the most characters any one value may take, as a full browser storage behaves: the write
   // throws and the stored value stays as it was. blocked: storage switched off, a different error.
   let room = Infinity, blocked = false;
   const localStorage = { getItem: k => store.has(k) ? store.get(k) : null, setItem: (k, v) => {
     if (blocked) throw Object.assign(new Error('denied'), { name: 'SecurityError' });
     if (String(v).length > room) throw Object.assign(new Error('full'), { name: 'QuotaExceededError' });
-    store.set(k, String(v));
+    store.set(k, String(v)); writes++;
   } };
-  const P = new Function('useState', 'useRef', 'localStorage',
-    slice('const mergeDefaults=', '// ── Deploy check') + '\nreturn{usePersist,storageFull};')(useState, useRef, localStorage);
+  const P = new Function('useState', 'useRef', 'useEffect', 'window', 'localStorage',
+    slice('const mergeDefaults=', '// ── Deploy check') + '\nreturn{usePersist,storageFull};')(useState, useRef, useEffect, window, localStorage);
   return { render: (...a) => { at = 0; return P.usePersist(...a); }, stored: k => JSON.parse(store.get(k)), has: k => store.has(k),
+    writes: () => writes, hear: key => listeners.forEach(fn => fn({ key })),
     full: P.storageFull, limit: n => { room = n; }, block: () => { blocked = true; } };
 };
 const DEF = { cgHeight: 0.45, wheelbase: 2.7, rideHeightF: 0.13 };
@@ -288,6 +293,58 @@ t('with storage switched off a checked write still works for the session, as bef
   h.block();
   assert(h.render('g', [])[2](['a']) === true, 'refused');
   eq(h.render('g', [])[0], ['a'], 'state');
+});
+
+section('two tabs on one store (shared)');
+
+const tabs = stored => { const s = new Map(Object.entries(stored || {})); return [mkHost(null, s), mkHost(null, s)]; };
+const R = h => h.render('g', [], undefined, true);
+const list = v => JSON.stringify(v);
+
+t('a save in each tab keeps both', () => {
+  const [a, b] = tabs(); const A = R(a), B = R(b);
+  A[2](l => ['a', ...l]); B[2](l => ['b', ...l]);
+  assert(list(a.stored('g')) === '["b","a"]', list(a.stored('g')));
+  A[1](l => ['c', ...l]);                                   // the plain setter too
+  assert(list(a.stored('g')) === '["c","b","a"]', list(a.stored('g')));
+});
+t('another tab\'s write reaches this one, and is not written back', () => {
+  const [a, b] = tabs(); R(a); R(b)[2](() => ['b']);
+  const before = a.writes(); a.hear('g');
+  assert(list(R(a)[0]) === '["b"]' && a.writes() === before, 'not taken, or echoed');
+});
+t('what another tab wrote is repaired as at load', () => {
+  const [a, b] = tabs(); const fix = l => l.map(x => x.toUpperCase());
+  const A = a.render('g', [], fix, true); R(b)[2](() => ['b']);
+  A[1](l => ['a', ...l]);
+  assert(list(a.stored('g')) === '["a","B"]', list(a.stored('g')));
+});
+t('an edit storage refused stays on screen when the other tab saves', () => {
+  const [a, b] = tabs({ g: '["x"]' }); const A = R(a), B = R(b);
+  a.limit(3); A[1](l => ['edit', ...l]);
+  B[2](l => ['b', ...l]); a.hear('g');
+  assert(list(R(a)[0]) === '["edit","x"]', list(R(a)[0]));
+  a.limit(Infinity); A[1](l => ['more', ...l]);
+  assert(a.stored('g').includes('edit') && a.stored('g').includes('more'), 'the edit went');
+});
+t('a missing or unreadable stored value leaves this tab\'s list', () => {
+  for (const raw of [null, '[bad', '{"a":1}']) {
+    const s = new Map([['g', '["x"]']]), h = mkHost(null, s), H = R(h);
+    raw === null ? s.delete('g') : s.set('g', raw);
+    h.hear('g'); H[1](l => ['y', ...l]);
+    assert(list(h.stored('g')) === '["y","x"]', `${raw}: ${list(h.stored('g'))}`);
+  }
+});
+t('not shared: unchanged, the tab\'s own copy wins', () => {
+  const [a, b] = tabs(); const A = a.render('g', []), B = b.render('g', []);
+  A[1](l => ['a', ...l]); B[1](l => ['b', ...l]);
+  assert(list(a.stored('g')) === '["b"]', list(a.stored('g')));
+});
+t('a save refused for space still shows what the other tab saved', () => {
+  const [a, b] = tabs(); const A = R(a); R(b)[2](() => ['b']);
+  a.limit(5);
+  assert(A[2](l => ['a', ...l]) === false, 'not refused');
+  assert(list(R(a)[0]) === '["b"]' && list(a.stored('g')) === '["b"]', list(R(a)[0]));
 });
 
 console.log(`\n${pass + fail} tests: ${pass} passed, ${fail} failed`);
