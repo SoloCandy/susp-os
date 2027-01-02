@@ -11,6 +11,13 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — the balance bar reads without telling colours apart (January 2027)
+
+The Handling Balance bar told its segments apart by colour only. In simulated green-blindness SPR and DAMP were the same blue,
+ARB sat between them, and DIFF and DRIVE were the same yellow. Each contributor now has a pattern, or an arrow shape where PRO
+draws only a direction, repeated in the legend. ARB and DRIVE went darker and DAMP stronger (`LANE`, [VISUALS.md](VISUALS.md)).
+The trap: segments used to be drawn at 73% opacity over the dark track, which pulls every pair closer, so they are solid now.
+
 ## Fixed — a second open tab dropped the first one's garage saves (January 2027)
 
 Save a build in one tab, then one in another, and after a reload only the second was left, with no warning.

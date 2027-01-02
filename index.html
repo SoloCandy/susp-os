@@ -443,14 +443,24 @@ const mixHex=(a,b,t)=>'#'+[1,3,5].map(i=>{
 }).join('');
 // A rear share (0..1) printed the way ROLL SPLIT prints its divide: F nn · R nn.
 const splitFR=r=>{const rr=Math.min(1,Math.max(0,r));return`F ${Math.round((1-rr)*100)} · R ${Math.round(rr*100)}`;};
-// Handling Balance lanes: the diff's identity colour (beside BRK green, DAMP violet, DRIVE lime).
-// Yellow rather than C_WARN's amber, so a diff chip doesn't read as a warning.
-const LANE_DIFF='#facc15';
-// Alignment's segments and arrows (alignBalanceOf), labelled ALIGN. Light pink: checked against the
-// segments it sits beside (BRK, DIFF, DAMP; SPR, ARB), where it passes. It is close to TOTAL's
-// #f472b6, which it never shares a row with: TOTAL is a tick in PRO's own lane, and alignment is a
-// segment (INT) or an arrow (PRO), always with its label.
-const LANE_ALIGN='#f9a8d4';
+// Handling Balance bar: what each contributor looks like, in the bar and its legend alike. Three cues,
+// so none rests on colour alone: the colour, a pattern on the segment, and, where PRO draws only a
+// direction, the arrow's shape. The colours were picked by simulating red- and green-blindness, where
+// brightness does most of the work, so ARB and DRIVE are the dark ones; tests-balance.js holds the
+// separation. Segments are drawn solid: see-through ones over the dark track pulled the colours
+// together. DIFF is yellow, not C_WARN's amber, so it doesn't read as a warning. ALIGN is close to
+// TOTAL's #f472b6, which is a tick in a lane of its own.
+const laneHatch=(deg,gap=2)=>`repeating-linear-gradient(${deg}deg,#020617aa 0 1px,transparent 1px ${1+gap}px)`;
+const LANE={
+  sp:{col:'#60a5fa'},                                                        // springs: plain
+  ab:{col:'#4f46e5',pat:`repeating-linear-gradient(45deg,#c7d2fe 0 1px,transparent 1px 4px)`}, // bars: light diagonals
+  br:{col:'#34d399'},                                                        // brakes: plain
+  ...Object.fromEntries(['de','da'].map(k=>[k,{col:'#facc15',pat:laneHatch(135,3),arrows:['◀','▶']}])), // diff, entry and exit: dark diagonals
+  dm:{col:'#a855f7',pat:laneHatch(0),arrows:['◁','▷']},                      // damping: horizontal lines
+  al:{col:'#f9a8d4',pat:laneHatch(90),arrows:['«','»']},                     // alignment: upright lines
+  dr:{col:'#4d7c0f',pat:`${laneHatch(45,4)},${laneHatch(135,4)}`},           // drive split: cross-hatch
+};
+const laneFill=k=>({backgroundColor:LANE[k].col,backgroundImage:LANE[k].pat});
 // Secondary text greys, each at least 4.5:1 (WCAG AA) on the panels text sits on: #020617,
 // #0a0f1a, #0f172a. T_MUTED (hints, units, sub-headers, footer) is 5.8:1 on #020617 and 5.1:1
 // on #0f172a, but only 4.2:1 on a #1e293b fill, so text on that fill uses #94a3b8. T_FAINT is the
@@ -24023,15 +24033,15 @@ function App(){
                 const origin=phase?phase.mid.chas*5:(tune.bChassis??0);
                 const net=phase?phase.mid.total*5:intPhase?intPhase.mid:bNet;
                 const allSegs=phase?[
-                  {key:'sp', val:phase.mid.sp*5,   col:'#60a5fa'},
-                  {key:'ab', val:phase.mid.ab*5,   col:'#818cf8'},
+                  {key:'sp', val:phase.mid.sp*5},
+                  {key:'ab', val:phase.mid.ab*5},
                 ].filter(s=>Math.abs(s.val)>0.3):[
-                  {key:'sp', val:tune.bSp??0,   col:'#60a5fa'},  // springs — blue family
-                  {key:'ab', val:tune.bAb??0,   col:'#818cf8'},  // ARBs — indigo
-                  {key:'al', val:alignBal.camber, col:LANE_ALIGN}, // camber off target (INT) — 0 in BEG
+                  {key:'sp', val:tune.bSp??0},  // springs
+                  {key:'ab', val:tune.bAb??0},  // bars
+                  {key:'al', val:alignBal.camber}, // camber off target (INT) — 0 in BEG
                 ].filter(s=>Math.abs(s.val)>0.3);
                 // PRO: camber's direction, at the end of the MID bar (like the lanes' arrows).
-                const midDirs=phase?[{key:'al',dir:signOf(alignBal.camber),col:LANE_ALIGN}].filter(d=>d.dir):[];
+                const midDirs=phase?[{key:'al',dir:signOf(alignBal.camber)}].filter(d=>d.dir):[];
                 // What acts before and after mid-corner, each lane stacked off MID (NET in BEG). Brakes,
                 // off-throttle lock and damping (turn-in) on the way in; on-throttle lock (and in PRO
                 // the drive split) on the way out. PRO sizes only brakes and drive: diff lock and
@@ -24043,28 +24053,28 @@ function App(){
                 const big=s=>Math.abs(s.val)>0.3;
                 const lanes=phase?[
                   {key:'in', label:'ENTRY', segs:[
-                    {key:'br', val:phase.entry.brk*5,        col:'#34d399'},
+                    {key:'br', val:phase.entry.brk*5},
                   ].filter(big), dirs:[
-                    {key:'de', dir:signOf(diff.bDiffDecel),  col:LANE_DIFF},
-                    {key:'dm', dir:signOf(bDampBias),        col:'#a78bfa'},
-                    {key:'al', dir:signOf(alignBal.toeF+alignBal.toeR), col:LANE_ALIGN},
+                    {key:'de', dir:signOf(diff.bDiffDecel)},
+                    {key:'dm', dir:signOf(bDampBias)},
+                    {key:'al', dir:signOf(alignBal.toeF+alignBal.toeR)},
                   ].filter(d=>d.dir)},
                   {key:'out',label:'EXIT',  segs:[
-                    {key:'dr', val:phase.exit.drive*5,       col:'#a3e635'},  // drive split — lime
+                    {key:'dr', val:phase.exit.drive*5},  // drive split
                   ].filter(big), dirs:[
-                    {key:'da', dir:signOf(diff.bDiffAccel),  col:LANE_DIFF},
-                    {key:'al', dir:signOf(alignBal.toeR),    col:LANE_ALIGN},
+                    {key:'da', dir:signOf(diff.bDiffAccel)},
+                    {key:'al', dir:signOf(alignBal.toeR)},
                   ].filter(d=>d.dir)},
                 ]:uiMode==='beginner'?[]:[
                   {key:'in', label:'ENTRY', segs:[
-                    {key:'br', val:bBrakeEntry,              col:'#34d399'},  // brakes — green
-                    {key:'de', val:diff.bDiffDecel??0,       col:LANE_DIFF},  // diff — yellow
-                    {key:'dm', val:bDampBias,                col:'#a78bfa'},  // damping — violet
-                    {key:'al', val:alignBal.toeF+alignBal.toeR, col:LANE_ALIGN}, // toe — sized like damping
+                    {key:'br', val:bBrakeEntry},  // brakes
+                    {key:'de', val:diff.bDiffDecel??0},  // diff
+                    {key:'dm', val:bDampBias},  // damping
+                    {key:'al', val:alignBal.toeF+alignBal.toeR}, // toe — sized like damping
                   ].filter(big), dirs:[]},
                   {key:'out',label:'EXIT',  segs:[
-                    {key:'da', val:diff.bDiffAccel??0,       col:LANE_DIFF},
-                    {key:'al', val:alignBal.toeR,            col:LANE_ALIGN},  // rear toe
+                    {key:'da', val:diff.bDiffAccel??0},
+                    {key:'al', val:alignBal.toeR},  // rear toe
                   ].filter(big), dirs:[]},
                 ];
                 // TOTAL (PRO only): MID + brakes + drive, in the same ×5 units; its phases are separate
@@ -24077,22 +24087,22 @@ function App(){
                 const arrows=(l,start)=>{
                   const end=cl(start+l.segs.reduce((a,x)=>a+x.val,0));
                   let n={1:0,[-1]:0};
-                  return l.dirs.map(({key,dir,col})=>{
+                  return l.dirs.map(({key,dir})=>{
                     const i=n[dir]++;
-                    return <span key={key} style={{position:'absolute',top:0,height:9,lineHeight:'9px',fontSize:10,color:col,
-                      left:dir>0?`calc(${50+end}% + ${2+i*8}px)`:`calc(${50+end}% - ${10+i*8}px)`}}>{dir>0?'▶':'◀'}</span>;
+                    return <span key={key} style={{position:'absolute',top:0,height:9,lineHeight:'9px',fontSize:10,color:LANE[key].col,
+                      left:dir>0?`calc(${50+end}% + ${2+i*8}px)`:`calc(${50+end}% - ${10+i*8}px)`}}>{LANE[key].arrows[dir>0?1:0]}</span>;
                   });
                 };
                 // Stack segments from a start point: positive ones rightward, negative ones leftward.
                 const stack=(segs,start,top,bottom)=>{
                   let pos=start,neg=start;
-                  return segs.map(({key,val,col})=>{
+                  return segs.map(({key,val})=>{
                     const from=val>=0?pos:neg,to=from+val;
                     if(val>=0)pos=to; else neg=to;
                     const lo=cl(Math.min(from,to)),hi=cl(Math.max(from,to));
                     if(hi-lo<=0)return null;
                     return <div key={key} style={{position:'absolute',top,bottom,borderRadius:1,
-                      left:`${50+lo}%`,width:`${hi-lo}%`,background:col+'bb'}}/>;
+                      left:`${50+lo}%`,width:`${hi-lo}%`,...laneFill(key)}}/>;
                   });
                 };
                 return(<>
@@ -24161,49 +24171,49 @@ function App(){
                     CAR
                   </span>}
                 {(()=>{
-                  const chip=({key,col,label})=>(
+                  const chip=({key,label})=>(
                     <span key={key} style={{display:'flex',alignItems:'center',gap:3,fontSize:10,color:'#94a3b8'}}>
-                      <span style={{display:'inline-block',width:8,height:4,borderRadius:1,background:col+'bb',flexShrink:0}}/>
+                      <span style={{display:'inline-block',width:12,height:8,borderRadius:1,...laneFill(key),flexShrink:0}}/>
                       {label}
                     </span>);
                   const big=s=>Math.abs(s.val)>0.3;
                   const mid=(phase?[
-                    {key:'sp',col:'#60a5fa',label:'SPR',  val:phase.mid.sp*5},
-                    {key:'ab',col:'#818cf8',label:'ARB',  val:phase.mid.ab*5},
+                    {key:'sp',label:'SPR',  val:phase.mid.sp*5},
+                    {key:'ab',label:'ARB',  val:phase.mid.ab*5},
                   ]:[
-                    {key:'sp',col:'#60a5fa',label:'SPR',  val:tune.bSp??0},
-                    {key:'ab',col:'#818cf8',label:'ARB',  val:tune.bAb??0},
-                    {key:'al',col:LANE_ALIGN,label:'ALIGN',val:alignBal.camber},
+                    {key:'sp',label:'SPR',  val:tune.bSp??0},
+                    {key:'ab',label:'ARB',  val:tune.bAb??0},
+                    {key:'al',label:'ALIGN',val:alignBal.camber},
                   ]).filter(big);
-                  const midDir=phase?[{key:'al',col:LANE_ALIGN,label:'ALIGN',dir:signOf(alignBal.camber)}].filter(d=>d.dir):[];
-                  // A direction-only term's chip: its arrow in place of a swatch.
-                  const dirChip=({key,col,label})=>(
+                  const midDir=phase?[{key:'al',label:'ALIGN',dir:signOf(alignBal.camber)}].filter(d=>d.dir):[];
+                  // A direction-only term's chip: its arrow in place of a swatch, in the bar's own shape.
+                  const dirChip=({key,label})=>(
                     <span key={key} style={{display:'flex',alignItems:'center',gap:2,fontSize:10,color:'#94a3b8'}}>
-                      <span style={{fontSize:10,color:col}}>▶</span>{label}
+                      <span style={{fontSize:10,color:LANE[key].col}}>{LANE[key].arrows[1]}</span>{label}
                     </span>);
-                  // The lanes' chips, grouped under their lane's name. Diff is LANE_DIFF in both lanes.
+                  // The lanes' chips, grouped under their lane's name.
                   const inn=phase?[
-                    {key:'br',col:'#34d399',label:'BRK',  val:phase.entry.brk*5},
+                    {key:'br',label:'BRK',  val:phase.entry.brk*5},
                   ].filter(big):uiMode==='beginner'?[]:[
-                    {key:'br',col:'#34d399',label:'BRK',  val:bBrakeEntry},
-                    {key:'de',col:LANE_DIFF,label:'DIFF', val:diff.bDiffDecel??0},
-                    {key:'dm',col:'#a78bfa',label:'DAMP', val:bDampBias},
-                    {key:'al',col:LANE_ALIGN,label:'ALIGN',val:alignBal.toeF+alignBal.toeR},
+                    {key:'br',label:'BRK',  val:bBrakeEntry},
+                    {key:'de',label:'DIFF', val:diff.bDiffDecel??0},
+                    {key:'dm',label:'DAMP', val:bDampBias},
+                    {key:'al',label:'ALIGN',val:alignBal.toeF+alignBal.toeR},
                   ].filter(big);
                   const out=phase?[
-                    {key:'dr',col:'#a3e635',label:diff.layout==='AWD'?'CENTRE':'DRIVE', val:phase.exit.drive*5},
+                    {key:'dr',label:diff.layout==='AWD'?'CENTRE':'DRIVE', val:phase.exit.drive*5},
                   ].filter(big):uiMode==='beginner'?[]:[
-                    {key:'da',col:LANE_DIFF,label:'DIFF', val:diff.bDiffAccel??0},
-                    {key:'al',col:LANE_ALIGN,label:'ALIGN',val:alignBal.toeR},
+                    {key:'da',label:'DIFF', val:diff.bDiffAccel??0},
+                    {key:'al',label:'ALIGN',val:alignBal.toeR},
                   ].filter(big);
                   const innDir=phase?[
-                    {key:'de',col:LANE_DIFF,label:'DIFF',dir:signOf(diff.bDiffDecel)},
-                    {key:'dm',col:'#a78bfa',label:'DAMP',dir:signOf(bDampBias)},
-                    {key:'al',col:LANE_ALIGN,label:'ALIGN',dir:signOf(alignBal.toeF+alignBal.toeR)},
+                    {key:'de',label:'DIFF',dir:signOf(diff.bDiffDecel)},
+                    {key:'dm',label:'DAMP',dir:signOf(bDampBias)},
+                    {key:'al',label:'ALIGN',dir:signOf(alignBal.toeF+alignBal.toeR)},
                   ].filter(d=>d.dir):[];
                   const outDir=phase?[
-                    {key:'da',col:LANE_DIFF,label:'DIFF',dir:signOf(diff.bDiffAccel)},
-                    {key:'al',col:LANE_ALIGN,label:'ALIGN',dir:signOf(alignBal.toeR)},
+                    {key:'da',label:'DIFF',dir:signOf(diff.bDiffAccel)},
+                    {key:'al',label:'ALIGN',dir:signOf(alignBal.toeR)},
                   ].filter(d=>d.dir):[];
                   const group=(name,items,dirs=[])=>(items.length>0||dirs.length>0)&&
                     <span key={name} style={{display:'flex',alignItems:'center',gap:6}}>

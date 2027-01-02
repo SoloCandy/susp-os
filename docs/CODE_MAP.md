@@ -82,7 +82,7 @@ Two consequences worth knowing when editing:
 The source runs top to bottom in this order:
 
 0. **Colour meanings** — first in `#app-source`, under the `── colour meanings ──` banner:
-   `C_OS`, `C_US`, `C_WARN`, `C_ERR`, `C_GOOD`, `C_TAG`, `CAT_RAMP`, `LANE_DIFF`, `T_MUTED`,
+   `C_OS`, `C_US`, `C_WARN`, `C_ERR`, `C_GOOD`, `C_TAG`, `CAT_RAMP`, `LANE`, `T_MUTED`,
    `T_FAINT`, `SLI_FILL`. They come first because module-scope tables below them
    (`HZ_BAND_COLS`, `diffCtx`) read them at load. What each means is in
    [VISUALS.md](VISUALS.md); colour a value by its meaning through these, not a hex.

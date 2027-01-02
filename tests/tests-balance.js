@@ -28,6 +28,8 @@
 //  10. GRIP USE — the limiting axle is at exactly 100%, and it agrees with the grip margin.
 //  11. PHASE target — never worse than GRIP across the three phases, and it leans the way the
 //      drivetrain says.
+//  12. Balance bar lanes — contributors stay apart in simulated red- and green-blindness, and
+//      no two in a lane share a pattern or an arrow.
 //
 // Properties 5 and 6 are the ones with history: the drift-band sign inversion, the V-shape miss
 // and the build ordering that ran backwards on rear-biased cars were all failures of the old
@@ -62,7 +64,7 @@ const M = new Function(
   'axleGrip,gripUseOf,driveFrontOf,gripBrakeBiasOf,entryBrakeBiasFor,BRAKE_BIAS_MIN,BRAKE_BIAS_MAX,' +
   'phaseTermsAt,phaseMidOf,phaseSplitOf,phaseInOf,phaseNeutralOf,gripMarginSplitOf,PHASE_EXIT_G_MIN,PHASE_EXIT_G_MAX,' +
   'gripBiasOf,fmtGuideSigned,fromPlatformOf,fromGripNeutralOf,rangeStatusOf,barsAtLimitOf,' +
-  'GUIDE_NEAR_PLATFORM,GUIDE_REQUEST_MISS,balanceMoveOf,hasBalTargetSolve,staggerTermOf,GUIDE_STAGGER_WARN};'
+  'GUIDE_NEAR_PLATFORM,GUIDE_REQUEST_MISS,balanceMoveOf,hasBalTargetSolve,staggerTermOf,GUIDE_STAGGER_WARN,LANE};'
 )();
 
 let pass = 0, fail = 0;
@@ -1211,6 +1213,43 @@ t('the stagger term is 0 on square tyres and about −5.8% at 255/295 on the def
   // with a MEASURE NAT BAL reading the split is the reading's, and the term is still width only
   const meas = { ...st, useMeasuredNatBal: true, measuredNatBal: 0.52 };
   near(M.staggerTermOf(meas), M.gripMargin(meas, M.natRsOf(meas)) - M.gripMargin({ ...meas, tyreR: '255/35R18' }, M.natRsOf(meas)), 1e-12, 'measured');
+});
+
+// Distance between two hex colours as a colour-blind eye sees them: Machado et al. 2009 at full
+// severity on linear RGB, then OKLab distance x100. About 8 is clearly apart; 2 is the same colour.
+const CVD = {
+  normal: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+  red: [0.152286, 1.052583, -0.204868, 0.114503, 0.786281, 0.099216, -0.003882, -0.048116, 1.051998],
+  green: [0.367322, 0.860646, -0.227968, 0.280085, 0.672501, 0.047413, -0.011820, 0.042940, 0.968881],
+};
+const seen = (hex, m) => {
+  const v = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const [r, g, b] = [0, 3, 6].map(i => Math.min(1, Math.max(0, m[i] * v[0] + m[i + 1] * v[1] + m[i + 2] * v[2])));
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), n = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b),
+    s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [0.2104542553 * l + 0.793617785 * n - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * n + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * n - 0.808675766 * s];
+};
+const apart = (a, b, eye) => { const [p, q] = [a, b].map(h => seen(h, CVD[eye])); return 100 * Math.hypot(...p.map((x, i) => x - q[i])); };
+// What can share a lane: MID, ENTRY and EXIT.
+const LANES = [['sp', 'ab', 'al'], ['br', 'de', 'dm', 'al'], ['da', 'dr', 'al']];
+const pairsOf = l => l.flatMap((a, i) => l.slice(i + 1).map(b => [a, b]));
+
+t('balance bar colours stay apart in simulated red- and green-blindness', () => {
+  for (const eye of Object.keys(CVD)) {
+    for (const [a, b] of LANES.flatMap(pairsOf)) ok(apart(M.LANE[a].col, M.LANE[b].col, eye) > 7, `${a}/${b}, same lane, ${eye}: ${apart(M.LANE[a].col, M.LANE[b].col, eye).toFixed(1)}`);
+    // across lanes the legend still has to tell them apart; the pattern does the rest
+    for (const [a, b] of pairsOf(['sp', 'ab', 'al', 'br', 'de', 'dm', 'dr'])) ok(apart(M.LANE[a].col, M.LANE[b].col, eye) > 6, `${a}/${b}, ${eye}: ${apart(M.LANE[a].col, M.LANE[b].col, eye).toFixed(1)}`);
+  }
+  // the simulation does see the old clash: SPR and DAMP as they were
+  ok(apart('#60a5fa', '#a78bfa', 'green') < 2, 'the old SPR / DAMP pair reads as one colour');
+});
+
+t('no two contributors in a lane share a pattern or an arrow', () => {
+  for (const l of LANES) {
+    const pats = l.map(k => M.LANE[k].pat ?? 'plain'), arrows = l.map(k => M.LANE[k].arrows).filter(Boolean).flat();
+    ok(new Set(pats).size === pats.length, `${l}: two share a pattern`);
+    ok(new Set(arrows).size === arrows.length, `${l}: two share an arrow`);
+  }
 });
 
 console.log(`\n${fail === 0 ? 'PASS' : 'FAIL'} — ${pass} passed, ${fail} failed\n`);
