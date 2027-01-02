@@ -237,8 +237,22 @@ t('nothing else changes the current car', () => {
   assert(moved.length === 0, 'changed it: ' + moved.map(a => a.type));
 });
 
-section('loading a build');
 const liveCh = () => ({ ...M.DEF_CH, weight: 3300 });
+const rec = (id, kind, o = {}) => ({ id, kind, name: 'r' + id, tags: [], notes: '', createdAt: id, updatedAt: id,
+  ...(kind === 'car' ? { ch: liveCh() } : kind === 'build' ? { carId: null, madeOn: liveCh(), fe: {}, dr: {} } : kind === 'dna' ? { dna: { name: 'd', axes: {} } } : {}), ...o });
+t('a build for a car that is gone goes to BUILDS', () => {
+  const save = M.garageReduce([], { type: 'saveBuild', name: 'b', carId: 1, ch: {}, fe: {}, dr: {} }, 50).records[0];
+  assert(save.carId === null, 'saved into a missing car');
+  const moved = M.garageReduce([rec(3, 'build')], { type: 'moveBuild', id: 3, carId: 1 }, 50).records[0];
+  assert(moved.carId === null, 'moved into a missing car');
+});
+t('editing an entry that is gone does not bring it back', () => {
+  for (const a of [{ type: 'rename', name: 'x' }, { type: 'notes', notes: 'x' }, { type: 'addTag', tag: 'x' },
+    { type: 'rewriteBuild', ch: {}, fe: {}, dr: {} }])
+    same(M.garageReduce([rec(3, 'build')], { ...a, id: 9 }, 50).records, [rec(3, 'build')], a.type);
+});
+
+section('loading a build');
 const bld = o => ({ id: 1, kind: 'build', name: 'b', carId: null, madeOn: liveCh(), fe: { ...M.DEF_FE, rideStiffness: 2.4 }, dr: { ...M.DEF_DR }, tier: 'pro', ...o });
 t('load decision follows the chassis part', () => {
   need('buildLoadMode');
@@ -361,8 +375,6 @@ t('a car added with a taken id keeps its build', () => {
 });
 
 section('BACKUP and RESTORE');
-const rec = (id, kind, o = {}) => ({ id, kind, name: 'r' + id, tags: [], notes: '', createdAt: id, updatedAt: id,
-  ...(kind === 'car' ? { ch: liveCh() } : kind === 'build' ? { carId: null, madeOn: liveCh(), fe: {}, dr: {} } : kind === 'dna' ? { dna: { name: 'd', axes: {} } } : {}), ...o });
 const mine = () => [rec(1, 'car'), rec(2, 'build', { carId: 1 }), rec(3, 'build'), rec(4, 'dna'), rec(5, 'empty')];
 const ALL3 = { cars: true, builds: true };
 t('backup groups by folder', () => {

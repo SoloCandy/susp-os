@@ -177,6 +177,17 @@ banner can't say which are unsaved. Notes stop at `NOTES_MAX` characters where t
 origin (`solocandy.github.io`) shares its allowance with every other GitHub Pages project on that
 account, so the garage can run out of room however small it is.
 
+## Limitation — two open tabs share the garage, not the tune or the layouts
+
+Garage changes made in two tabs are both kept (`usePersist`'s `shared`, [PERSISTENCE.md](PERSISTENCE.md)). The live tune, the
+layouts and every other key are last-write-wins: each tab writes its own copy whole. For the tune that is what you
+want, since each tab is a tune of its own and only a reload picks one. A layout made in one tab can be lost to a layout
+edit in another.
+
+One gap is left in the garage. A tab whose last garage write was refused for space keeps its own list, so the
+edits on screen aren't dropped, and its next write that fits stores that list over anything another tab saved since. The
+storage-full banner is up until then.
+
 ## Limitation — a tab still on the previous version keeps saving to the old garage
 
 The car-folder garage moved to `suspos_garage_v3`, migrated once from `suspos_garage_v2` on the

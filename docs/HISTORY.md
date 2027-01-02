@@ -11,6 +11,13 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Fixed — a second open tab dropped the first one's garage saves (January 2027)
+
+Save a build in one tab, then one in another, and after a reload only the second was left, with no warning.
+`usePersist` applied each change to the tab's own copy of the list and stored that copy whole. Changes are functions of
+the list, so the garage now applies them to what is stored (`shared`, [PERSISTENCE.md](PERSISTENCE.md)). The trap: a garage change
+passed as a *value* worked out from `records` skips that and brings the bug back. RESTORE did exactly this and is a function now.
+
 ## Changed — AUTO's alignment starts from one baseline (December 2026)
 
 AUTO's camber, toe and caster came from the Build Type's tables, most of them estimates, and the card printed them as the answer. TYPICAL's

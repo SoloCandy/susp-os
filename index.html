@@ -7463,10 +7463,12 @@ const arrivingIn=(list,inc)=>{
   return fresh.map(r=>r.kind==='build'&&moved.has(r.carId)?{...r,carId:moved.get(r.carId)}:r);
 };
 const garageReduce=(records,a,now)=>{
+  // The car to file a build in, or null (BUILDS) when it is gone: another tab may have just deleted it.
+  const carIn=(list,id)=>list.some(r=>r.kind==='car'&&r.id===id)?id:null;
   const stamp=(id,fn)=>records.map(r=>r.id===id?{...fn(r),updatedAt:now}:r);
   const name=n=>(typeof n==='string'&&n.trim())?n.trim():'Untitled';
   const meta=(id,n,tier)=>({id,name:name(n),...(tierOf(tier)?{tier}:{}),tags:[],notes:'',createdAt:now,updatedAt:now});
-  const build=(list,carId)=>normalizeRecord({...meta(freshId(list,now),a.name,a.tier),kind:'build',carId:carId??null,
+  const build=(list,carId)=>normalizeRecord({...meta(freshId(list,now),a.name,a.tier),kind:'build',carId:carIn(list,carId),
     madeOn:{...a.ch},fe:{...a.fe},dr:{...a.dr}});
   switch(a.type){
     case'saveBuild':return{records:[build(records,a.carId),...records]};
@@ -7480,7 +7482,7 @@ const garageReduce=(records,a,now)=>{
       const{dna:_d,...rest}=r;
       return{...rest,madeOn:{...a.ch},fe:{...a.fe},dr:{...a.dr},...(tierOf(a.tier)?{tier:a.tier}:{})};
     })};
-    case'moveBuild':return{records:stamp(a.id,r=>({...r,carId:a.carId??null}))};
+    case'moveBuild':return{records:stamp(a.id,r=>({...r,carId:carIn(records,a.carId)}))};
     case'deleteCar':{
       // Its builds are kept, moved to BUILDS with the chassis they were made on: deleting a folder
       // never deletes what was in it.
@@ -17932,7 +17934,7 @@ function App(){
       return retireStoredDna(Array.isArray(list)?list.filter(obj):[]);
     }catch(e){return null;/* corrupt/unavailable storage — skip, never block load */}
   });
-  const[records,setRecords,tryRecords]=usePersist(GARAGE_V3_KEY,[],list=>Array.isArray(list)?list.map(normalizeRecord):list);
+  const[records,setRecords,tryRecords]=usePersist(GARAGE_V3_KEY,[],list=>Array.isArray(list)?list.map(normalizeRecord):list,true); // shared: two tabs may both save
   // The car you're on: set by LOAD CAR, SAVE CAR and DECODE's NEW CAR, cleared when that car is
   // deleted. SAVE BUILD files into it. Editing the live chassis never changes it.
   const[currentCarId,setCurrentCarId]=usePersist('suspos_car_v1',null);
@@ -23871,8 +23873,9 @@ function App(){
                           // whose `chosen` is the same rule as the counts above, so the summary can
                           // never describe a different restore than the one that runs. It also
                           // bumps clashing ids and refiles any build whose car went.
-                          const out=restoreInto(records,restoreData,restoreSel,currentCarId);
-                          if(!tryRecords(out.records)){setNotSaved('restore');return;}
+                          // A function of the list, so it replaces what is stored now, another tab's saves included.
+                          let out;
+                          if(!tryRecords(list=>(out=restoreInto(list,restoreData,restoreSel,currentCarId)).records)){setNotSaved('restore');return;}
                           if(out.currentCarId!==currentCarId)setCurrentCarId(out.currentCarId);
                           close();
                         }}/>

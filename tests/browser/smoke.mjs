@@ -161,6 +161,7 @@ const cases = [
   // Storage filled to the browser's own limit: each way of adding to the garage says so and changes nothing.
   { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, garage: 'v3', full: true,
     name: 'pro · horizon · desktop · a full browser storage refuses garage saves' },
+  { tier: 'pro', game: 'horizon', viewport: DESKTOP, seen: true, garage: 'v3', tabs: true, name: 'pro · horizon · desktop · two tabs keep each other\'s garage saves' },
   // A DECODE import, applied in LOAD CODE, with springs and dampers typed, on a tune left on BOTTOM G's (and at PRO on a PHASE
   // target, whose inputs the table's solve must share): the output prints the table's YOU GET, a reload
   // changes nothing, and one ↩ takes it all back. Seeded once, so the reload reads what the page wrote.
@@ -2104,6 +2105,50 @@ async function fullProblems(page) {
   return problems;
 }
 
+// Two tabs on one garage: each used to write back its own copy of the list, so the last to save dropped
+// what the other had. The second page shares the first's browser context, as a second tab does.
+async function tabsProblems(a) {
+  const problems = [];
+  const b = await a.context().newPage();
+  b.on('pageerror', e => problems.push(`second tab: ${e.message}`));
+  await b.goto(PAGE);
+  await b.waitForSelector('#zone-output', { state: 'attached', timeout: 15000 });
+  const stored = () => a.evaluate(() => JSON.parse(localStorage.getItem('suspos_garage_v3')).map(r => r.name).sort().join(', '));
+  const open = async page => { await page.evaluate(() => document.querySelector('[title="Open your garage"]').click()); await page.waitForTimeout(300); };
+  const shows = (page, name) => page.evaluate(n => document.querySelector('#zone-garage').innerText.includes(n), name);
+  const save = async (page, name) => {
+    await page.fill('[data-spot="garage.save"] input', name);
+    await page.evaluate(() => [...document.querySelectorAll('[data-spot="garage.save"] button')].find(x => x.textContent.trim() === 'SAVE BUILD').click());
+    await page.waitForTimeout(200);
+  };
+  const want = async (what, names) => { const got = await stored(); if (got !== names) problems.push(`${what}: the garage holds ${got}, not ${names}`); };
+  await open(a); await open(b);
+  await save(a, 'From A'); await save(b, 'From B');
+  await want('a save in each tab', 'From A, From B, Heavy, Heavy grip');
+  if (!(await shows(a, 'From B'))) problems.push('the first tab does not show the second\'s save');
+  // The second deletes its build; a change in the first must not bring it back.
+  for (const title of ['Delete', 'Click again to delete']) {
+    await b.evaluate(t => {
+      const buttons = [...document.querySelectorAll(`#zone-garage button[title="${t}"]`)];
+      // The smallest card around the button is its own entry's.
+      buttons.find(x => { let e = x; while (e && !/From B|From A|Heavy/.test(e.innerText)) e = e.parentElement; return e?.innerText.includes('From B') && !/From A|Heavy/.test(e.innerText); })?.click();
+    }, title);
+    await b.waitForTimeout(100);
+  }
+  await want('the second tab deletes its build', 'From A, Heavy, Heavy grip');
+  await save(a, 'Again A');
+  await want('a save after the other tab deleted one', 'Again A, From A, Heavy, Heavy grip');
+  if (await shows(a, 'From B')) problems.push('the first tab still shows a deleted build');
+  await a.reload(); await b.reload();
+  for (const [page, which] of [[a, 'first'], [b, 'second']]) {
+    await page.waitForSelector('#zone-output', { state: 'attached', timeout: 15000 });
+    await open(page);
+    if (!(await shows(page, 'Again A')) || await shows(page, 'From B')) problems.push(`after a reload the ${which} tab lists something else`);
+  }
+  await b.close();
+  return problems;
+}
+
 async function alignBaseCase(page, how, { wait }) {
   const problems = [];
   const read = () => page.evaluate(() => {
@@ -2193,8 +2238,9 @@ async function alignBaseCase(page, how, { wait }) {
   return problems;
 }
 
-async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null, diffOut = null, seen = false, flags = false, loadCode = false, garage = null, factory = false, dnaCode = null, seed = null, reset = false, full = false, badModes = false, decode = false, manual = false, dialog = null, bump: bumpWant = null, pill = null, alignBase = null }) {
-  const page = await browser.newPage({ viewport });
+async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = null, typical = false, buildMode = null, diffOut = null, seen = false, flags = false, loadCode = false, garage = null, tabs = false, factory = false, dnaCode = null, seed = null, reset = false, full = false, badModes = false, decode = false, manual = false, dialog = null, bump: bumpWant = null, pill = null, alignBase = null }) {
+  // A page of its own context by default; two tabs need a context that takes a second page.
+  const page = tabs ? await (await browser.newContext({ viewport })).newPage() : await browser.newPage({ viewport });
   const errors = [];
   page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
   page.on('console', m => {
@@ -2265,7 +2311,7 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
       if (await page.$('button >> text=/^APPLY SELECTED$/')) problems.push('LOAD CODE still open after APPLY');
     }
 
-    if (garage && !full) {
+    if (garage && !full && !tabs) {
       const count = q => page.evaluate(q => document.querySelectorAll(q).length, q);
       await page.evaluate(() => document.querySelector('[title="Open your garage"]').click());
       await page.waitForTimeout(300);
@@ -2405,6 +2451,7 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
     }
 
     if (full) problems.push(...await fullProblems(page));
+    if (tabs) problems.push(...await tabsProblems(page));
     if (manual) problems.push(...await manualProblems(page, manual, tier, game, viewport));
     if (dialog) problems.push(...await dialogProblems(page, dialog, viewport));
     if (pill) problems.push(...await pillProblems(page, pill, tier, game, viewport));
@@ -2644,7 +2691,7 @@ async function run(browser, { tier, game, viewport, fe = {}, ch = null, dr = nul
     problems.push(e instanceof NeverRendered ? e.message : `threw: ${e.message.split('\n')[0]}`);
     if (e instanceof NeverRendered) problems.neverRendered = true;
   }
-  await page.close();
+  await (tabs ? page.context() : page).close();
   return Object.assign([...problems, ...errors.map(e => e.split('\n')[0])], { neverRendered: problems.neverRendered });
 }
 
