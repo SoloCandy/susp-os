@@ -11,6 +11,14 @@ reintroduce this”. Newest first, matching the order they were written in.
 > Nothing in this file describes current behaviour. If an entry here seems to
 > contradict the app, the app is right and the entry is history.
 
+## Changed — RESTORE merges by default, and REPLACE is the second choice (January 2027)
+
+RESTORE only ever replaced. Save on a PC and on a phone, carry a backup across, and whatever was only on the receiving device went. It
+said so and took two taps, but offered no way to keep both. It now opens on MERGE, which removes nothing ([PERSISTENCE.md](PERSISTENCE.md)); the
+old RESTORE is REPLACE, unchanged. When one build differs on the two devices both are kept, because "newer wins" drops the older edit when
+both were changed. The traps: matching by `id` pairs unrelated entries once two devices have migrated or bumped ids on their own, and
+comparing with `partDiffers` drops builds that differ only in MANUAL alignment.
+
 ## Changed — the balance bar reads without telling colours apart (January 2027)
 
 The Handling Balance bar told its segments apart by colour only. In simulated green-blindness SPR and DAMP were the same blue,
