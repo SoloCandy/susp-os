@@ -67,7 +67,8 @@ A line whose count is 0 is left out. MERGE is greyed out when it would change no
 ### Rules
 
 1. **Match.** Same kind and same `createdAt`. Not `id`: ids move when they clash, and two devices that each migrated an old garage can
-   hold different builds under one id. A car with no match also matches one of yours with the same name and an identical chassis.
+   hold different builds under one id. A car with no match also matches one of yours with the same name and an identical chassis, one each, and
+   never one the file already holds by `createdAt`.
 2. **Compare the tune or chassis.** Every stored field counts, including ones share codes leave out (MANUAL alignment). Both sides have
    been through `normalizeRecord`. A missing field reads as its default, except those whose absence means something:
    `schemaV`, `diffCenterOfs`, `alignBase` and `alignManual` read as `null`, and a missing part isn't one at its defaults. `id`, `updatedAt`, tier and folder don't count.

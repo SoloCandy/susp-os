@@ -4623,12 +4623,12 @@ under them says what MERGE will do, leaving out any line that doesn't apply:
 
 - `Your garage goes from 31 to 38 entries. Nothing is removed.`
 - `1 differs from yours: both kept, the incoming one tagged "from backup".`
-- `2 of yours take a newer name, or added tags, notes or a folder.`
+- `2 of yours take the name edited last, or added tags, notes or a folder.`
 - `3 entries in the file can't be read and are skipped.`
 - `Entries you deleted here come back if the backup has them.`
 
-When there is nothing to do, MERGE is greyed out and the box reads `Everything in this backup is already here.` or
-`Nothing ticked. MERGE would change nothing.`
+When there is nothing to do, MERGE is greyed out and the box reads `Everything in this backup is already here.`,
+`Nothing ticked. MERGE would change nothing.` or, for a file with no readable entry, `This backup has nothing to merge.`
 
 ## LOAD CODE matching
 

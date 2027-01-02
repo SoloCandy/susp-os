@@ -378,13 +378,14 @@ counts are read off the same call the button makes.
 
 1. **Match** by kind and `createdAt`, never by `id`: ids move when they clash, and two devices that each migrated an
    old garage can hold different builds under one id. A car with no such match also matches one of yours with the same name and
-   an identical chassis.
+   an identical chassis, unless the file holds that car of yours by date or another car of the file already took it: two folders
+   of one name stay two.
 2. **Compare the tune or chassis** (`samePayload`): every stored field, numbers within 1e-9. `partDiffers` won't do,
    because it compares what share codes carry, which leaves out MANUAL alignment. A missing field is its default, except where a
    load reads its absence as something else: `schemaV` (not converted yet), `diffCenterOfs` and `alignBase` (from before the
    field), and `alignManual` (no alignment saved, so LOAD BUILD keeps the live one). A missing `fe`, `dr` or `madeOn`
    differs from one at its defaults for the same reason. `id`, `updatedAt`, tier and folder don't count.
-3. **The same:** one entry, yours, with the newer name, both sets of tags, and the notes of whichever side has some.
+3. **The same:** one entry, yours, with the name of whichever has the later `updatedAt` (any edit moves it, not only a rename), both sets of tags, and the notes of whichever side has some.
 4. **Different, or both have notes and they differ:** yours isn't touched, and the file's is added with the ordinary tag
    `from backup` (`MERGE_TAG`). Case 3 never copies that tag onto an entry of yours.
 5. **Folders:** a build goes wherever its car ended up, yours if it matched. An incoming `carId` is only ever read through that map, since an
