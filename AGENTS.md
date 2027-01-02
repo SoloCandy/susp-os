@@ -13,22 +13,27 @@ f=0; for t in tests/*.js; do node "$t" || { echo "FAILED: $t"; f=1; }; done; [ $
 node tests/browser/smoke.mjs                 # page renders in every tier and game (needs Playwright)
 ```
 
-No linter, type checker or build. The suites prove the physics and the docs and need no
-install. The browser smoke test proves the page renders without errors in every tier and game,
-not that it renders correctly; it needs `npm install --no-save playwright && npx playwright
-install chromium` once. A UI change is still only verified by looking at it in a browser.
+No linter, type checker or build. The suites check the physics code and the docs against
+each other, not tunes against the game, and need no install. The browser smoke test proves the
+page renders without errors in every tier and game, not that it renders correctly; it needs
+`npm install --no-save playwright && npx playwright install chromium` once. A UI change is still only verified by looking at it in a browser.
 `docs/CODE_MAP.md`'s "Testing reality" has what each suite can and cannot prove.
 
 ## How work lands
 
 - One feature branch per change, merged to `main` by pull request. CI (`.github/workflows/tests.yml`)
   runs every `tests/*.js` on each PR.
+- **Merging to `main` publishes the live site**, so only the owner merges or approves a merge.
+  `main` requires the `test` and `smoke` checks. Merge commits only.
+- **Existing saves, backups and share codes must keep loading.** A format change ships with a
+  migration and a test on old data.
 - Commit subjects name the area first: `VISUALS guide: the cards, need-based skipping, and
   their catalogue`.
 - **Before committing or opening a PR, `git fetch origin main` and check you're not
   behind.** PRs land mid-session.
 - Design specs and implementation plans go in `docs/superpowers/` (`specs/`, `plans/`,
-  `research/`), dated. Plan files at the repo root are local scratch and gitignored.
+  `research/`), dated. Don't put plan files at the repo root: `.gitignore` covers
+  only a few old ones by name.
 - Speeds in mph when talking to the owner.
 
 ## After a major change, update the docs in the same commit
@@ -85,7 +90,8 @@ Renaming those markers, renaming or re-signaturing an exported function, or chan
 share-code id it writes breaks it. The marker list, the export list and the ids are in that
 project's `AGENTS.md` ("The SUSP.OS coupling"). After a change to the physics, the codec or
 those markers, run `../parity.sh --sync` from here (or `npm run extract && npm test` in the
-helper) and commit the regenerated `solver.js` there. If the helper can't follow yet, note
+helper) and commit the regenerated `solver.js` there. Merge the PR here first, then the helper's:
+its CI compares `solver.js` with this repo's `main`. If the helper can't follow yet, note
 the gap in its `PLAN.md`. If `../beamng-helper` isn't checked out beside this repo (a cloud
 agent, an outside contributor), say in the PR that the change touches the helper's coupling;
 don't skip it silently. The helper's own CI checks it against `main` daily.
